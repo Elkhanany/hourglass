@@ -548,18 +548,24 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   bowls, the turns, Zen), pause, Flip and Reset inside a phase, the clock
   moved on through phase ends (asleep, hidden), reloads, and Reduce Motion.
   `app-realsand` covers Real sand in this harness, which has no WebGPU
-  adapter, reading its state from the `data-state` of the line at the foot
-  of Tune's Sand tab (`#fallback-line`): Tune offers no choice of sand (no
-  row, switch or note for it, 15 rows); the hidden switch off, nothing
+  adapter, reading its state and the reason given with it from the report
+  (`Hourglass.realSandReport()`, what `?debug=sand` copies), since nothing
+  on the page says them: in every case no line at the foot of Tune's Sand
+  tab says the sand is drawn without the graphics chip, and there is no
+  "Copy a report" (until 1.22.1 the line `#fallback-line` said so while the
+  classic sand stood in; the checks that read it, OFF, NOGPU, FAIL, STAMP,
+  WAKE, LIFE, NOREBUILD, QUIET, DEFAULT-NA, RESTART and HANG, find it gone
+  and the fallback still taken, and fail on 1.22.0, whose page has it):
+  Tune offers no choice of sand (no row, switch or note for it, 15 rows,
+  the colophon followed by the version line); the hidden switch off, nothing
   under `realsand/` is requested, nothing is said, and Grain and Real
   motion's crack sentence are shown; on with the real engine, it finds no
-  adapter, the line says the sand is drawn without the graphics chip on
-  this device ("Needs WebGPU (iOS 26 or later)"), the setting stays on and
+  adapter ("na", "Needs WebGPU (iOS 26 or later)"), the setting stays on and
   the browser's user agent is kept; with nothing saved (a first launch), the
   engine is loaded once, the next launch loads nothing, and another user
   agent (an iOS update) tries again, while a failure in a page that was
-  hidden meanwhile keeps nothing; a failure to start shows the line with
-  "Copy a report", and while Real sand runs nothing shows; a save without a
+  hidden meanwhile keeps nothing; a failure to start says why in the report
+  alone, and while Real sand runs nothing shows either; a save without a
   version or of version 1 comes up on, once, so does a save of 1.21.1
   (version 2) with Real sand off, and a version-3 save that is off stays off; a new engine build forgets three
   failed starts and a kept user agent; the dark opening waits for the GPU
@@ -634,8 +640,9 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   nothing, a crack from before stays, leaks nothing and mends, Reset makes
   it whole, and a theme or layered sand chosen while the GPU sand runs (the
   new colours at once; a re-tone that moves no grain); and `?debug=sand`
-  and the row's "Copy a report", whose report carries the start-up times
-  and the stream's first fall to the reports. Its LIGHT case holds that
+  and its "copy the report", which carries the start-up times and the
+  stream's first fall to the reports (from 1.22.1 the only way to one: a
+  home-screen web app cannot open `?debug=sand`, and has none). Its LIGHT case holds that
   Tune's Light and the look reach Real sand, with the real adapter and the
   app's own Renderer on the mock chip: at the handover the engine is told
   the saved light and the look shown, and its frames are drawn with that

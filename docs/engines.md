@@ -1002,11 +1002,13 @@ sets, `WATER`, `SURF`, `FALLS`, `DRIPS`, the ambiences' records, `LEVEL`) as a s
 **Real sand** is the app's sand: the default from 1.10.0 (settings design
 5), and from 1.22.0 the only sand Tune speaks of. There is no switch; the
 classic sand is the fallback, wherever Real sand cannot run or did not
-start (below), and then the line `#fallback-line` at the foot of Tune's
-Sand tab, between the colophon and the version line, says that the sand is
-drawn without the graphics chip on this device, and why, with **Copy a
-report** after a failure. While Real sand starts or runs it is hidden and
-empty. The setting `realSand` stays, as a hidden switch: with it false
+start (below). Nothing on the page says which sand runs: from 1.22.1 the
+line `#fallback-line` that stood at the foot of Tune's Sand tab while the
+classic sand stood in (that the sand was drawn without the graphics chip on
+this device, and why, with **Copy a report** after a failure) is gone, in
+every state, and every fallback below is taken as before. The state and
+the reason given with it (`showReal`) are kept for the report alone
+(`realReport`, its `state` and `why`). The setting `realSand` stays, as a hidden switch: with it false
 nothing of the GPU engine is requested, the app runs the classic sand and
 says nothing; only the tests set it so (`tools/test/lib/seed.js`), or an
 edit of the storage. The app never writes it off. The settings carry a
@@ -1230,12 +1232,15 @@ classic sand; every other buzz is the app's own.
 With Real sand on the glass does not crack: a blow thumps and clacks, cracks
 the glass already has stay and can be mended, and Reset makes it whole. The
 glow, rim light and depth shading of the CPU sand are not drawn. Grain is
-the classic sand's and is hidden meanwhile; the GPU sand keeps its own. With the switch
-on, the row's **Copy a report** copies the engine's figures (its power mode,
-rate, counts, the stream's first fall, the start-up times, the heat guard's
-trips, its log) for a report, also from a home-screen web app;
-`?debug=sand` shows them on screen too; `?offscreen=1` is for the tests only
-(the engine draws offscreen and accepts a software adapter).
+the classic sand's and is hidden meanwhile; the GPU sand keeps its own.
+`?debug=sand` shows the engine's figures on screen (its power mode, rate,
+counts, the stream's first fall, the start-up times, the heat guard's
+trips) and its **copy the report** copies them with its log, the state and
+its reason: from 1.22.1 the only way to a report, and one a home-screen web
+app cannot reach (its own storage, its own address; until 1.22.1 the line's
+**Copy a report** gave one there after a failure, and until 1.22.0 the
+switch's row did); `?offscreen=1` is for the tests only (the engine draws
+offscreen and accepts a software adapter).
 
 ## Real sand: the engine, the frame and the valve
 

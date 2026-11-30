@@ -604,8 +604,9 @@ These hold until a change says otherwise, with its reason.
 - **Real sand is the only sand** (the default from 1.10.0, [settings design
   5](design/settings.md); from 1.22.0 Tune has no switch for it): the app
   never writes it off, and the classic sand is the fallback, always there to
-  run instead, with one quiet line at the foot of Tune's Sand tab while it
-  does. A browser that cannot have it is remembered by its user agent and
+  run instead, and nothing on the page says so (from 1.22.1; until then a
+  quiet line at the foot of Tune's Sand tab did; the report of `?debug=sand`
+  keeps the state and its reason). A browser that cannot have it is remembered by its user agent and
   tried again after seven days, an iOS update that changes the user agent or
   a new engine build. The setting `realSand` stays as a hidden switch: the
   settings' version 3 turned it on once for everyone (a save of 1.21.1 could

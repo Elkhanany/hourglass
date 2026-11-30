@@ -15,7 +15,7 @@
  * phone. 10 s glasses (1,952 points), layered sand on.
  *
  *  BOOT    Real sand on: the engine starts (pipelines, self-test), adopts the CPU sand and
- *          takes over: state on (#fallback-line's data-state) and no line shown, the canvas drawn, the GPU's points the ledger's, the audit
+ *          takes over: state on (the report's, realSandReport) and no line at the Sand tab's foot (from 1.22.1 none in any state), the canvas drawn, the GPU's points the ledger's, the audit
  *          passes, the start-up times logged, the tone pass there;
  *  SOUND   before the start, the glass asleep: nothing of the bed is fed. Flicked along the glass
  *          (the classic Sim stepped in Node on the same motion beside it): it wakes, the bed
@@ -724,8 +724,8 @@ async function installRelief(a) {
             for (var k = 3; k < d.length; k += 4 * 13) if (d[k] > 0) px++;
           } catch (e) { px = -2; }
         }
-        return { live: !!rs && H.sim === rs, note: document.getElementById('fallback-why').textContent,
-          rstate: document.getElementById('fallback-line').getAttribute('data-state'), state: H.timer.state,
+        return { live: !!rs && H.sim === rs, rstate: JSON.parse(H.realSandReport()).state, state: H.timer.state,
+          line: !!(document.getElementById('fallback-line') || document.getElementById('realsand-report')) || /without the graphics chip/.test(document.getElementById('panel-sand').textContent),
           rem: H.timer.rem, nTop: H.sim.nTop, total: H.sim.total, want: H.grainsFor(H.timer.durationMs),
           pts: rs ? rs.valve.Pts(H.sim.total) : 0, points: rs ? rs.points : 0, gpuCount: rs && rs.solver ? rs.solver.count : 0,
           tally: st && st.tally, audit: a, px: px, times: st && st.times, n: st && st.n, mode: st && st.mode,
@@ -760,13 +760,13 @@ async function installRelief(a) {
     /* ---- BOOT ------------------------------------------------------------ */
     await page.waitForFunction(function () {
       var H = window.Hourglass;
-      return !!H && ((!!H.realSand && H.sim === H.realSand) || /^(na|failed|gaveup|updating)$/.test(document.getElementById('fallback-line').getAttribute('data-state')));
+      return !!H && ((!!H.realSand && H.sim === H.realSand) || /^(na|failed|gaveup|updating)$/.test(JSON.parse(H.realSandReport()).state));
     }, null, { timeout: 180000, polling: 200 });
     await page.evaluate(function () { window.__vt.freeze(); });
     await page.evaluate(installWatch);
     if (doCase('BOOT')) {
     var b = await fresh();
-    check(b.live && b.rstate === 'on' && b.note === '' && b.real, 'BOOT: the engine starts on WebGPU, adopts the CPU sand and takes over (Hourglass.sim is it, state on, and no line at the Sand tab\'s foot)', b.rstate + ': ' + b.note);
+    check(b.live && b.rstate === 'on' && !b.line && b.real, 'BOOT: the engine starts on WebGPU, adopts the CPU sand and takes over (Hourglass.sim is it, state on, and no line at the Sand tab\'s foot)', b.rstate + (b.line ? ', a line at the Sand tab\'s foot' : ''));
     check(b.px > 100, 'BOOT: its canvas holds the drawn sand', b.px + ' sampled pixels drawn');
     check(!!b.tally && b.tally.points === b.points && b.points === b.pts && b.gpuCount === b.pts && b.tally.nan === 0 && b.tally.outside === 0 && b.total === b.want,
           'BOOT: the GPU holds exactly the ledger\'s points for the glass, none lost or outside', JSON.stringify({ tally: b.tally, points: b.points, total: b.total }));
@@ -1206,7 +1206,7 @@ async function installRelief(a) {
       var r = JSON.parse(window.Hourglass.realSandReport()), rs = window.Hourglass.realSand;
       return JSON.stringify({ log: (r.log || []).slice(-6), lost: rs && rs._lostInfo, n: rs && rs.stats().n });
     });
-    check(lb.live && lb.real && lb.rstate === 'on', 'LOSS: Real sand is rebuilt and takes the sand back', lb.rstate + ': ' + lb.note + (why ? '; ' + why.slice(0, 900) : ''));
+    check(lb.live && lb.real && lb.rstate === 'on', 'LOSS: Real sand is rebuilt and takes the sand back', lb.rstate + (why ? '; ' + why.slice(0, 900) : ''));
     }
 
     /* ---- LIT ------------------------------------------------------------- */
@@ -1519,7 +1519,7 @@ async function installRelief(a) {
       await page.reload();
       await page.waitForFunction(function () {
         var H = window.Hourglass;
-        return !!H && ((!!H.realSand && H.sim === H.realSand) || /^(na|failed|gaveup|updating)$/.test(document.getElementById('fallback-line').getAttribute('data-state')));
+        return !!H && ((!!H.realSand && H.sim === H.realSand) || /^(na|failed|gaveup|updating)$/.test(JSON.parse(H.realSandReport()).state));
       }, null, { timeout: 180000, polling: 200 });
       await page.evaluate(function () { window.__vt.freeze(); });
       await page.evaluate(installWatch);

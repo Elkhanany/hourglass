@@ -3381,8 +3381,8 @@
    * the sheet); once it is scrolled from its top, its rows fade out under the tab row
    * ('scrolled'). Within EDGE_SLACK px of either end counts as the end. Read again on a scroll, a
    * tab shown and an opening; and, through a ResizeObserver, whenever the scroller changes size
-   * (a resize, a rotation) or a panel does (rows that appear or go: Grain with Real sand, the line
-   * that says the sand is drawn without the graphics chip, the breathing choice), which moves no scroll. A closed sheet has nothing to scroll
+   * (a resize, a rotation) or a panel does (rows that appear or go: Grain with Real sand, the
+   * breathing choice), which moves no scroll. A closed sheet has nothing to scroll
    * and shows neither.
    */
   var EDGE_SLACK = 2;
@@ -4295,9 +4295,10 @@
    *  takes over between two frames (handover): `sim` becomes the GPU sand,
    *  which has every member of the CPU Sim this script uses, and the two
    *  canvases cross-fade. Any failure gives the CPU sand back in the same
-   *  frame, the clock untouched. While the classic sand stands in, one
-   *  quiet line at the foot of Tune's Sand tab says so and why
-   *  (#fallback-line); while Real sand runs, or starts, nothing shows.
+   *  frame, the clock untouched. Nothing on the page says which sand
+   *  runs, or why the classic sand stands in (until 1.22.1 a line at the
+   *  foot of Tune's Sand tab did): the state and its reason are kept for
+   *  the report (realReport, which ?debug=sand copies).
    *  The setting realSand stays, as a hidden switch: false (set only by
    *  the tests, which run the classic sand, or by an edit of the storage)
    *  loads nothing and says nothing; version 3 of the settings turned it
@@ -4345,7 +4346,7 @@
   var realStopped = null;            // the engine the watchdog stopped, kept 600 ms for the cross-fade: nothing it still says is heard
   var REAL_NA_MS = 7 * 86400000;     // how long "this browser cannot have it" is believed without another try
   var realLogLines = [];
-  var fallLine = $('fallback-line'), fallWhy = $('fallback-why');
+  var realWhy = '';                  // the reason given with the state (showReal), for the report
   var grainRow = $('grain-row'), grainChoice = $('grains') && $('grains').parentNode, tiltCrack = $('tilt-crack');
   var REAL_WHY = {
     nogpu: 'Needs WebGPU (iOS 26 or later)', noadapter: 'Needs WebGPU (iOS 26 or later)',
@@ -4364,48 +4365,20 @@
     return REAL_WHY[e && e.code] || 'an error (' + String(e && e.message || e).slice(0, 80) + ')';
   }
   /**
-   * The line at the foot of the Sand tab (design 11; settings design 5.2, 5.5), shown only while
-   * the classic sand stands in for Real sand: in 'na', 'failed', 'gaveup', 'updating', 'lost' and
-   * 'paused' it says that the sand is drawn without the graphics chip, and why. In 'on' and
-   * 'starting', and in 'off' (the hidden switch), it is hidden and empty. Its data-state is the
-   * bare state, whether shown or not. Grain and the crack sentence of Real motion are the classic
-   * sand's: shown only while it is the sand that runs, or will run for the session.
+   * The state of Real sand (design 11; settings design 5.2, 5.5) and the reason given with it, kept
+   * for the report (realReport) alone: 'off' (the hidden switch), 'starting', 'on', and while the
+   * classic sand stands in 'na', 'failed', 'gaveup', 'updating', 'lost' and 'paused'. Nothing on the
+   * page says it (until 1.22.1 a line at the foot of the Sand tab did, with a link that copied the
+   * report after a failure). Grain and the crack sentence of Real motion are the classic sand's:
+   * shown only while it is the sand that runs, or will run for the session.
    */
   function showReal(state, why) {
     realState = state;
-    var said =
-      state === 'na' ? why :
-      state === 'failed' ? 'It could not start this time: ' + why + '; it will try again next launch' :
-      state === 'gaveup' ? 'It did not start 3 times: ' + why :
-      state === 'updating' ? 'It is being updated, and will be back at the next launch' :
-      state === 'lost' ? 'Paused: ' + (why || REAL_WHY.lost) :
-      state === 'paused' ? (why || '').replace(/^Real sand paused: /, 'Paused: ').replace(/^Real sand could not/, 'It could not') : '';
-    fallLine.setAttribute('data-state', state);
-    fallWhy.textContent = said ? 'The sand is drawn without the graphics chip on this device. ' + said + '.' : '';
-    fallLine.hidden = !said;
+    realWhy = why ? String(why) : (state === 'lost' ? REAL_WHY.lost : '');
     var gpu = settings.realSand && (state === 'on' || state === 'starting' || state === 'lost');
     if (grainRow) grainRow.hidden = gpu;
     if (grainChoice) grainChoice.hidden = gpu;
     if (tiltCrack) tiltCrack.hidden = gpu;
-    showReportLink(!!said && state !== 'na' && state !== 'updating');
-  }
-  /**
-   * After a failure the line has a link that copies the report (realReport). A web app on the
-   * home screen keeps its own storage and opens at its own address, so ?debug=sand never reaches
-   * it, and that is where a home-screen app is used (and where Gate A found the slow start).
-   */
-  var realReportEl = null;
-  function showReportLink(on) {
-    if (!on) { if (realReportEl) realReportEl.hidden = true; return; }
-    if (!realReportEl) {
-      realReportEl = document.createElement('a');
-      realReportEl.id = 'realsand-report';
-      realReportEl.href = '#';
-      realReportEl.textContent = 'Copy a report';
-      realReportEl.addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); copyReport(); });
-      fallLine.appendChild(realReportEl);
-    }
-    realReportEl.hidden = false;
   }
   /** The report to the clipboard, and a toast that says whether it went. */
   function copyReport() {
@@ -4676,7 +4649,7 @@
     return JSON.stringify({
       at: new Date().toISOString(), ua: navigator.userAgent, standalone: !!navigator.standalone ||
         !!(window.matchMedia && window.matchMedia('(display-mode: standalone)').matches),
-      build: REALSAND_BUILD, setting: settings.realSand, state: realState, note: fallWhy.textContent, live: !!real,
+      build: REALSAND_BUILD, setting: settings.realSand, state: realState, why: realWhy, live: !!real,
       watchdog: realHangs.length, na: !!settings.realSandNa,
       timer: { state: T.state, rem: Math.round(T.rem), durationMs: T.durationMs, total: sim.total, top: sim.nTop },
       stats: st, log: realLogLines
