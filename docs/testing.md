@@ -515,9 +515,11 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   00:00.0 and its Flip button's frames roll down to it). SAND (1.22.1):
   **Sand** on a glass that waits with its sand below pours none and says
   "Turn the glass over to add sand" with a 30 ms buzz, once a tap and once a
-  hold, the readout staying at the whole time, while a finished glass takes
-  sand as ever (fe2447a pours; a copy that refuses sand to a finished glass
-  too fails the last). Its controls: the tree before the rule, made
+  hold, the readout staying at the whole time, and so does one paused before
+  a grain fell and turned over by the Flip button, staying paused at its
+  whole time, while a finished glass takes sand as ever (fe2447a pours;
+  f78d015 pours into the paused one, its readout falling to 00:08.0; a copy
+  that refuses sand to a finished glass too fails the last). Its controls: the tree before the rule, made
   with `git archive e375591` and given as `--root`, fails the waiting, the
   finished, the sequence and the last paused checks; by hand on a copy of
   the tree, `stateAfterSwap()` without `byPhone &&` fails the Flip button's
@@ -957,7 +959,14 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   a glass found run out 8 s late ringing its rings 8.5 s apart from the late
   bowl and one found 11 minutes late ringing no rings, one that ran out while
   the engine's context was stopped (the lock screen) ringing its bowl once
-  when the context runs again (1.22.1; fe2447a rings none), the clock set back an
+  when the context runs again (1.22.1; fe2447a rings none), with Three times
+  and Until a tap the rings counted from that bowl, the next 8.5 s after it
+  (back 0.3 s before a ring was due on the end's count: f78d015 rings it
+  0.45 s from the bowl), Until a tap's last no later than 10 minutes after
+  the end and the wake lock held for them, and with the context stopped until
+  a touch the tap that stops the bowl ringing nothing (f78d015 rings the bowl
+  after it; copies without the count, the bound, the wake lock or the tap's
+  forgetting each fail theirs), the clock set back an
   hour after the end ending the rings and letting the screen go;
   the fade's share at given times left for each length, a glass shorter
   than twice the stretch, pause, sand added and a turn (the engine's gain
@@ -981,11 +990,15 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   never above it; one begin, a start's. Back with about a second left (a
   20 s glass), the ambience under -20 dB 0.3 s after the return; and a
   window whose context keeps running while it is hidden and shown (a
-  computer's): no begin, no rise. Their controls: fe2447a fails the sand,
-  the ambience and the tail; copies of `app.js` without the begin, with the
+  computer's): no begin, no rise. And as it is rendered (an AudioWorklet tap
+  on the output, the page busy for its first 60 ms back): every block after
+  the lock until the rise begins under -40 dB against the output's level
+  before it. Their controls: fe2447a fails the sand, the ambience and the
+  tail, and f78d015 the rendered blocks (27 of them the sound from before
+  the lock, at about 0 dB); copies of `app.js` without the begin, with the
   resume's rise, and with a begin at every show, and of `audio.js` with the
-  sand's beds left where they were as the context runs again, each fail
-  theirs. Each check has
+  sand's beds left where they were as the context runs again, or a stopped
+  context's output left where it was, each fail theirs. Each check has
   a control, a copy of `app.js`, `audio.js` or the style sheet with that one
   thing undone. About 6 minutes. `app-ambience` covers the six
   ambience cards: the radio group as a screen reader meets it, two rows of

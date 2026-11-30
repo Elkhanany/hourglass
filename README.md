@@ -73,9 +73,10 @@ deep-water teal.
   graphics chip, in the same glass, keeping the same exact time. It needs
   WebGPU (iOS 26 or later); where that is missing, or it did not start, the
   classic sand stands in, with its finer grains and a glass you can break and
-  mend, without a word (only the last line of **Tune**'s Sand tab, which ends
-  "on the graphics chip" while Real sand runs, and a note when the classic
-  sand takes over in the middle of a glass, tell the two apart); it tries
+  mend, without a word (only the sentence near the foot of **Tune**'s Sand
+  tab that counts the grains, which says "each one simulated on the graphics
+  chip" only while Real sand runs, and a note when the classic sand takes
+  over in the middle of a glass, tell the two apart); it tries
   again after an iOS update or a new engine. While Real sand runs the
   glass does not crack and **Grain** is hidden.
 - **Real sound.** The soft hush of sand landing, made of thousands of tiny

@@ -757,10 +757,12 @@ above (`waitingMs`: what Start runs, the time of the sand below, which it turns 
 1.22.1, where it read `00:00.0`), also while such a glass turns, under the same words and Start
 button; so does a paused glass with all its sand below (paused before a grain fell, then turned
 over), where Start turns it over and runs it whole, but not one paused between two phases of a
-sequence, whose next phase Start goes on to. As any glass turns, the readout rolls from what it
-shows to what it will show once turned over (`turnedMs`), so it lands with no step; **Sand** on
-a glass that waits with its sand below pours none and says *Turn the glass over to add sand*
-(30 ms buzz, once a hold), since sand above it would only take away from the time it shows; the
+sequence, whose next phase Start goes on to. As any glass turns on the screen (by hand, Flip or
+F), the readout rolls from what it shows to what it will show once turned over (`turnedMs`), so it
+lands with no step (the phone's turn, `tiltSwap`, swaps the glass at once, and the readout steps
+with it); **Sand** on a glass that waits, or is paused, with its sand below pours none and says
+*Turn the glass over to add sand* (30 ms buzz, once a hold), since sand above it would only take
+away from the time it shows; the
 neck is shut in both sands (the classic sand's gate, Real sand's valve),
 since it opens only for a running glass; nothing of an ended glass happens
 (no bowl, no rings, no ending buzz, no wake lock), and no session is saved,
@@ -954,19 +956,28 @@ screen, a call or another app stopped it after it had run) the app calls
 `begin(max(seconds, RETURN_RISE), false)`, RETURN_RISE 40 s, so the whole
 of a start's rise comes however little time is left (the sand over 1.5 s,
 the ambience silent 2 s, then rising over 8), from the silence the context
-resumes in: `_onState` sets the output, the ambience's bus and the sand's
-four beds (the hush and the crackle, on sand and on glass) to nothing
-there. An end cuts that rise as it cuts any. The context's first run is no
+resumes in. `_hushStopped` sets the output to nothing at the time the
+context stopped, as it stops and again just before the engine resumes it
+(for a stop that iOS tells of late), so the first blocks the audio thread
+renders once it runs again are silent: `_onState`, which handles the run,
+comes on the main thread, later still while the page catches up, and until
+1.22.1 those blocks were the sound from before the lock at its level, then
+cut off. As it runs again `_onState` sets the output, the ambience's bus and
+the sand's four beds (the hush and the crackle, on sand and on glass) to
+nothing there. An end cuts that rise as it cuts any. The context's first run is no
 return: the touch that makes it has started the glass, or the launch found
 the glass running and began its sound as a start. Until 1.22.1 it came
 straight back, the output gliding up in about half a second and the
-ambience with it (and in 1.22.1's first build the resume's rise, the beds
-gliding down from their old level as the output rose, heard at a third at
-once). A page hidden while its context keeps running (a browser on a
+ambience with it. A page hidden while its context keeps running (a browser on a
 computer) never stopped, and hears no rise. And a glass that ran out while
 the context was stopped (its bowl asked for and unheard: `chime` plays only
 on a running context) rings that bowl once the context runs again, if it is
-still the glass that ran out (`bowlOwed`; a start or a Reset forgets it). The times are one record in `sound/audio.js`, `IN`, under
+still the glass that ran out (`bowlOwed`; a start or a Reset forgets it,
+and so does a tap that stops the bowl, `ringsStop(true)`, as on an iPhone
+whose context runs again only at a touch); the rings are counted from that
+bowl as from one found late (`ringsBegin` from it, Until a tap still ending
+10 minutes after the real end, `bowlEnd`), whether or not the first frame
+back has stepped them, and the wake lock is asked for again for them. The times are one record in `sound/audio.js`, `IN`, under
 the comment that states the rules:
 
 - at a start the sand's own stream (its hush, its crackle, its grains, the
@@ -1065,8 +1076,10 @@ foot of Tune's Sand tab while the classic sand stood in (that the sand was
 drawn without the graphics chip on this device, and why, with **Copy a
 report** after a failure) is gone, in every state, and every fallback below
 is taken as before. What still shows which sand runs: the Sand tab's
-colophon ends "on the graphics chip" (`#sim-where`) only while Real sand
-runs, and a takeover in view brings its toast (*Real sand paused*, and why).
+colophon, the sentence that counts the grains, says "each one simulated on
+the graphics chip" (`#sim-where` holds "on the graphics chip") only while
+Real sand runs, and a takeover in view brings its toast (*Real sand
+paused*, and why).
 The state and the reason given with it (`showReal`) are kept for the report
 (`realReport`, its `state` and `why`). The setting `realSand` stays, as a hidden switch: with it false
 nothing of the GPU engine is requested, the app runs the classic sand and
