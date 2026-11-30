@@ -601,6 +601,34 @@ async function e16face(s, env) {
     await flatEnd(s, t, 'E16 face down');
   } finally { await t.close(); }
 }
+/* lying flat and tipped 13 degrees to either side: it stands; held on its side: on its side as before, its clock still */
+async function e16side(s, env) {
+  var t = await flatPage(env);
+  try {
+    await t.eval(function () { window.Hourglass.start(); });
+    await holdAt(t, 0.5, 0, 800);
+    await sleep(800);
+    await holdAt(t, 0.5, 13, 400);
+    await sleep(1200);
+    var g1 = await poseNow(t);
+    await holdAt(t, 0.5, -13, 600);
+    await sleep(1200);
+    var g2 = await poseNow(t);
+    s.check('E16: lying flat and tipped 13 degrees to its right, then its left: the running glass stands upright, not laid on its side, its clock running (from 1.22.1: flat counts a tip to the side as one back)',
+            g1.flips === 0 && g2.flips === 0 && g1.state === 'running' && g2.state === 'running' && g1.flat && g2.flat && Math.abs(g1.tilt) < 0.02 && Math.abs(g2.tilt) < 0.02 && g2.rem < g1.rem - 800,
+            'right ' + poseShow(g1) + '; left ' + poseShow(g2));
+    await holdAt(t, 0, 90, 700);                                           // on its side
+    await sleep(1000);
+    var h0 = await poseNow(t);
+    await sleep(1500);
+    var h1 = await poseNow(t);
+    s.check('E16: held on its side (gamma 90): the glass lies on its side as before 1.22.1, not turned over, and its clock stands still',
+            h0.flips === 0 && h1.flips === 0 && !h1.flat && Math.abs(Math.abs(h1.target) - Math.PI / 2) < 0.05 && Math.abs(Math.abs(h1.tilt) - Math.PI / 2) < 0.05 &&
+            h1.state === 'running' && Math.abs(h1.rem - h0.rem) < 1, 'on its side ' + poseShow(h0) + '; 1.5 s later ' + poseShow(h1));
+    await holdAt(t, 0.5, 0, 700);                                          // back on the table
+    await flatEnd(s, t, 'E16 tipped sideways');
+  } finally { await t.close(); }
+}
 /* held the other way up (60 degrees past flat), then laid on the table: it stays turned, and runs on */
 async function e16turned(s, env) {
   var t = await flatPage(env);
@@ -624,7 +652,7 @@ async function e16turned(s, env) {
   } finally { await t.close(); }
 }
 async function e16flat(s, env) {
-  var parts = [e16reset, e16face, e16turned];
+  var parts = [e16reset, e16face, e16side, e16turned];
   for (var i = 0; i < parts.length; i++) {
     try { await parts[i](s, env); } catch (e) {
       s.check('E16 ' + parts[i].name + ': no exception', false, e && e.stack ? e.stack.split('\n').slice(0, 3).join(' | ') : String(e));
