@@ -821,7 +821,7 @@
     flip.auto = !!autoRun;
     flip.swapped = false;
     flip.startDue = false;
-    flip.shown = T.rem;
+    flip.shown = waitingMs();
     sim.flipping = true;
     sim.wakeAll();
     setStatus(STATUS.turning);
@@ -1665,7 +1665,8 @@
     if (flip.active) {
       var f = Math.min(1, Math.abs(sim.angle) / Math.PI);
       f = f * f * (3 - 2 * f);
-      flip.shown = T.rem + ((seq.gap ? phaseMs(seq.phase + 1) : remAt(sim.total - sim.nTop)) - T.rem) * f;
+      var from = waitingMs();
+      flip.shown = from + (turnedMs() - from) * f;
     }
     renderer.drawGlass(sim.angle + sim.tilt);            // reflections follow the room, not the glass
     renderer.syncDamage(sim.angle + sim.tilt, now);      // cracks glint as the glass turns
@@ -1673,7 +1674,7 @@
     maybeRetime(now, false);
     governor(simMs, dtMs);
     if (now - lastSave > 5000) { lastSave = now; if (T.state === 'running') saveSession(); }
-    showTime(flip.active && T.state !== 'idle' ? flip.shown : waitingMs());
+    showTime(flip.active ? flip.shown : waitingMs());
     showEnds();
     updateZen(now);
     if (dbg) updateDebug(now, dtMs);
@@ -1965,11 +1966,26 @@
    * over while it waited, by a hand, Flip, F or the phone: T.rem 0) shows the time it will run when
    * started, as after Reset: Start (or a tap) turns it over first and runs the sand that is below
    * (start). So a waiting glass shows its full time whichever bulb its sand is in, also while it
-   * turns. Only the readout: the glass waits as it did, T.rem 0.
+   * turns; and so does a paused one whose sand is all below (paused before a grain fell, then turned
+   * over: T.rem 0, where Start turns it over and runs it whole; from 1.22.1, where it read 00:00.0),
+   * but not one paused between two phases of a sequence, whose next phase Start goes on to. Only the
+   * readout: the glass waits as it did, T.rem 0.
    */
   function waitingMs() {
-    if (T.state !== 'idle' || T.rem > 0) return T.rem;
+    if (T.rem > 0 || !(T.state === 'idle' || (T.state === 'paused' && !seq.gap))) return T.rem;
     return remAt(sim.nTop > 0 ? sim.nTop : sim.total);
+  }
+  /**
+   * The time the readout will show once the glass under way has turned over: between two phases of a
+   * sequence the next one's length; else the time of the sand that is below now, which the turn makes
+   * the time left (swapEnds), or, where that leaves a waiting or paused glass with all its sand below,
+   * its whole time (waitingMs). As it turns the readout rolls from what it shows (waitingMs) to this,
+   * so it lands with no jump.
+   */
+  function turnedMs() {
+    if (seq.gap) return phaseMs(seq.phase + 1);
+    var there = remAt(sim.total - sim.nTop);
+    return there > 0 || T.state === 'running' ? there : remAt(sim.total);
   }
   function showTime(ms) {
     var f = fmt(ms);

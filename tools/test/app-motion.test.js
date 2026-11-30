@@ -52,7 +52,11 @@
  *     first glass, the work time on the clock; a tap begins Work.
  *     RUNNING, in TILTSWAP: turned over by the phone a running glass runs on, its clock swapped.
  *     PAUSED: a paused glass stays paused through two turns, its time swapped and back; so does one
- *     paused before a grain had fallen (all its sand above).
+ *     paused before a grain had fallen (all its sand above), and in between, its sand below, it
+ *     shows its whole time, the time Start runs it (re-pinned in 1.22.1, where it read 00:00.0 and
+ *     the check said so but did not look); turned over and back by the Flip button every frame
+ *     reads that time. Control: on fe2447a (--root, --only start) it reads 00:00.0 in between and
+ *     the Flip button's frames roll down to it and back.
  *     SAND (1.22.1): + Sand on a glass that waits with its sand all below adds none (sand above it
  *     would only take away from the whole time it shows, and run first): tapped, it says "Turn the
  *     glass over to add sand" with a buzz (30 ms), and the readout stays at the whole time; held, it
@@ -690,10 +694,33 @@ async function startPaused(s, env) {
     var e2 = await startRead(t);
     await sleep(800);
     var e3 = await startRead(t);
-    s.check('START PAUSED: paused before a grain had fallen (all its sand above), the phone turned over and back: paused both times (00:00.0 in between), never finished, never running, no grain through the neck',
-            e0.state === 'paused' && e0.top === e0.total && e1.state === 'paused' && e1.rem === 0 && e1.top === 0 && e1.status === 'Paused' &&
-            e2.state === 'paused' && Math.abs(e2.rem - 300000) < 0.5 && e2.top === e2.total && e3.state === 'paused' && e3.rem === e2.rem && e3.relSteps === 0 && e3.chime === 0 && e3.end === 0,
+    // (re-pinned in 1.22.1: in between it shows the whole time Start would run, where it read 00:00.0)
+    s.check('START PAUSED: paused before a grain had fallen (all its sand above), the phone turned over and back: paused both times, never finished, never running, no grain through the neck; ' +
+            'in between, its sand below, it shows its whole time (05:00.0), the time Start runs it (until 1.22.1 it read 00:00.0)',
+            e0.state === 'paused' && e0.top === e0.total && e1.state === 'paused' && e1.rem === 0 && e1.top === 0 && e1.status === 'Paused' && e1.shown === '05:00.0' &&
+            e2.state === 'paused' && Math.abs(e2.rem - 300000) < 0.5 && e2.top === e2.total && e2.shown === '05:00.0' &&
+            e3.state === 'paused' && e3.rem === e2.rem && e3.relSteps === 0 && e3.chime === 0 && e3.end === 0,
             'paused ' + startShow(e0) + '; turned over ' + startShow(e1) + '; back ' + startShow(e2) + '; ' + endedShow(e3));
+    // ... and the Flip button turns it over and back: every frame reads its whole time
+    var fl = [];
+    for (var k = 0; k < 2; k++) {
+      await t.eval(function () {
+        var log = window.__plog = [];
+        window.__plogOn = true;
+        (function f() { if (!window.__plogOn) return; log.push(document.getElementById('readout').textContent.replace(/\s+/g, '')); requestAnimationFrame(f); })();
+      });
+      await t.page.tap('#btn-flip');
+      await sleep(300);
+      await turnOver(t);
+      await sleep(300);
+      fl.push({ frames: await t.eval(function () { window.__plogOn = false; return window.__plog; }), after: await startRead(t) });
+    }
+    var odd = [];
+    fl.forEach(function (q, k) { q.frames.forEach(function (v) { if (v !== '05:00.0' && odd.length < 6) odd.push((k ? 'back: ' : 'over: ') + v); }); });
+    s.check('START PAUSED: ... and turned over and back by the Flip button: still paused, and every frame reads 05:00.0 (until 1.22.1 it rolled down to 00:00.0 and back)',
+            odd.length === 0 && fl[0].frames.length > 20 && fl[1].frames.length > 20 && fl[0].after.state === 'paused' && fl[0].after.rem === 0 && fl[0].after.top === 0 &&
+            fl[1].after.state === 'paused' && Math.abs(fl[1].after.rem - 300000) < 0.5 && fl[1].after.top === fl[1].after.total,
+            (odd.length ? 'other frames: ' + odd.join(', ') + '; ' : fl[0].frames.length + ' and ' + fl[1].frames.length + ' frames at 05:00.0; ') + 'over ' + startShow(fl[0].after) + ', back ' + startShow(fl[1].after));
     await H.invariants(s, t, 'START PAUSED');
   } finally { await t.close(); }
 }
