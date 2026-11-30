@@ -948,6 +948,25 @@ async function seams(t) {
     return { steps: steps, box: box, app: info.app.map(Math.round) };
   });
 }
+/**
+ * Until the page's picture holds still: screenshots 120 ms apart until two are the same (3 s at
+ * most). Held half way through a fade, a picture taken within a few frames was, about one time in
+ * two, a level darker inside the app's box than the one the page settles on (its styles the same
+ * in both, the canvas below the same); at the box's foot, where the bar's shadow is cut, that put
+ * GROUND's half-way measure on one side of its threshold or the other (13 against 12, or 10 to
+ * 11), so it failed about one run in two from 1.22.0 on. A quarter of a second after the hold,
+ * every picture was the settled one (24 of 24).
+ */
+async function still(t) {
+  var a = await t.page.screenshot(), b;
+  for (var i = 0; i < 25; i++) {
+    await sleep(120);
+    b = await t.page.screenshot();
+    if (a.equals(b)) return true;
+    a = b;
+  }
+  return false;
+}
 async function groundCase(env, look, size, how, routes, tag, mid) {
   var t = await opn(env, { storage: { background: look }, viewport: { width: size[0], height: size[1] }, routes: routes });
   await sleep(700);
@@ -956,9 +975,10 @@ async function groundCase(env, look, size, how, routes, tag, mid) {
   var held;
   if (how === 'zen') { await t.page.tap('#btn-zen'); await sleep(1900); }
   if (how === 'tune') { await tune.open(t); await sleep(900); }
-  if (how === 'fade') { await t.page.tap('#btn-look'); held = await holdFade(t, 0.5); }
+  var calm = true;
+  if (how === 'fade') { await t.page.tap('#btn-look'); held = await holdFade(t, 0.5); calm = await still(t); }
   var r = await seams(t);
-  if (how === 'fade') r.lk = held ? held.lk : null;
+  if (how === 'fade') { r.lk = held ? held.lk : null; r.still = calm; }
   if (SHOTS && (size[0] === 390 || mid)) await t.page.screenshot({ path: path.join(SHOTS, 'mode-ground-' + look + '-' + how + '-' + size.join('x') + (tag ? '-' + tag : '') + '.png') });
   await t.close();
   return r;
@@ -995,8 +1015,8 @@ async function shortGround(s, env, change) {
   }
   for (end of ['bottom', 'top']) for (look of ['dark', 'light']) {
     r = await groundCase(env, look, [393, 852], 'fade', [shortView(env, end, change)].concat(more), 'short-' + end + (change ? '-old' : ''), 'shot');
-    ok = ok && r.steps.length === 0 && r.lk > 0.3 && r.lk < 0.7;
-    rows.push(look + ' faded half way (' + r.lk + ') ' + end + (r.steps.length ? ' ' + JSON.stringify(r.steps.slice(0, 2)) : ' one'));
+    ok = ok && r.steps.length === 0 && r.lk > 0.3 && r.lk < 0.7 && r.still;
+    rows.push(look + ' faded half way (' + r.lk + (r.still ? '' : ', the picture never still') + ') ' + end + (r.steps.length ? ' ' + JSON.stringify(r.steps.slice(0, 2)) : ' one'));
   }
   return { ok: ok, rows: rows };
 }
