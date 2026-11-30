@@ -22,8 +22,11 @@
  *             reported at the next open (control: none without one)
  *  7 no GPU   without WebGPU the page says what it needs and that Real sand would stop for it
  *
- *   node tools/test/light-page-smoke.test.js [--port 9825] [--out file.json]
- *     --out: SwiftShader's probe region means and the results, written there (to set beside a phone's)
+ *   node tools/test/light-page-smoke.test.js [--port 9825] [--out file.json] [--rebase]
+ *     --out: SwiftShader's probe region means and the results, written there
+ *     --rebase: SwiftShader's probe region means for this light build written to
+ *       lab/light/probe-baseline.json, which the page sets a phone's beside; without it, this
+ *       run's must match that file's (it is of another light build: run with --rebase)
  */
 'use strict';
 var path = require('path');
@@ -34,6 +37,8 @@ var playwright = require('playwright');
 function arg(name, def) { var i = process.argv.indexOf(name); return i > 0 && i + 1 < process.argv.length ? process.argv[i + 1] : def; }
 var PORT = parseInt(arg('--port', process.env.PORT || '9825'), 10);
 var OUT = arg('--out', '');
+var REBASE = process.argv.indexOf('--rebase') > 0;
+var BASELINE = path.join(require('./lib/paths.js').ROOT, 'lab', 'light', 'probe-baseline.json');
 var ROOT = require('./lib/paths.js').ROOT;
 var URL0 = 'http://127.0.0.1:' + PORT + '/lab/light/?quick=1&offscreen=1';
 var count = 0, failures = 0, t0 = Date.now();
@@ -42,7 +47,12 @@ function check(ok, what, detail) {
   console.log((ok ? 'ok    ' : 'FAIL  ') + what + (detail !== undefined && detail !== '' ? '  — ' + String(detail).slice(0, 600) : ''));
   return ok;
 }
-function within(p, ms, what) { return Promise.race([p, new Promise(function (_, j) { setTimeout(function () { j(new Error(what + ': nothing after ' + ms / 1000 + ' s')); }, ms); })]); }
+/** p, or an error after ms (its timer cleared once p settles, so that a finished run exits at once). */
+function within(p, ms, what) {
+  var tm = null;
+  return Promise.race([p, new Promise(function (_, j) { tm = setTimeout(function () { j(new Error(what + ': nothing after ' + ms / 1000 + ' s')); }, ms); })])
+    .finally(function () { clearTimeout(tm); });
+}
 var BUILD = (/export const BUILD = '([^']+)'/.exec(fs.readFileSync(path.join(ROOT, 'realsand', 'build.mjs'), 'utf8')) || [])[1];
 
 async function main() {
@@ -104,12 +114,16 @@ async function main() {
     var rh = R.rhythm, c = R.costs, lg = R.long;
     check(rh.n > 10 && rh.median > 0 && /^(120|60|30|other)$/.test(rh.kind), 'the rhythm: ' + rh.n + ' intervals, median ' + Number(rh.median).toFixed(2) + ' ms (' + rh.kind + ')');
     var comp = (c.composite || []).filter(function (x) { return typeof x.ms === 'number'; });
-    check(comp.length >= 4 && comp.every(function (x) { return x.ms > 0 && x.mpx > 0; }) && [3, 2].every(function (s) { return comp.some(function (x) { return x.scale === s; }); }) &&
-          c.bakeSlice.ms > 0 && c.causticSlice.ms > 0 && c.shadow.ms > 0 && c.substep.ms > 0 && c.substep.points > 1000 && c.grains.ms > 0 &&
-          isFinite(c.submits.extraPct) && c.blur.with.frames > 0 && c.blur.without.frames > 0 && c.sweep.length === 8 && typeof c.sweepSays === 'string' &&
-          typeof c.timestamps.offered === 'boolean',
+    // (filled, not judged: a job far smaller than a submit's latency can come out at or below 0 in SwiftShader's noise)
+    var num = function (v) { return typeof v === 'number' && isFinite(v); };
+    var parts = { composite: comp.length >= 4 && comp.every(function (x) { return x.ms > 0 && x.mpx > 0; }) && [3, 2].every(function (s) { return comp.some(function (x) { return x.scale === s; }); }),
+      slices: num(c.bakeSlice.ms) && num(c.causticSlice.ms) && num(c.shadow.ms), sand: c.substep.ms > 0 && c.substep.points > 1000 && num(c.grains.ms),
+      submits: num(c.submits.one) && num(c.submits.two) && num(c.submits.extraPct), blur: c.blur.with.frames > 0 && c.blur.without.frames > 0 && num(c.blur.costMs),
+      sweep: c.sweep.length === 8 && c.sweep.every(function (x) { return num(x.ms); }) && typeof c.sweepSays === 'string', timestamps: typeof c.timestamps.offered === 'boolean' && Array.isArray(c.timestamps.passes) };
+    var bad = Object.keys(parts).filter(function (k) { return !parts[k]; });
+    check(bad.length === 0,
       'the costs: the composite at 3x and 2x (' + comp.map(function (x) { return x.scale + 'x ' + x.precision + ' ' + x.optics; }).join(', ') + '), a bake and a caustic slice, the shadow map, Real sand\'s substep and grains, one submit against two, the panel\'s blur, the sweep, timestamp-query ' + (c.timestamps.offered ? 'offered' : 'not offered'),
-      JSON.stringify({ submits: c.submits, blur: { costMs: c.blur.costMs, breaks: c.blur.breaks } }));
+      bad.length ? 'not right: ' + bad.join(', ') + ' ' + JSON.stringify({ slices: [c.bakeSlice, c.causticSlice, c.shadow], sweep: c.sweep }) : JSON.stringify({ submits: c.submits, blur: { costMs: c.blur.costMs, breaks: c.blur.breaks } }));
     check(lg.ended === 'done' && lg.segments.length >= 4 && lg.segments.some(function (s) { return s.kind === 'sand'; }) && lg.segments.some(function (s) { return s.kind === 'light'; }) &&
           lg.bursts.length >= 2 && lg.totals.sand && lg.totals.light && lg.owner.shape && lg.heaviest.shape && typeof lg.wakeLock === 'string',
       'twenty minutes, in seconds: ' + lg.segments.length + ' segments of sand alone and with the light, at ' + lg.owner.shape + ' then the heaviest (' + lg.heaviest.shape + '), ' + lg.bursts.length + ' bursts; wake lock: ' + lg.wakeLock,
@@ -129,6 +143,18 @@ async function main() {
     check(same && p1.length === 13 && dist(by.sand, by['wall left']) > 30 && dist(by['upper sand'], by['upper empty']) > 30,
       'the probe scene: the same region means twice; the sand differs from the wall and from the empty bulb (it is not a flat picture: control)',
       JSON.stringify({ sand: by.sand, wall: by['wall left'], empty: by['upper empty'] }));
+    var vs = R.probe.vs;
+    if (REBASE) {
+      var old = fs.existsSync(BASELINE) ? JSON.parse(fs.readFileSync(BASELINE, 'utf8')) : null, M0 = await import(path.join(ROOT, 'lab', 'light', 'measure.mjs'));
+      fs.writeFileSync(BASELINE, JSON.stringify({ light: R.meta.light, page: R.meta.page, adapter: 'SwiftShader', note: 'the probe scene\'s region means in SwiftShader (tools/test/light-page-smoke.test.js --rebase); the page sets a phone\'s beside them',
+        regions: p1.map(function (x) { return { name: x.name, r: x.r, g: x.g, b: x.b }; }) }, null, 1) + '\n');
+      var ch = old ? M0.probeAgainst(p1, old.regions) : null;
+      console.log('rebased ' + BASELINE + (old ? ' (was light ' + old.light + '; the largest change ' + (ch ? ch.worst.d.toFixed(2) + ' at ' + ch.worst.name : 'none in common') + ')' : ' (new)'));
+    } else {
+      check(vs && typeof vs === 'object' && vs.n === 13 && vs.worst.d <= 1,
+        'the probe matches SwiftShader\'s numbers kept for this light (lab/light/probe-baseline.json): the largest difference ' + (vs && vs.worst ? vs.worst.d.toFixed(2) + ' of 255' : '-'),
+        typeof vs === 'string' ? vs + ' (run with --rebase)' : JSON.stringify(vs));
+    }
     var left = await L(function () { return window.__light.missing(); });
     check(left.length === 0, 'every field of the results is filled', left.join(', '));
     var text = await L(function () { return window.__light.text(); });
@@ -181,6 +207,6 @@ async function main() {
     server.close();
   }
   console.log('light-page-smoke: ' + (count - failures) + '/' + count + ' passed in ' + Math.round((Date.now() - t0) / 1000) + ' s');
-  if (failures) process.exitCode = 1;
 }
-main();
+// (as lab-sand: the browser's last connections to the server would keep Node waiting)
+main().catch(function (e) { check(false, 'no exception', String(e && e.stack || e)); }).then(function () { process.exit(failures ? 1 : 0); });

@@ -62,10 +62,10 @@ function sample(M) {
   Object.assign(r.long, { owner: { shape: 'classic', grain: 'classic' }, heaviest: { shape: 'onion' },
     segments: [{ phase: 'owner', index: 0, kind: 'sand', s: 30 }], minutes: [{ phase: 'owner', minute: 0, rafMedian: 16.7 }], bursts: [{ phase: 'owner', t: 0, ms: 1.5 }],
     wakeLock: 'held', ended: 'done',
-    totals: { sand: { minutes: 15, substepsPerS: 478, simReal: 0.99, skipped: 3, rafMedian: 16.7, heldShare: 0.01, guardTrips: 0 },
-              light: { minutes: 15, substepsPerS: 470, simReal: 0.98, skipped: 9, rafMedian: 16.7, heldShare: 0.02, guardTrips: 0 } } });
+    totals: { sand: { minutes: 15, drawnPerS: 60, substepsPerS: 478, simReal: 0.99, skipped: 3, rafMedian: 16.7, heldShare: 0.01, guardTrips: 0 },
+              light: { minutes: 15, drawnPerS: 58, substepsPerS: 470, simReal: 0.98, skipped: 9, rafMedian: 16.7, heldShare: 0.02, guardTrips: 0 } } });
   Object.assign(r.hdr, { answer: 'no', echo: { toneMapping: { mode: 'extended' } }, media: true, limitTried: true });
-  Object.assign(r.probe, { w: 360, h: 780, regions: [{ name: 'sand', r: 200, g: 170, b: 120, n: 100 }] });
+  Object.assign(r.probe, { w: 360, h: 780, regions: [{ name: 'sand', r: 200, g: 170, b: 120, n: 100 }], vs: { against: 'swiftshader (light standin-1)', worst: { name: 'sand', d: 1.5 }, mean: 0.7, n: 13 } });
   r.crash.lastRun = 'none';
   return r;
 }
@@ -231,6 +231,11 @@ function sample(M) {
   var ra = M.regionMeans(rgba, w, h, bpr, false, regs), rb = M.regionMeans(bgra, w, h, bpr, true, regs), rx = M.regionMeans(bgra, w, h, bpr, false, regs);
   check(ra[0].r === 200 && ra[0].b === 50 && ra[0].n === 50 && ra[1].g === 20 && ra[2].r === 105 && JSON.stringify(ra) === JSON.stringify(rb) && rx[0].r === 50,
     'the probe\'s region means: the mean of each box, bgra read as rgba once swapped; read unswapped, red and blue trade places (control)');
+  var mine = [{ name: 'a', r: 10, g: 20, b: 30 }, { name: 'b', r: 100, g: 100, b: 100 }, { name: 'c', r: 5, g: 5, b: 5 }];
+  var basel = [{ name: 'a', r: 10, g: 22, b: 30 }, { name: 'b', r: 100, g: 100, b: 96.5 }, { name: 'z', r: 0, g: 0, b: 0 }];
+  var va = M.probeAgainst(mine, basel), vb = M.probeAgainst(mine, mine), vc = M.probeAgainst(mine, [{ name: 'q', r: 0, g: 0, b: 0 }]);
+  check(va.worst.name === 'b' && va.worst.d === 3.5 && va.mean === 2.75 && va.n === 2 && vb.worst.d === 0 && vb.mean === 0 && vc === null,
+    'beside SwiftShader\'s: the largest channel difference and where (3.5 at b), the mean over the regions in both; the same numbers differ by nothing; none in common is null (control)', JSON.stringify(va));
   check(M.PROBE_REGIONS.length >= 10 && M.PROBE_REGIONS.every(function (R) { return R.x1 > R.x0 && R.y1 > R.y0 && R.x0 >= 0 && R.y1 <= 1; }) && new Set(M.PROBE_REGIONS.map(function (R) { return R.name; })).size === M.PROBE_REGIONS.length,
     'the probe\'s ' + M.PROBE_REGIONS.length + ' regions are boxes inside the frame, each named once');
 
@@ -259,7 +264,7 @@ function sample(M) {
   check(['R1', 'R2', 'R3', 'R4', 'R5', 'R8', 'R9', 'R10'].every(function (k) { return none[k].ok === null; }), '... and with nothing measured each says so instead of judging (control)');
 
   var txt = M.summaryText(full), engine = sample(M); engine.meta.lightKind = 'engine'; engine.meta.light = 'light-1';
-  var want = ['Opened in a Safari tab; the owner is asked for both', 'the stand-in composite', 'Real sand build 11', 'Real sand would run here', 'Start (cold: the first open of this build)',
+  var want = ['the largest difference 1.5 (of 255) at sand', 'Opened in a Safari tab; the owner is asked for both', 'the stand-in composite', 'Real sand build 11', 'Real sand would run here', 'Start (cold: the first open of this build)',
     'stayed on screen', 'Rhythm at rest: 16.67 ms between frames', 'Costs (bursts of 8 and 32', '3x f32 step2 1.500', 'in one submit', 'The long run (done)', 'sand + light:', 'Brighter than white: "no"',
     'Same picture (360 x 780)', 'R1:', 'R10:', 'Every field is filled.'];
   var lacking = want.filter(function (w) { return txt.indexOf(w) < 0; });
@@ -273,6 +278,11 @@ function sample(M) {
   check(all.indexOf(txt) === 0 && json.verdicts && json.verdicts.R9.ok === true && json.costs.substep.points === 33000 && JSON.parse(M.resultsText(nan).split('\n\n').slice(1).join('\n\n')).costs.shadow.ms === 'NaN',
     'Copy results: the summary, then the JSON with the verdicts; a number that is not finite is written as text, not lost as null');
 
+  var ge = M.gpuEstimate(full), sandMs = 478 * 1.4 + 60 * 0.8, lightMs = 470 * 1.4 + 58 * (0.8 + 1.5);
+  var noCosts = sample(M); noCosts.costs.substep = null;
+  check(ge && near(ge.sandBusy, sandMs / 1000, 1e-9) && near(ge.lightBusy, lightMs / 1000, 1e-9) && near(ge.morePct, 100 * (lightMs / sandMs - 1), 1e-9) && M.gpuEstimate(noCosts) === null &&
+        new RegExp("about " + (100 * (lightMs / sandMs - 1)).toFixed(0) + " % more GPU time").test(txt) && (100 * (lightMs / sandMs - 1)).toFixed(0) === "10" && /run section 3 too for an estimate/.test(M.summaryText(noCosts)),
+    'the light\'s share of the GPU, estimated: substeps a second times a substep, frames drawn times the grains (and the composite with the light): ' + (ge ? (100 * ge.sandBusy).toFixed(0) + ' % against ' + (100 * ge.lightBusy).toFixed(0) + ' %' : '-') + '; without the costs, none (control)');
   check(M.whereOpened({ standalone: true, ua: 'x', ios: true }) === 'Home Screen' && M.whereOpened({ standalone: false, ua: full.meta.ua, ios: true }) === 'Safari tab' &&
         M.whereOpened({ standalone: false, ua: full.meta.ua.replace('Version/26.1', 'CriOS/140.0'), ios: true }) === 'browser tab' && M.whereOpened({ standalone: false, ua: 'Mozilla/5.0 (X11; Linux) Chrome/140 Safari/537.36', ios: false }) === 'browser tab',
     'where it was opened: the Home Screen, a Safari tab, another browser on the iPhone or a computer (control: Chrome on iOS is not Safari)');

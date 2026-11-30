@@ -23,7 +23,8 @@
  * Part of the Hourglass project. License: GPL-3.0-or-later. Real sand's solver derives from Smoosh
  * (MIT) and EA's PB-MPM (BSD-3-Clause): see ../../realsand/LICENSES.md.
  */
-import { createLight, LIGHT_BUILD, LIGHT_KIND } from './standin.mjs';
+// the light: the stand-in until the engine lands; then this path changes, and nothing else (its LIGHT_KIND, if it has none, is the engine's)
+import * as Light from './standin.mjs';
 import * as M from './measure.mjs';
 import * as G from './test-gpu.mjs';
 import { buildGlass } from '../../realsand/glass.mjs';
@@ -42,6 +43,7 @@ const Q = new URLSearchParams(location.search);
 const QUICK = Q.get('quick') === '1', OFFSCREEN = Q.get('offscreen') === '1';
 const $ = id => document.getElementById(id);
 const P = globalThis.HourglassPhysics;       // glass/shapes.js: makeGeometry, profile, SHAPES, SHAPE_ORDER
+const { createLight, LIGHT_BUILD } = Light, LIGHT_KIND = Light.LIGHT_KIND || 'engine';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const nowMs = () => performance.now();
 
@@ -412,7 +414,6 @@ async function boot() {
       return l;
     })();
     [solver, light] = await Promise.all([sandP, lightP]);
-    pipeGroup = 'page';
     checks.push({ code: 'load', ok: true }, { code: 'compile', ok: true });
     // the grains into the light's sand layer: GrainRenderer in its format
     light.setScene({ v: 1, room: 'plaster and stone', frame: true });
@@ -425,7 +426,8 @@ async function boot() {
     await light.setGlass({ ...glass.geo, bore: Array.from(glass.bore) });
     await light.setSize({ w: view.w, h: view.h, dpr: view.dpr });
     grainsL.format = light.sandTarget().format;
-    await grainsL.init(solver.shaders);
+    await grainsL.init(solver.shaders);                     // (Real sand's grains in the sand layer's format: counted with Real sand's)
+    pipeGroup = 'page';
     Object.assign(R.start, { sandPipelinesMs: tSand, lightPipelinesMs: tLight, pipelines: pipeLog.filter(x => x.group === 'sand' || x.group === 'light').map(x => ({ label: x.label, kind: x.kind, ms: x.ms, group: x.group })) });
     // the app's self-test, on this glass
     const sg = glass.g, maxP = Math.ceil(glass.points * 1.05) + 1024;
@@ -581,7 +583,9 @@ async function runCosts() {
   const targets = { 3: G.makeTarget(device, view.w * 3 * k, view.h * 3 * k, format, 'light-test/3x'), 2: G.makeTarget(device, view.w * 2 * k, view.h * 2 * k, format, 'light-test/2x') };
   const mpx = t => t.width * t.height / 1e6;
   const was = LIVE_QUALITY;
+  const halt = () => { if (stopNow) throw new Error('stopped'); };
   const one = async (label, job, target, opts = {}) => {
+    halt();
     const r = await G.burst(device, B, (enc, i) => light.bench(enc, target, job, { pose, uniforms: i === 0, k: i, ...opts }), 'light-test/' + label);
     return M.burstOf(r.smallMs, r.bigMs, B.small, B.big);
   };
@@ -604,6 +608,7 @@ async function runCosts() {
       R.costs[key] = { ms: b.ms, fixed: b.fixed };
     }
     // Real sand's substep on this glass, as the sand lab times it (the sand put back after)
+    halt();
     say('busy-text', 'Costs: Real sand\'s substep');
     const snap = { data: await solver.readParticles(), n: solver.count };
     const SB = QUICK ? { small: 4, big: 12, rounds: 2 } : M.SUBSTEP_BURST;
@@ -618,6 +623,7 @@ async function runCosts() {
     const gr = await G.burst(device, B, enc => grainsL.encode(enc, solver.count, look), 'light-test/grains');
     R.costs.grains = { ms: M.burstOf(gr.smallMs, gr.bigMs, B.small, B.big).ms };
     // one submit a frame against two (R9): a frame of 8 substeps, the grains and the composite
+    halt();
     say('busy-text', 'Costs: one submit a frame against two');
     const frameOne = () => solver.run(8, set, () => f, enc => { grainsL.encode(enc, solver.count, look); light.bench(enc, targets[3], 'composite', { pose }); }, null);
     const frameTwo = () => {
@@ -635,13 +641,14 @@ async function runCosts() {
     R.costs.submits = { one: one1, two: two1, extraPct: 100 * (two1 - one1) / one1 };
     solver.upload(snap.data, snap.n);
     // the synthetic sweep
+    halt();
     say('busy-text', 'Costs: the synthetic sweep');
-    const sw = await G.makeSweep(device, format), srows = [];
+    const sw = await G.makeSweep(device, format), srows = [], SW = QUICK ? B : M.SWEEP_BURST;
     for (const scale of [3, 2]) for (const it of [0, 32, 128, 512]) {
       const tg = targets[scale];
       sw.set(it, tg.width, tg.height);
-      const r = await G.burst(device, B, enc => sw.encode(enc, tg), 'light-test/sweep');
-      srows.push({ scale, iterations: it, ms: M.burstOf(r.smallMs, r.bigMs, B.small, B.big).ms, mpx: mpx(tg) });
+      const r = await G.burst(device, SW, enc => sw.encode(enc, tg), 'light-test/sweep');
+      srows.push({ scale, iterations: it, ms: M.burstOf(r.smallMs, r.bigMs, SW.small, SW.big).ms, mpx: mpx(tg) });
     }
     sw.destroy();
     R.costs.sweep = srows;
@@ -660,9 +667,10 @@ async function runCosts() {
       pt.destroy();
     } else R.costs.timestamps = { offered: false, passes: [] };
     // the app's panel with its backdrop blur over the live canvas, against none (R10)
+    halt();
     await blurTest();
   } catch (e) {
-    fail('costs: ' + String(e && e.message || e));
+    if (String(e && e.message) === 'stopped') log('costs: stopped'); else fail('costs: ' + String(e && e.message || e));
   } finally {
     targets[3].destroy(); targets[2].destroy();
     await light.setQuality(was).catch(() => {});
@@ -722,7 +730,7 @@ function addTo(a, row) {
 }
 function accOut(a, extra) {
   const gpu = (a.gpuRows || []).map(r => r.gpuMs).filter(Number.isFinite);
-  return { ...extra, s: a.real, frames: a.frames, drawn: a.drawn, skipped: a.skipped, substepsPerS: a.real > 0 ? a.steps / a.real : NaN, simReal: a.real > 0 ? a.sim / a.real : NaN,
+  return { ...extra, s: a.real, frames: a.frames, drawn: a.drawn, skipped: a.skipped, drawnPerS: a.real > 0 ? a.drawn / a.real : NaN, substepsPerS: a.real > 0 ? a.steps / a.real : NaN, simReal: a.real > 0 ? a.sim / a.real : NaN,
     heldShare: a.real > 0 ? a.held / a.real : NaN, rafMedian: M.median(a.raf), rafP95: M.percentile(a.raf, 95), gpuMs: M.median(gpu), guardTrips: a.guardTrips };
 }
 let longRun = null;
@@ -828,7 +836,7 @@ function totals(segs) {
     const ss = segs.filter(s => s.kind === kind && s.s > 0);
     if (!ss.length) continue;
     const real = ss.reduce((a, s) => a + s.s, 0), w = s => s.s / real;
-    out[kind] = { minutes: real / 60, substepsPerS: ss.reduce((a, s) => a + w(s) * (s.substepsPerS || 0), 0), simReal: ss.reduce((a, s) => a + w(s) * (s.simReal || 0), 0),
+    out[kind] = { minutes: real / 60, drawnPerS: ss.reduce((a, s) => a + w(s) * (s.drawnPerS || 0), 0), substepsPerS: ss.reduce((a, s) => a + w(s) * (s.substepsPerS || 0), 0), simReal: ss.reduce((a, s) => a + w(s) * (s.simReal || 0), 0),
       skipped: ss.reduce((a, s) => a + s.skipped, 0), rafMedian: M.median(ss.map(s => s.rafMedian)), heldShare: ss.reduce((a, s) => a + w(s) * (s.heldShare || 0), 0),
       guardTrips: ss.reduce((a, s) => a + s.guardTrips, 0) };
   }
@@ -856,12 +864,14 @@ async function startHDR() {
     // (headless browsers cannot present a WebGPU canvas, and SwiftShader's GPU process stops if asked to: ?offscreen=1 configures them and draws nothing)
     if (OFFSCREEN) { log('brighter than white: the canvases configured, not drawn (offscreen)'); render(); return; }
     const t0 = nowMs();
-    const tick = () => {
-      if (!hdr || !hdr.on) return;
-      if (!busy) try { hdr.pS.draw(hdr.sdr.getCurrentTexture(), (nowMs() - t0) / 1000); hdr.pH.draw(hdr.hdr.getCurrentTexture(), (nowMs() - t0) / 1000); } catch (e) { /* (a canvas that cannot present) */ }
-      setTimeout(() => requestAnimationFrame(tick), 30);
+    // (drawn only while section 5 is on screen and nothing is being measured: it is GPU work of its own)
+    hdr.tick = () => {
+      if (!hdr || !hdr.on) { if (hdr) hdr.ticking = false; return; }
+      if (!busy && !document.body.classList.contains('measuring')) try { hdr.pS.draw(hdr.sdr.getCurrentTexture(), (nowMs() - t0) / 1000); hdr.pH.draw(hdr.hdr.getCurrentTexture(), (nowMs() - t0) / 1000); } catch (e) { /* (a canvas that cannot present) */ }
+      setTimeout(() => requestAnimationFrame(hdr.tick), 30);
     };
-    requestAnimationFrame(tick);
+    hdr.ticking = true;
+    requestAnimationFrame(hdr.tick);
   } catch (e) {
     R.hdr.echo = 'n/a: ' + String(e && e.message || e).slice(0, 80);
     log('brighter than white: ' + R.hdr.echo);
@@ -900,6 +910,11 @@ async function runProbe() {
     R.probe.w = PR.w; R.probe.h = PR.h;
     R.probe.regions = M.regionMeans(px.bytes, px.w, px.h, px.bpr, /^bgra/.test(format)).map(r => ({ name: r.name, r: +r.r.toFixed(2), g: +r.g.toFixed(2), b: +r.b.toFixed(2), n: r.n }));
     log('the probe scene: ' + R.probe.regions.map(r => `${r.name} ${n(r.r, 0)},${n(r.g, 0)},${n(r.b, 0)}`).join('; '));
+    // beside SwiftShader's, when its numbers for this light are kept here (tools/test/light-page-smoke.test.js --rebase)
+    let base = null;
+    try { const res = await fetch(new URL('./probe-baseline.json', import.meta.url), { cache: 'no-store' }); base = res.ok ? await res.json() : null; } catch (e) { base = null; }
+    const vs = base && base.light === LIGHT_BUILD ? M.probeAgainst(R.probe.regions, base.regions) : null;
+    R.probe.vs = vs ? { against: `${base.adapter} (light ${base.light})`, ...vs } : base ? `n/a: SwiftShader's numbers here are of light ${base.light}, not ${LIGHT_BUILD}` : 'n/a: no numbers of SwiftShader\'s here';
   } catch (e) { fail('the probe: ' + String(e && e.message || e)); }
   tg?.destroy();
   light.setLights(SUN, MOON, 0);
@@ -987,7 +1002,13 @@ function bindUI() {
     b.addEventListener('click', () => { prefs.grain = id; store.set(PREFS, prefs); render(); });
     grains.appendChild(b);
   }
-  const io = new IntersectionObserver(es => { for (const e of es) if (e.isIntersecting && e.target.id === 's5') startHDR(); }, { threshold: 0.3 });
+  const io = new IntersectionObserver(es => {
+    for (const e of es) if (e.target.id === 's5') {
+      if (!e.isIntersecting) { if (hdr) hdr.on = false; continue; }
+      if (!hdr) startHDR();
+      else if (hdr.tick) { hdr.on = true; if (!hdr.ticking) { hdr.ticking = true; requestAnimationFrame(hdr.tick); } }
+    }
+  }, { threshold: 0.3 });
   io.observe($('s5'));
   window.addEventListener('resize', () => layout());
   document.addEventListener('visibilitychange', async () => {
@@ -1026,7 +1047,9 @@ function render() {
   renderLong();
   const h = R.hdr;
   rowsInto('r-hdr', [['your answer', h.answer || '-'], ['the canvas says', typeof h.echo === 'object' && h.echo ? JSON.stringify(h.echo) : String(h.echo)], ['HDR display (media query)', String(h.media)]]);
-  rowsInto('r-probe', R.probe.regions ? R.probe.regions.map(r => [r.name, `${n(r.r, 0)}, ${n(r.g, 0)}, ${n(r.b, 0)}`]) : [['not rendered', '']]);
+  const pv = R.probe.vs;
+  rowsInto('r-probe', R.probe.regions ? R.probe.regions.map(r => [r.name, `${n(r.r, 0)}, ${n(r.g, 0)}, ${n(r.b, 0)}`])
+    .concat([['against SwiftShader', pv && typeof pv === 'object' ? `largest ${n(pv.worst.d, 1)} at ${pv.worst.name}, mean ${n(pv.mean, 1)}` : String(pv)]]) : [['not rendered', '']]);
   const left = M.missing(R);
   say('r-left', left.length ? `${left.length} fields not filled yet` : 'Every field is filled.');
   showBuild();

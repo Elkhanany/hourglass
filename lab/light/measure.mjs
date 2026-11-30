@@ -65,6 +65,12 @@ export function cadence(intervals) {
  * ---------------------------------------------------------------------------------------- */
 /** The sand lab's bursts for the composite and the slices (plan B.8 Brief B 3): 8 against 32 in one command buffer, 10 rounds. */
 export const BURST = Object.freeze({ small: 8, big: 32, rounds: 10 });
+/**
+ * The synthetic sweep's bursts: 4 against 16, 5 rounds. A pass of 512 loop iterations at 3x is
+ * tens of ms on a phone, so the sand lab's 8 against 32, 10 rounds would take the sweep alone
+ * near half a minute; Costs is meant to take about a minute.
+ */
+export const SWEEP_BURST = Object.freeze({ small: 4, big: 16, rounds: 5 });
 /** Real sand's substep, as the sand lab times it (lab/sand/main.mjs burst): 24 against 96 substeps, 10 rounds. */
 export const SUBSTEP_BURST = Object.freeze({ small: 24, big: 96, rounds: 10 });
 /**
@@ -285,6 +291,24 @@ export function regionMeans(bytes, w, h, bpr, bgra, regions = PROBE_REGIONS) {
   });
 }
 
+/**
+ * The probe's region means against a baseline's (SwiftShader's, kept beside the page as
+ * probe-baseline.json for one light build): the largest difference of a channel, 0 to 255, and
+ * where; the mean of each region's largest. Regions not in both are left out. Null for none in both.
+ */
+export function probeAgainst(regions, base) {
+  const by = new Map((base || []).map(r => [r.name, r]));
+  let worst = { name: '', d: 0 }, sum = 0, k = 0;
+  for (const r of regions || []) {
+    const b = by.get(r.name);
+    if (!b) continue;
+    const d = Math.max(Math.abs(r.r - b.r), Math.abs(r.g - b.g), Math.abs(r.b - b.b));
+    sum += d; k++;
+    if (d > worst.d || !worst.name) worst = { name: r.name, d };
+  }
+  return k ? { worst, mean: sum / k, n: k } : null;
+}
+
 /* ---------------------------------------------------------------------------------------- *
  *  Where the page was opened
  * ---------------------------------------------------------------------------------------- */
@@ -312,7 +336,7 @@ export function newResults() {
     costs: { composite: null, bakeSlice: null, causticSlice: null, shadow: null, substep: null, grains: null, submits: null, blur: null, sweep: null, sweepSays: null, timestamps: null },
     long: { owner: null, heaviest: null, segments: null, minutes: null, bursts: null, wakeLock: null, ended: null, totals: null },
     hdr: { answer: null, echo: null, media: null, limitTried: null },
-    probe: { w: null, h: null, regions: null },
+    probe: { w: null, h: null, regions: null, vs: null },
     crash: { lastRun: null },
     errors: [], log: []
   };
@@ -381,6 +405,22 @@ export function verdicts(r) {
   return v;
 }
 
+/**
+ * The light's share of the GPU, estimated (plan B.3: no web API reads heat or battery; this is
+ * from the GPU's busy time): a second of sand alone is its substeps times a substep's cost (the
+ * burst's) plus its frames times the grains' drawing; with the light, the composite at 3x (step 2's
+ * optics, f32) on every frame drawn. From the long run's rates and section 3's costs; null without them.
+ */
+export function gpuEstimate(r) {
+  const c = r.costs || {}, t = r.long && r.long.totals;
+  const sub = c.substep && c.substep.ms, gr = c.grains && c.grains.ms;
+  const comp = (c.composite || []).find(x => x.scale === 3 && x.precision === 'f32' && x.optics === 'step2');
+  if (!fin(sub) || !fin(gr) || !comp || !fin(comp.ms) || !t || !t.sand || !t.light) return null;
+  const sand = t.sand.substepsPerS * sub + t.sand.drawnPerS * gr, light = t.light.substepsPerS * sub + t.light.drawnPerS * (gr + comp.ms);
+  if (!fin(sand) || !fin(light) || sand <= 0) return null;
+  return { sandBusy: sand / 1000, lightBusy: light / 1000, morePct: 100 * (light / sand - 1) };
+}
+
 /** A number for the summary: d decimals, or '-' when it is not one. */
 export function n(v, d = 1) { return fin(v) ? v.toFixed(d) : '-'; }
 
@@ -433,13 +473,16 @@ export function summaryText(r) {
       if (t) L.push(`  ${k === 'sand' ? 'sand only' : 'sand + light'}: ${n(t.minutes, 1)} min, ${n(t.substepsPerS, 0)} substeps a second, simulated/real ${n(t.simReal, 3)}, frames skipped ${t.skipped}, rhythm ${n(t.rafMedian, 2)} ms, held below real time ${n(100 * t.heldShare, 1)} %, heat guard trips ${t.guardTrips}`);
     }
     if (lg.bursts && lg.bursts.length) L.push('  the composite\'s burst every 5 minutes: ' + lg.bursts.map(b => `${b.phase} ${n(b.t / 60, 0)} min ${n(b.ms, 3)} ms`).join(', '));
+    const ge = gpuEstimate(r);
+    L.push(ge ? `  the GPU busy ${n(100 * ge.sandBusy, 0)} % of the time with sand alone, ${n(100 * ge.lightBusy, 0)} % with the light: about ${n(ge.morePct, 0)} % more GPU time, so more battery (estimated from the bursts and the run's rates)` : '  the light\'s share of the GPU: run section 3 too for an estimate');
   }
   // 5 brighter than white
   const h = r.hdr || {};
   if (h.answer) L.push(`Brighter than white: "${h.answer}"${h.answer === 'not sure' ? ' (counts as no)' : ''}; the HDR canvas said it is ${typeof h.echo === 'object' && h.echo ? JSON.stringify(h.echo) : h.echo} (an echo, not trusted).`);
   // 6 same picture
   const p = r.probe || {};
-  if (p.regions) L.push(`Same picture (${p.w} x ${p.h}): ` + p.regions.map(x => `${x.name} ${n(x.r, 0)},${n(x.g, 0)},${n(x.b, 0)}`).join('; '));
+  if (p.regions) L.push(`Same picture (${p.w} x ${p.h}): ` + p.regions.map(x => `${x.name} ${n(x.r, 0)},${n(x.g, 0)},${n(x.b, 0)}`).join('; ') +
+    (p.vs && typeof p.vs === 'object' ? `; against ${p.vs.against}: the largest difference ${n(p.vs.worst.d, 1)} (of 255) at ${p.vs.worst.name}, ${n(p.vs.mean, 1)} on average` : p.vs ? `; ${p.vs}` : ''));
   // the rules
   const v = verdicts(r);
   L.push('The plan\'s rules (B.7):');

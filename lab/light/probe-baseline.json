@@ -1,0 +1,86 @@
+{
+ "light": "standin-1",
+ "page": "1",
+ "adapter": "SwiftShader",
+ "note": "the probe scene's region means in SwiftShader (tools/test/light-page-smoke.test.js --rebase); the page sets a phone's beside them",
+ "regions": [
+  {
+   "name": "top edge",
+   "r": 228.61,
+   "g": 225.75,
+   "b": 219.13
+  },
+  {
+   "name": "bottom edge",
+   "r": 231.79,
+   "g": 228.28,
+   "b": 220.75
+  },
+  {
+   "name": "wall left",
+   "r": 164.99,
+   "g": 157.14,
+   "b": 146.67
+  },
+  {
+   "name": "wall right",
+   "r": 98.15,
+   "g": 98.15,
+   "b": 98.48
+  },
+  {
+   "name": "upper empty",
+   "r": 100.86,
+   "g": 102.85,
+   "b": 106.16
+  },
+  {
+   "name": "upper sand",
+   "r": 214,
+   "g": 176,
+   "b": 120
+  },
+  {
+   "name": "neck",
+   "r": 160.14,
+   "g": 142.83,
+   "b": 117.33
+  },
+  {
+   "name": "stream",
+   "r": 169.66,
+   "g": 147.95,
+   "b": 114.69
+  },
+  {
+   "name": "sand top",
+   "r": 162.68,
+   "g": 143.28,
+   "b": 114.92
+  },
+  {
+   "name": "sand",
+   "r": 214,
+   "g": 176,
+   "b": 120
+  },
+  {
+   "name": "beside the glass",
+   "r": 97.88,
+   "g": 97.88,
+   "b": 98.21
+  },
+  {
+   "name": "table",
+   "r": 200.4,
+   "g": 192.76,
+   "b": 180.65
+  },
+  {
+   "name": "whole",
+   "r": 136.99,
+   "g": 131.13,
+   "b": 122.5
+  }
+ ]
+}
