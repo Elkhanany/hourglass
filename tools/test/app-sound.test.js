@@ -72,7 +72,11 @@
  *             rise all the same, the ambience under -20 dB 0.3 s after the return. A window on a
  *             computer, hidden and shown with its context running all the while: no begin, no
  *             rise. (Until 1.22.1 the return was the resume's rise, the sand at a third of its
- *             level at once; in 1.22.0 everything came back over half a second.)
+ *             level at once; in 1.22.0 everything came back over half a second.) And as it is
+ *             rendered (a tap on the output, an AudioWorklet, the page busy for its first 60 ms
+ *             back, as a frame that catches up is): every block after the lock until the rise
+ *             begins is under -40 dB against the output's level before it (until 1.22.1 the first
+ *             tens of milliseconds were the sound from before the lock at its level, then cut off)
  *
  * Every check has its control: the same measurements on a copy of the app with that one thing
  * undone (a line taken out of app.js or audio.js, a rule more in the style sheet), which must
@@ -875,10 +879,14 @@ function restoredOk(m) {
 /** The page's side: the sand's real level (the output's gain times the hush bed's) and the ambience's (times its bus's), and the begins asked for. */
 function levelsInit(t) {
   return t.eval(function () {
-    var A = window.Hourglass.audio, W = window.__ret = { begins: [], next: null }, begin = A.begin, onState = A._onState;
+    var A = window.Hourglass.audio, W = window.__ret = { begins: [], next: null, onAt: undefined }, begin = A.begin, onState = A._onState;
     A.begin = function (sec, resumed) { W.begins.push({ seconds: +(+sec).toFixed(2), resumed: !!resumed, state: window.Hourglass.timer.state }); return begin.apply(A, arguments); };
-    // (the engine's own handling of its context running again, the app's onstate with it, done first)
-    A._onState = function () { var r = onState.apply(A, arguments); if (A.ctx.state === 'running' && W.next) { var go = W.next; W.next = null; go(); } return r; };
+    // (the engine's own handling of its context running again, the app's onstate with it, done first;
+    // the context's time as the engine sees it run again, where it sets the rise going: onAt, once lockAndBack asks)
+    A._onState = function () {
+      if (A.ctx.state === 'running' && W.onAt === null) W.onAt = A.ctx.currentTime;
+      var r = onState.apply(A, arguments); if (A.ctx.state === 'running' && W.next) { var go = W.next; W.next = null; go(); } return r;
+    };
     window.__levels = function () { var o = A.out.gain.value; return [o * A.gHushS.gain.value, o * A.ambBus.gain.value]; };
     /** [ms from now, sand, ambience] every 25 ms for `ms` (from the context's next run, once the engine has handled it, when `wait`). */
     window.__watchLevels = function (ms, wait) {
@@ -902,12 +910,42 @@ function levelsInit(t) {
 function dB(v, ref) { return 20 * Math.log10(Math.max(v, 1e-12) / ref); }
 /** The level of a watched series at `ms` (the first look at or after it). */
 function atMs(list, ms, k) { var q = list.filter(function (x) { return x[0] >= ms; })[0]; return q ? q[k] : NaN; }
-async function lockAndBack(t, away, watchMs) {
-  await t.eval(function () { window.__hide(true); return window.Hourglass.audio.ctx.suspend(); });   // (the lock screen: the page hidden, the context stopped)
+/**
+ * The sound as it is rendered: a tap (an AudioWorklet) on the output, which keeps each block's context
+ * time, its rms and whether it was rendered after the lock (a marker, set once the context has
+ * stopped). Gains read on the main thread cannot see the blocks rendered as the context runs again,
+ * before the engine has handled it.
+ */
+var TAP = "class Tap extends AudioWorkletProcessor { constructor() { super(); this.b = []; }" +
+  " process(ins) { var c = ins[0] || [], s = 0, n = 0, k, i; for (k = 0; k < c.length; k++) for (i = 0; i < c[k].length; i++) { s += c[k][i] * c[k][i]; n++; }" +
+  " this.b.push(currentTime, n ? Math.sqrt(s / n) : 0, ins[1] && ins[1][0] ? ins[1][0][0] : 0); if (this.b.length >= 96) { this.port.postMessage(this.b); this.b = []; } return true; } }" +
+  " registerProcessor('tap', Tap);";
+function tapInit(t) {
+  return t.eval(function (src) {
+    var A = window.Hourglass.audio, ctx = A.ctx, log = window.__tapLog = [];
+    return ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([src], { type: 'text/javascript' }))).then(function () {
+      var n = new AudioWorkletNode(ctx, 'tap', { numberOfInputs: 2, numberOfOutputs: 1, outputChannelCount: [1] });
+      n.port.onmessage = function (e) { for (var i = 0; i < e.data.length; i += 3) log.push([e.data[i], e.data[i + 1], e.data[i + 2]]); };
+      A.out.connect(n, 0, 0); n.connect(ctx.destination);
+      var mk = ctx.createConstantSource(); mk.offset.value = 0; mk.connect(n, 0, 1); mk.start();
+      window.__mark = function () { mk.offset.setValueAtTime(1, ctx.currentTime); };
+    });
+  }, TAP);
+}
+/** The lock screen (the page hidden, the context stopped) for `away` ms, and back; `busy`: the page's first task back takes so many ms (a catch-up). */
+async function lockAndBack(t, away, watchMs, busy) {
+  await t.eval(function () {
+    window.__hide(true);
+    return window.Hourglass.audio.ctx.suspend().then(function () { if (window.__mark) window.__mark(); });   // (blocks from here on are rendered after the lock)
+  });
   await sleep(away);
   var stopped = await t.eval(function () { return window.Hourglass.audio.ctx.state; });
   var watched = t.eval(function (ms) { return window.__watchLevels(ms, true); }, watchMs, { max: 40000 });
-  await t.eval(function () { window.__hide(false); });                  // (the engine resumes its context itself)
+  await t.eval(function (b) {                                            // (the engine resumes its context itself)
+    window.__ret.onAt = null;
+    window.__hide(false);
+    for (var q = performance.now(); performance.now() - q < b;) { /* busy */ }
+  }, busy || 0);
   var list = await watched;
   return { stopped: stopped, list: list };
 }
@@ -919,13 +957,23 @@ async function returned(env, routes) {
     await t.page.keyboard.press('m'); await t.page.keyboard.press('m');   // (a key, muted and back: the sound unlocks)
     await sleep(300);
     await levelsInit(t);
+    await tapInit(t);
     await t.eval(function () { window.Hourglass.start(); });
     await sleep(11000);                                                    // (the start's rise is over: the sand's 1.5 s, the ambience's 2 s of wait and 8 of rise)
+    var c0 = await t.eval(function () { return window.Hourglass.audio.ctx.currentTime; });
     var pre = await t.eval(function () { return window.__watchLevels(3000, false); }, null, { max: 40000 });   // (3 s: the stream breathes, a few dB either way)
+    var c1 = await t.eval(function () { return window.Hourglass.audio.ctx.currentTime; });
     m.before = await t.eval(function () { var a = window.Hourglass.audio; return { ctx: a.ctx.state, rise: !!a._rise, sandIn: !!a._sandIn, state: window.Hourglass.timer.state, begins: window.__ret.begins.length }; });
     m.sandBefore = pre.map(function (x) { return x[1]; }); m.ambBefore = pre.map(function (x) { return x[2]; });
-    var back = await lockAndBack(t, 1000, 11000);
+    var back = await lockAndBack(t, 1000, 11000, 60);                      // (back with a busy first 60 ms, as a frame that catches up is)
     m.away = back.stopped; m.back = back.list;
+    // as rendered: the output's level before the lock (its blocks' mean rms over those 3 s), and every block rendered after the
+    // lock until the rise begins (the context's time where the engine set it going: the output rises from 10 ms after it)
+    m.burst = await t.eval(function (c) {
+      var L = window.__tapLog, on = window.__ret.onAt, pre = [], after = [];
+      L.forEach(function (b) { if (b[0] >= c[0] && b[0] < c[1]) pre.push(b[1]); else if (b[2] === 1 && on != null && b[0] < on + 0.01) after.push([+(b[0] - on).toFixed(4), b[1]]); });
+      return { pre: pre.reduce(function (x, y) { return x + y; }, 0) / (pre.length || 1), preBlocks: pre.length, after: after, on: on };
+    }, [c0, c1], { max: 40000 });
     m.said = await t.eval(function () { var W = window.__ret; return { begins: W.begins.slice(), state: window.Hourglass.timer.state }; });
     // the window of a computer: hidden and shown with its context running all the while
     var n0 = await t.eval(function () { return window.__ret.begins.length; });
@@ -978,7 +1026,13 @@ function returnedOk(m) {
   var b = (m.said || {}).begins || [];
   var tail = m.tail || { list: [] }, tailRef = mean(m.tailBefore || []), tailAt = dB(atMs(tail.list, 300, 2), tailRef), tb = (tail.said || {}).begins || [];
   var pc = m.pc || { list: [] }, pcLow = Math.min.apply(null, pc.list.map(function (x) { return dB(x[1], sandRef); }).concat([Infinity]));
+  // as rendered: every block after the lock until the rise begins under -40 dB against the output's level before the lock
+  var bu = m.burst || { after: [], pre: 0 }, early = bu.after.filter(function (x) { return x[0] < 0; }).length;
+  var buLoud = bu.after.reduce(function (q, x) { return Math.max(q, dB(x[1], bu.pre)); }, -Infinity), buShow = function (v) { return v < -200 ? 'silence' : f(v) + ' dB'; };
   return {
+    burst: { ok: bu.pre > 0 && bu.preBlocks > 100 && early >= 5 && buLoud < -40,
+             detail: bu.after.length + ' blocks rendered after the lock until the rise began (' + early + ' of them before the engine had seen the context run, the page busy 60 ms as it came back), the loudest ' + buShow(buLoud) +
+                     ' against the output\'s level before the lock; the first five ' + bu.after.slice(0, 5).map(function (x) { return buShow(dB(x[1], bu.pre)); }).join(', ') },
     gentle: { ok: m.before.state === 'running' && !m.before.rise && !m.before.sandIn && m.away === 'suspended' && m.said.state === 'running' && sandRef > 0 && ambRef > 0 &&
                   b.length === 2 && b[1].resumed === false && b[1].state === 'running' && b[1].seconds >= 40 &&
                   marks[0] < -20 && climbs && fall <= 3 && Math.abs(sandThere) < 3 && sandOver <= sandTop,
@@ -1026,7 +1080,6 @@ function owedOk(m) {
   return { bowl: { ok: m.away.state === 'done' && m.away.ctx === 'suspended' && m.back.state === 'done' && heard.length === 1 && !heard[0].hidden && m.back.ringing === 1 && !m.errors.length,
                    detail: 'away ' + j(m.away) + '; back: bowls asked for with the context running ' + heard.length + ' (all asked for ' + j(m.back.calls) + '), ringing ' + m.back.ringing } };
 }
-
 /* ---- the run ------------------------------------------------------------------------------ */
 (async function main() {
   var s = new H.Suite('app-sound');
@@ -1208,6 +1261,10 @@ function owedOk(m) {
       s.check('RETURN: ... and the ambience as at a start: silent about 2 s, then rising, at its level by 10.5 s, never above it (the output\'s gain times its bus\'s)', rt.water.ok, rt.water.detail);
       s.check('RETURN: back with about a second left: the whole of a start\'s rise all the same, the ambience under -20 dB 0.3 s after the return', rt.tail.ok, rt.tail.detail);
       s.check('RETURN: a window on a computer, hidden and shown with its context running all the while: no begin, no rise, the sand as it was', rt.pc.ok, rt.pc.detail);
+      s.check('RETURN: ... and as rendered (a tap on the output), the page busy for its first 60 ms back: nothing of the sound from before the lock comes back with the context, every block after it under -40 dB until the rise begins (until 1.22.1 the first tens of milliseconds were the old sand and stream at their level, then cut off)', rt.burst.ok, rt.burst.detail);
+      await control('RETURN: a copy of audio.js that leaves a stopped context\'s output at the gain it stopped with (as up to 1.22.0)', 'burst', function () {
+        return returned(env, copyOf(paths.script('audio.js', env.root), /HourglassAudio\.prototype\._hushStopped = function \(\) \{\n/, 'HourglassAudio.prototype._hushStopped = function () {\n    return;\n'));
+      }, returnedOk);
       await control('RETURN: a copy of app.js that does not begin the sound when the engine runs again (as up to 1.22.0: a glide of half a second)', 'gentle', function () {
         return returned(env, copyOf('app.js', /      if \(soundAway && T\.state === 'running'\) audio\.begin\(Math\.max\(T\.rem \/ 1000, RETURN_RISE\), false\);\n/, ''));
       }, returnedOk);

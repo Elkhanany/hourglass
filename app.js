@@ -4221,8 +4221,9 @@
   /*
    * Coming back to a glass that runs: the lock screen, a call or another app stopped the sound
    * engine's context after it had run (a state other than running), and it runs again. The engine
-   * resumes in silence, the sand's beds and the ambience's bus alike (sound/audio.js _onState),
-   * and the sound comes in from that silence as at a start: the whole of a start's rise, however
+   * resumes in silence: its output was set to nothing as the context stopped (sound/audio.js
+   * _hushStopped), the sand's beds and the ambience's bus are as it runs again (_onState), and
+   * the sound comes in from that silence as at a start: the whole of a start's rise, however
    * little time is left (the sand over 1.5 s, the ambience silent 2 s, then rising over 8: begin
    * as a start with RETURN_RISE s at least to run), where 1.22.0 brought it back over half a
    * second. An end cuts that rise as it cuts any: the ambience recedes under the bowl from where it

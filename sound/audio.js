@@ -2196,6 +2196,7 @@
     }
     var ctx = this.ctx;
     if (ctx.state !== 'running') {
+      this._hushStopped();             // (it comes back from silence)
       try {
         var p = ctx.resume();
         if (p && p.then) p.then(function () { self._onState(); }, function () {});
@@ -2235,17 +2236,35 @@
   HourglassAudio.prototype._recover = function () {
     var ctx = this.ctx;
     if (!ctx || ctx.state === 'running' || ctx.state === 'closed') return;
+    this._hushStopped();               // (it comes back from silence)
     try {
       var p = ctx.resume();
       if (p && p.catch) p.catch(function () {});
     } catch (e) {}
   };
 
+  /**
+   * A context that has stopped (a state other than running: the lock screen, a call, another app)
+   * has its output set to nothing at the time it stopped, so that it comes back from silence. Once
+   * it runs again the audio thread renders at the gains it has before _onState can set them (on the
+   * main thread, later still while the page is busy catching up): until 1.22.1 those were the gains
+   * it had stopped with, and the sand and the stream from before the lock came back at their level
+   * for some tens of milliseconds, then were cut off as the rise began. Called as the context stops
+   * and again just before the engine resumes it, for a stop that iOS tells of late. A context that
+   * keeps running while the page is hidden (a computer's) never comes here.
+   */
+  HourglassAudio.prototype._hushStopped = function () {
+    var ctx = this.ctx;
+    if (!ctx || !this.out || ctx.state === 'running' || ctx.state === 'closed') return;
+    var t = ctx.currentTime, g = this.out.gain;
+    try { g.cancelScheduledValues(t); g.setValueAtTime(0, t); } catch (e) {}
+  };
+
   HourglassAudio.prototype._onState = function () {
     var ctx = this.ctx;
     if (!ctx) return;
     if (ctx.state === 'running') {
-      // fade in from silence so a resume never pops
+      // fade in from the silence it stopped in (_hushStopped), so a resume never pops
       var t = ctx.currentTime, g = this.out.gain;
       try { g.cancelScheduledValues(t); } catch (e) {}
       g.setValueAtTime(0, t);
@@ -2265,8 +2284,9 @@
         beds[i].gain.setValueAtTime(0, t);
       }
       this._last = {};                 // force every parameter to re-sync
-    } else if (!document.hidden) {
-      this._recover();                 // 'interrupted' / 'suspended'
+    } else if (ctx.state !== 'closed') {
+      this._hushStopped();             // 'interrupted' / 'suspended'
+      if (!document.hidden) this._recover();
     }
     if (this.onstate) this.onstate(ctx.state);
   };
