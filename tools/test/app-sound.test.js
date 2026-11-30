@@ -51,15 +51,25 @@
  *             nothing either
  *   RESTORED  a running glass (2 minutes, with an ambience) found running at a launch (the page
  *             reloaded): once a key unlocks the sound, the sand and the ambience come in gently as
- *             at a Start (the engine's rise and the sand's coming in are set: sound/audio.js
- *             "Coming in"), not at once (1.22.0)
+ *             at a Start (the engine's rise and the sand's coming in are set, a start's: sound/
+ *             audio.js "Coming in"), not at once (1.22.0); from 1.22.1 the context's return begins
+ *             the sound as a resume too, which keeps a start's rise under way
+ *   RETURN    coming back to a running glass (20 s, with an ambience), its sound at its level: the
+ *             page hidden and the sound engine's context stopped (suspended, as iOS interrupts it
+ *             at the lock screen, a call or another app), then shown and the context running
+ *             again: the sound comes in as after a pause (1.22.1), from the silence the engine
+ *             resumes in: the resume's rise set (3 s, or a quarter of the time left, not a
+ *             start's) and the sand's coming in (0.6 s); the ambience, by the engine's own course
+ *             of its bus, under a tenth of its level 0.5 s after the return, climbing without a
+ *             step back and never above its level, there by 3.6 s (until 1.22.1: two thirds of it
+ *             by 0.5 s, a glide of 0.5 s)
  *
  * Every check has its control: the same measurements on a copy of the app with that one thing
  * undone (a line taken out of app.js or audio.js, a rule more in the style sheet), which must
  * fail it. The copy is handed to the page in place of the file it stands for; the tree served is
  * the app as it ships.
  *
- *   node tools/test/app-sound.test.js [--port <n>] [--root <dir>] [--only layout,levels,rings,tap,twice,two,quiet,away,rounds,awake,asleep,back,fade,silent,restored]
+ *   node tools/test/app-sound.test.js [--port <n>] [--root <dir>] [--only layout,levels,rings,tap,twice,two,quiet,away,rounds,awake,asleep,back,fade,silent,restored,return]
  */
 'use strict';
 var fs = require('fs'), path = require('path');
@@ -822,14 +832,71 @@ async function restored(env, routes) {
     await t.eval(function () { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); });
     await t.page.keyboard.press('m'); await t.page.keyboard.press('m');   // (a key, muted and back: the sound unlocks)
     await sleep(300);
-    m.heard = await t.eval(function () { var H = window.Hourglass, a = H.audio; return { state: H.timer.state, ctx: a.ctx ? a.ctx.state : 'none', rise: !!a._rise, sandIn: !!a._sandIn, muted: !!a.muted }; });
+    m.heard = await t.eval(function () {
+      var H = window.Hourglass, a = H.audio;
+      return { state: H.timer.state, ctx: a.ctx ? a.ctx.state : 'none', rise: !!a._rise, sandIn: !!a._sandIn, muted: !!a.muted,
+        start: a._rise ? a._rise.start : null, sandLen: a._sandIn ? a._sandIn.len : null };
+    });
   } finally { await t.close(); }
   return m;
 }
 function restoredOk(m) {
   var j = JSON.stringify;
-  return { gentle: { ok: m.launch.state === 'running' && m.heard.state === 'running' && m.heard.ctx === 'running' && m.heard.rise && m.heard.sandIn && !m.heard.muted,
+  // (the start's rise: from 1.22.1 the context's return begins the sound too, as a resume, which
+  // keeps a start's rise under way: without the launch's begin it would be the resume's, shorter)
+  return { gentle: { ok: m.launch.state === 'running' && m.heard.state === 'running' && m.heard.ctx === 'running' && m.heard.rise && m.heard.sandIn && !m.heard.muted &&
+                         m.heard.start === true && m.heard.sandLen > 1,
                      detail: 'at the launch ' + j(m.launch) + '; once heard ' + j(m.heard) } };
+}
+
+/* ---- RETURN: back to a running glass, the sound comes in as after a pause (1.22.1) ---------------- */
+async function returned(env, routes) {
+  var t = await env.open({ routes: routes || [], init: soundInit, storage: { 'hourglass.settings.v1': { durationMs: 20000, ambience: 'brook' } } }), m = {};
+  try {
+    await sleep(600);
+    await t.eval(function () { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); });
+    await t.page.keyboard.press('m'); await t.page.keyboard.press('m');   // (a key, muted and back: the sound unlocks)
+    await sleep(300);
+    await t.eval(function () { window.Hourglass.start(); });
+    await sleep(7000);                                                     // (the start's rise is over: 1 s of wait, 5 s of rise)
+    m.before = await t.eval(function () {
+      var a = window.Hourglass.audio, now = a.ctx.currentTime;
+      return { ctx: a.ctx.state, rise: !!a._rise, sandIn: !!a._sandIn, amb: a._ambAt(now) / a._ambGain(), state: window.Hourglass.timer.state };
+    });
+    await t.eval(function () { window.__hide(true); return window.Hourglass.audio.ctx.suspend(); });   // (the lock screen)
+    await sleep(1000);
+    m.away = await t.eval(function () { return window.Hourglass.audio.ctx.state; });
+    await t.eval(function () { window.__hide(false); });                  // (the engine resumes its context itself)
+    await t.page.waitForFunction(function () { return window.Hourglass.audio.ctx.state === 'running'; }, null, { timeout: 5000, polling: 20 });
+    // the ambience's level from there (the engine's own course of its bus, as a share of its level), and the rises set
+    m.back = await t.eval(function () {
+      var a = window.Hourglass.audio, t0 = a.ctx.currentTime, r = a._rise, i = a._sandIn, out = [];
+      var said = { rise: r ? { len: r.len, start: r.start } : null, sandIn: i ? { blen: i.blen, len: i.len } : null, state: window.Hourglass.timer.state,
+        rem: window.Hourglass.timer.rem };
+      return new Promise(function (res) {
+        (function look() {
+          var now = a.ctx.currentTime;
+          out.push([Math.round((now - t0) * 1000), a._ambAt(now) / a._ambGain()]);
+          if (now - t0 < 3.6) setTimeout(look, 100); else { said.amb = out; res(said); }
+        })();
+      });
+    });
+    m.errors = t.errors.slice();
+  } finally { await t.close(); }
+  return m;
+}
+function returnedOk(m) {
+  var b = m.back || {}, amb = b.amb || [], at = function (ms) { var q = amb.filter(function (x) { return x[0] >= ms; })[0]; return q ? q[1] : NaN; };
+  var climbs = amb.every(function (x, k) { return !k || x[1] >= amb[k - 1][1] - 1e-6; }), top = Math.max.apply(null, amb.map(function (x) { return x[1]; }));
+  var j = JSON.stringify, f = function (v) { return v === v ? v.toFixed(3) : 'none'; };
+  return {
+    gentle: { ok: m.before.state === 'running' && !m.before.rise && !m.before.sandIn && m.before.amb > 0.99 && m.away === 'suspended' && b.state === 'running' &&
+                  !!b.rise && b.rise.start === false && Math.abs(b.rise.len - Math.min(3, b.rem / 4000)) < 0.02 && b.rise.len > 2.5 && !!b.sandIn && Math.abs(b.sandIn.blen - 0.6) < 1e-9 &&
+                  at(500) < 0.1 && climbs && top <= 1.0001 && amb.length > 20 && amb[amb.length - 1][1] > 0.97 && m.errors.length === 0,
+              detail: 'before ' + j(m.before) + ', away ' + m.away + '; back: rise ' + j(b.rise) + ', sand ' + j(b.sandIn) + '; the ambience at 0.5, 1.5, 3 s and the last look: ' +
+                      [at(500), at(1500), at(3000), amb.length ? amb[amb.length - 1][1] : NaN].map(f).join(', ') + (climbs ? '' : ', it fell back') + ', highest ' + f(top) +
+                      (m.errors.length ? '; ' + m.errors.join(' | ') : '') }
+  };
 }
 
 /* ---- the run ------------------------------------------------------------------------------ */
@@ -1003,6 +1070,13 @@ function restoredOk(m) {
       var rr = restoredOk(await restored(env));
       s.check('RESTORED: a running glass found running at a launch: once a key unlocks the sound, the sand and the ambience come in gently, as at a Start (the rise and the sand\'s coming in set)', rr.gentle.ok, rr.gentle.detail);
       await control('RESTORED: a copy of app.js whose launch does not begin the sound of a glass it finds running', 'gentle', function () { return restored(env, copyOf('app.js', /  if \(restored && T\.state === 'running'\) soundBegins\(false\);\n/, '')); }, restoredOk);
+    }
+    if (wanted('return')) {
+      var rt = returnedOk(await returned(env));
+      s.check('RETURN: back to a running glass after its sound engine stopped (the lock screen): the sound comes in as after a pause, from silence (the resume\'s rise, 3 s, and the sand\'s 0.6 s), the ambience under a tenth of its level at 0.5 s, climbing to it without a step, never above it', rt.gentle.ok, rt.gentle.detail);
+      await control('RETURN: a copy of app.js that does not begin the sound when the engine runs again (as up to 1.22.0: a glide of half a second)', 'gentle', function () {
+        return returned(env, copyOf('app.js', /  audio\.onstate = function \(state\) \{\n[^\n]*\n  \};\n/, ''));
+      }, returnedOk);
     }
   } catch (e) {
     s.check('the suite ran to its end', false, String(e && e.stack || e).split('\n').slice(0, 3).join(' | '));

@@ -928,7 +928,16 @@ that runs on (another duration picked while it ran). A resume is a glass
 that has run and was paused; one that stands paused without having run
 (given sand after it ran out, or found paused at a launch) starts. A turn of a running
 glass and a sequence's own turn between two phases change no state and
-tell it nothing. The times are one record in `sound/audio.js`, `IN`, under
+tell it nothing. Coming back to a running glass is a resume too (from
+1.22.1): when the engine's context runs again (`onstate`, after the lock
+screen, a call or another app stopped it, or at the first touch of a launch
+that found the glass running) the app calls `begin(seconds, true)`, and
+the sound comes in on the resume's rise from the silence the context
+resumes in (`_onState` sets the output and the ambience's bus to nothing);
+a start's rise still under way stays the start's, the slower. Until 1.22.1
+it came straight back, the output gliding up in about half a second and
+the ambience with it. A page hidden while its context keeps running (a
+browser on a computer) never stopped, and hears no rise. The times are one record in `sound/audio.js`, `IN`, under
 the comment that states the rules:
 
 - at a start the sand's own stream (its hush, its crackle, its grains, the

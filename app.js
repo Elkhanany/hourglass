@@ -4167,6 +4167,17 @@
       audio.hold(0, 0);                // sand silent; the ambience finishes its own course
     }
   }
+  /*
+   * Coming back to a glass that runs: the lock screen, a call or another app stopped the sound
+   * engine's context, and it runs again (the page shown, or the first touch after a launch that
+   * found the glass running). The engine resumes in silence (sound/audio.js _onState), and the
+   * sound comes in as after a pause, from that silence: the resume's rise (begin, resumed), where
+   * until 1.22.1 it came back over half a second. A start's rise still under way stays the
+   * start's, the slower (a launch that found the glass running: soundBegins at Boot).
+   */
+  audio.onstate = function (state) {
+    if (state === 'running' && T.state === 'running') soundBegins(true);
+  };
   document.addEventListener('visibilitychange', function () {
     if (realEng) realEng.setHidden(document.hidden);   // Real sand: no GPU work while hidden (catch-up on return)
     if (document.hidden) realAway = true;              // (a start that fails meanwhile is tried again in view)

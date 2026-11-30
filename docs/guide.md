@@ -236,7 +236,9 @@ one chosen; the arrow keys, `Home` and `End` choose another in it.
   twentieth of its time silent and a quarter of it rising at most (a
   10-second glass half a second, then two and a half). After a pause both
   come back sooner, the sand in about half a second and the ambience in
-  about three, from the level it still has; a pause in the middle of a
+  about three, from the level it still has; so too when you come back to a
+  running glass after the lock screen, a call or another app stopped its
+  sound (from 1.22.1; before, it was back within half a second); a pause in the middle of a
   start's rise, then a resume, carries on with that rise. A glass turned
   over while it runs, and the turns of work and rest, are no start: the
   ambience goes on through them as it is.

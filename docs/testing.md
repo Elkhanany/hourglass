@@ -896,7 +896,7 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   Each check has a control.
   `app-layers` covers layered sand: the Tune switch, its saving, a new glass,
   pour, flip, a restored session and Reduce Motion. `app-sound` covers the
-  Sound tab's own rows (`--only layout,levels,rings,tap,twice,two,quiet,away,rounds,awake,asleep,back,fade,silent`):
+  Sound tab's own rows (`--only layout,levels,rings,tap,twice,two,quiet,away,rounds,awake,asleep,back,fade,silent,restored,return`):
   at 393 x 852, 375 x 667 and 320 x 568 the rows in the design's order and
   words, nothing wider than the sheet, no sideways scroll, no word cut off,
   44 px for every new control, each named for a screen reader, the bowl's
@@ -924,7 +924,19 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   gliding, no step), the switch off as before and only a sequence's last
   phase; and with `navigator.audioSession` stubbed, 'playback' or 'ambient'
   at the launch, after the first tap and at once on the switch, and without
-  one a row that says the browser decides and nothing thrown. Each check has
+  one a row that says the browser decides and nothing thrown; a glass found
+  running at a launch coming in as at a Start (RESTORED: from 1.22.1 it
+  pins the start's own rise, since the context's return also begins the
+  sound, as a resume, which keeps a start's rise under way; its control,
+  without the launch's begin, then gets the resume's); and RETURN
+  (1.22.1): a running 20 s glass, its sound at its level, the page hidden
+  and the engine's context suspended (the lock screen), then shown: the
+  resume's rise set (3 s) and the sand's coming in (0.6 s), and the
+  ambience, by the engine's own course of its bus, under a tenth of its
+  level 0.5 s after the return, climbing without a step back, never above
+  its level, there by 3.6 s (its control, a copy of `app.js` without the
+  `onstate` that begins the sound when the context runs again, fails: the
+  old glide had it at two thirds by 0.5 s). Each check has
   a control, a copy of `app.js`, `audio.js` or the style sheet with that one
   thing undone. About 6 minutes. `app-ambience` covers the six
   ambience cards: the radio group as a screen reader meets it, two rows of
