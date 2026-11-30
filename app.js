@@ -892,9 +892,10 @@
    * No turn starts a glass: the first start is always Start (or Space) or a tap on the glass.
    * Turned by a finger, the Flip button, F or the phone, it runs on only if it was running (its
    * clock swapped), a paused glass stays paused, and one that waits or has run out waits as it
-   * does after Reset, whichever bulb its sand is in (below, its time reads 00:00.0, and Start
-   * turns it over on the screen and runs it). `auto`: the turn is a start, Start pressed on a
-   * glass whose sand is all below, or a sequence's own turn; that glass runs.
+   * does after Reset, whichever bulb its sand is in (below, it shows the time it will run, where
+   * until 1.22.1 it read 00:00.0: waitingMs; Start turns it over on the screen and runs it).
+   * `auto`: the turn is a start, Start pressed on a glass whose sand is all below, or a
+   * sequence's own turn; that glass runs.
    */
   function stateAfterSwap(was, auto) {
     if (!auto && was !== 'running') return was === 'paused' ? 'paused' : 'idle';
@@ -1639,7 +1640,7 @@
     maybeRetime(now, false);
     governor(simMs, dtMs);
     if (now - lastSave > 5000) { lastSave = now; if (T.state === 'running') saveSession(); }
-    showTime(flip.active ? flip.shown : T.rem);
+    showTime(flip.active && T.state !== 'idle' ? flip.shown : waitingMs());
     showEnds();
     updateZen(now);
     if (dbg) updateDebug(now, dtMs);
@@ -1925,6 +1926,17 @@
   function fmt(ms) {
     var tenths = Math.max(0, Math.ceil(ms / 100 - 1e-6));
     return [pad2(Math.floor(tenths / 600)) + ':' + pad2(Math.floor(tenths / 10) % 60), '.' + (tenths % 10)];
+  }
+  /**
+   * The time the readout shows: the time left; but a glass that waits with its sand below (turned
+   * over while it waited, by a hand, Flip, F or the phone: T.rem 0) shows the time it will run when
+   * started, as after Reset: Start (or a tap) turns it over first and runs the sand that is below
+   * (start). So a waiting glass shows its full time whichever bulb its sand is in, also while it
+   * turns. Only the readout: the glass waits as it did, T.rem 0.
+   */
+  function waitingMs() {
+    if (T.state !== 'idle' || T.rem > 0) return T.rem;
+    return remAt(sim.nTop > 0 ? sim.nTop : sim.total);
   }
   function showTime(ms) {
     var f = fmt(ms);

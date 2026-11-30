@@ -735,8 +735,11 @@ whichever bulb its sand is in. Only a turn that is a start runs the glass:
 Start pressed on a glass whose sand is all below (it turns the glass over on
 the screen), and a work and rest sequence's own turn between two phases.
 `idle` with the sand above is the glass as Reset leaves it. `idle` with the
-sand below is the state in between two turns: the time left is that of the sand above the neck, none,
-so the clock reads `00:00.0` under the same words and Start button; the
+sand below is the state in between two turns: the time left is that of the sand above the neck, none
+(`T.rem` 0), but the readout shows the time the glass will run when started, as with its sand
+above (`waitingMs`: what Start runs, the time of the sand below, which it turns over first; from
+1.22.1, where it read `00:00.0`), also while such a glass turns, under the same words and Start
+button; the
 neck is shut in both sands (the classic sand's gate, Real sand's valve),
 since it opens only for a running glass; nothing of an ended glass happens
 (no bowl, no rings, no ending buzz, no wake lock), and no session is saved,

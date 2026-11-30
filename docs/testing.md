@@ -484,7 +484,11 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   a glass. After Reset the stub's phone is turned over and back three times
   in a row: upright again the glass is as after Reset each time (idle, the
   clock unchanged, the status line, the Start button, nothing saved), in
-  between it waits too with its sand below at 00:00.0, nothing of an ended
+  between it waits too with its sand below, its clock at 0 and the readout
+  showing the time it will run, its whole time (from 1.22.1, where it read
+  00:00.0: the checks that pinned 00:00.0 on purpose, `waitsBelow` in
+  START WAITING, START FINISHED and TURNS, now pin the whole time, and
+  fail on 1.22.0), also while Start turns it over, nothing of an ended
   glass happens (no bowl, no ending buzz, no wake lock asked for, no session
   saved) and no grain passes the neck in any step, also on its side and
   shaken; there the Flip button turns it back to wait, Start turns it over
@@ -504,7 +508,7 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   (1.20.2): no turn by hand starts a glass either. A finger's drag-turn, a
   flick, the Flip button and `F`, each on a glass that waits, one that has
   run out, one that is paused and one that runs, over and back: a waiting
-  glass waits with its sand below (00:00.0) and then above, a finished one
+  glass waits with its sand below (showing its whole time) and then above, a finished one
   with its sand above (its full time) and then below, a paused one stays
   paused with its time swapped and back, a running one runs on; after one
   more turn Start (for the Flip button and `F`) or a tap on the glass (for
@@ -1201,7 +1205,8 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   permission (E12) and performance (E13). E15 is the phone's motion never
   starting a glass, through the real `motion.js`: after Reset the phone is
   pitched back from upright through flat to 35° past it and brought forward
-  again, three times; the glass waits each time, and a glass that has run
+  again, three times; the glass waits each time (with its sand below
+  showing the time it will run, from 1.22.1), and a glass that has run
   out waits the same way until a tap (the control: the tree before the
   rule, as for `app-motion`).
 - `replay-*`: the glass under a real hand, built from the replay harness in

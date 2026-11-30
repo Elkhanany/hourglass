@@ -20,7 +20,8 @@
  *     (deviceorientation beta 90), pitched back through flat to 35 degrees past it and brought
  *     forward again, three times in a row after Reset: each time the glass waits as after Reset
  *     (idle, the clock unchanged, the Start button, nothing saved; in between, its sand below, it
- *     waits at 00:00.0), with no bowl and no grain through the neck. A glass that has run out,
+ *     waits showing the time it will run, its whole time, where until 1.22.1 it read 00:00.0),
+ *     with no bowl and no grain through the neck. A glass that has run out,
  *     pitched back the same way: its sand above, it waits with the time it would run. A tap
  *     starts it. Control: on the tree before this rule (git archive e375591, --root, --only e15)
  *     the glass reads "Time" pitched back and runs when brought forward.
@@ -318,6 +319,11 @@ function glassNow(t) {
       saved: localStorage.getItem('hourglass.session.v1'), bowls: W.bowls, rel: W.rel, steps: W.steps, flips: __mon.flips };
   });
 }
+/** The readout's words for `ms` (app.js fmt). */
+function clockOf(ms) {
+  var n = Math.max(0, Math.ceil(ms / 100 - 1e-6)), p = function (v) { return v < 10 ? '0' + v : '' + v; };
+  return p(Math.floor(n / 600)) + ':' + p(Math.floor(n / 10) % 60) + '.' + (n % 10);
+}
 function glassShow(r) {
   return JSON.stringify({ state: r.state, rem: Math.round(r.rem), top: r.top + '/' + r.total, status: r.status, button: r.label, shown: r.shown, saved: r.saved ? JSON.parse(r.saved).state : null });
 }
@@ -345,8 +351,8 @@ async function e15(s, env) {
       await pitch(t, -35, 1000);                 // back through flat (beta 0) to 35 degrees past it
       await sleep(1300);
       var back = await glassNow(t);
-      s.check('E15: pitched back past flat (' + k + ' of 3): the glass waits in between, its sand below: idle, 00:00.0, the Start button, nothing saved',
-              back.state === 'idle' && back.rem === 0 && back.top === 0 && back.label === 'Start' && back.status === 'Tap the glass to begin' && back.shown === '00:00.0' &&
+      s.check('E15: pitched back past flat (' + k + ' of 3): the glass waits in between, its sand below: idle, the time it will run shown (' + clockOf(ms) + '; 00:00.0 until 1.22.1), the Start button, nothing saved',
+              back.state === 'idle' && back.rem === 0 && back.top === 0 && back.label === 'Start' && back.status === 'Tap the glass to begin' && back.shown === clockOf(ms) &&
               back.saved === null && back.flips === 2 * k - 1, glassShow(back) + ', swaps ' + back.flips);
       await pitch(t, 90, 1000);                  // forward again, upright
       await sleep(1300);

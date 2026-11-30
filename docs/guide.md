@@ -419,9 +419,10 @@ paused one stays paused. A glass that is waiting (after Reset, or as the app
 opens with nothing running) or that has run out (*Time · tap to begin again*)
 only waits, however often it is turned over and back. With its sand above it
 is as it is after Reset: *Tap the glass to begin*, the Start button, and the
-time it will run. With its sand below it waits the same way and reads
-`00:00.0`; Start or a tap there turns the glass over on the screen and runs
-it, and another turn sets it back to wait with its sand above. While it waits no sand passes the neck, no bowl rings and the
+time it will run. With its sand below it waits the same way, and shows the
+same time, the time it will run (from 1.22.1; before, it read `00:00.0`);
+Start or a tap there turns the glass over on the screen and runs it, and
+another turn sets it back to wait with its sand above. While it waits no sand passes the neck, no bowl rings and the
 screen is not kept awake. Start or a pause pressed while the glass turns
 holds for when the turn lands (from 1.22.0): a glass paused in the turn
 lands paused, one started lands running. If the app is put away while the

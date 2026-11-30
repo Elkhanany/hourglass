@@ -143,7 +143,8 @@
  *        mock chip and the motion stub: after Reset the phone turned over and back (its heading
  *        to pi and to 0) three times in a row. Each time the glass waits: idle, the clock
  *        unchanged, the Start button, nothing saved, every point the chip holds above the neck
- *        (in between: every point below, 00:00.0, still waiting), the valve shut, and no point
+ *        (in between: every point below, still waiting, showing the time it will run, where
+ *        until 1.22.1 it read 00:00.0), the valve shut, and no point
  *        crossed the neck by the plant's count or the adapter's. A 10 s glass run to its end and
  *        turned over by the phone waits the same way, every point above; a tap runs it out on
  *        time. The control (appWithout: stateAfterSwap as it was before the rule): the same turns
@@ -2434,9 +2435,9 @@ async function testWaits(s, env) {
     var turns = await waitsTurns(t, 3);
     turns.forEach(function (q, k) {
       var m = q.mid, u = q.up;
-      s.check('WAITS: the phone turned over (' + (k + 1) + ' of 3): in between the glass waits, every point below the neck: idle, 00:00.0, the Start button, the valve shut, nothing saved',
+      s.check('WAITS: the phone turned over (' + (k + 1) + ' of 3): in between the glass waits, every point below the neck: idle, the time it will run shown (05:00.0; 00:00.0 until 1.22.1), the Start button, the valve shut, nothing saved',
               m.live && m.state === 'idle' && m.rem === 0 && m.top === 0 && m.ptsTop === 0 && m.pts === r0.pts && m.shut === true && m.label === 'Start' &&
-              m.status === 'Tap the glass to begin' && m.shown === '00:00.0' && m.saved === null && Math.abs(m.base - Math.PI) < 1e-6, waitsShow(m));
+              m.status === 'Tap the glass to begin' && m.shown === '05:00.0' && m.saved === null && Math.abs(m.base - Math.PI) < 1e-6, waitsShow(m));
       s.check('WAITS: ... and brought back (' + (k + 1) + ' of 3): it waits as after Reset: idle, the clock unchanged, every point above the neck again, the valve shut, the Start button, nothing saved',
               u.live && u.state === 'idle' && Math.abs(u.rem - 300000) < 0.5 && u.top === u.total && u.ptsTop === r0.pts && u.pts === r0.pts && u.shut === true && u.label === 'Start' &&
               u.status === 'Tap the glass to begin' && u.shown === '05:00.0' && u.saved === null && u.base === 0, waitsShow(u));
@@ -2491,9 +2492,9 @@ async function testWaits(s, env) {
     await t.page.keyboard.press('f');
     await sleep(300); await home(); await sleep(300);
     var h2 = await waitsRead(t);
-    s.check('WAITS: a finished glass turned over by the Flip button waits with its sand above (every point, the valve shut, 10 s, the Start button) and 1.2 s later still; F turns it back and it waits below (00:00.0); no point crossed the neck',
+    s.check('WAITS: a finished glass turned over by the Flip button waits with its sand above (every point, the valve shut, 10 s, the Start button) and 1.2 s later still; F turns it back and it waits below, showing the 10 s it will run (00:00.0 until 1.22.1); no point crossed the neck',
             h1.live && h1.state === 'idle' && Math.abs(h1.rem - 10000) < 0.5 && h1.ptsTop === h1.pts && h1.shut === true && h1.label === 'Start' &&
-            h1b.state === 'idle' && h1b.rem === h1.rem && h1b.ptsTop === h1b.pts && h2.state === 'idle' && h2.rem === 0 && h2.ptsTop === 0 && h2.shut === true && h2.shown === '00:00.0' &&
+            h1b.state === 'idle' && h1b.rem === h1.rem && h1b.ptsTop === h1b.pts && h2.state === 'idle' && h2.rem === 0 && h2.ptsTop === 0 && h2.shut === true && h2.shown === '00:10.0' &&
             h2.plantShut === 0 && h2.crossedShut === 0 && h2.bowls === 1, waitsShow(h1) + '; later ' + waitsShow(h1b) + '; F ' + waitsShow(h2));
     await t.page.tap('#btn-play');
     await sleep(300); await home(); await sleep(600);
