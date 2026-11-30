@@ -158,15 +158,7 @@ function shapeHit(kind, r, H, o, d, tA) {
 }
 T.lathe = async (perturb) => {
   await dev();
-  const pipe = await kernel(KIO + String.raw`
-@compute @workgroup_size(64) fn kLathe(@builtin(global_invocation_id) id: vec3u) {
-  let i = id.x;
-  if (i >= arrayLength(&kin) / 2u) { return; }
-  let o = kin[2u * i];
-  let d = kin[2u * i + 1u];
-  let h = latheHit(lathe(u32(o.w)), o.xyz, d.xyz, d.w, 1e6);
-  kout[i] = vec4f(select(-1.0, h.t, h.hit), h.n);
-}`, 'kLathe');
+  const pipe = await kernel(KIO + ['', '@compute @workgroup_size(64) fn kLathe(@builtin(global_invocation_id) id: vec3u) {', '  let i = id.x;', '  if (i >= arrayLength(&kin) / 2u) { return; }', '  let o = kin[2u * i];', '  let d = kin[2u * i + 1u];', '  let h = latheHit(lathe(u32(o.w)), o.xyz, d.xyz, d.w, 1e6);', '  kout[i] = vec4f(select(-1.0, h.t, h.hit), h.n);', '}'].join('\n'), 'kLathe');
   const out = {};
   for (const [kind, r, H] of [['cylinder', 60, 120], ['cone', 70, 140], ['sphere', 88, 88]]) {
     const n = 1024, rows = table(kind, r, H, n), gpuRows = Float32Array.from(rows);
@@ -207,12 +199,7 @@ T.lathe = async (perturb) => {
 /* ---- blend ---- */
 T.blend = async () => {
   await dev();
-  const pipe = await kernel(KIO + String.raw`
-@compute @workgroup_size(64) fn kBlend(@builtin(global_invocation_id) id: vec3u) {
-  let i = id.x;
-  if (i >= arrayLength(&kin) / 2u) { return; }
-  kout[i] = vec4f(blendOver(kin[2u * i].rgb, kin[2u * i + 1u]), 1.0);
-}`, 'kBlend');
+  const pipe = await kernel(KIO + ['', '@compute @workgroup_size(64) fn kBlend(@builtin(global_invocation_id) id: vec3u) {', '  let i = id.x;', '  if (i >= arrayLength(&kin) / 2u) { return; }', '  kout[i] = vec4f(blendOver(kin[2u * i].rgb, kin[2u * i + 1u]), 1.0);', '}'].join('\n'), 'kBlend');
   let seed = 7;
   const rnd = () => (seed = (seed * 1103515245 + 12345) >>> 0) / 4294967296;
   const n = 4096, kin = new Float32Array(n * 8), cases = [];
@@ -282,12 +269,7 @@ function windowBrute(p, L, alpha, W) {
 }
 T.window = async () => {
   await dev();
-  const pipe = await kernel(KIO + String.raw`
-@compute @workgroup_size(64) fn kWindow(@builtin(global_invocation_id) id: vec3u) {
-  let i = id.x;
-  if (i >= arrayLength(&kin)) { return; }
-  kout[i] = vec4f(windowLight(kin[i].xyz, 0u), 0.0, 0.0, 0.0);
-}`, 'kWindow');
+  const pipe = await kernel(KIO + ['', '@compute @workgroup_size(64) fn kWindow(@builtin(global_invocation_id) id: vec3u) {', '  let i = id.x;', '  if (i >= arrayLength(&kin)) { return; }', '  kout[i] = vec4f(windowLight(kin[i].xyz, 0u), 0.0, 0.0, 0.0);', '}'].join('\n'), 'kWindow');
   const scene = S.defaultScene(), geo = P.makeGeometry(1.08), out = {};
   for (const veil of [0, 0.4]) {
     const light = S.sunState(scene, null, veil), fd = frameData(scene, geo, light, { x: 0, y: 0, theta: 0, k: 1 });
@@ -328,12 +310,7 @@ function discOverlap(a, b, g) {
 }
 T.shadow = async () => {
   const d = await dev(), out = {};
-  const pipe = await kernel(KIO + String.raw`
-@compute @workgroup_size(64) fn kShadow(@builtin(global_invocation_id) id: vec3u) {
-  let i = id.x;
-  if (i >= arrayLength(&kin)) { return; }
-  kout[i] = vec4f(shadowAt(kin[i].xyz, 0u), 0.0);
-}`, 'kShadow');
+  const pipe = await kernel(KIO + ['', '@compute @workgroup_size(64) fn kShadow(@builtin(global_invocation_id) id: vec3u) {', '  let i = id.x;', '  if (i >= arrayLength(&kin)) { return; }', '  kout[i] = vec4f(shadowAt(kin[i].xyz, 0u), 0.0);', '}'].join('\n'), 'kShadow');
   const r = 40, q = 1, HB = 86, scene = S.defaultScene();
   for (const veil of [0, 1]) {
     const errors = [];
@@ -413,11 +390,14 @@ T.frame = async () => {
     light.setInputs({ edge, sandColor: [0.68, 0.43, 0.19] });
     const enc = d.createCommandEncoder();
     light.encode(enc, target, pose, { now, sandMoved: true, slices: Infinity });
-    const rb = d.createBuffer({ size: W * H * 16, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
-    enc.copyTextureToBuffer({ texture: target }, { buffer: rb, bytesPerRow: W * 16 }, [W, H]);
+    // (rows of a copy start every 256 bytes: read them back packed)
+    const bpr = Math.ceil(W * 16 / 256) * 256;
+    const rb = d.createBuffer({ size: bpr * H, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+    enc.copyTextureToBuffer({ texture: target }, { buffer: rb, bytesPerRow: bpr }, [W, H]);
     d.queue.submit([enc.finish()]);
     await rb.mapAsync(GPUMapMode.READ);
-    const f = new Float32Array(rb.getMappedRange().slice(0));
+    const raw = new Float32Array(rb.getMappedRange().slice(0)), f = new Float32Array(W * H * 4);
+    for (let y = 0; y < H; y++) f.set(raw.subarray(y * bpr / 4, y * bpr / 4 + W * 4), y * W * 4);
     rb.unmap();
     return f;
   }

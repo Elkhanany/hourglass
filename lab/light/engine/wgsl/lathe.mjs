@@ -66,8 +66,11 @@ fn rho2Max(A: f32, B: f32, C: f32, ta: f32, tb: f32) -> f32 {
 }
 
 /**
- * One segment's crossing: rows s and s + 1, R(t) = a + b t over [ta, tb], the first root of
+ * One segment's crossing: rows s and s + 1, over [ta, tb] of the ray, the first root of
  * rho(t)^2 = R(t)^2 with R >= 0. lo: the least t it may take (the piece's start: no slack before it).
+ * Solved about the segment's own entry point (t = ta + u): far along a ray, against a steep segment
+ * (a flat end face is one row's slope), the quadratic's terms in t would cancel in f32 and lose the
+ * root near the axis; about ta they are of the segment's own size.
  */
 fn lLeaf(L: Lathe, s: u32, o: vec3f, d: vec3f, A: f32, B: f32, C: f32, h0: f32, hd: f32, ta: f32, tb: f32, lo: f32, sg: f32) -> LHit {
   var res: LHit;
@@ -76,19 +79,21 @@ fn lLeaf(L: Lathe, s: u32, o: vec3f, d: vec3f, A: f32, B: f32, C: f32, h0: f32, 
   let r1 = lRow(L, s + 1u);
   let hs = L.y0 + f32(s) * L.dh;
   let slope = (r1 - r0) / L.dh;
-  let a = r0 + slope * (h0 - hs);
+  let pa = o + ta * d;
+  let a = r0 + slope * ((h0 + hd * ta) - hs);
   let b = slope * hd;
   let qa = A - b * b;
-  let qb = B - 2.0 * a * b;
-  let qc = C - a * a;
-  let eps = 1e-5 * max(1.0, tb - ta);
-  let t0 = max(lo, ta - eps);
-  let t1 = tb + eps;
-  var tHit = BIG;
+  let qb = 2.0 * (pa.x * d.x + pa.z * d.z) - 2.0 * a * b;
+  let qc = pa.x * pa.x + pa.z * pa.z - a * a;
+  let span = tb - ta;
+  let eps = 1e-5 * max(1.0, span);
+  let u0 = max(lo - ta, -eps);
+  let u1 = span + eps;
+  var uHit = BIG;
   if (abs(qa) < 1e-10 * max(A, 1e-20)) {
     if (abs(qb) > 1e-30) {
-      let t = -qc / qb;
-      if (t >= t0 && t <= t1 && a + b * t >= 0.0) { tHit = t; }
+      let u = -qc / qb;
+      if (u >= u0 && u <= u1 && a + b * u >= 0.0) { uHit = u; }
     }
   } else {
     let disc = qb * qb - 4.0 * qa * qc;
@@ -99,12 +104,13 @@ fn lLeaf(L: Lathe, s: u32, o: vec3f, d: vec3f, A: f32, B: f32, C: f32, h0: f32, 
       let rb = select(BIG, qc / q, abs(q) > 1e-30);
       let x0 = min(ra, rb);
       let x1 = max(ra, rb);
-      if (x0 >= t0 && x0 <= t1 && a + b * x0 >= 0.0) { tHit = x0; }
-      else if (x1 >= t0 && x1 <= t1 && a + b * x1 >= 0.0) { tHit = x1; }
+      if (x0 >= u0 && x0 <= u1 && a + b * x0 >= 0.0) { uHit = x0; }
+      else if (x1 >= u0 && x1 <= u1 && a + b * x1 >= 0.0) { uHit = x1; }
     }
   }
-  if (tHit >= BIG) { return res; }
-  let p = o + tHit * d;
+  if (uHit >= BIG) { return res; }
+  let tHit = ta + uHit;
+  let p = pa + uHit * d;
   let rho = max(length(p.xz), 1e-6);
   res.t = tHit;
   res.hit = true;
