@@ -47,6 +47,7 @@ jobs:
             sim-leak sim-persistence sim-sanity sim-spin sim-valve
             realsand-shell realsand-adapter realsand-valve realsand-fill realsand-felt
             lab-pace lab-timer motion-sensors render-unit settings-unit look-unit
+            light-unit
         run: |
           failed=""
           for s in $SUITES; do
