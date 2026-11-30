@@ -38,7 +38,12 @@
  *             counted from it (never crowded on it), none past 10 minutes after the real end;
  *             and (owed) one that ran out while its sound engine's context was stopped (the lock
  *             screen: the page hidden, the context suspended), its bowl unheard then: that bowl
- *             rings once the context runs again, once (from 1.22.1; until then it never rang)
+ *             rings once the context runs again, once (from 1.22.1; until then it never rang);
+ *             with Three times and Until a tap, back 0.3 s before a ring was due on the end's
+ *             count, the rings are counted from that bowl (the next 8.5 s after it), Until a
+ *             tap's last no later than 10 minutes after the end, the screen kept on for them;
+ *             and with the context stopped until a touch (as on an iPhone where it runs again
+ *             only at one), the tap that stops the bowl rings nothing
  *   BACK      the clock set back an hour after the end: the rings end (with the screen's lock and
  *             the tap they would take); with Rings once, the end's 12 s of screen let go
  *   FADE      the ambience's share as the glass runs out, for each length, at given times left:
