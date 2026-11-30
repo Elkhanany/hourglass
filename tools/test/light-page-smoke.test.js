@@ -1,0 +1,186 @@
+/*
+ * The light test page (lab/light/), headless, with WebGPU in software (SwiftShader): a smoke run
+ * of every section in ?quick=1 (seconds, not minutes) on the 1-minute glass. It checks that the
+ * page works and fills its results, not what anything costs: SwiftShader is not a phone.
+ * Browser runs on this machine go one at a time under the heavy lock (see docs/testing.md); run-all
+ * runs this only when its filter names "light".
+ *
+ *  1 load     ready, no page error; Real sand's build is the one the page expects; the light is
+ *             named (the stand-in until the engine lands); the start's times and every pipeline's,
+ *             Real sand's and the light's; the first open is cold
+ *  2 device   the adapter, its features and limits, the canvas format; which of the app's reasons
+ *             would stop Real sand here (a fallback adapter: SwiftShader is one) and the self-test
+ *  3 live     the glass runs: the sand moves on, frames are drawn through the light, and the grains
+ *             land in the light's sand layer (control: the layer emptied, nothing there)
+ *  4 fence    the light's frame throws: the light goes off and says why, Real sand carries on
+ *             (control: before, the light is on)
+ *  5 sections rhythm, costs, the probe (twice: the same numbers; its regions differ: sand is not
+ *             wall), brighter than white (answered by the test), twenty minutes in seconds, a
+ *             lost device rebuilt; each fills its fields; then every field is filled, the summary
+ *             names each section and the JSON after it parses (control: a field taken out is named)
+ *  6 reload   a second open is warm (control: the first was cold); a run that never ended is
+ *             reported at the next open (control: none without one)
+ *  7 no GPU   without WebGPU the page says what it needs and that Real sand would stop for it
+ *
+ *   node tools/test/light-page-smoke.test.js [--port 9825] [--out file.json]
+ *     --out: SwiftShader's probe region means and the results, written there (to set beside a phone's)
+ */
+'use strict';
+var path = require('path');
+var fs = require('fs');
+var srv = require('./lib/static-server.js');
+var playwright = require('playwright');
+
+function arg(name, def) { var i = process.argv.indexOf(name); return i > 0 && i + 1 < process.argv.length ? process.argv[i + 1] : def; }
+var PORT = parseInt(arg('--port', process.env.PORT || '9825'), 10);
+var OUT = arg('--out', '');
+var ROOT = require('./lib/paths.js').ROOT;
+var URL0 = 'http://127.0.0.1:' + PORT + '/lab/light/?quick=1&offscreen=1';
+var count = 0, failures = 0, t0 = Date.now();
+function check(ok, what, detail) {
+  count++; if (!ok) failures++;
+  console.log((ok ? 'ok    ' : 'FAIL  ') + what + (detail !== undefined && detail !== '' ? '  — ' + String(detail).slice(0, 600) : ''));
+  return ok;
+}
+function within(p, ms, what) { return Promise.race([p, new Promise(function (_, j) { setTimeout(function () { j(new Error(what + ': nothing after ' + ms / 1000 + ' s')); }, ms); })]); }
+var BUILD = (/export const BUILD = '([^']+)'/.exec(fs.readFileSync(path.join(ROOT, 'realsand', 'build.mjs'), 'utf8')) || [])[1];
+
+async function main() {
+  var server = srv.start(PORT, ROOT);
+  var browser = await playwright.chromium.launch({ channel: 'chromium', args: ['--enable-unsafe-webgpu', '--use-webgpu-adapter=swiftshader'] });
+  var ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
+  var page = await ctx.newPage(), errors = [];
+  page.on('pageerror', function (e) { errors.push(e.message); });
+  page.on('console', function (m) { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errors.push(m.text()); });
+  var L = function (fn, a, ms, what) { return within(page.evaluate(fn, a), ms || 120000, what || 'the page'); };
+  try {
+    /* ---- 1 load ---- */
+    await page.goto(URL0);
+    var r = await L(function () { return window.__light.ready; }, null, 180000, 'ready');
+    console.log('adapter: ' + JSON.stringify(r.device.adapter) + ', fallback ' + r.device.fallback + '; first frame ' + Math.round(r.start.firstFrameMs) + ' ms');
+    var groups = {};
+    (r.start.pipelines || []).forEach(function (p) { groups[p.group] = (groups[p.group] || 0) + 1; });
+    check(errors.length === 0, 'the page loads with no error', errors.slice(0, 3).join(' | '));
+    check(r.meta.sand === BUILD && r.meta.sandExpected === BUILD && /stand-in|engine/.test(r.meta.lightKind) && r.meta.light && r.meta.quick === true && r.meta.where === 'browser tab',
+      'Real sand\'s build ' + BUILD + ' is the page\'s; the light is named (' + r.meta.lightKind + ' ' + r.meta.light + '); quick; opened in a browser tab', JSON.stringify(r.meta).slice(0, 300));
+    check(r.start.kind === 'cold' && r.start.opens === 1 && r.start.adapterMs >= 0 && r.start.deviceMs > 0 && r.start.sandPipelinesMs > 0 && r.start.lightPipelinesMs > 0 &&
+          r.start.bakeMs > 0 && r.start.firstFrameMs > r.start.sandPipelinesMs && groups.sand >= 10 && groups.light >= 3,
+      'the start: cold (the first open), the adapter, the device, Real sand\'s ' + groups.sand + ' pipelines and the light\'s ' + groups.light + ', the bake, the first frame after them',
+      JSON.stringify({ kind: r.start.kind, sand: r.start.sandPipelinesMs, light: r.start.lightPipelinesMs, bake: r.start.bakeMs, first: r.start.firstFrameMs }));
+
+    /* ---- 2 device ---- */
+    var d = r.device, rw = d.realWhy;
+    check(d.gpu === true && d.adapter && typeof d.features['shader-f16'] === 'boolean' && typeof d.features['timestamp-query'] === 'boolean' && d.limits.maxTextureDimension2D >= 8192 &&
+          /^(bgra|rgba)8unorm$/.test(d.format) && d.deviceError === 'none' && typeof d.hdrMedia === 'boolean' && d.dpr === 1 && d.viewport.w === 390,
+      'this device: the adapter, its four features, its limits, the canvas format ' + d.format + ', the device opened with ' + JSON.stringify(d.granted), JSON.stringify(d.features));
+    var st = (rw.checks || []).filter(function (c) { return c.code === 'selftest'; })[0];
+    check(st && st.ok === true && (d.fallback ? rw.stops && rw.code === 'fallback' && /too slow/.test(rw.says) : !rw.stops),
+      'the app\'s reasons, in its order: the self-test passes, and ' + (d.fallback ? 'SwiftShader, a fallback adapter, would stop Real sand in the app ("' + rw.says + '")' : 'Real sand would run'), JSON.stringify(rw.checks));
+
+    /* ---- 3 live ---- */
+    var a = await L(function () { return window.__light.live(); });
+    await L(function () { return window.__light.frames(3); }, null, 120000, 'three frames');
+    var b = await L(function () { return window.__light.live(); });
+    check(a.on && b.lightOn && b.mode === 'light' && b.simTime > a.simTime && b.count > 1000 && b.stats.passes >= 1 && b.stats.errors === 0,
+      'the glass runs: ' + b.count + ' points, the sand ' + (b.simTime - a.simTime).toFixed(3) + ' s on in three frames, drawn through the light (' + b.stats.passes + ' passes a frame)', JSON.stringify(b.stats));
+    await L(function () { return window.__light.clearSand(); });
+    var empty = await L(function () { return window.__light.sandCoverage(); });
+    await L(function () { window.__light.resume(); return window.__light.frames(2); }, null, 120000, 'two frames');
+    var full = await L(function () { return window.__light.sandCoverage(); });
+    check(empty.covered === 0 && full.covered > 2000,
+      'the grains land in the light\'s sand layer (' + full.w + ' x ' + full.h + '): ' + full.covered + ' pixels of sand after two frames; emptied, none (control)', JSON.stringify({ empty: empty.covered, full: full.covered }));
+
+    /* ---- 5 sections (the fence, 4, last: it switches the light off) ---- */
+    var runs = [['rhythm', {}], ['costs', {}], ['probe', {}], ['hdr', { answer: 'no' }], ['long', {}], ['loss', { answer: 'yes' }]];
+    var res = {};
+    for (var i = 0; i < runs.length; i++) {
+      var t1 = Date.now();
+      try {
+        res[runs[i][0]] = await L(function (x) { return window.__light.run(x[0], x[1]).then(function () { return window.__light.results(); }); }, runs[i], 300000, runs[i][0]);
+        console.log('  ' + runs[i][0] + ': ' + ((Date.now() - t1) / 1000).toFixed(1) + ' s');
+      } catch (e) { check(false, 'the section ' + runs[i][0] + ' runs', String(e && e.message || e)); }
+    }
+    var R = await L(function () { return window.__light.results(); });
+    var rh = R.rhythm, c = R.costs, lg = R.long;
+    check(rh.n > 10 && rh.median > 0 && /^(120|60|30|other)$/.test(rh.kind), 'the rhythm: ' + rh.n + ' intervals, median ' + Number(rh.median).toFixed(2) + ' ms (' + rh.kind + ')');
+    var comp = (c.composite || []).filter(function (x) { return typeof x.ms === 'number'; });
+    check(comp.length >= 4 && comp.every(function (x) { return x.ms > 0 && x.mpx > 0; }) && [3, 2].every(function (s) { return comp.some(function (x) { return x.scale === s; }); }) &&
+          c.bakeSlice.ms > 0 && c.causticSlice.ms > 0 && c.shadow.ms > 0 && c.substep.ms > 0 && c.substep.points > 1000 && c.grains.ms > 0 &&
+          isFinite(c.submits.extraPct) && c.blur.with.frames > 0 && c.blur.without.frames > 0 && c.sweep.length === 8 && typeof c.sweepSays === 'string' &&
+          typeof c.timestamps.offered === 'boolean',
+      'the costs: the composite at 3x and 2x (' + comp.map(function (x) { return x.scale + 'x ' + x.precision + ' ' + x.optics; }).join(', ') + '), a bake and a caustic slice, the shadow map, Real sand\'s substep and grains, one submit against two, the panel\'s blur, the sweep, timestamp-query ' + (c.timestamps.offered ? 'offered' : 'not offered'),
+      JSON.stringify({ submits: c.submits, blur: { costMs: c.blur.costMs, breaks: c.blur.breaks } }));
+    check(lg.ended === 'done' && lg.segments.length >= 4 && lg.segments.some(function (s) { return s.kind === 'sand'; }) && lg.segments.some(function (s) { return s.kind === 'light'; }) &&
+          lg.bursts.length >= 2 && lg.totals.sand && lg.totals.light && lg.owner.shape && lg.heaviest.shape && typeof lg.wakeLock === 'string',
+      'twenty minutes, in seconds: ' + lg.segments.length + ' segments of sand alone and with the light, at ' + lg.owner.shape + ' then the heaviest (' + lg.heaviest.shape + '), ' + lg.bursts.length + ' bursts; wake lock: ' + lg.wakeLock,
+      JSON.stringify(lg.totals));
+    check(R.hdr.answer === 'no' && R.hdr.echo && R.hdr.media !== null, 'brighter than white: the answer kept, and what the HDR canvas said', JSON.stringify(R.hdr));
+    check(R.loss.kept === 'yes' && R.loss.rebuildMs > 0 && R.loss.parts.device > 0 && R.loss.parts.firstFrame > 0 && typeof R.loss.probe === 'string',
+      'a lost device: the answer kept, everything rebuilt in ' + Math.round(R.loss.rebuildMs) + ' ms', JSON.stringify(R.loss.parts));
+    var after = await L(function () { return window.__light.live(); });
+    check(after.on && after.lightOn && after.count > 1000, '... and after it the glass runs through the light again');
+    // the probe: twice, the same numbers
+    var p1 = R.probe.regions;
+    await L(function () { return window.__light.run('probe'); }, null, 300000, 'probe again');
+    var p2 = (await L(function () { return window.__light.results(); })).probe.regions;
+    var same = p1 && p2 && p1.length === p2.length && p1.every(function (x, k) { return x.r === p2[k].r && x.g === p2[k].g && x.b === p2[k].b; });
+    var by = {}; (p1 || []).forEach(function (x) { by[x.name] = x; });
+    var dist = function (u, v) { return Math.abs(u.r - v.r) + Math.abs(u.g - v.g) + Math.abs(u.b - v.b); };
+    check(same && p1.length === 13 && dist(by.sand, by['wall left']) > 30 && dist(by['upper sand'], by['upper empty']) > 30,
+      'the probe scene: the same region means twice; the sand differs from the wall and from the empty bulb (it is not a flat picture: control)',
+      JSON.stringify({ sand: by.sand, wall: by['wall left'], empty: by['upper empty'] }));
+    var left = await L(function () { return window.__light.missing(); });
+    check(left.length === 0, 'every field of the results is filled', left.join(', '));
+    var text = await L(function () { return window.__light.text(); });
+    var summary = text.split('\n\n{')[0], json = JSON.parse(text.slice(text.indexOf('\n\n{') + 2));
+    var says = ['Opened in a browser tab', 'This device:', 'Start (cold', 'Losing the device', 'Rhythm at rest', 'Costs (bursts', 'The long run (done)', 'Brighter than white: "no"', 'Same picture', 'R9:', 'Every field is filled.'];
+    var lacks = says.filter(function (s) { return summary.indexOf(s) < 0; });
+    check(lacks.length === 0 && json.verdicts && json.verdicts.R9 && json.costs && json.probe.regions.length === 13, 'Copy results: the summary names each section, then the JSON with the verdicts', lacks.join(' | '));
+    var taken = await L(function () { var r = window.__light.results(); delete r.costs.shadow; return r; });
+    var M = await import(path.join(ROOT, 'lab', 'light', 'measure.mjs'));
+    check(M.missing(taken).join() === 'costs.shadow', '... and with a field taken out, it is named (control)', M.missing(taken).join());
+    if (OUT) {
+      fs.mkdirSync(path.dirname(OUT), { recursive: true });
+      fs.writeFileSync(OUT, JSON.stringify({ when: new Date().toISOString(), probe: R.probe, adapter: R.device.adapter, results: json }, null, 1));
+      console.log('wrote ' + OUT);
+    }
+
+    /* ---- 4 fence ---- */
+    var before = await L(function () { return window.__light.live(); });
+    await L(function () { window.__light.breakLight(); return window.__light.frames(3); }, null, 120000, 'frames after the light broke');
+    var broke = await L(function () { return window.__light.live(); }), errs = (await L(function () { return window.__light.results(); })).errors;
+    check(before.lightOn === true && broke.lightOn === false && broke.mode === 'light' && broke.simTime > before.simTime && errs.some(function (e) { return /the light failed and was switched off; Real sand carries on: test: the light failed/.test(e); }),
+      'the fence: the light\'s frame throws, the light goes off and says why, and Real sand carries on (' + (broke.simTime - before.simTime).toFixed(3) + ' s of sand since); before, the light was on (control)');
+
+    /* ---- 6 reload ---- */
+    await page.reload();
+    var r2 = await L(function () { return window.__light.ready; }, null, 180000, 'ready again');
+    check(r2.start.kind === 'warm' && r2.start.opens === 2 && r2.start.history.length === 2 && r2.start.history[0].kind === 'cold' && r2.crash.lastRun === 'none',
+      'opened again: warm, the second open, the cold one kept beside it; no run left unfinished (control for the next)', JSON.stringify({ kind: r2.start.kind, opens: r2.start.opens }));
+    await L(function () { sessionStorage.setItem('hourglass-light-run', JSON.stringify({ minute: 7, phase: 'owner', segment: 'light' })); });
+    await page.reload();
+    var r3 = await L(function () { return window.__light.ready; }, null, 180000, 'ready a third time');
+    var crash = await page.evaluate(function () { return document.getElementById('crash').textContent; });
+    check(r3.crash.lastRun && r3.crash.lastRun.minute === 7 && /The last run stopped at minute 7 \(owner, light\)/.test(crash) && r3.verdicts.R7.ok === false,
+      'a run that never ended is reported at the next open: "' + crash + '"');
+
+    /* ---- 7 no GPU ---- */
+    var p0 = await ctx.newPage();
+    await p0.addInitScript(function () { Object.defineProperty(Navigator.prototype, 'gpu', { get: function () { return undefined; } }); });
+    await p0.goto(URL0);
+    var r0 = await within(p0.evaluate(function () { return window.__light.ready; }), 60000, 'ready without WebGPU');
+    var note = await p0.evaluate(function () { var n = document.getElementById('notice'); return n.hidden ? '' : n.textContent; });
+    var noteMain = await page.evaluate(function () { return document.getElementById('notice').hidden; });
+    check(/needs WebGPU/.test(note) && /iOS 26/.test(note) && r0.device.gpu === false && r0.device.realWhy.code === 'nogpu' && r0.device.realWhy.stops && noteMain === true,
+      'without WebGPU: the page says it needs it (iOS 26), and that Real sand would stop for it; with it, no such notice (control)', note.slice(0, 120));
+    await p0.close();
+  } catch (e) {
+    check(false, 'no exception', e && e.stack ? e.stack.split('\n').slice(0, 4).join(' | ') : String(e));
+  } finally {
+    await browser.close();
+    server.close();
+  }
+  console.log('light-page-smoke: ' + (count - failures) + '/' + count + ' passed in ' + Math.round((Date.now() - t0) / 1000) + ' s');
+  if (failures) process.exitCode = 1;
+}
+main();
