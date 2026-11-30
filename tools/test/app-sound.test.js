@@ -52,8 +52,8 @@
  *   RESTORED  a running glass (2 minutes, with an ambience) found running at a launch (the page
  *             reloaded): once a key unlocks the sound, the sand and the ambience come in gently as
  *             at a Start (the engine's rise and the sand's coming in are set, a start's: sound/
- *             audio.js "Coming in"), not at once (1.22.0); from 1.22.1 the context's return begins
- *             the sound as a resume too, which keeps a start's rise under way
+ *             audio.js "Coming in"), not at once (1.22.0); from 1.22.1 the start's own rise is
+ *             pinned (a start, the sand's 1.5 s), which a return (RETURN) would not give
  *   RETURN    coming back to a running glass (20 s, with an ambience), its sound at its level: the
  *             page hidden and the sound engine's context stopped (suspended, as iOS interrupts it
  *             at the lock screen, a call or another app), then shown and the context running
@@ -842,8 +842,8 @@ async function restored(env, routes) {
 }
 function restoredOk(m) {
   var j = JSON.stringify;
-  // (the start's rise: from 1.22.1 the context's return begins the sound too, as a resume, which
-  // keeps a start's rise under way: without the launch's begin it would be the resume's, shorter)
+  // (the start's own rise, a start with the sand's 1.5 s: the context's first run is no return,
+  // so the launch's begin alone gives it; a return's would be the resume's, shorter)
   return { gentle: { ok: m.launch.state === 'running' && m.heard.state === 'running' && m.heard.ctx === 'running' && m.heard.rise && m.heard.sandIn && !m.heard.muted &&
                          m.heard.start === true && m.heard.sandLen > 1,
                      detail: 'at the launch ' + j(m.launch) + '; once heard ' + j(m.heard) } };
@@ -1075,7 +1075,7 @@ function returnedOk(m) {
       var rt = returnedOk(await returned(env));
       s.check('RETURN: back to a running glass after its sound engine stopped (the lock screen): the sound comes in as after a pause, from silence (the resume\'s rise, 3 s, and the sand\'s 0.6 s), the ambience under a tenth of its level at 0.5 s, climbing to it without a step, never above it', rt.gentle.ok, rt.gentle.detail);
       await control('RETURN: a copy of app.js that does not begin the sound when the engine runs again (as up to 1.22.0: a glide of half a second)', 'gentle', function () {
-        return returned(env, copyOf('app.js', /  audio\.onstate = function \(state\) \{\n[^\n]*\n  \};\n/, ''));
+        return returned(env, copyOf('app.js', /  audio\.onstate = function \(state\) \{\n(?:    [^\n]*\n)*  \};\n/, ''));
       }, returnedOk);
     }
   } catch (e) {

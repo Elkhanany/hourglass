@@ -926,9 +926,8 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   at the launch, after the first tap and at once on the switch, and without
   one a row that says the browser decides and nothing thrown; a glass found
   running at a launch coming in as at a Start (RESTORED: from 1.22.1 it
-  pins the start's own rise, since the context's return also begins the
-  sound, as a resume, which keeps a start's rise under way; its control,
-  without the launch's begin, then gets the resume's); and RETURN
+  pins the start's own rise, a start with the sand's 1.5 s, which a return
+  would not give; the context's first run is no return); and RETURN
   (1.22.1): a running 20 s glass, its sound at its level, the page hidden
   and the engine's context suspended (the lock screen), then shown: the
   resume's rise set (3 s) and the sand's coming in (0.6 s), and the
