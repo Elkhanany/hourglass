@@ -432,6 +432,21 @@ T.frame = async () => {
   const at = (cx, cy) => [0, 1, 2].map(k => f[4 * (Math.round(cy) * W + Math.round(cx)) + k]);
   const bedY = H / 2 + 0.75 * geo.HB * scale, upY = H / 2 - 0.25 * geo.HB * scale, emptyY = H / 2 - 0.55 * geo.HB * scale;
   out.sand = { bed: at(W / 2, bedY).map(v => Math.round(v * 255)), band: at(W / 2, upY).map(v => Math.round(v * 255)), empty: at(W / 2, emptyY).map(v => Math.round(v * 255)) };
+  // the inputs: the sand layer turned by a half turn (sandTurned), the sand faded out (alpha.sand), the assembly
+  // faded out (alpha.glass): each against the frame at rest, read at the lower bed and where it lands turned
+  const px8 = v => v.map(x => Math.round(x * 255));
+  const bedP = [W / 2, bedY], upP = [W / 2, H - bedY];
+  const at2 = (fr, p) => px8([0, 1, 2].map(k => fr[4 * (Math.round(p[1]) * W + Math.round(p[0])) + k]));
+  light.setInputs({ sandTurned: true });
+  const turned = await frame(poses.rest, edges.light, [sun, null, 0], 200000);
+  light.setInputs({ sandTurned: false, alpha: { sand: 0 } });
+  const noSand = await frame(poses.rest, edges.light, [sun, null, 0], 201000);
+  light.setInputs({ alpha: { sand: 1, glass: 0, shadow: 0 } });
+  const noGlass = await frame(poses.rest, edges.light, [sun, null, 0], 202000);
+  light.setInputs({ alpha: { glass: 1, shadow: 1 } });
+  const back = await frame(poses.rest, edges.light, [sun, null, 0], 203000);
+  out.inputs = { rest: { bed: at2(f, bedP), up: at2(f, upP) }, turned: { bed: at2(turned, bedP), up: at2(turned, upP) },
+    noSand: { bed: at2(noSand, bedP) }, noGlass: { bed: at2(noGlass, bedP), wall: at2(noGlass, [12, H / 2]) }, back: { bed: at2(back, bedP) }, wall: at2(f, [12, H / 2]) };
   // a NaN control: an exposure of NaN put into the frame's uniforms after encode (no light state lets one in),
   // so that the check above is shown to find one when the colour carries it
   const bad = await frame(poses.rest, edges.light, [sun, null, 0], 123456, () => {
@@ -533,6 +548,13 @@ window.__ready = true;
       var sd = f.sand;
       check(sd.bed[0] > sd.bed[2] + 40 && sd.bed[0] > 150 && Math.abs(sd.band[0] - sd.empty[0]) + Math.abs(sd.band[2] - sd.empty[2]) > 20,
         'frame: the sand layer shows through the glass: the lower bed in its colour (' + sd.bed.join(', ') + '), the half-covered band over the empty bulb (' + sd.band.join(', ') + ' against ' + sd.empty.join(', ') + ')');
+      var ip = f.inputs, dist = function (a, b) { return Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]); };
+      check(dist(ip.turned.up, ip.rest.bed) <= 6 && dist(ip.turned.bed, ip.rest.up) <= 6 && dist(ip.rest.bed, ip.rest.up) > 40,
+        'sandTurned: the sand layer is drawn turned by a half turn (the bed ' + ip.rest.bed.join(',') + ' now at the top: ' + ip.turned.up.join(',') + '); control: the two places differ when not turned');
+      check(dist(ip.noSand.bed, ip.rest.up) <= 12 && dist(ip.back.bed, ip.rest.bed) <= 3 && dist(ip.noSand.bed, ip.rest.bed) > 40,
+        'alpha.sand 0: the bed is gone (' + ip.noSand.bed.join(',') + ', the empty bulb ' + ip.rest.up.join(',') + '); 1 again: it is back (' + ip.back.bed.join(',') + ')');
+      check(dist(ip.noGlass.bed, ip.noGlass.wall) <= 40 && dist(ip.noGlass.bed, ip.rest.bed) > 40,
+        'alpha.glass 0: the assembly is gone, the room shows where the bed was (' + ip.noGlass.bed.join(',') + ', the wall beside ' + ip.noGlass.wall.join(',') + ')');
       console.log('       stats ' + JSON.stringify(f.stats));
     }
   } catch (e) {
