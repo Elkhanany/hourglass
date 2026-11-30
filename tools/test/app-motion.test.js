@@ -60,10 +60,12 @@
  *     SAND (1.22.1): + Sand on a glass that waits with its sand all below adds none (sand above it
  *     would only take away from the whole time it shows, and run first): tapped, it says "Turn the
  *     glass over to add sand" with a buzz (30 ms), and the readout stays at the whole time; held, it
- *     says so once for the hold. A finished glass is given sand as ever: it pauses with its time.
+ *     says so once for the hold. So does a glass paused before a grain fell and then turned over by
+ *     the Flip button, which shows its whole time too (PAUSED): it stays paused at 05:00.0. A
+ *     finished glass is given sand as ever: it pauses with its time.
  *     Controls: on fe2447a (git archive, --root, --only start) the pinch pours and the readout falls
- *     to 00:08.0, the hold pours; by hand, a copy that refuses sand to a finished glass too fails
- *     the last.
+ *     to 00:08.0, the hold pours; on f78d015 the paused glass's pinch pours and its readout falls
+ *     to 00:08.0; by hand, a copy that refuses sand to a finished glass too fails the last.
  *     Controls. On the tree before this rule (git archive e375591, --root, --only start) the
  *     WAITING, FINISHED and SEQUENCE checks and the last PAUSED one fail: the glass reads "Time" at
  *     the first turn and runs at the second. By hand, on a copy of the tree: the rule applied to
@@ -756,6 +758,24 @@ async function startSand(s, env) {
             'before ' + startShow(w0) + ', total ' + w0.total + '; after the tap ' + startShow(w1) + ', total ' + w1.total + '; said ' + JSON.stringify(said1) + ', buzzes ' + JSON.stringify(w1.buzz));
     s.check('START SAND: ... and held to pour: none added, said once for the hold, as "The glass is full" is', waitsBelow(w2, '05:00.0') && w2.total === w0.total && said2.length === 2 && buzz30(w2) === 2,
             startShow(w2) + ', total ' + w2.total + '; said ' + JSON.stringify(said2) + ', buzzes ' + JSON.stringify(w2.buzz));
+    // paused before a grain had fallen, then turned over by the Flip button: its sand all below, it shows its whole time too
+    await resetGlass(t);
+    await t.eval(function () { window.Hourglass.start(); window.Hourglass.pause(); });
+    await sleep(500);
+    await t.page.tap('#btn-flip');
+    await sleep(300);
+    await turnOver(t);
+    await sleep(400);
+    await startWatch(t);
+    await t.eval(function () { window.__said.length = 0; });
+    var p0 = await startRead(t);
+    await t.page.tap('#btn-sand');                                     // a pinch
+    await sleep(700);
+    var p1 = await startRead(t), said3 = await t.eval(function () { return window.__said.slice(); });
+    var pausedBelow = function (r) { return r.state === 'paused' && r.rem === 0 && r.top === 0 && r.status === 'Paused' && r.shown === '05:00.0'; };
+    s.check('START SAND: a glass paused before a grain fell, then turned over by the Flip button (its sand all below, 05:00.0 shown, the time Start runs it): + Sand tapped adds none, it stays paused at 05:00.0 and says "Turn the glass over to add sand" with a buzz (until 1.22.1 it poured, and the readout fell to 00:08.0)',
+            pausedBelow(p0) && pausedBelow(p1) && p1.total === p0.total && said3.length === 1 && said3[0] === 'Turn the glass over to add sand' && buzz30(p1) === 1,
+            'before ' + startShow(p0) + ', total ' + p0.total + '; after the tap ' + startShow(p1) + ', total ' + p1.total + '; said ' + JSON.stringify(said3) + ', buzzes ' + JSON.stringify(p1.buzz));
     // a glass that has run out is given sand as ever: it pauses with the time of that sand
     await t.eval(function () { window.Hourglass.setDuration(10000); });
     await sleep(1400);
