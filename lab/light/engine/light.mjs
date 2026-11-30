@@ -207,8 +207,8 @@ class Light {
   }
 
   /** The composite for optics bits and a precision (made once, kept). */
-  async _variant(optics, precision) {
-    const bits = opticsBits(optics), key = `${bits}:${precision}`, st = this.st;
+  async _variant(optics, precision, raw = false) {
+    const bits = opticsBits(optics), key = `${bits}:${precision}${raw ? ':raw' : ''}`, st = this.st;
     if (st.variants.has(key)) return st.variants.get(key);
     const f16 = precision === 'f16';
     if (precision !== 'f32' && precision !== 'f16') throw new Error(this._fail('quality', `no precision ${precision} (f32 or f16)`));
@@ -219,7 +219,7 @@ class Light {
     const pipe = await this._scoped(`composite ${key}`, () => this.device.createRenderPipelineAsync({
       label: `light/composite ${bits} ${precision}`, layout: st.plComp,
       vertex: { module: m, entryPoint: 'vsFull' },
-      fragment: { module: m, entryPoint: 'fsComposite', targets: [{ format: this.format }], constants: { OPTICS: bits } },
+      fragment: { module: m, entryPoint: 'fsComposite', targets: [{ format: this.format }], constants: { OPTICS: bits, RAW_OUT: raw ? 1 : 0 } },
       primitive: { topology: 'triangle-list' } }));
     const v = { key, bits, precision, pipe };
     st.variants.set(key, v);
@@ -266,12 +266,15 @@ class Light {
     if (!a) throw new Error('light.setLights: a light state is needed');
     this.lights = { a: JSON.parse(JSON.stringify(a)), b: b ? JSON.parse(JSON.stringify(b)) : null, mix: Math.max(0, Math.min(1, +mix || 0)) };
   }
-  /** q: { optics: bits or 'core' | 'step2' | 'step3' | 'all', precision: 'f32' | 'f16', shadowSize, scale, glints, shadowRate, hdr }. Resolves once it is in use. */
+  /**
+   * q: { optics: bits or 'core' | 'step2' | 'step3' | 'all', precision: 'f32' | 'f16', shadowSize, scale, glints,
+   * shadowRate, hdr; raw: tests only, the composite's colour unclamped }. Resolves once it is in use.
+   */
   async setQuality(q = {}) {
     const next = { ...this.quality, ...q };
     next.optics = opticsBits(next.optics);
     if (!(next.shadowSize >= 64 && next.shadowSize <= 2048 && (next.shadowSize & (next.shadowSize - 1)) === 0)) throw new Error(`light.setQuality: shadowSize ${next.shadowSize} (a power of two, 64-2048)`);
-    const v = await this._variant(next.optics, next.precision);
+    const v = await this._variant(next.optics, next.precision, !!next.raw);
     const resize = next.shadowSize !== this.quality.shadowSize;
     this.quality = next;
     this.st.pendingVariant = v;

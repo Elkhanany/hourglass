@@ -178,6 +178,7 @@ check(diffs.length === 0, 'the eight other shapes: profile.js gives gl.js shapeT
     var S = await import(url('scene.mjs'));
     var C = await import(url('wgsl/common.mjs'));
     var E = await import(url('light.mjs'));
+    globalThis.__lightCommon = C;
 
     /* ---- schemas ---- */
     var sc = S.defaultScene(), sun = S.sunState(sc), moon = S.moonState(sc), cool = S.moonState(sc, 'cool'), soft = S.veiled(sun);
@@ -425,7 +426,8 @@ function standInDevice(o) {
   }
   var dev = {
     log: log, features: new Set(o.features || []), limits: { maxTextureDimension2D: 8192 },
-    queue: { writeBuffer: function () {}, writeTexture: function () {}, submit: function () {} },
+    queue: { writeBuffer: function (b, off, data) { if (b && b.label === 'light/frame uniforms') log.frame = new Float32Array(data.buffer ? data.buffer.slice(0) : data); },
+      writeTexture: function () {}, submit: function () {} },
     createBuffer: function (d) { return obj('buffer', d); },
     createTexture: function (d) {
       var t = obj('texture', d);
@@ -524,6 +526,39 @@ async function apiChecks(E, S) {
   var k3 = enc.rec.passes.map(function (p) { return p.label; });
   check(k3[0] === 'light/shadow raw A' && k3.indexOf('light/sand occupancy') < 0 && k3[k3.length - 1] === 'light/composite' && !k3.some(function (k) { return /bake/.test(k); }),
     'a frame of a move: set A\'s shadow map again; the sand\'s part waits its half second; no slice with a budget of none', k3.join(', '));
+  // the frame's uniforms, as the WGSL reads them (common.mjs's one list): a few fields against what was said
+  (function () {
+    var C = globalThis.__lightCommon, F = dev.log.frame, g2 = pose2.glass, faults = [];
+    function at(name, k) { return F[C.FRAME_AT[name] + k]; }
+    var near = function (a, b) { return Math.abs(a - b) <= 1e-5 * Math.max(1, Math.abs(b)); };
+    if (!near(at('cam', 0), pose2.camera.cx) || !near(at('cam', 2), pose2.camera.s) || !near(at('cam2', 0), sc.camera.k) || at('cam2', 3) !== 96) faults.push('camera');
+    if (!near(at('gls', 2), g2.theta) || !near(at('gls2', 0), Math.cos(g2.theta)) || !near(at('gls2', 1), Math.sin(g2.theta))) faults.push('glass');
+    if (!near(at('edge', 0), 9 / 255) || !near(at('edge', 2), 12 / 255)) faults.push('edge ' + at('edge', 0));
+    var w = S.designWindow(sc);
+    if (!near(at('win0', 0), w.centre[0] * g.q) || !near(at('win4', 1), w.half[1] * g.q) || at('win0', 3) !== w.panes[0]) faults.push('window');
+    if (!near(at('geo2', 0), -(g.HB + 14 * g.q)) || at('geo2', 1) !== 1 || at('geo2', 2) !== 3) faults.push('table, frame or parts');
+    var L0 = C.LIGHTS_AT, L1 = C.LIGHTS_AT + 4 * C.LIGHT_VEC4, sun = S.sunState(sc), moon = S.moonState(sc);
+    if (!near(F[L0 + C.LIGHT_AT.dir + 3], sun.E) || !near(F[L1 + C.LIGHT_AT.dir + 3], moon.E) || !near(F[L0 + C.LIGHT_AT.pen], Math.tan(sun.disc))) faults.push('light blocks');
+    if (!near(F[L0 + C.LIGHT_AT.sm2 + 3], 1)) faults.push('shadow map frame of set A not marked made');
+    check(faults.length === 0, 'the frame\'s uniforms are written where the WGSL reads them: camera, glass, edge, window (room units times q), table, the two light blocks, the shadow map\'s frame', faults.join(', '));
+    var shifted = new Float32Array(F); shifted.copyWithin(C.FRAME_AT.cam, C.FRAME_AT.cam + 1);
+    check(!near(shifted[C.FRAME_AT.cam], pose2.camera.cx), 'control: the camera written one float over is caught');
+  })();
+  // the look fade: both light sets' shadow maps when both are shown; only the second's at its end
+  light.setLights(S.sunState(sc), S.moonState(sc), 0.5);
+  enc = standInEncoder(dev);
+  light.encode(enc, target, pose2, { now: 40, sandMoved: false, slices: 0 });
+  var k4 = enc.rec.passes.map(function (p) { return p.label; });
+  // (set A's map is still the pose's and the light's: only B's is new)
+  var both = k4.indexOf('light/shadow raw A') < 0 && k4.indexOf('light/shadow raw B') >= 0 && k4.indexOf('light/bake B') >= 0;
+  light.setLights(S.sunState(sc), S.moonState(sc), 1);
+  var pose3 = JSON.parse(JSON.stringify(pose2)); pose3.glass.theta += 0.05;
+  enc = standInEncoder(dev);
+  light.encode(enc, target, pose3, { now: 48, sandMoved: false, slices: 0 });
+  var k5 = enc.rec.passes.map(function (p) { return p.label; });
+  check(both && k5.indexOf('light/shadow raw B') >= 0 && k5.indexOf('light/shadow raw A') < 0 && Math.abs(dev.log.frame[globalThis.__lightCommon.FRAME_AT.mixT] - 1) < 1e-9,
+    'the look fade: half way set B is drawn too: its shadow map is made and its bake finished at once (A\'s are still good); at its end, the glass moved, only set B\'s map is made again, and the mix is 1', k4.join(', ') + ' | ' + k5.join(', '));
+  light.setLights(S.sunState(sc), S.moonState(sc), 0);
   // sandLight: the key in the glass's frame
   var sl = light.sandLight(pose), K = globalThis.HourglassLight && S.KEY_LIGHT, th = pose.glass.theta;
   var wantKey = [Math.cos(th) * K[0] - Math.sin(th) * K[1], Math.sin(th) * K[0] + Math.cos(th) * K[1], K[2]];

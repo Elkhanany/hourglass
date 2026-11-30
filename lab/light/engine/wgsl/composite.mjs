@@ -15,6 +15,9 @@
  */
 
 export const COMPOSITE = `
+/** Tests only: the colour written as it is, unclamped, so that a NaN or an infinity shows (light-gpu). */
+override RAW_OUT: bool = false;
+
 @group(1) @binding(0) var sandTex: texture_2d<f32>;
 @group(1) @binding(1) var bakeA: texture_2d<f32>;
 @group(1) @binding(2) var bakeB: texture_2d<f32>;
@@ -46,8 +49,8 @@ fn shoulder(c: vec3<hf>, k: hf) -> vec3<hf> {
   let s = hf(1.0) - k;
   return select(vec3<hf>(hf(1.0)) - s * exp(-(c - vec3<hf>(k)) / s), c, c <= vec3<hf>(k));
 }
-fn toneMap(x: vec3<hf>, set: u32) -> vec3<hf> {
-  let lb = U.lights[set];
+fn toneMap(x: vec3<hf>, ls: u32) -> vec3<hf> {
+  let lb = U.lights[ls];
   var c = x * vec3<hf>(lb.tone1.rgb) * hf(lb.tone0.y);
   let bs = hf(lb.tone1.w);
   if (bs > hf(0.0)) {
@@ -59,8 +62,8 @@ fn toneMap(x: vec3<hf>, set: u32) -> vec3<hf> {
   return min(shoulder(max(c, vec3<hf>(hf(0.0))), k) / fw, vec3<hf>(hf(1.0)));
 }
 /** Linear light to the canvas's sRGB-encoded value, through the set's tone map. */
-fn toneEncode(x: vec3f, set: u32) -> vec3f {
-  return vec3f(srgbEncode(toneMap(vec3<hf>(max(x, vec3f(0.0))), set)));
+fn toneEncode(x: vec3f, ls: u32) -> vec3f {
+  return vec3f(srgbEncode(toneMap(vec3<hf>(max(x, vec3f(0.0))), ls)));
 }
 
 /** Premultiplied src over dst, in the space they are in (sRGB-encoded here), clamped as the browser does. */
@@ -75,10 +78,10 @@ fn sandAt(uv: vec2f) -> vec4f {
 }
 
 /** The frame's parts as the core draws them: their finish lit by the set's light, no shine (A2b: walnut, brass). */
-fn partRadiance(p: vec3f, n: vec3f, set: u32) -> vec3f {
-  let lb = U.lights[set];
+fn partRadiance(p: vec3f, n: vec3f, ls: u32) -> vec3f {
+  let lb = U.lights[ls];
   let amb = lb.sky.rgb * (0.55 + 0.45 * n.y) + 0.08 * lb.tone0.x * lb.col.rgb * lb.dir.w;
-  return U.mat0.rgb * (directLight(p, n, set) + amb);
+  return U.mat0.rgb * (directLight(p, n, ls) + amb);
 }
 
 /** The spill on the table: a low mound of sand (its height per bin across x, a rounded section in z). */
@@ -95,17 +98,17 @@ fn spillHeight(x: f32, z: f32) -> f32 {
 }
 
 /** The light leaving what the ray meets first behind the glass (or anywhere): a frame part, the spill, the room. */
-fn radianceAlong(o: vec3f, d: vec3f, set: u32, fp: f32) -> vec3f {
+fn radianceAlong(o: vec3f, d: vec3f, ls: u32, fp: f32) -> vec3f {
   let rh = roomHit(o, d, 0.0);
   let tEnd = select(1e7, rh.t, rh.hit);
   let ph = partsHit(o, d, 0.0, tEnd);
-  if (ph.hit) { return partRadiance(o + ph.t * d, ph.n, set); }
-  if (!rh.hit) { return U.lights[set].sky.rgb; }
-  return roomOrSpill(rh, o, d, set, fp);
+  if (ph.hit) { return partRadiance(o + ph.t * d, ph.n, ls); }
+  if (!rh.hit) { return U.lights[ls].sky.rgb; }
+  return roomOrSpill(rh, o, d, ls, fp);
 }
 
 /** The room at a hit, or the spill's mound standing on the table there (marched along the ray). */
-fn roomOrSpill(rh: RoomHit, o: vec3f, d: vec3f, set: u32, fp: f32) -> vec3f {
+fn roomOrSpill(rh: RoomHit, o: vec3f, d: vec3f, ls: u32, fp: f32) -> vec3f {
   if (rh.kind == 1u && U.spill.z >= 1.0 && U.alpha.z > 0.0 && abs(rh.p.z) < U.spill.w * 1.5 + 64.0) {
     // the mound: march back along the ray from the table's hit over the mound's height
     let hmax = 48.0 * U.geo.w;
@@ -121,19 +124,19 @@ fn roomOrSpill(rh: RoomHit, o: vec3f, d: vec3f, set: u32, fp: f32) -> vec3f {
           let hx = spillHeight(p.x + e, p.z) - spillHeight(p.x - e, p.z);
           let hz = spillHeight(p.x, p.z + e) - spillHeight(p.x, p.z - e);
           let nm = normalize(vec3f(-hx / (2.0 * e), 1.0, -hz / (2.0 * e)));
-          let lit = directLight(p, nm, set) * shadowAt(p, set) + bakeAt(rh, set).rgb;
+          let lit = directLight(p, nm, ls) * shadowAt(p, ls) + bakeAt(rh, ls).rgb;
           return U.sandCol.rgb * lit;
         }
       }
     }
   }
-  return roomRadiance(rh, set, fp);
+  return roomRadiance(rh, ls, fp);
 }
 
 /** The glass's layers over what lies behind it, for one light set (encoded). */
-fn glassComposite(gs: GlassSample, set: u32, fp: f32) -> vec3f {
-  let behind = radianceAlong(gs.bP, gs.bD, set, fp);
-  var e = toneEncode(gs.tBehind * behind + gs.reflBack, set);
+fn glassComposite(gs: GlassSample, ls: u32, fp: f32) -> vec3f {
+  let behind = radianceAlong(gs.bP, gs.bD, ls, fp);
+  var e = toneEncode(gs.tBehind * behind + gs.reflBack, ls);
   if (gs.card > 0.5) {
     if (((OPTICS & OPT_DISPERSION) != 0u)) {
       let sr = sandAt(gs.uvR);
@@ -144,7 +147,7 @@ fn glassComposite(gs: GlassSample, set: u32, fp: f32) -> vec3f {
       e = blendOver(e, sandAt(gs.uvR));
     }
   }
-  e = clamp(toneEncode(gs.reflFront, set) + e * gs.tCard, vec3f(0.0), vec3f(1.0));
+  e = clamp(toneEncode(gs.reflFront, ls) + e * gs.tCard, vec3f(0.0), vec3f(1.0));
   if (gs.card > 0.5) {
     let uv = sandUV(gs.cardP);
     if (all(uv >= vec2f(0.0)) && all(uv <= vec2f(1.0))) { e = blendOver(e, textureSampleLevel(cracksTex, smp, uv, 0.0)); }
@@ -153,18 +156,18 @@ fn glassComposite(gs: GlassSample, set: u32, fp: f32) -> vec3f {
 }
 
 /** Everything along one camera ray, for one light set (encoded). */
-fn shadeSet(r: Ray, set: u32, fp: f32) -> vec3f {
+fn shadeSet(r: Ray, ls: u32, fp: f32) -> vec3f {
   let rh = roomHit(r.o, r.d, 0.0);
-  var room = U.lights[set].sky.rgb;
-  if (rh.hit) { room = roomOrSpill(rh, r.o, r.d, set, fp); }
-  let eRoom = toneEncode(room, set);
+  var room = U.lights[ls].sky.rgb;
+  if (rh.hit) { room = roomOrSpill(rh, r.o, r.d, ls, fp); }
+  let eRoom = toneEncode(room, ls);
   if (U.alpha.x <= 0.0) { return eRoom; }
   let tEnd = select(1e7, rh.t, rh.hit);
   let ph = partsHit(r.o, r.d, 0.0, tEnd);
-  let gs = traceGlass(r.o, r.d, 0.0, set);
+  let gs = traceGlass(r.o, r.d, 0.0, ls);
   var e = eRoom;
-  if (gs.cov > 0.5 && (!ph.hit || gs.tIn < ph.t)) { e = glassComposite(gs, set, fp); }
-  else if (ph.hit) { e = toneEncode(partRadiance(r.o + ph.t * r.d, ph.n, set), set); }
+  if (gs.cov > 0.5 && (!ph.hit || gs.tIn < ph.t)) { e = glassComposite(gs, ls, fp); }
+  else if (ph.hit) { e = toneEncode(partRadiance(r.o + ph.t * r.d, ph.n, ls), ls); }
   else { return eRoom; }
   return mix(eRoom, e, U.alpha.x);
 }
@@ -190,6 +193,7 @@ fn shadeSet(r: Ray, set: u32, fp: f32) -> vec3f {
     let p = vec2u(fc.xy);
     c += (vec3f(hash2(p, 1u), hash2(p, 3u), hash2(p, 5u)) + vec3f(hash2(p, 2u), hash2(p, 4u), hash2(p, 6u)) - 1.0) / 255.0;
   }
+  if (RAW_OUT) { return vec4f(c, 1.0); }
   return vec4f(clamp(c, vec3f(0.0), vec3f(1.0)), 1.0);
 }
 `;

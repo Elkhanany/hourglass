@@ -12,11 +12,12 @@
  */
 
 export const BAKE = `
-struct BakePass { set: u32, pad0: u32, pad1: u32, pad2: u32 };
+struct BakePass { lset: u32, pad0: u32, pad1: u32, pad2: u32 };
 @group(1) @binding(0) var<uniform> BP: BakePass;
 
 /** The form factor of a polygon (up to 8 corners) seen from p with normal n: the share of the cosine-weighted hemisphere it fills. */
-fn polyFF(p: vec3f, n: vec3f, v: array<vec3f, 8>, count: u32) -> f32 {
+fn polyFF(p: vec3f, n: vec3f, vIn: array<vec3f, 8>, count: u32) -> f32 {
+  var v = vIn;
   // clip to the hemisphere above p (Sutherland-Hodgman against the plane through p)
   var w: array<vec3f, 9>;
   var m = 0u;
@@ -54,7 +55,8 @@ fn windowCorners() -> array<vec3f, 8> {
 }
 
 /** A polygon clipped to the half-space dot(x, nn) >= e (up to 8 corners). */
-fn clipPoly(v: array<vec3f, 8>, count: u32, nn: vec3f, e: f32) -> array<vec3f, 8> {
+fn clipPoly(vIn: array<vec3f, 8>, count: u32, nn: vec3f, e: f32) -> array<vec3f, 8> {
+  var v = vIn;
   var w: array<vec3f, 8>;
   var m = 0u;
   for (var i = 0u; i < count; i++) {
@@ -68,7 +70,8 @@ fn clipPoly(v: array<vec3f, 8>, count: u32, nn: vec3f, e: f32) -> array<vec3f, 8
   return w;
 }
 /** How many corners clipPoly keeps (the same tests, counted). */
-fn clipCount(v: array<vec3f, 8>, count: u32, nn: vec3f, e: f32) -> u32 {
+fn clipCount(vIn: array<vec3f, 8>, count: u32, nn: vec3f, e: f32) -> u32 {
+  var v = vIn;
   var m = 0u;
   for (var i = 0u; i < count; i++) {
     let da = dot(v[i], nn) - e;
@@ -80,10 +83,10 @@ fn clipCount(v: array<vec3f, 8>, count: u32, nn: vec3f, e: f32) -> u32 {
 }
 
 /** The sun's patches (the window's opening cast on the wall and on the table) as lights seen from p. */
-fn bounceFrom(p: vec3f, n: vec3f, set: u32) -> vec3f {
-  let lb = U.lights[set];
+fn bounceFrom(p: vec3f, n: vec3f, ls: u32) -> vec3f {
+  let lb = U.lights[ls];
   let L = lb.dir.xyz;
-  let win = windowCorners();
+  var win = windowCorners();
   let yt = U.geo2.x;
   let zw = U.room.x;
   let zf = U.room.y;
@@ -147,8 +150,8 @@ fn contactAO(p: vec3f) -> f32 {
 }
 
 /** The sand's faint glow: each bulb's sand a lit sphere, seen from p. */
-fn glowAt(p: vec3f, n: vec3f, set: u32) -> vec3f {
-  let lb = U.lights[set];
+fn glowAt(p: vec3f, n: vec3f, ls: u32) -> vec3f {
+  let lb = U.lights[ls];
   let L = U.sandCol.rgb * U.sandCol.w * lb.col.rgb * (lb.dir.w * lb.pen.y);
   let R = U.geo.x;
   let HB = U.geo.y;
@@ -165,8 +168,8 @@ fn glowAt(p: vec3f, n: vec3f, set: u32) -> vec3f {
 }
 
 @fragment fn fsBake(@builtin(position) fc: vec4f) -> @location(0) vec4f {
-  let set = BP.set;
-  let lb = U.lights[set];
+  let ls = BP.lset;
+  let lb = U.lights[ls];
   let u = fc.x / ATLAS_W;
   let row = fc.y;
   let x = mix(U.bake0.x, U.bake0.y, u);
@@ -184,10 +187,11 @@ fn glowAt(p: vec3f, n: vec3f, set: u32) -> vec3f {
   // the sky through the window's opening (a veiled window glows with the light its curtain scatters)
   let sky = lb.sky.rgb + lb.col.rgb * (lb.dir.w * 0.07 * lb.sky.w);
   var irr = sky * (polyFF(p, n, windowCorners(), 4u) * U.win4.z);
-  // the sun's patches bouncing back, and the room's general fill
-  irr += lb.tone0.x * (bounceFrom(p, n, set) + 0.05 * lb.col.rgb * (lb.dir.w * lb.pen.y) + 0.1 * lb.sky.rgb);
+  // the sun's patches bouncing back, and the room's general fill: the light bounced about the room's unseen rest
+  // (a white room with a big window is bright in its shade: about a third of the sun's light, and the sky's)
+  irr += lb.tone0.x * (bounceFrom(p, n, ls) + 0.35 * lb.col.rgb * (lb.dir.w * lb.pen.y) + 0.4 * lb.sky.rgb);
   // the sand's glow
-  irr += glowAt(p, n, set);
+  irr += glowAt(p, n, ls);
   var ao = 1.0;
   if (table) { ao = contactAO(p); }
   return vec4f(irr, ao);

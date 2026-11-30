@@ -170,7 +170,7 @@ export function sunState(scene, s, veil = 0) {
     colour: mix([1.0, 0.95, 0.88], [1.0, 0.70, 0.42], low * low),
     E: 2.4 * (1 - 0.25 * low * low),
     sky: mix([0.34, 0.38, 0.46], [0.36, 0.33, 0.33], low),
-    bounce: 0.55,
+    bounce: 0.75,
     tone: { exposure: 1.0, knee: 0.62, white: 4.0, blueShift: 0, wb: [1, 1, 1] },
     sand: sandBlock(SUNLIT.paper, veil)
   };

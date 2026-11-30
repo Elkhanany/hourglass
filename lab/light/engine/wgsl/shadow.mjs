@@ -17,7 +17,7 @@
 
 /** The sand's body, the casters' walk: needed by the raw pass only. */
 export const SHADOW_CAST = `
-struct ShadowPass { set: u32, size: f32, lod: f32, levels: f32 };
+struct ShadowPass { lset: u32, size: f32, lod: f32, levels: f32 };
 @group(1) @binding(0) var<uniform> SP: ShadowPass;
 
 const SAND_SIGMA: f32 = 1.5;     // optical depth a cell of sand at full cover
@@ -59,7 +59,7 @@ fn castThrough(oR: vec3f, dR: vec3f, tEnd: f32) -> Cast {
     let e = latheHit(LO, o, d, max(bounds.x - 1.0, 0.0), tMax);
     if (e.hit) {
       var t = e.t;
-      var where = 1u;
+      var inside = 1u;
       var before = meanT(c.T);
       c.T *= 1.0 - fresnel(abs(dot(d, e.n)));
       c.W += (before - meanT(c.T)) * t * k;
@@ -67,7 +67,7 @@ fn castThrough(oR: vec3f, dR: vec3f, tEnd: f32) -> Cast {
       let dl = 1e-3;
       for (var i = 0; i < 10; i++) {
         if (meanT(c.T) < 0.002) { break; }
-        if (where == 1u) {
+        if (inside == 1u) {
           let hb = latheHit(LB, o, d, t + dl, tMax);
           let ho = latheHit(LO, o, d, t + dl, tMax);
           var tn = tMax;
@@ -82,8 +82,8 @@ fn castThrough(oR: vec3f, dR: vec3f, tEnd: f32) -> Cast {
           before = meanT(c.T);
           c.T *= 1.0 - fresnel(abs(dot(d, nn)));
           c.W += (before - meanT(c.T)) * tn * k;
-          t = tn; where = into;
-        } else if (where == 2u) {
+          t = tn; inside = into;
+        } else if (inside == 2u) {
           let hx = latheHit(LB, o, d, t + dl, tMax);
           let tx = select(tMax, hx.t, hx.hit);
           // the sand along the bore: its rows' bodies of revolution, marched
@@ -104,14 +104,14 @@ fn castThrough(oR: vec3f, dR: vec3f, tEnd: f32) -> Cast {
           before = meanT(c.T);
           c.T *= 1.0 - fresnel(abs(dot(d, hx.n)));
           c.W += (before - meanT(c.T)) * tx * k;
-          t = tx; where = 1u;
+          t = tx; inside = 1u;
         } else {
           let hi = latheHit(LO, o, d, t + dl, tMax);
           if (!hi.hit) { break; }
           before = meanT(c.T);
           c.T *= 1.0 - fresnel(abs(dot(d, hi.n)));
           c.W += (before - meanT(c.T)) * hi.t * k;
-          t = hi.t; where = 1u;
+          t = hi.t; inside = 1u;
         }
       }
     }
@@ -127,15 +127,15 @@ fn castThrough(oR: vec3f, dR: vec3f, tEnd: f32) -> Cast {
 /** Where a texel of a set's map starts its ray (room cells), from its uv: on the light's side, beyond every caster. */
 export const SHADOW_FRAME = `
 fn smFar() -> f32 { return U.geo2.w * U.gls.w + 16.0; }
-fn smOrigin(uv: vec2f, set: u32) -> vec3f {
-  let lb = U.lights[set];
+fn smOrigin(uv: vec2f, ls: u32) -> vec3f {
+  let lb = U.lights[ls];
   let a = (uv.x - 0.5) * 2.0 * lb.sm0.w;
   let b = (uv.y - 0.5) * 2.0 * lb.sm0.w;
   return lb.sm0.xyz + a * lb.sm1.xyz + b * lb.sm2.xyz + smFar() * lb.dir.xyz;
 }
 /** How far along that ray (toward the room) its receiver is. */
-fn smReceiver(o: vec3f, set: u32) -> f32 {
-  let rh = roomHit(o, -U.lights[set].dir.xyz, 0.0);
+fn smReceiver(o: vec3f, ls: u32) -> f32 {
+  let rh = roomHit(o, -U.lights[ls].dir.xyz, 0.0);
   return select(4.0 * smFar() + 1e4, rh.t, rh.hit);
 }
 `;
@@ -144,17 +144,17 @@ export const SHADOW_RAW = `
 @group(1) @binding(1) var<storage, read> occ: array<vec4f>;
 
 @fragment fn fsShadowRaw(@builtin(position) fc: vec4f) -> @location(0) vec4f {
-  let set = SP.set;
+  let ls = SP.lset;
   let uv = fc.xy / SP.size;
-  let o = smOrigin(uv, set);
-  let tR = smReceiver(o, set);
-  let c = castThrough(o, -U.lights[set].dir.xyz, tR);
+  let o = smOrigin(uv, ls);
+  let tR = smReceiver(o, ls);
+  let c = castThrough(o, -U.lights[ls].dir.xyz, tR);
   return vec4f(c.T, c.W);
 }
 `;
 
 export const SHADOW_MIP = `
-struct ShadowPass { set: u32, size: f32, lod: f32, levels: f32 };
+struct ShadowPass { lset: u32, size: f32, lod: f32, levels: f32 };
 @group(1) @binding(0) var<uniform> SP: ShadowPass;
 @group(1) @binding(1) var above: texture_2d<f32>;
 
@@ -165,7 +165,7 @@ struct ShadowPass { set: u32, size: f32, lod: f32, levels: f32 };
 `;
 
 export const SHADOW_SOFT = `
-struct ShadowPass { set: u32, size: f32, lod: f32, levels: f32 };
+struct ShadowPass { lset: u32, size: f32, lod: f32, levels: f32 };
 @group(1) @binding(0) var<uniform> SP: ShadowPass;
 @group(1) @binding(1) var raw: texture_2d<f32>;
 
@@ -177,12 +177,12 @@ fn vogel(i: u32, n: u32, a: f32) -> vec2f {
 }
 
 @fragment fn fsShadowSoft(@builtin(position) fc: vec4f) -> @location(0) vec4f {
-  let set = SP.set;
-  let lb = U.lights[set];
+  let ls = SP.lset;
+  let lb = U.lights[ls];
   let size = SP.size;
   let uv = fc.xy / size;
-  let o = smOrigin(uv, set);
-  let tR = smReceiver(o, set);
+  let o = smOrigin(uv, ls);
+  let tR = smReceiver(o, ls);
   let tanA = lb.pen.x;
   let texel = 2.0 * lb.sm0.w / size;
   let top = SP.levels - 1.0;

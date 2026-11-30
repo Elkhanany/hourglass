@@ -81,7 +81,7 @@ fn partsHit(oR: vec3f, dR: vec3f, tA: f32, tB: f32) -> PartHit {
  * 1 - F of the light, each stretch in the glass absorbing as the glass's tint says; the card met
  * in the bore. A ray that never meets the outer surface has cov 0.
  */
-fn traceGlass(oR: vec3f, dR: vec3f, tA: f32, set: u32) -> GlassSample {
+fn traceGlass(oR: vec3f, dR: vec3f, tA: f32, ls: u32) -> GlassSample {
   var gs: GlassSample;
   gs.cov = 0.0; gs.card = 0.0;
   gs.tCard = vec3f(1.0); gs.tBehind = vec3f(1.0);
@@ -101,21 +101,21 @@ fn traceGlass(oR: vec3f, dR: vec3f, tA: f32, set: u32) -> GlassSample {
   gs.tIn = e.t * k;
   var T = vec3f(1.0 - fresnel(abs(dot(d, e.n))));
   var t = e.t;
-  var where = 1u;               // 1 in the glass, 2 in the bore, 0 out of it
+  var inside = 1u;               // 1 in the glass, 2 in the bore, 0 out of it
   let ab = U.absorb.xyz;
   let dl = 1e-3;
   for (var i = 0; i < 8; i++) {
-    if (where == 1u) {
+    if (inside == 1u) {
       let hb = latheHit(LB, o, d, t + dl, tEnd);
       let ho = latheHit(LO, o, d, t + dl, tEnd);
       if (hb.hit && (!ho.hit || hb.t <= ho.t)) {
         T *= exp(-ab * (hb.t - t)) * (1.0 - fresnel(abs(dot(d, hb.n))));
-        t = hb.t; where = 2u;
+        t = hb.t; inside = 2u;
       } else if (ho.hit) {
         T *= exp(-ab * (ho.t - t)) * (1.0 - fresnel(abs(dot(d, ho.n))));
-        t = ho.t; where = 0u;
+        t = ho.t; inside = 0u;
       } else { break; }
-    } else if (where == 2u) {
+    } else if (inside == 2u) {
       let hx = latheHit(LB, o, d, t + dl, tEnd);
       let tx = select(tEnd, hx.t, hx.hit);
       if (gs.card < 0.5 && abs(d.z) > 1e-6) {
@@ -131,13 +131,13 @@ fn traceGlass(oR: vec3f, dR: vec3f, tA: f32, set: u32) -> GlassSample {
       }
       if (!hx.hit) { break; }
       T *= 1.0 - fresnel(abs(dot(d, hx.n)));
-      t = hx.t; where = 1u;
+      t = hx.t; inside = 1u;
     } else {
       // out of the glass: does the ray come back in (past a waist)?
       let hi = latheHit(LO, o, d, t + dl, tEnd);
       if (!hi.hit) { break; }
       T *= 1.0 - fresnel(abs(dot(d, hi.n)));
-      t = hi.t; where = 1u;
+      t = hi.t; inside = 1u;
     }
   }
   gs.tBehind = T;

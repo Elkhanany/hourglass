@@ -58,7 +58,7 @@ fn roomHit(o: vec3f, d: vec3f, tA: f32) -> RoomHit {
     let disc = B * B - 4.0 * A * C;
     if (A > 0.0 && disc >= 0.0) {
       let sq = sqrt(disc);
-      let ts = array<f32, 2>((-B - sq) / (2.0 * A), (-B + sq) / (2.0 * A));
+      var ts = array<f32, 2>((-B - sq) / (2.0 * A), (-B + sq) / (2.0 * A));
       for (var i = 0; i < 2; i++) {
         let t = ts[i];
         let p = o + t * d;
@@ -78,8 +78,8 @@ fn roomHit(o: vec3f, d: vec3f, tA: f32) -> RoomHit {
  * the bars is softened by the disc seen from the point (t tan(angular radius), stretched by the
  * plane's slant along its width and its height).
  */
-fn windowLight(p: vec3f, set: u32) -> f32 {
-  let lb = U.lights[set];
+fn windowLight(p: vec3f, ls: u32) -> f32 {
+  let lb = U.lights[ls];
   let L = lb.dir.xyz;
   let n = U.win1.xyz;
   let ln = dot(L, n);
@@ -115,11 +115,11 @@ fn windowLight(p: vec3f, set: u32) -> f32 {
 }
 
 /** The direct light a room point with normal nrm gets from the set's sun or moon through the window (no casters). */
-fn directLight(p: vec3f, nrm: vec3f, set: u32) -> vec3f {
-  let lb = U.lights[set];
+fn directLight(p: vec3f, nrm: vec3f, ls: u32) -> vec3f {
+  let lb = U.lights[ls];
   let ndl = dot(nrm, lb.dir.xyz);
   if (ndl <= 0.0) { return vec3f(0.0); }
-  return lb.col.rgb * (lb.dir.w * lb.pen.y * ndl * windowLight(p, set));
+  return lb.col.rgb * (lb.dir.w * lb.pen.y * ndl * windowLight(p, ls));
 }
 
 /** The bake atlas's uv for a room hit. */
@@ -164,30 +164,30 @@ fn roomAlbedo(h: RoomHit, fp: f32) -> vec3f {
 }
 
 /** The set's shadow map at a receiver (rgb: what the glass, the sand and the frame let through). */
-fn shadowAt(p: vec3f, set: u32) -> vec3f {
-  let lb = U.lights[set];
+fn shadowAt(p: vec3f, ls: u32) -> vec3f {
+  let lb = U.lights[ls];
   if (lb.sm2.w < 0.5 || U.alpha.w <= 0.0) { return vec3f(1.0); }
   let q = p - lb.sm0.xyz;
   let uv = vec2f(dot(q, lb.sm1.xyz), dot(q, lb.sm2.xyz)) / (2.0 * lb.sm0.w) + 0.5;
   if (any(uv < vec2f(0.0)) || any(uv > vec2f(1.0))) { return vec3f(1.0); }
   var s: vec3f;
-  if (set == 0u) { s = textureSampleLevel(shadowA, smp, uv, 0.0).rgb; }
+  if (ls == 0u) { s = textureSampleLevel(shadowA, smp, uv, 0.0).rgb; }
   else { s = textureSampleLevel(shadowB, smp, uv, 0.0).rgb; }
   return mix(vec3f(1.0), s, U.alpha.w);
 }
 
 /** The set's smooth bake at a room hit: irradiance (rgb) and the contact shade of the glass at home (a). */
-fn bakeAt(h: RoomHit, set: u32) -> vec4f {
+fn bakeAt(h: RoomHit, ls: u32) -> vec4f {
   let uv = bakeUV(h);
-  if (set == 0u) { return textureSampleLevel(bakeA, smp, uv, 0.0); }
+  if (ls == 0u) { return textureSampleLevel(bakeA, smp, uv, 0.0); }
   return textureSampleLevel(bakeB, smp, uv, 0.0);
 }
 
 /** The light leaving a room point toward the eye (linear; diffuse, the 1 / pi folded into E). */
-fn roomRadiance(h: RoomHit, set: u32, fp: f32) -> vec3f {
+fn roomRadiance(h: RoomHit, ls: u32, fp: f32) -> vec3f {
   let alb = roomAlbedo(h, fp);
-  let direct = directLight(h.p, h.n, set) * shadowAt(h.p, set);
-  let bk = bakeAt(h, set);
+  let direct = directLight(h.p, h.n, ls) * shadowAt(h.p, ls);
+  let bk = bakeAt(h, ls);
   let ao = mix(1.0, bk.a, U.absorb.w);
   return alb * (direct + bk.rgb * ao);
 }

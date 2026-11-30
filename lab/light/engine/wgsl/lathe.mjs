@@ -163,7 +163,6 @@ fn lWalk(L: Lathe, o: vec3f, d: vec3f, A: f32, B: f32, C: f32, h0: f32, hd: f32,
     }
     node = select(node - 1u, node + 1u, up);
   }
-  return miss;
 }
 
 /**
