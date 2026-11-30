@@ -478,6 +478,160 @@ async function e16(s, env) {
   } finally { await t.close(); }
 }
 
+/* ---- E16, lying flat: the glass stands (1.22.1) ----------------------------------------- */
+/** The phone moved from where it is held to (beta, gamma) over ms, both at once, then held. */
+function holdAt(t, beta, gamma, ms) {
+  return t.eval(function (a) {
+    return new Promise(function (resolve) {
+      var b0 = window.__beta === undefined ? 90 : window.__beta, g0 = window.__gamma || 0, t0 = performance.now();
+      (function step() {
+        var u = Math.min(1, (performance.now() - t0) / a.ms);
+        window.__beta = b0 + (a.beta - b0) * u; window.__gamma = g0 + (a.gamma - g0) * u;
+        window.__driveSet({ beta: window.__beta, gamma: window.__gamma });
+        if (u < 1) setTimeout(step, 16); else resolve();
+      })();
+    });
+  }, { beta: beta, gamma: gamma, ms: ms });
+}
+/**
+ * The (beta, gamma) a phone held at `from` degrees reports as a hand rolls it about its long side
+ * onto its face over 0.6 s (60 readings a second): 'down' turned about the phone's own y axis,
+ * the phone laid back to flat on the way.
+ */
+function rollPath(from) {
+  var R = Math.PI / 180, out = [];
+  for (var k = 0; k <= 36; k++) {
+    var u = k / 36; u = u * u * (3 - 2 * u);
+    var phi = Math.PI * u, b0 = (from - from * Math.min(1, 2 * u)) * R, c = Math.cos(phi), sn = Math.sin(phi);
+    var d0 = [0, -Math.sin(b0), -Math.cos(b0)], dn = [c * d0[0] - sn * d0[2], d0[1], sn * d0[0] + c * d0[2]];
+    var cb = Math.sqrt(dn[0] * dn[0] + dn[2] * dn[2]);       // down = (cos b sin g, -sin b, -cos b cos g): back to b and g
+    if (dn[2] > 0) cb = -cb;
+    var b = Math.atan2(-dn[1], cb), sg = cb < 0 ? -1 : 1, g = Math.atan2(dn[0] * sg, -dn[2] * sg);
+    if (g >= Math.PI / 2) g -= 1e-9;
+    out.push([b / R, g / R]);
+  }
+  return out;
+}
+function rollOver(t, path) {
+  return t.eval(function (P) {
+    return new Promise(function (resolve) {
+      var k = 0;
+      (function step() {
+        window.__beta = P[k][0]; window.__gamma = P[k][1];
+        window.__driveSet({ beta: P[k][0], gamma: P[k][1] });
+        if (++k < P.length) setTimeout(step, 16); else resolve();
+      })();
+    });
+  }, path);
+}
+/** As glassNow, with the way the glass leans: the heading it is given (grav.target) and its tilt. */
+async function poseNow(t) {
+  var r = await glassNow(t);
+  var p = await t.eval(function () { var Hg = window.Hourglass; return { target: Hg.grav.target, tilt: Hg.sim.tilt, flat: Hg.motion.flat, heading: Hg.motion.heading }; });
+  r.target = p.target; r.tilt = p.tilt; r.flat = p.flat; r.heading = p.heading;
+  return r;
+}
+function poseShow(r) {
+  return glassShow(r) + ' swaps ' + r.flips + ', base ' + r.base.toFixed(3) + ', target ' + r.target.toFixed(3) + ', tilt ' + r.tilt.toFixed(3) + ', flat ' + r.flat;
+}
+/** A page with Real motion on, the phone held upright, after Reset; the swaps counted from here. */
+async function flatPage(env) {
+  var t = await env.open({});
+  await realMotionOn(t);
+  await t.eval(function () { window.__beta = 90; window.__gamma = 0; window.__drive({ profile: 'calm', conv: 'ios', beta: 90, gamma: 0 }); });
+  await sleep(1200);
+  await t.page.tap('#btn-reset');
+  await sleep(1800);
+  await t.eval(function () { __mon.flips = 0; });
+  return t;
+}
+async function flatEnd(s, t, label) {
+  await t.eval(function () { window.Hourglass.pause(); });
+  await holdAt(t, 90, 0, 1000);
+  await sleep(1200);
+  await t.eval(function () { window.__driveStop(); });
+  await H.invariants(s, t, label);
+}
+/* a new glass on a phone lying flat stands upright: turned over at 60 degrees past flat, laid on the table, Reset */
+async function e16reset(s, env) {
+  var t = await flatPage(env);
+  try {
+    var ms = await t.eval(function () { return window.Hourglass.timer.durationMs; });
+    await holdAt(t, -60, 0, 1000);
+    await sleep(1500);
+    var a = await poseNow(t);
+    await holdAt(t, -1.5, 0, 600);
+    await sleep(1000);
+    var b = await poseNow(t);
+    await t.page.tap('#btn-reset');
+    await sleep(3000);
+    var c = await poseNow(t);
+    s.check('E16: turned over at 60 degrees past flat, laid on the table and Reset: the new glass stands upright (no turn within 3 s), its sand above, its whole time (until 1.22.1 it was turned over as it was made, taking the heading of the glass before)',
+            a.flips === 1 && Math.abs(a.base - Math.PI) < 1e-6 && b.flips === 1 && b.flat && c.flips === 1 && c.base === 0 && c.state === 'idle' && c.top === c.total &&
+            Math.abs(c.rem - ms) < 0.5 && c.shown === clockOf(ms) && Math.abs(c.tilt) < 0.02,
+            'turned ' + poseShow(a) + '; laid ' + poseShow(b) + '; Reset ' + poseShow(c));
+    await t.eval(function () { window.Hourglass.start(); });
+    await sleep(800);
+    await t.eval(function () { window.Hourglass.setDuration(60000); });   // another duration picked while it runs
+    await sleep(3500);
+    var d = await poseNow(t);
+    s.check('E16: ... started on the table, and a minute picked while it runs: the new glass runs, upright (not turned over, not finished)',
+            d.flips === 1 && d.base === 0 && d.state === 'running' && d.rem < 60000 && d.rem > 54000 && d.top > 0.8 * d.total && Math.abs(d.tilt) < 0.02, poseShow(d));
+    await flatEnd(s, t, 'E16 reset on the table');
+  } finally { await t.close(); }
+}
+/* a running glass held at 50 degrees, rolled about its long side onto its face, 6 s: the clock runs on */
+async function e16face(s, env) {
+  var t = await flatPage(env);
+  try {
+    await holdAt(t, 50, 0, 800);
+    await t.eval(function () { window.Hourglass.start(); });
+    await sleep(1500);
+    var e = await poseNow(t);
+    await rollOver(t, rollPath(50));
+    await sleep(500);
+    var f0 = await poseNow(t);
+    await sleep(6000);
+    var f1 = await poseNow(t);
+    s.check('E16: a running glass held at 50 degrees and rolled about its long side onto its face: the glass stands, upright, and its clock runs on (6 s face down: ' + ((f0.rem - f1.rem) / 1000).toFixed(2) +
+            ' s run; until 1.22.1 it lay on its side and the clock stood still)',
+            e.state === 'running' && e.flips === 0 && f1.state === 'running' && f1.flips === 0 && f1.base === 0 && f1.flat && f1.target === 0 && Math.abs(f1.tilt) < 0.02 &&
+            Math.abs((f0.rem - f1.rem) - 6000) < 400, 'held ' + poseShow(e) + '; face down ' + poseShow(f0) + '; 6 s later ' + poseShow(f1));
+    await holdAt(t, 90, 0, 800);                                           // picked up again (beta from 180 down to 90: upright)
+    await flatEnd(s, t, 'E16 face down');
+  } finally { await t.close(); }
+}
+/* held the other way up (60 degrees past flat), then laid on the table: it stays turned, and runs on */
+async function e16turned(s, env) {
+  var t = await flatPage(env);
+  try {
+    await t.eval(function () { window.Hourglass.setDuration(20000); });
+    await sleep(1600);
+    await t.eval(function () { window.Hourglass.start(); });
+    await sleep(9000);                                                     // (about half its sand down: as long again to run once turned)
+    await holdAt(t, -60, 0, 1000);
+    await sleep(1500);
+    var i0 = await poseNow(t);
+    await holdAt(t, -1.5, 0, 600);
+    await sleep(600);
+    var i1 = await poseNow(t);
+    await sleep(3000);
+    var i2 = await poseNow(t);
+    s.check('E16: a running glass held the other way up, then laid on the table: the glass stands turned over as the clock has it (no turn back), running on',
+            i0.flips === 1 && Math.abs(i0.base - Math.PI) < 1e-6 && i0.state === 'running' && i2.flips === 1 && Math.abs(i2.base - Math.PI) < 1e-6 && i2.flat && Math.abs(i2.target - Math.PI) < 1e-6 &&
+            Math.abs(i2.tilt) < 0.02 && i2.state === 'running' && i2.rem < i1.rem - 2500, 'turned ' + poseShow(i0) + '; laid ' + poseShow(i1) + '; 3 s later ' + poseShow(i2));
+    await flatEnd(s, t, 'E16 laid turned');
+  } finally { await t.close(); }
+}
+async function e16flat(s, env) {
+  var parts = [e16reset, e16face, e16turned];
+  for (var i = 0; i < parts.length; i++) {
+    try { await parts[i](s, env); } catch (e) {
+      s.check('E16 ' + parts[i].name + ': no exception', false, e && e.stack ? e.stack.split('\n').slice(0, 3).join(' | ') : String(e));
+    }
+  }
+}
+
 (async function main() {
   var s = new H.Suite('e2e-motion (E2, E3, E14, E15, E16)');
   var env = await H.start();
@@ -485,7 +639,7 @@ async function e16(s, env) {
   try {
     if (!only || only === 'e2') await e2(s, env);
     if (!only || only === 'e15') await e15(s, env);
-    if (!only || only === 'e16') await e16(s, env);
+    if (!only || only === 'e16') { await e16(s, env); await e16flat(s, env); }
   } catch (e) {
     s.check('no exception', false, e && e.stack ? e.stack.split('\n').slice(0, 4).join(' | ') : String(e));
   } finally {

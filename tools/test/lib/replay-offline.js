@@ -4,8 +4,10 @@
  *
  *   sensor stream (lib/replay-streams.js, 60 events a second, WebKit's signs)
  *     -> the REAL motion.js (in a vm, fake window and clock)
- *     -> the frame loop's part in it as app.js has it (copied below: the
- *        heading, arming, the shake counter's swings, composeField)
+ *     -> the frame loop's part in it as app.js has it (copied below: arming,
+ *        the shake counter's swings, composeField; and app.js's own
+ *        gravTarget, the one place that decides which way the glass leans,
+ *        read from app.js itself, so it cannot drift)
  *     -> the REAL Sim (sand/sim.js), its clock running as lib/clock.js
  *
  * It answers, for any stream: what reached the sim, whether damage was
@@ -29,6 +31,13 @@ var IPHONE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWeb
 var P = H.P, MOT = P.Sim.MOTION, DMG = P.Sim.DMG;
 var STEP_MS = 1000 / 120, FRAME_MS = 1000 / 60, EVENT_MS = 1000 / 60, DT = 1 / 120;
 var ALPHA_K = 1 - Math.exp(-DT / 0.04);              // app.js ALPHA_K
+
+/** app.js's gravTarget(m, held, base), its own text: which way the glass leans, from the phone's motion. */
+var GRAV_TARGET = (function () {
+  var src = paths.piece(paths.script('app.js')), m = /\n  function gravTarget\(m, held, base\) \{\n[\s\S]*?\n  \}\n/.exec(src);
+  if (!m) throw new Error('replay-offline: app.js has no function gravTarget(m, held, base) to run');
+  return vm.runInNewContext('(' + m[0].trim() + ')');
+})();
 
 /** motion.js in a fake iPhone browser whose clock is env.t (ms). */
 function makeMotion() {
@@ -124,9 +133,8 @@ function run(name, o) {
     env.t = now;
     // app.js frame(): the clock, the heading, the valve, arming, the shake's swings
     T.tick(FRAME_MS, false);
-    var hd = motion.heading;
-    if (hd === hd && isFinite(hd) && !motion.flat) gravTarget = hd;   // (held while the phone lies flat: motion.flat)
-    var want = gravTarget;                               // stepGravity (grav.base 0: the phone is the right way up)
+    gravTarget = GRAV_TARGET(motion, gravTarget, 0);    // app.js gravTarget (grav.base 0: the glass is never turned over here)
+    var want = gravTarget;                               // stepGravity
     var aw = want < 0 ? -want : want;                    // (none while it stands straight, then in from nothing)
     if (aw < 0.03) want = 0;
     else if (aw < 0.09) want = (want < 0 ? -1.5 : 1.5) * (aw - 0.03);

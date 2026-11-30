@@ -1443,6 +1443,28 @@
     } else watchMotion(false);
   }
 
+  /**
+   * Which way the glass leans, from the phone's motion: the one place that decides it (the replay
+   * suites run this same function, read from this file: tools/test/lib/replay-offline.js; what
+   * comes to read the glass's pose reads it here). `m`: the motion (motion.js: heading, flat);
+   * `held`: the heading the glass leans to now (grav.target); `base`: 0, or π while the clock has
+   * the glass turned over (tiltSwap). Returns the heading for it, radians on the screen (0: down
+   * the screen):
+   *  - lying flat, or nearly (m.flat; motion.js: flatIn, flatOut, flatHold), the phone says little
+   *    of which way is up, and the glass stands: upright, or turned over as the clock has it (base),
+   *    never left on its side and never turned over by it, so a running glass on a phone rolled
+   *    face down keeps time; and a new glass on a flat phone (base 0) stands upright (until 1.22.1
+   *    the heading it last had was kept: rolled face down, a glass lay on its side, its clock still,
+   *    and a glass made new took the heading of the one before, turned over, and was turned over);
+   *  - held, the heading, once it is known (a finite number);
+   *  - else as it was.
+   */
+  function gravTarget(m, held, base) {
+    if (m.flat) return base;
+    var hd = m.heading;
+    return hd === hd && hd !== Infinity && hd !== -Infinity ? hd : held;
+  }
+
   /** Held the other way up: the lower bulb is the top now. */
   function tiltSwap() {
     var was = T.state, there = remAt(sim.total - sim.nTop);
@@ -1533,10 +1555,7 @@
     if (sweep) stepSweep(now);
     if (seq.gap) seqTurn();
     if (grav.on) {
-      var hd = motion.heading;
-      // (a phone lying flat, or nearly, leaves the glass as it is until it is held clear of flat
-      // again: motion.flat, from 1.22.1; before, a phone tipped 13° back past flat turned it over)
-      if (hd === hd && hd !== Infinity && hd !== -Infinity && !motion.flat) grav.target = hd;   // finite: known
+      grav.target = gravTarget(motion, grav.target, grav.base);   // (a phone lying flat, or nearly: the glass stands)
       grav.seen = motion.seenOrient;
     }
     handlePour(now, dtMs);
