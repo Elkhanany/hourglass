@@ -726,7 +726,13 @@ No turn starts the clock (from 1.20.2; the phone's from 1.20.1): the first
 start is always Start (`Space`) or a tap on the glass. The phone turns the
 glass in one place, `tiltSwap()` in `app.js`: the glass's tilt, which follows
 the phone's heading, held past 100° for 200 ms makes the other bulb the top.
-What the glass does after any turn is decided in `stateAfterSwap()`. After a
+The heading is only followed while the phone is held clear of flat
+(`motion.flat` false, below): lying flat or nearly, gravity in the screen's
+plane is small and its direction swings round at a small tip (until 1.22.1 a
+phone 13° back past flat pointed it at the top edge and turned the glass
+over), so the glass's tilt keeps the last heading followed until the phone is
+held clear again. A running glass the same: turned by the phone, it runs on
+with its clock swapped, as ever. What the glass does after any turn is decided in `stateAfterSwap()`. After a
 turn by the phone, a finger (dragged or flicked), the Flip button or `F`, the
 glass runs only if it was running when the turn began; a paused glass stays paused, also with all
 its sand below; a glass that waits (never started since Reset, or since the
@@ -769,7 +775,18 @@ what the sand would feel: the phone's acceleration with its sign turned round
 (−a/g) in the plane of the page; the part out of that plane, which only stirs
 the sand; how fast the phone turns in its own plane (from the heading); and
 how fast it spins lying flat on a table (from the size of the rotation rate,
-which needs no axis order).
+which needs no axis order). And from each orientation reading the heading
+(the way gravity points in the screen's plane) and whether the phone lies
+flat (`flat`): from below `flatIn` (a third of g in the plane, 20.5° from
+flat) until it is held at `flatOut` or more (half of g, 30°), with the band
+between as hysteresis (a phone held there stays as it came, so a hand near
+the edge does not flicker it). The two were chosen from the code and from
+the phone motion the tests replay: `flatIn` is the bound the flat spin
+already used, a hand looking at a phone holds it at 30° to 70° (the replay
+streams' phone in the hand at 72°, on a palm at 35°, laid on a table at
+1.5°), and E15 of `e2e-motion` turns the glass with the phone 35° past flat;
+the 13° that turned it before is well inside flat. Until the first reading
+held clear of flat, the phone counts as flat.
 
 Browsers disagree about these sensors: WebKit reports both acceleration
 vectors negated, and a few browsers report them in g rather than m/s². So

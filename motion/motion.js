@@ -14,6 +14,10 @@
  *   wf       how fast it spins lying flat on a table, rad/s (a magnitude)
  *   armed    shaken hard enough, for long enough, that the glass may suffer
  *
+ * and, on the instance, as each orientation reading comes: heading, the way
+ * gravity points in the screen's plane, and flat, whether the phone lies
+ * flat or nearly (then its heading turns nothing: CONFIG.flatIn, flatOut).
+ *
  * Browsers disagree about these sensors: WebKit reports both acceleration
  * vectors negated, and a few report them in g instead of m/s². Nothing here
  * guesses from the user agent what it can measure instead: while the phone
@@ -83,7 +87,14 @@
     twistIn: 0.4,       // in-plane gravity above which the heading's rate is trusted
     twistTau: 0.04,     // s: smoothing of that rate
     twistDecay: 0.1,    // s: decay when it cannot be measured
-    flatIn: 0.35,       // in-plane gravity below which the phone lies flat
+    flatIn: 0.35,       // in-plane gravity below which the phone lies flat (20.5° from flat)
+    // A phone that lies flat, or nearly, says little of which way is up: its heading swings round
+    // at a small tip (13° back past flat already pointed it at the top edge). From below flatIn it
+    // counts as flat (`flat`), and the app leaves the glass as it is, until it is held clear of
+    // flat again, at flatOut or more: half of g in the screen's plane, 30° from flat (a hand that
+    // looks at a phone holds it at 30° to 70°; the replays' phone on a palm lies at 35°, held at
+    // 72°). The band between is the hysteresis: a phone held there stays as it came.
+    flatOut: 0.5,
     spinTau: 0.06,      // s: smoothing of the flat spin
     spinDecay: 0.1,     // s: its decay once no longer flat
     spinDead: 1.5,      // rad/s: below this a flat phone is not spinning
@@ -153,6 +164,7 @@
     this.onsign = null;            // callback(sign) when the readings settle it
     this.heading = NaN;            // direction of gravity on the screen, atan2(gx, gy)
     this.inPlane = 0;              // |gravity in the screen plane| / g
+    this.flat = true;              // lying flat, or not yet seen held clear of it (flatIn, flatOut): the heading turns nothing
     this.headingSeq = 0;           // bumped on every orientation reading
     this.live = false;
     this.seenMotion = false;
@@ -244,6 +256,7 @@
     this.seenMotion = false;
     this.seenOrient = false;
     this.heading = NaN;
+    this.flat = true;
     this._t0 = -1;
     this.reset();
     root.addEventListener('devicemotion', this._hm, false);
@@ -321,6 +334,8 @@
     toPageInto(cb * sg, sb, screenAngle());
     var gx = TP[0], gy = TP[1], ip2 = gx * gx + gy * gy;
     this.inPlane = Math.sqrt(ip2);
+    if (this.inPlane < CONFIG.flatIn) this.flat = true;            // flat, or nearly (flatOut above)
+    else if (this.inPlane >= CONFIG.flatOut) this.flat = false;   // held clear of it
     this.seenOrient = true;
     var dt = this._oT >= 0 ? (t - this._oT) / 1000 : 1 / 60;
     dt = dt < 0.004 ? 0.004 : (dt > 0.1 ? 0.1 : dt);

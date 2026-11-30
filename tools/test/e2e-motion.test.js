@@ -1,5 +1,5 @@
 /*
- * Integration E2, E3, E14 and E15: the phone's motion, end to end.
+ * Integration E2, E3, E14, E15 and E16: the phone's motion, end to end.
  *
  * E2  Sign calibration and direction, in both conventions ('ios', 'spec'):
  *     a second still settles motion.sign; a 150 ms jerk of the phone to +x
@@ -25,8 +25,17 @@
  *     pitched back the same way: its sand above, it waits with the time it would run. A tap
  *     starts it. Control: on the tree before this rule (git archive e375591, --root, --only e15)
  *     the glass reads "Time" pitched back and runs when brought forward.
+ * E16 A phone lying flat, or nearly, leaves the glass alone (1.22.1), through the real motion.js:
+ *     held upright, then pitched back through flat to 13 degrees past it (its heading at the top
+ *     edge): the glass is not turned; on to 25 past flat (the band between flat and held, come from
+ *     flat), and rocked there between 21 and 29: still not turned; on to 35 past flat (held the
+ *     other way up): turned over, and it waits, its sand below; back to 25 past flat (the band, from
+ *     above) and rocked: it stays turned, no turn back and forth; forward to upright: turned back.
+ *     A running glass the same: 13 past flat, it runs on unturned; 35 past flat, it is turned and
+ *     runs on, its clock swapped. Control: on the tree before the rule (git archive a62b75d, --root,
+ *     --only e16) 13 degrees past flat turns the glass over.
  *
- *   node tools/test/e2e-motion.test.js [--root <dir>] [--port <n>] [--only e2|e3|e15]
+ *   node tools/test/e2e-motion.test.js [--root <dir>] [--port <n>] [--only e2|e3|e15|e16]
  *
  * Device events are synthesized by window.__drive (stubs/page-init.js, the
  * profiles of tools/test/lib/profiles.js) and go through the real motion.js;
@@ -392,13 +401,91 @@ async function e15(s, env) {
   } finally { await t.close(); }
 }
 
+/* ---- E16 ----------------------------------------------------------------- */
+/** The phone rocked about `mid` degrees of beta, +-`amp`, for `ms`. */
+function rock(t, mid, amp, ms) {
+  return t.eval(function (a) {
+    return new Promise(function (resolve) {
+      var t0 = performance.now();
+      (function step() {
+        var u = (performance.now() - t0) / a.ms;
+        window.__beta = a.mid + a.amp * Math.sin(2 * Math.PI * 1.5 * u * a.ms / 1000);
+        window.__driveSet({ beta: window.__beta });
+        if (u < 1) setTimeout(step, 16); else { window.__beta = a.mid; window.__driveSet({ beta: a.mid }); resolve(); }
+      })();
+    });
+  }, { mid: mid, amp: amp, ms: ms });
+}
+async function e16(s, env) {
+  var t = await env.open({});
+  try {
+    await realMotionOn(t);
+    await t.eval(function () { window.__beta = 90; window.__drive({ profile: 'calm', conv: 'ios', beta: 90 }); });
+    await sleep(1200);
+    await t.page.tap('#btn-reset');
+    await sleep(1800);
+    var ms = await t.eval(function () { return window.Hourglass.timer.durationMs; });
+    await t.eval(function () { __mon.flips = 0; });
+    var up = await glassNow(t);
+    await pitch(t, -13, 1000);                   // back through flat to 13 degrees past it
+    await sleep(1500);
+    var p13 = await glassNow(t), hd = await t.eval(function () { var m = window.Hourglass.motion; return { heading: m.heading, flat: m.flat }; });
+    s.check('E16: pitched back through flat to 13 degrees past it and held 1.5 s (its heading at the top edge): the glass is not turned over: it waits as after Reset, all its sand above',
+            up.state === 'idle' && p13.flips === 0 && p13.state === 'idle' && p13.top === p13.total && p13.base === 0 && Math.abs(p13.rem - ms) < 0.5 && Math.abs(Math.abs(hd.heading) - Math.PI) < 0.1,
+            glassShow(p13) + ', swaps ' + p13.flips + ', ' + JSON.stringify(hd));
+    await pitch(t, -25, 400);                    // on into the band, from flat
+    await rock(t, -25, 4, 2000);                 // rocked between 21 and 29 past flat
+    await sleep(600);
+    var p25 = await glassNow(t);
+    s.check('E16: on to 25 degrees past flat, come from flat, and rocked there between 21 and 29 for 2 s: still not turned over',
+            p25.flips === 0 && p25.state === 'idle' && p25.top === p25.total && p25.base === 0, glassShow(p25) + ', swaps ' + p25.flips);
+    await pitch(t, -35, 400);                    // held the other way up
+    await sleep(1500);
+    var p35 = await glassNow(t);
+    s.check('E16: on to 35 degrees past flat (held the other way up): turned over once; it waits, its sand below, showing the time it will run',
+            p35.flips === 1 && p35.state === 'idle' && p35.top === 0 && Math.abs(p35.base - Math.PI) < 1e-6 && p35.shown === clockOf(ms), glassShow(p35) + ', swaps ' + p35.flips);
+    await pitch(t, -25, 400);                    // back into the band, from above
+    await rock(t, -25, 4, 2000);
+    await sleep(600);
+    var b25 = await glassNow(t);
+    await pitch(t, 90, 1200);                    // forward again, upright
+    await sleep(1500);
+    var b90 = await glassNow(t);
+    s.check('E16: back to 25 past flat and rocked there: it stays turned (no turn back and forth); brought upright: turned back, as after Reset',
+            b25.flips === 1 && Math.abs(b25.base - Math.PI) < 1e-6 && b25.top === 0 && b90.flips === 2 && b90.base === 0 && b90.top === b90.total && b90.state === 'idle',
+            glassShow(b25) + ', swaps ' + b25.flips + '; upright ' + glassShow(b90) + ', swaps ' + b90.flips);
+    // a running glass: the same
+    await t.eval(function () { window.Hourglass.start(); });
+    await sleep(800);
+    var r0 = await glassNow(t);
+    await pitch(t, -13, 1000);
+    await sleep(1500);
+    var r13 = await glassNow(t);
+    s.check('E16: a running glass, 13 degrees past flat: it runs on, not turned over',
+            r0.state === 'running' && r13.state === 'running' && r13.flips === 2 && r13.base === 0 && r13.rem < r0.rem, glassShow(r0) + ' -> ' + glassShow(r13) + ', swaps ' + r13.flips);
+    var before = await t.eval(function () { var H = window.Hourglass; return H.remAt(H.sim.total - H.sim.nTop); });
+    await pitch(t, -35, 400);
+    await sleep(1500);
+    var r35 = await glassNow(t);
+    s.check('E16: ... and 35 past flat: turned over, and it runs on, its clock swapped (the time of the sand that had fallen)',
+            r35.state === 'running' && r35.flips === 3 && Math.abs(r35.base - Math.PI) < 1e-6 && r35.rem < before + 500 && r35.rem > before - 3000,
+            glassShow(r35) + ', swaps ' + r35.flips + ', the fallen sand worth ' + Math.round(before) + ' ms');
+    await t.eval(function () { window.Hourglass.pause(); });
+    await pitch(t, 90, 600);
+    await sleep(1200);
+    await t.eval(function () { window.__driveStop(); });
+    await H.invariants(s, t, 'E16');
+  } finally { await t.close(); }
+}
+
 (async function main() {
-  var s = new H.Suite('e2e-motion (E2, E3, E14, E15)');
+  var s = new H.Suite('e2e-motion (E2, E3, E14, E15, E16)');
   var env = await H.start();
   var only = env.args.only;
   try {
     if (!only || only === 'e2') await e2(s, env);
     if (!only || only === 'e15') await e15(s, env);
+    if (!only || only === 'e16') await e16(s, env);
   } catch (e) {
     s.check('no exception', false, e && e.stack ? e.stack.split('\n').slice(0, 4).join(' | ') : String(e));
   } finally {

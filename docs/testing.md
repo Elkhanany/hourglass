@@ -378,7 +378,11 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   sahara's gold), with 1.20.0's accents and custom rule as the control that
   must fail. It is in GitHub's list.
 - `motion-*` and `audio-*`: the sensor pipeline (against a model of a phone
-  being shaken, in each browser's sign convention) and its permission, and
+  being shaken, in each browser's sign convention) and its permission (and,
+  in `motion-sensors`, `flat` from 1.22.1: pitched back from upright through
+  flat, the phone is flat below 20.5° from flat, 13° past it too, held only
+  past 30°, and rocked in the band between it stays as it came, both ways;
+  on 1.22.0's `motion.js`, which has no such flag, the check fails), and
   the sound engine's calls and levels, and the water ambiences: that each
   starts, switches and stops leaving nothing behind, their levels, that
   nothing clips behind the sand, their synthesis slices, and the fallback for
@@ -1208,7 +1212,15 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   again, three times; the glass waits each time (with its sand below
   showing the time it will run, from 1.22.1), and a glass that has run
   out waits the same way until a tap (the control: the tree before the
-  rule, as for `app-motion`).
+  rule, as for `app-motion`). E16 (1.22.1) is a phone lying flat, or
+  nearly, leaving the glass alone, through the real `motion.js`: pitched
+  back 13° past flat (its heading at the top edge) the glass is not turned,
+  nor at 25° past flat come from flat and rocked between 21° and 29°; at
+  35° it is turned, and back at 25° and rocked it stays turned; upright it
+  is turned back; a running glass is not turned at 13° and is turned at
+  35°, running on with its clock swapped. The control is 1.22.0's tree
+  (`git archive a62b75d`, `--root`, `--only e16`), where 13° past flat turns
+  the glass over.
 - `replay-*`: the glass under a real hand, built from the replay harness in
   `tools/test/lib` (`replay-iphone.js`, `replay-probe.js`, `replay-streams.js`,
   `replay-offline.js`). `replay-phone` runs models of an iPhone's sensor

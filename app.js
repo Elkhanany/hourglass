@@ -1534,7 +1534,9 @@
     if (seq.gap) seqTurn();
     if (grav.on) {
       var hd = motion.heading;
-      if (hd === hd && hd !== Infinity && hd !== -Infinity) grav.target = hd;   // finite: known
+      // (a phone lying flat, or nearly, leaves the glass as it is until it is held clear of flat
+      // again: motion.flat, from 1.22.1; before, a phone tipped 13° back past flat turned it over)
+      if (hd === hd && hd !== Infinity && hd !== -Infinity && !motion.flat) grav.target = hd;   // finite: known
       grav.seen = motion.seenOrient;
     }
     handlePour(now, dtMs);

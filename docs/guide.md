@@ -173,7 +173,11 @@ one chosen; the arrow keys, `Home` and `End` choose another in it.
   the look and sound back as they came* puts it back to Sunlit.
 - **In the hand: Real motion**: the sand feels what the phone feels. Lean it
   and the piles slump, lay it on its side and the flow (and the clock) stop,
-  turn it over and the other bulb becomes the top. No turn starts a glass:
+  turn it over and the other bulb becomes the top. A phone lying flat, or
+  nearly, leaves the glass as it is: it is turned over only once the phone
+  is held clearly the other way up, more than 30° from flat (from 1.22.1;
+  before, a phone tipped 13° back past flat turned it), and between 20° and
+  30° from flat it keeps whatever it last did. No turn starts a glass:
   turned over, only a glass that was running runs on (see *What starts a
   glass*, under *Playing with the glass*). Walk and the falling
   thread sways; shake it and the sand lifts and lands; twist it and the sand

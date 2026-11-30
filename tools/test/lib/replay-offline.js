@@ -125,7 +125,7 @@ function run(name, o) {
     // app.js frame(): the clock, the heading, the valve, arming, the shake's swings
     T.tick(FRAME_MS, false);
     var hd = motion.heading;
-    if (hd === hd && isFinite(hd)) gravTarget = hd;
+    if (hd === hd && isFinite(hd) && !motion.flat) gravTarget = hd;   // (held while the phone lies flat: motion.flat)
     var want = gravTarget;                               // stepGravity (grav.base 0: the phone is the right way up)
     var aw = want < 0 ? -want : want;                    // (none while it stands straight, then in from nothing)
     if (aw < 0.03) want = 0;

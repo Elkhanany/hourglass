@@ -10,7 +10,8 @@
  *
  *   1. sign and units learnt; felt acceleration matches the truth in
  *      direction and size; dead zone; clamp
- *   2. heading equals today's onOrient; twist and flat-spin rates
+ *   2. heading equals today's onOrient; flat, with its hysteresis (a phone
+ *      lying flat or nearly turns nothing); twist and flat-spin rates
  *   3. arming: hard shakes arm, everyday motion never does
  *   4. staleness, readings ignored while hidden, the fade-in after reset()
  *
@@ -274,6 +275,45 @@ function section2() {
       n++;
     }
     report(worst <= 1e-12, 'heading equals onOrient for 50 random (beta, gamma, o)', 'worst |error| ' + worst + ' rad, ' + flat + ' flat (kept last)');
+  })();
+  // lying flat, or nearly (1.22.1): pitched back from upright through flat, the phone is flat below
+  // 20.5 degrees from flat (flatIn) and held clear of it again only past 30 (flatOut); in between it
+  // stays as it came, so a phone held there does not flicker. (Until 1.22.1 there was no such flag,
+  // and the app followed the heading from 12.9 degrees: 13 degrees back past flat turned the glass.)
+  (function () {
+    var env = makeEnv(), m = new env.M({});
+    m.start();
+    var first = m.flat;
+    function to(beta) {
+      env.t += 16.7;
+      env.fire('deviceorientation', { alpha: 0, beta: beta, gamma: 0.5, absolute: false });
+      return m.flat;
+    }
+    function sweep(from, till, step) {
+      var out = [], b;
+      for (b = from; step < 0 ? b >= till : b <= till; b += step) out.push([b, to(b)]);
+      return out;
+    }
+    var bad = [];
+    function want(list, flat, what) { list.forEach(function (q) { if (q[1] !== flat) bad.push(what + ' at beta ' + q[0]); }); }
+    var down = sweep(90, -13, -1);                       // upright, back through flat, to 13 degrees past it
+    want(down.filter(function (q) { return q[0] >= 21; }), false, 'held');
+    want(down.filter(function (q) { return q[0] <= 20; }), true, 'flat');
+    var past13 = { flat: m.flat, heading: m.heading };   // (the heading points at the top edge: pi)
+    var band = sweep(-14, -29, -1);                      // on back to 29: still flat
+    want(band, true, 'flat in the band from below');
+    var clear = to(-31);
+    var wobbleClear = [], k;
+    for (k = 0; k < 40; k++) wobbleClear.push([-25 + 4 * Math.sin(k), to(-25 + 4 * Math.sin(k))]);   // 21 to 29 past flat
+    want(wobbleClear, false, 'clear in the band from above');
+    to(-10);                                             // laid flat again
+    var wobbleFlat = [];
+    for (k = 0; k < 40; k++) wobbleFlat.push([-25 + 4 * Math.sin(k), to(-25 + 4 * Math.sin(k))]);
+    want(wobbleFlat, true, 'flat in the band from below');
+    var restart = (m.stop(), m.start(), m.flat);
+    report(first === true && clear === false && past13.flat === true && Math.abs(Math.abs(past13.heading) - Math.PI) < 0.05 && bad.length === 0 && restart === true,
+           'flat: below 20.5 degrees from flat (13 past it too, its heading at the top edge), clear only past 30, the band between as it came, both ways (no flicker); flat until seen held',
+           bad.length ? bad.slice(0, 6).join(', ') : 'before any reading ' + first + '; 13 past flat ' + JSON.stringify(past13) + '; at 31 past flat ' + clear + '; after a restart ' + restart);
   })();
   // upright twist, 3 rad/s clockwise, leaning back 15°, at two screen angles
   [0, 90].forEach(function (o) {
