@@ -149,7 +149,7 @@ function watch(t) {
     var A = window.Hourglass.audio, w = window.__bowl = { chimes: [], stops: 0, fades: [] };
     var chime = A.chime, stop = A.stopChime, update = A.update;
     window.__setFade = function (L) { document.querySelector('#ambfades [data-fade="' + L + '"]').click(); };   // (Tune's choice, as a tap makes it)
-    A.chime = function (delay, soft) { w.chimes.push({ t: Date.now(), delay: delay || 0, soft: !!soft, hidden: document.hidden, state: window.Hourglass.timer.state }); return chime.apply(A, arguments); };
+    A.chime = function (delay, soft) { w.chimes.push({ t: Date.now(), delay: delay || 0, soft: !!soft, hidden: document.hidden, state: window.Hourglass.timer.state, ctx: A.ctx ? A.ctx.state : 'none' }); return chime.apply(A, arguments); };
     A.stopChime = function () { w.stops++; return stop.apply(A, arguments); };
     A.update = function (st) {
       w.fades.push({ t: Date.now(), share: st.ambFade, gain: A.ambEnd ? A.ambEnd.gain.value : null, state: window.Hourglass.timer.state, rem: window.Hourglass.timer.rem });
@@ -1080,6 +1080,87 @@ function owedOk(m) {
   return { bowl: { ok: m.away.state === 'done' && m.away.ctx === 'suspended' && m.back.state === 'done' && heard.length === 1 && !heard[0].hidden && m.back.ringing === 1 && !m.errors.length,
                    detail: 'away ' + j(m.away) + '; back: bowls asked for with the context running ' + heard.length + ' (all asked for ' + j(m.back.calls) + '), ringing ' + m.back.ringing } };
 }
+/**
+ * ... with the rings: a 10 s glass that runs out while the page is hidden and the context stopped (the end
+ * found by the hidden page's clock), then back. `three` (Three times): back 0.3 s before the first ring
+ * after the bowl was due; `tap` (Until a tap, Keep screen awake on): back 0.3 s before the second, past the
+ * 12 s the end keeps the screen on; `tapped` (Three times): back with the context left stopped until a
+ * touch, as on an iPhone where it runs again only at one, then a tap on the glass.
+ */
+async function owedRings(env, routes, parts) {
+  var out = {}, ring = { three: ['three', 1], tap: ['tap', 2], tapped: ['three', 0] };
+  parts = parts || ['three', 'tap', 'tapped'];
+  for (var i = 0; i < parts.length; i++) {
+    var p = parts[i], st = {}; st[KEY] = { durationMs: 10000, chime: true, bowlRings: ring[p][0], keepAwake: p === 'tap' };
+    var t = await env.open({ storage: st, init: soundInit, routes: routes || [] }), m = out[p] = {};
+    try {
+      await sleep(700);
+      await watch(t);
+      await t.eval(function () { window.Hourglass.audio.unlock(); window.Hourglass.start(); });
+      await sleep(600);
+      var at = await t.eval(function () { return { now: Date.now(), rem: window.Hourglass.timer.rem }; }), rem = at.rem;
+      m.end = at.now + rem;                                                                  // (the real end)
+      await t.eval(function () { window.__hide(true); return window.Hourglass.audio.ctx.suspend(); });   // (the lock screen)
+      await jump(t, rem + 300);
+      await sleep(1500);                                                                     // (the hidden page's clock finds the end)
+      var found = await snap(t);
+      m.found = { state: found.state, rings: found.rings, ctx: await t.eval(function () { return window.Hourglass.audio.ctx.state; }) };
+      if (p === 'tapped') {
+        await t.eval(function () { window.Hourglass.audio._recover = function () {}; });    // (its context runs again only at a touch)
+        m.back = await t.eval(function () { window.__hide(false); return Date.now(); });
+        await sleep(800);
+        m.before = await t.eval(function () { return { ctx: window.Hourglass.audio.ctx.state, rings: window.Hourglass.debug.rings }; });
+        var g = await t.glass();
+        await t.page.touchscreen.tap(g.cx, g.cy);
+        await until(t, function () { return window.Hourglass.audio.ctx.state === 'running'; }, null, 5000);
+        await sleep(2000);
+      } else {
+        var t0 = found.rings ? found.rings.t0 : found.now + BOWL;
+        await jump(t, t0 + ring[p][1] * GAP - 300 - (await t.eval(function () { return Date.now(); })));   // (back 0.3 s before the next ring was due)
+        m.back = await t.eval(function () { window.__hide(false); return Date.now(); });
+        await until(t, function () { return window.Hourglass.audio.ctx.state === 'running'; }, null, 5000);
+        await sleep(1500);
+        m.mid = await snap(t);                                                               // (the bowl rung as the context runs, and the rings)
+        var rung = (await bowl(t)).chimes.filter(function (c) { return c.ctx === 'running' && c.delay > 0; })[0];
+        await jump(t, rung ? rung.t + BOWL + GAP - 750 - m.mid.now : 7000);                  // (on to 0.75 s before a ring 8.5 s after that bowl)
+        await sleep(2000);
+      }
+      var b = await bowl(t), sn = await snap(t);
+      m.state = sn.state; m.rings = sn.rings; m.ctx = await t.eval(function () { return window.Hourglass.audio.ctx.state; });
+      m.heard = b.chimes.filter(function (c) { return c.ctx === 'running' && !c.hidden; }).map(function (c) { return { at: c.t - m.back, delay: c.delay }; });
+      m.errors = t.errors.slice();
+    } finally { await t.close(); }
+  }
+  return out;
+}
+function owedRingsOk(m) {
+  var j = JSON.stringify, out = {};
+  function spaced(r) {                                                                       // the bowl as the context runs, then the next ring 8.5 s after it
+    var h = r.heard, s = h.map(function (c) { return c.at + c.delay * 1000; });
+    return r.found.state === 'done' && r.found.ctx === 'suspended' && !!r.found.rings && r.state === 'done' && !r.errors.length && h.length === 2 &&
+      h[0].delay === BOWL / 1000 && h[0].at >= 0 && h[0].at < 1000 && s[1] - s[0] >= GAP && s[1] - s[0] <= GAP + 400;
+  }
+  function told(r) {
+    return 'the end found while away (' + r.found.state + ', the context ' + r.found.ctx + '); back, the bowls heard at ' +
+      (r.heard.map(function (c) { return Math.round(c.at + c.delay * 1000); }).join(' and ') || 'none') + ' ms' + (r.errors.length ? '; ' + r.errors.join(' | ') : '');
+  }
+  if (m.three) out.three = { ok: spaced(m.three), detail: told(m.three) + ' (the bowl as the context runs, then the next ring ' + GAP + ' ms after it asked)' };
+  if (m.tap) {
+    var r = m.tap, last = r.mid.rings ? r.mid.rings.t0 + r.mid.rings.n * GAP : NaN, bound = r.end + BOWL + MAX;
+    out.tap = { ok: spaced(r) && last <= bound + 100 && last + GAP > bound - 100 && r.mid.wake && r.mid.wake.held === 1,
+                detail: told(r) + '; the last ring ' + ((last - bound) / 1000).toFixed(2) + ' s from 10 minutes after the end (at most 0, and the next past it); the screen\'s wake lock held ' +
+                        (r.mid.wake ? r.mid.wake.held : '?') + ' with the rings due' };
+  }
+  if (m.tapped) {
+    var q = m.tapped;
+    out.tapped = { ok: q.found.state === 'done' && q.found.ctx === 'suspended' && q.before.ctx === 'suspended' && !!q.before.rings && q.ctx === 'running' && q.heard.length === 0 &&
+                       q.rings === null && q.state === 'done' && !q.errors.length,
+                   detail: 'the end found while away (the context ' + q.found.ctx + '); back, the context ' + q.before.ctx + ' and the rings ' + (q.before.rings ? 'due' : 'none') +
+                           '; after the tap the context ' + q.ctx + ', bowls heard ' + j(q.heard) + ', rings ' + j(q.rings) + (q.errors.length ? '; ' + q.errors.join(' | ') : '') };
+  }
+  return out;
+}
+
 /* ---- the run ------------------------------------------------------------------------------ */
 (async function main() {
   var s = new H.Suite('app-sound');
@@ -1282,8 +1363,24 @@ function owedOk(m) {
       var ow = owedOk(await owed(env));
       s.check('ASLEEP: a glass that ran out while its sound engine\'s context was stopped (the lock screen): one bowl, once the context runs again', ow.bowl.ok, ow.bowl.detail);
       await control('ASLEEP: a copy of app.js that does not keep the bowl it could not ring', 'bowl', function () {
-        return owed(env, copyOf('app.js', /      if \(bowlOwed && T\.state === 'done'\) audio\.chime\(BOWL_AT \/ 1000\);\n/, ''));
+        return owed(env, copyOf('app.js', /      if \(bowlOwed && T\.state === 'done'\) \{\n        audio\.chime\(BOWL_AT \/ 1000\);\n/, '      if (false) {\n'));
       }, owedOk);
+      var orr = owedRingsOk(await owedRings(env));
+      s.check('ASLEEP: ... with Three times, back 0.3 s before the first ring after the bowl was due: the bowl as the context runs, the next ring 8.5 s after it, never crowded on it (the rings counted from that bowl, as from one found late)', orr.three.ok, orr.three.detail);
+      s.check('ASLEEP: ... with Until a tap, back 0.3 s before the second ring, past the 12 s the end keeps the screen on: the same, the last ring still no later than 10 minutes after the end, and the screen kept on for the rings', orr.tap.ok, orr.tap.detail);
+      s.check('ASLEEP: ... and back with the context stopped until a touch (as on an iPhone where it runs again only at one): the tap that stops the bowl rings nothing, the bowl still to ring stopped with it', orr.tapped.ok, orr.tapped.detail);
+      await control('ASLEEP: a copy of app.js whose late bowl leaves the rings counted from the end (a ring 0.45 s from it)', 'three', function () {
+        return owedRings(env, copyOf('app.js', /        ringsBegin\(Date\.now\(\) \+ BOWL_AT, bowlEnd\);[^\n]*\n/, ''), ['three']);
+      }, owedRingsOk);
+      await control('ASLEEP: a copy of app.js whose rings from the late bowl run 10 minutes from it', 'tap', function () {
+        return owedRings(env, copyOf('app.js', /ringsBegin\(Date\.now\(\) \+ BOWL_AT, bowlEnd\)/, 'ringsBegin(Date.now() + BOWL_AT)'), ['tap']);
+      }, owedRingsOk);
+      await control('ASLEEP: a copy of app.js that counts the rings from the late bowl without keeping the screen on for them', 'tap', function () {
+        return owedRings(env, copyOf('app.js', /        syncWakeLock\(\); +\/\/ \(the screen kept on for those rings[^\n]*\n/, ''), ['tap']);
+      }, owedRingsOk);
+      await control('ASLEEP: a copy of app.js whose tap that stops the bowl leaves the one still to ring', 'tapped', function () {
+        return owedRings(env, copyOf('app.js', /    if \(hush\) bowlOwed = false;[^\n]*\n/, ''), ['tapped']);
+      }, owedRingsOk);
     }
   } catch (e) {
     s.check('the suite ran to its end', false, String(e && e.stack || e).split('\n').slice(0, 3).join(' | '));

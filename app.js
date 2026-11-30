@@ -412,6 +412,7 @@
     buzz(10);
   }
   var bowlOwed = false;              // the glass ran out while the sound engine's context was stopped: its bowl is still to ring (audio.onstate)
+  var bowlEnd = 0;                   // the time the end's bowl was due (0.75 s after the real end), from which Until a tap's 10 minutes count
   /** The glass has run out (`over` ms ago: found late, after a sleep or while hidden). */
   function finish(over) {
     // A sequence is over: turned again, it starts from its first glass, and from here it is timed as
@@ -421,7 +422,8 @@
     endWall = Date.now();            // before setState: the wake lock covers the ending
     // the rings are counted from the bowl as it is rung now (late, when the end was found late: after
     // a sleep), so that the next is never crowded on it; Until a tap still ends 10 minutes after the end
-    ringsBegin(endWall + BOWL_AT, endWall - (over > 0 ? over : 0) + BOWL_AT);
+    bowlEnd = endWall - (over > 0 ? over : 0) + BOWL_AT;
+    ringsBegin(endWall + BOWL_AT, bowlEnd);
     setState('done');
     audio.chime(BOWL_AT / 1000);     // after the last grain has landed
     audio.end(BOWL_AT / 1000);       // the stream flows on to the bowl, then recedes under it
@@ -460,10 +462,12 @@
    * frame loop, so nothing rings while the page is hidden (a locked phone, another app): back
    * on screen, a ring whose time has passed is dropped, not played late, and the rings end at
    * their 10 minutes whatever happened meanwhile. A glass found run out late (after a sleep)
-   * rings its bowl then, and the rings are counted from that bowl; a clock set back to before
-   * the end ends them (and lets the screen go). While the bowl is still to ring again, the
-   * first tap (on the glass, a button, anywhere), or the first key, only stops it: it is used
-   * up, and does nothing else. Reset, another duration, a turn and a start stop it too. The
+   * rings its bowl then, and the rings are counted from that bowl; so are they from a bowl that
+   * could not ring at the end, the sound engine's context stopped, and rings once it runs again
+   * (audio.onstate); a clock set back to before the end ends them (and lets the screen go).
+   * While the bowl is still to ring again, the first tap (on the glass, a button, anywhere), or
+   * the first key, only stops it, and a bowl still to ring with it: it is used up, and does
+   * nothing else. Reset, another duration, a turn and a start stop it too. The
    * screen is kept awake for the rings only when Keep screen awake is on.
    */
   var BOWL_AT = 750;                 // ms from the last grain to the bowl
@@ -488,6 +492,7 @@
   function ringsDue() { return rings !== null && T.state === 'done'; }
   /** No more rings; `hush`: the bowl that rings now fades away too (a tap stopped it). */
   function ringsStop(hush) {
+    if (hush) bowlOwed = false;      // (a tap that stops the bowl stops one still to ring too: audio.onstate)
     if (!rings) return;
     rings = null;
     if (hush) audio.stopChime();
@@ -4232,14 +4237,20 @@
    * a start's rise). A context that keeps running while the page is hidden (a window on a
    * computer) has nothing to come back from: no rise. And a glass that ran out while the context
    * was stopped, its bowl unheard (bowlOwed), rings it once the context runs, if it is still the
-   * glass that ran out.
+   * glass that ran out and no tap has stopped its bowl meanwhile (ringsStop); the rings are counted
+   * from that bowl, as from one found late (Until a tap still ends 10 minutes after the end),
+   * whether or not the first frame back has stepped them already.
    */
   var RETURN_RISE = 40;              // s: the least a start's rise is given (40 s: the whole of it, sound/audio.js IN)
   var soundAway = false;             // the sound engine's context stopped after it had run
   audio.onstate = function (state) {
     if (state === 'running') {
       if (soundAway && T.state === 'running') audio.begin(Math.max(T.rem / 1000, RETURN_RISE), false);
-      if (bowlOwed && T.state === 'done') audio.chime(BOWL_AT / 1000);
+      if (bowlOwed && T.state === 'done') {
+        audio.chime(BOWL_AT / 1000);
+        ringsBegin(Date.now() + BOWL_AT, bowlEnd);   // (the rings counted from this bowl, as from one found late: finish)
+        syncWakeLock();                // (the screen kept on for those rings, which ringsBegin may have let go)
+      }
       soundAway = false; bowlOwed = false;
     } else if (state !== 'closed') soundAway = true;
   };
