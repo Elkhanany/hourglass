@@ -53,6 +53,13 @@
  *     RUNNING, in TILTSWAP: turned over by the phone a running glass runs on, its clock swapped.
  *     PAUSED: a paused glass stays paused through two turns, its time swapped and back; so does one
  *     paused before a grain had fallen (all its sand above).
+ *     SAND (1.22.1): + Sand on a glass that waits with its sand all below adds none (sand above it
+ *     would only take away from the whole time it shows, and run first): tapped, it says "Turn the
+ *     glass over to add sand" with a buzz (30 ms), and the readout stays at the whole time; held, it
+ *     says so once for the hold. A finished glass is given sand as ever: it pauses with its time.
+ *     Controls: on fe2447a (git archive, --root, --only start) the pinch pours and the readout falls
+ *     to 00:08.0, the hold pours; by hand, a copy that refuses sand to a finished glass too fails
+ *     the last.
  *     Controls. On the tree before this rule (git archive e375591, --root, --only start) the
  *     WAITING, FINISHED and SEQUENCE checks and the last PAUSED one fail: the glass reads "Time" at
  *     the first turn and runs at the second. By hand, on a copy of the tree: the rule applied to
@@ -691,9 +698,56 @@ async function startPaused(s, env) {
   } finally { await t.close(); }
 }
 
+/* SAND: + Sand on a glass that waits with its sand all below adds none, and says so (1.22.1) */
+async function startSand(s, env) {
+  var t = await env.open({ motionStub: true, storage: START_SEED });
+  try {
+    await sleep(800);
+    await resetGlass(t);
+    await t.page.tap('#btn-flip');                                     // turned over while it waits: its sand below
+    await sleep(300);
+    await turnOver(t);
+    await sleep(400);
+    await startWatch(t);
+    await t.eval(function () {
+      var el = document.getElementById('toast'), said = window.__said = [];
+      new MutationObserver(function () { if (el.textContent) said.push(el.textContent); }).observe(el, { childList: true, characterData: true, subtree: true });
+    });
+    var w0 = await startRead(t);
+    await t.page.tap('#btn-sand');                                     // a pinch
+    await sleep(700);
+    var w1 = await startRead(t), said1 = await t.eval(function () { return window.__said.slice(); });
+    var box = await t.page.$eval('#btn-sand', function (el) { var r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
+    await t.touch.down(box.x, box.y);                                  // a pour, held 1.2 s
+    await sleep(1200);
+    await t.touch.up();
+    await sleep(500);
+    var w2 = await startRead(t), said2 = await t.eval(function () { return window.__said.slice(); });
+    var buzz30 = function (r) { return r.buzz.filter(function (b) { return b === '30'; }).length; };
+    s.check('START SAND: + Sand tapped on a glass that waits with its sand all below adds none: it waits as it was, showing its whole time (05:00.0), and says "Turn the glass over to add sand" with a buzz (until 1.22.1 it poured, and the readout fell to 00:08.0)',
+            waitsBelow(w0, '05:00.0') && waitsBelow(w1, '05:00.0') && w1.total === w0.total && said1.length === 1 && said1[0] === 'Turn the glass over to add sand' && buzz30(w1) === 1,
+            'before ' + startShow(w0) + ', total ' + w0.total + '; after the tap ' + startShow(w1) + ', total ' + w1.total + '; said ' + JSON.stringify(said1) + ', buzzes ' + JSON.stringify(w1.buzz));
+    s.check('START SAND: ... and held to pour: none added, said once for the hold, as "The glass is full" is', waitsBelow(w2, '05:00.0') && w2.total === w0.total && said2.length === 2 && buzz30(w2) === 2,
+            startShow(w2) + ', total ' + w2.total + '; said ' + JSON.stringify(said2) + ', buzzes ' + JSON.stringify(w2.buzz));
+    // a glass that has run out is given sand as ever: it pauses with the time of that sand
+    await t.eval(function () { window.Hourglass.setDuration(10000); });
+    await sleep(1400);
+    await t.eval(function () { window.Hourglass.start(); });
+    await ranOut(t, 16000);
+    await sleep(800);
+    var d0 = await startRead(t);
+    await t.page.tap('#btn-sand');
+    await sleep(700);
+    var d1 = await startRead(t);
+    s.check('START SAND: a glass that has run out, + Sand tapped: sand added above, paused with its time, as ever', d0.state === 'done' && d1.state === 'paused' && d1.top > 0 && d1.total > d0.total && d1.rem > 0,
+            'finished ' + startShow(d0) + '; after the tap ' + startShow(d1) + ', total ' + d0.total + ' -> ' + d1.total);
+    await H.invariants(s, t, 'START SAND');
+  } finally { await t.close(); }
+}
+
 /** The four parts, each on its own pages: one that throws (on a tree where the glass does something else) does not hide the others. */
 async function testStart(s, env) {
-  var parts = [['WAITING', startWaiting], ['FINISHED', startFinished], ['SEQUENCE', startSequence], ['PAUSED', startPaused]];
+  var parts = [['WAITING', startWaiting], ['FINISHED', startFinished], ['SEQUENCE', startSequence], ['PAUSED', startPaused], ['SAND', startSand]];
   for (var i = 0; i < parts.length; i++) {
     try { await parts[i][1](s, env); } catch (e) {
       s.check('START ' + parts[i][0] + ': no exception', false, e && e.stack ? e.stack.split('\n').slice(0, 3).join(' | ') : String(e));
