@@ -280,8 +280,13 @@ function sample(M) {
 
   var ge = M.gpuEstimate(full), sandMs = 478 * 1.4 + 60 * 0.8, lightMs = 470 * 1.4 + 58 * (0.8 + 1.5);
   var noCosts = sample(M); noCosts.costs.substep = null;
+  var behind = sample(M); behind.long.totals.light.simReal = 0.5;
+  var neg = sample(M); neg.costs.submits.extraPct = -4.9; neg.costs.blur.costMs = -2;
+  check(!ge.full && M.gpuEstimate(behind).full === true && /no estimate, the sand fell behind real time/.test(M.summaryText(behind)) &&
+        /cost 4\.9 % less than one/.test(M.verdicts(neg).R9.says) && /nothing measurable \(-2\.00 ms\)/.test(M.verdicts(neg).R10.says) && /in two 14\.200: 4\.9 % less/.test(M.summaryText(neg)),
+    'numbers below zero are said as less, not as "-4.9 % more"; a run whose sand fell behind real time gets no share of the GPU (control: one that kept up does)');
   check(ge && near(ge.sandBusy, sandMs / 1000, 1e-9) && near(ge.lightBusy, lightMs / 1000, 1e-9) && near(ge.morePct, 100 * (lightMs / sandMs - 1), 1e-9) && M.gpuEstimate(noCosts) === null &&
-        new RegExp("about " + (100 * (lightMs / sandMs - 1)).toFixed(0) + " % more GPU time").test(txt) && (100 * (lightMs / sandMs - 1)).toFixed(0) === "10" && /run section 3 too for an estimate/.test(M.summaryText(noCosts)),
+        new RegExp("about " + (100 * (lightMs / sandMs - 1)).toFixed(0) + " % more GPU time with the light").test(txt) && (100 * (lightMs / sandMs - 1)).toFixed(0) === "10" && /run section 3 too for an estimate/.test(M.summaryText(noCosts)),
     'the light\'s share of the GPU, estimated: substeps a second times a substep, frames drawn times the grains (and the composite with the light): ' + (ge ? (100 * ge.sandBusy).toFixed(0) + ' % against ' + (100 * ge.lightBusy).toFixed(0) + ' %' : '-') + '; without the costs, none (control)');
   check(M.whereOpened({ standalone: true, ua: 'x', ios: true }) === 'Home Screen' && M.whereOpened({ standalone: false, ua: full.meta.ua, ios: true }) === 'Safari tab' &&
         M.whereOpened({ standalone: false, ua: full.meta.ua.replace('Version/26.1', 'CriOS/140.0'), ios: true }) === 'browser tab' && M.whereOpened({ standalone: false, ua: 'Mozilla/5.0 (X11; Linux) Chrome/140 Safari/537.36', ios: false }) === 'browser tab',

@@ -399,9 +399,9 @@ export function verdicts(r) {
       (other ? `; the last ${other.kind} open: ${Math.round(other.firstFrameMs)} ms` : `; open it again for a ${st.kind === 'cold' ? 'warm' : 'cold'} one`) };
   } else v.R8 = { ok: null, says: 'not measured' };
   const sb = r.costs && r.costs.submits;
-  v.R9 = sb && fin(sb.extraPct) ? { ok: sb.extraPct <= 3, says: `two submits a frame cost ${sb.extraPct.toFixed(1)} % more than one: ` + (sb.extraPct <= 3 ? 'the light gets its own command buffer' : 'one command buffer, under the fence\'s rules') + stand } : { ok: null, says: 'not measured' };
+  v.R9 = sb && fin(sb.extraPct) ? { ok: sb.extraPct <= 3, says: `two submits a frame cost ${moreLess(sb.extraPct)} than one: ` + (sb.extraPct <= 3 ? 'the light gets its own command buffer' : 'one command buffer, under the fence\'s rules') + stand } : { ok: null, says: 'not measured' };
   const bl = r.costs && r.costs.blur;
-  v.R10 = bl && fin(bl.costMs) ? { ok: !(bl.costMs > 0.5 || bl.breaks), says: `the panel's blur over the live canvas: about ${bl.costMs.toFixed(2)} ms a frame of GPU time (estimated)` + (bl.breaks ? ', and it breaks the rhythm' : '') + ': ' + (bl.costMs > 0.5 || bl.breaks ? 'split into a still room canvas under a glass-box canvas' : 'one canvas') } : { ok: null, says: 'not measured' };
+  v.R10 = bl && fin(bl.costMs) ? { ok: !(bl.costMs > 0.5 || bl.breaks), says: `the panel's blur over the live canvas: ${bl.costMs > 0 ? `about ${bl.costMs.toFixed(2)} ms a frame of GPU time` : `nothing measurable (${bl.costMs.toFixed(2)} ms)`} (estimated)` + (bl.breaks ? ', and it breaks the rhythm' : '') + ': ' + (bl.costMs > 0.5 || bl.breaks ? 'split into a still room canvas under a glass-box canvas' : 'one canvas') } : { ok: null, says: 'not measured' };
   return v;
 }
 
@@ -418,8 +418,12 @@ export function gpuEstimate(r) {
   if (!fin(sub) || !fin(gr) || !comp || !fin(comp.ms) || !t || !t.sand || !t.light) return null;
   const sand = t.sand.substepsPerS * sub + t.sand.drawnPerS * gr, light = t.light.substepsPerS * sub + t.light.drawnPerS * (gr + comp.ms);
   if (!fin(sand) || !fin(light) || sand <= 0) return null;
-  return { sandBusy: sand / 1000, lightBusy: light / 1000, morePct: 100 * (light / sand - 1) };
+  // (where the sand fell well behind real time, the GPU was full either way: the rates say nothing of its share)
+  const full = !(t.sand.simReal >= 0.9 && t.light.simReal >= 0.9);
+  return { sandBusy: sand / 1000, lightBusy: light / 1000, morePct: 100 * (light / sand - 1), full };
 }
+/** "N % more" or "N % less". */
+const moreLess = (pct, d = 1) => (pct >= 0 ? `${n(pct, d)} % more` : `${n(-pct, d)} % less`);
 
 /** A number for the summary: d decimals, or '-' when it is not one. */
 export function n(v, d = 1) { return fin(v) ? v.toFixed(d) : '-'; }
@@ -459,7 +463,7 @@ export function summaryText(r) {
     L.push('  composite: ' + co.composite.map(x => `${x.scale}x ${x.precision} ${x.optics} ${fin(x.ms) ? n(x.ms, 3) : x.ms}`).join(', '));
     L.push(`  a bake slice ${n(co.bakeSlice && co.bakeSlice.ms, 3)}, a caustic slice ${n(co.causticSlice && co.causticSlice.ms, 3)}, the shadow map ${n(co.shadow && co.shadow.ms, 3)}`);
     if (co.substep) L.push(`  Real sand: ${n(co.substep.ms, 3)} ms a substep on ${co.substep.points} points (${co.substep.small} against ${co.substep.big} substeps), its grains drawn ${n(co.grains && co.grains.ms, 3)} ms`);
-    if (co.submits) L.push(`  a frame (8 substeps, grains, composite) in one submit ${n(co.submits.one, 3)}, in two ${n(co.submits.two, 3)}: ${n(co.submits.extraPct, 1)} % more`);
+    if (co.submits) L.push(`  a frame (8 substeps, grains, composite) in one submit ${n(co.submits.one, 3)}, in two ${n(co.submits.two, 3)}: ${moreLess(co.submits.extraPct)}`);
     if (co.blur) L.push(`  the panel's blur over the live canvas: frames done ${n(co.blur.with && co.blur.with.gpuMs, 2)} ms after submit with it, ${n(co.blur.without && co.blur.without.gpuMs, 2)} without; rhythm ${n(co.blur.with && co.blur.with.rafMedian, 2)} against ${n(co.blur.without && co.blur.without.rafMedian, 2)} ms`);
     if (co.sweep) L.push('  synthetic sweep: ' + co.sweep.map(x => `${x.scale}x ${x.iterations} ${n(x.ms, 3)}`).join(', ') + (co.sweepSays ? '; ' + co.sweepSays : ''));
     if (co.timestamps) L.push(co.timestamps.offered ? '  timestamp-query (the GPU\'s own times): ' + (co.timestamps.passes || []).map(p => `${p.label} ${n(p.ms, 3)}`).join(', ') : '  timestamp-query: not offered here');
@@ -474,7 +478,9 @@ export function summaryText(r) {
     }
     if (lg.bursts && lg.bursts.length) L.push('  the composite\'s burst every 5 minutes: ' + lg.bursts.map(b => `${b.phase} ${n(b.t / 60, 0)} min ${n(b.ms, 3)} ms`).join(', '));
     const ge = gpuEstimate(r);
-    L.push(ge ? `  the GPU busy ${n(100 * ge.sandBusy, 0)} % of the time with sand alone, ${n(100 * ge.lightBusy, 0)} % with the light: about ${n(ge.morePct, 0)} % more GPU time, so more battery (estimated from the bursts and the run's rates)` : '  the light\'s share of the GPU: run section 3 too for an estimate');
+    L.push(!ge ? '  the light\'s share of the GPU: run section 3 too for an estimate'
+      : ge.full ? '  the light\'s share of the GPU: no estimate, the sand fell behind real time (the GPU was full either way)'
+      : `  the GPU busy ${n(100 * ge.sandBusy, 0)} % of the time with sand alone, ${n(100 * ge.lightBusy, 0)} % with the light: about ${moreLess(ge.morePct, 0)} GPU time with the light, and as much more or less battery (estimated from the bursts and the run's rates)`);
   }
   // 5 brighter than white
   const h = r.hdr || {};
