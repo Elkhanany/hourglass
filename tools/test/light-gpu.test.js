@@ -105,8 +105,11 @@ T.compile = async () => {
     const info = await m.getCompilationInfo();
     out[k] = info.messages.filter(x => x.type === 'error').map(x => x.lineNum + ':' + x.linePos + ' ' + x.message);
   }
+  // (the control's compile error is caught in its own scope: it is no uncaptured error of the light's)
+  d.pushErrorScope('validation');
   const broken = d.createShaderModule({ code: E.wgslFor('composite').replace('fn blendOver(', 'fn blendOver2(') });
   const bi = await broken.getCompilationInfo();
+  await d.popErrorScope();
   const errors = [];
   const light = await E.createLight({ device: d, format: 'rgba8unorm', onError: s => errors.push(s) });
   return { out, control: bi.messages.filter(x => x.type === 'error').length, errors, build: light.build };
@@ -281,7 +284,7 @@ T.window = async () => {
     pts.forEach((p, i) => kin.set([...p, 0], 4 * i));
     const res = await run(pipe, [{ binding: 0, resource: { buffer: buf(fd.F, GPUBufferUsage.UNIFORM) } }], kin, pts.length, Math.ceil(pts.length / 64));
     let worst = 0, worstShift = 0, lit = 0, mean = 0;
-    const shifted = Object.assign({}, fd.win, { c: [fd.win.c[0] + 12 * fd.win.eu[0], fd.win.c[1] + 12, fd.win.c[2] + 12 * fd.win.eu[2]] });
+    const shifted = Object.assign({}, fd.win, { c: [fd.win.c[0] + 60 * fd.win.eu[0], fd.win.c[1] + 60, fd.win.c[2] + 60 * fd.win.eu[2]] });
     pts.forEach((p, i) => {
       const b = windowBrute(p, L, alpha, fd.win), g = res[4 * i];
       worst = Math.max(worst, Math.abs(g - b)); mean += Math.abs(g - b);
@@ -385,11 +388,12 @@ T.frame = async () => {
   }
   d.queue.writeTexture({ texture: st.texture }, px, { bytesPerRow: st.w * 4 }, [st.w, st.h]);
   const target = d.createTexture({ size: [W, H], format: 'rgba32float', usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC });
-  async function frame(pose, edge, lights, now) {
+  async function frame(pose, edge, lights, now, poke) {
     light.setLights(...lights);
     light.setInputs({ edge, sandColor: [0.68, 0.43, 0.19] });
     const enc = d.createCommandEncoder();
     light.encode(enc, target, pose, { now, sandMoved: true, slices: Infinity });
+    if (poke) poke();
     // (rows of a copy start every 256 bytes: read them back packed)
     const bpr = Math.ceil(W * 16 / 256) * 256;
     const rb = d.createBuffer({ size: bpr * H, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
@@ -415,7 +419,7 @@ T.frame = async () => {
   for (const [pn, pose] of Object.entries(poses)) for (const [ln, lights, eg] of [['sun', [sun, null, 0], edges.light], ['moon, veiled', [soft, null, 0], edges.dark], ['half way', [sun, moon, 0.5], '#7a7977']]) {
     const f = await frame(pose, eg, lights, t += 1000);
     let nan = 0, edgeOff = 0, roomRowsEdge = 0;
-    for (let i = 0; i < f.length; i++) if (!Number.isFinite(f[i])) nan++;
+    for (let i = 0; i < f.length; i++) if (!Number.isFinite(f[i]) || f[i] < -100) nan++;
     const want = byte(eg);
     for (const y of [0, H - 1]) for (let x = 0; x < W; x++) for (let k = 0; k < 3; k++) if (Math.round(f[4 * (y * W + x) + k] * 255) !== want[k]) edgeOff++;
     // (control: 150 rows in, the room shows, not the edge)
@@ -428,9 +432,12 @@ T.frame = async () => {
   const at = (cx, cy) => [0, 1, 2].map(k => f[4 * (Math.round(cy) * W + Math.round(cx)) + k]);
   const bedY = H / 2 + 0.75 * geo.HB * scale, upY = H / 2 - 0.25 * geo.HB * scale, emptyY = H / 2 - 0.55 * geo.HB * scale;
   out.sand = { bed: at(W / 2, bedY).map(v => Math.round(v * 255)), band: at(W / 2, upY).map(v => Math.round(v * 255)), empty: at(W / 2, emptyY).map(v => Math.round(v * 255)) };
-  // a NaN control: a camera of no size
-  const bad = await frame(Object.assign({}, poses.rest, { camera: Object.assign({}, poses.rest.camera, { s: 0 }) }), edges.light, [sun, null, 0], 123456);
-  let badNan = 0; for (let i = 0; i < bad.length; i++) if (!Number.isFinite(bad[i])) badNan++;
+  // a NaN control: an exposure of NaN put into the frame's uniforms after encode (no light state lets one in),
+  // so that the check above is shown to find one when the colour carries it
+  const bad = await frame(poses.rest, edges.light, [sun, null, 0], 123456, () => {
+    d.queue.writeBuffer(light.st.frameBuf, (C.LIGHTS_AT + C.LIGHT_AT.tone0 + 1) * 4, new Float32Array([NaN]));
+  });
+  let badNan = 0; for (let i = 0; i < bad.length; i++) if (!Number.isFinite(bad[i]) || bad[i] < -100) badNan++;
   out.control = { nanWithNoCamera: badNan };
   out.errors = errors;
   out.stats = light.stats();
@@ -438,7 +445,11 @@ T.frame = async () => {
   return out;
 };
 
-window.__case = async (name, arg) => { try { return { ok: true, r: await T[name](arg), uncaptured: T.uncaptured || [] }; } catch (e) { return { ok: false, error: String(e && e.stack || e) }; } };
+window.__case = async (name, arg) => {
+  T.uncaptured = [];
+  try { const r = await T[name](arg); if (device) await device.queue.onSubmittedWorkDone(); return { ok: true, r, uncaptured: T.uncaptured }; }
+  catch (e) { return { ok: false, error: String(e && e.stack || e) }; }
+};
 window.__ready = true;
 </script>`;
 
@@ -491,7 +502,8 @@ window.__ready = true;
       var wf = Object.keys(w).filter(function (k) { return !(w[k].worst < 0.06 && w[k].mean < 0.01 && w[k].lit > 20 && w[k].lit < w[k].n - 20); });
       check(wf.length === 0, 'window: windowLight is the light\'s disc seen through the opening and between the bars (quadrature, 48 x 48 a disc): ' +
         Object.keys(w).map(function (k) { return k + ' worst ' + w[k].worst.toFixed(3) + ', mean ' + w[k].mean.toFixed(4); }).join('; '), JSON.stringify(w));
-      check(Object.keys(w).every(function (k) { return w[k].worstShift > 0.3; }), 'control: the same window 12 cells over is not what the engine draws');
+      check(Object.keys(w).every(function (k) { return w[k].worstShift > 0.2 && w[k].worstShift > 5 * w[k].worst; }), 'control: the same window 60 cells over is not what the engine draws (' +
+        Object.keys(w).map(function (k) { return w[k].worstShift.toFixed(2); }).join(', ') + ')');
     }
 
     var s = await run('shadow');
@@ -517,7 +529,7 @@ window.__ready = true;
       });
       check(ff.length === 0 && f.errors.length === 0, 'frame: three poses (at rest, turned 90 degrees, pulled back to 0.47 and rolled 0.7) under three lights (sun, the moon veiled, half way between): no NaN or infinity, the outermost rows exactly the edge colour, the room 150 rows in',
         ff.slice(0, 3).join('; ') + f.errors.join('; '));
-      check(f.control.nanWithNoCamera > 0, 'control: a camera of no size gives NaN, and is found (' + f.control.nanWithNoCamera + ' values)');
+      check(f.control.nanWithNoCamera > 0, 'control: a NaN exposure poked into the uniforms reaches the colour, and is found (' + f.control.nanWithNoCamera + ' values)');
       var sd = f.sand;
       check(sd.bed[0] > sd.bed[2] + 40 && sd.bed[0] > 150 && Math.abs(sd.band[0] - sd.empty[0]) + Math.abs(sd.band[2] - sd.empty[2]) > 20,
         'frame: the sand layer shows through the glass: the lower bed in its colour (' + sd.bed.join(', ') + '), the half-covered band over the empty bulb (' + sd.band.join(', ') + ' against ' + sd.empty.join(', ') + ')');

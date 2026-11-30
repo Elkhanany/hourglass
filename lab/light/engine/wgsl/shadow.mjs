@@ -117,10 +117,24 @@ fn castThrough(oR: vec3f, dR: vec3f, tEnd: f32) -> Cast {
     }
   }
   if (ph.hit) {
-    c.W += meanT(c.T) * tStop;
+    // an opaque part blocks from its silhouette: the middle of its chord along the ray (a sphere's is its
+    // centre's plane), not where the ray first meets it, or a near blocker's penumbra comes out too wide
+    c.W += meanT(c.T) * 0.5 * (tStop + partExit(oR, dR, ph, tEnd));
     c.T = vec3f(0.0);
   }
   return c;
+}
+
+/** Where the ray leaves the part it met at ph (room length). */
+fn partExit(oR: vec3f, dR: vec3f, ph: PartHit, tEnd: f32) -> f32 {
+  let L = lathe(2u + ph.id);
+  let k = U.gls.w;
+  if (L.room) {
+    let h = latheHit(L, oR, dR, ph.t + 1e-3, tEnd);
+    return select(ph.t, h.t, h.hit);
+  }
+  let h = latheHit(L, roomToGlassP(oR), roomToGlassD(dR), ph.t / k + 1e-3, tEnd / k);
+  return select(ph.t, h.t * k, h.hit);
 }
 `;
 
@@ -200,11 +214,13 @@ fn vogel(i: u32, n: u32, a: f32) -> vec2f {
   if (sD < 1e-3) { return vec4f(1.0); }
   let tB = sW / sD;
   let r = max((tR - tB) * tanA / texel, 0.5);
-  let lodF = clamp(log2(r / 2.0), 0.0, top);
+  // (32 taps over the disc, about 0.3 r apart: read at a level whose texel is a quarter of r, so the level's own
+  // box adds little to the disc)
+  let lodF = clamp(log2(r / 4.0), 0.0, top);
   var sum = vec3f(0.0);
-  for (var i = 0u; i < 24u; i++) {
-    sum += textureSampleLevel(raw, smp, uv + vogel(i, 24u, turn) * r / size, lodF).rgb;
+  for (var i = 0u; i < 32u; i++) {
+    sum += textureSampleLevel(raw, smp, uv + vogel(i, 32u, turn) * r / size, lodF).rgb;
   }
-  return vec4f(sum / 24.0, 1.0);
+  return vec4f(sum / 32.0, 1.0);
 }
 `;

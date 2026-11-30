@@ -70,9 +70,14 @@ export function wgslFor(kind, f16 = false) {
   }
 }
 
-export async function createLight({ device, format, features = [], onError = null } = {}) {
+/**
+ * format: the target's (the canvas's). sandFormat: the sand layer's, Real sand's own canvas format (8-bit,
+ * premultiplied); by default the target's when that is 8-bit, else rgba8unorm (a float target in a test).
+ */
+export async function createLight({ device, format, features = [], onError = null, sandFormat = null } = {}) {
   if (!device || !format) throw new Error('createLight: a device and the target format are needed');
   const L = new Light(device, format, features, onError);
+  L.sandFormat = sandFormat || (/^(bgra8unorm|rgba8unorm)$/.test(format) ? format : 'rgba8unorm');
   await L._build();
   return L;
 }
@@ -326,7 +331,7 @@ class Light {
     const ss = this._sandSize();
     const keys = {
       glass: this.gen.glass,
-      sand: ss ? `${ss.w}x${ss.h}:${this.format}` : '',
+      sand: ss ? `${ss.w}x${ss.h}:${this.sandFormat}` : '',
       shadow: this.quality.shadowSize,
       cracks: this.inputs.cracks
     };
@@ -351,18 +356,18 @@ class Light {
       // the sand layer (Real sand's canvas format, 8-bit, premultiplied) and its occupancy rows
       if (cur.keys && cur.keys.sand === keys.sand && cur.sand && !cur.sand.none) { n.sand = cur.sand; n.occBuf = cur.occBuf; keep(n.sand.texture, n.occBuf); }
       else if (ss) {
-        const tex = own(d.createTexture({ label: 'light/sand layer', size: [ss.w, ss.h], format: this.format,
+        const tex = own(d.createTexture({ label: 'light/sand layer', size: [ss.w, ss.h], format: this.sandFormat,
           usage: T.RENDER_ATTACHMENT | T.TEXTURE_BINDING | T.COPY_DST | T.COPY_SRC }));
-        n.sand = { texture: tex, view: tex.createView({ label: 'light/sand layer view' }), w: ss.w, h: ss.h, format: this.format,
+        n.sand = { texture: tex, view: tex.createView({ label: 'light/sand layer view' }), w: ss.w, h: ss.h, format: this.sandFormat,
           cellToTexel: { scaleX: ss.w / g.W, scaleY: ss.h / g.H, scale: (ss.w / g.W + ss.h / g.H) / 2, x0: ss.w / 2, y0: ss.h / 2 } };
         n.occBuf = own(d.createBuffer({ label: 'light/sand occupancy', size: Math.max(16, ss.h * 16), usage: U.STORAGE | U.COPY_DST }));
         d.queue.writeBuffer(n.occBuf, 0, new Float32Array(ss.h * 4));
       }
       if (!n.sand) {
         // (no sand layer yet: a transparent stand-in, so that the light can draw the room alone)
-        const tex = own(d.createTexture({ label: 'light/no sand', size: [1, 1], format: this.format, usage: T.TEXTURE_BINDING | T.COPY_DST }));
+        const tex = own(d.createTexture({ label: 'light/no sand', size: [1, 1], format: 'rgba8unorm', usage: T.TEXTURE_BINDING | T.COPY_DST }));
         d.queue.writeTexture({ texture: tex }, new Uint8Array(4), { bytesPerRow: 4 }, [1, 1]);
-        n.sand = { texture: tex, view: tex.createView({ label: 'light/no sand view' }), w: 1, h: 1, format: this.format, none: true,
+        n.sand = { texture: tex, view: tex.createView({ label: 'light/no sand view' }), w: 1, h: 1, format: 'rgba8unorm', none: true,
           cellToTexel: { scaleX: 1, scaleY: 1, scale: 1, x0: 0.5, y0: 0.5 } };
         n.occBuf = own(d.createBuffer({ label: 'light/sand occupancy', size: 16, usage: U.STORAGE | U.COPY_DST }));
       }

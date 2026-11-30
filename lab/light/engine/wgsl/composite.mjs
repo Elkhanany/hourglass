@@ -15,8 +15,19 @@
  */
 
 export const COMPOSITE = `
-/** Tests only: the colour written as it is, unclamped, so that a NaN or an infinity shows (light-gpu). */
+/**
+ * Tests only (light-gpu): the colour written unclamped, and a NaN or an infinity met on the way (the room's, a
+ * part's or the glass's light, the sand, what the tone map is given and gives) written as -1000: min and max
+ * would hide a NaN (they may return the other operand), and a compiler may assume there are none, so they are
+ * found by their bits.
+ */
 override RAW_OUT: bool = false;
+var<private> nanSeen: bool;
+fn badBits(x: f32) -> bool { return (bitcast<u32>(x) & 0x7f800000u) == 0x7f800000u; }
+fn chk3(x: vec3f) -> vec3f {
+  if (RAW_OUT && (badBits(x.x) || badBits(x.y) || badBits(x.z))) { nanSeen = true; }
+  return x;
+}
 
 @group(1) @binding(0) var sandTex: texture_2d<f32>;
 @group(1) @binding(1) var bakeA: texture_2d<f32>;
@@ -49,9 +60,9 @@ fn shoulder(c: vec3<hf>, k: hf) -> vec3<hf> {
   let s = hf(1.0) - k;
   return select(vec3<hf>(hf(1.0)) - s * exp(-(c - vec3<hf>(k)) / s), c, c <= vec3<hf>(k));
 }
-fn toneMap(x: vec3<hf>, ls: u32) -> vec3<hf> {
+fn toneMap(x: vec3f, ls: u32) -> vec3<hf> {
   let lb = U.lights[ls];
-  var c = x * vec3<hf>(lb.tone1.rgb) * hf(lb.tone0.y);
+  var c = vec3<hf>(chk3(x * lb.tone1.rgb * lb.tone0.y));
   let bs = hf(lb.tone1.w);
   if (bs > hf(0.0)) {
     let Y = dot(c, vec3<hf>(hf(0.2126), hf(0.7152), hf(0.0722)));
@@ -63,7 +74,7 @@ fn toneMap(x: vec3<hf>, ls: u32) -> vec3<hf> {
 }
 /** Linear light to the canvas's sRGB-encoded value, through the set's tone map. */
 fn toneEncode(x: vec3f, ls: u32) -> vec3f {
-  return vec3f(srgbEncode(toneMap(vec3<hf>(max(x, vec3f(0.0))), ls)));
+  return chk3(vec3f(srgbEncode(toneMap(max(chk3(x), vec3f(0.0)), ls))));
 }
 
 /** Premultiplied src over dst, in the space they are in (sRGB-encoded here), clamped as the browser does. */
@@ -81,7 +92,7 @@ fn sandAt(uv: vec2f) -> vec4f {
 fn partRadiance(p: vec3f, n: vec3f, ls: u32) -> vec3f {
   let lb = U.lights[ls];
   let amb = lb.sky.rgb * (0.55 + 0.45 * n.y) + 0.08 * lb.tone0.x * lb.col.rgb * lb.dir.w;
-  return U.mat0.rgb * (directLight(p, n, ls) + amb);
+  return chk3(U.mat0.rgb * (directLight(p, n, ls) + amb));
 }
 
 /** The spill on the table: a low mound of sand (its height per bin across x, a rounded section in z). */
@@ -135,8 +146,8 @@ fn roomOrSpill(rh: RoomHit, o: vec3f, d: vec3f, ls: u32, fp: f32) -> vec3f {
 
 /** The glass's layers over what lies behind it, for one light set (encoded). */
 fn glassComposite(gs: GlassSample, ls: u32, fp: f32) -> vec3f {
-  let behind = radianceAlong(gs.bP, gs.bD, ls, fp);
-  var e = toneEncode(gs.tBehind * behind + gs.reflBack, ls);
+  let behind = chk3(radianceAlong(gs.bP, gs.bD, ls, fp));
+  var e = toneEncode(chk3(gs.tBehind) * behind + chk3(gs.reflBack), ls);
   if (gs.card > 0.5) {
     if (((OPTICS & OPT_DISPERSION) != 0u)) {
       let sr = sandAt(gs.uvR);
@@ -147,7 +158,7 @@ fn glassComposite(gs: GlassSample, ls: u32, fp: f32) -> vec3f {
       e = blendOver(e, sandAt(gs.uvR));
     }
   }
-  e = clamp(toneEncode(gs.reflFront, ls) + e * gs.tCard, vec3f(0.0), vec3f(1.0));
+  e = clamp(toneEncode(gs.reflFront, ls) + chk3(e) * chk3(gs.tCard), vec3f(0.0), vec3f(1.0));
   if (gs.card > 0.5) {
     let uv = sandUV(gs.cardP);
     if (all(uv >= vec2f(0.0)) && all(uv <= vec2f(1.0))) { e = blendOver(e, textureSampleLevel(cracksTex, smp, uv, 0.0)); }
@@ -160,7 +171,7 @@ fn shadeSet(r: Ray, ls: u32, fp: f32) -> vec3f {
   let rh = roomHit(r.o, r.d, 0.0);
   var room = U.lights[ls].sky.rgb;
   if (rh.hit) { room = roomOrSpill(rh, r.o, r.d, ls, fp); }
-  let eRoom = toneEncode(room, ls);
+  let eRoom = toneEncode(chk3(room), ls);
   if (U.alpha.x <= 0.0) { return eRoom; }
   let tEnd = select(1e7, rh.t, rh.hit);
   let ph = partsHit(r.o, r.d, 0.0, tEnd);
@@ -173,6 +184,7 @@ fn shadeSet(r: Ray, ls: u32, fp: f32) -> vec3f {
 }
 
 @fragment fn fsComposite(@builtin(position) fc: vec4f) -> @location(0) vec4f {
+  nanSeen = false;
   let dpr = U.tgt.xy / U.tgt.zw;
   let fromEdge = min(fc.y, U.tgt.y - fc.y);
   // the outermost rows: the edge itself, undithered, whatever the camera or the light
@@ -193,7 +205,10 @@ fn shadeSet(r: Ray, ls: u32, fp: f32) -> vec3f {
     let p = vec2u(fc.xy);
     c += (vec3f(hash2(p, 1u), hash2(p, 3u), hash2(p, 5u)) + vec3f(hash2(p, 2u), hash2(p, 4u), hash2(p, 6u)) - 1.0) / 255.0;
   }
-  if (RAW_OUT) { return vec4f(c, 1.0); }
+  if (RAW_OUT) {
+    if (nanSeen || badBits(c.x) || badBits(c.y) || badBits(c.z)) { return vec4f(-1000.0, -1000.0, -1000.0, 1.0); }
+    return vec4f(c, 1.0);
+  }
   return vec4f(clamp(c, vec3f(0.0), vec3f(1.0)), 1.0);
 }
 `;
