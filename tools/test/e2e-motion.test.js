@@ -34,6 +34,17 @@
  *     A running glass the same: 13 past flat, it runs on unturned; 35 past flat, it is turned and
  *     runs on, its clock swapped. Control: on the tree before the rule (git archive a62b75d, --root,
  *     --only e16) 13 degrees past flat turns the glass over.
+ *     Lying flat the glass stands (1.22.1, app.js gravTarget), four pages of their own: turned over
+ *     at 60 degrees past flat, laid on the table (1.5) and Reset, the new glass stands upright (no
+ *     turn within 3 s, its sand above, its whole time), and started there with a minute picked
+ *     while it runs, it runs on upright; a running glass held at 50 and rolled about its long side
+ *     onto its face (the readings a hand's roll gives, rollPath) runs 6 s in 6 s face down,
+ *     standing; lying flat and tipped 13 degrees to its right and its left, a running glass stands
+ *     and runs, and held on its side (gamma 90) it lies on its side as before, its clock still; a
+ *     running glass held the other way up and laid on the table stays turned and runs on. Controls:
+ *     fe2447a (--root) fails the Reset, the minute and face down (0 s run); a62b75d the tip to a
+ *     side; by hand, a copy whose flat phone always stands the glass upright fails the one laid
+ *     turned, and a motion.js that judges flat by the pitch alone the one on its side.
  *
  *   node tools/test/e2e-motion.test.js [--root <dir>] [--port <n>] [--only e2|e3|e15|e16]
  *

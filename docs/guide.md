@@ -59,7 +59,11 @@ Each shape of glass (Tune, Glass) has its own full glass, as much as fits
 under its neck. Delta, whose low ends hold less, and Trumpet are full at an
 hour with no room to spare: there the **Sand** button reads **Full**, and a tap on it says
 that the glass is full. Any glass reads so once sand has been poured in to
-the brim.
+the brim. A glass that waits with its sand below (turned over before it was
+started) takes no sand: a tap on **Sand** says *Turn the glass over to add
+sand*, and the glass keeps showing its whole time (from 1.22.1; before, the
+sand went in above and the time it showed fell to that sand's few seconds).
+A glass that has run out takes sand as ever.
 
 ## Light and dark
 
@@ -174,10 +178,17 @@ one chosen; the arrow keys, `Home` and `End` choose another in it.
 - **In the hand: Real motion**: the sand feels what the phone feels. Lean it
   and the piles slump, lay it on its side and the flow (and the clock) stop,
   turn it over and the other bulb becomes the top. A phone lying flat, or
-  nearly, leaves the glass as it is: it is turned over only once the phone
-  is held clearly the other way up, more than 30° from flat (from 1.22.1;
-  before, a phone tipped 13° back past flat turned it), and between 20° and
-  30° from flat it keeps whatever it last did. No turn starts a glass:
+  nearly (tipped back or to a side by up to about 20°), shows the glass
+  standing: upright, or turned over if it had been turned over, never lying
+  on its side, and laying it down never turns it over. So a running glass
+  keeps its time on a phone laid face down on the table, and a new glass
+  (Reset, another duration) on a phone lying flat stands upright. The glass
+  is turned over only once the phone is held clearly the other way up, more
+  than 30° from flat for a moment, and between 20° and 30° from flat it keeps
+  whatever it last did (from 1.22.1; before, a phone tipped 13° back past flat
+  turned the glass, a phone rolled onto its face left a running glass on its
+  side with its clock stopped, and a glass made new on a phone lying flat could
+  come out turned over). No turn starts a glass:
   turned over, only a glass that was running runs on (see *What starts a
   glass*, under *Playing with the glass*). Walk and the falling
   thread sways; shake it and the sand lifts and lands; twist it and the sand
@@ -236,10 +247,16 @@ one chosen; the arrow keys, `Home` and `End` choose another in it.
   twentieth of its time silent and a quarter of it rising at most (a
   10-second glass half a second, then two and a half). After a pause both
   come back sooner, the sand in about half a second and the ambience in
-  about three, from the level it still has; so too when you come back to a
+  about three, from the level it still has; a pause in the middle of a
+  start's rise, then a resume, carries on with that rise. Coming back to a
   running glass after the lock screen, a call or another app stopped its
-  sound (from 1.22.1; before, it was back within half a second); a pause in the middle of a
-  start's rise, then a resume, carries on with that rise. A glass turned
+  sound, it starts again as a glass does, slowly and gently from silence:
+  the sand over a second and a half, the ambience silent for two seconds and
+  then rising over eight, even with only seconds left to run; the end of the
+  glass cuts that short as it would at a start (from 1.22.1; before, it was
+  back within half a second). On a computer, where a window put behind
+  others keeps its sound playing, there is nothing to come back from and
+  nothing changes. A glass turned
   over while it runs, and the turns of work and rest, are no start: the
   ambience goes on through them as it is.
 - **Fade out before the end** (while an ambience is chosen): the ambience
@@ -275,8 +292,10 @@ one chosen; the arrow keys, `Home` and `End` choose another in it.
     can ring while the phone is locked or the app is in the background; come
     back and a ring whose time has passed is not played late, the next comes
     on its time. A glass that ran out while the phone slept rings its bowl as
-    you come back, and the rings are counted from that bowl (*Until a tap*
-    still ends 10 minutes after the glass ran out). If the phone's clock is
+    you come back, also when the phone had stopped the app's sound meanwhile
+    (from 1.22.1; before, that bowl went unheard), and the rings are counted
+    from that bowl (*Until a tap* still ends 10 minutes after the glass ran
+    out). If the phone's clock is
     set back to before the end, the rings end. Between the phases of work and rest the bowl rings once, as
     before: *Rings* is for the last end. Reset, another duration, a turn or a
     new start stop it too.
@@ -382,7 +401,9 @@ waits. **Flip**, or a turn by hand, swaps the time within the phase as on any
 glass and skips nothing; **Sand** adds time to the phase. **Reset** goes back
 to the start of the sequence, not started. A finished sequence turned over, by
 hand, by **Flip** or by the phone (*Real motion*), goes back to its first glass
-and waits there for Start or a tap. A preset, or a
+and waits there for Start or a tap; as it turns, its time rolls up to the
+first glass's and lands there (from 1.22.1; before, it rolled to the last
+phase's time and jumped to the first glass's as the turn landed). A preset, or a
 custom time with rest Off, ends the sequence.
 
 The wall clock stays the master here too. If the page was hidden or the phone
@@ -428,7 +449,10 @@ is as it is after Reset: *Tap the glass to begin*, the Start button, and the
 time it will run. With its sand below it waits the same way, and shows the
 same time, the time it will run (from 1.22.1; before, it read `00:00.0`);
 Start or a tap there turns the glass over on the screen and runs it, and
-another turn sets it back to wait with its sand above. While it waits no sand passes the neck, no bowl rings and the
+another turn sets it back to wait with its sand above. A glass paused before
+a grain had fallen and then turned over shows that whole time too, the time
+Start runs it (from 1.22.1; before, `00:00.0`), and as any glass turns its
+time rolls to the time it will show, so it never jumps as the turn lands. While it waits no sand passes the neck, no bowl rings and the
 screen is not kept awake. Start or a pause pressed while the glass turns
 holds for when the turn lands (from 1.22.0): a glass paused in the turn
 lands paused, one started lands running. If the app is put away while the
@@ -504,10 +528,14 @@ back, as any tap does).
 of the sand lab, every grain a point of a simulated continuum, in the same
 glass. There is nothing to choose. The classic sand (the sand as it was
 before 1.10.0) is only the fallback, where Real sand cannot run or did not
-start. Nothing on the page says which of the two runs (from 1.22.1; until
-then a line at the foot of **Tune**'s Sand tab said, while the classic sand
-stood in, that the sand was drawn without the graphics chip on this device,
-and why); the report says it (below). Until 1.21.1 Tune had a switch for
+start. Two small things say which of the two runs: the last lines of
+**Tune**'s Sand tab, under the count of grains, end "each one simulated on
+the graphics chip" only while Real sand runs, and when the classic sand
+takes over in the middle of a glass a note says *Real sand paused* and why.
+Nothing else does (from 1.22.1; until then a line at the foot of the Sand
+tab said, while the classic sand stood in, that the sand was drawn without
+the graphics chip on this device, and why); the report says which, and why
+(below). Until 1.21.1 Tune had a switch for
 it; an install that turned it off with that switch finds it on again once,
 at its first launch of 1.22.0.
 
@@ -545,11 +573,12 @@ takes when it grows warm): before, such a landing could come out quieter or
 not be heard.
 
 What it needs: WebGPU, which Safari has from iOS 26, also in a web app on
-the home screen. Without it the line at the foot of the Sand tab says *Needs
-WebGPU (iOS 26 or later)*, and the classic sand runs; where the only
-graphics adapter is a software one, it says its graphics are too slow. A
+the home screen. Without it the classic sand runs, and the report says *Needs
+WebGPU (iOS 26 or later)* (until 1.22.1 a line at the foot of the Sand tab
+said so); where the only graphics adapter is a software one, the report says
+its graphics are too slow. A
 browser with WebGPU but no usable adapter is remembered by its user agent for seven
-days, so later launches say so without loading the engine; after that, or
+days, so later launches know without loading the engine; after that, or
 once an iOS update has changed the user agent, a launch tries again (and one
 that finds no adapter right after the graphics chip was reset or stopped
 answering is not remembered at all). So does an app update
@@ -635,9 +664,11 @@ What it leaves out for now:
 - The sand lab's known faults: a turned bed slides round the glass as a
   block before it breaks up, a bed at rest creeps, heaps stand steep.
 
-Nothing is said while Real sand starts, while it runs, or while the classic
-sand stands in. The report (below) gives the state and the reason, `state`
-and `why`:
+Nothing is said while Real sand starts or while the classic sand stands in;
+while Real sand runs the Sand tab's last lines say "on the graphics chip",
+and a takeover in the middle of a glass brings its note (*Real sand
+paused*, and why). The report (below) gives the state and the reason,
+`state` and `why`:
 
 | `state` | `why`, and what it means |
 | --- | --- |

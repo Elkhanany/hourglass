@@ -604,15 +604,25 @@ These hold until a change says otherwise, with its reason.
 - **Real sand is the only sand** (the default from 1.10.0, [settings design
   5](design/settings.md); from 1.22.0 Tune has no switch for it): the app
   never writes it off, and the classic sand is the fallback, always there to
-  run instead, and nothing on the page says so (from 1.22.1; until then a
+  run instead, and nothing on the page says why (from 1.22.1; until then a
   quiet line at the foot of Tune's Sand tab did; the report of `?debug=sand`
-  keeps the state and its reason). A browser that cannot have it is remembered by its user agent and
+  keeps the state and its reason): which sand runs shows only in the Sand
+  tab's colophon, "on the graphics chip" while Real sand runs, and in a
+  takeover's toast. A browser that cannot have it is remembered by its user agent and
   tried again after seven days, an iOS update that changes the user agent or
   a new engine build. The setting `realSand` stays as a hidden switch: the
   settings' version 3 turned it on once for everyone (a save of 1.21.1 could
   hold the old switch's off), and the test harness seeds every page with a
   version-3 save with it off (`tools/test/lib/seed.js`), the classic sand,
   unless the test asks for Real sand.
+- **One place decides which way the glass leans** (from 1.22.1):
+  `gravTarget(m, held, base)` in `app.js`, from the phone's motion
+  (`motion.heading`, `motion.flat`) and the clock's turn (`grav.base`, set
+  by `tiltSwap()`): lying flat the glass stands as the clock has it, held it
+  follows the heading. The replays run that function from `app.js` itself
+  (`tools/test/lib/replay-offline.js`), and whatever comes to read the
+  glass's pose (tilt physics, a light that stays in the room) reads it
+  there, not the sensors.
 - **What an iPhone allows a web app** decides a good deal: motion
   permission is forgotten when the app is closed, so it is asked for by a
   tap at each launch; there is no vibration API, so a tap is felt through a

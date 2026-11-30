@@ -4384,10 +4384,12 @@
    *  takes over between two frames (handover): `sim` becomes the GPU sand,
    *  which has every member of the CPU Sim this script uses, and the two
    *  canvases cross-fade. Any failure gives the CPU sand back in the same
-   *  frame, the clock untouched. Nothing on the page says which sand
-   *  runs, or why the classic sand stands in (until 1.22.1 a line at the
-   *  foot of Tune's Sand tab did): the state and its reason are kept for
-   *  the report (realReport, which ?debug=sand copies).
+   *  frame, the clock untouched. Which sand runs shows only in the Sand
+   *  tab's colophon, "on the graphics chip" (#sim-where) while Real sand
+   *  runs, and in a takeover's toast ("Real sand paused: ..."); nothing
+   *  on the page says why the classic sand stands in (until 1.22.1 a line
+   *  at the foot of Tune's Sand tab did): the state and its reason are
+   *  kept for the report (realReport, which ?debug=sand copies).
    *  The setting realSand stays, as a hidden switch: false (set only by
    *  the tests, which run the classic sand, or by an edit of the storage)
    *  loads nothing and says nothing; version 3 of the settings turned it
@@ -4396,7 +4398,7 @@
    *      nothing; nothing is stored;
    *    - WebGPU, but no adapter or only a software one (found by loading
    *      the engine): "Needs WebGPU" (or too slow), and this browser's user
-   *      agent is kept (realSandNa); while it is the same, a launch says so
+   *      agent is kept (realSandNa); while it is the same, a launch knows so
    *      without loading anything. Another user agent (an iOS update, if it
    *      changes it) or seven days gone by: tried again.
    *      One that came while the page was put away is not believed: it is
@@ -4404,7 +4406,7 @@
    *      chip was reset, lost or stopped answering in this session is not
    *      kept either (the chip may only be on its way back): the CPU sand
    *      for the session, and the next launch tries again;
-   *    - anything else at start: the CPU sand this session, the line
+   *    - anything else at start: the CPU sand this session, the report
    *      says why; the next launch tries again, and after three launches
    *      in a row that failed it stops trying until another engine build;
    *    - hidden, or the graphics chip reset, while it started: again once
@@ -4458,7 +4460,9 @@
    * for the report (realReport) alone: 'off' (the hidden switch), 'starting', 'on', and while the
    * classic sand stands in 'na', 'failed', 'gaveup', 'updating', 'lost' and 'paused'. Nothing on the
    * page says it (until 1.22.1 a line at the foot of the Sand tab did, with a link that copied the
-   * report after a failure). Grain and the crack sentence of Real motion are the classic sand's:
+   * report after a failure); which sand runs shows only in the Sand tab's colophon, "on the graphics
+   * chip" while Real sand runs (#sim-where), and in a takeover's toast (onRealLost, the watchdog).
+   * Grain and the crack sentence of Real motion are the classic sand's:
    * shown only while it is the sand that runs, or will run for the session.
    */
   function showReal(state, why) {

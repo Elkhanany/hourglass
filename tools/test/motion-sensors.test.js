@@ -10,8 +10,10 @@
  *
  *   1. sign and units learnt; felt acceleration matches the truth in
  *      direction and size; dead zone; clamp
- *   2. heading equals today's onOrient; flat, with its hysteresis (a phone
- *      lying flat or nearly turns nothing); twist and flat-spin rates
+ *   2. heading equals today's onOrient; flat, with its hysteresis and its
+ *      hold (a phone lying flat or nearly turns nothing; it is picked up only
+ *      once held clear of flat for 150 ms; tipped to a side as tipped back);
+ *      twist and flat-spin rates
  *   3. arming: hard shakes arm, everyday motion never does
  *   4. staleness, readings ignored while hidden, the fade-in after reset()
  *
