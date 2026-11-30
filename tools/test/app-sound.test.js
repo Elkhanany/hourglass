@@ -35,7 +35,10 @@
  *   AWAKE     the rings keep the screen awake (the wake lock held past the 12 s the end has
  *             always had) only with Keep screen awake on; it is let go once they end
  *   ASLEEP    a glass that ran out while the phone slept: the bowl as it comes back, the rings
- *             counted from it (never crowded on it), none past 10 minutes after the real end
+ *             counted from it (never crowded on it), none past 10 minutes after the real end;
+ *             and (owed) one that ran out while its sound engine's context was stopped (the lock
+ *             screen: the page hidden, the context suspended), its bowl unheard then: that bowl
+ *             rings once the context runs again, once (from 1.22.1; until then it never rang)
  *   BACK      the clock set back an hour after the end: the rings end (with the screen's lock and
  *             the tap they would take); with Rings once, the end's 12 s of screen let go
  *   FADE      the ambience's share as the glass runs out, for each length, at given times left:
@@ -76,7 +79,7 @@
  * fail it. The copy is handed to the page in place of the file it stands for; the tree served is
  * the app as it ships.
  *
- *   node tools/test/app-sound.test.js [--port <n>] [--root <dir>] [--only layout,levels,rings,tap,twice,two,quiet,away,rounds,awake,asleep,back,fade,silent,restored,return]
+ *   node tools/test/app-sound.test.js [--port <n>] [--root <dir>] [--only layout,levels,rings,tap,twice,two,quiet,away,rounds,awake,asleep,back,fade,silent,restored,return,owed]
  */
 'use strict';
 var fs = require('fs'), path = require('path');
@@ -993,6 +996,37 @@ function returnedOk(m) {
   };
 }
 
+/* ---- ASLEEP, the context stopped: the bowl once it runs (1.22.1) ---------------------------- */
+async function owed(env, routes) {
+  var st = {}; st[KEY] = { durationMs: 10000, chime: true, bowlRings: 'once' };
+  var t = await env.open({ storage: st, init: soundInit, routes: routes || [] }), m = {};
+  try {
+    await sleep(700);
+    await t.eval(function () {
+      var A = window.Hourglass.audio, w = window.__owed = [], chime = A.chime;
+      A.chime = function (delay) { w.push({ t: Date.now(), delay: delay || 0, ctx: A.ctx ? A.ctx.state : 'none', state: window.Hourglass.timer.state, hidden: document.hidden }); return chime.apply(A, arguments); };
+      A.unlock(); window.Hourglass.start();
+    });
+    await sleep(600);
+    var rem = await t.eval(function () { return window.Hourglass.timer.rem; });
+    await t.eval(function () { window.__hide(true); return window.Hourglass.audio.ctx.suspend(); });   // (the lock screen)
+    await jump(t, rem + 8000);                                                                     // asleep past the end
+    await sleep(1500);                                                                             // (the hidden page's clock finds the end)
+    m.away = await t.eval(function () { return { state: window.Hourglass.timer.state, ctx: window.Hourglass.audio.ctx.state, calls: window.__owed.slice() }; });
+    await t.eval(function () { window.__hide(false); });
+    await t.page.waitForFunction(function () { return window.Hourglass.audio.ctx.state === 'running'; }, null, { timeout: 5000, polling: 20 });
+    await sleep(2500);
+    m.back = await t.eval(function () { var A = window.Hourglass.audio; return { state: window.Hourglass.timer.state, calls: window.__owed.slice(), ringing: A._bowls.length }; });
+    m.errors = t.errors.slice();
+  } finally { await t.close(); }
+  return m;
+}
+function owedOk(m) {
+  var j = JSON.stringify, heard = (m.back.calls || []).filter(function (c) { return c.ctx === 'running'; });
+  return { bowl: { ok: m.away.state === 'done' && m.away.ctx === 'suspended' && m.back.state === 'done' && heard.length === 1 && !heard[0].hidden && m.back.ringing === 1 && !m.errors.length,
+                   detail: 'away ' + j(m.away) + '; back: bowls asked for with the context running ' + heard.length + ' (all asked for ' + j(m.back.calls) + '), ringing ' + m.back.ringing } };
+}
+
 /* ---- the run ------------------------------------------------------------------------------ */
 (async function main() {
   var s = new H.Suite('app-sound');
@@ -1186,6 +1220,13 @@ function returnedOk(m) {
       await control('RETURN: a copy of app.js that begins the sound whenever the page is shown again', 'pc', function () {
         return returned(env, copyOf('app.js', /      motion\.reset\(\);                  \/\/ stale sensor history is not felt on return\n/, '      motion.reset();\n      if (T.state === \'running\') soundBegins(true);\n'));
       }, returnedOk);
+    }
+    if (wanted('owed')) {
+      var ow = owedOk(await owed(env));
+      s.check('ASLEEP: a glass that ran out while its sound engine\'s context was stopped (the lock screen): one bowl, once the context runs again', ow.bowl.ok, ow.bowl.detail);
+      await control('ASLEEP: a copy of app.js that does not keep the bowl it could not ring', 'bowl', function () {
+        return owed(env, copyOf('app.js', /      if \(bowlOwed && T\.state === 'done'\) audio\.chime\(BOWL_AT \/ 1000\);\n/, ''));
+      }, owedOk);
     }
   } catch (e) {
     s.check('the suite ran to its end', false, String(e && e.stack || e).split('\n').slice(0, 3).join(' | '));

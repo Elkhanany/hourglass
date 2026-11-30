@@ -390,6 +390,7 @@
   var pendingStart = false;
   function start() {
     ringsStop();                                        // a new start ends a bowl that rings again
+    bowlOwed = false;                                   // (and one still to ring: audio.onstate)
     if (resetting) { pendingStart = true; return; }     // mid cross-fade: start as soon as it lands
     if (seq.gap) { seq.gap = Date.now(); setState('running'); return; }   // paused between two phases: on with the turn
     if (flip.active) { flip.startDue = true; return; }  // mid-turn: start as soon as it lands (endTurn)
@@ -410,6 +411,7 @@
     if (T.state === 'running' || (flip.active && flip.startDue)) pause(); else start();
     buzz(10);
   }
+  var bowlOwed = false;              // the glass ran out while the sound engine's context was stopped: its bowl is still to ring (audio.onstate)
   /** The glass has run out (`over` ms ago: found late, after a sleep or while hidden). */
   function finish(over) {
     if (seq.rest) seq.phase = 2 * seq.rounds;   // a sequence is over: turned again, it starts from its first glass
@@ -420,6 +422,7 @@
     setState('done');
     audio.chime(BOWL_AT / 1000);     // after the last grain has landed
     audio.end(BOWL_AT / 1000);       // the stream flows on to the bowl, then recedes under it
+    bowlOwed = audio.ready && !audio.isRunning();   // (a stopped context plays nothing: the bowl rings once it runs again)
     buzz([16, 110, 16, 110, 42]);
     setTimeout(syncWakeLock, END_AWAKE + 100);
   }
@@ -587,6 +590,7 @@
     resetting = true;
     pendingStart = false;
     ringsStop();
+    bowlOwed = false;
     audio.hush();
     if (reduceMotion || document.hidden) {
       app.classList.add('swap');     // cross-fade the sand (and any that spilled)
@@ -4197,14 +4201,17 @@
    * has got to. The context's first run is no return: the touch that makes it has started the
    * glass (setState told the engine), or the launch found the glass running (soundBegins at Boot,
    * a start's rise). A context that keeps running while the page is hidden (a window on a
-   * computer) has nothing to come back from: no rise.
+   * computer) has nothing to come back from: no rise. And a glass that ran out while the context
+   * was stopped, its bowl unheard (bowlOwed), rings it once the context runs, if it is still the
+   * glass that ran out.
    */
   var RETURN_RISE = 40;              // s: the least a start's rise is given (40 s: the whole of it, sound/audio.js IN)
   var soundAway = false;             // the sound engine's context stopped after it had run
   audio.onstate = function (state) {
     if (state === 'running') {
       if (soundAway && T.state === 'running') audio.begin(Math.max(T.rem / 1000, RETURN_RISE), false);
-      soundAway = false;
+      if (bowlOwed && T.state === 'done') audio.chime(BOWL_AT / 1000);
+      soundAway = false; bowlOwed = false;
     } else if (state !== 'closed') soundAway = true;
   };
   document.addEventListener('visibilitychange', function () {
