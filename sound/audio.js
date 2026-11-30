@@ -2256,6 +2256,14 @@
       ab.setValueAtTime(0, t);
       this._ambCourse = { v: 0, seg: [] };
       this._ambUntil = 0;
+      // ... and so does the sand's own stream, its beds from silence too (from 1.22.1): the rise the
+      // app asks for as the glass comes back (begin) brings them in; else they glided down from the
+      // level they had when the context stopped while the output rose, heard at once at about a third
+      var beds = [this.gHushS, this.gHushG, this.gCrkS, this.gCrkG];
+      for (var i = 0; i < beds.length; i++) {
+        try { beds[i].gain.cancelScheduledValues(t); } catch (e2) {}
+        beds[i].gain.setValueAtTime(0, t);
+      }
       this._last = {};                 // force every parameter to re-sync
     } else if (!document.hidden) {
       this._recover();                 // 'interrupted' / 'suspended'

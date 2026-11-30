@@ -4189,16 +4189,21 @@
   /*
    * Coming back to a glass that runs: the lock screen, a call or another app stopped the sound
    * engine's context after it had run (a state other than running), and it runs again. The engine
-   * resumes in silence (sound/audio.js _onState), and the sound comes in as after a pause, from
-   * that silence: the resume's rise (begin, resumed), where until 1.22.1 it came back over half a
-   * second. The context's first run is no return: the touch that makes it has started the glass
-   * (setState told the engine), or the launch found the glass running (soundBegins at Boot, a
-   * start's rise). A start's rise still under way stays the start's, the slower.
+   * resumes in silence, the sand's beds and the ambience's bus alike (sound/audio.js _onState),
+   * and the sound comes in from that silence as at a start: the whole of a start's rise, however
+   * little time is left (the sand over 1.5 s, the ambience silent 2 s, then rising over 8: begin
+   * as a start with RETURN_RISE s at least to run), where 1.22.0 brought it back over half a
+   * second. An end cuts that rise as it cuts any: the ambience recedes under the bowl from where it
+   * has got to. The context's first run is no return: the touch that makes it has started the
+   * glass (setState told the engine), or the launch found the glass running (soundBegins at Boot,
+   * a start's rise). A context that keeps running while the page is hidden (a window on a
+   * computer) has nothing to come back from: no rise.
    */
+  var RETURN_RISE = 40;              // s: the least a start's rise is given (40 s: the whole of it, sound/audio.js IN)
   var soundAway = false;             // the sound engine's context stopped after it had run
   audio.onstate = function (state) {
     if (state === 'running') {
-      if (soundAway && T.state === 'running') soundBegins(true);
+      if (soundAway && T.state === 'running') audio.begin(Math.max(T.rem / 1000, RETURN_RISE), false);
       soundAway = false;
     } else if (state !== 'closed') soundAway = true;
   };
