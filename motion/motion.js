@@ -16,7 +16,8 @@
  *
  * and, on the instance, as each orientation reading comes: heading, the way
  * gravity points in the screen's plane, and flat, whether the phone lies
- * flat or nearly (then its heading turns nothing: CONFIG.flatIn, flatOut).
+ * flat or nearly (then its heading turns nothing: CONFIG.flatIn, flatOut,
+ * flatHold).
  *
  * Browsers disagree about these sensors: WebKit reports both acceleration
  * vectors negated, and a few report them in g instead of m/s². Nothing here
@@ -93,8 +94,11 @@
     // counts as flat (`flat`), and the app leaves the glass as it is, until it is held clear of
     // flat again, at flatOut or more: half of g in the screen's plane, 30° from flat (a hand that
     // looks at a phone holds it at 30° to 70°; the replays' phone on a palm lies at 35°, held at
-    // 72°). The band between is the hysteresis: a phone held there stays as it came.
+    // 72°). The band between is the hysteresis: a phone held there stays as it came. And it is
+    // clear of flat only once held there for flatHold of readings: one reading past flatOut, or a
+    // short run (a tap on the table, a knock), is no hand that has picked the phone up.
     flatOut: 0.5,
+    flatHold: 0.15,     // s
     spinTau: 0.06,      // s: smoothing of the flat spin
     spinDecay: 0.1,     // s: its decay once no longer flat
     spinDead: 1.5,      // rad/s: below this a flat phone is not spinning
@@ -164,7 +168,7 @@
     this.onsign = null;            // callback(sign) when the readings settle it
     this.heading = NaN;            // direction of gravity on the screen, atan2(gx, gy)
     this.inPlane = 0;              // |gravity in the screen plane| / g
-    this.flat = true;              // lying flat, or not yet seen held clear of it (flatIn, flatOut): the heading turns nothing
+    this.flat = true;              // lying flat, or not yet seen held clear of it (flatIn, flatOut, flatHold): the heading turns nothing
     this.headingSeq = 0;           // bumped on every orientation reading
     this.live = false;
     this.seenMotion = false;
@@ -283,6 +287,7 @@
     this._rampT = -1;
     this._mT = -1;                 // last motion reading
     this._oT = -1;                 // last orientation reading
+    this._heldT = -1;              // since when a flat phone has been held clear of flat (flatHold)
     this._w = 0; this._psiOk = false;
     this._wfl = 0; this._wf = 0;
     this._gOk = false; this._gx = 0; this._gy = 0; this._gz = 0;
@@ -334,8 +339,12 @@
     toPageInto(cb * sg, sb, screenAngle());
     var gx = TP[0], gy = TP[1], ip2 = gx * gx + gy * gy;
     this.inPlane = Math.sqrt(ip2);
-    if (this.inPlane < CONFIG.flatIn) this.flat = true;            // flat, or nearly (flatOut above)
-    else if (this.inPlane >= CONFIG.flatOut) this.flat = false;   // held clear of it
+    if (this.inPlane < CONFIG.flatIn) { this.flat = true; this._heldT = -1; }   // flat, or nearly (flatOut above)
+    else if (this.inPlane < CONFIG.flatOut) this._heldT = -1;                   // the band: as it came
+    else if (this.flat) {                                                       // held clear of it, for flatHold of readings
+      if (this._heldT < 0) this._heldT = t;
+      else if (t - this._heldT >= CONFIG.flatHold * 1000) { this.flat = false; this._heldT = -1; }
+    }
     this.seenOrient = true;
     var dt = this._oT >= 0 ? (t - this._oT) / 1000 : 1 / 60;
     dt = dt < 0.004 ? 0.004 : (dt > 0.1 ? 0.1 : dt);

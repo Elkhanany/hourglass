@@ -277,9 +277,12 @@ function section2() {
     report(worst <= 1e-12, 'heading equals onOrient for 50 random (beta, gamma, o)', 'worst |error| ' + worst + ' rad, ' + flat + ' flat (kept last)');
   })();
   // lying flat, or nearly (1.22.1): pitched back from upright through flat, the phone is flat below
-  // 20.5 degrees from flat (flatIn) and held clear of it again only past 30 (flatOut); in between it
-  // stays as it came, so a phone held there does not flicker. (Until 1.22.1 there was no such flag,
-  // and the app followed the heading from 12.9 degrees: 13 degrees back past flat turned the glass.)
+  // 20.5 degrees from flat (flatIn) and held clear of it again only past 30 (flatOut), for 150 ms of
+  // readings (flatHold); in between it stays as it came, so a phone held there does not flicker.
+  // (Until 1.22.1 there was no such flag, and the app followed the heading from 12.9 degrees: 13
+  // degrees back past flat turned the glass. Re-pinned with flatHold: held clear of flat counts from
+  // the first 150 ms of readings there, upright at the start and 31 past flat, where one reading was
+  // enough before.)
   (function () {
     var env = makeEnv(), m = new env.M({});
     m.start();
@@ -294,15 +297,22 @@ function section2() {
       for (b = from; step < 0 ? b >= till : b <= till; b += step) out.push([b, to(b)]);
       return out;
     }
+    /** `n` readings at `beta`; how long (ms from the first) until flat cleared, or -1. */
+    function hold(beta, n) {
+      var t0 = env.t + 16.7, at = -1;
+      for (var i = 0; i < n; i++) if (!to(beta) && at < 0) at = env.t - t0;
+      return at;
+    }
     var bad = [];
     function want(list, flat, what) { list.forEach(function (q) { if (q[1] !== flat) bad.push(what + ' at beta ' + q[0]); }); }
-    var down = sweep(90, -13, -1);                       // upright, back through flat, to 13 degrees past it
+    var upright = hold(90, 12);                          // picked up, upright: clear after 150 ms of readings
+    var down = sweep(89, -13, -1);                       // back through flat, to 13 degrees past it
     want(down.filter(function (q) { return q[0] >= 21; }), false, 'held');
     want(down.filter(function (q) { return q[0] <= 20; }), true, 'flat');
     var past13 = { flat: m.flat, heading: m.heading };   // (the heading points at the top edge: pi)
     var band = sweep(-14, -29, -1);                      // on back to 29: still flat
     want(band, true, 'flat in the band from below');
-    var clear = to(-31);
+    var clear = hold(-31, 12);                           // 31 past flat, for 200 ms: clear after 150
     var wobbleClear = [], k;
     for (k = 0; k < 40; k++) wobbleClear.push([-25 + 4 * Math.sin(k), to(-25 + 4 * Math.sin(k))]);   // 21 to 29 past flat
     want(wobbleClear, false, 'clear in the band from above');
@@ -311,9 +321,64 @@ function section2() {
     for (k = 0; k < 40; k++) wobbleFlat.push([-25 + 4 * Math.sin(k), to(-25 + 4 * Math.sin(k))]);
     want(wobbleFlat, true, 'flat in the band from below');
     var restart = (m.stop(), m.start(), m.flat);
-    report(first === true && clear === false && past13.flat === true && Math.abs(Math.abs(past13.heading) - Math.PI) < 0.05 && bad.length === 0 && restart === true,
-           'flat: below 20.5 degrees from flat (13 past it too, its heading at the top edge), clear only past 30, the band between as it came, both ways (no flicker); flat until seen held',
-           bad.length ? bad.slice(0, 6).join(', ') : 'before any reading ' + first + '; 13 past flat ' + JSON.stringify(past13) + '; at 31 past flat ' + clear + '; after a restart ' + restart);
+    var heldFor = function (ms) { return ms >= 150 && ms < 167; };
+    report(first === true && heldFor(upright) && heldFor(clear) && past13.flat === true && Math.abs(Math.abs(past13.heading) - Math.PI) < 0.05 && bad.length === 0 && restart === true,
+           'flat: below 20.5 degrees from flat (13 past it too, its heading at the top edge), clear only past 30 for 150 ms of readings (upright at the start, 31 past flat), the band between as it came, both ways (no flicker); flat until seen held',
+           bad.length ? bad.slice(0, 6).join(', ') : 'before any reading ' + first + '; upright, clear after ' + upright + ' ms; 13 past flat ' + JSON.stringify(past13) +
+           '; 31 past flat, clear after ' + clear + ' ms; after a restart ' + restart);
+  })();
+  // a phone on a table is not picked up by a knock (1.22.1): among readings lying flat (1.5 degrees
+  // past it), one reading at 31 degrees and a 50 ms run at 35 leave it flat; 200 ms at 35 clear it,
+  // after 150 ms of them (flatHold). (Until then one reading past 30 degrees cleared it.)
+  (function () {
+    var env = makeEnv(), m = new env.M({});
+    m.start();
+    function to(beta, gamma) {
+      env.t += 16.7;
+      env.fire('deviceorientation', { alpha: 0, beta: beta, gamma: gamma || 0, absolute: false });
+      return m.flat;
+    }
+    var log = [], i, t0, at = -1;
+    function table(n) { for (var k = 0; k < n; k++) if (!to(-1.5)) log.push('table'); }
+    table(20);
+    if (!to(-31)) log.push('one reading at 31');
+    table(10);
+    for (i = 0; i < 4; i++) if (!to(-35)) log.push('the 50 ms run at 35 (' + i + ')');    // 4 readings: 50 ms from the first
+    table(10);
+    var still = m.flat;
+    t0 = env.t + 16.7;
+    for (i = 0; i < 12; i++) if (!to(-35) && at < 0) at = env.t - t0;                       // 200 ms at 35
+    report(log.length === 0 && still === true && at >= 150 && at < 167 && m.flat === false && Math.abs(Math.abs(m.heading) - Math.PI) < 0.05,
+           'flat: on a table (1.5 degrees from flat) one reading at 31 degrees and a 50 ms run at 35 leave it flat; 200 ms at 35 clear it, after 150 ms (flatHold)',
+           log.length ? 'cleared by ' + log.join(', ') : 'flat after the knocks ' + still + '; 200 ms at 35: clear after ' + at + ' ms, heading ' + m.heading.toFixed(3));
+  })();
+  // tipped sideways as well as back (1.22.1): lying flat and rolled 13 degrees to either side it is
+  // flat, as pitched; held on its side (gamma 90) it is clear of flat after 150 ms, its heading at
+  // the screen's side, onOrient's, as it was before the flag (a pitch-only rule would call it flat)
+  (function () {
+    var env = makeEnv(), m = new env.M({});
+    m.start();
+    function to(beta, gamma) {
+      env.t += 16.7;
+      env.fire('deviceorientation', { alpha: 0, beta: beta, gamma: gamma, absolute: false });
+      return m.flat;
+    }
+    var bad = [], g, k, side = {};
+    for (k = 0; k < 10; k++) to(0.5, 0);                                  // on the table
+    for (g = 0; g <= 13; g += 0.5) if (!to(0.5, g)) bad.push('flat rolled to ' + g);
+    for (g = 13; g >= -13; g -= 0.5) if (!to(0.5, g)) bad.push('flat rolled to ' + g);
+    for (g = -13; g <= 0; g += 0.5) if (!to(0.5, g)) bad.push('flat rolled to ' + g);
+    [90, -90].forEach(function (gm) {
+      var t0 = env.t + 16.7, at = -1;
+      for (k = 0; k < 15; k++) if (!to(0, gm) && at < 0) at = env.t - t0;
+      var ref = onOrientRef(0, gm, 0, NaN);
+      side[gm] = { at: at, flat: m.flat, heading: +m.heading.toFixed(4), was: +ref.toFixed(4) };
+      if (!(at >= 150 && at < 167) || m.flat || Math.abs(m.heading - ref) > 1e-12 || Math.abs(Math.abs(ref) - Math.PI / 2) > 1e-9) bad.push('on its side (' + gm + ') ' + JSON.stringify(side[gm]));
+      for (k = 0; k < 10; k++) to(0.5, 0);                                // back on the table
+      if (!m.flat) bad.push('on the table again after ' + gm);
+    });
+    report(bad.length === 0, 'flat, rolled: lying flat and tipped 13 degrees to either side it is flat; held on its side (gamma 90, -90) clear of it after 150 ms, its heading at the side, onOrient\'s, as before the flag',
+           bad.length ? bad.slice(0, 6).join(', ') : JSON.stringify(side));
   })();
   // upright twist, 3 rad/s clockwise, leaning back 15°, at two screen angles
   [0, 90].forEach(function (o) {
