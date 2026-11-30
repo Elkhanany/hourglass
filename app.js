@@ -414,7 +414,10 @@
   var bowlOwed = false;              // the glass ran out while the sound engine's context was stopped: its bowl is still to ring (audio.onstate)
   /** The glass has run out (`over` ms ago: found late, after a sleep or while hidden). */
   function finish(over) {
-    if (seq.rest) seq.phase = 2 * seq.rounds;   // a sequence is over: turned again, it starts from its first glass
+    // A sequence is over: turned again, it starts from its first glass, and from here it is timed as
+    // that glass, so the readout rolls to its time as the glass turns and lands on it (until 1.22.1 it
+    // rolled to the last phase's and stepped at the landing). Also when a session finds it finished.
+    if (seq.rest) { seq.phase = 2 * seq.rounds; calibrate(phaseMs(0), sim.total); }
     endWall = Date.now();            // before setState: the wake lock covers the ending
     // the rings are counted from the bowl as it is rung now (late, when the end was found late: after
     // a sleep), so that the next is never crowded on it; Until a tap still ends 10 minutes after the end
@@ -1980,7 +1983,7 @@
    * sequence the next one's length; else the time of the sand that is below now, which the turn makes
    * the time left (swapEnds), or, where that leaves a waiting or paused glass with all its sand below,
    * its whole time (waitingMs). As it turns the readout rolls from what it shows (waitingMs) to this,
-   * so it lands with no jump.
+   * so it lands with no jump. (A finished sequence is timed as its first glass: finish.)
    */
   function turnedMs() {
     if (seq.gap) return phaseMs(seq.phase + 1);
@@ -2688,6 +2691,7 @@
     T.mpg0 = s.mpg0 > 0 ? s.mpg0 : s.mpg;
     seq.phase = ph;
     if (at) { turnedUnseen(at[2]); calibrate(phaseMs(at[0]), sim.nTop); }
+    if (state === 'done' && seq.rest) calibrate(phaseMs(0), sim.total);          // (a finished sequence is timed as its first glass: finish)
     else if (state === 'paused' && rem <= 0 && seq.rest && ph < 2 * seq.rounds - 1) seq.gap = Date.now();   // left between two phases
     T.rem = rem;
     var top = state === 'done' ? 0

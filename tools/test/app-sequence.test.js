@@ -32,8 +32,15 @@
  *  REVIEW  the page hidden during the gap between two phases: one bowl, not
  *          two; on short screens a sequence's phase line is still there for
  *          a screen reader, and on screen in landscape.
+ *  AGAIN   a finished sequence (20 s work, 10 s rest) turned over by Start,
+ *          by the Flip button and by a finger, and once more after a reload
+ *          that finds it finished: frame by frame, the readout rolls up from
+ *          00:00.0 to the first glass's 00:20.0 as it turns (never down, never
+ *          past it) and lands there with no step (from 1.22.1: the finished
+ *          sequence is timed as its first glass; until then it rolled to the
+ *          rest's 00:10.0 and stepped to 00:20.0 as it landed).
  *
- *   node tools/test/app-sequence.test.js [--root <dir>] [--port <n>] [--only ui|run|phase|clock|reload|calm|review]
+ *   node tools/test/app-sequence.test.js [--root <dir>] [--port <n>] [--only ui|run|phase|clock|reload|calm|review|again]
  */
 'use strict';
 var H = require('./stubs/harness.js');
@@ -820,13 +827,110 @@ async function testReview(s, env) {
   }
 }
 
+/* ---- AGAIN: a finished sequence turned over rolls to its first glass's time ------------------ */
+/** "MM:SS.d" as seconds. */
+function secs(sh) { var m = /^(\d\d):(\d\d)\.(\d)$/.exec(sh || ''); return m ? +m[1] * 60 + +m[2] + +m[3] / 10 : NaN; }
+/** Every frame's readout from now on, with whether the glass is turning, its state and phase, until readoutStop. */
+function readoutLog(t) {
+  return t.eval(function () {
+    var Hg = window.Hourglass, log = window.__rlog = [], t0 = performance.now();
+    window.__rlogOn = true;
+    (function f() {
+      if (!window.__rlogOn) return;
+      log.push([Math.round(performance.now() - t0), document.getElementById('readout').textContent.replace(/\s+/g, ''), Hg.flip.active, Hg.timer.state, Hg.seq.phase]);
+      requestAnimationFrame(f);
+    })();
+  });
+}
+function readoutStop(t) { return t.eval(function () { window.__rlogOn = false; return window.__rlog; }); }
+/** A finger takes the upper bulb and brings it round by `sweep` rad in ms, holds, lets go (app-gestures' arc). */
+async function fingerTurn(t, sweep, ms) {
+  var g = await t.glass(), R = 0.2 * g.h, R1 = R + 22, a0 = -Math.PI / 2;
+  await t.touch.down(g.cx + R * Math.cos(a0), g.cy + R * Math.sin(a0));
+  await sleep(30);
+  await t.touch.move(g.cx + R1 * Math.cos(a0), g.cy + R1 * Math.sin(a0));
+  await sleep(50);
+  await t.touch.path(function (u) { var a = a0 + sweep * u; return { x: g.cx + R1 * Math.cos(a), y: g.cy + R1 * Math.sin(a) }; }, ms);
+  await sleep(250);
+  await t.touch.up();
+}
+/** From where it is, on through its work and its rest to its end (the clock moved on), the sand run through. */
+async function runOut(t) {
+  await t.eval(function () { if (window.Hourglass.timer.state !== 'running') window.Hourglass.start(); });
+  await sleep(600);
+  await t.eval(function () { window.__jump(window.Hourglass.timer.rem - 1500); });
+  await waitFor(t, function () { var H = window.Hourglass; return H.seq.phase === 1 && H.timer.state === 'running' && !H.flip.active; }, 15000);
+  await sleep(600);
+  await t.eval(function () { window.__jump(window.Hourglass.timer.rem - 1500); });
+  await waitFor(t, function () { var H = window.Hourglass; return H.timer.state === 'done' && H.sim.nTop === 0; }, 15000);
+  await sleep(800);
+}
+/** The finished glass turned over `way`, every frame's readout from just before until it has landed. */
+async function turnLogged(t, way) {
+  await readoutLog(t);
+  await sleep(100);
+  if (way === 'start') await t.page.tap('#btn-play');
+  else if (way === 'flip') await t.page.tap('#btn-flip');
+  else await fingerTurn(t, 200 * Math.PI / 180, 1200);
+  await sleep(300);
+  await waitFor(t, function () { var H = window.Hourglass; return !H.flip.active && H.body.mode === 'rest' && H.sim.angle === 0; }, 8000);
+  await sleep(400);
+  var log = await readoutStop(t), c = await snap(t);
+  return { log: log, end: c };
+}
+/** The roll: up while it turns, never past the first glass's time, onto it with no step as it lands. */
+function rollsTo(r, work, running) {
+  var log = r.log, turning = log.filter(function (q) { return q[2]; }).map(function (q) { return secs(q[1]); });
+  var k = -1, i;
+  for (i = 0; i < log.length; i++) if (log[i][2]) k = i;
+  var last = k >= 0 ? secs(log[k][1]) : NaN, landed = k >= 0 && k + 1 < log.length ? secs(log[k + 1][1]) : NaN;
+  var up = turning.every(function (v, j) { return !j || v >= turning[j - 1] - 1e-9; }), top = Math.max.apply(null, turning.concat([0]));
+  var w = work / 1000, e = r.end;
+  var ok = turning.length > 5 && turning[0] < 1 && up && top <= w + 1e-9 && Math.abs(landed - last) <= 0.2 && Math.abs(landed - w) <= 0.2 && e.phase === 0 &&
+           (running ? e.state === 'running' && /^Work/.test(e.status) : e.state === 'idle' && Math.abs(e.rem - work) < 0.5);
+  var vals = [], prev = null;
+  log.forEach(function (q) { var v = q[1] + (q[2] ? '*' : ''); if (v !== prev) vals.push(v); prev = v; });
+  return { ok: ok, detail: 'frames (* turning): ' + vals.slice(0, 8).join(' ') + (vals.length > 16 ? ' ... ' : ' ') + vals.slice(Math.max(8, vals.length - 8)).join(' ') +
+                 '; highest while turning ' + top.toFixed(1) + ', last ' + (last === last ? last.toFixed(1) : 'none') + ', landed ' + (landed === landed ? landed.toFixed(1) : 'none') +
+                 (up ? '' : ', it fell back') + '; then ' + e.state + ' "' + e.status + '", phase ' + e.phase + ', ' + Math.round(e.rem) + ' ms' };
+}
+async function testAgain(s, env) {
+  var WORK = 20000, REST = 10000;
+  var t = await env.open({ init: skewInit });
+  try {
+    await t.eval(function (a) { window.Hourglass.setDuration(a[0], a[1], 1); }, [WORK, REST]);
+    await sleep(1400);
+    var ways = [['start', 'Start', true], ['flip', 'the Flip button', false], ['finger', 'a finger', false]];
+    for (var i = 0; i < ways.length; i++) {
+      await runOut(t);
+      var r = rollsTo(await turnLogged(t, ways[i][0]), WORK, ways[i][2]);
+      s.check('AGAIN: a finished sequence (20 s work, 10 s rest) turned over by ' + ways[i][1] + ': its readout rolls up to the first glass\'s 00:20.0 as it turns and lands there, no step (until 1.22.1 it rolled to the rest\'s 00:10.0)',
+              r.ok, r.detail);
+    }
+    // closed in its rest and opened after its end: the session finds it finished
+    await t.eval(function () { window.Hourglass.start(); });
+    await sleep(600);
+    await t.eval(function () { window.__jump(window.Hourglass.timer.rem - 1500); });
+    await waitFor(t, function () { var H = window.Hourglass; return H.seq.phase === 1 && H.timer.state === 'running' && !H.flip.active; }, 15000);
+    await sleep(800);
+    await t.eval(function () { sessionStorage.setItem('__skewNext', String(Math.round(window.Hourglass.timer.rem) + 60000)); });
+    await t.reload();
+    await sleep(1500);
+    var f = await snap(t);
+    var rr = rollsTo(await turnLogged(t, 'flip'), WORK, false);
+    s.check('AGAIN: ... and closed in its rest, opened after its end (the session finds it finished), turned over by the Flip button: the same roll to 00:20.0, no step',
+            f.state === 'done' && f.phase === 2 && rr.ok, 'opened ' + JSON.stringify({ state: f.state, phase: f.phase, main: f.main }) + '; ' + rr.detail);
+    s.check('AGAIN: no page or console errors', t.errors.length === 0, t.errors.slice(0, 3).join(' | '));
+  } finally { await t.close(); }
+}
+
 /* ---------------------------------------------------------------------- */
 
 (async function main() {
   var s = new H.Suite('app-sequence');
   var env = await H.start();
   var only = env.args.only;
-  var tests = [['ui', testUi], ['run', testRun], ['phase', testPhase], ['clock', testClock], ['reload', testReload], ['calm', testCalm], ['review', testReview]];
+  var tests = [['ui', testUi], ['run', testRun], ['phase', testPhase], ['clock', testClock], ['reload', testReload], ['calm', testCalm], ['review', testReview], ['again', testAgain]];
   for (var i = 0; i < tests.length; i++) {
     if (only && only !== tests[i][0]) continue;
     try {
