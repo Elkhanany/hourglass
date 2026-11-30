@@ -1294,7 +1294,7 @@ function owedRingsOk(m) {
       s.check('ASLEEP: a glass that ran out while the phone slept (found 8 s late, Three times): the bowl as it comes back, then the rings 8.5 s apart from it, never crowded on it', sl.three.ok, sl.three.detail);
       s.check('ASLEEP: ... found 11 minutes late (Until a tap): the end\'s bowl, and no rings past the 10 minutes after the end', sl.long.ok, sl.long.detail);
       await control('ASLEEP: a copy that counts the rings from the real end (as up to 1.19.0)', 'three', function () {
-        return asleep(env, copyOf('app.js', /    ringsBegin\(endWall \+ BOWL_AT, endWall - \(over > 0 \? over : 0\) \+ BOWL_AT\);/, '    ringsBegin(endWall - (over > 0 ? over : 0) + BOWL_AT);'));
+        return asleep(env, copyOf('app.js', /    ringsBegin\(endWall \+ BOWL_AT, bowlEnd\);/, '    ringsBegin(bowlEnd);'));
       }, asleepOk);
       await control('ASLEEP: a copy whose rings run 10 minutes from the late bowl', 'long', function () {
         return asleep(env, copyOf('app.js', /    if \(settings\.bowlRings === 'tap' && end !== undefined\) n = [^\n]*\n/, ''));
