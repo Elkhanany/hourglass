@@ -544,10 +544,11 @@ the tests, the lab) needs none of this. For every change to a shipped file:
    version line shows its version with nothing after the number. Before it, an
    update interrupted on its way could leave the installed copy unable to
    start offline until one launch with a connection.
-5. **The check group, the suites the change touches, and every `app-*` and
-   `e2e-*` suite run**, `app-upgrade` among them (see [Tests](testing.md)).
-   Timing checks are judged on a quiet machine: a failure under load is run
-   again alone before it counts.
+5. **The check group, the suites the change touches, and `app-upgrade`
+   run** (see [Tests](testing.md)). Every suite, every `app-*` and `e2e-*`
+   among them, runs once a week on `main` instead of before each release (the
+   owner's decision of 2026-12-01). Timing checks are judged on a quiet
+   machine: a failure under load is run again alone before it counts.
 6. **After the merge, on a phone with the app installed:** open it once
    with a connection, close it, and open it again; Tune's version line shows
    the new version and nothing after it. Then, in airplane mode, it opens
