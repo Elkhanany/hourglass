@@ -75,15 +75,14 @@ fn partsHit(oR: vec3f, dR: vec3f, tA: f32, tB: f32) -> PartHit {
   let dg = roomToGlassD(dR);
   for (var i = 0u; i < nParts; i++) {
     let L = lathe(2u + i);
-    if (L.room) {
-      let h = latheHit(L, oR, dR, tA, best.t);
-      if (h.hit && h.t < best.t) { best.t = h.t; best.n = h.n; best.id = i; best.hit = true; best.pl = oR + h.t * dR; best.axis = vec2f(L.ax, L.az); best.style = L.style; }
-    } else {
-      let h = latheHit(L, og, dg, tA / k, best.t / k);
-      if (h.hit && h.t * k < best.t) {
-        best.t = h.t * k; best.n = glassToRoomD(h.n); best.id = i; best.hit = true;
-        best.pl = og + h.t * dg; best.axis = vec2f(L.ax, L.az); best.style = L.style;
-      }
+    // (one latheHit for both kinds: a room part in the room, the others in the glass frame, lengths over k)
+    let s = select(k, 1.0, L.room);
+    let o = select(og, oR, L.room);
+    let d = select(dg, dR, L.room);
+    let h = latheHit(L, o, d, tA / s, best.t / s);
+    if (h.hit && h.t * s < best.t) {
+      best.t = h.t * s; best.n = select(glassToRoomD(h.n), h.n, L.room); best.id = i; best.hit = true;
+      best.pl = o + h.t * d; best.axis = vec2f(L.ax, L.az); best.style = L.style;
     }
   }
   return best;

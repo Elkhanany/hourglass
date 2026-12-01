@@ -18,6 +18,14 @@
  *   API         createLight on a stand-in device: the API's surface, labels on every GPU object,
  *               error scopes in pairs, encode records only, a failed set leaves the one in use
  *   hf          the precision alias, f32 and f16, and nothing else differs
+ *   optics      (A2b) what the optics make, once and labelled; the env on a set's first frame; the
+ *               caustics' job only once the glass has rested, in slices, resolved after the last,
+ *               faded in and out, refreshed while the sand flows; their uniforms; the job's photons
+ *               and atlas cover the glass and its straight shadow
+ *   inlined     every pipeline's WGSL, each call inlined (a software adapter compiles it so at its first
+ *               draw), stays under a budget
+ *   stills      the still renderer's pure parts: the stills in lab/light/scenes/, a still's metrics (the
+ *               edge rule's rows, regions by the mask), the sand's mean colour, png.mjs both ways
  * Each check has its control: a copy that breaks the rule must fail it.
  *
  *   node tools/test/light-unit.test.js
@@ -398,6 +406,15 @@ check(diffs.length === 0, 'the eight other shapes: profile.js gives gl.js shapeT
 
     /* ---- the API on a stand-in device ---- */
     await apiChecks(E, S);
+
+    /* ---- the optics (A2b): what they make, when their work is due, the caustics' job ---- */
+    await opticsChecks(E, S, C);
+
+    /* ---- the WGSL as a software adapter compiles it: every call inlined ---- */
+    inlineChecks(E);
+
+    /* ---- the still renderer's pure parts: a still's scene, its metrics, the PNGs ---- */
+    await stillChecks(S);
   } catch (e) {
     check(false, 'the suite ran to its end', e && e.stack || e);
   }
@@ -453,20 +470,23 @@ function standInDevice(o) {
   return dev;
 }
 function standInEncoder(dev) {
-  var rec = { passes: [], calls: 0 };
+  var rec = { passes: [], calls: 0, clears: 0 };
   function pass(kind, d) {
-    var p = { kind: kind, label: d.label, draws: 0, scissors: 0, ended: false };
+    var p = { kind: kind, label: d.label, draws: 0, scissors: 0, ended: false, dispatch: [] };
     rec.passes.push(p);
     return {
       setPipeline: function () { rec.calls++; }, setBindGroup: function () { rec.calls++; },
-      setScissorRect: function () { p.scissors++; }, draw: function () { p.draws++; }, dispatchWorkgroups: function () { p.draws++; },
+      setScissorRect: function () { p.scissors++; }, draw: function () { p.draws++; },
+      dispatchWorkgroups: function (x, y, z) { p.draws++; p.dispatch.push([x, y || 1, z || 1]); },
       end: function () { p.ended = true; }
     };
   }
   return {
     rec: rec,
     beginRenderPass: function (d) { return pass('render', d); },
-    beginComputePass: function (d) { return pass('compute', d); }
+    beginComputePass: function (d) { return pass('compute', d); },
+    clearBuffer: function () { rec.clears++; rec.passes.push({ kind: 'clear', label: 'clear', ended: true, dispatch: [] }); },
+    copyBufferToBuffer: function () {}
   };
 }
 
@@ -585,4 +605,224 @@ async function apiChecks(E, S) {
   // stats
   var s = light.stats();
   check(['passes', 'slicesPending', 'bytes', 'errors'].every(function (k) { return k in s; }), 'stats: passes, slicesPending, bytes, errors');
+}
+
+/* ---- the optics (A2b) on the stand-in device ------------------------------------------------- */
+async function opticsChecks(E, S, C) {
+  var Pose = globalThis.HourglassLight.pose;
+  async function lightWith(optics) {
+    var dev = standInDevice(), light = await E.createLight({ device: dev, format: 'bgra8unorm', features: [], onError: function () {} });
+    var sc = S.defaultScene(), g = P.makeGeometry(1.08);
+    light.setScene(sc);
+    await light.setGlass(g, P.profile);
+    await light.setSize({ w: 393, h: 852, dpr: 3, cellPx: 1.49 });
+    light.setLights(S.sunState(sc), null, 0);
+    var made0 = dev.log.made.length;
+    await light.setQuality({ optics: optics, causticSpacing: 1, photonsPerSlice: 32768 });
+    var pose = Pose.poseFor({ mode: 'a', geo: g, frame: true, angle: 0, base: 0, omega: 0, body: { px: 0, py: 0 }, zkNow: 1, scale: 1.49,
+      home: { cx: 196, cy: 426 }, box: { w: g.AW * 1.49, h: g.AH * 1.49 }, view: { w: 393, h: 852 }, kfHold: 1, dtMs: 16 });
+    var target = dev.createTexture({ label: 'light/test target', size: [1179, 2556] });
+    return { dev: dev, light: light, g: g, sc: sc, pose: pose, target: target, madeQ: dev.log.made.slice(made0) };
+  }
+  function frame(t, now, slices, pose, sandMoved) {
+    var enc = standInEncoder(t.dev);
+    t.light.encode(enc, t.target, pose || t.pose, { now: now, sandMoved: !!sandMoved, slices: slices });
+    return enc.rec;
+  }
+  var labels = function (rec) { return rec.passes.map(function (p) { return p.label; }); };
+  var A = await lightWith('all');
+  var madeL = A.madeQ.map(function (m) { return m.label; });
+  var want = ['light/env module', 'light/env', 'light/caustic photons module', 'light/caustic resolve module', 'light/caustic photons', 'light/caustic resolve',
+    'light/caustic sums', 'light/caustics A0', 'light/caustics A1', 'light/caustics B0', 'light/caustics B1', 'light/caustic photons A group', 'light/composite group 0'];
+  var lack = want.filter(function (l) { return madeL.indexOf(l) < 0; });
+  check(lack.length === 0 && A.madeQ.every(function (m) { return /^light\//.test(m.label || ''); }) && A.madeQ.every(function (m) { return !m.encoding; }),
+    'every optic asked for: the env\'s pipeline, the caustics\' two pipelines, their sums and four textures, made once outside a frame, labelled; the composite\'s groups made again with them', lack.join(', '));
+  // the first frame: the set in use's env with its four mips (the glass's caustics wait for it to settle)
+  var r0 = frame(A, 0, 1, null, true), l0 = labels(r0);
+  var envOk = l0.indexOf('light/env A') >= 0 && [1, 2, 3, 4].every(function (i) { return l0.indexOf('light/env mip A ' + i) > l0.indexOf('light/env A'); }) && !l0.some(function (k) { return /caustic/.test(k); });
+  // B's bake comes in, nothing of the caustics until the glass has rested 150 ms
+  var r1 = frame(A, 50, 64), r2 = frame(A, 100, 64);
+  var quiet = !labels(r1).concat(labels(r2)).some(function (k) { return /caustic/.test(k); });
+  var jb = A.light._causticJob(0, A.pose), seq = [], now = 150, levelAt = [];
+  for (var i = 0; i < jb.S + 2; i++, now += 16) { seq.push(frame(A, now, 1)); levelAt.push(A.light.stats().caustics[0].level); }
+  var photonsAt = seq.map(function (r) { return r.passes.filter(function (p) { return p.label === 'light/caustic photons A'; }).reduce(function (a, p) { return a + p.dispatch[0][1]; }, 0); });
+  var resolveAt = seq.map(function (r) { return labels(r).indexOf('light/caustic resolve A') >= 0; });
+  var lastP = photonsAt.reduce(function (a, n, k) { return n ? k : a; }, -1);
+  var sliced = photonsAt.slice(0, jb.S).every(function (n) { return n === 1; }) && photonsAt.reduce(function (a, b) { return a + b; }, 0) === jb.S &&
+    seq[0].clears === 1 && resolveAt.indexOf(true) === lastP && resolveAt.lastIndexOf(true) === lastP && seq[0].passes[seq[0].passes.length - 1].label === 'light/composite';
+  var st = A.light.stats().caustics[0];
+  check(envOk && quiet && sliced && st.made && levelAt[lastP] === 0 && jb.S > 1,
+    'the work the optics add: the env of the set in use on its first frame (the map and 4 mips); the caustics only once the glass has rested 150 ms, then one photon slice a frame within a budget of one (' +
+    jb.S + ' slices, the sums cleared at the first), resolved into the set\'s newer texture after the last, shown from strength 0', 'env ' + envOk + ', quiet ' + quiet + ', slices ' + JSON.stringify(photonsAt) + ', resolve ' + JSON.stringify(resolveAt) + ', made ' + st.made + ' level ' + st.level);
+  // the fade in over 400 ms, the uniforms where the WGSL reads them
+  var tDone = 150 + 16 * lastP;
+  frame(A, tDone + 200, 0); var half = A.light.stats().caustics[0].level;
+  frame(A, tDone + 400, 0); var whole = A.light.stats().caustics[0].level;
+  now = tDone + 400;
+  var F = A.dev.log.frame, L0 = C.LIGHTS_AT, fr = A.light.stats().caustics[0].frame;
+  var near = function (a, b) { return Math.abs(a - b) <= 1e-5 * Math.max(1, Math.abs(b)); };
+  var uni = near(F[L0 + C.LIGHT_AT.ca0], fr.x0) && near(F[L0 + C.LIGHT_AT.ca0 + 1], fr.tau) && F[L0 + C.LIGHT_AT.ca0 + 2] === fr.W && F[L0 + C.LIGHT_AT.ca1 + 1] === fr.Rt &&
+    F[L0 + C.LIGHT_AT.ca1 + 3] === 1 && near(F[L0 + C.LIGHT_AT.ca2], 1) && F[L0 + C.LIGHT_AT.ca2 + 1] === 1 && F[L0 + C.LIGHT_AT.env] === 1;
+  check(Math.abs(half - 0.5) < 0.05 && whole === 1 && uni, 'the caustics fade in over 400 ms (half way ' + fmt(half) + ', then whole); their atlas, strength and share, and the env\'s, written where the WGSL reads them', 'uniforms ' + uni);
+  // a move: out over 150 ms, no slices while it moves; at rest again, a new job
+  var mv = JSON.parse(JSON.stringify(A.pose)), lv = [], busy = false, t0 = now;
+  for (var j = 1; j <= 12; j++) { mv.glass.theta += 0.02; var rm = frame(A, t0 + 16 * j, 4, mv); lv.push(A.light.stats().caustics[0].level); busy = busy || labels(rm).some(function (k) { return /caustic/.test(k); }); }
+  var still = [], tr = t0 + 16 * 12;
+  for (var k2 = 1; k2 <= 14; k2++) still.push(labels(frame(A, tr + 16 * k2, 64, mv)).some(function (k) { return /caustic photons/.test(k); }));
+  check(!busy && lv[9] === 0 && lv[8] > 0 && lv[0] > 0.8 && still.indexOf(true) === 9,
+    'a move: the caustics go out over 150 ms (' + lv.slice(0, 10).map(fmt).join(', ') + ') and none is made while the glass moves; at rest again a new job starts once it has rested 150 ms', JSON.stringify(still));
+  // the sand flowing: a refresh at most every 2 s, cross-faded from the older texture to the newer
+  var tq = tr + 16 * 14 + 2500, cs0 = A.light.stats().caustics[0].frame;
+  frame(A, tq, 64, mv, true);
+  var mix0 = A.light.stats().caustics[0].mix, lvl0 = A.light.stats().caustics[0].level;
+  frame(A, tq + 200, 0, mv);
+  var mix1 = A.light.stats().caustics[0].mix;
+  check(mix0 === 0 && lvl0 === 1 && Math.abs(mix1 - 0.5) < 0.05 && JSON.stringify(A.light.stats().caustics[0].frame) === JSON.stringify(cs0),
+    'the sand flowing: its caustics made again (2 s after the last) and cross-faded from the older texture to the newer (share 0, then ' + fmt(mix1) + ' 200 ms on), the strength whole, the same atlas');
+  // control: without the CAUSTICS bit nothing of it is made or due
+  var N = await lightWith(C.OPTICS_LEVELS.step3 & ~C.OPTICS.CAUSTICS);
+  frame(N, 0, 1, null, true);
+  var nseq = [];
+  for (var n = 0; n < 8; n++) nseq.push(frame(N, 150 + 16 * n, 4));
+  var nlab = nseq.map(labels).reduce(function (a, b) { return a.concat(b); }, []);
+  check(!nlab.some(function (k) { return /caustic/.test(k); }) && !N.madeQ.some(function (m) { return /caustic/.test(m.label); }) && !N.light.stats().caustics[0].made,
+    'control: without the CAUSTICS bit no caustic pipeline, sums or slice is made, and none is shown');
+  // the caustics' job: its photons cover the glass's box across the light; its atlas holds the box's straight shadow
+  (function () {
+    function covers(job, pose) {
+      var d = job.data, o = [d[0], d[1], d[2]], eu = [d[4], d[5], d[6]], ev = [d[8], d[9], d[10]], L = [d[12], d[13], d[14]], h = job.h, fr = job.frame, out = [];
+      var dot = function (a, b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; };
+      var g = A.light.glassRec;
+      [-1, 1].forEach(function (sx) { [-1, 1].forEach(function (sy) { [-1, 1].forEach(function (sz) {
+        var P3 = Pose.glassToRoom(pose, [sx * g.rMax, sy * g.outerY, sz * g.rMax]), q = [P3[0] - o[0], P3[1] - o[1], P3[2] - o[2]];
+        var u = dot(q, eu) / (h * h), v = dot(q, ev) / (h * h);
+        if (u < 0 || u > d[7] || v < 0 || v > d[11]) out.push('grid ' + [sx, sy, sz]);
+        // its straight shadow on the table (y = yt, behind the front edge) or else the wall
+        var tt = (P3[1] - fr.yt) / L[1], z = P3[2] - tt * L[2], x = P3[0] - tt * L[0], s, r;
+        if (L[1] > 0 && z >= fr.zw) { s = (x - fr.x0) / fr.tau; r = (fr.zf - z) / fr.tau; }
+        else { var tw = (P3[2] - fr.zw) / L[2]; s = (P3[0] - tw * L[0] - fr.x0) / fr.tau; r = fr.Rt + (P3[1] - tw * L[1] - fr.yt) / fr.tau; }
+        if (s < 0 || s > fr.W || r < 0 || r > fr.H) out.push('atlas ' + [sx, sy, sz]);
+      }); }); });
+      return out;
+    }
+    var j0 = A.light._causticJob(0, A.pose), f0 = covers(j0, A.pose);
+    var far = JSON.parse(JSON.stringify(A.pose)); far.glass.x += 180;
+    var f1 = covers(j0, far);
+    check(f0.length === 0 && j0.frame.tau >= 1 && j0.frame.W <= E.CAUSTIC_TEX && j0.frame.H <= E.CAUSTIC_TEX,
+      'the caustics\' job: its photon grid covers the glass\'s box across the light, its atlas (texel ' + fmt(j0.frame.tau) + ' cells, ' + j0.frame.W + ' x ' + j0.frame.H + ') the box\'s straight shadow on the table and the wall', f0.join(', '));
+    check(f1.length > 0, 'control: that job does not cover the glass moved 180 cells along the table', f1.slice(0, 3).join(', '));
+  })();
+}
+
+/* ---- every call inlined (SwiftShader compiles a shader so at its first draw) --------------------- */
+function inlinedSize(code, entry) {
+  var src = code.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, ''), fns = {}, re = /fn\s+([A-Za-z_]\w*)\s*\(/g, m;
+  while ((m = re.exec(src))) {
+    var i = src.indexOf('{', m.index), depth = 0, j = i;
+    for (; j < src.length; j++) { if (src[j] === '{') depth++; else if (src[j] === '}') { depth--; if (!depth) break; } }
+    fns[m[1]] = src.slice(i + 1, j);
+  }
+  var memo = {};
+  function size(name, stack) {
+    if (memo[name] !== undefined) return memo[name];
+    if (stack.indexOf(name) >= 0) return 0;
+    var body = fns[name], total = (body.match(/;/g) || []).length;
+    Object.keys(fns).forEach(function (callee) {
+      if (callee === name) return;
+      var n = (body.match(new RegExp('\\b' + callee + '\\s*\\(', 'g')) || []).length;
+      if (n) total += n * size(callee, stack.concat(name));
+    });
+    memo[name] = total;
+    return total;
+  }
+  return size(entry, []);
+}
+function inlineChecks(E) {
+  // the composite once grew to about 50,000 statements inlined and its first draw lost the device in software; the
+  // core's 8,700 drew in 13 s. Every pipeline is held under 8,000: a heavy function is called from one place.
+  var BUDGET = 8000, entries = { composite: 'fsComposite', shadowRaw: 'fsShadowRaw', bake: 'fsBake', env: 'fsEnv', causticPhoton: 'csPhoton', causticResolve: 'fsCausticResolve' };
+  var sizes = {};
+  Object.keys(entries).forEach(function (k) { sizes[k] = inlinedSize(E.wgslFor(k), entries[k]); });
+  check(Object.keys(sizes).every(function (k) { return sizes[k] > 0 && sizes[k] <= BUDGET; }),
+    'every pipeline\'s WGSL inlined whole stays under ' + BUDGET + ' statements (' + Object.keys(sizes).map(function (k) { return k + ' ' + sizes[k]; }).join(', ') + ')');
+  var three = E.wgslFor('composite').replace('let e = shadeSet(r, s, fp);', 'let e = shadeSet(r, s, fp) + shadeSet(r, 1u, fp) + shadeSet(r, 0u, fp);');
+  var big = inlinedSize(three, 'fsComposite');
+  check(three !== E.wgslFor('composite') && big > BUDGET, 'control: a composite that calls shadeSet in three places, as it once did, is over it (' + big + ')');
+}
+
+/* ---- the still renderer's pure parts ---------------------------------------------------------- */
+async function stillChecks(S) {
+  var url = function (f) { return require('url').pathToFileURL(path.join(ROOT, 'lab', 'light', f)).href; };
+  var SS = await import(url('still-scene.mjs')), PNG = await import(url('png.mjs'));
+  var dir = path.join(ROOT, 'lab', 'light', 'scenes'), names = fs.readdirSync(dir).filter(function (f) { return /\.json$/.test(f); });
+  var bad = [];
+  names.forEach(function (f) {
+    var s = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')), p = SS.stillProblems(s);
+    if (p.length || s.name + '.json' !== f) { bad.push(f + ': ' + p.join('; ')); return; }
+    var r = SS.resolveStill(s);
+    if (!(r.size.w > 0 && r.quality.optics && r.lights.a.v === 1 && /^#[0-9a-f]{6}$/i.test(r.edge) && S.sceneProblems(r.scene).length === 0)) bad.push(f + ': not made whole');
+  });
+  check(names.length >= 3 && bad.length === 0, 'the stills in lab/light/scenes/ (' + names.join(', ') + ') pass, are named as their files, and are made whole (every default, the scene merged and checked, the light states made)', bad.join(' | '));
+  var broken = [
+    { v: 2, name: 'a' }, { v: 1, name: 'a b' }, { v: 1, name: 'a', size: { w: 5, h: 900 } }, { v: 1, name: 'a', edge: 'red' },
+    { v: 1, name: 'a', sand: { name: '../x' } }, { v: 1, name: 'a', light: { kind: 'lamp' } }, { v: 1, name: 'a', pose: { mode: 'd' } },
+    { v: 1, name: 'a', scene: { finish: 'teak' } }, { v: 1, name: 'a', fade: { light: { kind: 'moon' }, mix: 2 } }, { v: 1, name: 'a', render: { band: 0 } },
+    { v: 1, name: 'a', light: { kind: 'sun', veil: 3 } }, { v: 1, name: 'a', sandColor: [1, 2, 3] }
+  ];
+  var through = broken.filter(function (s) { return SS.stillProblems(s).length === 0; });
+  check(through.length === 0, 'control: twelve broken stills are each refused, with a reason', through.map(JSON.stringify).join(' | '));
+  // the edge rule's rows (the composite's: fc.y within dpr of either end) and the metrics that read them
+  var rows3 = SS.edgeRows(2556, 3), comp = fs.readFileSync(path.join(ROOT, 'lab', 'light', 'engine', 'wgsl', 'composite.mjs'), 'utf8');
+  var W = 40, H = 30, img = new Uint8Array(W * H * 4).fill(200), mask = new Uint8Array(W * H * 4);
+  SS.edgeRows(H, 2).forEach(function (y) { for (var x = 0; x < W; x++) img.set([236, 233, 226, 255], 4 * (y * W + x)); });
+  for (var p2 = 0; p2 < W * H; p2++) img[4 * p2 + 3] = 255;
+  for (var y = 10; y < 20; y++) for (var x = 10; x < 30; x++) { mask[4 * (y * W + x)] = 255; if (x >= 20) mask[4 * (y * W + x) + 2] = 255; img[4 * (y * W + x)] = 100; }
+  var mt = SS.stillMetrics(img, W, H, { edge: '#ece9e2', dpr: 2, mask: mask, band: 2 });
+  check(JSON.stringify(rows3) === '[0,1,2,2553,2554,2555]' && /fromEdge < dpr\.y/.test(comp) && mt.edge.wrong === 0 && mt.edge.rows === 4 &&
+    mt.regions.glass.px === 200 && mt.regions.card.px === 100 && mt.regions.glass.mean[0] === 100 && mt.regions.room.px === W * H - 200,
+    'a still\'s metrics: the edge rule\'s exact rows as the composite has them (3 each end at dpr 3), the pixels there that are not the edge, the regions by the mask (glass, card, part, room) with their means');
+  img[0] = 0;
+  check(SS.stillMetrics(img, W, H, { edge: '#ece9e2', dpr: 2, mask: mask }).edge.wrong === 1, 'control: one pixel of those rows off the edge colour is counted');
+  // the sand's mean colour, off a premultiplied, encoded layer
+  var lay = new Uint8Array(4 * 4); lay.set([107, 88, 60, 128, 214, 176, 120, 255, 0, 0, 0, 0, 0, 0, 0, 0]);
+  var mc = SS.meanSandColor(lay), dec = function (v) { return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+  var wantC = [214, 176, 120].map(function (v, i) { return (dec(Math.min(1, [107, 88, 60][i] / 128)) * 128 / 255 + dec(v / 255)) / (128 / 255 + 1); });
+  check(mc.every(function (v, i) { return Math.abs(v - wantC[i]) < 1e-12; }) && SS.meanSandColor(new Uint8Array(8)) === null,
+    'the sand\'s mean colour: each covered texel\'s own colour (rgb over alpha) decoded, weighted by its cover; none for an empty layer');
+  // the PNGs: what png.mjs writes, zlib reads back to the same bytes; it reads every row filter (A1's sand layers come so)
+  var zlib = require('zlib'), w = 7, h = 5, rgba = new Uint8Array(w * h * 4);
+  for (var q = 0; q < rgba.length; q++) rgba[q] = (q * 37 + (q >> 3) * 11) & 255;
+  var enc = await PNG.encodePNG(w, h, rgba, { Still: 'test' });
+  var idat = null, dv = new DataView(enc.buffer, enc.byteOffset, enc.byteLength);
+  for (var at = 8; at + 12 <= enc.length; at += 12 + dv.getUint32(at)) {
+    if (String.fromCharCode.apply(null, enc.subarray(at + 4, at + 8)) === 'IDAT') idat = enc.subarray(at + 8, at + 8 + dv.getUint32(at));
+  }
+  var raw = zlib.inflateSync(Buffer.from(idat)), back = new Uint8Array(w * h * 4);
+  for (var yy = 0; yy < h; yy++) back.set(raw.subarray(yy * (w * 4 + 1) + 1, (yy + 1) * (w * 4 + 1)), yy * w * 4);
+  var filt = Buffer.alloc((w * 4 + 1) * h);
+  for (var y2 = 0; y2 < h; y2++) {
+    var f = y2 % 5; filt[y2 * (w * 4 + 1)] = f;
+    for (var x2 = 0; x2 < w * 4; x2++) {
+      var o = y2 * w * 4 + x2, a = x2 >= 4 ? rgba[o - 4] : 0, b = y2 ? rgba[o - w * 4] : 0, c = x2 >= 4 && y2 ? rgba[o - w * 4 - 4] : 0, pr;
+      if (f === 0) pr = 0; else if (f === 1) pr = a; else if (f === 2) pr = b; else if (f === 3) pr = (a + b) >> 1;
+      else { var pp = a + b - c, pa = Math.abs(pp - a), pb = Math.abs(pp - b), pc = Math.abs(pp - c); pr = pa <= pb && pa <= pc ? a : (pb <= pc ? b : c); }
+      filt[y2 * (w * 4 + 1) + 1 + x2] = (rgba[o] - pr) & 255;
+    }
+  }
+  var crc = function (bytes) { return PNG.crc32(bytes); };
+  function chunk(type, data) {
+    var t = Buffer.concat([Buffer.from(type, 'latin1'), data]), len = Buffer.alloc(4), c4 = Buffer.alloc(4);
+    len.writeUInt32BE(data.length, 0); c4.writeUInt32BE(crc(new Uint8Array(t)), 0);
+    return Buffer.concat([len, t, c4]);
+  }
+  var ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(w, 0); ihdr.writeUInt32BE(h, 4); ihdr[8] = 8; ihdr[9] = 6;
+  var png5 = Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('IDAT', zlib.deflateSync(filt)), chunk('IEND', Buffer.alloc(0))]);
+  var d5 = await PNG.decodePNG(new Uint8Array(png5)), dme = await PNG.decodePNG(enc);
+  var same = function (x, y) { if (x.length !== y.length) return false; for (var i2 = 0; i2 < x.length; i2++) if (x[i2] !== y[i2]) return false; return true; };
+  check(same(back, rgba) && same(d5.rgba, rgba) && same(dme.rgba, rgba) && dme.texts.Still === 'test' && d5.w === w && d5.h === h,
+    'png.mjs: what it writes is the same bytes to zlib, with its text; it reads back its own and a PNG with every row filter (0-4), byte for byte');
+  var hurt = new Uint8Array(enc); hurt[hurt.length - 20] ^= 1;
+  var refused = false;
+  try { await PNG.decodePNG(hurt); } catch (e) { refused = /CRC/.test(e.message); }
+  check(refused, 'control: a PNG with one bit changed is refused by its CRC');
 }

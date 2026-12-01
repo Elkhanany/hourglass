@@ -1,0 +1,12 @@
+{
+  "v": 1,
+  "name": "probe",
+  "about": "The probe scene: two beds of sand drawn by the renderer (no files), the sun at home, every optic; the one to set beside the phone's.",
+  "size": { "w": 393, "h": 852, "dpr": 3 },
+  "glass": { "shape": "classic", "q": 1.08 },
+  "light": { "kind": "sun" },
+  "edge": "#ece9e2",
+  "sand": { "synthetic": true },
+  "pose": { "scale": 1.4922 },
+  "quality": { "optics": "all" }
+}

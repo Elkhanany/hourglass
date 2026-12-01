@@ -74,68 +74,53 @@ fn castThrough(oR: vec3f, dR: vec3f, tEnd: f32) -> Cast {
   let d = roomToGlassD(dR);
   let bounds = glassBounds(o, d);
   if (bounds.y > bounds.x) {
-    let LO = lathe(1u);
-    let LB = lathe(0u);
     let tMax = min(bounds.y + 1.0, tStop / k);
-    let e = latheHit(LO, o, d, max(bounds.x - 1.0, 0.0), tMax);
-    if (e.hit) {
-      var t = e.t;
-      var inside = 1u;
-      var before = meanT(c.T);
-      c.T *= 1.0 - fresnel(abs(dot(d, e.n)));
-      c.W += (before - meanT(c.T)) * t * k;
-      let ab = U.absorb.xyz;
-      let dl = 1e-3;
-      for (var i = 0; i < 10; i++) {
-        if (meanT(c.T) < 0.002) { break; }
-        if (inside == 1u) {
-          let hb = latheHit(LB, o, d, t + dl, tMax);
-          let ho = latheHit(LO, o, d, t + dl, tMax);
-          var tn = tMax;
-          var nn = vec3f(0.0, 1.0, 0.0);
-          var into = 0u;
-          if (hb.hit && (!ho.hit || hb.t <= ho.t)) { tn = hb.t; nn = hb.n; into = 2u; }
-          else if (ho.hit) { tn = ho.t; nn = ho.n; into = 0u; }
-          before = meanT(c.T);
-          c.T *= exp(-ab * (tn - t));
-          c.W += (before - meanT(c.T)) * 0.5 * (t + tn) * k;
-          if (!hb.hit && !ho.hit) { break; }
-          before = meanT(c.T);
-          c.T *= 1.0 - fresnel(abs(dot(d, nn)));
-          c.W += (before - meanT(c.T)) * tn * k;
-          t = tn; inside = into;
-        } else if (inside == 2u) {
-          let hx = latheHit(LB, o, d, t + dl, tMax);
-          let tx = select(tMax, hx.t, hx.hit);
-          // the sand along the bore: its rows' bodies of revolution, marched
-          let len = tx - t;
-          let n = u32(clamp(ceil(len / 0.75), 1.0, 64.0));
-          let dt = len / f32(n);
-          for (var j = 0u; j < n; j++) {
-            let tm = t + (f32(j) + 0.5) * dt;
-            let pm = o + tm * d;
-            let cov = sandCover(pm);
-            if (cov > 0.0) {
-              before = meanT(c.T);
-              c.T *= sandPass(pm, cov, dt);
-              c.W += (before - meanT(c.T)) * tm * k;
-              if (meanT(c.T) < 0.002) { break; }
-            }
+    let ab = U.absorb.xyz;
+    var t = max(bounds.x - 1.0, 0.0);
+    var med = 0u;               // 0 outside, 1 in the glass, 2 in the bore
+    var before = 1.0;
+    for (var i = 0; i < 12; i++) {
+      if (meanT(c.T) < 0.002) { break; }
+      // the next surface, one latheHit for all: from outside the outer one; in the wall either (the bore first); in the bore the bore
+      var h: LHit;
+      h.hit = false; h.t = tMax; h.n = vec3f(0.0, 1.0, 0.0);
+      var toBore = false;
+      let jA = select(0u, 1u, med == 0u);
+      let jB = select(1u, 0u, med == 2u);
+      for (var j = jA; j <= jB; j++) {
+        let hj = latheHit(lathe(j), o, d, t + 1e-3, h.t);
+        if (hj.hit) { h = hj; toBore = j == 0u; }
+      }
+      let tn = select(tMax, h.t, h.hit);
+      if (med == 1u) {
+        // the glass absorbs along the stretch
+        before = meanT(c.T);
+        c.T *= exp(-ab * (tn - t));
+        c.W += (before - meanT(c.T)) * 0.5 * (t + tn) * k;
+      } else if (med == 2u) {
+        // the sand along the bore: its rows' bodies of revolution, marched
+        let len = tn - t;
+        let n = u32(clamp(ceil(len / 0.75), 1.0, 64.0));
+        let dt = len / f32(n);
+        for (var m = 0u; m < n; m++) {
+          let tm = t + (f32(m) + 0.5) * dt;
+          let pm = o + tm * d;
+          let cov = sandCover(pm);
+          if (cov > 0.0) {
+            before = meanT(c.T);
+            c.T *= sandPass(pm, cov, dt);
+            c.W += (before - meanT(c.T)) * tm * k;
+            if (meanT(c.T) < 0.002) { break; }
           }
-          if (!hx.hit) { break; }
-          before = meanT(c.T);
-          c.T *= 1.0 - fresnel(abs(dot(d, hx.n)));
-          c.W += (before - meanT(c.T)) * tx * k;
-          t = tx; inside = 1u;
-        } else {
-          let hi = latheHit(LO, o, d, t + dl, tMax);
-          if (!hi.hit) { break; }
-          before = meanT(c.T);
-          c.T *= 1.0 - fresnel(abs(dot(d, hi.n)));
-          c.W += (before - meanT(c.T)) * hi.t * k;
-          t = hi.t; inside = 1u;
         }
       }
+      if (!h.hit) { break; }
+      // the surface lets 1 - F through, straight
+      before = meanT(c.T);
+      c.T *= 1.0 - fresnel(abs(dot(d, h.n)));
+      c.W += (before - meanT(c.T)) * tn * k;
+      t = tn;
+      if (med == 1u) { med = select(0u, 2u, toBore); } else { med = 1u; }
     }
   }
   if (ph.hit) {
@@ -150,13 +135,9 @@ fn castThrough(oR: vec3f, dR: vec3f, tEnd: f32) -> Cast {
 /** Where the ray leaves the part it met at ph (room length). */
 fn partExit(oR: vec3f, dR: vec3f, ph: PartHit, tEnd: f32) -> f32 {
   let L = lathe(2u + ph.id);
-  let k = U.gls.w;
-  if (L.room) {
-    let h = latheHit(L, oR, dR, ph.t + 1e-3, tEnd);
-    return select(ph.t, h.t, h.hit);
-  }
-  let h = latheHit(L, roomToGlassP(oR), roomToGlassD(dR), ph.t / k + 1e-3, tEnd / k);
-  return select(ph.t, h.t * k, h.hit);
+  let s = select(U.gls.w, 1.0, L.room);
+  let h = latheHit(L, select(roomToGlassP(oR), oR, L.room), select(roomToGlassD(dR), dR, L.room), ph.t / s + 1e-3, tEnd / s);
+  return select(ph.t, h.t * s, h.hit);
 }
 `;
 

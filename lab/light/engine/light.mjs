@@ -921,6 +921,13 @@ class Light {
     else throw new Error(`light: no bench job ${job} (composite, bake, bake-slice, shadow, caustic-slice)`);
   }
 
+  /** Tools and tests only: the GPU objects behind some numbers (the caustics' sums, their counters after the atlas). */
+  inspect() {
+    const st = this.st;
+    return { causticSums: st && st.caus ? st.caus.acc : null, counterOffset: 3 * CAUSTIC_TEX * CAUSTIC_TEX * 4, counters: COUNTERS, countScale: COUNT_SCALE,
+      splatScale: SPLAT_SCALE, causticTex: CAUSTIC_TEX, causticTextures: st && st.caus ? st.caus.tex.map(a => a.map(t => t.tex)) : null };
+  }
+
   stats() {
     const c = this.cur, st = this.st;
     const causLeft = this.per.reduce((a, p) => a + (p.caus.job ? p.caus.job.total - p.caus.job.next : 0), 0);

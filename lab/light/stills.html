@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0b0c0e">
+<title>Light stills</title>
+<style>
+  :root { color-scheme: dark; --bg: #0b0c0e; --fg: #e8e4dc; --dim: #9a958c; --line: #2a2b2e; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.45 system-ui, -apple-system, sans-serif; }
+  main { max-width: 980px; margin: 0 auto; padding: 16px; }
+  h1 { font-size: 20px; margin: 4px 0 2px; }
+  p { color: var(--dim); margin: 0 0 12px; }
+  form { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 12px 0; }
+  label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--dim); }
+  button { font: inherit; padding: 10px 18px; border-radius: 10px; border: 1px solid var(--line); background: #1b1c1f; color: var(--fg); }
+  pre { white-space: pre-wrap; word-break: break-word; font: 12px/1.4 ui-monospace, Menlo, monospace; color: var(--dim);
+    border: 1px solid var(--line); border-radius: 10px; padding: 10px; max-height: 40vh; overflow: auto; }
+  .out { display: flex; flex-wrap: wrap; gap: 12px; }
+  .out img { max-width: min(100%, 393px); height: auto; border-radius: 6px; border: 1px solid var(--line); }
+</style>
+</head>
+<body>
+<!--
+  Hourglass light lab: the still renderer. It draws a still (a scene JSON, lab/light/scenes/) with
+  the light engine in a Worker and shows the picture and its numbers. It is not the app and changes
+  nothing in it. Part of the Hourglass project (GPL-3.0-or-later).
+  ?still=scenes/<name>.json[&sand=<url of the sand layer's PNG>] draws one at once; a tool calls
+  window.lightStills.render(still, sandPngBytes) -> { png, mask, metrics }.
+-->
+<main>
+  <h1>Light stills</h1>
+  <p>A still of the light engine, drawn in a Worker (a test page, not the app). Give a still's JSON and, when it names one, its sand layer's PNG.</p>
+  <form id="form">
+    <label>Still (JSON) <input type="file" id="still" accept=".json,application/json"></label>
+    <label>Sand layer (PNG) <input type="file" id="sand" accept=".png,image/png"></label>
+    <button id="go" type="submit">Draw</button>
+  </form>
+  <pre id="log" aria-live="polite"></pre>
+  <div class="out"><img id="img" alt=""><img id="mask" alt=""></div>
+  <pre id="metrics"></pre>
+</main>
+<script type="module">
+const worker = new Worker(new URL('./stills.mjs', import.meta.url), { type: 'module' });
+const waiting = new Map();
+let next = 1;
+const $ = id => document.getElementById(id);
+const log = m => { $('log').textContent += m + '\n'; };
+worker.onmessage = ev => {
+  const d = ev.data, w = waiting.get(d.id);
+  if (!w) return;
+  if (d.progress) { log(d.progress); return; }
+  waiting.delete(d.id);
+  if (d.ok) w.resolve({ png: d.png, mask: d.mask, metrics: d.metrics });
+  else w.reject(new Error(d.error + (d.errors && d.errors.length ? '\n' + d.errors.join('\n') : '')));
+};
+worker.onerror = e => { log('worker: ' + (e.message || e)); for (const w of waiting.values()) w.reject(new Error(e.message || 'worker error')); waiting.clear(); };
+
+/** Draw a still: its JSON (an object) and, when it names a sand layer, that PNG's bytes. */
+function render(still, sandPng = null) {
+  const id = next++;
+  const sand = sandPng ? (sandPng instanceof ArrayBuffer ? sandPng : new Uint8Array(sandPng).slice().buffer) : null;
+  return new Promise((resolve, reject) => {
+    waiting.set(id, { resolve, reject });
+    worker.postMessage({ id, still, sand }, sand ? [sand] : []);
+  });
+}
+function show(r) {
+  const url = b => URL.createObjectURL(new Blob([b], { type: 'image/png' }));
+  $('img').src = url(r.png);
+  if (r.mask) $('mask').src = url(r.mask);
+  $('metrics').textContent = JSON.stringify(r.metrics, null, 1);
+}
+async function drawFrom(stillJson, sandBytes) {
+  $('log').textContent = '';
+  try { show(await render(stillJson, sandBytes)); } catch (e) { log(String(e.message || e)); }
+}
+$('form').addEventListener('submit', async ev => {
+  ev.preventDefault();
+  const f = $('still').files[0], s = $('sand').files[0];
+  if (!f) { log('give a still (JSON) first'); return; }
+  await drawFrom(JSON.parse(await f.text()), s ? await s.arrayBuffer() : null);
+});
+window.lightStills = { render, ready: true };
+const q = new URLSearchParams(location.search);
+if (q.get('still')) {
+  (async () => {
+    const still = await (await fetch(q.get('still'))).json();
+    const sand = q.get('sand') ? await (await fetch(q.get('sand'))).arrayBuffer() : null;
+    await drawFrom(still, sand);
+  })().catch(e => log(String(e.message || e)));
+}
+</script>
+</body>
+</html>
