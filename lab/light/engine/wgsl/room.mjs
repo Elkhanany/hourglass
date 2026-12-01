@@ -73,24 +73,23 @@ fn roomHit(o: vec3f, d: vec3f, tA: f32) -> RoomHit {
 }
 
 /**
- * How much of the light's disc a room point sees through the window's panes (0 to 1): the ray
- * toward the light crosses the window's plane at distance t; there every edge of the opening and of
- * the bars is softened by the disc seen from the point (t tan(angular radius), stretched by the
- * plane's slant along its width and its height).
+ * How much of a disc of directions about dir (angular radius atan(tanA)) a room point sees through
+ * the window's panes (0 to 1): the ray along dir crosses the window's plane at distance t; there
+ * every edge of the opening and of the bars is softened by the disc seen from the point (t tanA,
+ * stretched by the plane's slant along its width (ju) and its height (jv)). The light's disc
+ * (windowLight), a mirror's lobe (windowShare) or a rough metal's alike.
  */
-fn windowLight(p: vec3f, ls: u32) -> f32 {
-  let lb = U.lights[ls];
-  let L = lb.dir.xyz;
+fn windowSpan(p: vec3f, dir: vec3f, tanA: f32, ju: f32, jv: f32) -> f32 {
   let n = U.win1.xyz;
-  let ln = dot(L, n);
+  let ln = dot(dir, n);
   if (ln > -1e-4) { return 0.0; }
   let t = dot(U.win0.xyz - p, n) / ln;
   if (t <= 0.0) { return 0.0; }
-  let hp = p + t * L - U.win0.xyz;
+  let hp = p + t * dir - U.win0.xyz;
   let a = dot(hp, U.win2.xyz);
   let b = dot(hp, U.win3.xyz);
-  let wu = max(t * lb.pen.x * lb.pen.z, 1e-3);
-  let wv = max(t * lb.pen.x * lb.pen.w, 1e-3);
+  let wu = max(t * tanA * ju, 1e-3);
+  let wv = max(t * tanA * jv, 1e-3);
   let hu = max(U.win4.x - U.win3.w, 0.0);
   let hv = max(U.win4.y - U.win3.w, 0.0);
   var s = throughSpan(a, hu, wu) * throughSpan(b, hv, wv);
@@ -114,6 +113,34 @@ fn windowLight(p: vec3f, ls: u32) -> f32 {
   return s;
 }
 
+/** How far a disc of directions about dir spreads across the window's width and height per unit of distance and of angle (light.mjs penumbraStretch, here for any direction). */
+fn windowStretch(dir: vec3f) -> vec2f {
+  let n = U.win1.xyz;
+  let ln = dot(dir, n);
+  if (abs(ln) < 1e-6) { return vec2f(1.0); }
+  let q1 = normalize(cross(dir, select(vec3f(1.0, 0.0, 0.0), vec3f(0.0, 1.0, 0.0), abs(dir.y) < 0.9)));
+  let q2 = cross(dir, q1);
+  let m1 = q1 - dir * (dot(q1, n) / ln);
+  let m2 = q2 - dir * (dot(q2, n) / ln);
+  return vec2f(length(vec2f(dot(m1, U.win2.xyz), dot(m2, U.win2.xyz))), length(vec2f(dot(m1, U.win3.xyz), dot(m2, U.win3.xyz))));
+}
+
+/** How much of the light's disc a room point sees through the window's panes (0 to 1): its penumbra grows with the distance to the window and with the veil. */
+fn windowLight(p: vec3f, ls: u32) -> f32 {
+  let lb = U.lights[ls];
+  return windowSpan(p, lb.dir.xyz, lb.pen.x, lb.pen.z, lb.pen.w);
+}
+/** How much of a lobe about d (angular width tanB) a room point sees through the window's panes: the window's image in a mirror or a metal. */
+fn windowShare(p: vec3f, d: vec3f, tanB: f32) -> f32 {
+  let st = windowStretch(d);
+  return windowSpan(p, d, tanB, st.x, st.y);
+}
+/** What is seen through the window's panes: the sky, and a veiled window's glow (the bake's own). */
+fn skyWin(ls: u32) -> vec3f {
+  let lb = U.lights[ls];
+  return lb.sky.rgb + lb.col.rgb * (lb.dir.w * 0.07 * lb.sky.w);
+}
+
 /** The direct light a room point with normal nrm gets from the set's sun or moon through the window (no casters). */
 fn directLight(p: vec3f, nrm: vec3f, ls: u32) -> vec3f {
   let lb = U.lights[ls];
@@ -135,6 +162,139 @@ fn bakeUV(h: RoomHit) -> vec2f {
     row = WALL_ROWS + clamp((h.p.z - U.bake1.x) / (U.bake1.y - U.bake1.x) * TABLE_ROWS, 0.5, TABLE_ROWS - 0.5);
   }
   return vec2f(u, row / ATLAS_H);
+}
+`;
+
+/**
+ * The room's soft light at any point (the bake's per texel; the reflection environment's and the
+ * frame's parts' too): irradiance with the 1 / pi folded in, from the sky through the window's
+ * opening, the sun's patches on the wall and the table, the room's general fill, the sand's glow.
+ */
+export const ROOM_LIGHT = `
+/** The form factor of a polygon (up to 8 corners) seen from p with normal n: the share of the cosine-weighted hemisphere it fills. */
+fn polyFF(p: vec3f, n: vec3f, vIn: array<vec3f, 8>, count: u32) -> f32 {
+  var v = vIn;
+  // clip to the hemisphere above p (Sutherland-Hodgman against the plane through p)
+  var w: array<vec3f, 9>;
+  var m = 0u;
+  for (var i = 0u; i < count; i++) {
+    let a = v[i] - p;
+    let b = v[(i + 1u) % count] - p;
+    let da = dot(a, n);
+    let db = dot(b, n);
+    if (da > 1e-4) { w[m] = a; m++; }
+    if ((da > 1e-4) != (db > 1e-4)) {
+      let t = (1e-4 - da) / (db - da);
+      w[m] = a + t * (b - a); m++;
+    }
+  }
+  if (m < 3u) { return 0.0; }
+  var s = 0.0;
+  for (var i = 0u; i < m; i++) {
+    let a = normalize(w[i]);
+    let b = normalize(w[(i + 1u) % m]);
+    let c = cross(a, b);
+    let cl = length(c);
+    if (cl > 1e-9) { s += acos(clamp(dot(a, b), -1.0, 1.0)) * dot(c / cl, n); }
+  }
+  return abs(s) / TAU;
+}
+
+/** The window's opening (inside its frame), four corners in the room (cells). */
+fn windowCorners() -> array<vec3f, 8> {
+  let c = U.win0.xyz;
+  let eu = U.win2.xyz * max(U.win4.x - U.win3.w, 0.0);
+  let ev = U.win3.xyz * max(U.win4.y - U.win3.w, 0.0);
+  var v: array<vec3f, 8>;
+  v[0] = c - eu - ev; v[1] = c + eu - ev; v[2] = c + eu + ev; v[3] = c - eu + ev;
+  return v;
+}
+
+/** A polygon clipped to the half-space dot(x, nn) >= e (up to 8 corners). */
+fn clipPoly(vIn: array<vec3f, 8>, count: u32, nn: vec3f, e: f32) -> array<vec3f, 8> {
+  var v = vIn;
+  var w: array<vec3f, 8>;
+  var m = 0u;
+  for (var i = 0u; i < count; i++) {
+    let a = v[i];
+    let b = v[(i + 1u) % count];
+    let da = dot(a, nn) - e;
+    let db = dot(b, nn) - e;
+    if (da >= 0.0 && m < 8u) { w[m] = a; m++; }
+    if ((da >= 0.0) != (db >= 0.0) && m < 8u) { w[m] = a + (da / (da - db)) * (b - a); m++; }
+  }
+  return w;
+}
+/** How many corners clipPoly keeps (the same tests, counted). */
+fn clipCount(vIn: array<vec3f, 8>, count: u32, nn: vec3f, e: f32) -> u32 {
+  var v = vIn;
+  var m = 0u;
+  for (var i = 0u; i < count; i++) {
+    let da = dot(v[i], nn) - e;
+    let db = dot(v[(i + 1u) % count], nn) - e;
+    if (da >= 0.0) { m++; }
+    if ((da >= 0.0) != (db >= 0.0)) { m++; }
+  }
+  return min(m, 7u);
+}
+
+/** The sun's patches (the window's opening cast on the wall and on the table) as lights seen from p. */
+fn bounceFrom(p: vec3f, n: vec3f, ls: u32) -> vec3f {
+  let lb = U.lights[ls];
+  let L = lb.dir.xyz;
+  var win = windowCorners();
+  let yt = U.geo2.x;
+  let zw = U.room.x;
+  let zf = U.room.y;
+  var out = vec3f(0.0);
+  let E = lb.col.rgb * (lb.dir.w * lb.pen.y * U.win4.z);
+  // on the wall: along -L to z = zw, kept above the table
+  if (L.z > 1e-3) {
+    var v: array<vec3f, 8>;
+    for (var i = 0u; i < 4u; i++) { v[i] = win[i] - ((win[i].z - zw) / L.z) * L; }
+    let m = clipCount(v, 4u, vec3f(0.0, 1.0, 0.0), yt);
+    let w = clipPoly(v, 4u, vec3f(0.0, 1.0, 0.0), yt);
+    if (m >= 3u) { out += U.roomA.rgb * E * L.z * polyFF(p, n, w, m); }
+  }
+  // on the table: along -L to y = yt, kept between the wall and the front edge
+  if (L.y > 1e-3) {
+    var v: array<vec3f, 8>;
+    for (var i = 0u; i < 4u; i++) { v[i] = win[i] - ((win[i].y - yt) / L.y) * L; }
+    let m1 = clipCount(v, 4u, vec3f(0.0, 0.0, 1.0), zw);
+    let w1 = clipPoly(v, 4u, vec3f(0.0, 0.0, 1.0), zw);
+    if (m1 >= 3u) {
+      let m2 = clipCount(w1, m1, vec3f(0.0, 0.0, -1.0), -zf);
+      let w2 = clipPoly(w1, m1, vec3f(0.0, 0.0, -1.0), -zf);
+      if (m2 >= 3u) { out += U.roomB.rgb * E * L.y * polyFF(p, n, w2, m2); }
+    }
+  }
+  return out;
+}
+
+/** The sand's faint glow: each bulb's sand a lit sphere, seen from p. */
+fn glowAt(p: vec3f, n: vec3f, ls: u32) -> vec3f {
+  let lb = U.lights[ls];
+  let L = U.sandCol.rgb * U.sandCol.w * lb.col.rgb * (lb.dir.w * lb.pen.y);
+  let R = U.geo.x;
+  let HB = U.geo.y;
+  var out = vec3f(0.0);
+  for (var i = 0; i < 2; i++) {
+    let c = vec3f(0.0, select(0.45, -0.45, i == 0) * HB, 0.0);
+    let r = 0.55 * R;
+    let dv = c - p;
+    let d2 = dot(dv, dv);
+    let cs = dot(n, dv) / sqrt(d2);
+    if (cs > 0.0) { out += 0.5 * L * (r * r / d2) * cs; }
+  }
+  return out;
+}
+
+/** The soft light (irradiance, 1 / pi folded in) a point with normal n gets from the room: the sky through the window, the sun's patches bouncing back, the general fill (the light bounced about the room's unseen rest: a white room with a big window is bright in its shade, about a third of the sun's light and the sky's), the sand's glow. */
+fn roomIrradiance(p: vec3f, n: vec3f, ls: u32) -> vec3f {
+  let lb = U.lights[ls];
+  var irr = skyWin(ls) * (polyFF(p, n, windowCorners(), 4u) * U.win4.z);
+  irr += lb.tone0.x * (bounceFrom(p, n, ls) + 0.35 * lb.col.rgb * (lb.dir.w * lb.pen.y) + 0.4 * lb.sky.rgb);
+  return irr + glowAt(p, n, ls);
 }
 `;
 
@@ -183,12 +343,96 @@ fn bakeAt(h: RoomHit, ls: u32) -> vec4f {
   return textureSampleLevel(bakeB, smp, uv, 0.0);
 }
 
-/** The light leaving a room point toward the eye (linear; diffuse, the 1 / pi folded into E). */
+/**
+ * The set's caustics at a room hit (the table's top or the wall; 0 elsewhere): what the glass bends
+ * or mirrors there beyond the shadow map's straight light, as a share of the direct light (signed:
+ * where the straight light does not land, it is taken back), the window's share in it. Two textures
+ * a set: a refresh cross-fades from the older to the newer by ca2.y; a move fades both out and back
+ * (ca2.x, with the veil's fade and alpha.shadow).
+ */
+fn causticAt(h: RoomHit, ls: u32) -> vec3f {
+  if ((OPTICS & OPT_CAUSTICS) == 0u || h.kind > 1u) { return vec3f(0.0); }
+  let lb = U.lights[ls];
+  if (lb.ca1.w < 0.5 || lb.ca2.x <= 0.0) { return vec3f(0.0); }
+  let tau = lb.ca0.y;
+  let s = (h.p.x - lb.ca0.x) / tau;
+  var r: f32;
+  if (h.kind == 1u) { r = (lb.ca1.x - h.p.z) / tau; } else { r = lb.ca1.y + (h.p.y - lb.ca1.z) / tau; }
+  if (s < 0.0 || r < 0.0 || s > lb.ca0.z || r > lb.ca0.w) { return vec3f(0.0); }
+  let uv = vec2f(s, r) / lb.ca2.w;
+  var a: vec3f;
+  var b: vec3f;
+  if (ls == 0u) { a = textureSampleLevel(causA0, smp, uv, 0.0).rgb; b = textureSampleLevel(causA1, smp, uv, 0.0).rgb; }
+  else { a = textureSampleLevel(causB0, smp, uv, 0.0).rgb; b = textureSampleLevel(causB1, smp, uv, 0.0).rgb; }
+  let newer = select(a, b, lb.ca2.z > 0.5);
+  let older = select(b, a, lb.ca2.z > 0.5);
+  return mix(older, newer, lb.ca2.y) * (lb.ca2.x * U.alpha.w);
+}
+
+/** The direct light at a room hit: the sun or the moon through the window, past the casters (the shadow map's straight light), and what the glass bends or mirrors there (its caustics). */
+fn directLit(h: RoomHit, ls: u32) -> vec3f {
+  let lb = U.lights[ls];
+  let ndl = dot(h.n, lb.dir.xyz);
+  if (ndl <= 0.0) { return vec3f(0.0); }
+  let e = lb.col.rgb * (lb.dir.w * lb.pen.y * ndl);
+  return e * max(windowLight(h.p, ls) * shadowAt(h.p, ls) + causticAt(h, ls), vec3f(0.0));
+}
+
+/** The light leaving a room point toward the eye (linear; diffuse, the 1 / pi folded into E). fp: room units a pixel (large: the plain albedo, as a reflection sees it). */
 fn roomRadiance(h: RoomHit, ls: u32, fp: f32) -> vec3f {
   let alb = roomAlbedo(h, fp);
-  let direct = directLight(h.p, h.n, ls) * shadowAt(h.p, ls);
   let bk = bakeAt(h, ls);
   let ao = mix(1.0, bk.a, U.absorb.w);
-  return alb * (direct + bk.rgb * ao);
+  return alb * (directLit(h, ls) + bk.rgb * ao);
+}
+
+/** The set's reflection environment along d (the room's soft rest, from the glass's home), at a mip for a lobe's width. */
+fn envAt(d: vec3f, lod: f32, ls: u32) -> vec3f {
+  let uv = octEncode(d);
+  if (ls == 0u) { return textureSampleLevel(envA, smp, uv, lod).rgb; }
+  return textureSampleLevel(envB, smp, uv, lod).rgb;
+}
+/** The room's unmodelled rest along d (the ceiling, the side walls, the wall behind the eye): the environment (ENV), or without it the room's general fill on plaster. s: the lobe's width (rad). */
+fn restRadiance(d: vec3f, s: f32, ls: u32) -> vec3f {
+  let lb = U.lights[ls];
+  if ((OPTICS & OPT_ENV) != 0u && lb.env.x > 0.5) {
+    let lod = clamp(log2(max(s, 1e-4) / U.optx.w), 0.0, lb.env.z - 1.0);
+    return envAt(d, lod, ls);
+  }
+  return U.roomA.rgb * lb.tone0.x * (0.35 * lb.col.rgb * (lb.dir.w * lb.pen.y) + 0.4 * lb.sky.rgb);
+}
+/**
+ * What a ray from p along d sees once it leaves the room's modelled planes, over a lobe of width s
+ * (rad: a mirror's pixel, a metal's or a lacquer's roughness): the window's panes (the sky, analytic,
+ * as sharp as the lobe), the room's rest about them, and the sun's (or the moon's) disc spread over
+ * the lobe, seen through the window from p, times vis (what blocks the light at p).
+ */
+fn missRadiance(p: vec3f, d: vec3f, s: f32, vis: vec3f, ls: u32) -> vec3f {
+  let lb = U.lights[ls];
+  let ws = windowShare(p, d, tan(min(2.0 * s, 1.2)));
+  var c = ws * skyWin(ls) + (1.0 - ws) * restRadiance(d, s, ls);
+  let a = 0.5 * atan(lb.pen.x);
+  let sl = sqrt(a * a + s * s);
+  let dl = d - lb.dir.xyz;
+  let c2 = dot(dl, dl);
+  if (c2 < 36.0 * sl * sl) {
+    c += lb.col.rgb * (lb.dir.w * lb.pen.y * PI * lobe(c2, sl) * windowLight(p, ls)) * vis;
+  }
+  return c;
+}
+/** A frame's part as a reflection sees it: its finish, lit plainly (no shine, no grain). */
+fn partFlat(p: vec3f, n: vec3f, ls: u32) -> vec3f {
+  let lb = U.lights[ls];
+  let amb = lb.sky.rgb * (0.55 + 0.45 * n.y) + 0.08 * lb.tone0.x * lb.col.rgb * lb.dir.w;
+  return U.mat0.rgb * (directLight(p, n, ls) + amb);
+}
+/** What a reflected ray from p along d sees (room frame, lobe width s): a frame's part, a room plane (plainly), or past them the window, the room's rest and the light's disc. */
+fn envRadiance(p: vec3f, d: vec3f, s: f32, ls: u32) -> vec3f {
+  let rh = roomHit(p, d, 0.05);
+  let tEnd = select(1e7, rh.t, rh.hit);
+  let ph = partsHit(p, d, 0.05, tEnd);
+  if (ph.hit) { return partFlat(p + ph.t * d, ph.n, ls); }
+  if (rh.hit) { return roomRadiance(rh, ls, 1e3); }
+  return missRadiance(p, d, s, vec3f(1.0), ls);
 }
 `;

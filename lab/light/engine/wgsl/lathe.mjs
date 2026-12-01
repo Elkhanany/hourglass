@@ -9,7 +9,7 @@
  *   0  axis x, axis z, y0, y1         the rows span heights y0..y1 of the part's own height h
  *   1  rows, leaves, rows at, max at  (offsets into latheData)
  *   2  min at, mirrored, base, room   h = |y| when mirrored, y - base when not; room: not turned
- *   3  rMax, material, -, -
+ *   3  rMax, material, grain style (0 layers across the axis, 1 along it), -
  * Record 0 is the bore, 1 the outer surface, 2.. the frame's parts (U.geo2.z of them).
  * License: GPL-3.0-or-later.
  */
@@ -18,7 +18,7 @@ export const LATHE = `
 struct Lathe {
   ax: f32, az: f32, y0: f32, y1: f32,
   n: u32, leaves: u32, offR: u32, offMax: u32, offMin: u32,
-  mirror: bool, base: f32, room: bool, rMax: f32, dh: f32, material: f32,
+  mirror: bool, base: f32, room: bool, rMax: f32, dh: f32, material: f32, style: f32,
 };
 fn lathe(i: u32) -> Lathe {
   let a = latheRecs[4u * i];
@@ -29,7 +29,7 @@ fn lathe(i: u32) -> Lathe {
   L.ax = a.x; L.az = a.y; L.y0 = a.z; L.y1 = a.w;
   L.n = u32(b.x); L.leaves = u32(b.y); L.offR = u32(b.z); L.offMax = u32(b.w);
   L.offMin = u32(c.x); L.mirror = c.y > 0.5; L.base = c.z; L.room = c.w > 0.5;
-  L.rMax = e.x; L.material = e.y;
+  L.rMax = e.x; L.material = e.y; L.style = e.z;
   L.dh = (L.y1 - L.y0) / f32(max(L.n, 2u) - 1u);
   return L;
 }

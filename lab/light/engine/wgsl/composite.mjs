@@ -6,11 +6,16 @@
  *   walls in linear light, tone-mapped and encoded; the sand layer over it in sRGB-encoded space as
  *   the browser composites #c-gpu today (src + dst (1 - a), clamped: the layer can hold rgb > a);
  *   the front walls' light and what they let through over that, as today's front glass layer; the
- *   cracks; the HDR excess last (A2b). Two light sets cross-fade (the look fade). The assembly (glass,
+ *   cracks; the HDR excess last. Two light sets cross-fade (the look fade). The assembly (glass,
  *   frame, sand) fades over the room by alpha.glass, the sand by alpha.sand. Then the edge rule in
  *   screen space: the room fades into the look's edge colour over the top and bottom band, the
  *   outermost rows exactly the edge and undithered, whatever the camera and the light; then a
  *   triangular dither of one 8-bit level.
+ * The frame's parts are lathe bodies with a finish (scene.mjs FINISHES): walnut and driftwood a
+ * diffuse wood with its grain under a satin lacquer, brass, silver, gold and copper metals; each
+ * lit by the sun or the moon through the window past the casters (its own shadow: the glass, the
+ * sand, the other parts), the room's soft light, and its reflection of the room, the window and the
+ * light's disc.
  * License: GPL-3.0-or-later.
  */
 
@@ -22,6 +27,8 @@ export const COMPOSITE = `
  * found by their bits.
  */
 override RAW_OUT: bool = false;
+/** Tools only (the stills' metrics): 1 the coverage (r the glass, g a part (its index + 1) / 8, b the card); 2 the room's terms along the ray (r the shadow, g the caustics, b the plane's kind / 4). */
+override DEBUG: u32 = 0u;
 var<private> nanSeen: bool;
 fn badBits(x: f32) -> bool { return (bitcast<u32>(x) & 0x7f800000u) == 0x7f800000u; }
 fn chk3(x: vec3f) -> vec3f {
@@ -36,6 +43,13 @@ fn chk3(x: vec3f) -> vec3f {
 @group(1) @binding(4) var shadowB: texture_2d<f32>;
 @group(1) @binding(5) var cracksTex: texture_2d<f32>;
 @group(1) @binding(6) var<storage, read> spillBins: array<f32>;
+@group(1) @binding(7) var envA: texture_2d<f32>;
+@group(1) @binding(8) var envB: texture_2d<f32>;
+@group(1) @binding(9) var causA0: texture_2d<f32>;
+@group(1) @binding(10) var causA1: texture_2d<f32>;
+@group(1) @binding(11) var causB0: texture_2d<f32>;
+@group(1) @binding(12) var causB1: texture_2d<f32>;
+@group(1) @binding(13) var<storage, read> occ: array<vec4f>;
 
 struct Ray { o: vec3f, d: vec3f };
 
@@ -76,6 +90,15 @@ fn toneMap(x: vec3f, ls: u32) -> vec3<hf> {
 fn toneEncode(x: vec3f, ls: u32) -> vec3f {
   return chk3(vec3f(srgbEncode(toneMap(max(chk3(x), vec3f(0.0)), ls))));
 }
+/** EXCESS: how far a light goes past the tone map's white (0 at white, toward 1 far above it): the glints an HDR canvas may show brighter than white. */
+var<private> excessSeen: f32;
+fn noteExcess(x: vec3f, w: f32, ls: u32) {
+  if ((OPTICS & OPT_EXCESS) == 0u) { return; }
+  let lb = U.lights[ls];
+  let y = luma(x * lb.tone1.rgb * lb.tone0.y);
+  let v = max(0.0, y - lb.tone0.w) / lb.tone0.w;
+  excessSeen = max(excessSeen, w * (1.0 - exp(-v)));
+}
 
 /** Premultiplied src over dst, in the space they are in (sRGB-encoded here), clamped as the browser does. */
 fn blendOver(dst: vec3f, src: vec4f) -> vec3f {
@@ -88,11 +111,70 @@ fn sandAt(uv: vec2f) -> vec4f {
   return textureSampleLevel(sandTex, smp, uv, 0.0) * U.alpha.y;
 }
 
-/** The frame's parts as the core draws them: their finish lit by the set's light, no shine (A2b: walnut, brass). */
-fn partRadiance(p: vec3f, n: vec3f, ls: u32) -> vec3f {
+/** What a part's point sees of the light: the casters between it and the light (the glass, the sand, the other parts), straight, as the shadow map has them. */
+fn partShadow(p: vec3f, ls: u32) -> vec3f {
+  let L = U.lights[ls].dir.xyz;
+  let g = vec3f(U.gls.x, U.gls.y, 0.0);
+  let Rb = U.geo2.w * U.gls.w + 2.0;
+  let q = p - g;
+  let b = dot(q, L);
+  let disc = b * b - (dot(q, q) - Rb * Rb);
+  if (disc <= 0.0) { return vec3f(1.0); }
+  let t = -b + sqrt(disc);
+  if (t <= 0.5) { return vec3f(1.0); }
+  return castThrough(p + t * L, -L, t - 0.25).T;
+}
+
+/** The wood's figure on a turned part (walnut, driftwood): growth rings across a cap, stripes along a post, a fine fibre; point-symmetric, as the frame is. */
+fn woodGrain(ph: PartHit, k: f32) -> f32 {
+  if (k <= 0.0) { return 1.0; }
+  let q = U.geo.w;
+  let sg = select(1.0, -1.0, ph.pl.y < 0.0);
+  let x = (ph.pl.x - ph.axis.x) * sg;
+  let z = (ph.pl.z - ph.axis.y) * sg;
+  let y = abs(ph.pl.y);
+  var w: f32;
+  if (ph.style < 0.5) {
+    w = y / (1.6 * q) + 2.2 * fbm(vec2f(x, z) / (30.0 * q), pxCells / (30.0 * q)) + 0.5 * fbm(vec2f(x - z, y) / (6.0 * q), pxCells / (6.0 * q));
+  } else {
+    let a = atan2(z, x);
+    w = a * 5.0 / PI + 1.5 * fbm(vec2f(a * 3.0, y / (22.0 * q)), pxCells / (22.0 * q));
+  }
+  let ring = 0.5 + 0.5 * sin(TAU * w);
+  let fibre = fbm(vec2f((x + z) / (0.9 * q), y / (6.0 * q)), pxCells / (0.9 * q));
+  return max(0.2, 1.0 + k * (0.30 * (ring * ring * ring - 0.3) + 0.10 * fibre));
+}
+
+/** What a part's reflection sees along d (lobe width s): the room's planes plainly, else the window, the room's rest and the light's disc past the casters (vis). */
+fn partReflection(p: vec3f, d: vec3f, s: f32, vis: vec3f, ls: u32) -> vec3f {
+  let rh = roomHit(p, d, 0.05);
+  if (rh.hit) { return roomRadiance(rh, ls, 1e3); }
+  return missRadiance(p, d, s, vis, ls);
+}
+
+/** A frame's part, lit (linear): a metal's reflection in its colour (Schlick from its base), or the wood's diffuse light under a satin lacquer's reflection. */
+fn partRadiance(ph: PartHit, ro: vec3f, rd: vec3f, ls: u32) -> vec3f {
   let lb = U.lights[ls];
-  let amb = lb.sky.rgb * (0.55 + 0.45 * n.y) + 0.08 * lb.tone0.x * lb.col.rgb * lb.dir.w;
-  return chk3(U.mat0.rgb * (directLight(p, n, ls) + amb));
+  let p = ro + ph.t * rd;
+  let n = ph.n;
+  var vis = vec3f(0.0);
+  if (dot(n, lb.dir.xyz) > 0.0 && U.alpha.w > 0.0) { vis = mix(vec3f(1.0), partShadow(p + 0.25 * n, ls), U.alpha.w); }
+  let ndv = max(dot(n, -rd), 1e-3);
+  let r = mirror(rd, n);
+  let rough = U.mat0.w;
+  let s = max(2.0 * rough * rough, 2.0 * pxCells / 24.0);
+  let spec = partReflection(p + 0.05 * n, r, s, vis, ls);
+  if (U.mat1.x > 0.5) {
+    let c = fresnel3(U.mat0.rgb, ndv) * spec;
+    noteExcess(c, 1.0, ls);
+    return chk3(c);
+  }
+  let alb = U.mat0.rgb * woodGrain(ph, U.mat1.y);
+  let lit = directLight(p, n, ls) * vis + roomIrradiance(p, n, ls);
+  let F = fresnel(ndv);
+  let c = alb * lit * (1.0 - F) + F * spec;
+  noteExcess(F * spec, 1.0, ls);
+  return chk3(c);
 }
 
 /** The spill on the table: a low mound of sand (its height per bin across x, a rounded section in z). */
@@ -108,13 +190,13 @@ fn spillHeight(x: f32, z: f32) -> f32 {
   return h * max(0.0, 1.0 - w * w) * U.alpha.z;
 }
 
-/** The light leaving what the ray meets first behind the glass (or anywhere): a frame part, the spill, the room. */
+/** The light leaving what the ray meets first behind the glass (or anywhere): a frame part, the spill, the room, or the room's rest past its planes. */
 fn radianceAlong(o: vec3f, d: vec3f, ls: u32, fp: f32) -> vec3f {
   let rh = roomHit(o, d, 0.0);
   let tEnd = select(1e7, rh.t, rh.hit);
   let ph = partsHit(o, d, 0.0, tEnd);
-  if (ph.hit) { return partRadiance(o + ph.t * d, ph.n, ls); }
-  if (!rh.hit) { return U.lights[ls].sky.rgb; }
+  if (ph.hit) { return partRadiance(ph, o, d, ls); }
+  if (!rh.hit) { return missRadiance(o, d, mirrorLobe(64.0), vec3f(1.0), ls); }
   return roomOrSpill(rh, o, d, ls, fp);
 }
 
@@ -141,12 +223,15 @@ fn roomOrSpill(rh: RoomHit, o: vec3f, d: vec3f, ls: u32, fp: f32) -> vec3f {
       }
     }
   }
-  return roomRadiance(rh, ls, fp);
+  let c = roomRadiance(rh, ls, fp);
+  noteExcess(c, 1.0, ls);
+  return c;
 }
 
 /** The glass's layers over what lies behind it, for one light set (encoded). */
 fn glassComposite(gs: GlassSample, ls: u32, fp: f32) -> vec3f {
-  let behind = chk3(radianceAlong(gs.bP, gs.bD, ls, fp));
+  var behind = vec3f(0.0);
+  if (maxc(gs.tBehind) > 0.0) { behind = chk3(radianceAlong(gs.bP, gs.bD, ls, fp)); }
   var e = toneEncode(chk3(gs.tBehind) * behind + chk3(gs.reflBack), ls);
   if (gs.card > 0.5) {
     if (((OPTICS & OPT_DISPERSION) != 0u)) {
@@ -155,10 +240,11 @@ fn glassComposite(gs: GlassSample, ls: u32, fp: f32) -> vec3f {
       let sb = sandAt(gs.uvB);
       e = vec3f(blendOver(e, sr).r, blendOver(e, sg).g, blendOver(e, sb).b);
     } else {
-      e = blendOver(e, sandAt(gs.uvR));
+      e = blendOver(e, sandAt(gs.uvG));
     }
   }
   e = clamp(toneEncode(gs.reflFront, ls) + chk3(e) * chk3(gs.tCard), vec3f(0.0), vec3f(1.0));
+  noteExcess(gs.reflFront, 1.0, ls);
   if (gs.card > 0.5) {
     let uv = sandUV(gs.cardP);
     if (all(uv >= vec2f(0.0)) && all(uv <= vec2f(1.0))) { e = blendOver(e, textureSampleLevel(cracksTex, smp, uv, 0.0)); }
@@ -169,7 +255,7 @@ fn glassComposite(gs: GlassSample, ls: u32, fp: f32) -> vec3f {
 /** Everything along one camera ray, for one light set (encoded). */
 fn shadeSet(r: Ray, ls: u32, fp: f32) -> vec3f {
   let rh = roomHit(r.o, r.d, 0.0);
-  var room = U.lights[ls].sky.rgb;
+  var room = missRadiance(r.o, r.d, mirrorLobe(64.0), vec3f(1.0), ls);
   if (rh.hit) { room = roomOrSpill(rh, r.o, r.d, ls, fp); }
   let eRoom = toneEncode(chk3(room), ls);
   if (U.alpha.x <= 0.0) { return eRoom; }
@@ -178,18 +264,42 @@ fn shadeSet(r: Ray, ls: u32, fp: f32) -> vec3f {
   let gs = traceGlass(r.o, r.d, 0.0, ls);
   var e = eRoom;
   if (gs.cov > 0.5 && (!ph.hit || gs.tIn < ph.t)) { e = glassComposite(gs, ls, fp); }
-  else if (ph.hit) { e = toneEncode(partRadiance(r.o + ph.t * r.d, ph.n, ls), ls); }
+  else if (ph.hit) { e = toneEncode(partRadiance(ph, r.o, r.d, ls), ls); }
   else { return eRoom; }
   return mix(eRoom, e, U.alpha.x);
 }
 
-@fragment fn fsComposite(@builtin(position) fc: vec4f) -> @location(0) vec4f {
+/** DEBUG 1: what the ray meets (r the glass, g a part's index + 1 over 8, b the card), set A's pose. */
+fn debugMask(r: Ray) -> vec4f {
+  let rh = roomHit(r.o, r.d, 0.0);
+  let tEnd = select(1e7, rh.t, rh.hit);
+  let ph = partsHit(r.o, r.d, 0.0, tEnd);
+  let gs = traceGlass(r.o, r.d, 0.0, 0u);
+  let glassFirst = gs.cov > 0.5 && (!ph.hit || gs.tIn < ph.t);
+  return vec4f(select(0.0, 1.0, glassFirst), select(0.0, f32(ph.id + 1u) / 8.0, ph.hit && !glassFirst), select(0.0, gs.card, glassFirst), 1.0);
+}
+/** DEBUG 2: the room's own terms where the ray meets it (no glass, no parts): r the shadow's mean, g the caustics' mean (signed), b the plane's kind / 4. */
+fn debugRoom(r: Ray) -> vec4f {
+  let rh = roomHit(r.o, r.d, 0.0);
+  if (!rh.hit) { return vec4f(1.0, 0.0, 1.0, 1.0); }
+  let s = shadowAt(rh.p, 0u);
+  let c = causticAt(rh, 0u);
+  return vec4f((s.x + s.y + s.z) / 3.0, (c.x + c.y + c.z) / 3.0, f32(rh.kind) / 4.0, 1.0);
+}
+
+@fragment fn fsComposite(@builtin(position) fcIn: vec4f) -> @location(0) vec4f {
   nanSeen = false;
+  excessSeen = 0.0;
+  // (a still drawn in tiles: the target is a band of the frame, at tile.xy)
+  let fc = vec4f(fcIn.xy + U.tile.xy, fcIn.zw);
   let dpr = U.tgt.xy / U.tgt.zw;
   let fromEdge = min(fc.y, U.tgt.y - fc.y);
+  let r = cameraRay(fc.xy / dpr);
+  pxCells = 1.0 / max(U.cam.z * dpr.x, 1e-6);
+  if (DEBUG == 1u) { return debugMask(r); }
+  if (DEBUG == 2u) { return debugRoom(r); }
   // the outermost rows: the edge itself, undithered, whatever the camera or the light
   if (fromEdge < dpr.y) { return vec4f(U.edge.rgb, 1.0); }
-  let r = cameraRay(fc.xy / dpr);
   let fp = 1.0 / max(U.cam.z * dpr.x * U.roomC.w, 1e-6);
   let m = U.mixT.x;
   var c: vec3f;
@@ -205,10 +315,13 @@ fn shadeSet(r: Ray, ls: u32, fp: f32) -> vec3f {
     let p = vec2u(fc.xy);
     c += (vec3f(hash2(p, 1u), hash2(p, 3u), hash2(p, 5u)) + vec3f(hash2(p, 2u), hash2(p, 4u), hash2(p, 6u)) - 1.0) / 255.0;
   }
+  // the HDR excess, last: above white on an extended canvas only (an SDR target clamps it away)
+  if ((OPTICS & OPT_EXCESS) != 0u && U.tile.w > 0.5) { c += vec3f(U.tile.z * excessSeen * (1.0 - w)); }
   if (RAW_OUT) {
     if (nanSeen || badBits(c.x) || badBits(c.y) || badBits(c.z)) { return vec4f(-1000.0, -1000.0, -1000.0, 1.0); }
     return vec4f(c, 1.0);
   }
+  if ((OPTICS & OPT_EXCESS) != 0u && U.tile.w > 0.5) { return vec4f(max(c, vec3f(0.0)), 1.0); }
   return vec4f(clamp(c, vec3f(0.0), vec3f(1.0)), 1.0);
 }
 `;

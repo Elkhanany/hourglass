@@ -13,7 +13,7 @@
  *   light.sandTarget() -> { texture, view, w, h, cellToTexel: { scale, scaleX, scaleY, x0, y0 }, format }
  *   light.sandLight(pose) -> { key, half, A, K, X, wrap, C, kw, kd, wd, tint, soft }
  *   light.encode(enc, target, pose, { now, sandMoved, slices })   due work and the composite; records only
- *   light.bench(enc, target, job, opts)   the test page's bursts ('composite', 'bake', 'bake-slice', 'shadow')
+ *   light.bench(enc, target, job, opts)   the test page's bursts ('composite', 'bake', 'bake-slice', 'shadow', 'caustic-slice')
  *   light.stats() -> { passes, slicesPending, bytes, errors, ... };  light.rebuild(device);  light.destroy()
  * pose = { camera: { cx, cy, s, roll }, glass: { x, y, theta, k } }, from pose.js.
  *
@@ -31,19 +31,21 @@ import './pose.js';
 import { defaultScene, sceneProblems, lightProblems, mixLights, designWindow, FINISHES } from './scene.mjs';
 import { header, UNIFORMS, GROUP0, COMMON, FULLSCREEN, FRAME_AT, LIGHT_AT, LIGHTS_AT, LIGHT_VEC4, FRAME_BYTES, OPTICS, OPTICS_LEVELS, opticsBits } from './wgsl/common.mjs';
 import { LATHE } from './wgsl/lathe.mjs';
-import { ATLAS, ROOM_GEOMETRY, ROOM_SHADING } from './wgsl/room.mjs';
-import { GLASS } from './wgsl/glass.mjs';
+import { ATLAS, ROOM_GEOMETRY, ROOM_LIGHT, ROOM_SHADING } from './wgsl/room.mjs';
+import { GLASS, GLASS_TRACE } from './wgsl/glass.mjs';
 import { SHADOW_CAST, SHADOW_FRAME, SHADOW_RAW, SHADOW_MIP, SHADOW_SOFT } from './wgsl/shadow.mjs';
 import { BAKE } from './wgsl/bake.mjs';
 import { OCCUPANCY } from './wgsl/occupancy.mjs';
 import { COMPOSITE } from './wgsl/composite.mjs';
+import { ENV, ENV_SIZE, ENV_MIPS } from './wgsl/env.mjs';
+import { CAUSTIC_PHOTON, CAUSTIC_RESOLVE, CAUSTIC_TEX, SPLAT_SCALE, COUNT_SCALE, COUNTERS } from './wgsl/caustics.mjs';
 
 const Profile = globalThis.HourglassLight.profile;
 const Pose = globalThis.HourglassLight.pose;
 
-export const LIGHT_BUILD = 'core-1';
+export const LIGHT_BUILD = 'optics-1';
 export const LIGHT_KIND = 'engine';
-export { OPTICS, OPTICS_LEVELS };
+export { OPTICS, OPTICS_LEVELS, ENV_SIZE, CAUSTIC_TEX, SPLAT_SCALE, COUNT_SCALE, COUNTERS };
 
 /** The smooth bake's slices: bands of the atlas's rows. */
 export const BAKE_SLICES = 16;
@@ -55,20 +57,31 @@ const VEIL_SPREAD = 0.22, VEIL_DIRECT = 0.6;
 const EDGE_BAND = 96;
 const SPILL_BINS = 1024;
 const RF = 'rgba16float';
+/** The glass's index and its spread each way (DISPERSION; the WGSL's N_GLASS, N_SPREAD). */
+const N_GLASS = 1.5, N_SPREAD = 0.004;
+/** The caustics: out in this long when the glass moves, back over this long once made again; a refresh while the sand flows at most this often (ms). */
+const CAUSTIC_OUT_MS = 150, CAUSTIC_IN_MS = 400, CAUSTIC_SETTLE_MS = 150, CAUSTIC_REFRESH_MS = 2000;
+/** The env's texel at level 0 (rad): the octahedral map's 4 pi sr over its texels. */
+const ENV_TEXEL = Math.sqrt(4 * Math.PI) / ENV_SIZE;
 
 /** A pipeline's WGSL: the shared parts and its own (f16: the composite's colours in f16). */
 export function wgslFor(kind, f16 = false) {
   const base = header(f16) + UNIFORMS + GROUP0 + COMMON + FULLSCREEN + LATHE + ROOM_GEOMETRY;
   switch (kind) {
-    case 'composite': return base + GLASS + ROOM_SHADING + COMPOSITE;
+    case 'composite': return base + ROOM_LIGHT + GLASS + SHADOW_CAST + ROOM_SHADING + GLASS_TRACE + COMPOSITE;
     case 'shadowRaw': return base + GLASS + SHADOW_CAST + SHADOW_FRAME + SHADOW_RAW;
     case 'shadowMip': return base + SHADOW_MIP;
     case 'shadowSoft': return base + SHADOW_FRAME + SHADOW_SOFT;
-    case 'bake': return base + BAKE;
+    case 'bake': return base + ROOM_LIGHT + BAKE;
     case 'occupancy': return base + OCCUPANCY;
+    case 'env': return base + ROOM_LIGHT + ENV;
+    case 'causticPhoton': return base + GLASS + SHADOW_CAST + CAUSTIC_PHOTON;
+    case 'causticResolve': return base + CAUSTIC_RESOLVE;
     default: throw new Error(`light: no pipeline ${kind}`);
   }
 }
+/** Every pipeline's WGSL kind (the start set's, then those made after the first frame when the optics ask: the env, the caustics). */
+export const PIPELINE_KINDS = Object.freeze(['composite', 'shadowRaw', 'shadowMip', 'shadowSoft', 'bake', 'occupancy', 'env', 'causticPhoton', 'causticResolve']);
 
 /**
  * format: the target's (the canvas's). sandFormat: the sand layer's, Real sand's own canvas format (8-bit,
@@ -106,7 +119,8 @@ class Light {
     this.scene = defaultScene();
     this.glassRec = null;
     this.lights = { a: null, b: null, mix: 0 };
-    this.quality = { optics: OPTICS_LEVELS.core, precision: 'f32', shadowSize: 512, scale: 1, glints: 'live', shadowRate: 2, hdr: false };
+    this.quality = { optics: OPTICS_LEVELS.core, precision: 'f32', shadowSize: 512, scale: 1, glints: 'live', shadowRate: 2, hdr: false,
+      causticSpacing: 0.5, causticTexel: 1.5, photonsPerSlice: 16384, excessGain: 1, debug: 0 };
     this.size = null;
     this.inputs = { cracks: null, spill: null, sandTurned: false, edge: edgeOf('#090a0c'), dither: true,
       alpha: { glass: 1, sand: 1, spill: 1, shadow: 1 }, sandColor: [0.62, 0.42, 0.20], glow: 0.10 };
@@ -117,9 +131,17 @@ class Light {
     this.frameF = new Float32Array(FRAME_BYTES / 4);
     this.views = new WeakMap();
     this.gen = { scene: 1, glass: 0, sand: 0, occ: 0, spill: 0 };
-    this.per = [0, 1].map(() => ({ lightKey: '', bakeKey: '', bakeLeft: 0, bakeFront: 0, bakeEver: false, shadowKey: '', sm: null }));
+    this.per = [0, 1].map(() => ({ lightKey: '', bakeKey: '', bakeLeft: 0, bakeFront: 0, bakeEver: false, shadowKey: '', sm: null,
+      envKey: '', envEver: false, caus: Light._causState() }));
     this.occAt = -Infinity; this.occGen = -1; this.occCount = 0;
     this.spillKey = '';
+    this.causOwner = -1;
+  }
+
+  /** A light set's caustics as shown and as being made (see _dueCaustics). */
+  static _causState() {
+    return { base: '', shownBase: '', shownSand: -1, job: null, front: 0, level: 0, mix: 1, fadeIn: false, frame: null, made: false,
+      madeAt: -Infinity, lastNow: null, poseKey: '', poseSince: -Infinity, counts: null };
   }
 
   /* ---- the fence ---------------------------------------------------------------- */
@@ -168,7 +190,15 @@ class Light {
         { binding: 2, visibility: S.FRAGMENT | S.COMPUTE, buffer: { type: 'read-only-storage' } },
         { binding: 3, visibility: S.FRAGMENT | S.COMPUTE, buffer: { type: 'read-only-storage' } }] });
       st.gComp = d.createBindGroupLayout({ label: 'light/composite layout', entries: [0, 1, 2, 3, 4, 5].map(i => tex(i)).concat([
-        { binding: 6, visibility: S.FRAGMENT, buffer: { type: 'read-only-storage' } }]) });
+        { binding: 6, visibility: S.FRAGMENT, buffer: { type: 'read-only-storage' } }], [7, 8, 9, 10, 11, 12].map(i => tex(i)), [
+        { binding: 13, visibility: S.FRAGMENT, buffer: { type: 'read-only-storage' } }]) });
+      st.gEnv = d.createBindGroupLayout({ label: 'light/env layout', entries: [uni(0)] });
+      st.gPhoton = d.createBindGroupLayout({ label: 'light/caustic photons layout', entries: [
+        { binding: 0, visibility: S.COMPUTE, buffer: { type: 'uniform' } },
+        { binding: 1, visibility: S.COMPUTE, buffer: { type: 'storage' } },
+        { binding: 2, visibility: S.COMPUTE, buffer: { type: 'read-only-storage' } }] });
+      st.gResolve = d.createBindGroupLayout({ label: 'light/caustic resolve layout', entries: [uni(0),
+        { binding: 1, visibility: S.FRAGMENT, buffer: { type: 'read-only-storage' } }] });
       st.gRaw = d.createBindGroupLayout({ label: 'light/shadow raw layout', entries: [uni(0), { binding: 1, visibility: S.FRAGMENT, buffer: { type: 'read-only-storage' } }] });
       st.gTex = d.createBindGroupLayout({ label: 'light/shadow mip layout', entries: [uni(0), tex(1)] });
       st.gBake = d.createBindGroupLayout({ label: 'light/bake layout', entries: [uni(0)] });
@@ -178,6 +208,7 @@ class Light {
       const pl = (label, g) => d.createPipelineLayout({ label: `light/${label} pipeline layout`, bindGroupLayouts: [st.g0, g] });
       st.plComp = pl('composite', st.gComp); st.plRaw = pl('shadow raw', st.gRaw); st.plTex = pl('shadow', st.gTex);
       st.plBake = pl('bake', st.gBake); st.plOcc = pl('occupancy', st.gOcc);
+      st.plEnv = pl('env', st.gEnv); st.plPhoton = pl('caustic photons', st.gPhoton); st.plResolve = pl('caustic resolve', st.gResolve);
       st.sampler = d.createSampler({ label: 'light/sampler', magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear',
         addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge' });
       st.frameBuf = d.createBuffer({ label: 'light/frame uniforms', size: FRAME_BYTES, usage: U.UNIFORM | U.COPY_DST });
@@ -197,6 +228,25 @@ class Light {
         return b;
       });
       st.bakeGroups = [0, 1].map(s => d.createBindGroup({ label: `light/bake ${'AB'[s]} group`, layout: st.gBake, entries: [{ binding: 0, resource: { buffer: st.bakeUni[s] } }] }));
+      // the reflection environments: one a light set, an octahedral map with its mips (small: made with the bake)
+      st.env = [0, 1].map(s => {
+        const t = d.createTexture({ label: `light/env ${'AB'[s]}`, size: [ENV_SIZE, ENV_SIZE], format: RF, mipLevelCount: ENV_MIPS, usage: T.RENDER_ATTACHMENT | T.TEXTURE_BINDING });
+        const lv = [];
+        for (let l = 0; l < ENV_MIPS; l++) lv.push(t.createView({ label: `light/env ${'AB'[s]} level ${l}`, baseMipLevel: l, mipLevelCount: 1 }));
+        const uni = (label, a) => { const b = d.createBuffer({ label, size: 16, usage: U.UNIFORM | U.COPY_DST }); d.queue.writeBuffer(b, 0, a); return b; };
+        const f = (set, sz, lod) => { const x = new ArrayBuffer(16); new Uint32Array(x, 0, 1)[0] = set; new Float32Array(x, 4, 3).set([sz, lod, ENV_MIPS]); return x; };
+        const passUni = uni(`light/env ${'AB'[s]} pass`, f(s, ENV_SIZE, 0));
+        const mipUni = [];
+        for (let l = 1; l < ENV_MIPS; l++) mipUni.push(uni(`light/env mip ${'AB'[s]} ${l} pass`, f(s, ENV_SIZE >> l, l)));
+        return { tex: t, lv, view: t.createView({ label: `light/env ${'AB'[s]} view` }), passUni, mipUni,
+          group: d.createBindGroup({ label: `light/env ${'AB'[s]} group`, layout: st.gEnv, entries: [{ binding: 0, resource: { buffer: passUni } }] }),
+          mipGroups: mipUni.map((b, i) => d.createBindGroup({ label: `light/env mip ${'AB'[s]} ${i + 1} group`, layout: st.gTex, entries: [
+            { binding: 0, resource: { buffer: b } }, { binding: 1, resource: lv[i] }] })) };
+      });
+      st.bytes += 2 * ENV_SIZE * ENV_SIZE * 8 * 4 / 3;
+      // (until the caustics are asked for: a texture of none in their bindings)
+      st.noCaus = d.createTexture({ label: 'light/no caustics', size: [1, 1], format: RF, usage: T.TEXTURE_BINDING });
+      st.noCausView = st.noCaus.createView({ label: 'light/no caustics view' });
     });
     // the start set's pipelines
     const [mRaw, mMip, mSoft, mBake, mOcc] = await Promise.all(['shadowRaw', 'shadowMip', 'shadowSoft', 'bake', 'occupancy']
@@ -211,9 +261,9 @@ class Light {
     st.active = await this._variant(this.quality.optics, this.quality.precision);
   }
 
-  /** The composite for optics bits and a precision (made once, kept). */
-  async _variant(optics, precision, raw = false) {
-    const bits = opticsBits(optics), key = `${bits}:${precision}${raw ? ':raw' : ''}`, st = this.st;
+  /** The composite for optics bits and a precision (made once, kept); raw and debug: tests and tools only. */
+  async _variant(optics, precision, raw = false, debug = 0) {
+    const bits = opticsBits(optics), key = `${bits}:${precision}${raw ? ':raw' : ''}${debug ? ':debug' + debug : ''}`, st = this.st;
     if (st.variants.has(key)) return st.variants.get(key);
     const f16 = precision === 'f16';
     if (precision !== 'f32' && precision !== 'f16') throw new Error(this._fail('quality', `no precision ${precision} (f32 or f16)`));
@@ -224,11 +274,43 @@ class Light {
     const pipe = await this._scoped(`composite ${key}`, () => this.device.createRenderPipelineAsync({
       label: `light/composite ${bits} ${precision}`, layout: st.plComp,
       vertex: { module: m, entryPoint: 'vsFull' },
-      fragment: { module: m, entryPoint: 'fsComposite', targets: [{ format: this.format }], constants: { OPTICS: bits, RAW_OUT: raw ? 1 : 0 } },
+      fragment: { module: m, entryPoint: 'fsComposite', targets: [{ format: this.format }], constants: { OPTICS: bits, RAW_OUT: raw ? 1 : 0, DEBUG: debug } },
       primitive: { topology: 'triangle-list' } }));
     const v = { key, bits, precision, pipe };
     st.variants.set(key, v);
     return v;
+  }
+  /** What the optics need beyond the start set, made once (after the first frame, when a quality asks): the env's pipeline; the caustics' pipelines, accumulator and textures. */
+  async _opticsParts(bits) {
+    const st = this.st, d = this.device, T = GPUTextureUsage, U = GPUBufferUsage;
+    const frag = (module, entryPoint, label, layout) => d.createRenderPipelineAsync({ label: `light/${label}`, layout,
+      vertex: { module, entryPoint: 'vsFull' }, fragment: { module, entryPoint, targets: [{ format: RF }] }, primitive: { topology: 'triangle-list' } });
+    if ((bits & OPTICS.ENV) && !st.pEnv) {
+      const m = await this._module('env module', wgslFor('env'));
+      st.pEnv = await this._scoped('env pipeline', () => frag(m, 'fsEnv', 'env', st.plEnv));
+    }
+    if ((bits & OPTICS.CAUSTICS) && !st.pPhoton) {
+      const [mP, mR] = await Promise.all([this._module('caustic photons module', wgslFor('causticPhoton')), this._module('caustic resolve module', wgslFor('causticResolve'))]);
+      const [pP, pR] = await this._scoped('caustic pipelines', () => Promise.all([
+        d.createComputePipelineAsync({ label: 'light/caustic photons', layout: st.plPhoton, compute: { module: mP, entryPoint: 'csPhoton' } }),
+        frag(mR, 'fsCausticResolve', 'caustic resolve', st.plResolve)]));
+      const caus = await this._scoped('caustic set', () => {
+        const N = CAUSTIC_TEX, accBytes = (3 * N * N + 8) * 4;
+        const acc = d.createBuffer({ label: 'light/caustic sums', size: accBytes, usage: U.STORAGE | U.COPY_DST | U.COPY_SRC });
+        const tex = [0, 1].map(s => [0, 1].map(k => {
+          const t = d.createTexture({ label: `light/caustics ${'AB'[s]}${k}`, size: [N, N], format: RF, usage: T.RENDER_ATTACHMENT | T.TEXTURE_BINDING | T.COPY_SRC });
+          return { tex: t, view: t.createView({ label: `light/caustics ${'AB'[s]}${k} view` }) };
+        }));
+        const job = [0, 1].map(s => d.createBuffer({ label: `light/caustics ${'AB'[s]} job`, size: 128, usage: U.UNIFORM | U.COPY_DST }));
+        const resolveGroups = [0, 1].map(s => d.createBindGroup({ label: `light/caustic resolve ${'AB'[s]} group`, layout: st.gResolve, entries: [
+          { binding: 0, resource: { buffer: job[s] } }, { binding: 1, resource: { buffer: acc } }] }));
+        return { acc, accBytes, tex, job, resolveGroups, bytes: accBytes + 4 * N * N * 8 + 256 };
+      });
+      st.caus = caus; st.pPhoton = pP; st.pResolve = pR;
+      st.bytes += caus.bytes;
+      // the composite's groups and the photons' (the set's occupancy) are made again with the caustics' textures in them
+      if (this.glassRec) await this._refresh('caustics');
+    }
   }
 
   /* ---- what the host says ---------------------------------------------------------------- */
@@ -279,7 +361,12 @@ class Light {
     const next = { ...this.quality, ...q };
     next.optics = opticsBits(next.optics);
     if (!(next.shadowSize >= 64 && next.shadowSize <= 2048 && (next.shadowSize & (next.shadowSize - 1)) === 0)) throw new Error(`light.setQuality: shadowSize ${next.shadowSize} (a power of two, 64-2048)`);
-    const v = await this._variant(next.optics, next.precision, !!next.raw);
+    if (!(next.causticSpacing >= 0.1 && next.causticSpacing <= 4)) throw new Error(`light.setQuality: causticSpacing ${next.causticSpacing} (cells between photons, 0.1-4)`);
+    if (!(next.causticTexel >= 0.5 && next.causticTexel <= 16)) throw new Error(`light.setQuality: causticTexel ${next.causticTexel} (cells, 0.5-16)`);
+    if (!(next.photonsPerSlice >= 1024 && next.photonsPerSlice <= (1 << 21))) throw new Error(`light.setQuality: photonsPerSlice ${next.photonsPerSlice} (1024 to 2M)`);
+    if (![0, 1, 2].includes(next.debug)) throw new Error(`light.setQuality: debug ${next.debug} (0, or 1 and 2 for tools)`);
+    await this._opticsParts(next.optics);
+    const v = await this._variant(next.optics, next.precision, !!next.raw, next.debug);
     const resize = next.shadowSize !== this.quality.shadowSize;
     this.quality = next;
     this.st.pendingVariant = v;
@@ -360,8 +447,9 @@ class Light {
           usage: T.RENDER_ATTACHMENT | T.TEXTURE_BINDING | T.COPY_DST | T.COPY_SRC }));
         n.sand = { texture: tex, view: tex.createView({ label: 'light/sand layer view' }), w: ss.w, h: ss.h, format: this.sandFormat,
           cellToTexel: { scaleX: ss.w / g.W, scaleY: ss.h / g.H, scale: (ss.w / g.W + ss.h / g.H) / 2, x0: ss.w / 2, y0: ss.h / 2 } };
-        n.occBuf = own(d.createBuffer({ label: 'light/sand occupancy', size: Math.max(16, ss.h * 16), usage: U.STORAGE | U.COPY_DST }));
-        d.queue.writeBuffer(n.occBuf, 0, new Float32Array(ss.h * 4));
+        // (the rows' discs, then their mean colours: 2h vec4f)
+        n.occBuf = own(d.createBuffer({ label: 'light/sand occupancy', size: Math.max(32, ss.h * 32), usage: U.STORAGE | U.COPY_DST }));
+        d.queue.writeBuffer(n.occBuf, 0, new Float32Array(ss.h * 8));
       }
       if (!n.sand) {
         // (no sand layer yet: a transparent stand-in, so that the light can draw the room alone)
@@ -369,7 +457,7 @@ class Light {
         d.queue.writeTexture({ texture: tex }, new Uint8Array(4), { bytesPerRow: 4 }, [1, 1]);
         n.sand = { texture: tex, view: tex.createView({ label: 'light/no sand view' }), w: 1, h: 1, format: 'rgba8unorm', none: true,
           cellToTexel: { scaleX: 1, scaleY: 1, scale: 1, x0: 0.5, y0: 0.5 } };
-        n.occBuf = own(d.createBuffer({ label: 'light/sand occupancy', size: 16, usage: U.STORAGE | U.COPY_DST }));
+        n.occBuf = own(d.createBuffer({ label: 'light/sand occupancy', size: 32, usage: U.STORAGE | U.COPY_DST }));
       }
       n.occGroup = d.createBindGroup({ label: 'light/occupancy group', layout: st.gOcc, entries: [
         { binding: 0, resource: n.sand.view }, { binding: 1, resource: { buffer: n.occBuf } }] });
@@ -400,13 +488,20 @@ class Light {
         sh.softGroup = d.createBindGroup({ label: `light/shadow soft ${'AB'[s]} group`, layout: st.gTex, entries: [
           { binding: 0, resource: { buffer: sh.rawUni } }, { binding: 1, resource: sh.rawAll }] });
       }
-      // the composite's groups: one for each pair of bakes in use (A's and B's front)
+      // the composite's groups: one for each pair of bakes in use (A's and B's front); the envs, both caustic textures of
+      // each set (the uniforms say which is newer) and the sand's occupancy rows (the parts' own shadows) in each
       const cracks = this.inputs.cracks ? (this.inputs.cracks.view || this.inputs.cracks.createView({ label: 'light/cracks view' })) : st.noCracksView;
+      const cv = (s, k) => (st.caus ? st.caus.tex[s][k].view : st.noCausView);
       n.compGroups = [0, 1, 2, 3].map(c => d.createBindGroup({ label: `light/composite group ${c}`, layout: st.gComp, entries: [
         { binding: 0, resource: n.sand.view }, { binding: 1, resource: st.bake[0][c & 1].view }, { binding: 2, resource: st.bake[1][c >> 1].view },
         { binding: 3, resource: n.shadow[0].softView }, { binding: 4, resource: n.shadow[1].softView }, { binding: 5, resource: cracks },
-        { binding: 6, resource: { buffer: st.spillBuf } }] }));
-      n.bytes = n.latheBytes + n.sand.w * n.sand.h * 4 + n.sand.h * 16 + 2 * size * size * 8 * (1 + 4 / 3);
+        { binding: 6, resource: { buffer: st.spillBuf } }, { binding: 7, resource: st.env[0].view }, { binding: 8, resource: st.env[1].view },
+        { binding: 9, resource: cv(0, 0) }, { binding: 10, resource: cv(0, 1) }, { binding: 11, resource: cv(1, 0) }, { binding: 12, resource: cv(1, 1) },
+        { binding: 13, resource: { buffer: n.occBuf } }] }));
+      // the caustics' photons read the set's occupancy (the sand in the way)
+      n.photonGroups = st.caus ? [0, 1].map(s => d.createBindGroup({ label: `light/caustic photons ${'AB'[s]} group`, layout: st.gPhoton, entries: [
+        { binding: 0, resource: { buffer: st.caus.job[s] } }, { binding: 1, resource: { buffer: st.caus.acc } }, { binding: 2, resource: { buffer: n.occBuf } }] })) : null;
+      n.bytes = n.latheBytes + n.sand.w * n.sand.h * 4 + n.sand.h * 32 + 2 * size * size * 8 * (1 + 4 / 3);
       return n;
     }).catch(e => { for (const o of made) try { o.destroy(); } catch (x) { /* gone */ } throw e; });
     // staged: a set staged before and never used goes, but for what this one or the set in use holds
@@ -494,6 +589,48 @@ class Light {
     const half = R.Rb * k + Math.min(reach * tanA, R.Rb * k) + 4 * R.Rb * k / this.quality.shadowSize;
     return { o, eu, ev, half, texel: 2 * half / this.quality.shadowSize };
   }
+  /**
+   * A set's caustics for a pose (B.3, tier 1): the photons' grid across the light over the glass's
+   * box (spacing causticSpacing, as many slices as photonsPerSlice asks), and the atlas where they
+   * land: the table's top from its front edge back and the wall above it, over the glass's straight
+   * shadow and a margin about the glass (texel causticTexel, or coarser to fit CAUSTIC_TEX).
+   */
+  _causticJob(set, pose) {
+    const R = this._room(), g = this.glassRec, l = this._lightOf(set), L = norm(l.dir), k = pose.glass.k || 1, qq = this.quality;
+    const eu = norm(cross([0, 1, 0], L)), ev = cross(L, eu), G = [pose.glass.x, pose.glass.y, 0];
+    const rx = g.rMax, hy = g.outerY, pts = [];
+    for (const x of [-rx, rx]) for (const y of [-hy, hy]) for (const z of [-rx, rx]) pts.push(Pose.glassToRoom(pose, [x, y, z]));
+    const h = qq.causticSpacing * k;
+    let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
+    for (const P of pts) { const dd = sub(P, G), u = dot(dd, eu), v = dot(dd, ev); u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v); }
+    u0 -= h; v0 -= h; u1 += h; v1 += h;
+    const nu = Math.max(1, Math.ceil((u1 - u0) / h)), nv = Math.max(1, Math.ceil((v1 - v0) / h));
+    const origin = [G[0] + u0 * eu[0] + v0 * ev[0], G[1] + u0 * eu[1] + v0 * ev[1], G[2] + u0 * eu[2] + v0 * ev[2]];
+    const far = R.Rb * k + 8;
+    // the atlas: about the glass, and over where its box's straight shadow falls (the table, else the wall behind it)
+    const yt = R.yt, zw = R.wallZ, zf = R.frontZ, Rg = rx * k;
+    let x0 = G[0] - 2 * Rg, x1 = G[0] + 2 * Rg, y1 = yt + 2.5 * Rg;
+    for (const P of pts) {
+      let onTable = false;
+      if (L[1] > 1e-6) {
+        const t = (P[1] - yt) / L[1], Z = P[2] - t * L[2];
+        if (Z >= zw) { onTable = true; const X = P[0] - t * L[0]; x0 = Math.min(x0, X - Rg); x1 = Math.max(x1, X + Rg); }
+      }
+      if (!onTable && L[2] > 1e-6) {
+        const t = (P[2] - zw) / L[2], X = P[0] - t * L[0], Y = P[1] - t * L[1];
+        x0 = Math.min(x0, X - Rg); x1 = Math.max(x1, X + Rg); y1 = Math.max(y1, Y + Rg);
+      }
+    }
+    x0 = Math.max(x0, G[0] - 8 * Rg); x1 = Math.min(x1, G[0] + 8 * Rg); y1 = Math.min(y1, yt + 8 * Rg);
+    const N = CAUSTIC_TEX;
+    const tau = Math.max(qq.causticTexel, (x1 - x0) / (N - 2), (zf - zw + y1 - yt) / (N - 2));
+    const W = Math.min(N, Math.ceil((x1 - x0) / tau)), Rt = Math.ceil((zf - zw) / tau), H = Math.min(N, Rt + Math.ceil((y1 - yt) / tau));
+    const S = Math.max(1, Math.ceil(nu * nv / qq.photonsPerSlice));
+    const data = new Float32Array(32);
+    data.set([...origin, far, ...scale(eu, h), nu, ...scale(ev, h), nv, ...L, set, x0, tau, W, H, zf, Rt, yt, S, h * h, N, 0, 0,
+      ...G, Math.tan(l.disc + VEIL_SPREAD * l.veil)]);
+    return { data, S, nu, nv, h, perSlice: nu * Math.ceil(nv / S), frame: { x0, tau, W, H, zf, Rt, yt, zw } };
+  }
   _targetOf(target) {
     if (!target) throw new Error('light.encode: no target');
     if (typeof target.createView === 'function') {
@@ -504,7 +641,7 @@ class Light {
     if (target.view) return { view: target.view, w: target.width, h: target.height };
     return { view: target, w: Math.round(this.size.w * this.size.dpr), h: Math.round(this.size.h * this.size.dpr) };
   }
-  _writeFrame(tw, th, pose, now, used) {
+  _writeFrame(tw, th, pose, now, used, tile = null) {
     const F = this.frameF, R = this._room(), g = this.glassRec, c = this.cur, i = this.inputs, sc = this.scene, q = R.q;
     F.fill(0);
     const put = (name, a, b = 0, cc = 0, dd = 0) => { const o = FRAME_AT[name]; F[o] = a; F[o + 1] = b; F[o + 2] = cc; F[o + 3] = dd; };
@@ -544,6 +681,8 @@ class Light {
     const sp = i.spill;
     put('spill', sp ? sp.x0 : 0, sp ? sp.x1 : 0, sp && sp.heights ? Math.min(sp.heights.length, SPILL_BINS) : 0, sp ? (sp.depth || 24 * q) : 0);
     put('frm', g.frame.capHalf, g.frame.slabH, R.ring.half, R.ring.h);
+    put('tile', tile ? tile.x : 0, tile ? tile.y : 0, this.quality.excessGain, this.quality.hdr ? 1 : 0);
+    put('optx', N_GLASS, N_SPREAD, 0, ENV_TEXEL);
     for (let s = 0; s < 2; s++) {
       const l = this._lightOf(s), L = norm(l.dir), base = LIGHTS_AT + s * 4 * LIGHT_VEC4;
       const lp = (name, x, y, z, ww) => { const o = base + LIGHT_AT[name]; F[o] = x; F[o + 1] = y; F[o + 2] = z; F[o + 3] = ww; };
@@ -560,6 +699,14 @@ class Light {
         lp('sm1', ...sm.eu, sm.texel);
         lp('sm2', ...sm.ev, 1);
       }
+      const cs = this.per[s].caus, fr = cs.frame;
+      if (cs.made && fr) {
+        lp('ca0', fr.x0, fr.tau, fr.W, fr.H);
+        lp('ca1', fr.zf, fr.Rt, fr.yt, 1);
+        // (the veil fades the caustics to nothing, B.2)
+        lp('ca2', cs.level * (1 - l.veil), cs.mix, cs.front, CAUSTIC_TEX);
+      }
+      lp('env', this.per[s].envEver ? 1 : 0, ENV_SIZE, ENV_MIPS, 0);
     }
     this.device.queue.writeBuffer(this.st.frameBuf, 0, F);
   }
@@ -589,7 +736,75 @@ class Light {
       out.bake.push({ set: s, from: BAKE_SLICES - p.bakeLeft, count: nb });
       if (!whole) left -= nb;
     }
+    // the reflection environment (ENV): with the bake's key, one pass a set (a slice's worth); a set in use without one, at once
+    out.env = [];
+    const bits = this.st.active.bits;
+    for (const s of used) {
+      const p = this.per[s];
+      if (p.bakeKey !== p.envKey) { p.envKey = p.bakeKey; p.envDue = true; }
+      if (!(bits & OPTICS.ENV) || !this.st.pEnv || !p.envDue) continue;
+      if (p.envEver && left <= 0) continue;
+      out.env.push(s);
+      p.envDue = false;
+      if (p.envEver) left -= 1;
+      p.envEver = true;
+    }
+    out.caustic = [];
+    this._dueCaustics(out, used, pose, poseKey, now, left, !Number.isFinite(slices));
     return out;
+  }
+  /**
+   * The caustics due this frame (prepare; B.1's table, "Table glints"): each set drawn keeps its
+   * shown textures' strength (out over 150 ms once its glass, light or optics change; back over
+   * 400 ms once made again) and share (a refresh while the sand flows cross-fades over 400 ms, at
+   * most every 2 s); a job starts once the glass has settled for 150 ms (at once on a whole frame),
+   * one at a time (one accumulator), and spends the slices left; the frame its last slice is
+   * recorded in, it is resolved into the set's older texture, which becomes the newer.
+   */
+  _dueCaustics(out, used, pose, poseKey, now, left, whole) {
+    const st = this.st, bits = st.active.bits, qq = this.quality;
+    const on = !!(bits & OPTICS.CAUSTICS) && !!st.caus && !!st.pPhoton && !!st.pResolve;
+    const pathBits = bits & (OPTICS.REFRACT | OPTICS.OUTER | OPTICS.INNER | OPTICS.TIR | OPTICS.SAND_TINT);
+    const sandKey = this.occCount + (out.occ ? 1 : 0);
+    for (const s of [0, 1]) {
+      const cs = this.per[s].caus;
+      const dt = cs.lastNow === null ? 0 : Math.max(0, now - cs.lastNow);
+      cs.lastNow = now;
+      if (!on) { cs.level = 0; if (cs.job) { cs.job = null; if (this.causOwner === s) this.causOwner = -1; } continue; }
+      if (!used.includes(s)) continue;
+      const base = `${this.per[s].lightKey}|${this.gen.scene}|${this.gen.glass}|${poseKey}|${qq.causticSpacing}|${qq.causticTexel}|${qq.photonsPerSlice}|${pathBits}`;
+      if (poseKey !== cs.poseKey) { cs.poseKey = poseKey; cs.poseSince = now; }
+      const settled = whole || now - cs.poseSince >= CAUSTIC_SETTLE_MS;
+      const stale = cs.shownBase !== base;
+      if (cs.job && cs.job.base !== base) { cs.job = null; if (this.causOwner === s) this.causOwner = -1; }
+      const refresh = !stale && cs.shownSand !== sandKey && now - cs.madeAt >= CAUSTIC_REFRESH_MS && cs.mix >= 1;
+      if (!cs.job && settled && (stale || refresh)) {
+        const jb = this._causticJob(s, pose);
+        cs.job = { base, sand: sandKey, next: 0, total: jb.S, jb, kind: stale ? 'new' : 'refresh' };
+      }
+      // the fades
+      if (stale) cs.level = Math.max(0, cs.level - dt / CAUSTIC_OUT_MS);
+      else if (cs.fadeIn) { cs.level = Math.min(1, cs.level + dt / CAUSTIC_IN_MS); if (cs.level >= 1) cs.fadeIn = false; }
+      if (cs.mix < 1) cs.mix = Math.min(1, cs.mix + dt / CAUSTIC_IN_MS);
+      // the slices: one job at a time holds the sums
+      const job = cs.job;
+      if (!job || (this.causOwner !== -1 && this.causOwner !== s) || (!whole && left <= 0)) continue;
+      const n = whole ? job.total - job.next : Math.min(job.total - job.next, left);
+      if (n <= 0) continue;
+      const rec = { set: s, first: job.next, count: n, clear: job.next === 0, jb: job.jb, into: -1 };
+      out.caustic.push(rec);
+      this.causOwner = s;
+      job.next += n;
+      if (!whole) left -= n;
+      if (job.next === job.total) {
+        rec.into = 1 - cs.front;
+        cs.front = 1 - cs.front; cs.frame = job.jb.frame; cs.made = true; cs.madeAt = now; cs.shownBase = job.base; cs.shownSand = job.sand;
+        if (job.kind === 'new' || cs.level <= 0) { cs.level = whole ? 1 : 0; cs.fadeIn = !whole; cs.mix = 1; }
+        else cs.mix = whole ? 1 : 0;
+        cs.job = null; this.causOwner = -1;
+      }
+    }
+    return left;
   }
   _pass(enc, label, view, pipe, groups, scissors) {
     const p = enc.beginRenderPass({ label: `light/${label}`, colorAttachments: [{ view, loadOp: scissors ? 'load' : 'clear', storeOp: 'store', clearValue: { r: 0, g: 0, b: 0, a: 0 } }] });
@@ -611,24 +826,50 @@ class Light {
     for (let k = b.from; k < b.from + b.count; k++) sc.push([0, k * rows, ATLAS.w, rows]);
     this._pass(enc, `bake ${'AB'[b.set]}`, into || st.bake[b.set][1 - this.per[b.set].bakeFront].view, st.pBake, [this.cur.group0, st.bakeGroups[b.set]], sc);
   }
+  /** A set's reflection environment: the map, then its mips. */
+  _envPasses(enc, s) {
+    const st = this.st, e = st.env[s];
+    this._pass(enc, `env ${'AB'[s]}`, e.lv[0], st.pEnv, [this.cur.group0, e.group]);
+    for (let l = 1; l < ENV_MIPS; l++) this._pass(enc, `env mip ${'AB'[s]} ${l}`, e.lv[l], st.pMip, [this.cur.group0, e.mipGroups[l - 1]]);
+  }
+  /** Caustic slices of a set's job (its uniforms written beforehand): the sums cleared at its first, the photons, the resolve after its last. */
+  _causticPasses(enc, c) {
+    const st = this.st, ca = st.caus;
+    if (c.clear) enc.clearBuffer(ca.acc);
+    const p = enc.beginComputePass({ label: `light/caustic photons ${'AB'[c.set]}` });
+    p.setPipeline(st.pPhoton); p.setBindGroup(0, this.cur.group0); p.setBindGroup(1, this.cur.photonGroups[c.set]);
+    p.dispatchWorkgroups(Math.ceil(c.jb.perSlice / 64), c.count);
+    p.end();
+    this.n.passes++;
+    if (c.into >= 0) this._pass(enc, `caustic resolve ${'AB'[c.set]}`, ca.tex[c.set][c.into].view, st.pResolve, [this.cur.group0, ca.resolveGroups[c.set]]);
+  }
+  /** A job's uniforms with the first slice of this frame's dispatch. */
+  _writeJob(c) {
+    const d = c.jb.data.slice();
+    d[26] = c.first;
+    this.device.queue.writeBuffer(this.st.caus.job[c.set], 0, d);
+  }
 
   /**
    * The frame: what is due (the sand's occupancy, the shadow maps of a move, bake slices within the
    * budget `slices`, Infinity on a first frame), then the composite into target (a GPUTexture of
    * the light's format, { view, width, height }, or a view of the size setSize gave). Records only.
    */
-  encode(enc, target, pose, { now = 0, sandMoved = false, slices = 1 } = {}) {
+  encode(enc, target, pose, { now = 0, sandMoved = false, slices = 1, tile = null } = {}) {
     this._swap();
     if (!this._ready()) throw new Error('light: not ready (a glass, a size and a light are needed first)');
     // prepare
     const tg = this._targetOf(target), due = this._due(pose, now, sandMoved, slices), c = this.cur, st = this.st;
+    for (const cj of due.caustic) this._writeJob(cj);
     if (this.spillKey !== `${this.gen.spill}`) {
       const sp = this.inputs.spill, a = new Float32Array(SPILL_BINS);
       if (sp && sp.heights) a.set(Array.from(sp.heights).slice(0, SPILL_BINS));
       this.device.queue.writeBuffer(st.spillBuf, 0, a);
       this.spillKey = `${this.gen.spill}`;
     }
-    this._writeFrame(tg.w, tg.h, pose, now, due.used);
+    // (a still in tiles: the target is a band at tile.x, tile.y of a frame tile.w x tile.h device px)
+    if (tile) this._writeFrame(tile.w, tile.h, pose, now, due.used, tile);
+    else this._writeFrame(tg.w, tg.h, pose, now, due.used);
     // record
     this.n.passes = 0;
     if (due.occ) {
@@ -645,6 +886,8 @@ class Light {
       p.bakeLeft -= b.count;
       if (!p.bakeLeft) { p.bakeFront = 1 - p.bakeFront; p.bakeEver = true; }
     }
+    for (const s of due.env) this._envPasses(enc, s);
+    for (const cj of due.caustic) this._causticPasses(enc, cj);
     const group = c.compGroups[this.per[0].bakeFront | (this.per[1].bakeFront << 1)];
     this._pass(enc, 'composite', tg.view, st.active.pipe, [c.group0, group]);
     this.n.frames++;
@@ -666,14 +909,27 @@ class Light {
     else if (job === 'bake') this._bakeSlices(enc, { set: 0, from: 0, count: BAKE_SLICES }, scratch);
     else if (job === 'bake-slice') this._bakeSlices(enc, { set: 0, from: (opts.k || 0) % BAKE_SLICES, count: 1 }, scratch);
     else if (job === 'shadow') this._shadowPasses(enc, 0);
-    else throw new Error(`light: no bench job ${job} (composite, bake, bake-slice, shadow; caustics come with A2b)`);
+    else if (job === 'caustic-slice') {
+      // one slice of set A's caustics for the pose, into the sums (a job in progress starts again: the sums are the bench's now)
+      if (!st.caus || !st.pPhoton) throw new Error('light: no caustics to bench (setQuality with the CAUSTICS bit first)');
+      for (const p of this.per) if (p.caus.job) p.caus.job.next = 0;
+      this.causOwner = -1;
+      const jb = this._causticJob(0, pose), cj = { set: 0, first: (opts.k || 0) % jb.S, count: 1, clear: false, jb, into: -1 };
+      this._writeJob(cj);
+      this._causticPasses(enc, cj);
+    }
+    else throw new Error(`light: no bench job ${job} (composite, bake, bake-slice, shadow, caustic-slice)`);
   }
 
   stats() {
     const c = this.cur, st = this.st;
-    return { passes: this.n.passes, slicesPending: this.per[0].bakeLeft + this.per[1].bakeLeft, bytes: (st ? st.bytes : 0) + (c ? c.bytes : 0),
+    const causLeft = this.per.reduce((a, p) => a + (p.caus.job ? p.caus.job.total - p.caus.job.next : 0), 0);
+    return { passes: this.n.passes, slicesPending: this.per[0].bakeLeft + this.per[1].bakeLeft + causLeft, bytes: (st ? st.bytes : 0) + (c ? c.bytes : 0),
       errors: this.n.errors, frames: this.n.frames, swaps: this.n.swaps, build: this.build, kind: this.kind,
-      quality: { ...this.quality, active: st && st.active ? st.active.key : null } };
+      quality: { ...this.quality, active: st && st.active ? st.active.key : null },
+      caustics: this.per.map(p => ({ made: p.caus.made, level: p.caus.level, mix: p.caus.mix, job: p.caus.job ? { next: p.caus.job.next, total: p.caus.job.total } : null,
+        frame: p.caus.frame ? { ...p.caus.frame } : null })),
+      env: this.per.map(p => p.envEver) };
   }
 
   /** On a new device after a loss: everything made again from what was said (the cracks' texture was the old device's: give it again). */
@@ -681,9 +937,11 @@ class Light {
     this.device = device;
     this.views = new WeakMap(); this.cur = null; this.next = null; this.chain = Promise.resolve();
     this.inputs.cracks = null;
-    for (const p of this.per) { p.bakeKey = ''; p.bakeEver = false; p.shadowKey = ''; p.sm = null; p.bakeFront = 0; }
-    this.occGen = -1;
+    for (const p of this.per) { p.bakeKey = ''; p.bakeEver = false; p.shadowKey = ''; p.sm = null; p.bakeFront = 0; p.envKey = ''; p.envEver = false; p.caus = Light._causState(); }
+    this.occGen = -1; this.causOwner = -1;
     await this._build();
+    await this._opticsParts(this.quality.optics);
+    this.st.active = await this._variant(this.quality.optics, this.quality.precision, !!this.quality.raw, this.quality.debug || 0);
     if (this.glassRec) await this._refresh('rebuild');
     return true;
   }
@@ -692,7 +950,9 @@ class Light {
     if (this.next) this._drop(this.next, [this.cur]);
     if (this.cur) this._drop(this.cur, []);
     if (st) {
-      for (const o of [st.frameBuf, st.spillBuf, st.noCracks, ...st.bakeUni, ...st.bake.flat().map(b => b.tex)]) try { o.destroy(); } catch (x) { /* gone */ }
+      const extra = [st.noCaus, ...st.env.map(e => e.tex), ...st.env.flatMap(e => [e.passUni, ...e.mipUni])];
+      if (st.caus) extra.push(st.caus.acc, ...st.caus.job, ...st.caus.tex.flat().map(t => t.tex));
+      for (const o of [st.frameBuf, st.spillBuf, st.noCracks, ...st.bakeUni, ...st.bake.flat().map(b => b.tex), ...extra]) try { o.destroy(); } catch (x) { /* gone */ }
     }
     this.cur = null; this.next = null; this.st = null;
   }
@@ -709,13 +969,15 @@ export function penumbraStretch(L, n, eu, ev) {
 
 /**
  * The glass record's lathes as the WGSL reads them (wgsl/lathe.mjs): every table, its max and min
- * pyramids in one Float32Array; four vec4f a record. Record 0 the bore, 1 the outer surface, 2.. parts.
+ * pyramids in one Float32Array; four vec4f a record. Record 0 the bore, 1 the outer surface, 2.. parts
+ * (a post's wood grain runs along it, a cap's across).
  */
 export function packLathes(g) {
   const items = [
     { rows: g.bore, pyr: g.borePyr, axis: [0, 0], y0: 0, y1: g.boreY, mirror: true, base: 0, room: false, rMax: Math.max(...g.bore), material: 0 },
     { rows: g.outer, pyr: g.outerPyr, axis: [0, 0], y0: 0, y1: g.outerY, mirror: true, base: 0, room: false, rMax: Math.max(...g.outer), material: 0 }
-  ].concat(g.parts.map(p => ({ rows: p.rows, pyr: p.pyr, axis: p.axis, y0: p.y0, y1: p.y1, mirror: p.mirror, base: p.base, room: p.room, rMax: p.rMax, material: 1 })));
+  ].concat(g.parts.map(p => ({ rows: p.rows, pyr: p.pyr, axis: p.axis, y0: p.y0, y1: p.y1, mirror: p.mirror, base: p.base, room: p.room, rMax: p.rMax, material: 1,
+    style: /^post/.test(p.id) ? 1 : 0 })));
   let n = 0;
   for (const it of items) n += it.rows.length + 2 * it.pyr.max.length;
   const data = new Float32Array(n), recs = new Float32Array(items.length * 16);
@@ -725,7 +987,7 @@ export function packLathes(g) {
     const offMax = at; data.set(it.pyr.max, at); at += it.pyr.max.length;
     const offMin = at; data.set(it.pyr.min, at); at += it.pyr.min.length;
     recs.set([it.axis[0], it.axis[1], it.y0, it.y1, it.rows.length, it.pyr.leaves, offR, offMax, offMin, it.mirror ? 1 : 0, it.base, it.room ? 1 : 0,
-      it.rMax, it.material, 0, 0], 16 * i);
+      it.rMax, it.material, it.style || 0, 0], 16 * i);
   });
   return { data, recs, nParts: g.parts.length };
 }

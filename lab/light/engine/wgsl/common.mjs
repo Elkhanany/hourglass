@@ -77,7 +77,9 @@ export const FRAME_FIELDS = [
   ['mat1', "the frame's finish: metal, grain; -; -"],
   ['sandCol', "the sand's mean colour (linear rgb), its glow's strength"],
   ['spill', 'the spill: x from, x to (cells), bins, its depth (cells)'],
-  ['frm', "the frame: the slab's half-width and height; the ring's half-width and height (cells)"]
+  ['frm', "the frame: the slab's half-width and height; the ring's half-width and height (cells)"],
+  ['tile', "the target's origin in the frame (device px: a still drawn in tiles), the excess's gain, HDR out (0 or 1)"],
+  ['optx', "the glass's index, its spread each way (red, blue), cells a device pixel, the env's texel (rad)"]
 ];
 export const LIGHT_FIELDS = [
   ['dir', 'toward the light, E'],
@@ -88,7 +90,11 @@ export const LIGHT_FIELDS = [
   ['pen', "tan of the light's angular radius with the veil, the direct share, the window's penumbra stretch along its width and height"],
   ['sm0', "its shadow map: origin (cells), half extent"],
   ['sm1', "its shadow map: across axis, texel (cells)"],
-  ['sm2', "its shadow map: up axis, made (0 or 1)"]
+  ['sm2', "its shadow map: up axis, made (0 or 1)"],
+  ['ca0', "its caustics' atlas: x from (cells), texel (cells), width and height used (texels)"],
+  ['ca1', "its caustics' atlas: the table's front z, the table's rows, the wall's foot y, made (0 or 1)"],
+  ['ca2', "its caustics: strength (the fades), the newer texture's share, which is newer (0 or 1), the atlas's texture size"],
+  ['env', "its reflection environment: made (0 or 1), its size (texels), mips, -"]
 ];
 export const LIGHT_VEC4 = LIGHT_FIELDS.length;
 /** Offsets (in floats) of each field in the uniform buffer, and the light blocks after them. */
@@ -164,6 +170,7 @@ fn fbm(p: vec2f, fp: f32) -> f32 {
   var q = p;
   for (var i = 0; i < 4; i++) {
     let fade = 1.0 - smoothstep(0.25, 0.6, fp * exp2(f32(i)));
+    if (fade <= 0.0) { break; }        // (the finer octaves fade sooner: none of them is left)
     s += a * vnoise(q) * fade;
     q = q * 2.03 + vec2f(17.1, 9.7);
     a *= 0.5;
@@ -176,6 +183,72 @@ fn fresnel(c: f32) -> f32 {
   let m = 1.0 - sat(c);
   let m2 = m * m;
   return 0.04 + 0.96 * m2 * m2 * m;
+}
+
+/** The glass's refractive index, and how far it spreads each way, red below and blue above (DISPERSION: (nB - nR) / (n - 1) = 1.6 %, crown glass's). */
+const N_GLASS: f32 = 1.5;
+const N_SPREAD: f32 = 0.004;
+
+/** What a surface does to a ray: the way on (through it, or back under total internal reflection), the share it reflects (T = 1 - R). */
+struct Bend { d: vec3f, R: f32, tir: bool };
+
+/**
+ * A ray going d (unit) meets a surface (normal n, either way round) from a medium of index n1 into
+ * one of n2: Snell's law for the way on; Schlick's reflectance with the cosine on the thinner
+ * medium's side, so that R is the same both ways through a surface and reaches 1 at the critical
+ * angle; past it, total internal reflection (R 1, the way on mirrored). R + T = 1 at every angle.
+ */
+fn bend(d: vec3f, nIn: vec3f, n1: f32, n2: f32) -> Bend {
+  var n = nIn;
+  var ci = -dot(d, n);
+  if (ci < 0.0) { n = -n; ci = -ci; }
+  ci = min(ci, 1.0);
+  let eta = n1 / n2;
+  let k = 1.0 - eta * eta * (1.0 - ci * ci);
+  var b: Bend;
+  if (k <= 0.0) { b.tir = true; b.R = 1.0; b.d = d + 2.0 * ci * n; return b; }
+  let ct = sqrt(k);
+  b.tir = false;
+  b.d = normalize(eta * d + (eta * ci - ct) * n);
+  let r0 = (n1 - n2) / (n1 + n2);
+  let m = 1.0 - select(ci, ct, n1 > n2);
+  let m2 = m * m;
+  b.R = r0 * r0 + (1.0 - r0 * r0) * m2 * m2 * m;
+  return b;
+}
+/** A surface crossed: bend's when refracting (Snell, Schlick, total internal reflection); else the core's straight way, the surface letting 1 - F(|cos|) through and nothing mirrored whole (the shadow map's model). */
+fn crossingIf(d: vec3f, n: vec3f, n1: f32, n2: f32, refr: bool) -> Bend {
+  if (refr) { return bend(d, n, n1, n2); }
+  var b: Bend;
+  b.d = d; b.tir = false; b.R = fresnel(abs(dot(d, n)));
+  return b;
+}
+/** The way a ray going d leaves a mirror of normal n (either way round). */
+fn mirror(d: vec3f, n: vec3f) -> vec3f { return d - 2.0 * dot(d, n) * n; }
+
+/** Schlick's reflectance of a metal (F0 its colour) at cos theta. */
+fn fresnel3(f0: vec3f, c: f32) -> vec3f {
+  let m = 1.0 - sat(c);
+  let m2 = m * m;
+  return f0 + (vec3f(1.0) - f0) * (m2 * m2 * m);
+}
+
+/** A lobe of directions about a way, a Gaussian of angular width s normalised over the sphere: its density at a chord's square c2 (|a - b|^2) from its axis. */
+fn lobe(c2: f32, s: f32) -> f32 { return exp(-c2 / (2.0 * s * s)) / (TAU * s * s); }
+
+/** A unit direction to the octahedral map's [0, 1]^2 and back (the reflection environment). */
+fn octEncode(d: vec3f) -> vec2f {
+  var p = d.xy / (abs(d.x) + abs(d.y) + abs(d.z));
+  if (d.z < 0.0) { p = (1.0 - abs(p.yx)) * select(vec2f(-1.0), vec2f(1.0), p >= vec2f(0.0)); }
+  return p * 0.5 + 0.5;
+}
+fn octDecode(uv: vec2f) -> vec3f {
+  let f = uv * 2.0 - 1.0;
+  var n = vec3f(f.x, f.y, 1.0 - abs(f.x) - abs(f.y));
+  let t = sat(-n.z);
+  n.x += select(t, -t, n.x >= 0.0);
+  n.y += select(t, -t, n.y >= 0.0);
+  return normalize(n);
 }
 
 /** The share of a disc of radius 1 on one side of a line at signed distance c (-1 none, 1 all). */

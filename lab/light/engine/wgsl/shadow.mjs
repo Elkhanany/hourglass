@@ -15,24 +15,45 @@
  * License: GPL-3.0-or-later.
  */
 
-/** The sand's body, the casters' walk: needed by the raw pass only. */
+/**
+ * The sand's body and the casters' walk: the shadow map's raw pass, the frame's parts' own shadows
+ * (composite) and the caustics' straight light read it. Each pipeline declares occ (the occupancy
+ * rows: [0, h) the rows' discs, [h, 2h) their mean colours, linear).
+ */
 export const SHADOW_CAST = `
-struct ShadowPass { lset: u32, size: f32, lod: f32, levels: f32 };
-@group(1) @binding(0) var<uniform> SP: ShadowPass;
-
 const SAND_SIGMA: f32 = 1.5;     // optical depth a cell of sand at full cover
+const SAND_FWD: f32 = 0.3;       // SAND_TINT: the share of what the sand blocks that it passes on forward, in its colour
 
-/** The sand's cover at a point of the glass frame: its row's body of revolution (centre, radius, cover). */
-fn sandCover(p: vec3f) -> f32 {
-  if (U.sandSz.w < 0.5 || U.sandSz.z < 1.0) { return 0.0; }
+/** The sand's row at a point of the glass frame (-1 none). */
+fn sandRow(p: vec3f) -> i32 {
+  if (U.sandSz.w < 0.5 || U.sandSz.z < 1.0) { return -1; }
   var q = p;
   if (U.gls2.w > 0.5) { q = vec3f(-p.x, -p.y, p.z); }
   let v = U.sandMap.w - q.y * U.sandMap.y;
-  if (v < 0.0 || v >= U.sandSz.z) { return 0.0; }
-  let o = occ[u32(v)];
+  if (v < 0.0 || v >= U.sandSz.z) { return -1; }
+  return i32(v);
+}
+/** The sand's cover at a point of the glass frame: its row's body of revolution (centre, radius, cover). */
+fn sandCover(p: vec3f) -> f32 {
+  let row = sandRow(p);
+  if (row < 0) { return 0.0; }
+  let o = occ[u32(row)];
   if (o.y <= 0.0) { return 0.0; }
+  var q = p;
+  if (U.gls2.w > 0.5) { q = vec3f(-p.x, -p.y, p.z); }
   let dx = q.x - o.x;
   return select(0.0, o.z, dx * dx + q.z * q.z < o.y * o.y);
+}
+/**
+ * What a stretch dt of the sand at cover c lets through: straight, exp(-sigma c dt); under SAND_TINT
+ * (the frame's optics bits) a share of what it blocks goes on forward in the row's colour, so a thin
+ * stream or a thin layer casts a warm shadow while a bed's stays dark.
+ */
+fn sandPass(p: vec3f, c: f32, dt: f32) -> vec3f {
+  let t = exp(-SAND_SIGMA * c * dt);
+  if ((u32(U.mixT.z) & OPT_SAND_TINT) == 0u) { return vec3f(t); }
+  let col = occ[u32(U.sandSz.z) + u32(sandRow(p))].rgb;
+  return vec3f(t) + (1.0 - t) * SAND_FWD * col;
 }
 
 struct Cast { T: vec3f, W: f32 };
@@ -92,10 +113,11 @@ fn castThrough(oR: vec3f, dR: vec3f, tEnd: f32) -> Cast {
           let dt = len / f32(n);
           for (var j = 0u; j < n; j++) {
             let tm = t + (f32(j) + 0.5) * dt;
-            let cov = sandCover(o + tm * d);
+            let pm = o + tm * d;
+            let cov = sandCover(pm);
             if (cov > 0.0) {
               before = meanT(c.T);
-              c.T *= exp(-SAND_SIGMA * cov * dt);
+              c.T *= sandPass(pm, cov, dt);
               c.W += (before - meanT(c.T)) * tm * k;
               if (meanT(c.T) < 0.002) { break; }
             }
@@ -155,6 +177,8 @@ fn smReceiver(o: vec3f, ls: u32) -> f32 {
 `;
 
 export const SHADOW_RAW = `
+struct ShadowPass { lset: u32, size: f32, lod: f32, levels: f32 };
+@group(1) @binding(0) var<uniform> SP: ShadowPass;
 @group(1) @binding(1) var<storage, read> occ: array<vec4f>;
 
 @fragment fn fsShadowRaw(@builtin(position) fc: vec4f) -> @location(0) vec4f {

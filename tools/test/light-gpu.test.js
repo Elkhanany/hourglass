@@ -40,10 +40,6 @@ var PAGE = String.raw`<!doctype html><meta charset="utf-8"><title>light-gpu</tit
 import * as E from '/lab/light/engine/light.mjs';
 import * as S from '/lab/light/engine/scene.mjs';
 import * as C from '/lab/light/engine/wgsl/common.mjs';
-import { LATHE } from '/lab/light/engine/wgsl/lathe.mjs';
-import { ROOM_GEOMETRY, ROOM_SHADING } from '/lab/light/engine/wgsl/room.mjs';
-import { GLASS } from '/lab/light/engine/wgsl/glass.mjs';
-import { COMPOSITE } from '/lab/light/engine/wgsl/composite.mjs';
 const Pr = window.HourglassLight.profile, Po = window.HourglassLight.pose, P = window.HourglassPhysics;
 let device = null;
 const T = {};
@@ -56,7 +52,7 @@ async function dev() {
   return device;
 }
 /** The engine's WGSL with a kernel after it: the kernels call the engine's own functions. */
-const KERNEL_BASE = () => C.header(false) + C.UNIFORMS + C.GROUP0 + C.COMMON + C.FULLSCREEN + LATHE + ROOM_GEOMETRY + GLASS + ROOM_SHADING + COMPOSITE;
+const KERNEL_BASE = () => E.wgslFor('composite');
 async function kernel(code, entry) {
   const d = await dev();
   const m = d.createShaderModule({ code: KERNEL_BASE() + code });
