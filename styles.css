@@ -857,10 +857,6 @@ input[type="range"]::-moz-range-thumb {
 .colophon { margin: 16px 6px 2px; font-size: 12.5px; font-style: italic; line-height: 1.45; color: var(--ink-3); text-align: center; }
 /* the version line (app.js makes it): the release, and that of the offline copy when it differs */
 .colophon.version { margin-top: 4px; font-size: 11.5px; font-style: normal; font-variant-numeric: tabular-nums; }
-/* the sand drawn without the graphics chip (app.js, showReal): why, and after a failure a link that copies the report */
-.colophon.fallback { margin-top: 4px; font-size: 11.5px; font-style: normal; }
-#realsand-report { margin-left: 6px; color: var(--ink-2); text-decoration: underline; white-space: nowrap; }
-#realsand-report[hidden] { display: none; }
 /* a tap on it: how the page is laid out, for 8 s, smaller still (app.js, measures) */
 .colophon.measures { margin-top: 2px; font-size: 10.5px; font-style: normal; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
 /* the way back, at the very end of the Time tab: a quiet link that asks for a second tap (app.js, resetLook) */

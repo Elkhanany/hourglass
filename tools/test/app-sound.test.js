@@ -35,7 +35,15 @@
  *   AWAKE     the rings keep the screen awake (the wake lock held past the 12 s the end has
  *             always had) only with Keep screen awake on; it is let go once they end
  *   ASLEEP    a glass that ran out while the phone slept: the bowl as it comes back, the rings
- *             counted from it (never crowded on it), none past 10 minutes after the real end
+ *             counted from it (never crowded on it), none past 10 minutes after the real end;
+ *             and (owed) one that ran out while its sound engine's context was stopped (the lock
+ *             screen: the page hidden, the context suspended), its bowl unheard then: that bowl
+ *             rings once the context runs again, once (from 1.22.1; until then it never rang);
+ *             with Three times and Until a tap, back 0.3 s before a ring was due on the end's
+ *             count, the rings are counted from that bowl (the next 8.5 s after it), Until a
+ *             tap's last no later than 10 minutes after the end, the screen kept on for them;
+ *             and with the context stopped until a touch (as on an iPhone where it runs again
+ *             only at one), the tap that stops the bowl rings nothing
  *   BACK      the clock set back an hour after the end: the rings end (with the screen's lock and
  *             the tap they would take); with Rings once, the end's 12 s of screen let go
  *   FADE      the ambience's share as the glass runs out, for each length, at given times left:
@@ -51,15 +59,46 @@
  *             nothing either
  *   RESTORED  a running glass (2 minutes, with an ambience) found running at a launch (the page
  *             reloaded): once a key unlocks the sound, the sand and the ambience come in gently as
- *             at a Start (the engine's rise and the sand's coming in are set: sound/audio.js
- *             "Coming in"), not at once (1.22.0)
+ *             at a Start (the engine's rise and the sand's coming in are set, a start's: sound/
+ *             audio.js "Coming in"), not at once (1.22.0); and the launch's begin is the only one
+ *             (counted from the launch, the engine wrapped as it is defined): the context's first
+ *             run is no return. From 1.22.1 a return's rise is a start's too, so the count is what
+ *             tells them apart
+ *   RETURN    coming back to a running glass (2 minutes, with an ambience), its sound at its
+ *             level: the page hidden and the sound engine's context stopped (suspended, as iOS
+ *             stops it at the lock screen, a call or another app), then shown and the context
+ *             running again: the sound comes in as at a start, the whole of a start's rise, from
+ *             silence (1.22.1). Read as it is heard, the output's gain times the hush bed's (the
+ *             sand) and times the ambience's bus, every 25 ms: the sand under -20 dB 0.1 s after
+ *             the return, rising throughout its 1.5 s (no fall of more than 3 dB: the stream
+ *             breathes), never above its level before the lock as it comes in, at its level after
+ *             it; the ambience silent about 2 s, then rising, at its level by 10.5 s, never above
+ *             it; one begin, a start's. Back with about a second left (a 20 s glass): a start's
+ *             rise all the same, the ambience under -20 dB 0.3 s after the return. A window on a
+ *             computer, hidden and shown with its context running all the while: no begin, no
+ *             rise. (Until 1.22.1 the return was the resume's rise, the sand at a third of its
+ *             level at once; in 1.22.0 everything came back over half a second.) And as it is
+ *             rendered (a tap on the output, an AudioWorklet, the page busy for its first 60 ms
+ *             back, as a frame that catches up is): every block after the lock until the rise
+ *             begins is under -40 dB against the output's level before it (until 1.22.1 the first
+ *             tens of milliseconds were the sound from before the lock at its level, then cut off).
+ *             And so by the other ways back ('rendered'), each on a page of its own: muted before
+ *             the lock and unmuted by M as the first gesture back (unlocked and unmuted in one
+ *             keydown); the volume set while the context is stopped, then the context run again
+ *             from outside the engine (until 1.22.1 both brought the sound from before the lock
+ *             back first: the output glided to the volume from the time the context had stopped);
+ *             and, each the one way that a single part of the engine keeps silent: the context
+ *             run again from outside the engine (as iOS ending an interruption); the stop told to
+ *             the engine only once the context runs again (iOS tells it late), and the context
+ *             resumed as the page is shown; the stop not told, the page in view throughout, and
+ *             the context running again at the first gesture, a key
  *
  * Every check has its control: the same measurements on a copy of the app with that one thing
  * undone (a line taken out of app.js or audio.js, a rule more in the style sheet), which must
  * fail it. The copy is handed to the page in place of the file it stands for; the tree served is
  * the app as it ships.
  *
- *   node tools/test/app-sound.test.js [--port <n>] [--root <dir>] [--only layout,levels,rings,tap,twice,two,quiet,away,rounds,awake,asleep,back,fade,silent,restored]
+ *   node tools/test/app-sound.test.js [--port <n>] [--root <dir>] [--only layout,levels,rings,tap,twice,two,quiet,away,rounds,awake,asleep,back,fade,silent,restored,return,rendered,owed]
  */
 'use strict';
 var fs = require('fs'), path = require('path');
@@ -125,7 +164,7 @@ function watch(t) {
     var A = window.Hourglass.audio, w = window.__bowl = { chimes: [], stops: 0, fades: [] };
     var chime = A.chime, stop = A.stopChime, update = A.update;
     window.__setFade = function (L) { document.querySelector('#ambfades [data-fade="' + L + '"]').click(); };   // (Tune's choice, as a tap makes it)
-    A.chime = function (delay, soft) { w.chimes.push({ t: Date.now(), delay: delay || 0, soft: !!soft, hidden: document.hidden, state: window.Hourglass.timer.state }); return chime.apply(A, arguments); };
+    A.chime = function (delay, soft) { w.chimes.push({ t: Date.now(), delay: delay || 0, soft: !!soft, hidden: document.hidden, state: window.Hourglass.timer.state, ctx: A.ctx ? A.ctx.state : 'none' }); return chime.apply(A, arguments); };
     A.stopChime = function () { w.stops++; return stop.apply(A, arguments); };
     A.update = function (st) {
       w.fades.push({ t: Date.now(), share: st.ambFade, gain: A.ambEnd ? A.ambEnd.gain.value : null, state: window.Hourglass.timer.state, rem: window.Hourglass.timer.rem });
@@ -810,26 +849,453 @@ function silentOk(m) {
 }
 
 /* ---- RESTORED: a running glass found at a launch comes in gently ---------------------------- */
+/** Before the page's scripts: every begin() the sound engine is asked for, from the launch on (the engine wrapped as it is defined). */
+function countBegins() {
+  var A, W = window.__begins = [];
+  Object.defineProperty(window, 'HourglassAudio', { configurable: true, get: function () { return A; }, set: function (v) {
+    A = v;
+    var begin = v.prototype.begin;
+    v.prototype.begin = function (seconds, resumed) {
+      W.push({ seconds: +(+seconds).toFixed(2), resumed: !!resumed, ctx: this.ctx ? this.ctx.state : 'none', state: window.Hourglass ? window.Hourglass.timer.state : 'boot' });
+      return begin.apply(this, arguments);
+    };
+  } });
+}
 async function restored(env, routes) {
-  var t = await env.open({ routes: routes || [], storage: { 'hourglass.settings.v1': { durationMs: 120000, ambience: 'brook' } } }), m = {};
+  var t = await env.open({ routes: routes || [], init: countBegins, storage: { 'hourglass.settings.v1': { durationMs: 120000, ambience: 'brook' } } }), m = {};
   try {
     await sleep(600);
     await t.eval(function () { window.Hourglass.start(); });
     await sleep(1500);
     await t.reload();
     await sleep(800);
-    m.launch = await t.eval(function () { var H = window.Hourglass; return { state: H.timer.state, ctx: H.audio.ctx ? H.audio.ctx.state : 'none' }; });
+    m.launch = await t.eval(function () { var H = window.Hourglass; return { state: H.timer.state, ctx: H.audio.ctx ? H.audio.ctx.state : 'none', begins: window.__begins.slice() }; });
     await t.eval(function () { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); });
     await t.page.keyboard.press('m'); await t.page.keyboard.press('m');   // (a key, muted and back: the sound unlocks)
     await sleep(300);
-    m.heard = await t.eval(function () { var H = window.Hourglass, a = H.audio; return { state: H.timer.state, ctx: a.ctx ? a.ctx.state : 'none', rise: !!a._rise, sandIn: !!a._sandIn, muted: !!a.muted }; });
+    m.heard = await t.eval(function () {
+      var H = window.Hourglass, a = H.audio;
+      return { state: H.timer.state, ctx: a.ctx ? a.ctx.state : 'none', rise: !!a._rise, sandIn: !!a._sandIn, muted: !!a.muted,
+        start: a._rise ? a._rise.start : null, sandLen: a._sandIn ? a._sandIn.len : null, begins: window.__begins.slice() };
+    });
   } finally { await t.close(); }
   return m;
 }
 function restoredOk(m) {
-  var j = JSON.stringify;
-  return { gentle: { ok: m.launch.state === 'running' && m.heard.state === 'running' && m.heard.ctx === 'running' && m.heard.rise && m.heard.sandIn && !m.heard.muted,
+  var j = JSON.stringify, b = m.heard.begins || [];
+  // (the context's first run is no return: the launch's begin, a start's, is the only one; from 1.22.1
+  // a return's rise is a start's too, so the begins are counted: a first run taken for a return is a second)
+  return { gentle: { ok: m.launch.state === 'running' && m.heard.state === 'running' && m.heard.ctx === 'running' && m.heard.rise && m.heard.sandIn && !m.heard.muted &&
+                         m.heard.start === true && m.heard.sandLen > 1 && b.length === 1 && b[0].resumed === false && b[0].ctx === 'none',
                      detail: 'at the launch ' + j(m.launch) + '; once heard ' + j(m.heard) } };
+}
+
+/* ---- RETURN: back to a running glass, the sound comes in as at a start (1.22.1) ------------- */
+/** The page's side: the sand's real level (the output's gain times the hush bed's) and the ambience's (times its bus's), and the begins asked for. */
+function levelsInit(t) {
+  return t.eval(function () {
+    var A = window.Hourglass.audio, W = window.__ret = { begins: [], next: null, onAt: undefined }, begin = A.begin, onState = A._onState;
+    A.begin = function (sec, resumed) { W.begins.push({ seconds: +(+sec).toFixed(2), resumed: !!resumed, state: window.Hourglass.timer.state }); return begin.apply(A, arguments); };
+    // (the engine's own handling of its context running again, the app's onstate with it, done first;
+    // the context's time as the engine sees it run again, where it sets the rise going: onAt, once lockAndBack asks)
+    A._onState = function () {
+      if (A.ctx.state === 'running' && W.onAt === null) W.onAt = A.ctx.currentTime;
+      var r = onState.apply(A, arguments); if (A.ctx.state === 'running' && W.next) { var go = W.next; W.next = null; go(); } return r;
+    };
+    window.__levels = function () { var o = A.out.gain.value; return [o * A.gHushS.gain.value, o * A.ambBus.gain.value]; };
+    /** [ms from now, sand, ambience] every 25 ms for `ms` (from the context's next run, once the engine has handled it, when `wait`). */
+    window.__watchLevels = function (ms, wait) {
+      return new Promise(function (done) {
+        if (wait) W.next = go; else go();
+        // (the first look a little after: a gain's value is the one the last block of sound rendered, and
+        // one set as the context runs again is read only once a block has been rendered with it)
+        function go() {
+          var out = [], t0 = performance.now();
+          function look() {
+            var l = window.__levels(), t = performance.now() - t0;
+            out.push([Math.round(t), l[0], l[1]]);
+            if (t < ms) setTimeout(look, 25); else done(out);
+          }
+          setTimeout(look, 25);
+        }
+      });
+    };
+  });
+}
+function dB(v, ref) { return 20 * Math.log10(Math.max(v, 1e-12) / ref); }
+/** The level of a watched series at `ms` (the first look at or after it). */
+function atMs(list, ms, k) { var q = list.filter(function (x) { return x[0] >= ms; })[0]; return q ? q[k] : NaN; }
+/**
+ * The sound as it is rendered: a tap (an AudioWorklet) on the output, which keeps each block's context
+ * time, its rms and whether it was rendered after the lock (a marker, set once the context has
+ * stopped). Gains read on the main thread cannot see the blocks rendered as the context runs again,
+ * before the engine has handled it.
+ */
+var TAP = "class Tap extends AudioWorkletProcessor { constructor() { super(); this.b = []; }" +
+  " process(ins) { var c = ins[0] || [], s = 0, n = 0, k, i; for (k = 0; k < c.length; k++) for (i = 0; i < c[k].length; i++) { s += c[k][i] * c[k][i]; n++; }" +
+  " this.b.push(currentTime, n ? Math.sqrt(s / n) : 0, ins[1] && ins[1][0] ? ins[1][0][0] : 0); if (this.b.length >= 96) { this.port.postMessage(this.b); this.b = []; } return true; } }" +
+  " registerProcessor('tap', Tap);";
+function tapInit(t) {
+  return t.eval(function (src) {
+    var A = window.Hourglass.audio, ctx = A.ctx, log = window.__tapLog = [];
+    return ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([src], { type: 'text/javascript' }))).then(function () {
+      var n = new AudioWorkletNode(ctx, 'tap', { numberOfInputs: 2, numberOfOutputs: 1, outputChannelCount: [1] });
+      n.port.onmessage = function (e) { for (var i = 0; i < e.data.length; i += 3) log.push([e.data[i], e.data[i + 1], e.data[i + 2]]); };
+      A.out.connect(n, 0, 0); n.connect(ctx.destination);
+      var mk = ctx.createConstantSource(); mk.offset.value = 0; mk.connect(n, 0, 1); mk.start();
+      window.__mark = function () { mk.offset.setValueAtTime(1, ctx.currentTime); };
+    });
+  }, TAP);
+}
+/** The lock screen (the page hidden, the context stopped) for `away` ms, and back; `busy`: the page's first task back takes so many ms (a catch-up). */
+async function lockAndBack(t, away, watchMs, busy) {
+  await t.eval(function () {
+    window.__hide(true);
+    return window.Hourglass.audio.ctx.suspend().then(function () { if (window.__mark) window.__mark(); });   // (blocks from here on are rendered after the lock)
+  });
+  await sleep(away);
+  var stopped = await t.eval(function () { return window.Hourglass.audio.ctx.state; });
+  var watched = t.eval(function (ms) { return window.__watchLevels(ms, true); }, watchMs, { max: 40000 });
+  await t.eval(function (b) {                                            // (the engine resumes its context itself)
+    window.__ret.onAt = null;
+    window.__hide(false);
+    for (var q = performance.now(); performance.now() - q < b;) { /* busy */ }
+  }, busy || 0);
+  var list = await watched;
+  return { stopped: stopped, list: list };
+}
+async function returned(env, routes) {
+  var m = {}, t = await env.open({ routes: routes || [], init: soundInit, storage: { 'hourglass.settings.v1': { durationMs: 120000, ambience: 'brook' } } });
+  try {
+    await sleep(600);
+    await t.eval(function () { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); });
+    await t.page.keyboard.press('m'); await t.page.keyboard.press('m');   // (a key, muted and back: the sound unlocks)
+    await sleep(300);
+    await levelsInit(t);
+    await tapInit(t);
+    await t.eval(function () { window.Hourglass.start(); });
+    await sleep(11000);                                                    // (the start's rise is over: the sand's 1.5 s, the ambience's 2 s of wait and 8 of rise)
+    var c0 = await t.eval(function () { return window.Hourglass.audio.ctx.currentTime; });
+    var pre = await t.eval(function () { return window.__watchLevels(3000, false); }, null, { max: 40000 });   // (3 s: the stream breathes, a few dB either way)
+    var c1 = await t.eval(function () { return window.Hourglass.audio.ctx.currentTime; });
+    m.before = await t.eval(function () { var a = window.Hourglass.audio; return { ctx: a.ctx.state, rise: !!a._rise, sandIn: !!a._sandIn, state: window.Hourglass.timer.state, begins: window.__ret.begins.length }; });
+    m.sandBefore = pre.map(function (x) { return x[1]; }); m.ambBefore = pre.map(function (x) { return x[2]; });
+    var back = await lockAndBack(t, 1000, 11000, 60);                      // (back with a busy first 60 ms, as a frame that catches up is)
+    m.away = back.stopped; m.back = back.list;
+    // as rendered: the output's level before the lock (its blocks' mean rms over those 3 s), and every block rendered after the
+    // lock until the rise begins (the context's time where the engine set it going: the output rises from 10 ms after it)
+    m.burst = await t.eval(function (c) {
+      var L = window.__tapLog, on = window.__ret.onAt, pre = [], after = [];
+      L.forEach(function (b) { if (b[0] >= c[0] && b[0] < c[1]) pre.push(b[1]); else if (b[2] === 1 && on != null && b[0] < on + 0.01) after.push([+(b[0] - on).toFixed(4), b[1]]); });
+      return { pre: pre.reduce(function (x, y) { return x + y; }, 0) / (pre.length || 1), preBlocks: pre.length, after: after, on: on };
+    }, [c0, c1], { max: 40000 });
+    m.said = await t.eval(function () { var W = window.__ret; return { begins: W.begins.slice(), state: window.Hourglass.timer.state }; });
+    // the window of a computer: hidden and shown with its context running all the while
+    var n0 = await t.eval(function () { return window.__ret.begins.length; });
+    await t.eval(function () { window.__hide(true); });
+    await sleep(1200);
+    var pcWatch = t.eval(function () { return window.__watchLevels(600, false); }, null, { max: 40000 });
+    await t.eval(function () { window.__hide(false); });
+    m.pc = { list: await pcWatch };
+    m.pc.after = await t.eval(function (n) { var a = window.Hourglass.audio; return { ctx: a.ctx.state, begins: window.__ret.begins.slice(n), rise: !!a._rise, sandIn: !!a._sandIn, state: window.Hourglass.timer.state }; }, n0);
+    m.errors = t.errors.slice();
+  } finally { await t.close(); }
+  // the tail: back with about a second left
+  t = await env.open({ routes: routes || [], init: soundInit, storage: { 'hourglass.settings.v1': { durationMs: 20000, ambience: 'brook' } } });
+  try {
+    await sleep(600);
+    await t.eval(function () { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); });
+    await t.page.keyboard.press('m'); await t.page.keyboard.press('m');
+    await sleep(300);
+    await levelsInit(t);
+    await t.eval(function () { window.Hourglass.start(); });
+    await sleep(11000);
+    var preT = await t.eval(function () { return window.__watchLevels(500, false); }, null, { max: 40000 });
+    m.tailBefore = preT.map(function (x) { return x[2]; });
+    var rem = await t.eval(function () { return window.Hourglass.timer.rem; });
+    await jump(t, rem - 1300);                                             // (on to 1.3 s before its end)
+    await sleep(100);
+    var tb = await lockAndBack(t, 200, 700);
+    m.tail = { list: tb.list, said: await t.eval(function () { return { begins: window.__ret.begins.slice(), state: window.Hourglass.timer.state, rem: window.Hourglass.timer.rem }; }) };
+    m.errors = m.errors.concat(t.errors.slice());
+  } finally { await t.close(); }
+  return m;
+}
+function returnedOk(m) {
+  var j = JSON.stringify, f = function (v) { return v === v ? v.toFixed(1) : 'none'; };
+  var mean = function (a) { return a.reduce(function (x, y) { return x + y; }, 0) / (a.length || 1); };
+  var sandRef = mean(m.sandBefore || []), sandTop = Math.max.apply(null, m.sandBefore || [0]), ambRef = mean(m.ambBefore || []);
+  var back = m.back || [], sand = back.map(function (x) { return [x[0], dB(x[1], sandRef)]; }), amb = back.map(function (x) { return [x[0], dB(x[2], ambRef)]; });
+  // the sand: from silence, rising throughout its 1.5 s (each mark above the one before it; no fall of more than 3 dB from the highest
+  // so far: the stream breathes), never above its level before the lock while it comes in (its first second), there after it (2 to 4 s)
+  var marks = [100, 250, 500, 1000].map(function (ms) { return atMs(sand, ms, 1); });
+  var climbs = marks.every(function (v, k) { return !k || v > marks[k - 1]; }), hi = -Infinity, fall = 0;
+  sand.forEach(function (x) { if (x[0] > 1500) return; if (x[1] > hi) hi = x[1]; if (hi - x[1] > fall) fall = hi - x[1]; });
+  var sandOver = back.reduce(function (q, x) { return x[0] <= 1000 ? Math.max(q, x[1]) : q; }, 0);
+  var sandThere = dB(mean(back.filter(function (x) { return x[0] >= 2000 && x[0] <= 4000; }).map(function (x) { return x[1]; })), sandRef);
+  // the ambience: silent through the start's wait, then rising, at its level by 10.5 s, never above it
+  var silentTill = 0;
+  for (var i = 0; i < amb.length && amb[i][1] < -60; i++) silentTill = amb[i][0];
+  var ambMarks = [2500, 4000, 6000, 8000].map(function (ms) { return atMs(amb, ms, 1); });
+  var ambClimbs = ambMarks.every(function (v, k) { return !k || v > ambMarks[k - 1]; }), ambOver = back.reduce(function (q, x) { return Math.max(q, x[2]); }, 0), ambThere = atMs(amb, 10500, 1);
+  var b = (m.said || {}).begins || [];
+  var tail = m.tail || { list: [] }, tailRef = mean(m.tailBefore || []), tailAt = dB(atMs(tail.list, 300, 2), tailRef), tb = (tail.said || {}).begins || [];
+  var pc = m.pc || { list: [] }, pcLow = Math.min.apply(null, pc.list.map(function (x) { return dB(x[1], sandRef); }).concat([Infinity]));
+  // as rendered: every block after the lock until the rise begins under -40 dB against the output's level before the lock
+  var bu = m.burst || { after: [], pre: 0 }, early = bu.after.filter(function (x) { return x[0] < 0; }).length;
+  var buLoud = bu.after.reduce(function (q, x) { return Math.max(q, dB(x[1], bu.pre)); }, -Infinity), buShow = function (v) { return v < -200 ? 'silence' : f(v) + ' dB'; };
+  return {
+    burst: { ok: bu.pre > 0 && bu.preBlocks > 100 && early >= 5 && buLoud < -40,
+             detail: bu.after.length + ' blocks rendered after the lock until the rise began (' + early + ' of them before the engine had seen the context run, the page busy 60 ms as it came back), the loudest ' + buShow(buLoud) +
+                     ' against the output\'s level before the lock; the first five ' + bu.after.slice(0, 5).map(function (x) { return buShow(dB(x[1], bu.pre)); }).join(', ') },
+    gentle: { ok: m.before.state === 'running' && !m.before.rise && !m.before.sandIn && m.away === 'suspended' && m.said.state === 'running' && sandRef > 0 && ambRef > 0 &&
+                  b.length === 2 && b[1].resumed === false && b[1].state === 'running' && b[1].seconds >= 40 &&
+                  marks[0] < -20 && climbs && fall <= 3 && Math.abs(sandThere) < 3 && sandOver <= sandTop,
+              detail: 'the sand from the return (dB against its mean level in the 3 s before the lock) at 0.1, 0.25, 0.5 and 1 s: ' + marks.map(f).join(', ') + (climbs ? '' : ' (not rising)') +
+                      ', its largest fall within 1.5 s ' + f(fall) + ' dB, from 2 to 4 s ' + f(sandThere) + '; in its first second at most ' + f(dB(sandOver, sandTop)) + ' dB against its highest before; begins ' + j(b) +
+                      '; before ' + j(m.before) + ', away ' + m.away + (m.errors.length ? '; ' + m.errors.join(' | ') : '') },
+    water: { ok: silentTill >= 1800 && ambClimbs && ambThere > -1 && ambOver <= Math.max.apply(null, m.ambBefore) * 1.0001,
+             detail: 'the ambience silent (under -60 dB) for ' + silentTill + ' ms after the return, then at 2.5, 4, 6 and 8 s ' + ambMarks.map(f).join(', ') + ' dB' + (ambClimbs ? '' : ' (not rising)') +
+                     ', at 10.5 s ' + f(ambThere) + ', highest ' + f(dB(ambOver, Math.max.apply(null, m.ambBefore))) + ' dB against before' },
+    tail: { ok: tail.list.length > 10 && tailAt < -20 && tb.length === 2 && tb[1].resumed === false,
+            detail: 'back with about a second left (' + (tail.said ? Math.round(tail.said.rem) : '?') + ' ms at the end of the look): the ambience at 0.3 s ' + f(tailAt) + ' dB; begins ' + j(tb) },
+    pc: { ok: pc.after && pc.after.ctx === 'running' && pc.after.begins.length === 0 && !pc.after.rise && !pc.after.sandIn && pc.after.state === 'running' && pcLow > -6,
+          detail: 'hidden 1.2 s and shown, the context running throughout: begins ' + j(pc.after && pc.after.begins) + ', rise ' + (pc.after && pc.after.rise) + ', sand coming in ' + (pc.after && pc.after.sandIn) +
+                  ', the sand\'s lowest in the 0.6 s after ' + f(pcLow) + ' dB' }
+  };
+}
+
+/* ---- RETURN as rendered, the other ways back (1.22.1) ---------------------------------------- */
+/**
+ * The ways back that RETURN's own does not take, each on a page of its own and each measured as
+ * RETURN's 'as rendered' is (the tap on the output: every block after the lock until the rise
+ * begins, against the output's level in the 3 s before the lock). On each one a single part of the
+ * engine keeps it silent, so that each has a control of its own:
+ *   unmute    muted before the lock (the stop told while the page is hidden); shown with the context
+ *             left stopped (it runs again only when the system or a gesture says, as on an iPhone:
+ *             _recover does nothing), the first gesture back M: the sound unlocked and unmuted in
+ *             one keydown, the page busy 60 ms after it: the output set to the volume and the mute
+ *             only while the context runs (_applyMaster; until 1.22.1 it glided to them from the
+ *             time the context had stopped)
+ *   volume    the volume set (Sound 50) while the context is stopped, as the Sound slider or Restore
+ *             defaults set it; shown with the context left stopped, then run again from outside the
+ *             engine (as iOS ending an interruption), the page busy 60 ms after it: the same
+ *   outside   the same, the volume not set: _onState's hush as the context stops
+ *   lateShow  the stop not told to the engine (iOS tells it late: its statechange handled only once
+ *             the context runs again), and the context resumed by the engine as the page is shown,
+ *             the page busy 60 ms: _recover's hush
+ *   lateKey   the stop not told, the page in view throughout (a call, an alarm), the context running
+ *             again at the first gesture, a key that does nothing else, the page busy 60 ms after
+ *             it: unlock's hush
+ */
+var WAYS = ['unmute', 'volume', 'outside', 'lateShow', 'lateKey'];
+async function rendered(env, routes, ways) {
+  var out = {};
+  for (var w = 0; w < ways.length; w++) {
+    var way = ways[w], m = out[way] = {};
+    var t = await env.open({ routes: routes || [], init: soundInit, storage: { 'hourglass.settings.v1': { durationMs: 120000, ambience: 'brook' } } });
+    try {
+      await sleep(600);
+      await t.eval(function () { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); });
+      await t.page.keyboard.press('m'); await t.page.keyboard.press('m');   // (a key, muted and back: the sound unlocks)
+      await sleep(300);
+      await t.eval(function () {
+        // the context's time as the engine sees it run again (onAt, once the lock has set it to null),
+        // and a stop not told to it (late: its statechange handled only once the context runs again)
+        var A = window.Hourglass.audio, W = window.__way = { onAt: undefined, late: false }, onState = A._onState;
+        A._onState = function () {
+          if (W.late && A.ctx.state !== 'running') return;
+          if (A.ctx.state === 'running' && W.onAt === null) W.onAt = A.ctx.currentTime;
+          return onState.apply(A, arguments);
+        };
+        window.__busyAfterKey = function (ms) {               // (the page busy for ms after the next keydown, as a frame that catches up is)
+          window.addEventListener('keydown', function once() { window.removeEventListener('keydown', once); for (var q = performance.now(); performance.now() - q < ms;) { /* busy */ } });
+        };
+      });
+      await tapInit(t);
+      // (the context running before the glass starts: a browser's first one can take a while to open its output,
+      // and a start made meanwhile would rise in a context whose time stands still, the level before the lock unmeasured)
+      await t.page.waitForFunction(function () { return window.Hourglass.audio.ctx.state === 'running'; }, null, { timeout: 15000, polling: 50 });
+      await t.eval(function () { window.Hourglass.start(); });
+      await sleep(11000);                                                    // (the start's rise is over)
+      var c0 = await t.eval(function () { return window.Hourglass.audio.ctx.currentTime; });
+      await sleep(3000);
+      var c1 = await t.eval(function () { return window.Hourglass.audio.ctx.currentTime; });
+      m.c = [c0, c1];
+      if (way === 'unmute') { await t.page.keyboard.press('m'); await sleep(400); }   // (muted in the app before the lock)
+      // the lock: the page hidden (lateKey: in view) and the context stopped
+      await t.eval(function (o) {
+        var W = window.__way;
+        W.late = o.late; W.onAt = null;
+        if (!o.inView) window.__hide(true);
+        return window.Hourglass.audio.ctx.suspend().then(function () { if (window.__mark) window.__mark(); });   // (blocks from here on are rendered after the lock)
+      }, { late: way === 'lateShow' || way === 'lateKey', inView: way === 'lateKey' });
+      await sleep(1000);
+      if (way === 'outside' || way === 'unmute' || way === 'volume') await t.eval(function () { window.Hourglass.audio._recover = function () {}; });
+      m.stopped = await t.eval(function () { return window.Hourglass.audio.ctx.state; });
+      if (way === 'lateShow') {
+        await t.eval(function () {                                           // (the engine resumes it as the page is shown)
+          window.__hide(false);
+          for (var q = performance.now(); performance.now() - q < 60;) { /* busy */ }
+        });
+      } else if (way === 'lateKey') {
+        await t.eval(function () { window.__busyAfterKey(60); });
+        await t.page.keyboard.press('x');                                    // (the first gesture: a key that does nothing else)
+      } else {
+        await t.eval(function () { window.__hide(false); });
+        await sleep(600);
+        m.stillStopped = await t.eval(function () { return window.Hourglass.audio.ctx.state; });
+        if (way === 'unmute') {
+          await t.eval(function () { window.__busyAfterKey(60); });
+          await t.page.keyboard.press('m');                                  // (the first gesture: unlocked and unmuted in one keydown)
+        } else {
+          await t.eval(function (vol) {
+            var A = window.Hourglass.audio;
+            if (vol) A.setVolume(0.5);                                       // (the volume set while it is stopped: Sound 50)
+            A.ctx.resume();                                                  // (from outside the engine)
+            for (var q = performance.now(); performance.now() - q < 60;) { /* busy */ }
+          }, way === 'volume');
+        }
+      }
+      await sleep(1500);
+      Object.assign(m, await t.eval(function (c) {
+        var L = window.__tapLog, on = window.__way.onAt, pre = [], after = [], A = window.Hourglass.audio;
+        L.forEach(function (b) { if (b[0] >= c[0] && b[0] < c[1]) pre.push(b[1]); else if (b[2] === 1 && on != null && b[0] < on + 0.01) after.push([+(b[0] - on).toFixed(4), b[1]]); });
+        return { pre: pre.reduce(function (x, y) { return x + y; }, 0) / (pre.length || 1), preBlocks: pre.length, after: after, on: on,
+                 ctx: A.ctx.state, muted: !!A.muted, volume: A.volume };
+      }, [c0, c1], { max: 40000 }));
+      m.errors = t.errors.slice();
+    } finally { await t.close(); }
+  }
+  return out;
+}
+function renderedOk(m) {
+  var v = {}, j = JSON.stringify;
+  Object.keys(m).forEach(function (way) {
+    var bu = m[way], after = bu.after || [], early = after.filter(function (x) { return x[0] < 0; }).length;
+    var loud = after.reduce(function (q, x) { return Math.max(q, dB(x[1], bu.pre)); }, -Infinity), show = function (x) { return x < -200 ? 'silence' : x.toFixed(1) + ' dB'; };
+    var told = way === 'unmute' ? !bu.muted : way === 'volume' ? Math.abs(bu.volume - 0.5) < 1e-9 : true;
+    var stopped = bu.stopped === 'suspended' && (bu.stillStopped === undefined || bu.stillStopped === 'suspended');
+    v[way] = { ok: bu.pre > 0 && bu.preBlocks > 100 && stopped && bu.ctx === 'running' && told && early >= 5 && loud < -40,
+               detail: after.length + ' blocks rendered after the lock until the rise began (' + early + ' of them before the engine had seen the context run), the loudest ' + show(loud) +
+                       ' against the output\'s level before the lock; the first five ' + after.slice(0, 5).map(function (x) { return show(dB(x[1], bu.pre)); }).join(', ') +
+                       '; before the lock ' + bu.preBlocks + ' blocks at ' + (bu.pre > 0 ? (20 * Math.log10(bu.pre)).toFixed(1) + ' dBFS' : 'nothing') +
+                       (bu.c ? ' (the context\'s time ' + bu.c.map(function (x) { return x.toFixed(2); }).join(' to ') + ' s)' : '') +
+                       '; stopped ' + bu.stopped + (bu.stillStopped ? ', shown ' + bu.stillStopped : '') + ', then ' + bu.ctx + (way === 'unmute' ? ', muted ' + bu.muted : '') + (way === 'volume' ? ', volume ' + bu.volume : '') +
+                       ((bu.errors || []).length ? '; ' + j(bu.errors) : '') };
+  });
+  return v;
+}
+
+/* ---- ASLEEP, the context stopped: the bowl once it runs (1.22.1) ---------------------------- */
+async function owed(env, routes) {
+  var st = {}; st[KEY] = { durationMs: 10000, chime: true, bowlRings: 'once' };
+  var t = await env.open({ storage: st, init: soundInit, routes: routes || [] }), m = {};
+  try {
+    await sleep(700);
+    await t.eval(function () {
+      var A = window.Hourglass.audio, w = window.__owed = [], chime = A.chime;
+      A.chime = function (delay) { w.push({ t: Date.now(), delay: delay || 0, ctx: A.ctx ? A.ctx.state : 'none', state: window.Hourglass.timer.state, hidden: document.hidden }); return chime.apply(A, arguments); };
+      A.unlock(); window.Hourglass.start();
+    });
+    await sleep(600);
+    var rem = await t.eval(function () { return window.Hourglass.timer.rem; });
+    await t.eval(function () { window.__hide(true); return window.Hourglass.audio.ctx.suspend(); });   // (the lock screen)
+    await jump(t, rem + 8000);                                                                     // asleep past the end
+    await sleep(1500);                                                                             // (the hidden page's clock finds the end)
+    m.away = await t.eval(function () { return { state: window.Hourglass.timer.state, ctx: window.Hourglass.audio.ctx.state, calls: window.__owed.slice() }; });
+    await t.eval(function () { window.__hide(false); });
+    await t.page.waitForFunction(function () { return window.Hourglass.audio.ctx.state === 'running'; }, null, { timeout: 5000, polling: 20 });
+    await sleep(2500);
+    m.back = await t.eval(function () { var A = window.Hourglass.audio; return { state: window.Hourglass.timer.state, calls: window.__owed.slice(), ringing: A._bowls.length }; });
+    m.errors = t.errors.slice();
+  } finally { await t.close(); }
+  return m;
+}
+function owedOk(m) {
+  var j = JSON.stringify, heard = (m.back.calls || []).filter(function (c) { return c.ctx === 'running'; });
+  return { bowl: { ok: m.away.state === 'done' && m.away.ctx === 'suspended' && m.back.state === 'done' && heard.length === 1 && !heard[0].hidden && m.back.ringing === 1 && !m.errors.length,
+                   detail: 'away ' + j(m.away) + '; back: bowls asked for with the context running ' + heard.length + ' (all asked for ' + j(m.back.calls) + '), ringing ' + m.back.ringing } };
+}
+/**
+ * ... with the rings: a 10 s glass that runs out while the page is hidden and the context stopped (the end
+ * found by the hidden page's clock), then back. `three` (Three times): back 0.3 s before the first ring
+ * after the bowl was due; `tap` (Until a tap, Keep screen awake on): back 0.3 s before the second, past the
+ * 12 s the end keeps the screen on; `tapped` (Three times): back with the context left stopped until a
+ * touch, as on an iPhone where it runs again only at one, then a tap on the glass.
+ */
+async function owedRings(env, routes, parts) {
+  var out = {}, ring = { three: ['three', 1], tap: ['tap', 2], tapped: ['three', 0] };
+  parts = parts || ['three', 'tap', 'tapped'];
+  for (var i = 0; i < parts.length; i++) {
+    var p = parts[i], st = {}; st[KEY] = { durationMs: 10000, chime: true, bowlRings: ring[p][0], keepAwake: p === 'tap' };
+    var t = await env.open({ storage: st, init: soundInit, routes: routes || [] }), m = out[p] = {};
+    try {
+      await sleep(700);
+      await watch(t);
+      await t.eval(function () { window.Hourglass.audio.unlock(); window.Hourglass.start(); });
+      await sleep(600);
+      var at = await t.eval(function () { return { now: Date.now(), rem: window.Hourglass.timer.rem }; }), rem = at.rem;
+      m.end = at.now + rem;                                                                  // (the real end)
+      await t.eval(function () { window.__hide(true); return window.Hourglass.audio.ctx.suspend(); });   // (the lock screen)
+      await jump(t, rem + 300);
+      await sleep(1500);                                                                     // (the hidden page's clock finds the end)
+      var found = await snap(t);
+      m.found = { state: found.state, rings: found.rings, ctx: await t.eval(function () { return window.Hourglass.audio.ctx.state; }) };
+      if (p === 'tapped') {
+        await t.eval(function () { window.Hourglass.audio._recover = function () {}; });    // (its context runs again only at a touch)
+        m.back = await t.eval(function () { window.__hide(false); return Date.now(); });
+        await sleep(800);
+        m.before = await t.eval(function () { return { ctx: window.Hourglass.audio.ctx.state, rings: window.Hourglass.debug.rings }; });
+        var g = await t.glass();
+        await t.page.touchscreen.tap(g.cx, g.cy);
+        await until(t, function () { return window.Hourglass.audio.ctx.state === 'running'; }, null, 5000);
+        await sleep(2000);
+      } else {
+        var t0 = found.rings ? found.rings.t0 : found.now + BOWL;
+        await jump(t, t0 + ring[p][1] * GAP - 300 - (await t.eval(function () { return Date.now(); })));   // (back 0.3 s before the next ring was due)
+        m.back = await t.eval(function () { window.__hide(false); return Date.now(); });
+        await until(t, function () { return window.Hourglass.audio.ctx.state === 'running'; }, null, 5000);
+        await sleep(1500);
+        m.mid = await snap(t);                                                               // (the bowl rung as the context runs, and the rings)
+        var rung = (await bowl(t)).chimes.filter(function (c) { return c.ctx === 'running' && c.delay > 0; })[0];
+        await jump(t, rung ? rung.t + BOWL + GAP - 750 - m.mid.now : 7000);                  // (on to 0.75 s before a ring 8.5 s after that bowl)
+        await sleep(2000);
+      }
+      var b = await bowl(t), sn = await snap(t);
+      m.state = sn.state; m.rings = sn.rings; m.ctx = await t.eval(function () { return window.Hourglass.audio.ctx.state; });
+      m.heard = b.chimes.filter(function (c) { return c.ctx === 'running' && !c.hidden; }).map(function (c) { return { at: c.t - m.back, delay: c.delay }; });
+      m.errors = t.errors.slice();
+    } finally { await t.close(); }
+  }
+  return out;
+}
+function owedRingsOk(m) {
+  var j = JSON.stringify, out = {};
+  function spaced(r) {                                                                       // the bowl as the context runs, then the next ring 8.5 s after it
+    var h = r.heard, s = h.map(function (c) { return c.at + c.delay * 1000; });
+    return r.found.state === 'done' && r.found.ctx === 'suspended' && !!r.found.rings && r.state === 'done' && !r.errors.length && h.length === 2 &&
+      h[0].delay === BOWL / 1000 && h[0].at >= 0 && h[0].at < 1000 && s[1] - s[0] >= GAP && s[1] - s[0] <= GAP + 400;
+  }
+  function told(r) {
+    return 'the end found while away (' + r.found.state + ', the context ' + r.found.ctx + '); back, the bowls heard at ' +
+      (r.heard.map(function (c) { return Math.round(c.at + c.delay * 1000); }).join(' and ') || 'none') + ' ms' + (r.errors.length ? '; ' + r.errors.join(' | ') : '');
+  }
+  if (m.three) out.three = { ok: spaced(m.three), detail: told(m.three) + ' (the bowl as the context runs, then the next ring ' + GAP + ' ms after it asked)' };
+  if (m.tap) {
+    var r = m.tap, last = r.mid.rings ? r.mid.rings.t0 + r.mid.rings.n * GAP : NaN, bound = r.end + BOWL + MAX;
+    out.tap = { ok: spaced(r) && last <= bound + 100 && last + GAP > bound - 100 && r.mid.wake && r.mid.wake.held === 1,
+                detail: told(r) + '; the last ring ' + ((last - bound) / 1000).toFixed(2) + ' s from 10 minutes after the end (at most 0, and the next past it); the screen\'s wake lock held ' +
+                        (r.mid.wake ? r.mid.wake.held : '?') + ' with the rings due' };
+  }
+  if (m.tapped) {
+    var q = m.tapped;
+    out.tapped = { ok: q.found.state === 'done' && q.found.ctx === 'suspended' && q.before.ctx === 'suspended' && !!q.before.rings && q.ctx === 'running' && q.heard.length === 0 &&
+                       q.rings === null && q.state === 'done' && !q.errors.length,
+                   detail: 'the end found while away (the context ' + q.found.ctx + '); back, the context ' + q.before.ctx + ' and the rings ' + (q.before.rings ? 'due' : 'none') +
+                           '; after the tap the context ' + q.ctx + ', bowls heard ' + j(q.heard) + ', rings ' + j(q.rings) + (q.errors.length ? '; ' + q.errors.join(' | ') : '') };
+  }
+  return out;
 }
 
 /* ---- the run ------------------------------------------------------------------------------ */
@@ -960,7 +1426,7 @@ function restoredOk(m) {
       s.check('ASLEEP: a glass that ran out while the phone slept (found 8 s late, Three times): the bowl as it comes back, then the rings 8.5 s apart from it, never crowded on it', sl.three.ok, sl.three.detail);
       s.check('ASLEEP: ... found 11 minutes late (Until a tap): the end\'s bowl, and no rings past the 10 minutes after the end', sl.long.ok, sl.long.detail);
       await control('ASLEEP: a copy that counts the rings from the real end (as up to 1.19.0)', 'three', function () {
-        return asleep(env, copyOf('app.js', /    ringsBegin\(endWall \+ BOWL_AT, endWall - \(over > 0 \? over : 0\) \+ BOWL_AT\);/, '    ringsBegin(endWall - (over > 0 ? over : 0) + BOWL_AT);'));
+        return asleep(env, copyOf('app.js', /    ringsBegin\(endWall \+ BOWL_AT, bowlEnd\);/, '    ringsBegin(bowlEnd);'));
       }, asleepOk);
       await control('ASLEEP: a copy whose rings run 10 minutes from the late bowl', 'long', function () {
         return asleep(env, copyOf('app.js', /    if \(settings\.bowlRings === 'tap' && end !== undefined\) n = [^\n]*\n/, ''));
@@ -1001,8 +1467,81 @@ function restoredOk(m) {
     }
     if (wanted('restored')) {
       var rr = restoredOk(await restored(env));
-      s.check('RESTORED: a running glass found running at a launch: once a key unlocks the sound, the sand and the ambience come in gently, as at a Start (the rise and the sand\'s coming in set)', rr.gentle.ok, rr.gentle.detail);
+      s.check('RESTORED: a running glass found running at a launch: once a key unlocks the sound, the sand and the ambience come in gently, as at a Start: the launch\'s begin, a start\'s, the only one (the context\'s first run is no return)', rr.gentle.ok, rr.gentle.detail);
       await control('RESTORED: a copy of app.js whose launch does not begin the sound of a glass it finds running', 'gentle', function () { return restored(env, copyOf('app.js', /  if \(restored && T\.state === 'running'\) soundBegins\(false\);\n/, '')); }, restoredOk);
+      await control('RESTORED: a copy of app.js that takes the context\'s first run for a return (a second begin)', 'gentle', function () {
+        return restored(env, copyOf('app.js', /      if \(soundAway && T\.state === 'running'\) audio\.begin\(/, "      if (T.state === 'running') audio.begin("));
+      }, restoredOk);
+    }
+    if (wanted('return')) {
+      var rt = returnedOk(await returned(env));
+      s.check('RETURN: back to a running glass after its sound engine stopped (the lock screen): the sand comes in as at a start, from silence: under -20 dB 0.1 s after the return, rising throughout its 1.5 s, never above its level before the lock as it comes in, at its level after it (the output\'s gain times the hush bed\'s); one begin, a start\'s', rt.gentle.ok, rt.gentle.detail);
+      s.check('RETURN: ... and the ambience as at a start: silent about 2 s, then rising, at its level by 10.5 s, never above it (the output\'s gain times its bus\'s)', rt.water.ok, rt.water.detail);
+      s.check('RETURN: back with about a second left: the whole of a start\'s rise all the same, the ambience under -20 dB 0.3 s after the return', rt.tail.ok, rt.tail.detail);
+      s.check('RETURN: a window on a computer, hidden and shown with its context running all the while: no begin, no rise, the sand as it was', rt.pc.ok, rt.pc.detail);
+      s.check('RETURN: ... and as rendered (a tap on the output), the page busy for its first 60 ms back: nothing of the sound from before the lock comes back with the context, every block after it under -40 dB until the rise begins (until 1.22.1 the first tens of milliseconds were the old sand and stream at their level, then cut off)', rt.burst.ok, rt.burst.detail);
+      await control('RETURN: a copy of audio.js that leaves a stopped context\'s output at the gain it stopped with (as up to 1.22.0)', 'burst', function () {
+        return returned(env, copyOf(paths.script('audio.js', env.root), /HourglassAudio\.prototype\._hushStopped = function \(\) \{\n/, 'HourglassAudio.prototype._hushStopped = function () {\n    return;\n'));
+      }, returnedOk);
+      await control('RETURN: a copy of app.js that does not begin the sound when the engine runs again (as up to 1.22.0: a glide of half a second)', 'gentle', function () {
+        return returned(env, copyOf('app.js', /      if \(soundAway && T\.state === 'running'\) audio\.begin\(Math\.max\(T\.rem \/ 1000, RETURN_RISE\), false\);\n/, ''));
+      }, returnedOk);
+      await control('RETURN: a copy of audio.js whose context runs again with the sand\'s beds where they were (as up to 1.22.1)', 'gentle', function () {
+        return returned(env, copyOf(paths.script('audio.js', env.root), /        beds\[i\]\.gain\.setValueAtTime\(0, t\);\n/, ''));
+      }, returnedOk);
+      await control('RETURN: a copy of app.js whose return is the resume\'s rise, for the time left (as in fe2447a)', 'tail', function () {
+        return returned(env, copyOf('app.js', /audio\.begin\(Math\.max\(T\.rem \/ 1000, RETURN_RISE\), false\)/, 'audio.begin(T.rem / 1000, true)'));
+      }, returnedOk);
+      await control('RETURN: a copy of app.js that begins the sound whenever the page is shown again', 'pc', function () {
+        return returned(env, copyOf('app.js', /      motion\.reset\(\);                  \/\/ stale sensor history is not felt on return\n/, '      motion.reset();\n      if (T.state === \'running\') soundBegins(true);\n'));
+      }, returnedOk);
+    }
+    if (wanted('rendered')) {
+      var AUDIO = paths.script('audio.js', env.root);
+      var rd = renderedOk(await rendered(env, [], WAYS));
+      s.check('RETURN: as rendered, back by other ways, each the page busy 60 ms as the context runs again, every block after the lock under -40 dB until the rise begins: muted before the lock, the context stopped until a gesture, and the first gesture back M: the sound unlocked and unmuted in one keydown (the output set to the volume and the mute only while the context runs; until 1.22.1 the sound from before the lock came back first)', rd.unmute.ok, rd.unmute.detail);
+      s.check('RETURN: ... the volume set (Sound 50) while the context is stopped (as the Sound slider or Restore defaults set it), then the context run again from outside the engine (as iOS ending an interruption, the engine not asking; until 1.22.1 this too brought the sound from before the lock back first)', rd.volume.ok, rd.volume.detail);
+      s.check('RETURN: ... the same, the volume not set: the context run again from outside the engine', rd.outside.ok, rd.outside.detail);
+      s.check('RETURN: ... the stop told to the engine only once the context runs again (as iOS can tell it late), and the context resumed by the engine as the page is shown', rd.lateShow.ok, rd.lateShow.detail);
+      s.check('RETURN: ... the stop not told, the page in view throughout (a call), and the context running again at the first gesture, a key that does nothing else', rd.lateKey.ok, rd.lateKey.detail);
+      await control('RETURN: a copy of audio.js that sets the output to the volume and the mute while the context is stopped (as 0ef3d93): unmuted by M as the first gesture back', 'unmute', function () {
+        return rendered(env, copyOf(AUDIO, /    if \(!this\.ready \|\| this\.ctx\.state !== 'running'\) return;\n    this\.out\.gain\.setTargetAtTime/, '    if (!this.ready) return;\n    this.out.gain.setTargetAtTime'), ['unmute']);
+      }, renderedOk);
+      await control('RETURN: the same copy, the volume set while the context is stopped', 'volume', function () {
+        return rendered(env, copyOf(AUDIO, /    if \(!this\.ready \|\| this\.ctx\.state !== 'running'\) return;\n    this\.out\.gain\.setTargetAtTime/, '    if (!this.ready) return;\n    this.out.gain.setTargetAtTime'), ['volume']);
+      }, renderedOk);
+      await control('RETURN: a copy of audio.js whose context is not set to silence as it stops (_onState\'s hush taken out)', 'outside', function () {
+        return rendered(env, copyOf(AUDIO, /      this\._hushStopped\(\); +\/\/ 'interrupted' \/ 'suspended'\n/, ''), ['outside']);
+      }, renderedOk);
+      await control('RETURN: a copy of audio.js that resumes the context as the page is shown without setting it to silence first (_recover\'s hush taken out)', 'lateShow', function () {
+        return rendered(env, copyOf(AUDIO, /\n    this\._hushStopped\(\); +\/\/ \(it comes back from silence\)\n/, '\n'), ['lateShow']);
+      }, renderedOk);
+      await control('RETURN: a copy of audio.js whose gesture resumes the context without setting it to silence first (unlock\'s hush taken out)', 'lateKey', function () {
+        return rendered(env, copyOf(AUDIO, /\n      this\._hushStopped\(\); +\/\/ \(it comes back from silence\)\n/, '\n'), ['lateKey']);
+      }, renderedOk);
+    }
+    if (wanted('owed')) {
+      var ow = owedOk(await owed(env));
+      s.check('ASLEEP: a glass that ran out while its sound engine\'s context was stopped (the lock screen): one bowl, once the context runs again', ow.bowl.ok, ow.bowl.detail);
+      await control('ASLEEP: a copy of app.js that does not keep the bowl it could not ring', 'bowl', function () {
+        return owed(env, copyOf('app.js', /      if \(bowlOwed && T\.state === 'done'\) \{\n        audio\.chime\(BOWL_AT \/ 1000\);\n/, '      if (false) {\n'));
+      }, owedOk);
+      var orr = owedRingsOk(await owedRings(env));
+      s.check('ASLEEP: ... with Three times, back 0.3 s before the first ring after the bowl was due: the bowl as the context runs, the next ring 8.5 s after it, never crowded on it (the rings counted from that bowl, as from one found late)', orr.three.ok, orr.three.detail);
+      s.check('ASLEEP: ... with Until a tap, back 0.3 s before the second ring, past the 12 s the end keeps the screen on: the same, the last ring still no later than 10 minutes after the end, and the screen kept on for the rings', orr.tap.ok, orr.tap.detail);
+      s.check('ASLEEP: ... and back with the context stopped until a touch (as on an iPhone where it runs again only at one): the tap that stops the bowl rings nothing, the bowl still to ring stopped with it', orr.tapped.ok, orr.tapped.detail);
+      await control('ASLEEP: a copy of app.js whose late bowl leaves the rings counted from the end (a ring 0.45 s from it)', 'three', function () {
+        return owedRings(env, copyOf('app.js', /        ringsBegin\(Date\.now\(\) \+ BOWL_AT, bowlEnd\);[^\n]*\n/, ''), ['three']);
+      }, owedRingsOk);
+      await control('ASLEEP: a copy of app.js whose rings from the late bowl run 10 minutes from it', 'tap', function () {
+        return owedRings(env, copyOf('app.js', /ringsBegin\(Date\.now\(\) \+ BOWL_AT, bowlEnd\)/, 'ringsBegin(Date.now() + BOWL_AT)'), ['tap']);
+      }, owedRingsOk);
+      await control('ASLEEP: a copy of app.js that counts the rings from the late bowl without keeping the screen on for them', 'tap', function () {
+        return owedRings(env, copyOf('app.js', /        syncWakeLock\(\); +\/\/ \(the screen kept on for those rings[^\n]*\n/, ''), ['tap']);
+      }, owedRingsOk);
+      await control('ASLEEP: a copy of app.js whose tap that stops the bowl leaves the one still to ring', 'tapped', function () {
+        return owedRings(env, copyOf('app.js', /    if \(hush\) bowlOwed = false;[^\n]*\n/, ''), ['tapped']);
+      }, owedRingsOk);
     }
   } catch (e) {
     s.check('the suite ran to its end', false, String(e && e.stack || e).split('\n').slice(0, 3).join(' | '));

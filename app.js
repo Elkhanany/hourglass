@@ -390,6 +390,7 @@
   var pendingStart = false;
   function start() {
     ringsStop();                                        // a new start ends a bowl that rings again
+    bowlOwed = false;                                   // (and one still to ring: audio.onstate)
     if (resetting) { pendingStart = true; return; }     // mid cross-fade: start as soon as it lands
     if (seq.gap) { seq.gap = Date.now(); setState('running'); return; }   // paused between two phases: on with the turn
     if (flip.active) { flip.startDue = true; return; }  // mid-turn: start as soon as it lands (endTurn)
@@ -410,16 +411,23 @@
     if (T.state === 'running' || (flip.active && flip.startDue)) pause(); else start();
     buzz(10);
   }
+  var bowlOwed = false;              // the glass ran out while the sound engine's context was stopped: its bowl is still to ring (audio.onstate)
+  var bowlEnd = 0;                   // the time the end's bowl was due (0.75 s after the real end), from which Until a tap's 10 minutes count
   /** The glass has run out (`over` ms ago: found late, after a sleep or while hidden). */
   function finish(over) {
-    if (seq.rest) seq.phase = 2 * seq.rounds;   // a sequence is over: turned again, it starts from its first glass
+    // A sequence is over: turned again, it starts from its first glass, and from here it is timed as
+    // that glass, so the readout rolls to its time as the glass turns and lands on it (until 1.22.1 it
+    // rolled to the last phase's and stepped at the landing). Also when a session finds it finished.
+    if (seq.rest) { seq.phase = 2 * seq.rounds; calibrate(phaseMs(0), sim.total); }
     endWall = Date.now();            // before setState: the wake lock covers the ending
     // the rings are counted from the bowl as it is rung now (late, when the end was found late: after
     // a sleep), so that the next is never crowded on it; Until a tap still ends 10 minutes after the end
-    ringsBegin(endWall + BOWL_AT, endWall - (over > 0 ? over : 0) + BOWL_AT);
+    bowlEnd = endWall - (over > 0 ? over : 0) + BOWL_AT;
+    ringsBegin(endWall + BOWL_AT, bowlEnd);
     setState('done');
     audio.chime(BOWL_AT / 1000);     // after the last grain has landed
     audio.end(BOWL_AT / 1000);       // the stream flows on to the bowl, then recedes under it
+    bowlOwed = audio.ready && !audio.isRunning();   // (a stopped context plays nothing: the bowl rings once it runs again)
     buzz([16, 110, 16, 110, 42]);
     setTimeout(syncWakeLock, END_AWAKE + 100);
   }
@@ -454,10 +462,12 @@
    * frame loop, so nothing rings while the page is hidden (a locked phone, another app): back
    * on screen, a ring whose time has passed is dropped, not played late, and the rings end at
    * their 10 minutes whatever happened meanwhile. A glass found run out late (after a sleep)
-   * rings its bowl then, and the rings are counted from that bowl; a clock set back to before
-   * the end ends them (and lets the screen go). While the bowl is still to ring again, the
-   * first tap (on the glass, a button, anywhere), or the first key, only stops it: it is used
-   * up, and does nothing else. Reset, another duration, a turn and a start stop it too. The
+   * rings its bowl then, and the rings are counted from that bowl; so are they from a bowl that
+   * could not ring at the end, the sound engine's context stopped, and rings once it runs again
+   * (audio.onstate); a clock set back to before the end ends them (and lets the screen go).
+   * While the bowl is still to ring again, the first tap (on the glass, a button, anywhere), or
+   * the first key, only stops it, and a bowl still to ring with it: it is used up, and does
+   * nothing else. Reset, another duration, a turn and a start stop it too. The
    * screen is kept awake for the rings only when Keep screen awake is on.
    */
   var BOWL_AT = 750;                 // ms from the last grain to the bowl
@@ -482,6 +492,7 @@
   function ringsDue() { return rings !== null && T.state === 'done'; }
   /** No more rings; `hush`: the bowl that rings now fades away too (a tap stopped it). */
   function ringsStop(hush) {
+    if (hush) bowlOwed = false;      // (a tap that stops the bowl stops one still to ring too: audio.onstate)
     if (!rings) return;
     rings = null;
     if (hush) audio.stopChime();
@@ -587,6 +598,7 @@
     resetting = true;
     pendingStart = false;
     ringsStop();
+    bowlOwed = false;
     audio.hush();
     if (reduceMotion || document.hidden) {
       app.classList.add('swap');     // cross-fade the sand (and any that spilled)
@@ -817,7 +829,7 @@
     flip.auto = !!autoRun;
     flip.swapped = false;
     flip.startDue = false;
-    flip.shown = T.rem;
+    flip.shown = waitingMs();
     sim.flipping = true;
     sim.wakeAll();
     setStatus(STATUS.turning);
@@ -892,9 +904,10 @@
    * No turn starts a glass: the first start is always Start (or Space) or a tap on the glass.
    * Turned by a finger, the Flip button, F or the phone, it runs on only if it was running (its
    * clock swapped), a paused glass stays paused, and one that waits or has run out waits as it
-   * does after Reset, whichever bulb its sand is in (below, its time reads 00:00.0, and Start
-   * turns it over on the screen and runs it). `auto`: the turn is a start, Start pressed on a
-   * glass whose sand is all below, or a sequence's own turn; that glass runs.
+   * does after Reset, whichever bulb its sand is in (below, it shows the time it will run, where
+   * until 1.22.1 it read 00:00.0: waitingMs; Start turns it over on the screen and runs it).
+   * `auto`: the turn is a start, Start pressed on a glass whose sand is all below, or a
+   * sequence's own turn; that glass runs.
    */
   function stateAfterSwap(was, auto) {
     if (!auto && was !== 'running') return was === 'paused' ? 'paused' : 'idle';
@@ -1309,6 +1322,16 @@
   function handlePour(now, dtMs) {
     pour.active = false;
     if (!(pour.held || now < pour.until) || flip.active || resetting || seq.gap) return;
+    // A glass that waits with its sand all below (turned over while it waited), or is paused so (paused
+    // before a grain fell, then turned over), shows the whole time it will run once turned over
+    // (waitingMs; a pause between two phases of a sequence has returned above): sand poured in above
+    // now would only take that away from it, and run first (until 1.22.1 such a glass read 00:00.0,
+    // and a pinch went in above, the readout rising to that sand's 00:08.0 on a 5-minute glass). It
+    // says so, once a hold, as a full glass does. A finished glass ('done') is given sand as ever.
+    if ((T.state === 'idle' || T.state === 'paused') && T.rem <= 0) {
+      if (!pour.warned) { pour.warned = true; toast('Turn the glass over to add sand'); buzz(30); }
+      return;
+    }
     pour.acc += POUR_RATE * Math.min(dtMs, 50) / 1000;
     var n = pour.acc | 0;
     if (!n) { pour.active = true; return; }
@@ -1442,6 +1465,28 @@
     } else watchMotion(false);
   }
 
+  /**
+   * Which way the glass leans, from the phone's motion: the one place that decides it (the replay
+   * suites run this same function, read from this file: tools/test/lib/replay-offline.js; what
+   * comes to read the glass's pose reads it here). `m`: the motion (motion.js: heading, flat);
+   * `held`: the heading the glass leans to now (grav.target); `base`: 0, or π while the clock has
+   * the glass turned over (tiltSwap). Returns the heading for it, radians on the screen (0: down
+   * the screen):
+   *  - lying flat, or nearly (m.flat; motion.js: flatIn, flatOut, flatHold), the phone says little
+   *    of which way is up, and the glass stands: upright, or turned over as the clock has it (base),
+   *    never left on its side and never turned over by it, so a running glass on a phone rolled
+   *    face down keeps time; and a new glass on a flat phone (base 0) stands upright (until 1.22.1
+   *    the heading it last had was kept: rolled face down, a glass lay on its side, its clock still,
+   *    and a glass made new took the heading of the one before, turned over, and was turned over);
+   *  - held, the heading, once it is known (a finite number);
+   *  - else as it was.
+   */
+  function gravTarget(m, held, base) {
+    if (m.flat) return base;
+    var hd = m.heading;
+    return hd === hd && hd !== Infinity && hd !== -Infinity ? hd : held;
+  }
+
   /** Held the other way up: the lower bulb is the top now. */
   function tiltSwap() {
     var was = T.state, there = remAt(sim.total - sim.nTop);
@@ -1532,8 +1577,7 @@
     if (sweep) stepSweep(now);
     if (seq.gap) seqTurn();
     if (grav.on) {
-      var hd = motion.heading;
-      if (hd === hd && hd !== Infinity && hd !== -Infinity) grav.target = hd;   // finite: known
+      grav.target = gravTarget(motion, grav.target, grav.base);   // (a phone lying flat, or nearly: the glass stands)
       grav.seen = motion.seenOrient;
     }
     handlePour(now, dtMs);
@@ -1631,7 +1675,14 @@
     if (flip.active) {
       var f = Math.min(1, Math.abs(sim.angle) / Math.PI);
       f = f * f * (3 - 2 * f);
-      flip.shown = T.rem + ((seq.gap ? phaseMs(seq.phase + 1) : remAt(sim.total - sim.nTop)) - T.rem) * f;
+      var from = seq.gap ? 0 : waitingMs(), to = turnedMs();
+      // between two phases (from 00:00 to the next phase's whole time) a hand past half a turn has swapped the
+      // glass already (swapEnds: T.rem then holds the ended phase's time, not to be shown) and the angle counts
+      // from its other end: from there the roll runs back, the whole time at that end, 00:00 only if the hand
+      // turns the glass back (until 1.22.1 the readout stepped to the ended phase's time at the swap, and back
+      // to the next phase's as the glass landed)
+      if (seq.gap && flip.swapped) { from = to; to = 0; }
+      flip.shown = from + (to - from) * f;
     }
     renderer.drawGlass(sim.angle + sim.tilt);            // reflections follow the room, not the glass
     renderer.syncDamage(sim.angle + sim.tilt, now);      // cracks glint as the glass turns
@@ -1639,7 +1690,7 @@
     maybeRetime(now, false);
     governor(simMs, dtMs);
     if (now - lastSave > 5000) { lastSave = now; if (T.state === 'running') saveSession(); }
-    showTime(flip.active ? flip.shown : T.rem);
+    showTime(flip.active ? flip.shown : waitingMs());
     showEnds();
     updateZen(now);
     if (dbg) updateDebug(now, dtMs);
@@ -1925,6 +1976,34 @@
   function fmt(ms) {
     var tenths = Math.max(0, Math.ceil(ms / 100 - 1e-6));
     return [pad2(Math.floor(tenths / 600)) + ':' + pad2(Math.floor(tenths / 10) % 60), '.' + (tenths % 10)];
+  }
+  /**
+   * The time the readout shows: the time left; but a glass that waits with its sand below (turned
+   * over while it waited, by a hand, Flip, F or the phone: T.rem 0) shows the time it will run when
+   * started, as after Reset: Start (or a tap) turns it over first and runs the sand that is below
+   * (start). So a waiting glass shows its full time whichever bulb its sand is in, also while it
+   * turns; and so does a paused one whose sand is all below (paused before a grain fell, then turned
+   * over: T.rem 0, where Start turns it over and runs it whole; from 1.22.1, where it read 00:00.0),
+   * but not one paused between two phases of a sequence, whose next phase Start goes on to. Only the
+   * readout: the glass waits as it did, T.rem 0.
+   */
+  function waitingMs() {
+    if (T.rem > 0 || !(T.state === 'idle' || (T.state === 'paused' && !seq.gap))) return T.rem;
+    return remAt(sim.nTop > 0 ? sim.nTop : sim.total);
+  }
+  /**
+   * The time the readout will show once the glass under way has turned over: between two phases of a
+   * sequence the next one's length; else the time of the sand that is below now, which the turn makes
+   * the time left (swapEnds), or, where that leaves a waiting or paused glass with all its sand below,
+   * its whole time (waitingMs). As it turns the readout rolls from what it shows (waitingMs; between two
+   * phases 00:00) to this, so it lands with no jump; between two phases, once a hand has taken it past
+   * half a turn (swapped there, its angle counted from the other end), from this back towards 00:00
+   * (frame). (A finished sequence is timed as its first glass: finish.)
+   */
+  function turnedMs() {
+    if (seq.gap) return phaseMs(seq.phase + 1);
+    var there = remAt(sim.total - sim.nTop);
+    return there > 0 || T.state === 'running' ? there : remAt(sim.total);
   }
   function showTime(ms) {
     var f = fmt(ms);
@@ -2565,7 +2644,10 @@
       };
       var dmg = sim.serializeDamage();
       if (dmg) s.damage = dmg;
-      if (seq.rest) s.seq = [seq.rest, seq.rounds, seq.phase];
+      // a sequence: its rest, rounds and phase, and whether it stands between two phases (from 1.22.1:
+      // a glass paused before a grain fell and then turned over also stands paused at 00:00 with its
+      // sand below, and it is not; restoreSession took it to be, and Start went on to the next phase)
+      if (seq.rest) s.seq = [seq.rest, seq.rounds, seq.phase, seq.gap ? 1 : 0];
       localStorage.setItem(SKEY, JSON.stringify(s));
     } catch (e) {}
   }
@@ -2627,7 +2709,10 @@
     T.mpg0 = s.mpg0 > 0 ? s.mpg0 : s.mpg;
     seq.phase = ph;
     if (at) { turnedUnseen(at[2]); calibrate(phaseMs(at[0]), sim.nTop); }
-    else if (state === 'paused' && rem <= 0 && seq.rest && ph < 2 * seq.rounds - 1) seq.gap = Date.now();   // left between two phases
+    if (state === 'done' && seq.rest) calibrate(phaseMs(0), sim.total);          // (a finished sequence is timed as its first glass: finish)
+    else if (state === 'paused' && rem <= 0 && seq.rest && ph < 2 * seq.rounds - 1 && (q.length < 4 || q[3] === 1)) {
+      seq.gap = Date.now();                            // left between two phases (as the session says; one saved before 1.22.1 cannot, and is taken to be)
+    }
     T.rem = rem;
     var top = state === 'done' ? 0
             : (state === 'paused' ? Math.min(sim.nTop, s.top | 0) : Math.ceil(topAt(rem)));
@@ -3337,11 +3422,21 @@
   for (var ci = 0; ci < closers.length; ci++) closers[ci].addEventListener('click', function () { closeSheet(); });
   /** Tune as it opens: the counts under the Sand tab, the shape in use on the Glass tab. */
   function tuneOpening() {
+    sandColophon();
+    lookAtShapeInUse();
+  }
+  /**
+   * The Sand tab's colophon: the grains of the sand that runs and, while Real sand runs, that they are
+   * simulated on the graphics chip. Written as Tune opens, and as the sand changes hands (handover:
+   * Real sand taking over, or lost and given back to the classic sand), so that it is right while Tune
+   * stays open too (until 1.22.1 only as Tune opened: open across a takeover or a loss, it said what
+   * had run before).
+   */
+  function sandColophon() {
     // (Real sand: the material points the graphics chip simulates)
     $('grain-count').textContent = (real ? real.points : sim.total).toLocaleString();
     $('sim-where').textContent = real ? ' on the graphics chip' : '';
     $('spilled').textContent = sim.lost > 0 ? ' · ' + sim.lost.toLocaleString() + ' spilled' : '';
-    lookAtShapeInUse();
   }
   btnSettings.addEventListener('click', function () {
     tuneOpening();
@@ -3381,8 +3476,8 @@
    * the sheet); once it is scrolled from its top, its rows fade out under the tab row
    * ('scrolled'). Within EDGE_SLACK px of either end counts as the end. Read again on a scroll, a
    * tab shown and an opening; and, through a ResizeObserver, whenever the scroller changes size
-   * (a resize, a rotation) or a panel does (rows that appear or go: Grain with Real sand, the line
-   * that says the sand is drawn without the graphics chip, the breathing choice), which moves no scroll. A closed sheet has nothing to scroll
+   * (a resize, a rotation) or a panel does (rows that appear or go: Grain with Real sand, the
+   * breathing choice), which moves no scroll. A closed sheet has nothing to scroll
    * and shows neither.
    */
   var EDGE_SLACK = 2;
@@ -4153,6 +4248,37 @@
       audio.hold(0, 0);                // sand silent; the ambience finishes its own course
     }
   }
+  /*
+   * Coming back to a glass that runs: the lock screen, a call or another app stopped the sound
+   * engine's context after it had run (a state other than running), and it runs again. The engine
+   * resumes in silence: its output was set to nothing as the context stopped (sound/audio.js
+   * _hushStopped), the sand's beds and the ambience's bus are as it runs again (_onState), and
+   * the sound comes in from that silence as at a start: the whole of a start's rise, however
+   * little time is left (the sand over 1.5 s, the ambience silent 2 s, then rising over 8: begin
+   * as a start with RETURN_RISE s at least to run), where 1.22.0 brought it back over half a
+   * second. An end cuts that rise as it cuts any: the ambience recedes under the bowl from where it
+   * has got to. The context's first run is no return: the touch that makes it has started the
+   * glass (setState told the engine), or the launch found the glass running (soundBegins at Boot,
+   * a start's rise). A context that keeps running while the page is hidden (a window on a
+   * computer) has nothing to come back from: no rise. And a glass that ran out while the context
+   * was stopped, its bowl unheard (bowlOwed), rings it once the context runs, if it is still the
+   * glass that ran out and no tap has stopped its bowl meanwhile (ringsStop); the rings are counted
+   * from that bowl, as from one found late (Until a tap still ends 10 minutes after the end),
+   * whether or not the first frame back has stepped them already.
+   */
+  var RETURN_RISE = 40;              // s: the least a start's rise is given (40 s: the whole of it, sound/audio.js IN)
+  var soundAway = false;             // the sound engine's context stopped after it had run
+  audio.onstate = function (state) {
+    if (state === 'running') {
+      if (soundAway && T.state === 'running') audio.begin(Math.max(T.rem / 1000, RETURN_RISE), false);
+      if (bowlOwed && T.state === 'done') {
+        audio.chime(BOWL_AT / 1000);
+        ringsBegin(Date.now() + BOWL_AT, bowlEnd);   // (the rings counted from this bowl, as from one found late: finish)
+        syncWakeLock();                // (the screen kept on for those rings, which ringsBegin may have let go)
+      }
+      soundAway = false; bowlOwed = false;
+    } else if (state !== 'closed') soundAway = true;
+  };
   document.addEventListener('visibilitychange', function () {
     if (realEng) realEng.setHidden(document.hidden);   // Real sand: no GPU work while hidden (catch-up on return)
     if (document.hidden) realAway = true;              // (a start that fails meanwhile is tried again in view)
@@ -4295,9 +4421,12 @@
    *  takes over between two frames (handover): `sim` becomes the GPU sand,
    *  which has every member of the CPU Sim this script uses, and the two
    *  canvases cross-fade. Any failure gives the CPU sand back in the same
-   *  frame, the clock untouched. While the classic sand stands in, one
-   *  quiet line at the foot of Tune's Sand tab says so and why
-   *  (#fallback-line); while Real sand runs, or starts, nothing shows.
+   *  frame, the clock untouched. Which sand runs shows only in the Sand
+   *  tab's colophon, "on the graphics chip" (#sim-where) while Real sand
+   *  runs, and in a takeover's toast ("Real sand paused: ..."); nothing
+   *  on the page says why the classic sand stands in (until 1.22.1 a line
+   *  at the foot of Tune's Sand tab did): the state and its reason are
+   *  kept for the report (realReport, which ?debug=sand copies).
    *  The setting realSand stays, as a hidden switch: false (set only by
    *  the tests, which run the classic sand, or by an edit of the storage)
    *  loads nothing and says nothing; version 3 of the settings turned it
@@ -4306,7 +4435,7 @@
    *      nothing; nothing is stored;
    *    - WebGPU, but no adapter or only a software one (found by loading
    *      the engine): "Needs WebGPU" (or too slow), and this browser's user
-   *      agent is kept (realSandNa); while it is the same, a launch says so
+   *      agent is kept (realSandNa); while it is the same, a launch knows so
    *      without loading anything. Another user agent (an iOS update, if it
    *      changes it) or seven days gone by: tried again.
    *      One that came while the page was put away is not believed: it is
@@ -4314,7 +4443,7 @@
    *      chip was reset, lost or stopped answering in this session is not
    *      kept either (the chip may only be on its way back): the CPU sand
    *      for the session, and the next launch tries again;
-   *    - anything else at start: the CPU sand this session, the line
+   *    - anything else at start: the CPU sand this session, the report
    *      says why; the next launch tries again, and after three launches
    *      in a row that failed it stops trying until another engine build;
    *    - hidden, or the graphics chip reset, while it started: again once
@@ -4345,7 +4474,7 @@
   var realStopped = null;            // the engine the watchdog stopped, kept 600 ms for the cross-fade: nothing it still says is heard
   var REAL_NA_MS = 7 * 86400000;     // how long "this browser cannot have it" is believed without another try
   var realLogLines = [];
-  var fallLine = $('fallback-line'), fallWhy = $('fallback-why');
+  var realWhy = '';                  // the reason given with the state (showReal), for the report
   var grainRow = $('grain-row'), grainChoice = $('grains') && $('grains').parentNode, tiltCrack = $('tilt-crack');
   var REAL_WHY = {
     nogpu: 'Needs WebGPU (iOS 26 or later)', noadapter: 'Needs WebGPU (iOS 26 or later)',
@@ -4364,48 +4493,22 @@
     return REAL_WHY[e && e.code] || 'an error (' + String(e && e.message || e).slice(0, 80) + ')';
   }
   /**
-   * The line at the foot of the Sand tab (design 11; settings design 5.2, 5.5), shown only while
-   * the classic sand stands in for Real sand: in 'na', 'failed', 'gaveup', 'updating', 'lost' and
-   * 'paused' it says that the sand is drawn without the graphics chip, and why. In 'on' and
-   * 'starting', and in 'off' (the hidden switch), it is hidden and empty. Its data-state is the
-   * bare state, whether shown or not. Grain and the crack sentence of Real motion are the classic
-   * sand's: shown only while it is the sand that runs, or will run for the session.
+   * The state of Real sand (design 11; settings design 5.2, 5.5) and the reason given with it, kept
+   * for the report (realReport) alone: 'off' (the hidden switch), 'starting', 'on', and while the
+   * classic sand stands in 'na', 'failed', 'gaveup', 'updating', 'lost' and 'paused'. Nothing on the
+   * page says it (until 1.22.1 a line at the foot of the Sand tab did, with a link that copied the
+   * report after a failure); which sand runs shows only in the Sand tab's colophon, "on the graphics
+   * chip" while Real sand runs (#sim-where), and in a takeover's toast (onRealLost, the watchdog).
+   * Grain and the crack sentence of Real motion are the classic sand's:
+   * shown only while it is the sand that runs, or will run for the session.
    */
   function showReal(state, why) {
     realState = state;
-    var said =
-      state === 'na' ? why :
-      state === 'failed' ? 'It could not start this time: ' + why + '; it will try again next launch' :
-      state === 'gaveup' ? 'It did not start 3 times: ' + why :
-      state === 'updating' ? 'It is being updated, and will be back at the next launch' :
-      state === 'lost' ? 'Paused: ' + (why || REAL_WHY.lost) :
-      state === 'paused' ? (why || '').replace(/^Real sand paused: /, 'Paused: ').replace(/^Real sand could not/, 'It could not') : '';
-    fallLine.setAttribute('data-state', state);
-    fallWhy.textContent = said ? 'The sand is drawn without the graphics chip on this device. ' + said + '.' : '';
-    fallLine.hidden = !said;
+    realWhy = why ? String(why) : (state === 'lost' ? REAL_WHY.lost : '');
     var gpu = settings.realSand && (state === 'on' || state === 'starting' || state === 'lost');
     if (grainRow) grainRow.hidden = gpu;
     if (grainChoice) grainChoice.hidden = gpu;
     if (tiltCrack) tiltCrack.hidden = gpu;
-    showReportLink(!!said && state !== 'na' && state !== 'updating');
-  }
-  /**
-   * After a failure the line has a link that copies the report (realReport). A web app on the
-   * home screen keeps its own storage and opens at its own address, so ?debug=sand never reaches
-   * it, and that is where a home-screen app is used (and where Gate A found the slow start).
-   */
-  var realReportEl = null;
-  function showReportLink(on) {
-    if (!on) { if (realReportEl) realReportEl.hidden = true; return; }
-    if (!realReportEl) {
-      realReportEl = document.createElement('a');
-      realReportEl.id = 'realsand-report';
-      realReportEl.href = '#';
-      realReportEl.textContent = 'Copy a report';
-      realReportEl.addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); copyReport(); });
-      fallLine.appendChild(realReportEl);
-    }
-    realReportEl.hidden = false;
   }
   /** The report to the clipboard, and a toast that says whether it went. */
   function copyReport() {
@@ -4585,6 +4688,7 @@
       sim = cpuSim;
       app.classList.remove('real');
     }
+    sandColophon();                  // (Tune may be open: its Sand tab says which sand runs)
     dirty = true;
   }
   /** The graphics chip is gone (design 7.9), or no longer answers (the watchdog: info.why). */
@@ -4676,7 +4780,7 @@
     return JSON.stringify({
       at: new Date().toISOString(), ua: navigator.userAgent, standalone: !!navigator.standalone ||
         !!(window.matchMedia && window.matchMedia('(display-mode: standalone)').matches),
-      build: REALSAND_BUILD, setting: settings.realSand, state: realState, note: fallWhy.textContent, live: !!real,
+      build: REALSAND_BUILD, setting: settings.realSand, state: realState, why: realWhy, live: !!real,
       watchdog: realHangs.length, na: !!settings.realSandNa,
       timer: { state: T.state, rem: Math.round(T.rem), durationMs: T.durationMs, total: sim.total, top: sim.nTop },
       stats: st, log: realLogLines

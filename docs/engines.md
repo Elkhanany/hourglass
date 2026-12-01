@@ -726,7 +726,23 @@ No turn starts the clock (from 1.20.2; the phone's from 1.20.1): the first
 start is always Start (`Space`) or a tap on the glass. The phone turns the
 glass in one place, `tiltSwap()` in `app.js`: the glass's tilt, which follows
 the phone's heading, held past 100° for 200 ms makes the other bulb the top.
-What the glass does after any turn is decided in `stateAfterSwap()`. After a
+Which way the glass leans is decided in one place, `gravTarget(m, held,
+base)` in `app.js`, asked each frame (the replays run the same function,
+read from `app.js` itself: `tools/test/lib/replay-offline.js`; what comes to
+read the glass's pose, tilt physics or a light, reads it there). The heading
+is followed only while the phone is held clear of flat (`motion.flat` false,
+below): lying flat or nearly, gravity in the screen's plane is small and its
+direction swings round at a small tip (until 1.22.1 a phone 13° back past
+flat pointed it at the top edge and turned the glass over). Flat, the glass
+stands: its heading is set to `grav.base`, upright, or turned over as the
+clock has it after `tiltSwap()`, never left on its side and never turned
+over by the settling (from 1.22.1; until then it kept the last heading
+followed: a phone rolled about its long side onto its face left a running
+glass on its side, and its clock stood still, since a glass on its side
+does not run; and a glass made new while the phone lay flat, `grav.base` 0,
+took the heading of the glass before, turned over, and was turned over as it
+was made). Held clear again, the heading is followed once it is known; a
+running glass turned by the phone runs on with its clock swapped, as ever. What the glass does after any turn is decided in `stateAfterSwap()`. After a
 turn by the phone, a finger (dragged or flicked), the Flip button or `F`, the
 glass runs only if it was running when the turn began; a paused glass stays paused, also with all
 its sand below; a glass that waits (never started since Reset, or since the
@@ -735,15 +751,31 @@ whichever bulb its sand is in. Only a turn that is a start runs the glass:
 Start pressed on a glass whose sand is all below (it turns the glass over on
 the screen), and a work and rest sequence's own turn between two phases.
 `idle` with the sand above is the glass as Reset leaves it. `idle` with the
-sand below is the state in between two turns: the time left is that of the sand above the neck, none,
-so the clock reads `00:00.0` under the same words and Start button; the
+sand below is the state in between two turns: the time left is that of the sand above the neck, none
+(`T.rem` 0), but the readout shows the time the glass will run when started, as with its sand
+above (`waitingMs`: what Start runs, the time of the sand below, which it turns over first; from
+1.22.1, where it read `00:00.0`), also while such a glass turns, under the same words and Start
+button; so does a paused glass with all its sand below (paused before a grain fell, then turned
+over), where Start turns it over and runs it whole, but not one paused between two phases of a
+sequence, whose next phase Start goes on to. As any glass turns on the screen (by hand, Flip or
+F), the readout rolls from what it shows to what it will show once turned over (`turnedMs`), so it
+lands with no step (the phone's turn, `tiltSwap`, swaps the glass at once, and the readout steps
+with it); between two phases of a sequence it rolls from 00:00 to the next phase's time, and a hand
+that takes the glass past half a turn, which swaps it there (`swapEnds`), rolls on from that time,
+back towards 00:00 only as far as it turns the glass back (from 1.22.1; until then the readout
+stepped at the swap to the time of the phase that had ended, and back as the glass landed); **Sand** on a glass that waits, or is paused, with its sand below pours none and says
+*Turn the glass over to add sand* (30 ms buzz, once a hold), since sand above it would only take
+away from the time it shows; the
 neck is shut in both sands (the classic sand's gate, Real sand's valve),
 since it opens only for a running glass; nothing of an ended glass happens
 (no bowl, no rings, no ending buzz, no wake lock), and no session is saved,
 since an `idle` glass saves none. Start there turns the glass over on the
 screen and runs it, as Start on an empty upper bulb always did; another turn
 sets it back to wait with its sand above. A finished work and rest sequence,
-turned over, waits at its first glass.
+turned over, waits at its first glass; from its end it is timed as that
+glass (`calibrate`, in `finish()` and when a session finds it finished), so
+as it turns its readout rolls to that glass's time and lands there (until
+1.22.1 it rolled to the last phase's and stepped as it landed).
 
 A shaken neck falls behind, so while shaking
 is recent a backlog drains as a slightly thicker thread instead of a clump,
@@ -766,7 +798,20 @@ what the sand would feel: the phone's acceleration with its sign turned round
 (−a/g) in the plane of the page; the part out of that plane, which only stirs
 the sand; how fast the phone turns in its own plane (from the heading); and
 how fast it spins lying flat on a table (from the size of the rotation rate,
-which needs no axis order).
+which needs no axis order). And from each orientation reading the heading
+(the way gravity points in the screen's plane) and whether the phone lies
+flat (`flat`): from below `flatIn` (0.35 g in the plane, 20.5° from flat,
+tipped back or to a side alike) until it has been held at `flatOut` or more
+(half of g, 30°) for `flatHold` of readings (0.15 s: one reading past it, or
+a short run, as a knock on the table makes, leaves it flat), with the band
+between as hysteresis (a phone held there stays as it came, so a hand near
+the edge does not flicker it). The two were chosen from the code and from
+the phone motion the tests replay: `flatIn` is the bound the flat spin
+already used, a hand looking at a phone holds it at 30° to 70° (the replay
+streams' phone in the hand at 72°, on a palm at 35°, laid on a table at
+1.5°), and E15 of `e2e-motion` turns the glass with the phone 35° past flat;
+the 13° that turned it before is well inside flat. Until the first reading
+held clear of flat, the phone counts as flat.
 
 Browsers disagree about these sensors: WebKit reports both acceleration
 vectors negated, and a few browsers report them in g rather than m/s². So
@@ -908,7 +953,40 @@ that runs on (another duration picked while it ran). A resume is a glass
 that has run and was paused; one that stands paused without having run
 (given sand after it ran out, or found paused at a launch) starts. A turn of a running
 glass and a sequence's own turn between two phases change no state and
-tell it nothing. The times are one record in `sound/audio.js`, `IN`, under
+tell it nothing. Coming back to a running glass is a start (from 1.22.1):
+when the engine's context runs again after it stopped (`onstate`: the lock
+screen, a call or another app stopped it after it had run) the app calls
+`begin(max(seconds, RETURN_RISE), false)`, RETURN_RISE 40 s, so the whole
+of a start's rise comes however little time is left (the sand over 1.5 s,
+the ambience silent 2 s, then rising over 8), from the silence the context
+resumes in. `_hushStopped` sets the output to nothing at the time the
+context stopped, as it stops and again just before the engine resumes it
+(for a stop that iOS tells of late), so the first blocks the audio thread
+renders once it runs again are silent: `_onState`, which handles the run,
+comes on the main thread, later still while the page catches up, and until
+1.22.1 those blocks were the sound from before the lock at its level, then
+cut off. As it runs again `_onState` sets the output, the ambience's bus and
+the sand's four beds (the hush and the crackle, on sand and on glass) to
+nothing there. Nothing opens the output while the context is stopped: the
+volume and the mute (`_applyMaster`: the mute button, `M`, the Sound slider,
+Restore defaults, also in the gesture that resumes the context) are set on
+it only while the context runs, and are kept for `_onState`'s rise, which
+goes to them as they are then (until 1.22.1 one set while it was stopped
+glided up from the time it had stopped, and the first blocks were the sand
+and the stream from before the lock again). An end cuts that rise as it cuts any. The context's first run is no
+return: the touch that makes it has started the glass, or the launch found
+the glass running and began its sound as a start. Until 1.22.1 it came
+straight back, the output gliding up in about half a second and the
+ambience with it. A page hidden while its context keeps running (a browser on a
+computer) never stopped, and hears no rise. And a glass that ran out while
+the context was stopped (its bowl asked for and unheard: `chime` plays only
+on a running context) rings that bowl once the context runs again, if it is
+still the glass that ran out (`bowlOwed`; a start or a Reset forgets it,
+and so does a tap that stops the bowl, `ringsStop(true)`, as on an iPhone
+whose context runs again only at a touch); the rings are counted from that
+bowl as from one found late (`ringsBegin` from it, Until a tap still ending
+10 minutes after the real end, `bowlEnd`), whether or not the first frame
+back has stepped them, and the wake lock is asked for again for them. The times are one record in `sound/audio.js`, `IN`, under
 the comment that states the rules:
 
 - at a start the sand's own stream (its hush, its crackle, its grains, the
@@ -1002,11 +1080,20 @@ sets, `WATER`, `SURF`, `FALLS`, `DRIPS`, the ambiences' records, `LEVEL`) as a s
 **Real sand** is the app's sand: the default from 1.10.0 (settings design
 5), and from 1.22.0 the only sand Tune speaks of. There is no switch; the
 classic sand is the fallback, wherever Real sand cannot run or did not
-start (below), and then the line `#fallback-line` at the foot of Tune's
-Sand tab, between the colophon and the version line, says that the sand is
+start (below). From 1.22.1 the line `#fallback-line` that stood at the
+foot of Tune's Sand tab while the classic sand stood in (that the sand was
 drawn without the graphics chip on this device, and why, with **Copy a
-report** after a failure. While Real sand starts or runs it is hidden and
-empty. The setting `realSand` stays, as a hidden switch: with it false
+report** after a failure) is gone, in every state, and every fallback below
+is taken as before. What still shows which sand runs: the Sand tab's
+colophon, the sentence that counts the grains, says "each one simulated on
+the graphics chip" (`#sim-where` holds "on the graphics chip") only while
+Real sand runs, and a takeover in view brings its toast (*Real sand
+paused*, and why). The sentence is written as Tune opens and whenever the
+sand changes hands (`sandColophon`, from `handover`), so it is right also
+while Tune stays open across a takeover or a loss (from 1.22.1; until then
+only as Tune opened, and it went on saying what had run then).
+The state and the reason given with it (`showReal`) are kept for the report
+(`realReport`, its `state` and `why`). The setting `realSand` stays, as a hidden switch: with it false
 nothing of the GPU engine is requested, the app runs the classic sand and
 says nothing; only the tests set it so (`tools/test/lib/seed.js`), or an
 edit of the storage. The app never writes it off. The settings carry a
@@ -1046,20 +1133,19 @@ and after any gap (a lock, another app) the app's catch-up moves what is
 owed through the engine's transfer.
 
 Where it cannot run, the CPU sand stays, with the clock untouched, and the
-line at the foot of the Sand tab says why; its `data-state` holds the bare
-state (`on`, `starting`, `off`, `na`, `failed`, `gaveup`, `updating`,
-`lost`, `paused`), and it shows in all but `on`, `starting` and `off`.
-Without `navigator.gpu` it says *Needs WebGPU*, found at every launch for
-nothing, and nothing is stored. With it, but no adapter or
+report says why (until 1.22.1 the line at the foot of the Sand tab did): its
+state is one of `on`, `starting`, `off`, `na`, `failed`, `gaveup`,
+`updating`, `lost`, `paused`. Without `navigator.gpu` it is *Needs WebGPU*,
+found at every launch for nothing, and nothing is stored. With it, but no adapter or
 only a software one (found by loading the engine), the same, and the
 browser's user agent is kept (`realSandNa`, with the time in
 `realSandNaAt`): while it is the same, and for seven days, a launch
-says so without loading anything; after that, or once an iOS update has
+knows so without loading anything; after that, or once an iOS update has
 changed it (whether one does in a home-screen app is not known), the launch
 tries again. The same failure from a start made again in a session that saw
 the chip reset, lost or not answering (the watchdog's new engine, the retry
 of a start the reset cut short) may only be the chip on its way back: it is
-neither kept nor counted, the line says *It could not restart; it will try
+neither kept nor counted, the report says *It could not restart; it will try
 again next launch*, and the classic sand runs for the session.
 Such a failure in a page that was put away since the
 start began is not believed (iOS may refuse an adapter to a page in the
@@ -1230,12 +1316,15 @@ classic sand; every other buzz is the app's own.
 With Real sand on the glass does not crack: a blow thumps and clacks, cracks
 the glass already has stay and can be mended, and Reset makes it whole. The
 glow, rim light and depth shading of the CPU sand are not drawn. Grain is
-the classic sand's and is hidden meanwhile; the GPU sand keeps its own. With the switch
-on, the row's **Copy a report** copies the engine's figures (its power mode,
-rate, counts, the stream's first fall, the start-up times, the heat guard's
-trips, its log) for a report, also from a home-screen web app;
-`?debug=sand` shows them on screen too; `?offscreen=1` is for the tests only
-(the engine draws offscreen and accepts a software adapter).
+the classic sand's and is hidden meanwhile; the GPU sand keeps its own.
+`?debug=sand` shows the engine's figures on screen (its power mode, rate,
+counts, the stream's first fall, the start-up times, the heat guard's
+trips) and its **copy the report** copies them with its log, the state and
+its reason: from 1.22.1 the only way to a report, and one a home-screen web
+app cannot reach (its own storage, its own address; until 1.22.1 the line's
+**Copy a report** gave one there after a failure, and until 1.22.0 the
+switch's row did); `?offscreen=1` is for the tests only (the engine draws
+offscreen and accepts a software adapter).
 
 ## Real sand: the engine, the frame and the valve
 

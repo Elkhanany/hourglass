@@ -9,6 +9,13 @@ code comment can cite "(settings design 5.2)". The guide says what each
 row does; the sands and finishes (1.14.0) and the glass shapes (1.15.0)
 are described in [Architecture](../architecture.md) and the guide.
 
+Section 5's **Real sand** row went in 1.22.0 (Real sand is the only sand,
+the setting a hidden switch the tests use), and the line at the foot of
+the Sand tab that took over its words while the classic sand stood in went
+in 1.22.1: what 5.2 says the row says, and its `data-state`, held until
+then. The state and the reason are now kept for the report alone
+(`?debug=sand`); nothing on the page says why the classic sand stands in.
+
 ---
 
 ## 2. Tune in four tabs
@@ -79,15 +86,16 @@ and the app says why; the switch is the person's alone.
 
 ### 5.2 Not available: never greyed for good
 
-- **No WebGPU at all** (`navigator.gpu` missing): the row says *Needs WebGPU
-  (iOS 26 or later). Tap to try again*. It costs nothing to find, so it is
+- **No WebGPU at all** (`navigator.gpu` missing): the row said *Needs WebGPU
+  (iOS 26 or later). Tap to try again* (until 1.22.0; the report says so
+  now). It costs nothing to find, so it is
   found again at every launch, and nothing is stored: the first launch
   after an iOS update that brings WebGPU has Real sand.
 - **WebGPU, but no adapter or only a software one** (`noadapter`,
   `fallback`): this costs a load of the engine's modules to find out. The
   failure stores the browser's user agent in `realSandNa` (and the reason in
-  `realSandWhy`). While `navigator.userAgent` is that one, a launch shows
-  the row as not available without requesting anything under `realsand/`.
+  `realSandWhy`). While `navigator.userAgent` is that one, a launch knows
+  it is not available without requesting anything under `realsand/`.
   An iOS update that changes the user agent ends it at the next launch; so
   do seven days (`realSandNaAt` holds when it was found), since whether an
   update changes a home-screen app's user agent has not been seen on a
@@ -96,20 +104,22 @@ and the app says why; the switch is the person's alone.
   in a session that saw the chip reset, lost or not answering (the
   watchdog's new engine, the retry of a start that a reset cut short) may
   only be the chip on its way back. Nothing is stored or counted: the row
-  says *Real sand could not restart; it will try again next launch*, the
+  said *Real sand could not restart; it will try again next launch* (the
+  report says it could not restart now), the
   classic sand runs for the session, and the next launch tries again.
 - **A failure in a page that was put away is not believed.** iOS may refuse
   an adapter to a page in the background. A capability failure in a start
   during which the page was hidden at any time is treated as a start cut
   short by hiding: nothing is stored, and it is tried again once the page
   is in view.
-- **The switch is never disabled.** In this state the switch shows off and
-  the note ends with "Tap to try again"; a tap clears `realSandNa`,
-  `realSandWhy` and `realSandFails` and reloads, as the switch always does.
+- **The switch is never disabled** (until 1.22.0, when it went). In this
+  state the switch showed off and the note ended with "Tap to try again"; a
+  tap cleared `realSandNa`, `realSandWhy` and `realSandFails` and reloaded,
+  as the switch always did.
 - The app never writes the setting off.
-- The row carries its bare state in `data-state` (`on`, `starting`, `off`,
+- The row carried its bare state in `data-state` (`on`, `starting`, `off`,
   `na`, `failed`, `gaveup`, `updating`, `lost`, `paused`), so tests read the
-  state, not the wording.
+  state, not the wording; from 1.22.1 they read the report's `state`.
 
 ### 5.3 The launch
 

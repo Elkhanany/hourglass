@@ -167,8 +167,11 @@ glass), and the next phase from the end of that turn. Unwatched (the page
 hidden, or back from a sleep), it walks the wall clock through the phases and
 turns that have passed, 3.8 s for each turn, lays the sand in the upper bulb
 again with the glass's cracks turned as often, and goes on from there. The
-session stores the sequence and its phase; a reload walks the clock the same
-way.
+session stores the sequence, its phase and whether the glass stands between
+two phases (from 1.22.1: a glass paused before a grain fell and then turned
+over also stands paused at 00:00 with its sand below, and is not; a session
+saved before, which cannot say, is taken to be between them, as it was); a
+reload walks the clock the same way.
 
 Breathing pace is more of the ambient light on a layer of its own (`#breath`,
 inside `#ambient`, tinted through `--glow` like the rest; it exists only while
@@ -541,10 +544,11 @@ the tests, the lab) needs none of this. For every change to a shipped file:
    version line shows its version with nothing after the number. Before it, an
    update interrupted on its way could leave the installed copy unable to
    start offline until one launch with a connection.
-5. **The check group, the suites the change touches, and every `app-*` and
-   `e2e-*` suite run**, `app-upgrade` among them (see [Tests](testing.md)).
-   Timing checks are judged on a quiet machine: a failure under load is run
-   again alone before it counts.
+5. **The check group, the suites the change touches, and `app-upgrade`
+   run** (see [Tests](testing.md)). Every suite, every `app-*` and `e2e-*`
+   among them, runs once a week on `main` instead of before each release (the
+   owner's decision of 2026-12-01). Timing checks are judged on a quiet
+   machine: a failure under load is run again alone before it counts.
 6. **After the merge, on a phone with the app installed:** open it once
    with a connection, close it, and open it again; Tune's version line shows
    the new version and nothing after it. Then, in airplane mode, it opens
@@ -604,14 +608,25 @@ These hold until a change says otherwise, with its reason.
 - **Real sand is the only sand** (the default from 1.10.0, [settings design
   5](design/settings.md); from 1.22.0 Tune has no switch for it): the app
   never writes it off, and the classic sand is the fallback, always there to
-  run instead, with one quiet line at the foot of Tune's Sand tab while it
-  does. A browser that cannot have it is remembered by its user agent and
+  run instead, and nothing on the page says why (from 1.22.1; until then a
+  quiet line at the foot of Tune's Sand tab did; the report of `?debug=sand`
+  keeps the state and its reason): which sand runs shows only in the Sand
+  tab's colophon, "on the graphics chip" while Real sand runs, and in a
+  takeover's toast. A browser that cannot have it is remembered by its user agent and
   tried again after seven days, an iOS update that changes the user agent or
   a new engine build. The setting `realSand` stays as a hidden switch: the
   settings' version 3 turned it on once for everyone (a save of 1.21.1 could
   hold the old switch's off), and the test harness seeds every page with a
   version-3 save with it off (`tools/test/lib/seed.js`), the classic sand,
   unless the test asks for Real sand.
+- **One place decides which way the glass leans** (from 1.22.1):
+  `gravTarget(m, held, base)` in `app.js`, from the phone's motion
+  (`motion.heading`, `motion.flat`) and the clock's turn (`grav.base`, set
+  by `tiltSwap()`): lying flat the glass stands as the clock has it, held it
+  follows the heading. The replays run that function from `app.js` itself
+  (`tools/test/lib/replay-offline.js`), and whatever comes to read the
+  glass's pose (tilt physics, a light that stays in the room) reads it
+  there, not the sensors.
 - **What an iPhone allows a web app** decides a good deal: motion
   permission is forgotten when the app is closed, so it is asked for by a
   tap at each launch; there is no vibration API, so a tap is felt through a

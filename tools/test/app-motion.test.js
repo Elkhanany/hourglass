@@ -35,13 +35,15 @@
  *     stub turned over and back: its heading to pi, held, and to 0 again), the classic sand.
  *     WAITING: after Reset, the phone turned over and back three times in a row. Upright again the
  *     glass is as after Reset each time: idle, its clock at the whole time, the status line and the
- *     Start button, nothing saved. In between, its sand below, it waits too (idle, 00:00.0, the same
- *     words and button), and nothing of a glass that ran out happens: no bowl, no ending buzz (the
- *     swap's own tick only), no wake lock asked for, no session saved. No grain passes the neck in
- *     any step of it, nor when the phone is laid on its side or shaken (1.5 g at 5 Hz) either way
- *     up. In between, the Flip button turns the glass over and it still waits; Start there turns it
- *     over on the screen and runs it; and a tap starts a waiting glass (grains pass: what the
- *     counts above would have seen).
+ *     Start button, nothing saved. In between, its sand below, it waits too (idle, the same words
+ *     and button, its clock at 0 and the readout showing the time it will run, its whole time,
+ *     where until 1.22.1 it read 00:00.0), and nothing of a glass that ran out happens: no bowl,
+ *     no ending buzz (the swap's own tick only), no wake lock asked for, no session saved. No
+ *     grain passes the neck in any step of it, nor when the phone is laid on its side or shaken
+ *     (1.5 g at 5 Hz) either way up. In between, the Flip button turns the glass over and it
+ *     still waits; Start there turns it over on the screen and runs it, the readout at its whole
+ *     time all the while; and a tap starts a waiting glass (grains pass: what the counts above
+ *     would have seen).
  *     FINISHED: a 10 s glass run to its end (one bowl), the phone turned over: its sand is above
  *     and it waits as after Reset, with the time it would run and no session; turned back and over
  *     again, the same. A tap runs it, to its end. Turned over by the Flip button, or by a finger,
@@ -50,7 +52,20 @@
  *     first glass, the work time on the clock; a tap begins Work.
  *     RUNNING, in TILTSWAP: turned over by the phone a running glass runs on, its clock swapped.
  *     PAUSED: a paused glass stays paused through two turns, its time swapped and back; so does one
- *     paused before a grain had fallen (all its sand above).
+ *     paused before a grain had fallen (all its sand above), and in between, its sand below, it
+ *     shows its whole time, the time Start runs it (re-pinned in 1.22.1, where it read 00:00.0 and
+ *     the check said so but did not look); turned over and back by the Flip button every frame
+ *     reads that time. Control: on fe2447a (--root, --only start) it reads 00:00.0 in between and
+ *     the Flip button's frames roll down to it and back.
+ *     SAND (1.22.1): + Sand on a glass that waits with its sand all below adds none (sand above it
+ *     would only take away from the whole time it shows, and run first): tapped, it says "Turn the
+ *     glass over to add sand" with a buzz (30 ms), and the readout stays at the whole time; held, it
+ *     says so once for the hold. So does a glass paused before a grain fell and then turned over by
+ *     the Flip button, which shows its whole time too (PAUSED): it stays paused at 05:00.0. A
+ *     finished glass is given sand as ever: it pauses with its time.
+ *     Controls: on fe2447a (git archive, --root, --only start) the pinch pours and the readout falls
+ *     to 00:08.0, the hold pours; on f78d015 the paused glass's pinch pours and its readout falls
+ *     to 00:08.0; by hand, a copy that refuses sand to a finished glass too fails the last.
  *     Controls. On the tree before this rule (git archive e375591, --root, --only start) the
  *     WAITING, FINISHED and SEQUENCE checks and the last PAUSED one fail: the glass reads "Time" at
  *     the first turn and runs at the second. By hand, on a copy of the tree: the rule applied to
@@ -429,10 +444,14 @@ function waitsFull(r, ms, shown) {
   return r.state === 'idle' && r.data === 'idle' && Math.abs(r.rem - ms) < 0.5 && r.top === r.total && r.total > 0 && !r.gate && r.status === 'Tap the glass to begin' &&
     r.label === 'Start' && r.shown === shown && r.title === 'Hourglass' && r.saved === null;
 }
-/** Waiting in between, its sand below: idle, 00:00.0, the same words and button, nothing saved. */
-function waitsBelow(r) {
+/**
+ * Waiting in between, its sand below: idle, its clock at 0, the same words and button, nothing saved,
+ * and the readout showing `shown`, the time it will run when started (its whole time; until 1.22.1
+ * it read 00:00.0).
+ */
+function waitsBelow(r, shown) {
   return r.state === 'idle' && r.data === 'idle' && r.rem === 0 && r.top === 0 && !r.gate && r.status === 'Tap the glass to begin' &&
-    r.label === 'Start' && r.shown === '00:00.0' && r.title === 'Hourglass' && r.saved === null;
+    r.label === 'Start' && r.shown === shown && r.title === 'Hourglass' && r.saved === null;
 }
 /** Nothing of a glass that ran out (the bowl, the stream's end, the ending buzz, a wake lock, a session), and no grain through the neck, since startWatch. */
 function nothingEnded(r) {
@@ -485,8 +504,8 @@ async function startWaiting(s, env) {
     for (var k = 1; k <= 3; k++) {
       await phoneTo(t, Math.PI);
       var mid = await startRead(t);
-      s.check('START WAITING: the phone turned over (' + k + ' of 3): in between, its sand below, the glass waits (idle, 00:00.0, "Tap the glass to begin", the Start button), nothing saved',
-              waitsBelow(mid) && Math.abs(mid.base - Math.PI) < 1e-6 && mid.flips === 2 * k - 1, startShow(mid) + ', swaps ' + mid.flips);
+      s.check('START WAITING: the phone turned over (' + k + ' of 3): in between, its sand below, the glass waits (idle, the 05:00.0 it will run shown, "Tap the glass to begin", the Start button), nothing saved',
+              waitsBelow(mid, '05:00.0') && Math.abs(mid.base - Math.PI) < 1e-6 && mid.flips === 2 * k - 1, startShow(mid) + ', swaps ' + mid.flips);
       await phoneTo(t, 0);
       var up = await startRead(t);
       s.check('START WAITING: ... and brought back (' + k + ' of 3): the glass waits as after Reset: idle, the clock unchanged at 05:00.0, all its sand above, the Start button, nothing saved',
@@ -505,7 +524,7 @@ async function startWaiting(s, env) {
     await t.eval(function () { window.__driveStop(); });
     var moved = await startRead(t);
     s.check('START WAITING: laid on its side, shaken upright and shaken turned over (1.5 g at 5 Hz): it waits, and no grain passes the neck',
-            waitsBelow(moved) && nothingEnded(moved), startShow(moved) + '; ' + endedShow(moved));
+            waitsBelow(moved, '05:00.0') && nothingEnded(moved), startShow(moved) + '; ' + endedShow(moved));
     // in between, the Flip button turns it over: its sand above again, it still waits
     await sleep(1200);
     await t.page.tap('#btn-flip');
@@ -538,8 +557,8 @@ async function startWaiting(s, env) {
     await turnOver(t);
     await sleep(1200);
     var started = await startRead(t);
-    s.check('START WAITING: in between, the Start button turns the glass over on the screen and runs it',
-            waitsBelow(below) && turning.turning && started.state === 'running' && started.rem > 296000 && started.rem < 300000 && started.top < started.total && started.relSteps > 0,
+    s.check('START WAITING: in between, the Start button turns the glass over on the screen and runs it, the readout at its whole time all the while',
+            waitsBelow(below, '05:00.0') && turning.turning && turning.shown === '05:00.0' && started.state === 'running' && started.rem > 296000 && started.rem < 300000 && started.top < started.total && started.relSteps > 0,
             'before ' + startShow(below) + '; turning ' + turning.turning + '; after ' + startShow(started));
     await t.eval(function () { window.Hourglass.pause(); window.__motion.heading = 0; });
     await sleep(1500);
@@ -570,8 +589,8 @@ async function startFinished(s, env) {
     var f2 = await startRead(t);
     await phoneTo(t, Math.PI);
     var f3 = await startRead(t);
-    s.check('START FINISHED: turned back and over again: it waits both times (in between 00:00.0, then 10 s again), nothing of an ended glass, no grain through the neck',
-            waitsBelow(f2) && waitsFull(f3, 10000, '00:10.0') && nothingEnded(f3), startShow(f2) + '; ' + startShow(f3) + '; ' + endedShow(f3));
+    s.check('START FINISHED: turned back and over again: it waits both times (in between, its sand below, showing the 10 s it will run; then above, 10 s again), nothing of an ended glass, no grain through the neck',
+            waitsBelow(f2, '00:10.0') && waitsFull(f3, 10000, '00:10.0') && nothingEnded(f3), startShow(f2) + '; ' + startShow(f3) + '; ' + endedShow(f3));
     var g2 = await t.glass();
     await t.touch.tap(g2.cx, g2.cy, 60);
     await sleep(600);
@@ -677,17 +696,105 @@ async function startPaused(s, env) {
     var e2 = await startRead(t);
     await sleep(800);
     var e3 = await startRead(t);
-    s.check('START PAUSED: paused before a grain had fallen (all its sand above), the phone turned over and back: paused both times (00:00.0 in between), never finished, never running, no grain through the neck',
-            e0.state === 'paused' && e0.top === e0.total && e1.state === 'paused' && e1.rem === 0 && e1.top === 0 && e1.status === 'Paused' &&
-            e2.state === 'paused' && Math.abs(e2.rem - 300000) < 0.5 && e2.top === e2.total && e3.state === 'paused' && e3.rem === e2.rem && e3.relSteps === 0 && e3.chime === 0 && e3.end === 0,
+    // (re-pinned in 1.22.1: in between it shows the whole time Start would run, where it read 00:00.0)
+    s.check('START PAUSED: paused before a grain had fallen (all its sand above), the phone turned over and back: paused both times, never finished, never running, no grain through the neck; ' +
+            'in between, its sand below, it shows its whole time (05:00.0), the time Start runs it (until 1.22.1 it read 00:00.0)',
+            e0.state === 'paused' && e0.top === e0.total && e1.state === 'paused' && e1.rem === 0 && e1.top === 0 && e1.status === 'Paused' && e1.shown === '05:00.0' &&
+            e2.state === 'paused' && Math.abs(e2.rem - 300000) < 0.5 && e2.top === e2.total && e2.shown === '05:00.0' &&
+            e3.state === 'paused' && e3.rem === e2.rem && e3.relSteps === 0 && e3.chime === 0 && e3.end === 0,
             'paused ' + startShow(e0) + '; turned over ' + startShow(e1) + '; back ' + startShow(e2) + '; ' + endedShow(e3));
+    // ... and the Flip button turns it over and back: every frame reads its whole time
+    var fl = [];
+    for (var k = 0; k < 2; k++) {
+      await t.eval(function () {
+        var log = window.__plog = [];
+        window.__plogOn = true;
+        (function f() { if (!window.__plogOn) return; log.push(document.getElementById('readout').textContent.replace(/\s+/g, '')); requestAnimationFrame(f); })();
+      });
+      await t.page.tap('#btn-flip');
+      await sleep(300);
+      await turnOver(t);
+      await sleep(300);
+      fl.push({ frames: await t.eval(function () { window.__plogOn = false; return window.__plog; }), after: await startRead(t) });
+    }
+    var odd = [];
+    fl.forEach(function (q, k) { q.frames.forEach(function (v) { if (v !== '05:00.0' && odd.length < 6) odd.push((k ? 'back: ' : 'over: ') + v); }); });
+    s.check('START PAUSED: ... and turned over and back by the Flip button: still paused, and every frame reads 05:00.0 (until 1.22.1 it rolled down to 00:00.0 and back)',
+            odd.length === 0 && fl[0].frames.length > 20 && fl[1].frames.length > 20 && fl[0].after.state === 'paused' && fl[0].after.rem === 0 && fl[0].after.top === 0 &&
+            fl[1].after.state === 'paused' && Math.abs(fl[1].after.rem - 300000) < 0.5 && fl[1].after.top === fl[1].after.total,
+            (odd.length ? 'other frames: ' + odd.join(', ') + '; ' : fl[0].frames.length + ' and ' + fl[1].frames.length + ' frames at 05:00.0; ') + 'over ' + startShow(fl[0].after) + ', back ' + startShow(fl[1].after));
     await H.invariants(s, t, 'START PAUSED');
+  } finally { await t.close(); }
+}
+
+/* SAND: + Sand on a glass that waits with its sand all below adds none, and says so (1.22.1) */
+async function startSand(s, env) {
+  var t = await env.open({ motionStub: true, storage: START_SEED });
+  try {
+    await sleep(800);
+    await resetGlass(t);
+    await t.page.tap('#btn-flip');                                     // turned over while it waits: its sand below
+    await sleep(300);
+    await turnOver(t);
+    await sleep(400);
+    await startWatch(t);
+    await t.eval(function () {
+      var el = document.getElementById('toast'), said = window.__said = [];
+      new MutationObserver(function () { if (el.textContent) said.push(el.textContent); }).observe(el, { childList: true, characterData: true, subtree: true });
+    });
+    var w0 = await startRead(t);
+    await t.page.tap('#btn-sand');                                     // a pinch
+    await sleep(700);
+    var w1 = await startRead(t), said1 = await t.eval(function () { return window.__said.slice(); });
+    var box = await t.page.$eval('#btn-sand', function (el) { var r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
+    await t.touch.down(box.x, box.y);                                  // a pour, held 1.2 s
+    await sleep(1200);
+    await t.touch.up();
+    await sleep(500);
+    var w2 = await startRead(t), said2 = await t.eval(function () { return window.__said.slice(); });
+    var buzz30 = function (r) { return r.buzz.filter(function (b) { return b === '30'; }).length; };
+    s.check('START SAND: + Sand tapped on a glass that waits with its sand all below adds none: it waits as it was, showing its whole time (05:00.0), and says "Turn the glass over to add sand" with a buzz (until 1.22.1 it read 00:00.0, and the pinch went in above, the readout rising to 00:08.0)',
+            waitsBelow(w0, '05:00.0') && waitsBelow(w1, '05:00.0') && w1.total === w0.total && said1.length === 1 && said1[0] === 'Turn the glass over to add sand' && buzz30(w1) === 1,
+            'before ' + startShow(w0) + ', total ' + w0.total + '; after the tap ' + startShow(w1) + ', total ' + w1.total + '; said ' + JSON.stringify(said1) + ', buzzes ' + JSON.stringify(w1.buzz));
+    s.check('START SAND: ... and held to pour: none added, said once for the hold, as "The glass is full" is', waitsBelow(w2, '05:00.0') && w2.total === w0.total && said2.length === 2 && buzz30(w2) === 2,
+            startShow(w2) + ', total ' + w2.total + '; said ' + JSON.stringify(said2) + ', buzzes ' + JSON.stringify(w2.buzz));
+    // paused before a grain had fallen, then turned over by the Flip button: its sand all below, it shows its whole time too
+    await resetGlass(t);
+    await t.eval(function () { window.Hourglass.start(); window.Hourglass.pause(); });
+    await sleep(500);
+    await t.page.tap('#btn-flip');
+    await sleep(300);
+    await turnOver(t);
+    await sleep(400);
+    await startWatch(t);
+    await t.eval(function () { window.__said.length = 0; });
+    var p0 = await startRead(t);
+    await t.page.tap('#btn-sand');                                     // a pinch
+    await sleep(700);
+    var p1 = await startRead(t), said3 = await t.eval(function () { return window.__said.slice(); });
+    var pausedBelow = function (r) { return r.state === 'paused' && r.rem === 0 && r.top === 0 && r.status === 'Paused' && r.shown === '05:00.0'; };
+    s.check('START SAND: a glass paused before a grain fell, then turned over by the Flip button (its sand all below, 05:00.0 shown, the time Start runs it): + Sand tapped adds none, it stays paused at 05:00.0 and says "Turn the glass over to add sand" with a buzz (until 1.22.1 it read 00:00.0, and the pinch went in above, the readout rising to 00:08.0)',
+            pausedBelow(p0) && pausedBelow(p1) && p1.total === p0.total && said3.length === 1 && said3[0] === 'Turn the glass over to add sand' && buzz30(p1) === 1,
+            'before ' + startShow(p0) + ', total ' + p0.total + '; after the tap ' + startShow(p1) + ', total ' + p1.total + '; said ' + JSON.stringify(said3) + ', buzzes ' + JSON.stringify(p1.buzz));
+    // a glass that has run out is given sand as ever: it pauses with the time of that sand
+    await t.eval(function () { window.Hourglass.setDuration(10000); });
+    await sleep(1400);
+    await t.eval(function () { window.Hourglass.start(); });
+    await ranOut(t, 16000);
+    await sleep(800);
+    var d0 = await startRead(t);
+    await t.page.tap('#btn-sand');
+    await sleep(700);
+    var d1 = await startRead(t);
+    s.check('START SAND: a glass that has run out, + Sand tapped: sand added above, paused with its time, as ever', d0.state === 'done' && d1.state === 'paused' && d1.top > 0 && d1.total > d0.total && d1.rem > 0,
+            'finished ' + startShow(d0) + '; after the tap ' + startShow(d1) + ', total ' + d0.total + ' -> ' + d1.total);
+    await H.invariants(s, t, 'START SAND');
   } finally { await t.close(); }
 }
 
 /** The four parts, each on its own pages: one that throws (on a tree where the glass does something else) does not hide the others. */
 async function testStart(s, env) {
-  var parts = [['WAITING', startWaiting], ['FINISHED', startFinished], ['SEQUENCE', startSequence], ['PAUSED', startPaused]];
+  var parts = [['WAITING', startWaiting], ['FINISHED', startFinished], ['SEQUENCE', startSequence], ['PAUSED', startPaused], ['SAND', startSand]];
   for (var i = 0; i < parts.length; i++) {
     try { await parts[i][1](s, env); } catch (e) {
       s.check('START ' + parts[i][0] + ': no exception', false, e && e.stack ? e.stack.split('\n').slice(0, 3).join(' | ') : String(e));
@@ -749,11 +856,11 @@ async function testTurns(s, env) {
         var odd = r1.flips % 2 === 1, even = r2.flips % 2 === 0, ok;
         if (state === 'running') ok = r1.state === 'running' && r2b.state === 'running' && r1b.rem < r1.rem && r2b.rem < r2.rem;
         else if (state === 'paused') ok = r1.state === 'paused' && r1b.rem === r1.rem && r2.state === 'paused' && r2b.rem === r2.rem && Math.abs(r2.rem - r0.rem) < 1000;
-        else if (state === 'idle') ok = waitsBelow(r1) && waitsBelow(r1b) && waitsFull(r2, TURN_MS, '00:10.0') && waitsFull(r2b, TURN_MS, '00:10.0') && nothingEnded(r2b);
-        else ok = waitsFull(r1, TURN_MS, '00:10.0') && waitsFull(r1b, TURN_MS, '00:10.0') && waitsBelow(r2) && waitsBelow(r2b) && r2b.chime === 0 && r2b.relSteps === 0;
+        else if (state === 'idle') ok = waitsBelow(r1, '00:10.0') && waitsBelow(r1b, '00:10.0') && waitsFull(r2, TURN_MS, '00:10.0') && waitsFull(r2b, TURN_MS, '00:10.0') && nothingEnded(r2b);
+        else ok = waitsFull(r1, TURN_MS, '00:10.0') && waitsFull(r1b, TURN_MS, '00:10.0') && waitsBelow(r2, '00:10.0') && waitsBelow(r2b, '00:10.0') && r2b.chime === 0 && r2b.relSteps === 0;
         s.check('TURNS: ' + ({ drag: 'a finger\'s drag-turn', flick: 'a flick', flip: 'the Flip button', key: 'F' })[way] + ' on a glass that ' +
                 ({ idle: 'waits', done: 'has run out', paused: 'is paused', running: 'runs' })[state] + ', over and back: ' +
-                ({ idle: 'it waits, its sand below (00:00.0), then above', done: 'it waits, its sand above (its full time), then below', paused: 'it stays paused, its time swapped and back', running: 'it runs on' })[state],
+                ({ idle: 'it waits, its sand below (showing the 10 s it will run), then above', done: 'it waits, its sand above (its full time), then below', paused: 'it stays paused, its time swapped and back', running: 'it runs on' })[state],
                 ok && odd && even && r1.flips === 1 && r2.flips === 2, turnShow(r0) + ' → ' + turnShow(r1) + ' → ' + turnShow(r1b) + ' → ' + turnShow(r2) + ' → ' + turnShow(r2b));
         if (state === 'running') continue;
         // from there, after one more turn (the sand below for a glass that waited, above for one that had run out): a press of Start or a tap starts it
