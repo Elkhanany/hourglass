@@ -156,13 +156,32 @@ export function guardStep(g, now, ratio) {
  *  of the composite every 5 minutes from the start. Times are the run's own seconds (they stop
  *  while a burst runs or the page is hidden).
  * ---------------------------------------------------------------------------------------- */
-export const LONG_RUN = Object.freeze({ seg: 30, flipAt: 15, burst: 300, phases: Object.freeze([Object.freeze({ id: 'owner', s: 1200 }), Object.freeze({ id: 'heaviest', s: 600 })]) });
-/** ?quick=1: the same schedule in seconds (segments of 4 s: a software adapter's frame with the light can take one or two). */
-export const LONG_QUICK = Object.freeze({ seg: 4, flipAt: 2, burst: 8, phases: Object.freeze([Object.freeze({ id: 'owner', s: 8 }), Object.freeze({ id: 'heaviest', s: 8 })]) });
+export const LONG_RUN = Object.freeze({ seg: 30, flipAt: 15, burst: 300, minute: 60, phases: Object.freeze([Object.freeze({ id: 'owner', s: 1200 }), Object.freeze({ id: 'heaviest', s: 600 })]) });
+/**
+ * ?quick=1: the same schedule in seconds (segments of 4 s: a software adapter's frame with the light can take one or two),
+ * its minute 4 s long, so that each phase ends on a whole minute of its own clock, as the real run's do (20 and 10).
+ */
+export const LONG_QUICK = Object.freeze({ seg: 4, flipAt: 2, burst: 8, minute: 4, phases: Object.freeze([Object.freeze({ id: 'owner', s: 8 }), Object.freeze({ id: 'heaviest', s: 8 })]) });
+/** A schedule's minute, s (60, or ?quick=1's own). */
+const minuteOf = L => L.minute || 60;
 /** The segment at t s into a phase: { index, kind: 'sand' | 'light', minute }. */
 export function segmentAt(t, L) {
   const index = Math.max(0, Math.floor(t / L.seg));
-  return { index, kind: index % 2 ? 'light' : 'sand', minute: Math.floor(t / 60) };
+  return { index, kind: index % 2 ? 'light' : 'sand', minute: Math.floor(t / minuteOf(L)) };
+}
+/**
+ * One frame of a phase s long on the long run's clock (test.mjs's tick): clock.t goes on by dt (the only field changed). In this
+ * order: the phase's end (t1 >= s: the frame that crosses it belongs to no minute and no segment of the phase, and nothing else
+ * happens: a minute opened by it would hold that one frame); else the Flips and bursts due in (t0, t1], the segment the frame
+ * is in when it is another than clock.seg, and the minute when it is another than clock.minute.
+ * Returns { end, events, seg (segmentAt's, or null), minute (a number, or null) }.
+ */
+export function phaseTick(clock, dt, L, s) {
+  const t0 = clock.t, t1 = t0 + dt;
+  clock.t = t1;
+  if (t1 >= s) return { end: true, events: [], seg: null, minute: null };
+  const sg = segmentAt(t1, L), mi = Math.floor(t1 / minuteOf(L));
+  return { end: false, events: eventsIn(t0, t1, L, s), seg: sg.index !== clock.seg.index ? sg : null, minute: mi !== clock.minute ? mi : null };
 }
 /** The Flips (at flipAt + k seg) and the bursts (at k burst) that fall in (t0, t1] of a phase s long; t0 < 0 takes in t = 0. */
 export function eventsIn(t0, t1, L, s) {
@@ -178,8 +197,14 @@ export function eventsIn(t0, t1, L, s) {
   return out.sort((a, b) => a.t - b.t || (a.kind === 'burst' ? -1 : 1));
 }
 
-/** The long run's minute, 0 to 29 (the heaviest's after the owner's twenty). run: { phase, t } (t: the phase's own seconds); L: its schedule. */
-export function runMinute(run, L) { return Math.floor(((run.phase === 'heaviest' ? L.phases[0].s : 0) + (run.t || 0)) / 60); }
+/**
+ * The long run's minute, 0 to 29 (the heaviest's after the owner's twenty; never 30: the frame that ends the run is in none).
+ * run: { phase, t } (t: the phase's own seconds); L: its schedule (?quick=1's minute is its own).
+ */
+export function runMinute(run, L) {
+  const all = L.phases.reduce((a, p) => a + p.s, 0), m = minuteOf(L);
+  return Math.max(0, Math.min(Math.ceil(all / m) - 1, Math.floor(((run.phase === 'heaviest' ? L.phases[0].s : 0) + (run.t || 0)) / m)));
+}
 /** What the busy bar adds when the screen is not held on (the wake lock refused): the run's clock stops while the screen is locked. */
 export const SCREEN_MAY_LOCK = 'The screen may lock: set Auto-Lock to Never.';
 /**
@@ -188,7 +213,7 @@ export const SCREEN_MAY_LOCK = 'The screen may lock: set Auto-Lock to Never.';
  */
 export function runSays(run, L, wakeLock) {
   const all = L.phases.reduce((a, p) => a + p.s, 0), at = (run.phase === 'heaviest' ? L.phases[0].s : 0) + (run.t || 0);
-  const clock = all >= 120 ? `minute ${runMinute(run, L)} of ${Math.round(all / 60)}` : `second ${Math.floor(at)} of ${all}`;
+  const clock = all >= 120 ? `minute ${runMinute(run, L)} of ${Math.round(all / minuteOf(L))}` : `second ${Math.max(0, Math.min(all - 1, Math.floor(at)))} of ${all}`;
   return `The long run: ${clock}, ${run.phase === 'heaviest' ? 'the heaviest glass' : 'your glass'}, ${run.seg && run.seg.kind === 'light' ? 'sand + light' : 'sand only'}.` +
     (wakeLock === 'held' ? '' : ' ' + SCREEN_MAY_LOCK);
 }

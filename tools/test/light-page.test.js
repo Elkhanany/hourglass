@@ -161,6 +161,57 @@ function sample(M) {
   check(once === 1 && a.length === 1 && late.filter(function (e) { return e.kind === 'burst'; }).length === 0 && late.every(function (e) { return e.t <= 1200; }) &&
         M.eventsIn(-1, 0, L, 1200).map(function (e) { return e.kind; }).join() === 'burst' && M.eventsIn(0, 0.016, L, 1200).length === 0,
     '... an event on a frame\'s edge is counted once (in (t0, t1]), none past the phase\'s end, the run\'s first burst at t = 0 and not again (control: the edges)');
+  // (the walk's run G, finding 10: each phase of the real run ends on a whole minute, 20 and 10; the frame that crossed its end
+  // opened a minute of its own, one frame long, and section 7 said "Still to do: 4 Thirty minutes" after the run was done)
+  var longRun = function (Ls, dtOf, tick, least) {
+    var minutes = [], bars = [];
+    Ls.phases.forEach(function (ph) {
+      var clock = { phase: ph.id, t: 0, seg: M.segmentAt(0, Ls), minute: 0 }, cur = { phase: ph.id, minute: 0, frames: 0, raf: [] }, k = 0;
+      var close = function () { if (cur.frames >= (least || 2)) minutes.push({ phase: cur.phase, minute: cur.minute, frames: cur.frames, rafMedian: M.median(cur.raf) }); };
+      for (;;) {
+        var st = tick(clock, dtOf(k++), Ls, ph.s);
+        if (st.end) break;
+        if (st.seg) clock.seg = st.seg;
+        if (st.minute !== null) { close(); cur = { phase: ph.id, minute: st.minute, frames: 0, raf: [] }; clock.minute = st.minute; }
+        cur.frames++; if (cur.frames > 1) cur.raf.push(16.7);                // (the frame drawn after the tick, into the minute under way)
+        bars.push(M.runSays(clock, Ls, 'held'));
+      }
+      close();
+    });
+    return { minutes: minutes, bars: bars };
+  };
+  // f2e4293's tick: the minute first, then the end; the frame that crossed the end was recorded (the sink kept), and a minute of one frame kept
+  var oldTick = function (clock, dt, Ls, s) {
+    var t0 = clock.t, t1 = t0 + dt, mi = Math.floor(t1 / 60);
+    clock.t = t1;
+    var minute = mi !== clock.minute ? mi : null, sg = M.segmentAt(Math.min(t1, s - 1e-9), Ls);
+    if (minute !== null && t1 >= s) { clock.minute = mi; return { end: false, events: [], seg: null, minute: minute, crossed: true }; }
+    if (t1 >= s) return { end: true };
+    return { end: false, events: M.eventsIn(t0, t1, Ls, s), seg: sg.index !== clock.seg.index ? sg : null, minute: minute };
+  };
+  var oldWay = function (clock, dt, Ls, s) { if (clock.crossed) return { end: true }; var r = oldTick(clock, dt, Ls, s); if (r.crossed) clock.crossed = true; return r; };
+  var runFaults = function (got, Ls) {
+    var out = [], want = [];
+    Ls.phases.forEach(function (ph) { for (var m = 0; m < ph.s / (Ls.minute || 60); m++) want.push(ph.id + ' ' + m); });
+    var have = got.minutes.map(function (m) { return m.phase + ' ' + m.minute; });
+    if (have.join() !== want.join()) out.push('minutes ' + have.filter(function (h) { return want.indexOf(h) < 0; }).join(', ') + ' (' + have.length + ' rows, ' + want.length + ' wanted)');
+    got.minutes.forEach(function (m) { if (m.frames < 2 || !isFinite(m.rafMedian)) out.push(m.phase + ' minute ' + m.minute + ': ' + m.frames + ' frame'); });
+    var last = got.bars[got.bars.length - 1], all = Ls.phases.reduce(function (a, p) { return a + p.s; }, 0);
+    if (all >= 120 && last !== 'The long run: minute ' + (Math.round(all / 60) - 1) + ' of ' + Math.round(all / 60) + ', the heaviest glass, ' + (/sand \+ light/.test(last) ? 'sand + light' : 'sand only') + '.') out.push('the bar ends "' + last + '"');
+    return out;
+  };
+  var at60 = function () { return 1 / 60; }, jit = function (k) { return (1 / 60) * (1 + 0.37 * Math.sin(k * 0.91)); };
+  var runNow = longRun(M.LONG_RUN, at60, M.phaseTick), runJit = longRun(M.LONG_RUN, jit, M.phaseTick), runQ = longRun(M.LONG_QUICK, function (k) { return 0.45 + 0.2 * Math.sin(k); }, M.phaseTick);
+  var asRes = function (got) { var r = sample(M); r.long.minutes = got.minutes.map(function (m) { return Object.assign({ s: 60, frames: m.frames, drawn: m.frames, skipped: 0, drawnPerS: 60, substepsPerS: 480, simReal: 1, heldShare: 0, rafP95: 17, gpuMs: 4, guardTrips: 0 }, m); }); return r; };
+  var leftNow = M.leftSays(M.missing(asRes(runNow)));
+  check(runFaults(runNow, M.LONG_RUN).length === 0 && runFaults(runJit, M.LONG_RUN).length === 0 && runFaults(runQ, M.LONG_QUICK).length === 0 && leftNow === 'Every field is filled.' &&
+        runNow.minutes.length === 30 && runNow.minutes.every(function (m) { return m.frames >= 3599; }) && M.LONG_QUICK.phases.every(function (p) { return p.s % M.LONG_QUICK.minute === 0; }) &&
+        M.runMinute({ phase: 'heaviest', t: 600 }, M.LONG_RUN) === 29 && M.runSays({ phase: 'heaviest', t: 600.01, seg: { kind: 'sand' } }, M.LONG_RUN, 'held') === 'The long run: minute 29 of 30, the heaviest glass, sand only.',
+    'the long run\'s clock (phaseTick): each phase ends on a whole minute (20 and 10; ?quick=1\'s 8 s on its own 4-s minutes too), and the frame that crosses the end goes into no minute: 30 minute rows of a minute\'s frames each, at 60 a second and at an uneven rhythm; the bar never past "minute 29 of 30"; section 7 then says "' + leftNow + '"',
+    JSON.stringify({ rows: runNow.minutes.length, faults: runFaults(runNow, M.LONG_RUN).concat(runFaults(runJit, M.LONG_RUN), runFaults(runQ, M.LONG_QUICK)) }));
+  var runOld = longRun(M.LONG_RUN, at60, oldWay, 1), oldFaults = runFaults(runOld, M.LONG_RUN), oldLeft = M.leftSays(M.missing(asRes(runOld)));
+  check(oldFaults.some(function (f) { return /owner minute 20: 1 frame/.test(f); }) && oldFaults.some(function (f) { return /heaviest minute 10: 1 frame/.test(f); }) && /^Still to do: 4 Thirty minutes/.test(oldLeft),
+    'control: f2e4293\'s tick (the minute opened before the end, the crossing frame kept) is caught: ' + oldFaults.slice(0, 3).join('; ') + '; section 7 "' + oldLeft + '"');
   check(M.LONG_QUICK.phases.every(function (p) { return p.s <= 10; }) && M.LONG_QUICK.seg * 2 <= M.LONG_QUICK.phases[0].s,
     '?quick=1 runs the same schedule in seconds, with both kinds of segment in each phase');
 

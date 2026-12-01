@@ -102,10 +102,16 @@ const LIVE_QUALITY = Object.freeze({ optics: 'step2', precision: 'f32' });
 const STORE = 'hourglass-light-test', RUN = 'hourglass-light-run', PREFS = 'hourglass-light-prefs';
 /** The results kept for the next open (one record: this build's stamp, when this open began, when they were saved, Copy results' text). */
 const RESULTS = 'hourglass-light-results';
+/**
+ * localStorage, or sessionStorage (session: true). Each area is reached inside its try: where site data is blocked, WebKit's
+ * getter itself throws ("The operation is insecure."), and the page then keeps nothing but works.
+ */
 const store = {
-  get(k, area = localStorage) { try { const v = area.getItem(k); return v === null ? null : JSON.parse(v); } catch (e) { return null; } },
-  set(k, v, area = localStorage) { try { area.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } },
-  del(k, area = localStorage) { try { area.removeItem(k); } catch (e) { /* (private mode) */ } }
+  get(k, session) { try { const v = (session ? sessionStorage : localStorage).getItem(k); return v === null ? null : JSON.parse(v); } catch (e) { return null; } },
+  set(k, v, session) { try { (session ? sessionStorage : localStorage).setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } },
+  del(k, session) { try { (session ? sessionStorage : localStorage).removeItem(k); } catch (e) { /* (private mode) */ } },
+  /** The keys of localStorage that begin with prefix. */
+  keys(prefix) { try { const out = []; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.startsWith(prefix)) out.push(k); } return out; } catch (e) { return []; } }
 };
 
 /* ---------------------------------------------------------------------------------------- *
@@ -430,7 +436,7 @@ function staticFacts() {
     quick: QUICK, when: new Date().toISOString() });
   Object.assign(R.device, { gpu: !!navigator.gpu, hdrMedia: matchMedia('(dynamic-range: high)').matches, p3: matchMedia('(color-gamut: p3)').matches,
     dpr: window.devicePixelRatio || 1, screen: { w: screen.width, h: screen.height }, viewport: { w: window.innerWidth, h: window.innerHeight } });
-  const last = store.get(RUN, sessionStorage);
+  const last = store.get(RUN, true);
   R.crash.lastRun = last && last.minute !== undefined ? { minute: last.minute, phase: last.phase, segment: last.segment } : 'none';
   R.crash.lost = 'none';
   // are the page's files of one build? (index.html's stamp and test.css's against the scripts': a reload soon after a new version can mix them)
@@ -911,10 +917,11 @@ function addTo(a, row) {
   if (a.lastT !== null) a.raf.push(row.t - a.lastT);
   a.lastT = row.t;
 }
+/** A segment's or a minute's summary (at least 2 frames: keep()); a GPU time where no frame was drawn says so, not NaN. */
 function accOut(a, extra) {
   const gpu = (a.gpuRows || []).map(r => r.gpuMs).filter(Number.isFinite);
   return { ...extra, s: a.real, frames: a.frames, drawn: a.drawn, skipped: a.skipped, drawnPerS: a.real > 0 ? a.drawn / a.real : NaN, substepsPerS: a.real > 0 ? a.steps / a.real : NaN, simReal: a.real > 0 ? a.sim / a.real : NaN,
-    heldShare: a.real > 0 ? a.held / a.real : NaN, rafMedian: M.median(a.raf), rafP95: M.percentile(a.raf, 95), gpuMs: M.median(gpu), guardTrips: a.guardTrips };
+    heldShare: a.real > 0 ? a.held / a.real : NaN, rafMedian: M.median(a.raf), rafP95: M.percentile(a.raf, 95), gpuMs: gpu.length ? M.median(gpu) : 'n/a: no frame drawn', guardTrips: a.guardTrips };
 }
 let longRun = null;
 /** The long run's schedule on this open. */
@@ -944,33 +951,32 @@ async function runLong() {
       if (run.over) return;
       Object.assign(run, { phase: ph.id, t: 0, seg: M.segmentAt(0, L), segAcc: newAcc(), minAcc: newAcc(), minute: 0, guard: M.newGuard(), window: [] });
       live.mode = run.seg.kind; showMode(live.lightOn ? live.mode : 'sand');
-      store.set(RUN, { minute: 0, phase: ph.id, segment: run.seg.kind, startedAt: new Date().toISOString() }, sessionStorage);
+      store.set(RUN, { minute: runMinute(run), phase: ph.id, segment: run.seg.kind, startedAt: new Date().toISOString() }, true);
       // the run's first burst (t = 0), then the frames
       await longBurst(run, 0);
       if (run.over) return;
       resumeLive();
       live.slices = Infinity;
       await new Promise(done => {
-        run.wait = () => { live.onFrame = null; run.wait = null; done(); };
+        // (the phase's end: the frame that crosses it is drawn after this, and goes into no segment and no minute)
+        run.wait = () => { live.onFrame = null; live.sink = null; run.wait = null; done(); };
         const tick = (now, dt) => {
-          if (stopNow) { run.wait(); return; }
-          const t0 = run.t, t1 = t0 + dt;
-          run.t = t1;
-          for (const e of M.eventsIn(t0, t1, L, ph.s)) {
+          if (stopNow || gone) { run.wait(); return; }
+          // the run's clock (measure.mjs phaseTick): the phase's end first, then the Flips and bursts due, the segment, the minute
+          const st = M.phaseTick(run, dt, L, ph.s);
+          if (st.end) { run.wait(); return; }
+          for (const e of st.events) {
             if (e.kind === 'flip' && !live.flip) live.flip = { t: 0, from: live.theta, to: live.theta + Math.PI };
             if (e.kind === 'burst') run.pendingBurst = e.t;
           }
-          const sg = M.segmentAt(Math.min(t1, ph.s - 1e-9), L);
-          if (sg.index !== run.seg.index) { closeSegment(run, sg); saveResults(); }
-          const mi = Math.floor(t1 / 60);
-          if (mi !== run.minute) {
+          if (st.seg) { closeSegment(run, st.seg); saveResults(); }
+          if (st.minute !== null) {
             keep(run, R.long.minutes, run.minAcc, { phase: ph.id, minute: run.minute });
-            run.minAcc = newAcc(); run.minute = mi;
-            store.set(RUN, { ...(store.get(RUN, sessionStorage) || {}), minute: mi, phase: ph.id, segment: run.seg.kind }, sessionStorage);
+            run.minAcc = newAcc(); run.minute = st.minute;
+            store.set(RUN, { ...(store.get(RUN, true) || {}), minute: runMinute(run), phase: ph.id, segment: run.seg.kind }, true);
             renderLong();
             saveResults();
           }
-          if (t1 >= ph.s) { run.wait(); return; }
           if (run.pendingBurst !== false) {
             // (the burst stops the loop: busy at once, so this frame draws nothing; the run's clock waits)
             const at = run.pendingBurst; run.pendingBurst = false;
@@ -989,8 +995,8 @@ async function runLong() {
       });
       if (run.over) return;
       live.sink = null;
-      if (run.segAcc.frames) keep(run, R.long.segments, run.segAcc, { phase: ph.id, index: run.seg.index, kind: run.seg.kind });
-      if (run.minAcc.frames) keep(run, R.long.minutes, run.minAcc, { phase: ph.id, minute: run.minute });
+      keep(run, R.long.segments, run.segAcc, { phase: ph.id, index: run.seg.index, kind: run.seg.kind });
+      keep(run, R.long.minutes, run.minAcc, { phase: ph.id, minute: run.minute });
       run.segAcc = run.minAcc = null;              // (kept: a loss between the phases keeps them once)
     }
   } catch (e) { if (run.over) return; fail('the long run: ' + String(e && e.message || e)); stopped = true; }
@@ -1015,7 +1021,7 @@ function endRun(run, ended) {
   for (const k of run.kept) k.list[k.i] = accOut(k.acc, k.extra);
   R.long.totals = totals(R.long.segments);
   R.long.ended = ended;
-  store.del(RUN, sessionStorage);
+  store.del(RUN, true);
   const w = wake; wake = null;
   try { if (w) w.release().catch(() => {}); } catch (e) { /* (gone) */ }
   if (longRun === run) longRun = null;
@@ -1029,14 +1035,17 @@ function runLost(run) {
   section = null;
   if (run.wait) run.wait();
 }
-/** A segment's or a minute's summary into list, kept with what it is made of (made again at the run's end). */
-function keep(run, list, acc, extra) { run.kept.push({ list, i: list.push(accOut(acc, extra)) - 1, acc, extra }); }
+/**
+ * A segment's or a minute's summary into list, kept with what it is made of (made again at the run's end); one of fewer than
+ * 2 frames is not kept (it says nothing of a rhythm: the frame at an edge of the run's clock).
+ */
+function keep(run, list, acc, extra) { if (acc && acc.frames >= 2) run.kept.push({ list, i: list.push(accOut(acc, extra)) - 1, acc, extra }); }
 function closeSegment(run, next) {
   keep(run, R.long.segments, run.segAcc, { phase: run.phase, index: run.seg.index, kind: run.seg.kind });
   run.segAcc = newAcc(); run.seg = next;
   live.mode = next.kind; showMode(live.lightOn ? live.mode : 'sand');
-  const cur = store.get(RUN, sessionStorage) || {};
-  store.set(RUN, { ...cur, segment: next.kind }, sessionStorage);
+  const cur = store.get(RUN, true) || {};
+  store.set(RUN, { ...cur, segment: next.kind }, true);
 }
 /** Every 5 minutes: the composite's cost by a burst at 3x (as section 3; used, the scale its target has), the run's clock stopped meanwhile. */
 async function longBurst(run, at) {
