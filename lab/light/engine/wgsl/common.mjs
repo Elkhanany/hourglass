@@ -94,7 +94,7 @@ export const LIGHT_FIELDS = [
   ['ca0', "its caustics' atlas: x from (cells), texel (cells), width and height used (texels)"],
   ['ca1', "its caustics' atlas: the table's front z, the table's rows, the wall's foot y, made (0 or 1)"],
   ['ca2', "its caustics: strength (the fades), the newer texture's share, which is newer (0 or 1), the atlas's texture size"],
-  ['env', "its reflection environment: made (0 or 1), its size (texels), mips, -"]
+  ['env', "its reflection environment: made (0 or 1), its size (texels), mips; the window as reflections see it (windowSeen)"]
 ];
 export const LIGHT_VEC4 = LIGHT_FIELDS.length;
 /** Offsets (in floats) of each field in the uniform buffer, and the light blocks after them. */

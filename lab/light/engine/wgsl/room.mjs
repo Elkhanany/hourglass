@@ -413,13 +413,14 @@ fn restRadiance(d: vec3f, s: f32, ls: u32) -> vec3f {
 /**
  * What a ray from p along d sees once it leaves the room's modelled planes, over a lobe of width s
  * (rad: a mirror's pixel, a metal's or a lacquer's roughness): the window's panes (the sky, analytic,
- * as sharp as the lobe), the room's rest about them, and the sun's (or the moon's) disc spread over
- * the lobe, seen through the window from p, times vis (what blocks the light at p).
+ * as sharp as the lobe, brightened by the light state's windowSeen: the bright outdoors beyond it, as
+ * the glass and the metals mirror it), the room's rest about them, and the sun's (or the moon's) disc
+ * spread over the lobe, seen through the window from p, times vis (what blocks the light at p).
  */
 fn missRadiance(p: vec3f, d: vec3f, s: f32, vis: vec3f, ls: u32) -> vec3f {
   let lb = U.lights[ls];
   let ws = windowShare(p, d, tan(min(2.0 * s, 1.2)));
-  var c = ws * skyWin(ls) + (1.0 - ws) * restRadiance(d, s, ls);
+  var c = ws * skyWin(ls) * lb.env.w + (1.0 - ws) * restRadiance(d, s, ls);
   let a = 0.5 * atan(lb.pen.x);
   let sl = sqrt(a * a + s * s);
   let dl = d - lb.dir.xyz;

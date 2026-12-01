@@ -14,11 +14,13 @@
  * glass stands in its beam along the whole sun path (B.1, "The sun path").
  *
  * A light state is the one description of a light (B.2, "One source of light"):
- *   { v, kind, dir, disc, veil, colour, E, sky, bounce, tone: { exposure, knee, white, blueShift,
- *     wb }, sand: { A, K, X, wrap, C, kw, kd, ks, wd, hlK, sat, crest, tint, soft } }
+ *   { v, kind, dir, disc, veil, colour, E, sky, windowSeen, bounce, tone: { exposure, knee, white,
+ *     blueShift, wb }, sand: { A, K, X, wrap, C, kw, kd, ks, wd, hlK, sat, crest, tint, soft } }
  * dir points toward the light (as KEY_LIGHT does); disc is its angular radius (0.0047 rad, sun and
  * moon); veil 0 clear to 1 fully veiled (Soft, C6: the penumbra widens, the caustics fade, the
- * sand's light evens out). Its sand block is Real sand's (sandLight), starting from today's
+ * sand's light evens out); windowSeen how much brighter the window looks in a reflection than its
+ * sky lights the room (the bright outdoors beyond it, as a photograph's window; 1 the sky alone,
+ * when left out). Its sand block is Real sand's (sandLight), starting from today's
  * SUNLIT.paper (sun) and SUNLIT.dark (moon). No edge colour: the edge is the look's (the host's).
  *
  * No page, no clock. License: GPL-3.0-or-later.
@@ -173,7 +175,7 @@ export function sunState(scene, s, veil = 0) {
     v: LIGHT_V, kind: 'sun', dir: path.dir(at), disc: 0.0047, veil,
     colour: mix([1.0, 0.95, 0.88], [1.0, 0.70, 0.42], low * low),
     E: 2.4 * (1 - 0.25 * low * low),
-    sky: mix([2.04, 2.28, 2.76], [2.16, 1.98, 1.98], low),
+    sky: mix([2.04, 2.28, 2.76], [2.16, 1.98, 1.98], low), windowSeen: 6,
     bounce: 0.75,
     tone: { exposure: 0.48, knee: 0.62, white: 4.0, blueShift: 0, wb: [1, 1, 1] },
     sand: sandBlock(SUNLIT.paper, veil)
@@ -193,7 +195,7 @@ export function moonState(scene, tint = 'neutral', veil = 0) {
     v: LIGHT_V, kind: 'moon', dir: path.dir(path.home), disc: 0.0047, veil,
     colour: cool ? [0.62, 0.78, 1.0] : [0.90, 0.94, 1.0],
     E: 0.34,
-    sky: cool ? [0.22, 0.32, 0.56] : [0.29, 0.32, 0.40],
+    sky: cool ? [0.22, 0.32, 0.56] : [0.29, 0.32, 0.40], windowSeen: 8,
     bounce: 0.45,
     tone: { exposure: 0.30, knee: 0.55, white: 3.0, blueShift: cool ? 0.5 : 0.3, wb: cool ? [0.90, 0.98, 1.12] : [0.94, 1.0, 1.06] },
     sand: sandBlock(SUNLIT.dark, veil)
@@ -246,6 +248,7 @@ export function lightProblems(l) {
   need(isVec(l.dir, 3, -1, 1) && Math.abs(Math.hypot(...l.dir) - 1) < 1e-6 && l.dir[1] > 0, 'dir: a unit vector toward the light, above the horizon');
   need(isNum(l.disc) && l.disc > 0 && l.disc < 0.1, 'disc: the angular radius, in (0, 0.1) rad');
   need(isNum(l.veil) && l.veil >= 0 && l.veil <= 1, 'veil: 0 clear to 1 fully veiled');
+  need(l.windowSeen === undefined || (isNum(l.windowSeen) && l.windowSeen >= 0 && l.windowSeen <= 64), 'windowSeen: 0-64 (the window as reflections see it, a factor on its sky)');
   need(isVec(l.colour, 3, 0, 4) && isNum(l.E) && l.E >= 0 && isVec(l.sky, 3, 0, 4) && isNum(l.bounce) && l.bounce >= 0,
     'colour and sky: three numbers in [0, 4]; E and bounce >= 0');
   const t = l.tone || {};
@@ -273,7 +276,7 @@ export function mixLights(a, b, m) {
   sand.tint = v(a.sand.tint, b.sand.tint); sand.soft = f(a.sand.soft, b.sand.soft);
   return {
     v: LIGHT_V, kind: m < 0.5 ? a.kind : b.kind, dir: d.map(x => x / dl), disc: f(a.disc, b.disc), veil: f(a.veil, b.veil),
-    colour: v(a.colour, b.colour), E: f(a.E, b.E), sky: v(a.sky, b.sky), bounce: f(a.bounce, b.bounce),
+    colour: v(a.colour, b.colour), E: f(a.E, b.E), sky: v(a.sky, b.sky), windowSeen: f(a.windowSeen === undefined ? 1 : a.windowSeen, b.windowSeen === undefined ? 1 : b.windowSeen), bounce: f(a.bounce, b.bounce),
     tone: { exposure: f(a.tone.exposure, b.tone.exposure), knee: f(a.tone.knee, b.tone.knee), white: f(a.tone.white, b.tone.white),
       blueShift: f(a.tone.blueShift, b.tone.blueShift), wb: v(a.tone.wb, b.tone.wb) },
     sand

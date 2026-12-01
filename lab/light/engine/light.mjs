@@ -711,7 +711,7 @@ class Light {
         // (the veil fades the caustics to nothing, B.2)
         lp('ca2', cs.level * (1 - l.veil), cs.mix, cs.front, CAUSTIC_TEX);
       }
-      lp('env', this.per[s].envEver ? 1 : 0, ENV_SIZE, ENV_MIPS, 0);
+      lp('env', this.per[s].envEver ? 1 : 0, ENV_SIZE, ENV_MIPS, l.windowSeen === undefined ? 1 : l.windowSeen);
     }
     this.device.queue.writeBuffer(this.st.frameBuf, 0, F);
   }

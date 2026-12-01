@@ -215,10 +215,14 @@ check(diffs.length === 0, 'the eight other shapes: profile.js gives gl.js shapeT
       ['a light below the horizon', S.lightProblems(Object.assign({}, sun, { dir: [0, -1, 0] }))],
       ['veil 2', S.lightProblems(Object.assign({}, sun, { veil: 2 }))],
       ['a tone with white below its knee', S.lightProblems(Object.assign({}, sun, { tone: Object.assign({}, sun.tone, { white: 0.5 }) }))],
-      ['a sand block without K', S.lightProblems(Object.assign({}, sun, { sand: Object.assign({}, sun.sand, { K: undefined }) }))]
+      ['a sand block without K', S.lightProblems(Object.assign({}, sun, { sand: Object.assign({}, sun.sand, { K: undefined }) }))],
+      ['a window seen 100 times its sky', S.lightProblems(Object.assign({}, sun, { windowSeen: 100 }))]
     ];
     var passed = broken.filter(function (b) { return b[1].length === 0; }).map(function (b) { return b[0]; });
-    check(passed.length === 0, 'control: ten broken scenes and light states are each refused, with a reason', 'let through: ' + passed.join(', '));
+    check(passed.length === 0, 'control: eleven broken scenes and light states are each refused, with a reason', 'let through: ' + passed.join(', '));
+    var mixed = S.mixLights(Object.assign({}, sun, { windowSeen: 4 }), Object.assign({}, moon, { windowSeen: 2 }), 0.25), plain = S.mixLights(Object.assign({}, sun, { windowSeen: undefined }), moon, 0.5);
+    check(mixed.windowSeen === 3.5 && plain.windowSeen === (1 + moon.windowSeen) / 2 && S.lightProblems(mixed).length === 0,
+      'the look fade mixes the window as reflections see it (windowSeen; 1 when a state leaves it out)', JSON.stringify([mixed.windowSeen, plain.windowSeen]));
     var keys = ['A', 'K', 'X', 'wrap', 'C', 'kw', 'kd', 'ks', 'wd', 'hlK', 'sat', 'crest'];
     function sameSand(a, b) { return keys.every(function (k) { return a[k] === b[k]; }) && a.tint.join() === b.tint.join(); }
     check(sameSand(S.SUNLIT.paper, P.SUNLIT.paper) && sameSand(S.SUNLIT.dark, P.SUNLIT.dark) && sameSand(sun.sand, P.SUNLIT.paper) && sameSand(moon.sand, P.SUNLIT.dark),
