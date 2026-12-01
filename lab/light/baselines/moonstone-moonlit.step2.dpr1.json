@@ -2,7 +2,7 @@
  "still": "moonstone-moonlit.step2",
  "n": 4,
  "build": "optics-1",
- "stills": "stills-3",
+ "stills": "stills-4",
  "optics": 195,
  "opticsNames": [
   "REFRACT",
@@ -210,5 +210,20 @@
    "lost": 25623.86,
    "takenBack": 73779.52
   }
+ },
+ "gradient": {
+  "blocks": 304,
+  "blockStd": 0.398,
+  "blockStdP10": 0.376,
+  "longestRun": 9,
+  "at": [
+   311,
+   451
+  ]
+ },
+ "sandInput": {
+  "name": "moonstone-dark",
+  "sha256": "7d529c12d7f40dce8d30ec1e71d3a8267e2d1445f1b5b8841c4f4ada8afedd07",
+  "bytes": 362497
  }
 }

@@ -2,7 +2,7 @@
  "still": "sahara-moonlit.step2",
  "n": 2,
  "build": "optics-1",
- "stills": "stills-3",
+ "stills": "stills-4",
  "optics": 195,
  "opticsNames": [
   "REFRACT",
@@ -210,5 +210,20 @@
    "lost": 25579.62,
    "takenBack": 73621.31
   }
+ },
+ "gradient": {
+  "blocks": 304,
+  "blockStd": 0.398,
+  "blockStdP10": 0.376,
+  "longestRun": 9,
+  "at": [
+   311,
+   451
+  ]
+ },
+ "sandInput": {
+  "name": "sahara-dark",
+  "sha256": "1053e487917012bfab2600e94d41ad5854ddfb46b39610ef722f0f5c57730f4e",
+  "bytes": 401124
  }
 }
