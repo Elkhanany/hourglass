@@ -100,6 +100,7 @@ const live = { on: false, mode: 'light', submits: 1, lightOn: true, acc: 0, last
   theta: 0, flip: null, kfHold: 1, first: null, firstDone: false, frames: [], raf: [], skips: 0, onFrame: null, slices: Infinity, lastTarget: null };
 const pace = newPace();
 let busy = false;                   // a measurement has the GPU to itself: the loop draws nothing
+let afterFirst = null;              // the live optics' env and caustics, asked for once the first frame is done
 let readyResolve, readyReject;
 const ready = new Promise((r, j) => { readyResolve = r; readyReject = j; });
 ready.catch(() => {});
@@ -338,6 +339,7 @@ function record(row) {
 /** The live loop stopped, with nothing of it left in flight (the bursts' rule: nothing else on the GPU). */
 async function pauseLive() {
   busy = true;
+  if (afterFirst) await afterFirst;
   for (let i = 0; i < 200 && (pace.inflight > 0 || (solver && solver.readbacks.some(r => r.pending))); i++) { await device.queue.onSubmittedWorkDone(); await sleep(5); }
   await device.queue.onSubmittedWorkDone();
 }
@@ -421,7 +423,8 @@ async function boot() {
       return s;
     })().catch(e => { checks.push({ code: /Could not load|fetch|HTTP/i.test(String(e && e.message || e)) ? 'load' : 'compile', ok: false, detail: String(e && e.message || e) }); throw e; });
     const lightP = (async () => {
-      const l = await createLight({ device, format, features: gpu.granted, onError: s => fail(s) });
+      // (the start set: its composite at the live optics; their env and caustics after the first frame, B.2 "Start")
+      const l = await createLight({ device, format, features: gpu.granted, onError: s => fail(s), quality: LIVE_QUALITY });
       tLight = nowMs() - t0;
       return l;
     })();
@@ -431,7 +434,6 @@ async function boot() {
     await light.setScene(SCENE);
     light.setLights(SUN, MOON, 0);
     light.setInputs({ edge: EDGE, alpha: { glass: 1, sand: 1, spill: 1, shadow: 1 }, sandTurned: false });
-    await light.setQuality(LIVE_QUALITY);
     layout();
     glass = glassFor(prefs.shape, prefs.grain);
     layout();
@@ -471,7 +473,13 @@ function firstFrame(gpuMs) {
   store.set(STORE, next);
   R.start.history = next.history;
   render();
-  readyResolve(snapshot());
+  // the rest of the live optics, the env and the caustics, made now (B.2, "Start"); their pipelines join the start's, marked so
+  const n0 = pipeLog.length, t0 = nowMs();
+  afterFirst = light.setQuality(LIVE_QUALITY).then(() => {
+    R.start.pipelines.push(...pipeLog.slice(n0).filter(x => x.group === 'light').map(x => ({ label: x.label, kind: x.kind, ms: x.ms, group: x.group, after: 'the first frame' })));
+    log(`the live optics' env and caustics made in ${n(nowMs() - t0, 0)} ms after the first frame`);
+  }, e => fail('the live optics after the first frame: ' + String(e && e.message || e)));
+  afterFirst.then(() => { render(); readyResolve(snapshot()); });
 }
 function showBuild() {
   const same = BUILD === BUILD_EXPECTED;

@@ -15,6 +15,8 @@
  *   pose.js     against a transcription of applyBody's kf and hold (app.js:1665-1690, its lines
  *               still in app.js); the lift and tableY under C1b (a), (b) and (c); the roll (C1c)
  *   no DOM      nothing in lab/light/engine/ names the page, the window, timers or clocks
+ *   start       (the join) createLight's start set holds the composite at the host's first quality
+ *               in place of the core's, and its optics' env and caustics wait for a setQuality
  *   API         createLight on a stand-in device: the API's surface, labels on every GPU object,
  *               error scopes in pairs, encode records only, a failed set leaves the one in use
  *   hf          the precision alias, f32 and f16, and nothing else differs
@@ -419,6 +421,9 @@ check(diffs.length === 0, 'the eight other shapes: profile.js gives gl.js shapeT
         'engine ' + st.map(fmt).join(', '));
     })();
 
+    /* ---- the start set: the composite at the host's first quality, the optics' parts after the first frame ---- */
+    await startChecks(E);
+
     /* ---- the API on a stand-in device ---- */
     await apiChecks(E, S);
 
@@ -625,6 +630,34 @@ async function apiChecks(E, S) {
   // stats
   var s = light.stats();
   check(['passes', 'slicesPending', 'bytes', 'errors'].every(function (k) { return k in s; }), 'stats: passes, slicesPending, bytes, errors');
+}
+
+/* ---- the start set (B.2, "Start"; the join) ---------------------------------------------------- */
+/**
+ * The start set holds the composite at the step's optics; caustics and the environment come after the
+ * first frame: createLight({ quality }) compiles that composite in place of the core's, and makes none of
+ * its optics' other parts until a setQuality asks for them (the test page asks once its first frame is done).
+ */
+async function startChecks(E) {
+  async function started(quality) {
+    var dev = standInDevice(), light = await E.createLight({ device: dev, format: 'bgra8unorm', features: [], onError: function () {}, quality: quality });
+    return { dev: dev, light: light, labels: function () { return dev.log.made.map(function (m) { return m.label; }); } };
+  }
+  var comps = function (list) { return list.filter(function (l) { return /^light\/composite \d+ (f32|f16)$/.test(l); }); };
+  var parts = function (list) { return list.filter(function (l) { return /^light\/(env|caustic photons|caustic resolve)$/.test(l); }); };
+  var bits = E.OPTICS_LEVELS.step2, want = 'light/composite ' + bits + ' f32';
+  var a = await started({ optics: 'step2', precision: 'f32' }), core = await started(null);
+  var la = a.labels(), lc = core.labels();
+  check(comps(la).join() === want && parts(la).length === 0 && a.light.stats().quality.active === bits + ':f32' && comps(lc).join() === 'light/composite 0 f32',
+    'the start set: given step 2\'s optics, the composite at those (' + want + ') in place of the core\'s, and neither the env nor the caustics\' pipelines yet; given none, the core\'s (control)',
+    JSON.stringify({ given: comps(la).concat(parts(la)), none: comps(lc) }));
+  await a.light.setQuality({ optics: 'step2', precision: 'f32' });
+  var la2 = a.labels();
+  check(comps(la2).join() === want && parts(la2).sort().join() === 'light/caustic photons,light/caustic resolve,light/env' && a.light.stats().quality.active === bits + ':f32',
+    '... then a setQuality at the same optics (after the first frame) makes the env and the caustics\' pipelines, and no composite again', parts(la2).join(', '));
+  var refused = null;
+  try { await started({ optics: 'step2', shadowSize: 1024 }); } catch (e) { refused = String(e && e.message || e); }
+  check(refused && /optics and precision only/.test(refused), '... and a start quality with more than its optics and precision is refused (the rest is setQuality\'s)', refused);
 }
 
 /* ---- the optics (A2b) on the stand-in device ------------------------------------------------- */

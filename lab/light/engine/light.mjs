@@ -5,7 +5,8 @@
  * OPTICS bit the glass's optics (bends, reflections, bands, dispersion), the caustics (photons in
  * slices once the glass rests), the reflection environment, the sand's tinted shadow.
  *
- *   createLight({ device, format, features, onError }) -> Promise<light>   the start set compiled
+ *   createLight({ device, format, features, onError, quality }) -> Promise<light>   the start set compiled
+ *                                    (its composite at quality's optics; their env and caustics at a setQuality)
  *   light.setScene(scene)            the room, the window, the sun path, the frame, the finish (scene.mjs)
  *   light.setGlass(record)           a glass record (profile.js glassRecord), or (geo, profile)
  *   light.setLights(a, b, mix)       two light states and the second's share (the look fade)
@@ -91,11 +92,18 @@ export const PIPELINE_KINDS = Object.freeze(['composite', 'shadowRaw', 'shadowMi
 /**
  * format: the target's (the canvas's). sandFormat: the sand layer's, Real sand's own canvas format (8-bit,
  * premultiplied); by default the target's when that is 8-bit, else rgba8unorm (a float target in a test).
+ * quality: { optics, precision }, the composite the start set holds (the step's: B.2, "Start"; the core's
+ * when left out); what those optics need beyond the start set, the env and the caustics, is made when a
+ * setQuality asks for them, after the first frame.
  */
-export async function createLight({ device, format, features = [], onError = null, sandFormat = null } = {}) {
+export async function createLight({ device, format, features = [], onError = null, sandFormat = null, quality = null } = {}) {
   if (!device || !format) throw new Error('createLight: a device and the target format are needed');
+  const extra = quality ? Object.keys(quality).filter(k => k !== 'optics' && k !== 'precision') : [];
+  if (extra.length) throw new Error(`createLight: a start quality has its optics and precision only, not ${extra.join(', ')} (those are setQuality's)`);
   const L = new Light(device, format, features, onError);
   L.sandFormat = sandFormat || (/^(bgra8unorm|rgba8unorm)$/.test(format) ? format : 'rgba8unorm');
+  if (quality && quality.optics !== undefined) L.quality.optics = opticsBits(quality.optics);
+  if (quality && quality.precision !== undefined) L.quality.precision = quality.precision;
   await L._build();
   return L;
 }
