@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
   <title>Hourglass</title>
   <!-- this page's release: sw.js's VERSION names the same (check-release); Tune's last line shows it -->
-  <meta name="hourglass-version" content="1.22.0">
+  <meta name="hourglass-version" content="1.22.1">
   <meta name="description" content="A hyper-realistic sand hourglass timer. Every grain is simulated; every sound is synthesised live.">
   <meta name="theme-color" content="#0b0c0e">
   <meta name="color-scheme" content="dark">
@@ -236,8 +236,6 @@
         </div>
 
         <p class="colophon"><span id="grain-count">—</span> grains<span id="spilled"></span>, each one simulated<span id="sim-where"></span>. Every sound is synthesised live.</p>
-        <!-- only where the sand cannot be simulated on the graphics chip (app.js, showReal): why, and a report after a failure -->
-        <p class="colophon fallback" id="fallback-line" data-state="starting" hidden><span id="fallback-why"></span></p>
       </div>
 
       <!-- Glass: its shape, and the frame round it -->

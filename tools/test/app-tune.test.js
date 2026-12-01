@@ -53,8 +53,8 @@
  *             from its top fades its rows out under the tab row; neither edge takes a tap (a
  *             finger on the hint reaches the row under it) or is read out, and neither moves the
  *             sheet, the tab row or any row from where they were at 122a7fd; rows that appear or
- *             go (Grain, and the line that says the sand is drawn without the graphics chip, with
- *             its "Copy a report") keep it right; with reduced motion they
+ *             go (Grain; from 1.22.1 no line at the Sand tab's foot comes with it, in any state)
+ *             keep it right; with reduced motion they
  *             appear and go without a fade
  *
  * Every check has its control: the same measurements on a copy of the app with that one thing
@@ -1147,10 +1147,10 @@ async function hint(env, o) {
 /**
  * Rows that appear and go on the Sand tab, by the app's own paths: Real sand on, its engine held
  * back ("starting": Grain hidden, and no line at the foot); then the engine failing to load while
- * the tab is scrolled to its end (Grain appears under a scroll that does not move, and at the foot
- * the line that says the sand is drawn without the graphics chip, with "Copy a report"); then the
- * next launch (the page loaded again: held back again, Grain and the line gone), whose engine
- * fails in its turn (both back). (Before 1.22.0 the third and fourth steps were Real sand's switch
+ * the tab is scrolled to its end (Grain appears under a scroll that does not move; until 1.22.1 so
+ * did a line at the foot that said the sand was drawn without the graphics chip, with "Copy a
+ * report", and from 1.22.1 none does); then the next launch (the page loaded again: held back
+ * again, Grain gone), whose engine fails in its turn (Grain back). (Before 1.22.0 the third and fourth steps were Real sand's switch
  * turned off and on again.) The engine is held back before it is asked for: the app's script
  * element for realsand/boot.mjs is kept out of the page until release() puts it in, and the
  * network then refuses the file. (A request held open at the network would hold the page's load
@@ -1239,7 +1239,8 @@ function hintOk(m) {
 }
 function hintRowsOk(m) {
   var steps = ['held', 'heldEnd', 'failed', 'failedEnd', 'next', 'nextEnd', 'nextFailed', 'nextFailedEnd'];
-  var quiet = function (e) { return !e.grain && !e.line && !e.report; }, said = function (e) { return e.grain && e.line && e.report; };
+  // (said: Grain back after a failure, and from 1.22.1 no line at the foot, nor its link, in any state)
+  var quiet = function (e) { return !e.grain && !e.line && !e.report; }, said = function (e) { return e.grain && !e.line && !e.report; };
   var want = {
     held: function (e) { return quiet(e) && showsHint(e); }, heldEnd: function (e) { return quiet(e) && noHint(e) && e.left <= 2; },
     failed: function (e) { return said(e) && showsHint(e) && near(e.scrolled, m.heldEnd.scrolled, 1); }, failedEnd: function (e) { return said(e) && noHint(e) && e.left <= 2; },
@@ -1744,7 +1745,7 @@ function failing(v) { return Object.keys(v).filter(function (k) { return !v[k].o
       s.check('HINT: the sheet, the tab row, the rows\' box and every tab\'s first row stand where they stood at 122a7fd', hn.place.ok, hn.place.detail);
       s.check('HINT: no page or console errors', hn.errors.ok, hn.errors.detail);
       var hr = hintRowsOk(await hintRows(env));
-      s.check('HINT: rows that appear and go keep it right: Grain and the line at the foot ("drawn without the graphics chip", with "Copy a report") appearing under a tab scrolled to its end (Real sand failing to start) bring the hint back; at the next launch (both gone while it starts) and its failure, it is right at the top and at the end', hr.ok, hr.detail);
+      s.check('HINT: rows that appear and go keep it right: Grain appearing under a tab scrolled to its end (Real sand failing to start; no line at the foot comes with it, from 1.22.1) brings the hint back; at the next launch (Grain gone while it starts) and its failure, it is right at the top and at the end', hr.ok, hr.detail);
       var hd = hintReducedOk(await hint(env, { reduced: true, open: { reducedMotion: true } }));
       s.check('HINT: with reduced motion the edges appear and go at once, without a fade', hd.ok, hd.detail);
       var css = function (rule) { return function () { return hint(env, { open: { routes: [broken(env, 'styles.css', add(rule))] } }); }; };

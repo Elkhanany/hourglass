@@ -11,9 +11,19 @@ This document is the design as it is built (engine build 8), written from the
 code. The code cites it by section: a comment that says "(design 7.4)" means
 section 7.4 below, and the section numbers are kept so that those citations
 stay true. Where this document and the code disagree, the code is right and
-this document is to be corrected. What the switch means for someone using the
+this document is to be corrected. What Real sand means for someone using the
 app is in the [guide](../guide.md#real-sand); how the engine's parts work, in
 prose, is in [How it works](../engines.md#real-sand-in-the-app).
+
+Since this was written, Tune's **Real sand** row went (1.22.0: Real sand is
+the only sand, the classic sand its fallback, and the setting a hidden
+switch the tests use), and so did the line at the foot of the Sand tab
+that took over the row's words while the classic sand stood in (1.22.1).
+What this document says the row says or has (sections 7, 11 and 13) held
+until then. Now nothing on the page says why the classic sand stands in:
+the state and the reason are kept for the report (`?debug=sand`), and
+which sand runs shows only in the Sand tab's colophon, "on the graphics
+chip" while Real sand runs, and in a takeover's toast.
 
 ---
 
@@ -90,7 +100,8 @@ otherwise starts the engine (`startReal`): `RealSand.create(...)`, `start()`
 (section 10.1), `adopt()` (section 7.8). Once the engine is ready the next
 quiet frame hands the sand over (`handover`).
 
-- Without `navigator.gpu` the row says *Needs WebGPU*, nothing is loaded and
+- Without `navigator.gpu` the row said *Needs WebGPU* (until 1.22.0; the
+  report says so now), nothing is loaded and
   nothing stored; the switch is never greyed or cleared (settings design
   5.2). A user agent kept from a launch that found no adapter
   (`realSandNa`) is treated the same while it is this browser's.
@@ -1005,8 +1016,9 @@ The times of each part and of the first frame drawn are logged for the
 report. A slow start is never a failure: the CPU sand runs and shows
 meanwhile.
 
-- **A missing capability** (`nogpu`, `noadapter`, `fallback`): the row says
-  why, with "Tap to try again"; the setting stays on. `nogpu` is found again
+- **A missing capability** (`nogpu`, `noadapter`, `fallback`): the row said
+  why, with "Tap to try again" (until 1.22.0; the report says why now); the
+  setting stays on. `nogpu` is found again
   at every launch for nothing; `noadapter` and `fallback` keep the browser's
   user agent, and while it is the same a launch loads nothing (settings
   design 5.2). One found while the page was put away since the start began
@@ -1030,8 +1042,9 @@ and new files.
 
 ## 11. Tune
 
-The row: **Real sand**, in the Material group after Grain, with a note under
-it that says how it is doing, and the bare state in its `data-state`: *On:
+The row (until 1.22.0; there is none now, and the report holds its state
+and why): **Real sand**, in the Material group after Grain, with a note under
+it that said how it was doing, and the bare state in its `data-state`: *On:
 every grain simulated on the graphics chip*, *Starting…*, *Off: the classic
 sand*, *Needs WebGPU (iOS 26 or later). Tap to try again* (the switch shown
 off, never disabled), *Could not start this time: (why). It will try again
@@ -1043,7 +1056,9 @@ watchdog of settings design 5.4), and the final pauses (7.9). The
 and the crack sentence of Real motion, are the classic sand's: they are
 hidden while the GPU sand runs or is about to (on, starting, lost), since
 the GPU's grid is the same at every grain (3.3) and its glass does not
-crack (12). With the switch on, the row has **Copy a report**, which copies
+crack (12). With the switch on, the row had **Copy a report** (until
+1.22.0, and the line at the foot of the Sand tab after a failure until
+1.22.1; now only `?debug=sand` copies a report), which copied
 the engine's figures and its log, also from a home-screen app, where
 `?debug=sand` cannot reach. The switch is on by default from 1.10.0
 (settings design 5); it was off until then.
@@ -1095,7 +1110,8 @@ Every suite is described in [Tests](../testing.md); these are Real sand's.
 
 The app harness has no WebGPU adapter. `app-realsand` covers the switch
 there: off, nothing under `realsand/` is requested; on with the real engine,
-the row says it needs WebGPU, the setting stays on and the user agent is
+the report says it needs WebGPU (the row said so until 1.22.0, nothing on
+the page does from 1.22.1), the setting stays on and the user agent is
 kept; on with the real adapter on a mock graphics
 chip (`stubs/realsand-mock-boot.mjs`, served as `realsand/boot.mjs`): the
 handover, a 10 s glass to its end, Reset, pours, gaps, Flips, the swap frame,

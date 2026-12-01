@@ -24,9 +24,24 @@
  *                                                          → window.__mon
  *  - Recorders: window.__rec.start(fn) calls fn(H) after every physics step
  *    (or every frame with {frame: true}) and keeps what it returns.
+ *  - The foot of Tune's Sand tab: window.__sandFoot() lists whatever follows
+ *    its colophon there other than the version line (each element, hidden
+ *    or not, with its id and words, and any words between them), so a check
+ *    sees a line there whatever it is called or says. From 1.22.1 nothing.
  */
 (function () {
   'use strict';
+
+  /* ---- the foot of Tune's Sand tab ----------------------------------- */
+  window.__sandFoot = function () {
+    var c = document.querySelector('#panel-sand > p.colophon'), out = [], n;
+    if (!c) return ['(no colophon)'];
+    for (n = c.nextSibling; n; n = n.nextSibling) {
+      if (n.nodeType === 1 && n.id !== 'version-line') out.push((n.id ? '#' + n.id : n.tagName.toLowerCase()) + (n.hidden ? ' (hidden)' : '') + ': ' + n.textContent.trim().slice(0, 80));
+      else if (n.nodeType === 3 && n.textContent.trim()) out.push('"' + n.textContent.trim().slice(0, 80) + '"');
+    }
+    return out;
+  };
 
   /* ---- permission stubs ---------------------------------------------- */
   var perms = window.__perms = { motion: 0, orient: 0, motionActive: [], orientActive: [], motionIn: [], orientIn: [] };
