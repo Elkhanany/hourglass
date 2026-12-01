@@ -753,7 +753,7 @@ async function startSand(s, env) {
     await sleep(500);
     var w2 = await startRead(t), said2 = await t.eval(function () { return window.__said.slice(); });
     var buzz30 = function (r) { return r.buzz.filter(function (b) { return b === '30'; }).length; };
-    s.check('START SAND: + Sand tapped on a glass that waits with its sand all below adds none: it waits as it was, showing its whole time (05:00.0), and says "Turn the glass over to add sand" with a buzz (until 1.22.1 it poured, and the readout fell to 00:08.0)',
+    s.check('START SAND: + Sand tapped on a glass that waits with its sand all below adds none: it waits as it was, showing its whole time (05:00.0), and says "Turn the glass over to add sand" with a buzz (until 1.22.1 it read 00:00.0, and the pinch went in above, the readout rising to 00:08.0)',
             waitsBelow(w0, '05:00.0') && waitsBelow(w1, '05:00.0') && w1.total === w0.total && said1.length === 1 && said1[0] === 'Turn the glass over to add sand' && buzz30(w1) === 1,
             'before ' + startShow(w0) + ', total ' + w0.total + '; after the tap ' + startShow(w1) + ', total ' + w1.total + '; said ' + JSON.stringify(said1) + ', buzzes ' + JSON.stringify(w1.buzz));
     s.check('START SAND: ... and held to pour: none added, said once for the hold, as "The glass is full" is', waitsBelow(w2, '05:00.0') && w2.total === w0.total && said2.length === 2 && buzz30(w2) === 2,
@@ -773,7 +773,7 @@ async function startSand(s, env) {
     await sleep(700);
     var p1 = await startRead(t), said3 = await t.eval(function () { return window.__said.slice(); });
     var pausedBelow = function (r) { return r.state === 'paused' && r.rem === 0 && r.top === 0 && r.status === 'Paused' && r.shown === '05:00.0'; };
-    s.check('START SAND: a glass paused before a grain fell, then turned over by the Flip button (its sand all below, 05:00.0 shown, the time Start runs it): + Sand tapped adds none, it stays paused at 05:00.0 and says "Turn the glass over to add sand" with a buzz (until 1.22.1 it poured, and the readout fell to 00:08.0)',
+    s.check('START SAND: a glass paused before a grain fell, then turned over by the Flip button (its sand all below, 05:00.0 shown, the time Start runs it): + Sand tapped adds none, it stays paused at 05:00.0 and says "Turn the glass over to add sand" with a buzz (until 1.22.1 it read 00:00.0, and the pinch went in above, the readout rising to 00:08.0)',
             pausedBelow(p0) && pausedBelow(p1) && p1.total === p0.total && said3.length === 1 && said3[0] === 'Turn the glass over to add sand' && buzz30(p1) === 1,
             'before ' + startShow(p0) + ', total ' + p0.total + '; after the tap ' + startShow(p1) + ', total ' + p1.total + '; said ' + JSON.stringify(said3) + ', buzzes ' + JSON.stringify(p1.buzz));
     // a glass that has run out is given sand as ever: it pauses with the time of that sand

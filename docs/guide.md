@@ -62,8 +62,8 @@ that the glass is full. Any glass reads so once sand has been poured in to
 the brim. A glass that waits with its sand below (turned over before it was
 started, or paused before a grain fell and then turned over) takes no sand:
 a tap on **Sand** says *Turn the glass over to add sand*, and the glass keeps
-showing its whole time (from 1.22.1; before, the sand went in above and the
-time it showed fell to that sand's few seconds).
+showing its whole time (from 1.22.1; before, it read `00:00.0`, and the sand
+went in above, the time rising to that sand's few seconds).
 A glass that has run out takes sand as ever.
 
 ## Light and dark

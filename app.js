@@ -1325,9 +1325,9 @@
     // A glass that waits with its sand all below (turned over while it waited), or is paused so (paused
     // before a grain fell, then turned over), shows the whole time it will run once turned over
     // (waitingMs; a pause between two phases of a sequence has returned above): sand poured in above
-    // now would only take that away from it, and run first (until 1.22.1 a pinch made a waiting
-    // 05:00.0 glass read 00:08.0). It says so, once a hold, as a full glass does. A finished glass
-    // ('done') is given sand as ever.
+    // now would only take that away from it, and run first (until 1.22.1 such a glass read 00:00.0,
+    // and a pinch went in above, the readout rising to that sand's 00:08.0 on a 5-minute glass). It
+    // says so, once a hold, as a full glass does. A finished glass ('done') is given sand as ever.
     if ((T.state === 'idle' || T.state === 'paused') && T.rem <= 0) {
       if (!pour.warned) { pour.warned = true; toast('Turn the glass over to add sand'); buzz(30); }
       return;
