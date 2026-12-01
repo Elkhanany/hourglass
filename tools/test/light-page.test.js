@@ -24,6 +24,10 @@
  *  - where the grains are drawn: into the sand texture by its cellToTexel, at the texel the engine
  *    reads (its two scales: control, their mean for both), onto a canvas as the sand lab's
  *    grainLook draws them (an earlier version of this file had a sign wrong: control);
+ *  - the sunlit sand (host-web.mjs), as the app draws Real sand by default: the tone table's layout
+ *    as grains.mjs reads it (control: its bytes the other way round), the app's own key on sand alone
+ *    as app-sand.mjs _litLook turns it (its lines still there; control: turned the other way), every
+ *    field of look.lit that encode reads (control: one left out); the summary says which light;
  *  - the probe's region means, rgba and bgra;
  *  - the results: every field (a null, a number that is not finite or an empty list that must
  *    hold something is named), the rules' verdicts at their limits, the summary in plain words,
@@ -45,7 +49,7 @@ var near = function (a, b, e) { return Math.abs(a - b) <= e; };
 /** A results object with every field filled, as a phone's would be (the schema in one place: measure.mjs newResults). */
 function sample(M) {
   var r = M.newResults();
-  Object.assign(r.meta, { light: 'optics-1', lightKind: 'engine', sand: '11', sandExpected: '11', ua: 'Mozilla/5.0 (iPhone; CPU iPhone OS 26_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.1 Mobile/15E148 Safari/604.1',
+  Object.assign(r.meta, { light: 'optics-1', lightKind: 'engine', sand: '11', sandExpected: '11', sandLight: 'sunlit, as the app draws it by default', ua: 'Mozilla/5.0 (iPhone; CPU iPhone OS 26_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.1 Mobile/15E148 Safari/604.1',
     where: 'Safari tab', standalone: false, quick: false, when: '2026-11-30T20:00:00Z', amount: '60 min' });
   Object.assign(r.start, { kind: 'cold', opens: 1, adapterMs: 12, deviceMs: 30, sandPipelinesMs: 400, lightPipelinesMs: 120,
     pipelines: [{ label: 'lab g2p2g', kind: 'compute', ms: 210 }, { label: 'light/composite', kind: 'render', ms: 90 }], bakeMs: 3.2, firstFrameMs: 900,
@@ -75,6 +79,7 @@ function sample(M) {
 
 (async function () {
   var M = await import(path.join(ROOT, 'lab', 'light', 'measure.mjs'));
+  var HW = await import(path.join(ROOT, 'lab', 'light', 'host-web.mjs'));
   var T = await import(path.join(ROOT, 'lab', 'sand', 'timer.mjs'));
   var MODES = (await import(path.join(ROOT, 'realsand', 'modes.mjs'))).MODES;
 
@@ -227,6 +232,67 @@ function sample(M) {
   var wrong = { m: [q.m[0], q.m[1], -q.m[2], q.m[3]], o: q.o }, tipW = M.clipOf(wrong, g.cx + 100 * s, g.cy);
   check(Math.abs((1 - tipW[1]) / 2 * 852 - 420) > 100,
     '... and the earlier version\'s sign (the y row\'s x term) puts the glass\'s side off by over 100 px (control)');
+
+  /* ---- the sunlit sand (the app draws Real sand Sunlit by default) ---- */
+  (function () {
+    // the tone table: 48 levels x 256 seeds, r in the low byte (unpack4x8unorm), the seed's kind in the alpha byte
+    var pal = new Float32Array(1024);
+    for (var s = 0; s < 256; s++) pal.set([0.5, 0.25, 0.75, s >= 240 ? 2 : 1], 4 * s);
+    var t = HW.toneTable(pal), dec = function (c) { return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); };
+    var enc = function (c) { return c <= 0.0031308 ? 12.92 * c : 1.055 * Math.pow(c, 1 / 2.4) - 0.055; };
+    var want = function (l, c) { return Math.round(255 * enc(Math.min(1, dec(c) * (0.3245 + 0.031 * l)))); };
+    var tableFaults = function (tab) {
+      var out = [];
+      if (tab.length !== 48 * 256) out.push('length ' + tab.length);
+      [3, 22, 44].forEach(function (l) {
+        var v = tab[(l << 8) | 7], m = tab[(l << 8) | 250];
+        if ((v & 255) !== want(l, 0.5) || ((v >>> 8) & 255) !== want(l, 0.25) || ((v >>> 16) & 255) !== want(l, 0.75)) out.push('level ' + l + ' colour ' + (v >>> 0).toString(16));
+        if ((v >>> 24) !== 255 || (m >>> 24) !== 253) out.push('level ' + l + ' kinds ' + (v >>> 24) + ', ' + (m >>> 24));
+      });
+      return out;
+    };
+    check(tableFaults(t).length === 0, 'the sunlit sand\'s tone table: 48 levels x 256 seeds, each seed\'s colour at its level\'s light (r in the low byte, as unpack4x8unorm reads it), a mica seed\'s kind 253 in the alpha byte, a plain one\'s 255', tableFaults(t).join('; '));
+    var swapped = Uint32Array.from(t, function (v) { return ((v & 0xff) << 16 | (v & 0xff00) | ((v >>> 16) & 0xff) | (v & 0xff000000)) >>> 0; });
+    check(tableFaults(swapped).length > 0, 'control: the same table with red and blue the other way round is caught');
+    // the app's key on sand alone: app-sand.mjs _litLook's lines, still there, and the same numbers
+    var app = fs.readFileSync(path.join(ROOT, 'realsand', 'app-sand.mjs'), 'utf8');
+    var lines = ['const L = [c * K0[0] - sn * K0[1], sn * K0[0] + c * K0[1], K0[2]];', 'const hl = Math.hypot(L[0], L[1], L[2] + 1), H = [L[0] / hl, L[1] / hl, (L[2] + 1) / hl];'];
+    var K0 = [-0.66, 0.52, 0.54], kn = Math.hypot.apply(null, K0); K0 = K0.map(function (v) { return v / kn; });
+    var sunlit = { A: 0.5, K: 0.88, X: 1, wrap: 0.42, C: 0.08, kw: 0.32, kd: 0.1, wd: 1.5 };
+    var keyFaults = function (fn) {
+      var out = [];
+      [0, 0.7, Math.PI / 2, Math.PI, -1.2].forEach(function (th) {
+        var c = Math.cos(th), sn = Math.sin(th), L = [c * K0[0] - sn * K0[1], sn * K0[0] + c * K0[1], K0[2]];
+        var hl = Math.hypot(L[0], L[1], L[2] + 1), H = [L[0] / hl, L[1] / hl, (L[2] + 1) / hl], a = fn(K0, th, sunlit);
+        if (Math.hypot(a.key[0] - L[0], a.key[1] - L[1], a.key[2] - L[2]) > 1e-12 || Math.hypot(a.half[0] - H[0], a.half[1] - H[1], a.half[2] - H[2]) > 1e-12 || a.K !== 0.88) out.push(th.toFixed(2));
+      });
+      return out;
+    };
+    var gone = lines.filter(function (l) { return app.indexOf(l) < 0; });
+    check(gone.length === 0 && keyFaults(HW.appSandLight).length === 0, 'sand alone, sunlit by the app\'s key: KEY_LIGHT turned back by the glass\'s angle and the half vector toward an eye in front, as app-sand.mjs _litLook has them (its lines still there), the look\'s constants', gone.join(' | '));
+    var other = function (k0, th, sl) { return HW.appSandLight(k0, -th, sl); };
+    check(keyFaults(other).length === 3, 'control: the key turned the other way is caught at the three angles whose sine is not 0', keyFaults(other).join(', '));
+    // look.lit: every field grains.mjs encode reads, finite; the floor at the end the field points to
+    var NEED = ['key', 'half', 'A', 'K', 'X', 'wrap', 'C', 'kw', 'kd', 'wd', 'cells', 'share', 'mica', 'glint', 'still', 'slow', 'frame', 'down', 'g', 'side'];
+    var litFaults = function (lit) {
+      return NEED.filter(function (k) {
+        var v = lit[k];
+        return Array.isArray(v) ? !v.every(function (x) { return typeof x === 'number' && isFinite(x); }) : !(typeof v === 'number' && isFinite(v));
+      });
+    };
+    var sl = HW.appSandLight(K0, 0.3, sunlit), G = 2145 * 0.702 / 1.08, Hc = 400;
+    var up = HW.sandLitLook(sl, { cells: 0.65, hz: 480, G: G, H: Hc, down: [0, -G], frame: 3, fresh: true });
+    var turned = HW.sandLitLook(sl, { cells: 0.65, hz: 480, G: G, H: Hc, down: [0, G] });
+    check(litFaults(up).length === 0 && up.still === 2 / 480 && near(up.slow, 0.02 * Math.sqrt(2 * G * Hc) / 480, 1e-15) && up.side === 1 && turned.side === -1 && up.fresh === true && turned.fresh === false &&
+      up.key !== sl.key && up.half[2] === sl.half[2] && HW.sandLitLook(null, {}) === null,
+      'look.lit: every field grains.mjs encode reads, finite; a grain moves above 2 cells/s, a bed below 2 % of a free fall over the glass; the floor at the end the field points to (side 1, then -1 turned over); none without a light', litFaults(up).join(', '));
+    var holed = Object.assign({}, up); delete holed.half;
+    check(litFaults(holed).join() === 'half', 'control: a look.lit without its half vector is caught');
+    // the summary says which light the sand was drawn under
+    var r1 = sample(M), r2 = sample(M); r2.meta.sandLight = null;
+    check(/The sand: sunlit, as the app draws it by default\./.test(M.summaryText(r1)) && M.missing(r2).join() === 'meta.sandLight',
+      'the summary says which light the sand was drawn under (meta.sandLight), a field to fill (control: left out, it is named)');
+  })();
 
   /* ---- the probe's region means ---- */
   var w = 10, h = 10, bpr = 48, rgba = new Uint8Array(bpr * h), bgra = new Uint8Array(bpr * h);

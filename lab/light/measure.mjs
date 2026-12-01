@@ -20,7 +20,7 @@ import { MODES } from '../../realsand/modes.mjs';
 export { median, burstCost };
 
 /** The page's own stamp: with the light's and Real sand's, it tells the first open of a build. */
-export const PAGE_BUILD = '1';
+export const PAGE_BUILD = '2';
 
 /* ---------------------------------------------------------------------------------------- *
  *  Numbers
@@ -309,7 +309,7 @@ export function whereOpened({ standalone, ua, ios }) {
  */
 export function newResults() {
   return {
-    meta: { page: PAGE_BUILD, light: null, lightKind: null, sand: null, sandExpected: null, ua: null, where: null, standalone: null, quick: null, when: null, amount: null },
+    meta: { page: PAGE_BUILD, light: null, lightKind: null, sand: null, sandExpected: null, sandLight: null, ua: null, where: null, standalone: null, quick: null, when: null, amount: null },
     start: { kind: null, opens: null, adapterMs: null, deviceMs: null, sandPipelinesMs: null, lightPipelinesMs: null, pipelines: null, bakeMs: null, firstFrameMs: null, history: null },
     loss: { kept: null, probe: null, rebuildMs: null, parts: null },
     device: { gpu: null, adapter: null, fallback: null, features: null, limits: null, format: null, deviceError: null, hdrMedia: null, p3: null, dpr: null, screen: null, viewport: null, realWhy: null },
@@ -415,6 +415,7 @@ export function summaryText(r) {
     `, Real sand build ${m.sand || '-'}` + (m.sand && m.sandExpected && m.sand !== m.sandExpected ? ` (this page was written for build ${m.sandExpected}: a mix of old and new files)` : '') + (m.quick ? '. A quick run (?quick=1): its numbers mean nothing.' : '.'));
   L.push(`Opened ${m.where === 'Home Screen' ? 'from the Home Screen (a web app on its own)' : m.where === 'Safari tab' ? 'in a Safari tab' : 'in a browser tab'}; the owner is asked for both. ${m.when || ''}`.trim());
   L.push(`Browser: ${m.ua || '-'}`);
+  if (m.sandLight) L.push(`The sand: ${m.sandLight}.`);
   const c = r.crash && r.crash.lastRun;
   if (c && c !== 'none') L.push(`The last run stopped at minute ${c.minute} (${c.phase}, ${c.segment}): it did not end by itself or by Stop.`);
   // 1 this device

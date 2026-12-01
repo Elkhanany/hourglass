@@ -2,8 +2,9 @@
 
 Everything here is this project's, under GPL-3.0-or-later: the light engine (`engine/`), the still
 renderer (`stills.html`, `stills.mjs`, `still-scene.mjs`, `png.mjs`, the scenes in `scenes/`,
-their numbers in `baselines/` and their sand layers' fingerprints in `sand.json`) and the phone test page (`index.html`, `test.mjs`, `test.css`,
-`test-gpu.mjs`, `measure.mjs`, `probe-baseline.json`).
+their numbers in `baselines/` and their sand layers' fingerprints in `sand.json`), the web host
+(`host-web.mjs`) and the phone test page (`index.html`, `test.mjs`, `test.css`, `test-gpu.mjs`,
+`measure.mjs`, `probe-baseline.json`).
 
 The test page runs Real sand from `../../realsand/`, whose solver and shaders derive from Smoosh
 (MIT) and EA's PB-MPM (BSD-3-Clause); those licences, file by file, with the full texts, are in

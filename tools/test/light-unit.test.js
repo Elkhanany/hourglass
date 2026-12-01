@@ -23,8 +23,8 @@
  *               failed set leaves the one in use, destroy leaves nothing; sandLight's key and eye
  *               turned into the glass's frame as pose.js turns it (several of their controls are
  *               copies of light.mjs broken one way: brokenEngine)
- *   hosts       the still renderer and the test page read nothing of the light but its API (the
- *               caustics' state and the glass's record through inspect())
+ *   hosts       the still renderer, the web host and the test page read nothing of the light but
+ *               its API (the caustics' state and the glass's record through inspect())
  *   hf          the precision alias, f32 and f16, and nothing else differs
  *   optics      (A2b) what the optics make, once and labelled; the env on a set's first frame; the
  *               caustics' job only once the glass has rested, in slices, resolved after the last,
@@ -973,7 +973,7 @@ function hostPeeks(text) {
   return out;
 }
 function hostChecks() {
-  var files = ['lab/light/stills.mjs', 'lab/light/test.mjs', 'lab/light/test-gpu.mjs', 'lab/light/measure.mjs'], peeks = [];
+  var files = ['lab/light/stills.mjs', 'lab/light/test.mjs', 'lab/light/host-web.mjs', 'lab/light/test-gpu.mjs', 'lab/light/measure.mjs'], peeks = [];
   files.forEach(function (f) { hostPeeks(fs.readFileSync(path.join(ROOT, f), 'utf8')).forEach(function (x) { peeks.push(f + ':' + x); }); });
   check(peeks.length === 0, 'the hosts (' + files.map(function (f) { return path.basename(f); }).join(', ') + ') read nothing of the light but its API (B.2; the caustics\' state and the glass\'s record through inspect())', peeks.join(', '));
   var was = 'const ins = light.inspect(), cs = light.per && light.per[0] && light.per[0].caus, fr = cs && cs.frame;\nconst rec = light.glassRec, Pr = self.HourglassLight.profile;\n';

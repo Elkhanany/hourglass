@@ -11,7 +11,10 @@
  *  2 device   the adapter, its features and limits, the canvas format; which of the app's reasons
  *             would stop Real sand here (a fallback adapter: SwiftShader is one) and the self-test
  *  3 live     the glass runs: the sand moves on, frames are drawn through the light, and the grains
- *             land in the light's sand layer (control: the layer emptied, nothing there)
+ *             land in the light's sand layer (control: the layer emptied, nothing there); they are
+ *             drawn sunlit, as the app draws them by default (a relief pass a frame, the light's
+ *             sandLight; the sand alone, in the long run, by the app's key; control: switched off,
+ *             no relief pass, the page as it was)
  *  4 fence    the light's frame throws: the light goes off and says why, Real sand carries on
  *             (control: before, the light is on)
  *  5 sections rhythm, costs, the probe (twice: the same numbers; its regions differ: sand is not
@@ -100,6 +103,20 @@ async function main() {
     var full = await L(function () { return window.__light.sandCoverage(); });
     check(empty.covered === 0 && full.covered > 2000,
       'the grains land in the light\'s sand layer (' + full.w + ' x ' + full.h + '): ' + full.covered + ' pixels of sand after two frames; emptied, none (control)', JSON.stringify({ empty: empty.covered, full: full.covered }));
+    // the sunlit sand: the grains drawn as the app draws them by default (its lit shading and the relief's passes each frame)
+    var s0 = await L(function () { return window.__light.sandLit(); });
+    await L(function () { return window.__light.frames(2); }, null, 120000, 'two frames lit');
+    var s1 = await L(function () { return window.__light.sandLit(false); });
+    await L(function () { return window.__light.frames(2); }, null, 120000, 'two frames unlit');
+    var s2 = await L(function () { return window.__light.sandLit(); });
+    var s3 = await L(function () { return window.__light.sandLit(true); });
+    await L(function () { return window.__light.frames(1); }, null, 120000, 'a frame lit again');
+    var s4 = await L(function () { return window.__light.sandLit(); });
+    check(s0.on && s0.canLight.layer && s1.relief.layer >= s0.relief.layer + 2 && /^sunlit/.test(r.meta.sandLight) && s0.key && Math.abs(Math.hypot.apply(null, s0.half) - 1) < 1e-9,
+      'the grains in the light\'s layer are drawn sunlit, as the app draws them by default: a relief pass a frame (' + (s1.relief.layer - s0.relief.layer) + ' in two frames and more), lit by the light\'s sandLight; the summary says so',
+      JSON.stringify({ s0: s0, s1: s1.relief }));
+    check(s2.on === false && s2.relief.layer === s1.relief.layer && /^unlit/.test(s2.says) && s4.relief.layer > s3.relief.layer,
+      'control: switched off, two frames draw no relief pass (the page as it was) and the summary says unlit; on again, they come back', JSON.stringify({ off: [s1.relief, s2.relief], on: [s3.relief, s4.relief] }));
 
     /* ---- 5 sections (the fence, 4, last: it switches the light off) ---- */
     var runs = [['rhythm', {}], ['costs', {}], ['probe', {}], ['hdr', { answer: 'no' }], ['long', {}], ['loss', { answer: 'yes' }]];
@@ -109,6 +126,7 @@ async function main() {
       try {
         res[runs[i][0]] = await L(function (x) { return window.__light.run(x[0], x[1]).then(function () { return window.__light.results(); }); }, runs[i], 300000, runs[i][0]);
         console.log('  ' + runs[i][0] + ': ' + ((Date.now() - t1) / 1000).toFixed(1) + ' s');
+        if (runs[i][0] === 'long') res.litAfterLong = await L(function () { return window.__light.sandLit(); });
       } catch (e) { check(false, 'the section ' + runs[i][0] + ' runs', String(e && e.message || e)); }
     }
     var R = await L(function () { return window.__light.results(); });
@@ -125,6 +143,9 @@ async function main() {
     check(bad.length === 0,
       'the costs: the composite at 3x and 2x (' + comp.map(function (x) { return x.scale + 'x ' + x.precision + ' ' + x.optics; }).join(', ') + '), a bake and a caustic slice, the shadow map, Real sand\'s substep and grains, one submit against two, the panel\'s blur, the sweep, timestamp-query ' + (c.timestamps.offered ? 'offered' : 'not offered'),
       bad.length ? 'not right: ' + bad.join(', ') + ' ' + JSON.stringify({ slices: [c.bakeSlice, c.causticSlice, c.shadow], sweep: c.sweep }) : JSON.stringify({ submits: c.submits, blur: { costMs: c.blur.costMs, breaks: c.blur.breaks } }));
+    var la = res.litAfterLong;
+    check(la && la.canLight.alone && la.relief.alone > 0 && la.relief.layer > s4.relief.layer,
+      'in the long run the sand alone is drawn sunlit too (the app\'s key: ' + (la ? la.relief.alone : '-') + ' relief passes), as the frames through the light are (' + (la ? la.relief.layer : '-') + ')', JSON.stringify(la));
     check(lg.ended === 'done' && lg.segments.length >= 4 && lg.segments.some(function (s) { return s.kind === 'sand'; }) && lg.segments.some(function (s) { return s.kind === 'light'; }) &&
           lg.bursts.length >= 2 && lg.totals.sand && lg.totals.light && lg.owner.shape && lg.heaviest.shape && typeof lg.wakeLock === 'string',
       'twenty minutes, in seconds: ' + lg.segments.length + ' segments of sand alone and with the light, at ' + lg.owner.shape + ' then the heaviest (' + lg.heaviest.shape + '), ' + lg.bursts.length + ' bursts; wake lock: ' + lg.wakeLock,

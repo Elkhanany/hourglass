@@ -17,7 +17,14 @@
  * Its grains go into the light's sand layer through a GrainRenderer in offscreen mode, given a
  * canvas that is only a size, its texture replaced by the light's and its readback held off, so
  * that realsand/ is not touched (plan B.8 [m6]; step 2 gives it a target option). For the frames of
- * sand alone it draws on a canvas of its own, as the app draws Real sand today.
+ * sand alone it draws on a canvas of its own, as the app draws Real sand today. The grains are drawn
+ * sunlit, as the app draws them by default (app.js; realsand/app-sand.mjs _litLook: the lit shading
+ * and the relief's three compute passes every frame): in the light's layer by the light's own
+ * sandLight(pose), alone by the app's key; ?sandlight=0 draws them unlit (the summary says which).
+ *
+ * The host's own work (the window's size and pixels, the canvases, the sand layer as Real sand's
+ * target, the fenced encode, the frames, the sunlit sand's look) is host-web.mjs's, which step 2's
+ * app adapter starts from; this page adds what it measures.
  *
  * ?quick=1: every section in seconds (the smoke test's); ?offscreen=1: no WebGPU canvas is shown
  * (headless browsers cannot present one), the scene is drawn into a texture (with ?quick=1 a small one).
@@ -27,9 +34,10 @@
  * (MIT) and EA's PB-MPM (BSD-3-Clause): see ../../realsand/LICENSES.md.
  */
 import { createLight, LIGHT_BUILD, LIGHT_KIND } from './engine/light.mjs';
-import { defaultScene, sunState, moonState } from './engine/scene.mjs';
+import { defaultScene, sunState, moonState, KEY_LIGHT, SUNLIT } from './engine/scene.mjs';
 import './engine/pose.js';                  // (a classic script's piece: HourglassLight.pose on the global object)
 import * as M from './measure.mjs';
+import * as HW from './host-web.mjs';
 import * as G from './test-gpu.mjs';
 import { buildGlass } from '../../realsand/glass.mjs';
 import { Solver, ShaderLibrary, MATERIALS } from '../../realsand/solver.mjs';
@@ -45,6 +53,8 @@ import { CELLS_AT_Q1, SET } from '../../realsand/app-sand.mjs';
 const BUILD_EXPECTED = '11';
 const Q = new URLSearchParams(location.search);
 const QUICK = Q.get('quick') === '1', OFFSCREEN = Q.get('offscreen') === '1';
+/** ?sandlight=0: the grains drawn unlit (the sand lab's look); else sunlit, as the app draws them by default. */
+const SAND_LIT = Q.get('sandlight') !== '0';
 /**
  * ?quick=1: the light's targets at this share of their size: the bursts' 3x and 2x, and with ?offscreen=1 the
  * live scene's (the engine's composite costs a software adapter about 15 us a pixel at step 2's optics: seconds
@@ -78,6 +88,8 @@ const REAL_WHY = {
 const SCENE = defaultScene();
 const SUN = sunState(SCENE), MOON = moonState(SCENE, 'neutral');
 const EDGE = [0xec / 255, 0xe9 / 255, 0xe2 / 255];     // the light look's --edge (styles.css)
+/** The sunlit sand's tone table (host-web.mjs toneTable: from the page's palette; the app's is the classic sand's, the cost the same). */
+const TONES = HW.toneTable(palette('coarse'));
 /** The quality the live frames run at (the governor's input, plan B.2 setQuality): step 2's optics in f32. */
 const LIVE_QUALITY = Object.freeze({ optics: 'step2', precision: 'f32' });
 const STORE = 'hourglass-light-test', RUN = 'hourglass-light-run', PREFS = 'hourglass-light-prefs';
@@ -97,7 +109,8 @@ const sandCanvas = { width: 1, height: 1, getContext: () => null };   // the lig
 let glass = null;                   // { shape, grain, geo, g, s, q, fine, points, amount }
 const view = { w: 390, h: 844, dpr: 1, s0: 1, cx: 195, cy: 422 };
 const live = { on: false, mode: 'light', submits: 1, lightOn: true, acc: 0, lastNow: 0, lastDrawn: 0, lastSteps: 0, simTime: 0, gateUntil: 0,
-  theta: 0, flip: null, kfHold: 1, first: null, firstDone: false, frames: [], raf: [], skips: 0, onFrame: null, slices: Infinity, lastTarget: null };
+  theta: 0, flip: null, kfHold: 1, first: null, firstDone: false, frames: [], raf: [], skips: 0, onFrame: null, slices: Infinity, lastTarget: null,
+  sandLit: SAND_LIT, litFrame: 0, freshL: true, freshC: true };
 const pace = newPace();
 let busy = false;                   // a measurement has the GPU to itself: the loop draws nothing
 let afterFirst = null;              // the live optics' env and caustics, asked for once the first frame is done
@@ -148,7 +161,7 @@ async function useGlass(shape, grain) {
   R.meta.amount = glass.amount;
   const g = glass.g, maxP = Math.ceil(glass.points * 1.05) + 1024;
   solver.configure(g, maxP, Math.max(72, M.SUBSTEP_BURST.big));
-  for (const r of [grainsL, grainsC]) { r.bind(solver.buffers.particles); r.setWarp(g.warp, g.cx, g.cy, halfRows(g), g.W); r.setPalette(palette('coarse')); }
+  for (const r of [grainsL, grainsC]) { r.bind(solver.buffers.particles); r.setWarp(g.warp, g.cx, g.cy, halfRows(g), g.W); r.setPalette(palette('coarse')); r.setTones(TONES); }
   fill();
   layout();
   await light.setGlass(glass.geo, P.profile);
@@ -158,6 +171,7 @@ function fill() {
   const pts = makeFill(glass.g, 'top', { points: glass.points });
   solver.upload(packParticles(pts, MATERIAL), pts.length / 2);
   live.simTime = 0; live.gateUntil = GATE_S; live.acc = 0;
+  live.freshL = live.freshC = true;                       // (new beds: the sunlit sand's relief keeps nothing of before)
 }
 
 /** The app's self-test (app-sand.mjs _selfTest): 500 points on the shut neck, 24 substeps, all there, finite, inside, none crossed. */
@@ -178,13 +192,13 @@ async function selfTest() {
  *  The screen
  * ---------------------------------------------------------------------------------------- */
 function layout() {
-  const w = window.innerWidth, h = window.innerHeight, dpr = Math.min(window.devicePixelRatio || 1, 3);
+  const { w, h, dpr } = HW.viewOf(window);
   Object.assign(view, { w, h, dpr, cx: w / 2, cy: h / 2 });
   if (glass) {
     const geo = glass.geo;
     view.s0 = Math.min(0.94 * w / geo.AW, 0.86 * h / geo.AH);
   }
-  for (const c of [sceneCv, sandCv]) if (c) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); c.style.width = w + 'px'; c.style.height = h + 'px'; }
+  for (const c of [sceneCv, sandCv]) if (c) HW.fitCanvas(c, view);
   const os = QUICK ? QUICK_SCALE : 1, ow = Math.max(1, Math.round(w * dpr * os)), oh = Math.max(1, Math.round(h * dpr * os));
   if (OFFSCREEN && device && (!sceneOff || sceneOff.width !== ow || sceneOff.height !== oh)) {
     sceneOff?.destroy();
@@ -193,7 +207,7 @@ function layout() {
   if (light) light.setSize(sizeNow()).catch(e => fail('resize: ' + (e && e.message || e)));
 }
 /** The light's size: the window, its pixels, and s0 CSS px a cell, the size Real sand's canvas has its cells at here (the engine's sand layer). */
-function sizeNow() { return { w: view.w, h: view.h, dpr: view.dpr, cellPx: glass ? view.s0 : 0 }; }
+function sizeNow() { return HW.lightSize(view, glass ? view.s0 : 0); }
 /**
  * The pose of the glass now, from the engine's pose.js (C1b (a): the camera pulls back as the glass
  * turns; lifted clear of the table). w: the turning rate (rad/s) and dtMs the frame's time, for the
@@ -202,23 +216,38 @@ function sizeNow() { return { w: view.w, h: view.h, dpr: view.dpr, cellPx: glass
 function poseNow(w = 0, dtMs = 0) {
   return Pose.poseFor(M.poseInput({ theta: live.theta, w, dtMs, kfHold: live.kfHold, view, geo: glass.geo, frame: SCENE.frame }));
 }
-/** Into the light's sand layer: keep the size-only canvas and the texture GrainRenderer draws into the light's own. */
-function syncSand() {
-  const st = light.sandTarget();
-  if (grainsL.tex !== st.texture) { sandCanvas.width = st.w; sandCanvas.height = st.h; grainsL.tex = st.texture; }
-  grainsL.copyPending = true;                              // (its readback never runs)
-  return st;
+/** Into the light's sand layer: the size-only canvas and the texture GrainRenderer draws into, the light's own (host-web.mjs). */
+function syncSand() { return HW.sandInto(light, grainsL, sandCanvas); }
+/**
+ * The sunlit sand's look.lit for this frame (host-web.mjs sandLitLook), or null (?sandlight=0, or no light):
+ * sl, a sand light (the engine's sandLight(pose), or the app's own key: HW.appSandLight); down, this frame's
+ * field in the grid's axes; which, 'L' the grains in the light's layer or 'C' sand alone (each renderer its
+ * own relief: its fresh beds told apart).
+ */
+function litFor(sl, down, which) {
+  if (!live.sandLit || !sl) return null;
+  const fresh = which === 'L' ? live.freshL : live.freshC;
+  if (which === 'L') live.freshL = false; else live.freshC = false;
+  return HW.sandLitLook(sl, { cells: glass.s, hz: SET.hz, G: Gg(), H: glass.g.H, down, frame: live.litFrame++, fresh });
 }
-function lookLight(st) {
+/** What the summary says of the sand's light. */
+function sandLightSays() {
+  return live.sandLit ? 'sunlit, as the app draws it by default: the grains in the light\'s sand layer lit by the light\'s own sandLight (its sun\'s key, turned into the glass), the sand alone by the app\'s key; their colours from a table made of the page\'s palette (the app\'s is the classic sand\'s: the same cost)'
+    : 'unlit (?sandlight=0): the grains as the sand lab draws them, without the app\'s sunlit shading and its relief passes';
+}
+/** Into the light's sand layer: the grains in the glass's frame (pose: this frame's, for the light's sandLight; down: the field). */
+function lookLight(st, pose, down) {
   const c = st.cellToTexel, rx = Math.max(RC / glass.s * (c.scaleX || c.scale), 0.75), ry = Math.max(RC / glass.s * (c.scaleY || c.scale), 0.75);
   return { ...M.lookIntoTexture(glass.g, glass.s, c, st.w, st.h), r: [2 * rx / st.w, 2 * ry / st.h], liquid: false,
-    exposure: exposure(1, Math.min(displayMs(), 1000 / 60), SET.hz), flight: FLIGHT, light: live.theta, sweep: null, lit: null, paper: 0 };
+    exposure: exposure(1, Math.min(displayMs(), 1000 / 60), SET.hz), flight: FLIGHT, light: live.theta, sweep: null,
+    lit: litFor(live.sandLit ? light.sandLight(pose) : null, down, 'L'), paper: 0 };
 }
-/** Sand alone on its own canvas, the glass where the light draws it: its neck at the camera's centre (pose.js), turned by theta. */
-function lookCanvas(pose) {
+/** Sand alone on its own canvas, the glass where the light draws it: its neck at the camera's centre (pose.js), turned by theta; sunlit by the app's key. */
+function lookCanvas(pose, down) {
   const sc = pose.camera.s, rpx = Math.max(RC / glass.s * sc, 0.75 / view.dpr);
   return { ...M.lookOntoScreen(glass.g, glass.s, live.theta, sc, pose.camera.cx, pose.camera.cy, view.w, view.h), r: [2 * rpx / view.w, 2 * rpx / view.h], liquid: false,
-    exposure: exposure(1, Math.min(displayMs(), 1000 / 60), SET.hz), flight: FLIGHT, light: live.theta, sweep: null, lit: null, paper: 0 };
+    exposure: exposure(1, Math.min(displayMs(), 1000 / 60), SET.hz), flight: FLIGHT, light: live.theta, sweep: null,
+    lit: litFor(HW.appSandLight(KEY_LIGHT, live.theta, SUNLIT.paper), down, 'C'), paper: 0 };
 }
 /** The display's frame, ms: the median time between animation frames over the last second (4 to 100). */
 function displayMs() {
@@ -233,11 +262,9 @@ function showMode(mode) {
 }
 /** The light's frame into target, fenced: a throw switches the light off (logged) and Real sand carries on. */
 function lightEncode(enc, target, pose, now, sandMoved) {
-  try {
-    light.encode(enc, target, pose, { now, sandMoved, slices: live.slices });
-    live.slices = 1;                                       // (the first frame, behind the veil, may do a whole set; then one a frame at the full rate)
-    return true;
-  } catch (e) { lightOff(e); return false; }
+  if (!HW.fencedEncode(light, enc, target, pose, { now, sandMoved, slices: live.slices }, lightOff)) return false;
+  live.slices = 1;                                         // (the first frame, behind the veil, may do a whole set; then one a frame at the full rate)
+  return true;
 }
 function lightOff(e) {
   if (!live.lightOn) return;
@@ -253,10 +280,9 @@ function sceneTexture() {
 /* ---------------------------------------------------------------------------------------- *
  *  The frame loop (the sand lab's, at the full rate: 480 substeps a second, 8 a frame at 60)
  * ---------------------------------------------------------------------------------------- */
-function frame(now) {
-  requestAnimationFrame(frame);
+function frame(now, visible) {
   live.raf.push(now); if (live.raf.length > 240) live.raf.splice(0, live.raf.length - 240);
-  if (!live.on || busy || document.hidden || !glass) { live.lastNow = 0; live.lastDrawn = 0; return; }
+  if (!live.on || busy || !visible || !glass) { live.lastNow = 0; live.lastDrawn = 0; return; }
   const t0 = nowMs(), dt = live.lastNow ? Math.min((now - live.lastNow) / 1000, 0.25) : 1 / 60;
   live.lastNow = now;
   if (live.onFrame) live.onFrame(now, dt);
@@ -287,7 +313,7 @@ function frame(now) {
       f.t += 1 / hz;
       const a = M.flipAt(f.t / M.FLIP_S, f.from, f.to);
       live.theta = a.theta; w = a.w; al = a.alpha;
-      if (f.t >= M.FLIP_S) { live.theta = f.to % (2 * Math.PI); live.flip = null; }
+      if (f.t >= M.FLIP_S) { live.theta = f.to % (2 * Math.PI); live.flip = null; live.freshL = live.freshC = true; }
     }
     const fld = M.fieldFor(live.theta, w, al, Gg(), lam());
     if (live.simTime + k / hz < live.gateUntil) fld.gate = true;
@@ -303,11 +329,12 @@ function frame(now) {
   const draw = useLight && target;
   const tSub0 = nowMs();
   const p = solver.run(steps, setFor(hz), k => fields[Math.min(k, fields.length - 1)], enc => {
+    const down = fields[fields.length - 1].gravity;
     if (draw) {
-      grainsL.encode(enc, solver.count, lookLight(syncSand()));
+      grainsL.encode(enc, solver.count, lookLight(syncSand(), pose, down));
       if (live.submits === 1) lightEncode(enc, target, pose, now, steps > 0);
       else two = true;
-    } else grainsC.encode(enc, solver.count, lookCanvas(pose));
+    } else grainsC.encode(enc, solver.count, lookCanvas(pose, down));
   }, null);
   if (two && live.lightOn) {
     const e2 = device.createCommandEncoder({ label: 'light-test/light frame' });
@@ -351,7 +378,7 @@ function resumeLive() { busy = false; live.lastNow = 0; live.lastDrawn = 0; pace
 function staticFacts() {
   const ua = navigator.userAgent, standalone = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
   const ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
-  Object.assign(R.meta, { light: LIGHT_BUILD, lightKind: LIGHT_KIND, sand: BUILD, sandExpected: BUILD_EXPECTED, ua, standalone, where: M.whereOpened({ standalone, ua, ios }),
+  Object.assign(R.meta, { light: LIGHT_BUILD, lightKind: LIGHT_KIND, sand: BUILD, sandExpected: BUILD_EXPECTED, sandLight: sandLightSays(), ua, standalone, where: M.whereOpened({ standalone, ua, ios }),
     quick: QUICK, when: new Date().toISOString() });
   Object.assign(R.device, { gpu: !!navigator.gpu, hdrMedia: matchMedia('(dynamic-range: high)').matches, p3: matchMedia('(color-gamut: p3)').matches,
     dpr: window.devicePixelRatio || 1, screen: { w: screen.width, h: screen.height }, viewport: { w: window.innerWidth, h: window.innerHeight } });
@@ -455,7 +482,7 @@ async function boot() {
     log(`started: Real sand's pipelines ${n(tSand, 0)} ms, the light's ${n(tLight, 0)} ms; the bake ${n(R.start.bakeMs, 2)} ms; ${glass.points} points`);
     showMode('light');
     live.on = true; live.started = true;
-    requestAnimationFrame(frame);
+    HW.frames(frame);
   } catch (e) {
     console.error(e);
     realWhy(checks);
@@ -639,7 +666,7 @@ async function runCosts() {
     for (let r = 0; r < SB.rounds; r++) { a.push(await timeRun(SB.small)); b.push(await timeRun(SB.big)); }
     const sub = M.burstOf(a, b, SB.small, SB.big);
     R.costs.substep = { ms: sub.ms, fixed: sub.fixed, small: SB.small, big: SB.big, points: snap.n };
-    const st = syncSand(), look = lookLight(st);
+    const st = syncSand(), look = lookLight(st, pose, f.gravity);
     const gr = await G.burst(device, B, enc => grainsL.encode(enc, solver.count, look), 'light-test/grains');
     R.costs.grains = { ms: M.burstOf(gr.smallMs, gr.bigMs, B.small, B.big).ms };
     // one submit a frame against two (R9): a frame of 8 substeps, the grains and the composite
@@ -986,10 +1013,7 @@ function makeCanvases() {
   stage.append(sceneCv, sandCv);
   sceneOff = null;
   layout();
-  if (!OFFSCREEN) {
-    sceneCtx = sceneCv.getContext('webgpu');
-    sceneCtx.configure({ device, format, alphaMode: 'opaque', colorSpace: 'srgb' });
-  }
+  if (!OFFSCREEN) sceneCtx = HW.sceneContext(sceneCv, device, format);
 }
 let stopNow = false;
 function measuring(on, text = '') {
@@ -1114,6 +1138,16 @@ window.__light = {
   live: () => ({ on: live.on, lightOn: live.lightOn, mode: live.mode, simTime: live.simTime, frames: live.frames.length, theta: live.theta, count: solver ? solver.count : 0, stats: light ? light.stats() : null }),
   /** One submit a frame (1) or two (2). */
   submits(k) { live.submits = k === 2 ? 2 : 1; },
+  /**
+   * The sunlit sand: on (true) or off (false) when given (the smoke's control: off, no relief pass), and what it is:
+   * whether each renderer can light (tones, bore, grid), the relief passes each has encoded, the light's key and half vector.
+   */
+  sandLit(on) {
+    if (typeof on === 'boolean') { live.sandLit = on; R.meta.sandLight = sandLightSays(); }
+    const sl = light && glass ? light.sandLight(poseNow()) : null;
+    return { on: live.sandLit, says: R.meta.sandLight, canLight: { layer: !!(grainsL && grainsL.canLight), alone: !!(grainsC && grainsC.canLight) },
+      relief: { layer: grainsL ? grainsL.n.relief : 0, alone: grainsC ? grainsC.n.relief : 0 }, key: sl && sl.key, half: sl && sl.half };
+  },
   /** The pixels of the light's sand layer that hold sand (alpha above 0): the grains went there. */
   async sandCoverage() {
     await device.queue.onSubmittedWorkDone();
