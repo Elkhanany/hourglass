@@ -2,7 +2,7 @@
  "still": "rosequartz-moonlit.all",
  "n": 6,
  "build": "optics-1",
- "stills": "stills-3",
+ "stills": "stills-4",
  "optics": 511,
  "opticsNames": [
   "REFRACT",
@@ -215,5 +215,20 @@
    "lost": 11678.14,
    "takenBack": 73951.05
   }
+ },
+ "gradient": {
+  "blocks": 3493,
+  "blockStd": 0.383,
+  "blockStdP10": 0.362,
+  "longestRun": 13,
+  "at": [
+   401,
+   1102
+  ]
+ },
+ "sandInput": {
+  "name": "rosequartz-layers-dark",
+  "sha256": "1a5847f1228d9514851c016da42fb25a69b8c974dca905bcc8a3663087777357",
+  "bytes": 383776
  }
 }
