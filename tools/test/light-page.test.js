@@ -474,8 +474,18 @@ function sample(M) {
         tW.w === 8192 && tW.h <= 8192 && near(tW.used, 8192 / 2800, 1e-12) && tW2.used === 2 && tW2.w === 5600 && t4k.w <= 8192 && t4k.h <= 8192 && near(t4k.used, 8192 / 3840, 1e-12) &&
         [tP, tW, tW2, t4k, tQ].every(function (t) { return t.w <= 8192 && t.h <= 8192 && t.w >= 1 && t.h >= 1; }),
     'a burst\'s target: an iPhone\'s 393 x 852 at 3x is 1179 x 2556, as before; a window of 2800 CSS px gets the largest that fits (' + tW.w + ' x ' + tW.h + ', at ' + tW.used.toFixed(3) + 'x), its 2x untouched; 4K at ' + t4k.used.toFixed(3) + 'x');
-  check(asItWas(2800, 1000)[0] > 8192 && asItWas(3840, 2160)[0] > 8192,
-    'control: the target as it was (the window times 3) is over the largest texture for both, so their bursts measured nothing (' + asItWas(2800, 1000)[0] + ' px wide)');
+  // (this round's 9) the page itself sizes every burst's target through burstTarget, within the device's largest texture: read
+  // from test.mjs (a check that reads no page code cannot fail)
+  var targetFaults = function (src) {
+    var out = [], calls = src.match(/G\.makeTarget\(device, [^,]+, [^,]+,/g) || [];
+    calls.forEach(function (c) { var size = c.replace(/^G\.makeTarget\(device, /, '').replace(/,$/, ''); if (['t.w, t.h', 'ow, oh', 'PR.w, PR.h'].indexOf(size) < 0) out.push(c); });
+    if (!/const t = M\.burstTarget\(view\.w, view\.h, scale, QUICK \? QUICK_SCALE : 1, device\.limits\.maxTextureDimension2D\);/.test(src)) out.push('burstTarget does not size by M.burstTarget within maxTextureDimension2D');
+    if (!/targets = \{ 3: burstTarget\(3, 'light-test\/3x'\), 2: burstTarget\(2, 'light-test\/2x'\) \}/.test(src) || !/t = burstTarget\(3, 'light-test\/long 3x'\)/.test(src)) out.push('a burst not through burstTarget');
+    return out;
+  };
+  var asWas262 = TEST.replace(/const t = M\.burstTarget\([^;]+;\n  return \{ \.\.\.t, tex: G\.makeTarget\(device, t\.w, t\.h, format, label\) \};/, 'const k = QUICK ? QUICK_SCALE : 1;\n  return { asked: scale, used: scale, w: view.w * scale * k, h: view.h * scale * k, tex: G.makeTarget(device, view.w * scale * k, view.h * scale * k, format, label) };');
+  check(targetFaults(TEST).length === 0 && targetFaults(asWas262).length === 2 && asWas262 !== TEST && asItWas(2800, 1000)[0] > 8192,
+    'test.mjs sizes every burst\'s target through burstTarget, within the device\'s largest texture (control: its burstTarget sizing as 262bd20 did, the window times the scale, is caught: ' + asItWas(2800, 1000)[0] + ' px wide for a window of 2800, over 8192)', targetFaults(TEST).concat(targetFaults(asWas262)).join(' | '));
   var big = sample(M); big.costs.composite = big.costs.composite.map(function (x) { return Object.assign({}, x, { used: 2.93 }); });
   var r1big = M.verdicts(big).R1, r1ok = M.verdicts(Object.assign(sample(M), { costs: Object.assign(sample(M).costs, { composite: sample(M).costs.composite.map(function (x) { return Object.assign({}, x, { used: 3 }); }) }) })).R1;
   check(r1big.ok === null && /^n\/a: too large for 3x here \(the composite measured at 2\.93x: 1\.50 ms\)/.test(r1big.says) && r1ok.ok === true && /3x \(at 2\.93x: too large for 3x here\) f32 step2 1\.500/.test(M.summaryText(big)),
