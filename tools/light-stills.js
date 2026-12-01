@@ -196,14 +196,21 @@ async function render(o) {
   if (!o.out) throw new Error('light-stills render: --out <dir> (where the stills go)');
   const list = (o.only || STILLS.map(s => s.n)).map(n => byN[n]);
   const jobs = [];
+  let failed = 0;
   for (const level of o.optics) for (const s of list) {
     const f = path.join(o.out, fileOf(s, level, '.json', o.dpr));
     if (!o.force && fs.existsSync(f)) { console.log(`kept   ${fileOf(s, level, '.png', o.dpr)} (drawn already)`); continue; }
+    // (a sand layer that is not sand.json's is refused here, before a browser is started)
+    const st = await stillFor(s, level, o);
+    if (st.sand && st.sand.name && o.sand && !o.anySand) {
+      const why = sandProblem(st.sand.name, fs.readFileSync(path.join(o.sand, st.sand.name + '.png')), readManifest());
+      if (why) { failed++; console.log(`REFUSED ${s.n} ${s.scene} (${level}): ${why}`); continue; }
+    }
     jobs.push({ s, level });
   }
-  if (!jobs.length) return 0;
+  if (!jobs.length) return failed ? 1 : 0;
   const server = require('./test/lib/static-server.js').start(o.port, ROOT);
-  let browser, failed = 0;
+  let browser;
   try {
     browser = await launch(o, true);
     const page = await browser.newPage();
