@@ -1,0 +1,12 @@
+{
+  "v": 1,
+  "name": "rosequartz-sunlit",
+  "about": "Rose Quartz with layers in the light look (A1's rosequartz-layers-light), the sun at home, the one room (still 5; C2's recommendation).",
+  "size": { "w": 393, "h": 852, "dpr": 3 },
+  "glass": { "shape": "classic", "q": 1.08 },
+  "light": { "kind": "sun" },
+  "edge": "#ece9e2",
+  "sand": { "name": "rosequartz-layers-light" },
+  "pose": { "scale": 1.4922 },
+  "quality": { "optics": "all" }
+}

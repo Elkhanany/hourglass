@@ -1,0 +1,12 @@
+{
+  "v": 1,
+  "name": "lean30-level-room",
+  "about": "C1a, the level room (still 9): the room stays level with the world, turned 30 degrees on screen (roll -30 degrees), so the glass leans in it as the phone does (A1's sahara-lean30-tilt, the app's key at angle + tilt).",
+  "size": { "w": 393, "h": 852, "dpr": 3 },
+  "glass": { "shape": "classic", "q": 1.08 },
+  "light": { "kind": "sun" },
+  "edge": "#ece9e2",
+  "sand": { "name": "sahara-lean30-tilt" },
+  "pose": { "scale": 1.4922, "angle": 0, "base": 0, "roll": -0.5235987755982988 },
+  "quality": { "optics": "all" }
+}

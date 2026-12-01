@@ -1,0 +1,12 @@
+{
+  "v": 1,
+  "name": "sun-dusk",
+  "about": "C3 (still 16): the sun path's other end (s = 1: low, golden, swept the other way), Sahara.",
+  "size": { "w": 393, "h": 852, "dpr": 3 },
+  "glass": { "shape": "classic", "q": 1.08 },
+  "light": { "kind": "sun", "s": 1 },
+  "edge": "#ece9e2",
+  "sand": { "name": "sahara-light" },
+  "pose": { "scale": 1.4922 },
+  "quality": { "optics": "all" }
+}

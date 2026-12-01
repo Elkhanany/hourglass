@@ -1,0 +1,12 @@
+{
+  "v": 1,
+  "name": "lean30-room-still",
+  "about": "C1a, recommended (still 8): the phone leaned 30 degrees; the room and the light stay with the screen, the glass upright on the table, the sand lying at a slant (A1's sahara-lean30-base: its key held at angle + base).",
+  "size": { "w": 393, "h": 852, "dpr": 3 },
+  "glass": { "shape": "classic", "q": 1.08 },
+  "light": { "kind": "sun" },
+  "edge": "#ece9e2",
+  "sand": { "name": "sahara-lean30-base" },
+  "pose": { "scale": 1.4922, "angle": 0, "base": 0, "roll": 0 },
+  "quality": { "optics": "all" }
+}

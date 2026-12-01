@@ -132,9 +132,9 @@ function bare(text) {
   return out;
 }
 var pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')), readme = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
-/** The files of the page and the lab: the root's, the scripts index.html loads wherever they live (`scripts`), and lab/sand/. */
+/** The files of the page and the labs: the root's, the scripts index.html loads wherever they live (`scripts`), lab/sand/ and lab/light/ (all this project's own: no row of the table). */
 function ownFiles(scripts) {
-  var list = fs.readdirSync(ROOT).filter(function (f) { return /\.(?:js|mjs|css|html|json)$/.test(f); }).concat(walk('lab/sand'));
+  var list = fs.readdirSync(ROOT).filter(function (f) { return /\.(?:js|mjs|css|html|json)$/.test(f); }).concat(walk('lab/sand'), walk('lab/light'));
   scripts.forEach(function (f) { if (list.indexOf(f) < 0) list.push(f); });
   return list.sort();
 }
@@ -166,6 +166,12 @@ check(PAGE.every(function (f) { return OWN.indexOf(f) >= 0; }) && added(c7.bare,
       inFolder.every(function (f) { return ownFiles([]).indexOf(f) < 0; }),            // (the root's files and the lab's alone would leave them unread)
   '... the scripts index.html loads are among those files wherever they live (' + (inFolder.join(', ') || 'none in a folder now') +
   '), and one in a folder whose header has the bare GPL-3.0 is found (control)', added(c7.bare, bareOnes).join('; '));
+
+// the light lab (lab/light/, all this project's own) states it as the page does
+var lightOwn = OWN.filter(function (f) { return f.indexOf('lab/light/') === 0; }), lightStated = stated.filter(function (f) { return f.indexOf('lab/light/') === 0; });
+var c8 = licenceIn(OWN, function (f) { return f === 'lab/light/stills.mjs' ? '/*\n * License: GPL-3.0.\n */\n' : textOf(f); });
+check(lightOwn.length >= 15 && lightStated.length >= 12 && added(c8.bare, bareOnes).length === 1 && /^lab\/light\/stills\.mjs line 2: /.test(added(c8.bare, bareOnes)[0]),
+  '... the light lab\'s ' + lightOwn.length + ' files are among them (' + lightStated.length + ' state the licence), and one of them with the bare GPL-3.0 is found (control)', added(c8.bare, bareOnes).join('; '));
 
 console.log('check-licences: ' + (count - failures) + '/' + count + ' passed');
 if (failures) process.exitCode = 1;
