@@ -577,7 +577,17 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   by Start, the Flip button and a finger, and after a reload that finds it
   finished, every frame's readout rolling up from 00:00.0 to the first
   glass's 00:20.0 as it turns, never past it, and landing there with no
-  step (fe2447a rolls to the rest's 00:10.0 and steps as it lands).
+  step (fe2447a rolls to the rest's 00:10.0 and steps as it lands). RELOAD
+  also (1.22.1) reloads a glass paused before a grain fell and turned over
+  by the Flip button: it comes back as it was, at 01:00.0, + Sand says to
+  turn it over and Start runs its work (0ef3d93 takes it to be between two
+  phases: 00:00.0, no word, Start on to the rest), and the same glass in a
+  session saved before, without the word, comes back between two phases as
+  then. GAP (1.22.1): paused between two phases, turned by a finger 200
+  degrees, past half a turn and back, and by the Flip button, every
+  frame's readout never above the next phase's time, no step from one frame
+  to the next, landing on it (or on 00:00.0 when turned back); 0ef3d93 and
+  a62b75d step 20 s and 30 s at the swaps under the hand.
   `app-realsand` covers Real sand in this harness, which has no WebGPU
   adapter, reading its state and the reason given with it from the report
   (`Hourglass.realSandReport()`, what `?debug=sand` copies), since nothing
@@ -660,7 +670,12 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   toast, rebuilt after 2 s), and a second time within 10 minutes (the CPU
   sand for the session, nothing counted), lost just after the engine adopted
   the sand or just after a rebuild handed it back (never handed to the lost
-  engine), and a rebuild that finds no device; the phone's motion never
+  engine), and a rebuild that finds no device; the Sand tab's colophon with
+  Tune left open as the sand changes hands (`colophon`, 1.22.1: through a
+  slow start's takeover, a loss and the rebuild it gives the count of the
+  sand that runs, and "on the graphics chip" only while Real sand runs; a
+  copy whose handover does not write it keeps what it said as Tune opened);
+  the phone's motion never
   starting a glass (`waits`: on the mock chip with the motion stub, after
   Reset the phone turned over and back three times: the glass waits each
   time, the clock unchanged, every point the chip holds above the neck
@@ -993,12 +1008,24 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   computer's): no begin, no rise. And as it is rendered (an AudioWorklet tap
   on the output, the page busy for its first 60 ms back): every block after
   the lock until the rise begins under -40 dB against the output's level
-  before it. Their controls: fe2447a fails the sand, the ambience and the
+  before it; and so by the other ways back (`--only rendered`, each on a page
+  of its own): muted before the lock and unmuted by M as the first gesture
+  back, and the volume set while the context is stopped, the context then
+  run from outside the engine (until 1.22.1 both brought the sound from
+  before the lock back first: 0ef3d93 fails them, up to about 0 dB); and
+  three ways each kept silent by one part of the engine alone: the context
+  run from outside the engine (the hush as it stops), the stop told late
+  and the context resumed as the page is shown (the hush in `_recover`),
+  the stop not told and the context resumed by a key (the hush in
+  `unlock`). Their controls: fe2447a fails the sand, the ambience and the
   tail, and f78d015 the rendered blocks (27 of them the sound from before
   the lock, at about 0 dB); copies of `app.js` without the begin, with the
   resume's rise, and with a begin at every show, and of `audio.js` with the
   sand's beds left where they were as the context runs again, or a stopped
-  context's output left where it was, each fail theirs. Each check has
+  context's output left where it was, each fail theirs; and for the other
+  ways, `audio.js` setting the output to the volume while the context is
+  stopped fails the first two, and without each one of the three hushes
+  its own way. Each check has
   a control, a copy of `app.js`, `audio.js` or the style sheet with that one
   thing undone. About 6 minutes. `app-ambience` covers the six
   ambience cards: the radio group as a screen reader meets it, two rows of

@@ -401,7 +401,11 @@ as it is, in Zen or out of it. With *Reduce Motion* the glass does
 not turn: the sand fades away below and returns above, in the same time.
 
 Pause and resume work inside a phase; paused between two phases, the turn
-waits. **Flip**, or a turn by hand, swaps the time within the phase as on any
+waits, and turned over there, by hand or by **Flip**, the glass goes on to
+the next phase (paused, as it was), its time rolling up from `00:00.0` to
+that phase's as it turns (from 1.22.1 by hand too; before, a hand's turn
+jumped at half a turn to the time of the phase that had ended, and back as
+it landed). **Flip**, or a turn by hand, swaps the time within the phase as on any
 glass and skips nothing; **Sand** adds time to the phase. **Reset** goes back
 to the start of the sequence, not started. A finished sequence turned over, by
 hand, by **Flip** or by the phone (*Real motion*), goes back to its first glass
@@ -415,7 +419,10 @@ The wall clock stays the master here too. If the page was hidden or the phone
 asleep through one or more phase ends, no turn is replayed: on return the
 glass is in the right phase with the right time left and its sand in place,
 and at most one soft bowl sounds, only if the last phase end was a few seconds
-ago. A reload restores a running or paused sequence the same way. On an iPhone
+ago. A reload restores a running or paused sequence the same way, also a
+glass paused before a grain fell and then turned over, at its whole time
+(from 1.22.1; before, a reload took it to be between two phases, and Start
+went on to the next). On an iPhone
 a locked screen stops the page, so the bowl between phases is heard only while
 the app is on screen (*Keep screen awake* is on by default while the sand is
 flowing).
@@ -537,7 +544,8 @@ glass. There is nothing to choose. The classic sand (the sand as it was
 before 1.10.0) is only the fallback, where Real sand cannot run or did not
 start. Two small things say which of the two runs: the sentence near the
 foot of **Tune**'s Sand tab that counts the grains says "each one simulated
-on the graphics chip" only while Real sand runs, and when the classic sand
+on the graphics chip" only while Real sand runs (also with Tune left open
+as the sand changes hands, from 1.22.1), and when the classic sand
 takes over in the middle of a glass a note says *Real sand paused* and why.
 Nothing else does (from 1.22.1; until then a line at the foot of the Sand
 tab said, while the classic sand stood in, that the sand was drawn without

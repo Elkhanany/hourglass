@@ -760,7 +760,10 @@ over), where Start turns it over and runs it whole, but not one paused between t
 sequence, whose next phase Start goes on to. As any glass turns on the screen (by hand, Flip or
 F), the readout rolls from what it shows to what it will show once turned over (`turnedMs`), so it
 lands with no step (the phone's turn, `tiltSwap`, swaps the glass at once, and the readout steps
-with it); **Sand** on a glass that waits, or is paused, with its sand below pours none and says
+with it); between two phases of a sequence it rolls from 00:00 to the next phase's time, and a hand
+that takes the glass past half a turn, which swaps it there (`swapEnds`), rolls on from that time,
+back towards 00:00 only as far as it turns the glass back (from 1.22.1; until then the readout
+stepped at the swap to the time of the phase that had ended, and back as the glass landed); **Sand** on a glass that waits, or is paused, with its sand below pours none and says
 *Turn the glass over to add sand* (30 ms buzz, once a hold), since sand above it would only take
 away from the time it shows; the
 neck is shut in both sands (the classic sand's gate, Real sand's valve),
@@ -964,7 +967,13 @@ comes on the main thread, later still while the page catches up, and until
 1.22.1 those blocks were the sound from before the lock at its level, then
 cut off. As it runs again `_onState` sets the output, the ambience's bus and
 the sand's four beds (the hush and the crackle, on sand and on glass) to
-nothing there. An end cuts that rise as it cuts any. The context's first run is no
+nothing there. Nothing opens the output while the context is stopped: the
+volume and the mute (`_applyMaster`: the mute button, `M`, the Sound slider,
+Restore defaults, also in the gesture that resumes the context) are set on
+it only while the context runs, and are kept for `_onState`'s rise, which
+goes to them as they are then (until 1.22.1 one set while it was stopped
+glided up from the time it had stopped, and the first blocks were the sand
+and the stream from before the lock again). An end cuts that rise as it cuts any. The context's first run is no
 return: the touch that makes it has started the glass, or the launch found
 the glass running and began its sound as a start. Until 1.22.1 it came
 straight back, the output gliding up in about half a second and the
@@ -1079,7 +1088,10 @@ is taken as before. What still shows which sand runs: the Sand tab's
 colophon, the sentence that counts the grains, says "each one simulated on
 the graphics chip" (`#sim-where` holds "on the graphics chip") only while
 Real sand runs, and a takeover in view brings its toast (*Real sand
-paused*, and why).
+paused*, and why). The sentence is written as Tune opens and whenever the
+sand changes hands (`sandColophon`, from `handover`), so it is right also
+while Tune stays open across a takeover or a loss (from 1.22.1; until then
+only as Tune opened, and it went on saying what had run then).
 The state and the reason given with it (`showReal`) are kept for the report
 (`realReport`, its `state` and `why`). The setting `realSand` stays, as a hidden switch: with it false
 nothing of the GPU engine is requested, the app runs the classic sand and

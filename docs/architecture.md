@@ -167,8 +167,11 @@ glass), and the next phase from the end of that turn. Unwatched (the page
 hidden, or back from a sleep), it walks the wall clock through the phases and
 turns that have passed, 3.8 s for each turn, lays the sand in the upper bulb
 again with the glass's cracks turned as often, and goes on from there. The
-session stores the sequence and its phase; a reload walks the clock the same
-way.
+session stores the sequence, its phase and whether the glass stands between
+two phases (from 1.22.1: a glass paused before a grain fell and then turned
+over also stands paused at 00:00 with its sand below, and is not; a session
+saved before, which cannot say, is taken to be between them, as it was); a
+reload walks the clock the same way.
 
 Breathing pace is more of the ambient light on a layer of its own (`#breath`,
 inside `#ambient`, tinted through `--glow` like the rest; it exists only while
