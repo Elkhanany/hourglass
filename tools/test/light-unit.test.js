@@ -14,8 +14,11 @@
  *               along the whole path
  *   pose.js     against a transcription of applyBody's kf and hold (app.js:1665-1690, its lines
  *               still in app.js); the lift and tableY under C1b (a), (b) and (c); the roll (C1c)
- *   no DOM      nothing in lab/light/engine/ names the page, the window, timers or clocks, nor the
- *               global object itself (globalThis, self: but its HourglassLight), however reached
+ *   no DOM      nothing in lab/light/engine/ names the page, the window or its sizes, timers or clocks,
+ *               nor the global object itself (but its HourglassLight): not by its names (globalThis,
+ *               self, window), not in the classic pieces as their root, arguments[0] or this, nor as
+ *               their wrapper used as a value; read in code only (codeOf: comments, strings, regular
+ *               expressions and a template literal's text are not code, its ${ } is)
  *   start       (the join) createLight's start set holds the composite at the host's first quality
  *               in place of the core's, and its optics' env and caustics wait for a setQuality
  *   API         createLight on a stand-in device: the API's surface, labels on every GPU object,
@@ -400,11 +403,69 @@ check(diffs.length === 0, 'the eight other shapes: profile.js gives gl.js shapeT
 
     /* ---- no DOM in the engine ---- */
     // the page's and the Worker's names: the global object itself (but globalThis.HourglassLight, the engine's own
-    // namespace, and the classic pieces' wrapper), its timers, clocks, storage, media queries, images and the like
-    var FORBID = /\b(document|window|self|globalThis|navigator|location|screen|fetch|requestAnimationFrame|cancelAnimationFrame|requestIdleCallback|cancelIdleCallback|queueMicrotask|setTimeout|setInterval|setImmediate|clearTimeout|clearInterval|clearImmediate|devicePixelRatio|matchMedia|getComputedStyle|performance|Date|localStorage|sessionStorage|indexedDB|XMLHttpRequest|WebSocket|importScripts|addEventListener|removeEventListener|Image|OffscreenCanvas|createImageBitmap|process|eval|Function)\b/;
+    // namespace, and the classic pieces' wrapper as their function's argument), its timers, clocks, sizes, storage,
+    // media queries, images and the like
+    var FORBID = ['document', 'window', 'self', 'globalThis', 'navigator', 'location', 'screen', 'innerWidth', 'innerHeight', 'outerWidth', 'outerHeight',
+      'visualViewport', 'ResizeObserver', 'fetch', 'requestAnimationFrame', 'cancelAnimationFrame', 'requestIdleCallback', 'cancelIdleCallback', 'queueMicrotask',
+      'setTimeout', 'setInterval', 'setImmediate', 'clearTimeout', 'clearInterval', 'clearImmediate', 'scheduler', 'MessageChannel', 'postMessage',
+      'devicePixelRatio', 'matchMedia', 'getComputedStyle', 'performance', 'Date', 'localStorage', 'sessionStorage', 'indexedDB', 'XMLHttpRequest', 'WebSocket',
+      'importScripts', 'addEventListener', 'removeEventListener', 'Image', 'OffscreenCanvas', 'createImageBitmap', 'process', 'eval', 'Function'];
     var GLOBALS = /\b(globalThis|self|window|top|parent|frames)\s*\??\.\s*$/;
+    // the classic pieces' wrapper as codeOf leaves it (its 'undefined' a string)
     var WRAPPER = "(typeof globalThis !== '' ? globalThis : this)";
-    /** The DOM, timers and clocks a folder's code names, as file:line name (comments and strings left out). */
+    /**
+     * A file's code as the lint reads it: its comments left out, each string and regular expression '', a template
+     * literal's text left out but its ${ } kept (code), every newline kept (each line keeps its number). A scanner,
+     * not a parser: a / opens a regular expression where a value is due (after an operator, a bracket or return), else
+     * it divides.
+     */
+    function codeOf(src) {
+      var out = '', i = 0, n = src.length, stack = [], depth = 0, last = '', j;
+      var put = function (s) { out += s; var t = s.replace(/\s+/g, ''); if (t) last = (last + t).slice(-12); };
+      var KEYWORD = /(^|[^\w$])(return|typeof|case|do|else|in|of|new|delete|void|throw|instanceof|yield|await)$/;
+      while (i < n) {
+        var c = src[i], d = src[i + 1];
+        if (stack.length && stack[stack.length - 1] === '`') {
+          // a template literal's text: only its end, an escape and a ${ count
+          if (c === '`') { stack.pop(); put('`'); i++; }
+          else if (c === '$' && d === '{') { stack.push(depth); put('${'); depth++; i += 2; }
+          else { if (c === '\n' || (c === '\\' && d === '\n')) out += '\n'; i += c === '\\' ? 2 : 1; }
+          continue;
+        }
+        if (c === '/' && d === '/') { while (i < n && src[i] !== '\n') i++; continue; }
+        if (c === '/' && d === '*') { j = src.indexOf('*/', i + 2); j = j < 0 ? n : j + 2; out += src.slice(i, j).replace(/[^\n]/g, ''); i = j; continue; }
+        if (c === "'" || c === '"') {
+          var nl = '';
+          for (j = i + 1; j < n && src[j] !== c && src[j] !== '\n'; j++) if (src[j] === '\\') { if (src[j + 1] === '\n') nl += '\n'; j++; }
+          put("''"); out += nl; i = j < n && src[j] === c ? j + 1 : j;
+          continue;
+        }
+        if (c === '`') { stack.push('`'); put('`'); i++; continue; }
+        if (c === '/' && (!last || (/[(,=:[!&|?{};+\-*%<>~^]$/.test(last) && !/(\+\+|--)$/.test(last)) || KEYWORD.test(last))) {
+          // a regular expression: to its closing / on the line (not one in a [class]), and its flags
+          var cls = false;
+          for (j = i + 1; j < n && src[j] !== '\n'; j++) {
+            if (src[j] === '\\') { j++; continue; }
+            if (cls) { if (src[j] === ']') cls = false; } else if (src[j] === '[') cls = true; else if (src[j] === '/') break;
+          }
+          if (j < n && src[j] === '/') { j++; while (j < n && /[\w$]/.test(src[j])) j++; put("''"); i = j; continue; }
+        }
+        if (c === '{') depth++;
+        else if (c === '}') {
+          depth--;
+          // the end of a template literal's ${ }: back to its text
+          if (stack.length && stack[stack.length - 1] === depth) { stack.pop(); put('}'); i++; continue; }
+        }
+        put(c); i++;
+      }
+      return out;
+    }
+    /**
+     * The DOM, timers and clocks a folder's code names, as file:line name (codeOf: comments, strings, regular
+     * expressions and a template literal's text left out). A classic piece (the dual form: its function given the
+     * wrapper, })(wrapper);) has the global object as its function's parameter (root), its arguments[0] and, were it
+     * not strict, its this: each of those names is the global object there, but root.HourglassLight.
+     */
     function domFaults(dir) {
       var out = [];
       (function walk(d) {
@@ -412,43 +473,79 @@ check(diffs.length === 0, 'the eight other shapes: profile.js gives gl.js shapeT
           var p = path.join(d, f);
           if (fs.statSync(p).isDirectory()) return walk(p);
           if (!/\.(m?js|wgsl)$/.test(f)) return;
-          fs.readFileSync(p, 'utf8').split('\n').forEach(function (line, i) {
-            // the code of the line: no comments, no strings (a room has a window: scene.window, window: { } are its own)
-            var code = line.replace(/\/\/.*$/, '').replace(/^\s*\*.*$/, '').replace(/\/\*.*?\*\//g, '')
-              .replace(/'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"/g, "''").split(WRAPPER).join('(WRAPPER)');
-            var re = new RegExp(FORBID.source, 'g'), m;
-            while ((m = re.exec(code))) {
-              var pre = code.slice(0, m.index), post = code.slice(m.index + m[0].length);
-              // a field of something else (o.window), but not of the global object (globalThis.performance, self.setTimeout)
-              if (/\??\.\s*$/.test(pre) && !GLOBALS.test(pre)) continue;
-              // a key ({ window: 1 }), but not a name taken out of an object ({ devicePixelRatio: dpr } = ...)
-              if (/^\s*:/.test(post) && /(^|[{,])\s*$/.test(pre) && !/\}\s*=(?!=|>)/.test(post)) continue;
-              // the engine's own namespace on the global object; a WGSL attribute (@location(0))
-              if (m[0] === 'globalThis' && /^\s*\.\s*HourglassLight\b/.test(post)) continue;
+          var code = codeOf(fs.readFileSync(p, 'utf8')).split(WRAPPER).join('(WRAPPER)');
+          var dual = /\}\s*\)\s*\(WRAPPER\)\s*;?\s*$/m.test(code), head = /\(\s*function\s*\(\s*([A-Za-z_$][\w$]*)\s*\)/.exec(code);
+          var own = dual ? [head ? head[1] : 'root', 'arguments', 'this'] : [];
+          var names = new RegExp('\\b(' + FORBID.concat(own, ['WRAPPER']).join('|') + ')\\b', 'g'), prevEnd = '';
+          code.split('\n').forEach(function (line, i) {
+            var m, at = path.relative(ROOT, p) + ':' + (i + 1) + ' ';
+            names.lastIndex = 0;
+            while ((m = names.exec(line))) {
+              var name = m[0], pre = line.slice(0, m.index), post = line.slice(m.index + name.length);
+              // the classic pieces' wrapper: their function's argument, })(wrapper);, and nothing else (as a value it is the global object)
+              if (name === 'WRAPPER') { if (!(dual && /\}\s*\)\s*\($/.test(pre) && /^\)\s*;?\s*$/.test(post))) out.push(at + 'the wrapper as a value'); continue; }
+              // a field of something else (o.window), but not of the global object (globalThis.performance, self.setTimeout); a spread (...self) is none
+              if (/(^|[^.])\.\s*$|\?\.\s*$/.test(pre) && !GLOBALS.test(pre)) continue;
+              // a key ({ window: 1 }, or at a line's start where the line before ends in { or ,), but not a name taken out of an
+              // object ({ devicePixelRatio: dpr } = ...) nor a choice's middle at a line's start (fast ?\n performance : null)
+              if (/^\s*:/.test(post) && !/\}\s*=(?!=|>)/.test(post) && (/[{,]\s*$/.test(pre) || (/^\s*$/.test(pre) && /[{,]$/.test(prevEnd)))) continue;
+              // the engine's own namespace on the global object; a classic piece's parameter where its function takes it
+              if ((name === 'globalThis' || name === own[0]) && /^\s*\.\s*HourglassLight\b/.test(post)) continue;
+              if (name === own[0] && /\(\s*function\s*\(\s*$/.test(pre) && /^\s*\)/.test(post)) continue;
+              // a WGSL attribute (@location(0))
               if (/@\s*$/.test(pre)) continue;
-              out.push(path.relative(ROOT, p) + ':' + (i + 1) + ' ' + m[0]);
+              out.push(at + name);
             }
+            if (line.trim()) prevEnd = line.trim().slice(-1);
           });
         });
       })(dir);
       return out;
     }
     var dom = domFaults(ENGINE);
-    check(dom.length === 0, 'no DOM in lab/light/engine/: no document, window, navigator, fetch, frames, DPR, timers, clocks or the global object (but its HourglassLight) (' + fs.readdirSync(ENGINE).length + ' entries walked)', dom.slice(0, 4).join(', '));
+    check(dom.length === 0, 'no DOM in lab/light/engine/: no document, window, its sizes, navigator, fetch, frames, DPR, timers, clocks or the global object (but its HourglassLight), by name, as the classic pieces\' root or their wrapper used as a value (' + fs.readdirSync(ENGINE).length + ' entries walked)', dom.slice(0, 4).join(', '));
     (function () {
       var tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'light-lint-'));
-      fs.writeFileSync(path.join(tmp, 'bad.mjs'), 'export const w = () => document.body.clientWidth;\n');
-      fs.writeFileSync(path.join(tmp, 'bad2.js'), 'var t = performance.now();\nvar o = { window: 1 }, v = o.window;\nvar d = window.innerWidth;\n');
-      // the ways round the first lint (each was let through), and what is the engine's own (none found)
-      fs.writeFileSync(path.join(tmp, 'bad3.mjs'), [
-        'const t = globalThis.performance.now();', 'self.setTimeout(f, 0);', 'queueMicrotask(f);', 'requestIdleCallback(f);',
-        'const { devicePixelRatio: dpr } = globalThis;', 'const w = ok ? window : null;',
-        'const Pose = globalThis.HourglassLight.pose;', '(function (root) { root.x = 1; })(typeof globalThis !== \'undefined\' ? globalThis : this);',
-        'const room = {', '  window: 2,', '  frames: 3 };', 'const n = room.frames + room.window;'].join('\n') + '\n');
-      var df = domFaults(tmp), at = function (f) { return df.filter(function (x) { return x.indexOf(f + ':') >= 0; }).map(function (x) { return +x.split(':')[1].split(' ')[0]; }); };
-      var lines3 = at('bad3.mjs'), firstFive = [1, 2, 3, 4, 5].every(function (l) { return lines3.indexOf(l) >= 0; });
-      check(at('bad.mjs').join() === '1' && at('bad2.js').join() === '1,3' && firstFive && lines3.indexOf(6) >= 0 && lines3.every(function (l) { return l <= 6; }),
-        'control: document, performance and window are found, and the ways round the first lint (globalThis.performance, self.setTimeout, queueMicrotask, requestIdleCallback, a name taken out of globalThis, window in a choice); a scene\'s own window, the engine\'s HourglassLight and the classic pieces\' wrapper are not', df.join(', '));
+      // planted files: their lines, and the lines the lint must find (each other line it must not)
+      var planted = {
+        'bad.mjs': [['export const w = () => document.body.clientWidth;'], [1]],
+        'bad2.js': [['var t = performance.now();', 'var o = { window: 1 }, v = o.window;', 'var d = window.innerWidth;'], [1, 3]],
+        // the ways round the first lint (step 1's review), then what is the engine's own
+        'bad3.mjs': [['const t = globalThis.performance.now();', 'self.setTimeout(f, 0);', 'queueMicrotask(f);', 'requestIdleCallback(f);',
+          'const { devicePixelRatio: dpr } = globalThis;', 'const w = ok ? window : null;',
+          'const Pose = globalThis.HourglassLight.pose;', '(function (root) { var NS = root.HourglassLight || (root.HourglassLight = {}); })(typeof globalThis !== \'undefined\' ? globalThis : this);',
+          'const room = {', '  window: 2,', '  frames: 3 };', 'const n = room.frames + room.window;'], [1, 2, 3, 4, 5, 6]],
+        // the ways round the second (step 1's second review), then what is the engine's own: comments, strings, a template's
+        // text, a regular expression, a division, a key after a comment
+        'bad4.mjs': [[
+          'const a = (typeof globalThis !== \'undefined\' ? globalThis : this).performance.now();', 'const g = (typeof globalThis !== \'undefined\' ? globalThis : this);',
+          'export function px(cells) {', '  return cells', '    * devicePixelRatio;', '}',
+          'export function clock(fast) {', '  return fast ?', '    performance : null;', '}',
+          'const u = [\'https://example.org\', performance.now()];',
+          'const w = innerWidth;', 'const h = innerHeight;', 'const ow = outerWidth;', 'const oh = outerHeight;', 'const vv = visualViewport;',
+          'scheduler.postTask(f, { delay: 16 });', 'const mc = new MessageChannel();', 'postMessage(1);', 'new ResizeObserver(f);',
+          'const s = `the glass\'s ${document.title}, it\'s`;', 'const o = { ...self };',
+          '/**', ' * the window, performance and self, in a comment', ' */', 'const url = \'https://example.org/window\'; // performance.now()',
+          'const wgsl = `@location(0) window ${n}', 'performance: document`;', 'const re = /window|performance/g, half = w / 2 / h;',
+          'const room = {', '  // its window', '  window: 2 };'], [1, 2, 5, 9, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22]],
+        // a classic piece: its root, its arguments[0] and its this are the global object, but root.HourglassLight; a key named root is not
+        'dual.js': [['(function (root) {', '  \'use strict\';', '  var NS = root.HourglassLight || (root.HourglassLight = {});',
+          '  function now() { return root.performance.now(); }', '  function later(f) { return root.setTimeout(f, 16); }', '  var dpr = root.devicePixelRatio || 1;',
+          '  var p = root[\'performance\'];', '  var g = root;', '  var a = arguments[0];', '  var t = this;', '  root.x = 1;',
+          '  NS.dual = { root: 1 };', '})(typeof globalThis !== \'undefined\' ? globalThis : this);'], [4, 5, 6, 7, 8, 9, 10, 11]]
+      };
+      Object.keys(planted).forEach(function (f) { fs.writeFileSync(path.join(tmp, f), planted[f][0].join('\n') + '\n'); });
+      var df = domFaults(tmp), at = function (f) {
+        var ls = df.filter(function (x) { return x.indexOf(f + ':') >= 0; }).map(function (x) { return +x.split(':')[1].split(' ')[0]; });
+        return ls.filter(function (l, k) { return ls.indexOf(l) === k; }).sort(function (a, b) { return a - b; });
+      };
+      var off = Object.keys(planted).filter(function (f) { return at(f).join() !== planted[f][1].join(); });
+      check(off.length === 0,
+        'control: document, performance and window are found, and the ways round the lint: globalThis.performance, self.setTimeout, queueMicrotask, requestIdleCallback, a name taken out of globalThis, window in a choice; ' +
+        'the classic pieces\' wrapper as a value, their root (a field, an index, an alias, a write), arguments[0] and this, a line in code that starts with *, a choice\'s middle at a line\'s start, a // in a string before the name, ' +
+        'the window\'s sizes, scheduler, MessageChannel, postMessage, ResizeObserver, a name in a template literal\'s ${ } between apostrophes, a spread; not a scene\'s own window, the engine\'s HourglassLight, ' +
+        'the classic pieces\' wrapper as their argument, a key named root, comments, strings, a template\'s text, a regular expression or a division',
+        off.map(function (f) { return f + ' found ' + at(f).join(',') + ' (want ' + planted[f][1].join(',') + ')'; }).join('; ') + ' | ' + df.join(', '));
       fs.rmSync(tmp, { recursive: true, force: true });
     })();
 
