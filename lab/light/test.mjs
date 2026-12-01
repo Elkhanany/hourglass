@@ -145,6 +145,26 @@ let gone = null;
 let blocked = null;
 /** What is being measured now, for a loss's report ('Costs'); null at rest. */
 let section = null;
+/**
+ * The measure under way ({ what, failed }), for a loss's report: when the graphics stop by themselves it is dropped at once
+ * (failed(DROPPED): 'n/a: the graphics stopped during it'), never kept as a number made on the lost device.
+ */
+let inFlight = null;
+const DROPPED = M.DROPPED;
+let goneResolve = null;
+/** Settles when the device is lost by itself: what awaits the GPU races it (a lost device's promises may never settle). */
+const whenGone = new Promise(r => { goneResolve = r; });
+const untilGone = p => Promise.race([p, whenGone]);
+/**
+ * How long a loss can take to be told after the GPU's other promises have settled on the lost device (device.lost comes a
+ * moment after them: a burst's last submits are "done" at once, a readback rejects first).
+ */
+const LOSS_TELL_MS = 100;
+/** After a measure: a moment for a loss to be told; true when the device is gone (the measure is then dropped). */
+async function lostNow() {
+  if (!gone && device) await Promise.race([device.lost, whenGone, sleep(LOSS_TELL_MS)]);
+  return !!gone;
+}
 /** This build's stamp (the page's, the light's and Real sand's builds): the kept results are this build's. */
 let stamp = null;
 /** The results an earlier open of this build kept, offered at the top: { says, text }; null. */
@@ -570,8 +590,10 @@ async function boot() {
     readyReject(e);
   }
 }
-function firstFrame(gpuMs) {
-  R.start.firstFrameMs = nowMs();
+async function firstFrame(gpuMs) {
+  const at = nowMs();
+  if (await lostNow()) { R.start.firstFrameMs = DROPPED; render(); return; }   // (a lost device's frame is "done" at once)
+  R.start.firstFrameMs = at;
   log(`the first frame done ${n(R.start.firstFrameMs, 0)} ms after the page began (${n(gpuMs, 1)} ms on the GPU)`);
   const next = M.withStart(M.startKind(store.get(STORE), M.stampOf(M.PAGE_BUILD, LIGHT_BUILD, BUILD)).next, R.start.kind, R.start.firstFrameMs, new Date().toISOString());
   next.opens = R.start.opens;
@@ -605,13 +627,17 @@ function onLost(info) {
   // never settle.
   if (gone) return;
   const run = longRun, at = run ? `at minute ${runMinute(run)}` : section ? `during ${section}` : '';
+  // the measure under way is dropped: in the long run its segment and minute (and a burst), else the one in flight
+  const dropped = run ? runDropped(run) : inFlight ? inFlight.what : 'none';
   gone = { at: new Date().toISOString(), during: run ? `in the long run, ${at} (${run.phase === 'heaviest' ? 'the heaviest glass' : 'your glass'})` : section ? at : 'at rest',
-    reason: String(info.reason || 'unknown'), message: String(info.message || '').replace(/\s+/g, ' ').slice(0, 160),
+    reason: String(info.reason || 'unknown'), message: String(info.message || '').replace(/\s+/g, ' ').slice(0, 160), dropped,
     says: `The graphics stopped${at ? ' ' + at : ''}. Your results so far are kept: tap Copy results, then reload.` };
-  R.crash.lost = { at: gone.at, during: gone.during, reason: gone.reason, message: gone.message };
+  R.crash.lost = { at: gone.at, during: gone.during, reason: gone.reason, message: gone.message, dropped };
+  if (!run && inFlight) inFlight.failed(DROPPED);
   fail('the device was lost by itself: ' + gone.reason + (gone.message ? ': ' + gone.message : ''));
   stopNow = true;
   if (run) runLost(run);
+  goneResolve();
   if (keptResolve) keptResolve('n/a: the graphics stopped by themselves first');
   quickOn = false;
   measuring(false);                 // the sections back (Copy results), the bar kept with what happened and what to do
@@ -706,10 +732,13 @@ function askKept() {
  *  2: the rhythm
  * ---------------------------------------------------------------------------------------- */
 async function runRhythm(seconds = QUICK ? 1 : 10) {
+  if (cannot()) return;
   const held = live.started && !gone;          // (the display's frames need no GPU; the live loop is held while they are counted)
-  if (held) await pauseLive();
+  if (held) await untilGone(pauseLive());
   section = 'Rhythm';
   measuring(true, `Rhythm: ${seconds} s at rest`);
+  const drop = t => { for (const k of Object.keys(R.rhythm)) R.rhythm[k] = t; };
+  const mine = inFlight = { what: 'the rhythm', failed: drop };
   await sleep(300);
   const stamps = [];
   await new Promise(r => {
@@ -718,8 +747,10 @@ async function runRhythm(seconds = QUICK ? 1 : 10) {
     requestAnimationFrame(tick);
   });
   const c = M.cadence(M.intervalsOf(stamps.slice(5)));
-  Object.assign(R.rhythm, c);
-  log(`rhythm at rest: ${n(c.median, 2)} ms (p95 ${n(c.p95, 2)}), ${c.kind}`);
+  // (the graphics stopped by themselves during it: the frames' rhythm then is dropped, never kept)
+  if (await lostNow()) drop(DROPPED);
+  else { Object.assign(R.rhythm, c); log(`rhythm at rest: ${n(c.median, 2)} ms (p95 ${n(c.p95, 2)}), ${c.kind}`); }
+  if (inFlight === mine) inFlight = null;
   section = null;
   measuring(false);
   if (held && !gone) resumeLive();
@@ -734,23 +765,37 @@ async function runRhythm(seconds = QUICK ? 1 : 10) {
 const STOPPED = new Error('stopped');
 async function runCosts() {
   need();
-  await pauseLive();
+  await untilGone(pauseLive());
+  if (gone) return;
   section = 'Costs';
   measuring(true, 'Costs: put the phone down; about a minute');
   const B = QUICK ? { small: 1, big: 3, rounds: 2 } : M.BURST;
   const pose = poseNow(), f16 = gpu.granted.includes('shader-f16'), ts = gpu.granted.includes('timestamp-query');
   const was = LIVE_QUALITY, mpx = t => t.w * t.h / 1e6;
   let targets = null, snap = null;
-  // each measure on its own: one that fails says so in its place ('n/a: ...') and the rest go on (WebKit's first run of
-  // the f16 composite, a timestamp readback); Stop, or the device lost by itself, ends them all
-  const attempt = async (what, fn, failed) => {
+  /**
+   * Each measure on its own: run() gives its value and put(value) writes it; one that fails says so in its place (failed:
+   * 'n/a: ...') and the rest go on (WebKit's first run of the f16 composite, a timestamp readback). One under way when the
+   * graphics stop by themselves is dropped (DROPPED in its place), never a number made on the lost device: a lost device's
+   * last submits are "done" at once, so the loss is waited for a moment after each measure. Stop, or the graphics stopped,
+   * end them all (STOPPED). measure: false for a step that is not one (nothing of it is dropped).
+   */
+  const attempt = async (what, run, put, failed, measure = true) => {
     if (stopNow || gone) throw STOPPED;
-    try { await fn(); } catch (e) {
-      if (e === STOPPED || stopNow || gone) throw STOPPED;
-      const t = 'n/a: ' + String(e && e.message || e).replace(/\s+/g, ' ').slice(0, 120);
+    const mine = measure ? (inFlight = { what, failed }) : null;
+    let v, err = null;
+    try { v = await untilGone(run()); } catch (e) { err = e; }
+    const lost = await lostNow();
+    if (mine && inFlight === mine) inFlight = null;
+    if (lost) { failed(DROPPED); throw STOPPED; }
+    if (err === STOPPED) throw STOPPED;
+    if (err) {
+      const t = 'n/a: ' + String(err && err.message || err).replace(/\s+/g, ' ').slice(0, 120);
       fail(`costs, ${what}: ${t.slice(5)}`);
       failed(t);
+      return;
     }
+    put(v);
   };
   const one = async (label, job, target, opts = {}) => {
     const r = await G.burst(device, B, (enc, i) => light.bench(enc, target, job, { pose, uniforms: i === 0, k: i, ...opts }), 'light-test/' + label);
@@ -759,23 +804,22 @@ async function runCosts() {
   try {
     // the targets at 3x and 2x of the window, within the device's largest texture (used: the scale each has)
     targets = { 3: burstTarget(3, 'light-test/3x'), 2: burstTarget(2, 'light-test/2x') };
-    // the composite at 3x and 2x, f32 and f16, step 2's and step 3's optics
+    // the composite at 3x and 2x, f32 and f16, step 2's and step 3's optics (a row is added when it is measured: a Stop before
+    // it leaves none, never one without its number)
     const rows = R.costs.composite = [];
     for (const scale of [3, 2]) for (const precision of f16 ? ['f32', 'f16'] : ['f32']) for (const optics of ['step2', 'step3']) {
+      if (stopNow || gone) throw STOPPED;
       const tg = targets[scale], row = { scale, used: tg.used, precision, optics, ms: null, mpx: mpx(tg) };
       rows.push(row);
-      await attempt(`the composite at ${scale}x, ${precision}, ${optics}`, async () => {
-        say('busy-text', `Costs: the composite at ${scale}x, ${precision}, ${optics}`);
-        await light.setQuality({ optics, precision });
-        const b = await one('composite', 'composite', tg.tex);
-        Object.assign(row, { ms: b.ms, fixed: b.fixed });
-      }, t => { row.ms = t; });
+      say('busy-text', `Costs: the composite at ${scale}x, ${precision}, ${optics}`);
+      await attempt(`the composite at ${scale}x, ${precision}, ${optics}`, async () => { await light.setQuality({ optics, precision }); return one('composite', 'composite', tg.tex); },
+        b => Object.assign(row, { ms: b.ms, fixed: b.fixed }), t => { row.ms = t; delete row.fixed; });
     }
     if (!f16) rows.push({ scale: 3, used: targets[3].used, precision: 'f16', optics: 'step2', ms: 'n/a: no shader-f16', mpx: mpx(targets[3]) });
-    await attempt('the live optics again', () => light.setQuality(was), () => {});
+    await attempt('the live optics again', () => light.setQuality(was), () => {}, () => {}, false);
     say('busy-text', 'Costs: a bake slice, a caustic slice, the shadow map');
     for (const [key, job] of [['bakeSlice', 'bake-slice'], ['causticSlice', 'caustic-slice'], ['shadow', 'shadow']]) {
-      await attempt(job, async () => { const b = await one(job, job, targets[3].tex); R.costs[key] = { ms: b.ms, fixed: b.fixed }; }, t => { R.costs[key] = { ms: t }; });
+      await attempt(job, () => one(job, job, targets[3].tex), b => { R.costs[key] = { ms: b.ms, fixed: b.fixed }; }, t => { R.costs[key] = { ms: t }; });
     }
     // Real sand's substep on this glass, as the sand lab times it (the sand put back after)
     say('busy-text', 'Costs: Real sand\'s substep');
@@ -788,49 +832,55 @@ async function runCosts() {
       const a = [], b = [];
       for (let r = 0; r < SB.rounds; r++) { a.push(await timeRun(SB.small)); b.push(await timeRun(SB.big)); }
       const sub = M.burstOf(a, b, SB.small, SB.big);
-      R.costs.substep = { ms: sub.ms, fixed: sub.fixed, small: SB.small, big: SB.big, points: snap.n };
-    }, t => { R.costs.substep = t; });
+      return { ms: sub.ms, fixed: sub.fixed, small: SB.small, big: SB.big, points: snap.n };
+    }, v => { R.costs.substep = v; }, t => { R.costs.substep = t; });
     let look = null;
     await attempt('Real sand\'s grains', async () => {
       look = lookLight(syncSand(), pose, f.gravity);
       const gr = await G.burst(device, B, enc => grainsL.encode(enc, solver.count, look), 'light-test/grains');
-      R.costs.grains = { ms: M.burstOf(gr.smallMs, gr.bigMs, B.small, B.big).ms };
-    }, t => { R.costs.grains = { ms: t }; });
+      return { ms: M.burstOf(gr.smallMs, gr.bigMs, B.small, B.big).ms };
+    }, v => { R.costs.grains = v; }, t => { R.costs.grains = { ms: t }; });
     // one submit a frame against two (R9): a frame of 8 substeps, the grains and the composite
     say('busy-text', 'Costs: one submit a frame against two');
-    await attempt('one submit a frame against two', async () => {
-      const lk = look || lookLight(syncSand(), pose, f.gravity), tg = targets[3].tex;
-      const frameOne = () => solver.run(8, set, () => f, enc => { grainsL.encode(enc, solver.count, lk); light.bench(enc, tg, 'composite', { pose }); }, null);
-      const frameTwo = () => {
-        solver.run(8, set, () => f, enc => grainsL.encode(enc, solver.count, lk), null);
-        const e2 = device.createCommandEncoder({ label: 'light-test/light frame' });
-        light.bench(e2, tg, 'composite', { pose });
-        device.queue.submit([e2.finish()]);
-      };
-      const frames = async (fn, k2) => { const t0 = nowMs(); for (let i = 0; i < k2; i++) fn(); await device.queue.onSubmittedWorkDone(); return nowMs() - t0; };
-      const o8 = [], o32 = [], t8 = [], t32 = [];
-      await frames(frameOne, B.small); await frames(frameTwo, B.small);
-      for (let r = 0; r < B.rounds; r++) { o8.push(await frames(frameOne, B.small)); o32.push(await frames(frameOne, B.big)); t8.push(await frames(frameTwo, B.small)); t32.push(await frames(frameTwo, B.big)); }
-      for (let i = 0; i < 50 && solver.readbacks.some(r => r.pending); i++) await sleep(5);
-      const one1 = M.burstOf(o8, o32, B.small, B.big).ms, two1 = M.burstOf(t8, t32, B.small, B.big).ms;
-      R.costs.submits = { one: one1, two: two1, extraPct: 100 * (two1 - one1) / one1 };
-    }, t => { R.costs.submits = t; });
-    if (snap) { const sn = snap; snap = null; await attempt('the sand put back', async () => solver.upload(sn.data, sn.n), () => {}); }
+    try {
+      await attempt('one submit a frame against two', async () => {
+        const lk = look || lookLight(syncSand(), pose, f.gravity), tg = targets[3].tex;
+        const frameOne = () => solver.run(8, set, () => f, enc => { grainsL.encode(enc, solver.count, lk); light.bench(enc, tg, 'composite', { pose }); }, null);
+        const frameTwo = () => {
+          solver.run(8, set, () => f, enc => grainsL.encode(enc, solver.count, lk), null);
+          const e2 = device.createCommandEncoder({ label: 'light-test/light frame' });
+          light.bench(e2, tg, 'composite', { pose });
+          device.queue.submit([e2.finish()]);
+        };
+        const frames = async (fn, k2) => { const t0 = nowMs(); for (let i = 0; i < k2; i++) fn(); await device.queue.onSubmittedWorkDone(); return nowMs() - t0; };
+        const o8 = [], o32 = [], t8 = [], t32 = [];
+        await frames(frameOne, B.small); await frames(frameTwo, B.small);
+        for (let r = 0; r < B.rounds; r++) { o8.push(await frames(frameOne, B.small)); o32.push(await frames(frameOne, B.big)); t8.push(await frames(frameTwo, B.small)); t32.push(await frames(frameTwo, B.big)); }
+        for (let i = 0; i < 50 && solver.readbacks.some(r => r.pending); i++) await sleep(5);
+        const one1 = M.burstOf(o8, o32, B.small, B.big).ms, two1 = M.burstOf(t8, t32, B.small, B.big).ms;
+        return { one: one1, two: two1, extraPct: 100 * (two1 - one1) / one1 };
+      }, v => { R.costs.submits = v; }, t => { R.costs.submits = t; });
+    } finally {
+      // the sand put back as it was before its substep was timed, whether the measures go on or Stop ended them here (a
+      // lost device's sand needs nothing)
+      if (snap && !gone) { const sn = snap; snap = null; try { solver.upload(sn.data, sn.n); } catch (e) { fail('costs, the sand put back: ' + String(e && e.message || e)); } }
+    }
     // the synthetic sweep
     say('busy-text', 'Costs: the synthetic sweep');
     let sw = null;
-    await attempt('the synthetic sweep', async () => { sw = await G.makeSweep(device, format); }, t => { R.costs.sweep = t; R.costs.sweepSays = t; });
+    await attempt('the synthetic sweep', () => G.makeSweep(device, format), v => { sw = v; }, t => { R.costs.sweep = t; R.costs.sweepSays = t; });
     if (sw) {
       const srows = [], SW = QUICK ? B : M.SWEEP_BURST;
       try {
         for (const scale of [3, 2]) for (const it of [0, 32, 128, 512]) {
+          if (stopNow || gone) throw STOPPED;
           const tg = targets[scale], row = { scale, used: tg.used, iterations: it, ms: null, mpx: mpx(tg) };
           srows.push(row);
           await attempt(`the sweep at ${scale}x, ${it} iterations`, async () => {
             sw.set(it, tg.w, tg.h);
             const r = await G.burst(device, SW, enc => sw.encode(enc, tg.tex), 'light-test/sweep');
-            row.ms = M.burstOf(r.smallMs, r.bigMs, SW.small, SW.big).ms;
-          }, t => { row.ms = t; });
+            return M.burstOf(r.smallMs, r.bigMs, SW.small, SW.big).ms;
+          }, v => { row.ms = v; }, t => { row.ms = t; });
         }
       } finally { R.costs.sweep = srows; R.costs.sweepSays = M.sweepSays(srows).says; sw.destroy(); }
     }
@@ -847,11 +897,11 @@ async function runCosts() {
         await device.queue.onSubmittedWorkDone();
         const passes = await pt.read(), by = {};
         for (const p of passes) (by[p.label] = by[p.label] || []).push(p.ms);
-        R.costs.timestamps = { offered: true, passes: Object.entries(by).map(([label, ms]) => ({ label, ms: M.median(ms), n: ms.length })) };
+        return { offered: true, passes: Object.entries(by).map(([label, ms]) => ({ label, ms: M.median(ms), n: ms.length })) };
       } finally { pt.destroy(); }
-    }, t => { R.costs.timestamps = t; });
+    }, v => { R.costs.timestamps = v; }, t => { R.costs.timestamps = t; });
     // the app's panel with its backdrop blur over the live canvas, against none (R10)
-    await attempt('the panel\'s blur', () => blurTest(), t => { R.costs.blur = t; });
+    await attempt('the panel\'s blur', () => blurTest(), v => { R.costs.blur = v; }, t => { R.costs.blur = t; });
   } catch (e) {
     if (e === STOPPED) log('costs: stopped' + (gone ? ' (the graphics stopped by themselves)' : '')); else fail('costs: ' + String(e && e.message || e));
   } finally {
@@ -878,7 +928,8 @@ async function blurTest() {
       acc[on ? 'with' : 'without'].push(await liveStats(segMs));
     }
   } finally { panel.hidden = true; }
-  await pauseLive();
+  await untilGone(pauseLive());
+  if (gone) throw STOPPED;
   const sum = list => {
     const rows = list.flat(), raf = [];
     for (const part of list) for (let i = 1; i < part.length; i++) raf.push(part[i].t - part[i - 1].t);
@@ -888,7 +939,7 @@ async function blurTest() {
   };
   const w = sum(acc.with), o = sum(acc.without);
   const breaks = w.rafMedian > 1.25 * o.rafMedian || (w.skipped / Math.max(1, w.frames)) > (o.skipped / Math.max(1, o.frames)) + 0.05;
-  R.costs.blur = { with: w, without: o, costMs: w.gpuMs - o.gpuMs, breaks, note: 'estimated: frames\' time from submit to done with the panel over the live canvas, less without' };
+  return { with: w, without: o, costMs: w.gpuMs - o.gpuMs, breaks, note: 'estimated: frames\' time from submit to done with the panel over the live canvas, less without' };
 }
 /** The live loop's frames over ms, and on until one of them is drawn (a slow GPU's frame can outlast ms; 30 s more at most): [rows]. */
 function liveStats(ms) {
@@ -940,7 +991,7 @@ async function runLong() {
   measuring(true, 'The long run.' + (R.long.wakeLock === 'held' ? '' : ' ' + M.SCREEN_MAY_LOCK));
   // over: the run has ended (done, stopped, or the device lost by itself: runLost ends it at once, and this function,
   // should a lost device's promise ever settle, then changes nothing); wait: ends the wait for a phase's frames
-  const run = longRun = { phase: null, t: 0, seg: null, segAcc: null, minAcc: null, minute: 0, guard: M.newGuard(), window: [], pendingBurst: false, kept: [], over: false, wait: null };
+  const run = longRun = { phase: null, t: 0, seg: null, segAcc: null, minAcc: null, minute: 0, guard: M.newGuard(), window: [], pendingBurst: false, burstAt: null, kept: [], over: false, wait: null };
   let stopped = false;
   try {
     for (const ph of L.phases) {
@@ -1026,11 +1077,22 @@ function endRun(run, ended) {
   try { if (w) w.release().catch(() => {}); } catch (e) { /* (gone) */ }
   if (longRun === run) longRun = null;
 }
-/** The device lost by itself during the run: it ends now, with what it measured (the segment and the minute under way, as far as they went). */
+/** What of the run is under way, dropped when the graphics stop by themselves: 'none', or its words for the summary. */
+function runDropped(run) {
+  const parts = [];
+  if (run.burstAt !== null) parts.push(`burst at minute ${runMinute({ phase: run.phase, t: run.burstAt })}`);
+  if (run.segAcc && run.segAcc.frames) parts.push('segment and minute under way');
+  return parts.length ? 'the long run\'s ' + parts.join(', and its ') : 'none';
+}
+/**
+ * The device lost by itself during the run: it ends now, with what it measured before. The segment and the minute under
+ * way, and a burst, are dropped: rows that say so ({ ..., dropped: DROPPED }), never numbers made on the lost device.
+ */
 function runLost(run) {
   if (run.over) return;
-  if (run.segAcc && run.segAcc.frames) keep(run, R.long.segments, run.segAcc, { phase: run.phase, index: run.seg.index, kind: run.seg.kind, cut: 'the graphics stopped' });
-  if (run.minAcc && run.minAcc.frames) keep(run, R.long.minutes, run.minAcc, { phase: run.phase, minute: run.minute, cut: 'the graphics stopped' });
+  if (run.segAcc && run.segAcc.frames) R.long.segments.push({ phase: run.phase, index: run.seg.index, kind: run.seg.kind, dropped: DROPPED });
+  if (run.minAcc && run.minAcc.frames) R.long.minutes.push({ phase: run.phase, minute: run.minute, dropped: DROPPED });
+  if (run.burstAt !== null) R.long.bursts.push({ phase: run.phase, t: run.burstAt, dropped: DROPPED });
   endRun(run, `the graphics stopped at minute ${runMinute(run)} (${run.phase || 'before it began'})`);
   section = null;
   if (run.wait) run.wait();
@@ -1050,15 +1112,18 @@ function closeSegment(run, next) {
 /** Every 5 minutes: the composite's cost by a burst at 3x (as section 3; used, the scale its target has), the run's clock stopped meanwhile. */
 async function longBurst(run, at) {
   busy = true;
+  run.burstAt = at;                                // (under way: dropped should the graphics stop by themselves)
   try {
-    await pauseLive();
-    if (run.over) return;
+    await untilGone(pauseLive());
+    if (run.over || gone) return;
     const B = QUICK ? { small: 1, big: 3, rounds: 2 } : M.BURST, t = burstTarget(3, 'light-test/long 3x'), pose = poseNow();
     try {
-      const r = await G.burst(device, B, (enc, i) => light.bench(enc, t.tex, 'composite', { pose, uniforms: i === 0 }), 'light-test/long burst');
-      if (!run.over) R.long.bursts.push({ phase: run.phase, t: at, used: t.used, ms: M.burstOf(r.smallMs, r.bigMs, B.small, B.big).ms });
+      const r = await untilGone(G.burst(device, B, (enc, i) => light.bench(enc, t.tex, 'composite', { pose, uniforms: i === 0 }), 'light-test/long burst'));
+      if (run.over || await lostNow()) return;         // (a lost device's burst: runLost dropped it)
+      R.long.bursts.push({ phase: run.phase, t: at, used: t.used, ms: M.burstOf(r.smallMs, r.bigMs, B.small, B.big).ms });
     } finally { t.tex.destroy(); }
-  } catch (e) { if (!run.over) fail('a burst in the long run: ' + String(e && e.message || e)); }
+  } catch (e) { if (!run.over && !gone) fail('a burst in the long run: ' + String(e && e.message || e)); }
+  finally { run.burstAt = null; }
 }
 /**
  * A burst's target at scale (3 or 2) of the window (?quick=1: of a tenth of it), within the device's largest texture: a
@@ -1126,18 +1191,22 @@ function answerHDR(v) { R.hdr.answer = v; log('brighter than white: ' + v); save
  * ---------------------------------------------------------------------------------------- */
 async function runProbe() {
   need();
-  await pauseLive();
+  await untilGone(pauseLive());
+  if (gone) return;
   section = 'Same picture';
   measuring(true, 'Same picture: the probe scene');
   const PR = M.PROBE;
+  const drop = t => { for (const k of Object.keys(R.probe)) R.probe[k] = t; };
+  const mine = inFlight = { what: 'the probe scene', failed: drop };
   let tg = null;
   try {
     const geo = P.makeGeometry(PR.q);
     const bore = new Float32Array(geo.HB + 2);
     for (let y = 0; y < bore.length; y++) bore[y] = y >= geo.HB ? 0 : P.profile(y / geo.HB, geo);
     light.setLights(SUN, null, 0);
-    await light.setGlass(geo, P.profile);
-    await light.setSize({ w: PR.w, h: PR.h, dpr: 1, cellPx: PR.s });
+    await untilGone(light.setGlass(geo, P.profile));
+    await untilGone(light.setSize({ w: PR.w, h: PR.h, dpr: 1, cellPx: PR.s }));
+    if (gone) throw STOPPED;
     const st = light.sandTarget();
     const at = y => { const a = Math.abs(y), i = Math.floor(a); return i >= bore.length - 1 ? 0 : bore[i] + (bore[i + 1] - bore[i]) * (a - i); };
     device.queue.writeTexture({ texture: st.texture }, G.probeSand(st, geo.HB, at), { bytesPerRow: st.w * 4 }, [st.w, st.h]);
@@ -1148,23 +1217,29 @@ async function runProbe() {
       light.encode(enc, tg, pose, { now, sandMoved: false, slices: Infinity });
       device.queue.submit([enc.finish()]);
     }
-    const px = await G.readTexture(device, tg);
-    R.probe.w = PR.w; R.probe.h = PR.h;
-    R.probe.regions = M.regionMeans(px.bytes, px.w, px.h, px.bpr, /^bgra/.test(format)).map(r => ({ name: r.name, r: +r.r.toFixed(2), g: +r.g.toFixed(2), b: +r.b.toFixed(2), n: r.n }));
-    log('the probe scene: ' + R.probe.regions.map(r => `${r.name} ${n(r.r, 0)},${n(r.g, 0)},${n(r.b, 0)}`).join('; '));
+    const px = await untilGone(G.readTexture(device, tg));
+    if (await lostNow()) throw STOPPED;
+    const regions = M.regionMeans(px.bytes, px.w, px.h, px.bpr, /^bgra/.test(format)).map(r => ({ name: r.name, r: +r.r.toFixed(2), g: +r.g.toFixed(2), b: +r.b.toFixed(2), n: r.n }));
     // beside SwiftShader's, when its numbers for this light are kept here (tools/test/light-page-smoke.test.js --rebase)
     let base = null;
     try { const res = await fetch(new URL('./probe-baseline.json', import.meta.url), { cache: 'no-store' }); base = res.ok ? await res.json() : null; } catch (e) { base = null; }
-    const vs = base && base.light === LIGHT_BUILD ? M.probeAgainst(R.probe.regions, base.regions) : null;
-    R.probe.vs = vs ? { against: `${base.adapter} (light ${base.light})`, ...vs } : base ? `n/a: SwiftShader's numbers here are of light ${base.light}, not ${LIGHT_BUILD}` : 'n/a: no numbers of SwiftShader\'s here';
-  } catch (e) { if (!gone) fail('the probe: ' + String(e && e.message || e)); }
-  section = null;
-  if (gone) { measuring(false); render(); return; }        // (a lost device: nothing to put back)
+    const vs = base && base.light === LIGHT_BUILD ? M.probeAgainst(regions, base.regions) : null;
+    if (gone) throw STOPPED;
+    // (kept only now, the graphics there all through: a loss before this drops it)
+    Object.assign(R.probe, { w: PR.w, h: PR.h, regions, vs: vs ? { against: `${base.adapter} (light ${base.light})`, ...vs } : base ? `n/a: SwiftShader's numbers here are of light ${base.light}, not ${LIGHT_BUILD}` : 'n/a: no numbers of SwiftShader\'s here' });
+    log('the probe scene: ' + regions.map(r => `${r.name} ${n(r.r, 0)},${n(r.g, 0)},${n(r.b, 0)}`).join('; '));
+  } catch (e) {
+    // (a lost device's readback rejects a moment before the loss is told: that is the loss, not the probe's failure)
+    if (e !== STOPPED && !(await lostNow())) fail('the probe: ' + String(e && e.message || e));
+  }
+  if (inFlight === mine) inFlight = null;
+  if (gone) { drop(DROPPED); section = null; measuring(false); render(); return; }        // (a lost device: nothing to put back)
   tg?.destroy();
   light.setLights(SUN, MOON, 0);
   await light.setGlass(glass.geo, P.profile);
   await light.setSize(sizeNow());
   live.slices = Infinity;
+  section = null;
   measuring(false);
   resumeLive();
   render();
@@ -1307,7 +1382,7 @@ function render() {
     ['to the adapter', n(s.adapterMs, 0) + ' ms'], ['to the device', n(s.deviceMs, 0) + ' ms'],
     ['Real sand\'s pipelines', n(s.sandPipelinesMs, 0) + ' ms'], ['the light\'s start set', n(s.lightPipelinesMs, 0) + ' ms'],
     ['the smooth bake', n(s.bakeMs, 2) + ' ms'], ['the first frame', n(s.firstFrameMs, 0) + ' ms after the page began'],
-    ['lose the device', lo.rebuildMs ? `kept: ${lo.kept}; probe: ${lo.probe}; rebuilt in ${n(lo.rebuildMs, 0)} ms` : 'not tried']]);
+    ['lose the device', M.isNa(lo.rebuildMs) ? `kept: ${lo.kept}; probe: ${lo.probe}; the rebuild: ${lo.rebuildMs}` : lo.rebuildMs ? `kept: ${lo.kept}; probe: ${lo.probe}; rebuilt in ${n(lo.rebuildMs, 0)} ms` : 'not tried']]);
   const f = d.features && typeof d.features === 'object' ? d.features : {};
   rowsInto('r-device', [['WebGPU', d.gpu ? 'yes' : 'no'], ['adapter', d.adapter && typeof d.adapter === 'object' ? [d.adapter.vendor, d.adapter.architecture, d.adapter.device, d.adapter.description].filter(Boolean).join(' ') || '(no name)' : String(d.adapter)],
     ['a fallback adapter', String(d.fallback)], ['shader-f16', String(f['shader-f16'])], ['timestamp-query', String(f['timestamp-query'])],
@@ -1315,9 +1390,9 @@ function render() {
     ['canvas format', String(d.format)], ['requestDevice', String(d.deviceError)], ['HDR display', String(d.hdrMedia)], ['P3', String(d.p3)],
     ['pixels a CSS px', n(d.dpr, 2)], ['screen', d.screen && d.screen.w ? d.screen.w + ' x ' + d.screen.h : '-'], ['viewport', d.viewport && d.viewport.w ? d.viewport.w + ' x ' + d.viewport.h : '-'],
     ['Real sand here', d.realWhy ? d.realWhy.says : '-']]);
-  rowsInto('r-rhythm', rh.kind ? [['median', n(rh.median, 2) + ' ms'], ['p95', n(rh.p95, 2) + ' ms'], ['so', rh.kind === 'other' ? n(rh.hz, 0) + ' a second' : rh.kind + ' a second' + (rh.lowPower ? ' (Low Power Mode?)' : '')]] : [['not measured', '']]);
+  rowsInto('r-rhythm', M.isNa(rh.kind) ? [['not measured', rh.kind]] : rh.kind ? [['median', n(rh.median, 2) + ' ms'], ['p95', n(rh.p95, 2) + ' ms'], ['so', rh.kind === 'other' ? n(rh.hz, 0) + ' a second' : rh.kind + ' a second' + (rh.lowPower ? ' (Low Power Mode?)' : '')]] : [['not measured', '']]);
   // (a measure that failed shows what stands in its place: 'n/a: ...')
-  const ms = (v, d = 3) => (typeof v === 'number' ? n(v, d) + ' ms' : String(v)), msOf = o => (o && typeof o === 'object' ? ms(o.ms) : String(o));
+  const ms = (v, d = 3) => (typeof v === 'number' ? n(v, d) + ' ms' : v === null || v === undefined ? 'stopped before it' : String(v)), msOf = o => (o && typeof o === 'object' ? ms(o.ms) : String(o));
   const cr = [];
   for (const x of c.composite || []) cr.push([`composite ${x.scale}x${typeof x.used === 'number' && x.used < x.scale ? ` (at ${n(x.used, 2)}x)` : ''} ${x.precision} ${x.optics}`, ms(x.ms)]);
   if ((c.composite || []).some(x => typeof x.used === 'number' && x.used < x.scale)) cr.push(['3x', 'the window is too large for 3x here: make it smaller and measure again']);
@@ -1334,7 +1409,7 @@ function render() {
   const h = R.hdr;
   rowsInto('r-hdr', [['your answer', h.answer || (cannot() ? 'not asked: ' + cannot() : '-')], ['the canvas says', typeof h.echo === 'object' && h.echo ? JSON.stringify(h.echo) : String(h.echo)], ['HDR display (media query)', String(h.media)]]);
   const pv = R.probe.vs;
-  rowsInto('r-probe', R.probe.regions ? R.probe.regions.map(r => [r.name, `${n(r.r, 0)}, ${n(r.g, 0)}, ${n(r.b, 0)}`])
+  rowsInto('r-probe', M.isNa(R.probe.regions) ? [['not rendered', R.probe.regions]] : Array.isArray(R.probe.regions) ? R.probe.regions.map(r => [r.name, `${n(r.r, 0)}, ${n(r.g, 0)}, ${n(r.b, 0)}`])
     .concat([['against SwiftShader', pv && typeof pv === 'object' ? `largest ${n(pv.worst.d, 1)} at ${pv.worst.name}, mean ${n(pv.mean, 1)}` : String(pv)]]) : [['not rendered', '']]);
   say('r-left', M.leftSays(M.missing(R)));
   showBuild();
@@ -1342,7 +1417,7 @@ function render() {
 function renderLong() {
   const lg = R.long, rows = [['glass', `${P.SHAPES[prefs.shape] ? P.SHAPES[prefs.shape].name : prefs.shape}, Grain ${prefs.grain}` + (lg.heaviest ? `; then the heaviest: ${lg.heaviest.shape}` : '')]];
   if (lg.ended) rows.push(['state', lg.ended], ['screen wake lock', String(lg.wakeLock)]);
-  for (const m of (lg.minutes || []).slice(-6)) rows.push([`${m.phase} minute ${m.minute}`, `${n(m.substepsPerS, 0)} substeps/s, sim/real ${n(m.simReal, 2)}, skipped ${m.skipped}, rhythm ${n(m.rafMedian, 1)} ms`]);
+  for (const m of (lg.minutes || []).slice(-6)) rows.push([`${m.phase} minute ${m.minute}`, m.dropped ? m.dropped : `${n(m.substepsPerS, 0)} substeps/s, sim/real ${n(m.simReal, 2)}, skipped ${m.skipped}, rhythm ${n(m.rafMedian, 1)} ms`]);
   if (lg.totals) for (const k of ['sand', 'light']) if (lg.totals[k]) { const t = lg.totals[k]; rows.push([k === 'sand' ? 'sand only' : 'sand + light', `sim/real ${n(t.simReal, 3)}, held ${n(100 * t.heldShare, 1)} %, heat guard ${t.guardTrips}`]); }
   rowsInto('r-long', rows);
 }

@@ -503,6 +503,25 @@ function sample(M) {
     'a device lost by itself is in the summary and in R7 (a run that ended unexpectedly: repeat it with the light off); at rest it is said, not judged; without one, nothing (control)', v7.says);
   check(/a bake slice n\/a: mapAsync failed, a caustic slice 0\.400/.test(sNa) && /one submit a frame against two: n\/a: the device was lost/.test(sNa) && /3x f16 step2 n\/a: WGSL error 12:3/.test(sNa) && M.missing(naRun).length === 0 && M.n('n/a: mapAsync failed', 3) === '-',
     'a measure that failed says so in its place in the summary (n/a and why), a filled field; written as a number it would read "-" (control)');
+  // (this round's finding 1) a measure under way when the graphics stopped by themselves is dropped: its field says so, no rule is
+  // judged on it, and the summary says which it was
+  var D = M.DROPPED, lostAt = { at: '2026-12-01T15:00:00Z', during: 'during Costs', reason: 'destroyed', message: 'Device was destroyed.', dropped: 'the composite at 3x, f32, step2' };
+  var dropIn = {
+    R1: function (r) { r.costs.composite[0].ms = D; }, R2: function (r) { r.costs.composite[1].ms = D; }, R5: function (r) { Object.keys(r.rhythm).forEach(function (k) { r.rhythm[k] = D; }); },
+    R8: function (r) { r.start.firstFrameMs = D; }, R9: function (r) { r.costs.submits = D; }, R10: function (r) { r.costs.blur = D; }
+  };
+  var judged = Object.keys(dropIn).filter(function (k) { var r = sample(M); dropIn[k](r); r.crash.lost = lostAt; var v = M.verdicts(r)[k]; return v.ok !== null || v.says.indexOf('was dropped: the graphics stopped during it') < 0; });
+  var dropAll = sample(M); Object.keys(dropIn).forEach(function (k) { dropIn[k](dropAll); }); dropAll.crash.lost = lostAt;
+  dropAll.probe = { w: D, h: D, regions: D, vs: D }; dropAll.loss.rebuildMs = D; dropAll.loss.parts = D;
+  dropAll.long.bursts.push({ phase: 'owner', t: 300, dropped: D }); dropAll.long.minutes.push({ phase: 'owner', minute: 5, dropped: D }); dropAll.long.segments.push({ phase: 'owner', index: 10, kind: 'sand', dropped: D });
+  var sDrop = M.summaryText(dropAll), wantDrop = ['The graphics stopped by themselves during Costs (destroyed: Device was destroyed.): the measure under way (the composite at 3x, f32, step2) was dropped; what was measured before it is kept here.',
+    '3x f32 step2 ' + D, 'Rhythm at rest: ' + D + '.', 'Same picture: ' + D + '.', 'the rebuild: ' + D + '.', 'owner 5 min ' + D, 'one submit a frame against two: ' + D, '  the panel\'s blur: ' + D, 'Start (cold): the first frame ' + D + '.'];
+  check(judged.length === 0 && wantDrop.every(function (w) { return sDrop.indexOf(w) >= 0; }) && M.missing(dropAll).length === 0 && !/NaN|undefined/.test(sDrop),
+    'a measure under way when the graphics stopped by themselves is dropped ("' + D + '" in its place): no rule is judged on it (R1, R2, R5, R8, R9, R10 each say so instead), and the summary says which measure was dropped and shows each in its place', judged.join(', ') + ' | ' + wantDrop.filter(function (w) { return sDrop.indexOf(w) < 0; }).join(' | '));
+  var bogus = sample(M); bogus.costs.composite[0].ms = -1.86e-9; bogus.crash.lost = Object.assign({}, lostAt, { dropped: 'none' });
+  var rhythmBogus = sample(M); Object.assign(rhythmBogus.rhythm, { n: 3, median: 16.4, kind: '60' }); rhythmBogus.crash.lost = Object.assign({}, lostAt, { during: 'during Rhythm' });
+  check(M.verdicts(bogus).R1.ok === true && M.verdicts(rhythmBogus).R5.ok === true && !/was dropped/.test(M.summaryText(bogus)),
+    'control: kept as numbers, as f2e4293 kept them (the composite from the lost device\'s burst, -0.00 ms; the rhythm cut by the loss), R1 and R5 pass on them and nothing says a measure was dropped');
   // 7, 16: the page's styles: an element the page hides keeps hidden whatever its display; a section is the window's height, not a viewport unit's
   var hiddenRule = function (css, html) {
     var out = [];

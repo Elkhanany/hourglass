@@ -428,6 +428,13 @@ export function lastOpen(saved, stamp, opened, now = new Date()) {
  *  The results
  * ---------------------------------------------------------------------------------------- */
 /**
+ * What stands in place of a measure that was under way when the graphics stopped by themselves (a device lost, as an
+ * iPhone loses it): it is dropped, never kept as a number made on the lost device, and no rule is judged on it.
+ */
+export const DROPPED = 'n/a: the graphics stopped during it';
+/** A field that holds what stands in place of a measure ('n/a: ...'): it failed, was dropped, or does not apply here. */
+export const isNa = v => typeof v === 'string' && /^n\/a: /.test(v);
+/**
  * Every field the page fills, null until it does. A field that does not apply here holds a
  * string that says so ('n/a: ...'), never null: so "every field filled" means no null is left
  * (missing). errors and log are lists that may stay empty.
@@ -475,6 +482,11 @@ export function missing(r, base = newResults()) {
   return out;
 }
 
+/**
+ * What a rule says of a measure that stands as 'n/a: ...': dropped (the graphics stopped during it) or failed, and why; the
+ * rule is not judged on it (ok: null).
+ */
+const naSays = (what, v) => `n/a: ${what} ` + (v === DROPPED ? 'was dropped: the graphics stopped during it' : `failed: ${String(v).slice(5)}`);
 /** The plan's rules for step 1's numbers (B.7), as far as this open's results answer them. */
 export function verdicts(r) {
   const v = {};
@@ -483,9 +495,10 @@ export function verdicts(r) {
   // (a window too large for 3x is measured at the scale that fits, recorded as used: not 3x, so not judged)
   v.R1 = c3 && fin(c3.ms) && fin(c3.used) && c3.used < 3 ? { ok: null, says: `n/a: too large for 3x here (the composite measured at ${c3.used.toFixed(2)}x: ${c3.ms.toFixed(2)} ms); measured again in a smaller browser, it is judged` }
     : c3 && fin(c3.ms) ? { ok: c3.ms <= 1.7, says: `the composite at 3x (step 2's optics) ${c3.ms.toFixed(2)} ms: ` + (c3.ms <= 1.7 ? 'at most 1.7 ms, so traced each frame' : 'over 1.7 ms: cache the glass sample per pose if that is cheaper, else render scale 0.8') }
-    : { ok: null, says: c3 && typeof c3.ms === 'string' ? c3.ms : 'not measured' };
+    : { ok: null, says: c3 && isNa(c3.ms) ? naSays('the composite at 3x', c3.ms) : 'not measured' };
   v.R2 = c3 && h3 && fin(c3.ms) && fin(h3.ms) ? { ok: (c3.ms - h3.ms) / c3.ms >= 0.15, says: `f16 ${(100 * (c3.ms - h3.ms) / c3.ms).toFixed(0)} % faster than f32: ` + ((c3.ms - h3.ms) / c3.ms >= 0.15 ? 'f16 for colours and light sums' : 'f32 throughout') }
-    : { ok: null, says: r.device && r.device.features && r.device.features['shader-f16'] === false ? 'n/a: no shader-f16 here' : 'not measured' };
+    : { ok: null, says: r.device && r.device.features && r.device.features['shader-f16'] === false ? 'n/a: no shader-f16 here'
+      : h3 && isNa(h3.ms) && h3.ms !== 'n/a: no shader-f16' ? naSays('the f16 composite at 3x', h3.ms) : c3 && isNa(c3.ms) ? naSays('the f32 composite at 3x', c3.ms) : 'not measured' };
   const lr = r.long && r.long.totals;
   v.R3 = lr && lr.sand && lr.light ? (() => {
     const worse = lr.light.guardTrips > lr.sand.guardTrips || lr.light.heldShare > lr.sand.heldShare + 0.02;
@@ -494,7 +507,7 @@ export function verdicts(r) {
   const a = r.hdr && r.hdr.answer;
   v.R4 = a ? { ok: a === 'yes', says: a === 'yes' ? 'the bright patches glow: the excess is allowed (C4)' : `the answer was "${a}": SDR only` } : { ok: null, says: 'not asked' };
   const k = r.rhythm && r.rhythm.kind, m120 = (r.long && r.long.minutes || []).some(m => fin(m.rafMedian) && m.rafMedian < 9.6);
-  v.R5 = k ? { ok: true, says: k === '120' || m120 ? '120 a second seen: the 60 fps drawing cap applies' : `${k === 'other' ? 'another rhythm' : k + ' a second'} at rest` + (r.rhythm.lowPower ? ' (Low Power Mode suspected)' : '') } : { ok: null, says: 'not measured' };
+  v.R5 = isNa(k) ? { ok: null, says: naSays('the rhythm', k) } : k ? { ok: true, says: k === '120' || m120 ? '120 a second seen: the 60 fps drawing cap applies' : `${k === 'other' ? 'another rhythm' : k + ' a second'} at rest` + (r.rhythm.lowPower ? ' (Low Power Mode suspected)' : '') } : { ok: null, says: 'not measured' };
   const rw = r.device && r.device.realWhy;
   v.R6 = rw ? { ok: !rw.stops, says: rw.stops ? `Real sand would stop here: ${rw.says}` : 'Real sand would run here' } : { ok: null, says: 'not checked' };
   const lr2 = r.crash && r.crash.lastRun, lost = r.crash && r.crash.lost && r.crash.lost !== 'none' ? r.crash.lost : null;
@@ -506,11 +519,11 @@ export function verdicts(r) {
     const other = hist.filter(x => x.kind !== st.kind).slice(-1)[0];
     v.R8 = { ok: st.firstFrameMs <= lim, says: `this open was ${st.kind}: the first frame ${Math.round(st.firstFrameMs)} ms after the page began (at most ${lim})` +
       (other ? `; the last ${other.kind} open: ${Math.round(other.firstFrameMs)} ms` : `; open it again for a ${st.kind === 'cold' ? 'warm' : 'cold'} one`) };
-  } else v.R8 = { ok: null, says: 'not measured' };
+  } else v.R8 = { ok: null, says: isNa(st.firstFrameMs) ? naSays('the first frame', st.firstFrameMs) : 'not measured' };
   const sb = r.costs && r.costs.submits;
-  v.R9 = sb && fin(sb.extraPct) ? { ok: sb.extraPct <= 3, says: `two submits a frame cost ${moreLess(sb.extraPct)} than one: ` + (sb.extraPct <= 3 ? 'the light gets its own command buffer' : 'one command buffer, under the fence\'s rules') } : { ok: null, says: 'not measured' };
+  v.R9 = sb && fin(sb.extraPct) ? { ok: sb.extraPct <= 3, says: `two submits a frame cost ${moreLess(sb.extraPct)} than one: ` + (sb.extraPct <= 3 ? 'the light gets its own command buffer' : 'one command buffer, under the fence\'s rules') } : { ok: null, says: isNa(sb) ? naSays('one submit against two', sb) : 'not measured' };
   const bl = r.costs && r.costs.blur;
-  v.R10 = bl && fin(bl.costMs) ? { ok: !(bl.costMs > 0.5 || bl.breaks), says: `the panel's blur over the live canvas: ${bl.costMs > 0 ? `about ${bl.costMs.toFixed(2)} ms a frame of GPU time` : `nothing measurable (${bl.costMs.toFixed(2)} ms)`} (estimated)` + (bl.breaks ? ', and it breaks the rhythm' : '') + ': ' + (bl.costMs > 0.5 || bl.breaks ? 'split into a still room canvas under a glass-box canvas' : 'one canvas') } : { ok: null, says: 'not measured' };
+  v.R10 = bl && fin(bl.costMs) ? { ok: !(bl.costMs > 0.5 || bl.breaks), says: `the panel's blur over the live canvas: ${bl.costMs > 0 ? `about ${bl.costMs.toFixed(2)} ms a frame of GPU time` : `nothing measurable (${bl.costMs.toFixed(2)} ms)`} (estimated)` + (bl.breaks ? ', and it breaks the rhythm' : '') + ': ' + (bl.costMs > 0.5 || bl.breaks ? 'split into a still room canvas under a glass-box canvas' : 'one canvas') } : { ok: null, says: isNa(bl) ? naSays('the panel\'s blur', bl) : 'not measured' };
   return v;
 }
 
@@ -554,7 +567,8 @@ export function summaryText(r) {
   if (m.sandLight) L.push(`The sand: ${m.sandLight}.`);
   const c = r.crash && r.crash.lastRun, gone = r.crash && r.crash.lost;
   if (c && c !== 'none') L.push(`The last run stopped at minute ${c.minute} (${c.phase}, ${c.segment}): it did not end by itself or by Stop.`);
-  if (gone && gone !== 'none') L.push(`The graphics stopped by themselves ${gone.during} (${gone.reason}: ${gone.message}): what was measured before it is kept here.`);
+  if (gone && gone !== 'none') L.push(`The graphics stopped by themselves ${gone.during} (${gone.reason}: ${gone.message}): ` +
+    (gone.dropped && gone.dropped !== 'none' ? `the measure under way (${gone.dropped}) was dropped; ` : '') + 'what was measured before it is kept here.');
   // 1 this device
   const d = r.device || {};
   if (d.gpu === false) L.push('This device: no WebGPU.');
@@ -565,15 +579,18 @@ export function summaryText(r) {
   if (d.realWhy) L.push(d.realWhy.stops ? `Real sand would stop here: ${d.realWhy.says}.` : 'Real sand would run here.');
   // 0 start
   const s = r.start || {};
+  if (isNa(s.firstFrameMs)) L.push(`Start (${s.kind}): the first frame ${s.firstFrameMs}.`);
   if (fin(s.firstFrameMs)) {
     const pl = (s.pipelines || []).slice().sort((a, b) => b.ms - a.ms)[0];
     L.push(`Start (${s.kind}: ${s.kind === 'cold' ? 'the first open of this build' : 'opened ' + s.opens + ' times'}): adapter ${n(s.adapterMs, 0)} ms, device ${n(s.deviceMs, 0)} ms; Real sand's pipelines ${n(s.sandPipelinesMs, 0)} ms, the light's ${n(s.lightPipelinesMs, 0)} ms (${(s.pipelines || []).length} in all${pl ? ', the slowest ' + pl.label + ' ' + n(pl.ms, 0) + ' ms' : ''}); the smooth bake ${n(s.bakeMs, 2)} ms; the first frame ${n(s.firstFrameMs, 0)} ms after the page began.`);
   }
   const lo = r.loss || {};
-  if (lo.kept || fin(lo.rebuildMs)) L.push(`Losing the device: the last frame ${lo.kept === 'yes' ? 'stayed on screen' : lo.kept === 'no' ? 'did not stay on screen' : 'was not judged'} (the owner${lo.probe ? '; the page\'s probe: ' + lo.probe : ''}); everything was rebuilt in ${n(lo.rebuildMs, 0)} ms.`);
+  if (lo.kept || fin(lo.rebuildMs)) L.push(`Losing the device: the last frame ${lo.kept === 'yes' ? 'stayed on screen' : lo.kept === 'no' ? 'did not stay on screen' : 'was not judged'} (the owner${lo.probe ? '; the page\'s probe: ' + lo.probe : ''}); ` +
+    (isNa(lo.rebuildMs) ? `the rebuild: ${lo.rebuildMs}.` : `everything was rebuilt in ${n(lo.rebuildMs, 0)} ms.`));
   // 2 rhythm
   const rh = r.rhythm || {};
-  if (rh.kind) L.push(`Rhythm at rest: ${n(rh.median, 2)} ms between frames (p95 ${n(rh.p95, 2)}): ${rh.kind === 'other' ? n(rh.hz, 0) + ' a second' : rh.kind + ' a second'}${rh.lowPower ? ', Low Power Mode suspected' : ''}.`);
+  if (isNa(rh.kind)) L.push(`Rhythm at rest: ${rh.kind}.`);
+  else if (rh.kind) L.push(`Rhythm at rest: ${n(rh.median, 2)} ms between frames (p95 ${n(rh.p95, 2)}): ${rh.kind === 'other' ? n(rh.hz, 0) + ' a second' : rh.kind + ' a second'}${rh.lowPower ? ', Low Power Mode suspected' : ''}.`);
   // 3 costs
   const co = r.costs || {};
   if (co.composite) {
@@ -594,7 +611,7 @@ export function summaryText(r) {
       const t = lg.totals[k];
       if (t) L.push(`  ${k === 'sand' ? 'sand only' : 'sand + light'}: ${n(t.minutes, 1)} min, ${n(t.substepsPerS, 0)} substeps a second, simulated/real ${n(t.simReal, 3)}, frames skipped ${t.skipped}, rhythm ${n(t.rafMedian, 2)} ms, held below real time ${n(100 * t.heldShare, 1)} %, heat guard trips ${t.guardTrips}`);
     }
-    if (lg.bursts && lg.bursts.length) L.push('  the composite\'s burst every 5 minutes: ' + lg.bursts.map(b => `${b.phase} ${n(b.t / 60, 0)} min ${said(b.ms)} ms` + (fin(b.used) && b.used < 3 ? ` (at ${b.used.toFixed(2)}x)` : '')).join(', '));
+    if (lg.bursts && lg.bursts.length) L.push('  the composite\'s burst every 5 minutes: ' + lg.bursts.map(b => `${b.phase} ${n(b.t / 60, 0)} min ` + (b.dropped ? b.dropped : `${said(b.ms)} ms`) + (fin(b.used) && b.used < 3 ? ` (at ${b.used.toFixed(2)}x)` : '')).join(', '));
     const ge = gpuEstimate(r);
     L.push(!ge ? '  the light\'s share of the GPU: run section 3 too for an estimate'
       : ge.full ? '  the light\'s share of the GPU: no estimate, the sand fell behind real time (the GPU was full either way)'
@@ -605,7 +622,8 @@ export function summaryText(r) {
   if (h.answer) L.push(`Brighter than white: "${h.answer}"${h.answer === 'not sure' ? ' (counts as no)' : ''}; the HDR canvas said it is ${typeof h.echo === 'object' && h.echo ? JSON.stringify(h.echo) : h.echo} (an echo, not trusted).`);
   // 6 same picture
   const p = r.probe || {};
-  if (p.regions) L.push(`Same picture (${p.w} x ${p.h}): ` + p.regions.map(x => `${x.name} ${n(x.r, 0)},${n(x.g, 0)},${n(x.b, 0)}`).join('; ') +
+  if (isNa(p.regions)) L.push(`Same picture: ${p.regions}.`);
+  else if (Array.isArray(p.regions)) L.push(`Same picture (${p.w} x ${p.h}): ` + p.regions.map(x => `${x.name} ${n(x.r, 0)},${n(x.g, 0)},${n(x.b, 0)}`).join('; ') +
     (p.vs && typeof p.vs === 'object' ? `; against ${p.vs.against}: the largest difference ${n(p.vs.worst.d, 1)} (of 255) at ${p.vs.worst.name}, ${n(p.vs.mean, 1)} on average` : p.vs ? `; ${p.vs}` : ''));
   // the rules
   const v = verdicts(r);
