@@ -178,6 +178,21 @@ export function eventsIn(t0, t1, L, s) {
   return out.sort((a, b) => a.t - b.t || (a.kind === 'burst' ? -1 : 1));
 }
 
+/** The long run's minute, 0 to 29 (the heaviest's after the owner's twenty). run: { phase, t } (t: the phase's own seconds); L: its schedule. */
+export function runMinute(run, L) { return Math.floor(((run.phase === 'heaviest' ? L.phases[0].s : 0) + (run.t || 0)) / 60); }
+/** What the busy bar adds when the screen is not held on (the wake lock refused): the run's clock stops while the screen is locked. */
+export const SCREEN_MAY_LOCK = 'The screen may lock: set Auto-Lock to Never.';
+/**
+ * The busy bar's words during the long run: where it is of the whole (?quick=1's schedule in seconds), which glass, which
+ * kind of segment; and, when the wake lock is not held, what to do. run: { phase, t, seg: { kind } }.
+ */
+export function runSays(run, L, wakeLock) {
+  const all = L.phases.reduce((a, p) => a + p.s, 0), at = (run.phase === 'heaviest' ? L.phases[0].s : 0) + (run.t || 0);
+  const clock = all >= 120 ? `minute ${runMinute(run, L)} of ${Math.round(all / 60)}` : `second ${Math.floor(at)} of ${all}`;
+  return `The long run: ${clock}, ${run.phase === 'heaviest' ? 'the heaviest glass' : 'your glass'}, ${run.seg && run.seg.kind === 'light' ? 'sand + light' : 'sand only'}.` +
+    (wakeLock === 'held' ? '' : ' ' + SCREEN_MAY_LOCK);
+}
+
 /* ---------------------------------------------------------------------------------------- *
  *  Cold and warm (plan B.8 Brief B 0): the first open of this build is cold (its shaders are
  *  compiled for the first time), any later one warm. stored: what localStorage held (parsed;

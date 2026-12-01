@@ -464,6 +464,24 @@ function sample(M) {
   var CSS0 = CSS.replace('#busy[hidden] { display: none; }', '');
   check(hiddenRule(CSS, HTML).length === 0 && hiddenRule(CSS0, HTML).join() === 'busy',
     'every element the page hides by its hidden attribute stays hidden where test.css gives it a display (the busy bar did not: the style without #busy[hidden], as 262bd20\'s, is caught: control)', hiddenRule(CSS, HTML).join(', '));
+  // 15: the long run's busy bar: where it is of the whole thirty minutes, and what to do when the screen is not held on
+  var LR = M.LONG_RUN, sOwner = M.runSays({ phase: 'owner', t: 725, seg: { kind: 'light' } }, LR, 'held'), sHeavy = M.runSays({ phase: 'heaviest', t: 65, seg: { kind: 'sand' } }, LR, 'held');
+  var sLock = M.runSays({ phase: 'owner', t: 10, seg: { kind: 'sand' } }, LR, 'n/a: Wake Lock permission request denied'), sQuick = M.runSays({ phase: 'heaviest', t: 3.5, seg: { kind: 'sand' } }, M.LONG_QUICK, 'held');
+  check(sOwner === 'The long run: minute 12 of 30, your glass, sand + light.' && sHeavy === 'The long run: minute 21 of 30, the heaviest glass, sand only.' &&
+        sLock === 'The long run: minute 0 of 30, your glass, sand only. The screen may lock: set Auto-Lock to Never.' && sQuick === 'The long run: second 11 of 16, the heaviest glass, sand only.' &&
+        M.runMinute({ phase: 'heaviest', t: 599 }, LR) === 29 && !/Auto-Lock/.test(sOwner),
+    'the long run\'s bar: the minute of the whole thirty (the heaviest\'s after the owner\'s twenty), the glass, the segment; without the wake lock, set Auto-Lock to Never (control: held, it is not said)', [sOwner, sHeavy, sLock].join(' | '));
+  // 8, 10, 15: the page's words: section 4 is thirty minutes with its rows named, the quick ones say how long and what they leave, section 0 says a new open keeps the results
+  var pageWords = function (html) {
+    var want = ['<h2>4 Thirty minutes (20 + 10)</h2>', '<span class="label">Shape</span><div id="shapes"', '<span class="label">Grain</span><div id="grains"', 'Measure the quick ones (about 2 minutes)',
+      'Then section 5 (your answer), section 0 (Lose the device), and section 4 (30 minutes on the charger).', 'Opening the page again keeps your results: it offers them at the top.'];
+    return want.filter(function (w) { return html.indexOf(w) < 0; });
+  };
+  var HTML0 = HTML.replace('<h2>4 Thirty minutes (20 + 10)</h2>', '<h2>4 Twenty minutes</h2>').replace('<span class="label">Shape</span>', '').replace('<span class="label">Grain</span>', '')
+    .replace('Measure the quick ones (about 2 minutes)', 'Measure the quick ones (rhythm, costs, picture)').replace('Opening the page again keeps your results: it offers them at the top.', 'Open it again for a warm one.')
+    .replace('Then section 5 (your answer), section 0 (Lose the device), and section 4 (30 minutes on the charger).', 'Twenty minutes (section 4) runs on its own.');
+  check(pageWords(HTML).length === 0 && pageWords(HTML0).length === 6,
+    'the page\'s words: "4 Thirty minutes (20 + 10)" with its rows named Shape and Grain; the quick ones say about 2 minutes and what is left after them; section 0 says opening again keeps the results (control: 262bd20\'s words are caught, ' + pageWords(HTML0).length + ' of them)', pageWords(HTML).join(' | '));
   var secHeight = function (css) { var m = /#sections > section \{([^}]*)\}/.exec(css); return m ? ((/min-height:\s*([^;]+);/.exec(m[1]) || [])[1] || '').trim() : ''; };
   check(secHeight(CSS) === '100%' && secHeight(CSS.replace('min-height: 100%;', 'min-height: 100svh;')) === '100svh',
     'a section is as tall as #sections, the window (100%), not a viewport unit, which measured 56 px over the window in this iPhone\'s Home Screen app (control: 262bd20\'s 100svh is told apart)', secHeight(CSS));

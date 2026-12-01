@@ -919,14 +919,7 @@ let longRun = null;
 /** The long run's schedule on this open. */
 const LONG = QUICK ? M.LONG_QUICK : M.LONG_RUN;
 /** The minute of the whole run (the heaviest's minutes after the owner's): 0 to 29. */
-function runMinute(run) { return Math.floor(((run.phase === 'heaviest' ? LONG.phases[0].s : 0) + (run.t || 0)) / 60); }
-/** The busy bar's words during the run: where it is, of the whole; and, without the wake lock, what to do. */
-function runSays(run) {
-  const all = LONG.phases.reduce((a, p) => a + p.s, 0), at = (run.phase === 'heaviest' ? LONG.phases[0].s : 0) + run.t;
-  const clock = all >= 120 ? `minute ${runMinute(run)} of ${Math.round(all / 60)}` : `second ${Math.floor(at)} of ${all}`;
-  return `The long run: ${clock}, ${run.phase === 'heaviest' ? 'the heaviest glass' : 'your glass'}, ${run.seg && run.seg.kind === 'light' ? 'sand + light' : 'sand only'}.` +
-    (R.long.wakeLock === 'held' ? '' : ' The screen may lock: set Auto-Lock to Never.');
-}
+const runMinute = run => M.runMinute(run, LONG);
 async function runLong() {
   need();
   if (longRun) return;
@@ -936,7 +929,7 @@ async function runLong() {
   const owner = { shape: prefs.shape, grain: prefs.grain }, heavy = { shape: heaviestShape() };
   Object.assign(R.long, { owner, heaviest: heavy, segments: [], minutes: [], bursts: [], ended: 'running' });
   section = 'the long run';
-  measuring(true, 'The long run' + (R.long.wakeLock === 'held' ? '' : '. The screen may lock: set Auto-Lock to Never.'));
+  measuring(true, 'The long run.' + (R.long.wakeLock === 'held' ? '' : ' ' + M.SCREEN_MAY_LOCK));
   // over: the run has ended (done, stopped, or the device lost by itself: runLost ends it at once, and this function,
   // should a lost device's promise ever settle, then changes nothing); wait: ends the wait for a phase's frames
   const run = longRun = { phase: null, t: 0, seg: null, segAcc: null, minAcc: null, minute: 0, guard: M.newGuard(), window: [], pendingBurst: false, kept: [], over: false, wait: null };
@@ -990,7 +983,7 @@ async function runLong() {
           run.window.push(row); while (run.window.length && row.t - run.window[0].t > 1000) run.window.shift();
           const real = run.window.reduce((a, r) => a + r.dt, 0), sim = run.window.reduce((a, r) => a + (r.sim || 0), 0);
           if (M.guardStep(run.guard, row.t, real >= 0.5 ? sim / real : NaN)) { run.segAcc.guardTrips++; run.minAcc.guardTrips++; log(`heat guard trip (${run.phase}, ${run.seg.kind})`); }
-          say('busy-text', runSays(run));
+          say('busy-text', M.runSays(run, L, R.long.wakeLock));
         };
       });
       if (run.over) return;
