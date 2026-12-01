@@ -428,10 +428,12 @@ async function main() {
     // the second open measures something; the third, after a run that never ended, offers it, and its Copy marks it copied
     await L(function () { return window.__light.run('rhythm'); }, null, 120000, 'the second open\'s rhythm');
     var open2 = r2.meta.when, k6b = (await L(keptOf))[open2];
-    await L(function () { sessionStorage.setItem('hourglass-light-run', JSON.stringify({ minute: 7, phase: 'owner', segment: 'light' })); });
+    // (a run's record as test.mjs keeps it while the run is under way: localStorage, under its open's own key; its page gone, no lock is held)
+    var RUN7 = 'hourglass-light-run:2026-12-01T00:00:00.000Z';
+    await L(function (k) { localStorage.setItem(k, JSON.stringify({ minute: 7, phase: 'owner', segment: 'light', startedAt: '2026-12-01T00:00:05.000Z' })); }, RUN7);
     await page.reload();
     var r3 = await L(function () { return window.__light.ready; }, null, 180000, 'ready a third time');
-    var crash = await page.evaluate(function () { return document.getElementById('crash').textContent; }), run3 = await page.evaluate(function () { return sessionStorage.getItem('hourglass-light-run'); });
+    var crash = await page.evaluate(function () { return document.getElementById('crash').textContent; }), run3 = await page.evaluate(function (k) { return localStorage.getItem(k); }, RUN7);
     check(r3.crash.lastRun && r3.crash.lastRun.minute === 7 && /The last run stopped at minute 7 \(owner, light\)/.test(crash) && r3.verdicts.R7.ok === false && run3 === null,
       'a run that never ended is reported at the next open: "' + crash + '" (and said once: its record is cleared)', String(run3));
     var d3 = await L(domOf), tlast = await tap(page, '#b-copy-last-0');

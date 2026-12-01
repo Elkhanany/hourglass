@@ -536,7 +536,7 @@ function sample(M) {
   // this round's 5: the stamps cannot drift. A hash of the page's own files is kept here beside PAGE_BUILD: when any of them
   // changes, PAGE_BUILD is raised (and with it the meta, test.css's and each module's: the check above), and this record
   // written again (the reviewer's run 3: four of the page's files changed, no stamp raised, a silent mix of old and new)
-  var PAGE_FILES = { build: '5', sha256: '6031b2cbf6055dd6342817265947b72f2a52bdd007c31191c3f39ee9efcd11de' };
+  var PAGE_FILES = { build: '5', sha256: '680699739af38230f2f357a43276a36a79cbcb42198b54280e051244391bab65' };
   var PAGE_LIST = ['index.html', 'test.css', 'test.mjs', 'measure.mjs', 'test-gpu.mjs', 'host-web.mjs'], crypto = require('crypto');
   var filesHash = function (read) { var h = crypto.createHash('sha256'); PAGE_LIST.forEach(function (f) { h.update(f + '\n' + read(f) + '\n'); }); return h.digest('hex'); };
   var buildRule = function (read, kept) {
@@ -594,6 +594,57 @@ function sample(M) {
     { key: 'd', rec: Object.assign({}, kept, { saved: '2026-12-01T09:00:00Z' }) }, { key: 'own', rec: kept }], 'own', stampA);
   check(drop4.join() === 'b,c' && M.keptToDrop([{ key: 'own', rec: kept }], 'own', stampA).length === 0 && M.KEPT_MAX === 3,
     'at most three opens\' records: an unreadable one goes first, then another build\'s, then a copied one, then the oldest; this open\'s never', drop4.join());
+  // (fix3, finding 3) a long run cut short (the Home Screen app closed, or reloaded by the system, during it) is said at the next
+  // open, whatever that open's session: its record is in localStorage under its open's own key, and its page holds a Web Lock of
+  // that name while the run is under way, so another tab's run is not taken for one cut short
+  var rec7 = { minute: 7, phase: 'owner', segment: 'light', startedAt: '2026-12-01T10:07:00Z' }, rec3 = { minute: 3, phase: 'heaviest', segment: 'sand', startedAt: '2026-12-01T09:00:00Z' };
+  var cutA = M.runsCut([{ key: M.RUN_PREFIX + 'a', rec: rec7 }, { key: M.RUN_PREFIX + 'b', rec: rec3 }, { key: M.RUN_PREFIX + 'c', rec: 'garbage' }], new Set(), M.RUN_PREFIX + 'own');
+  var cutHeld = M.runsCut([{ key: M.RUN_PREFIX + 'a', rec: rec7 }], new Set([M.RUN_PREFIX + 'a']), M.RUN_PREFIX + 'own'), cutOwn = M.runsCut([{ key: M.RUN_PREFIX + 'own', rec: rec7 }], new Set(), M.RUN_PREFIX + 'own');
+  check(cutA.cut.join() === [M.RUN_PREFIX + 'a', M.RUN_PREFIX + 'b', M.RUN_PREFIX + 'c'].join() && JSON.stringify(cutA.last) === '{"minute":7,"phase":"owner","segment":"light"}' &&
+        cutHeld.cut.length === 0 && cutHeld.last === 'none' && cutOwn.cut.length === 0 && cutOwn.last === 'none' && M.runsCut([], new Set(), 'x').last === 'none',
+    'the runs cut short: each other open\'s record whose lock is not held (the newest said: minute 7; one that cannot be read removed, not said); another tab\'s run under way (its lock held) and this open\'s own are left', JSON.stringify(cutA));
+  // the owner's opens in turn: open 1 runs and is closed (Home Screen: a new page, a new session) or reloaded at minute 7; open 2
+  var cutOpens = function (asAt710) {
+    var local = {}, session = {}, locks = new Set(), said = [];
+    var start = function (open, page) { if (asAt710) (session[page] = session[page] || {})['hourglass-light-run'] = rec7; else { local[M.RUN_PREFIX + open] = rec7; locks.add(M.RUN_PREFIX + open); } };
+    var gone = function (open) { locks.delete(M.RUN_PREFIX + open); };
+    var boot = function (open, page) {
+      if (asAt710) { var s = session[page] || {}, last = s['hourglass-light-run']; delete s['hourglass-light-run']; said.push(open + ': ' + (last ? last.minute : 'none')); return; }
+      var r = M.runsCut(Object.keys(local).map(function (k) { return { key: k, rec: local[k] }; }), locks, M.RUN_PREFIX + open);
+      r.cut.forEach(function (k) { delete local[k]; });
+      said.push(open + ': ' + (r.last === 'none' ? 'none' : r.last.minute));
+    };
+    start('o1', 'p1'); gone('o1'); boot('o2', 'p2');            // the app closed during the run, opened again: a new page
+    boot('o3', 'p3');                                            // and again: said once
+    start('o4', 'p4'); boot('o5', 'p5');                         // another tab opened while o4's run is under way
+    gone('o4'); boot('o6', 'p4');                                // o4's page reloaded by the system: the same page, its session kept
+    return said.join(', ');
+  };
+  check(cutOpens(false) === 'o2: 7, o3: none, o5: none, o6: 7',
+    'the owner\'s opens in turn: a run cut short by closing the app is said at the next open (minute 7) and once; another tab opened during a run says nothing of it; a page reloaded by the system says it', cutOpens(false));
+  check(cutOpens(true) === 'o2: none, o3: none, o5: none, o6: 7',
+    'control: the record in each page\'s session, as ecac710 kept it, says nothing at the open after the app was closed (the walk\'s C4: R7 "no run ended unexpectedly")', cutOpens(true));
+  // what a record kept while the run was under way says (the walk's C5: no line on the run, R3 "not run")
+  var midRun = sample(M); Object.assign(midRun.long, { ended: 'running', totals: null, segments: midRun.long.segments.slice(), minutes: [0, 1, 2].map(function (k) { return { phase: 'owner', minute: k, rafMedian: 16.7 }; }) });
+  var sMid = M.summaryText(midRun), vMid = M.verdicts(midRun).R3;
+  check(sMid.indexOf('\nThe long run was under way at minute 3 when these results were kept: at classic, Grain classic, then the heaviest (onion); screen wake lock held.') >= 0 && vMid.ok === null &&
+        vMid.says === 'not yet: the run was under way when these results were kept' && !/under way/.test(M.summaryText(sample(M))) && M.verdicts(Object.assign(sample(M), { long: M.newResults().long })).R3.says === 'not run',
+    'a record kept while the run was under way says so in its summary, and at which minute (3); R3 says it was under way, not "not run"; a run done, or none, says neither (control)', sMid.split('\n').filter(function (l) { return /long run/.test(l); }).join(' | '));
+  // test.mjs keeps the run's record so and judges it at the start (the smoke closes a page during a run and opens another)
+  var runWiring = function (src) {
+    var out = [];
+    if (!/const runKey = \(\) => M\.RUN_PREFIX \+ R\.meta\.when;/.test(src)) out.push('the record is not under the open\'s own key');
+    if (!/function writeRun\(run\) \{\n  store\.set\(runKey\(\), \{ minute: runMinute\(run\), phase: run\.phase, segment: run\.seg \? run\.seg\.kind : null, startedAt: run\.startedAt \}\);\n\}/.test(src)) out.push('the record is not written whole into localStorage');
+    if ((src.match(/writeRun\(run\);/g) || []).length < 3) out.push('the record is not written at each phase, segment and minute');
+    if (!/navigator\.locks\.request\(runKey\(\), /.test(src)) out.push('the run holds no lock');
+    if (!/store\.del\(runKey\(\)\);\n  if \(run\.unlock\) run\.unlock\(\);/.test(src)) out.push('the run\'s end leaves its record or its lock');
+    if (!/runJudged = judgeLastRun\(\)/.test(src) || !/const \{ cut, last \} = M\.runsCut\(list, held, runKey\(\)\);/.test(src)) out.push('the start does not judge the records');
+    if (/hourglass-light-run'|store\.(get|set|del)\(RUN\b/.test(src)) out.push('the record is still in sessionStorage');
+    return out;
+  };
+  var runSession = TEST.replace("  store.set(runKey(), { minute: runMinute(run), phase: run.phase, segment: run.seg ? run.seg.kind : null, startedAt: run.startedAt });", "  store.set(runKey(), { minute: runMinute(run), phase: run.phase, segment: run.seg ? run.seg.kind : null, startedAt: run.startedAt }, true);");
+  check(runWiring(TEST).length === 0 && runSession !== TEST && runWiring(runSession).join() === 'the record is not written whole into localStorage',
+    'test.mjs keeps the run\'s record whole in localStorage under its open\'s key at each phase, segment and minute, holds the lock while it runs, lets both go at its end, and judges the records at the start (control: the record put in sessionStorage is caught)', runWiring(TEST).join('; '));
   // this round's 11: what the page says when it cannot measure: an offer shown is sent first; from the Home Screen, close the app and open it again
   var sA = M.stoppedSays({ at: ' during Costs' }), sB = M.stoppedSays({ at: ' at minute 3', offer: true, home: true }), sC = M.notStartedSays({ offer: true }), sD = M.notBackSays({ home: true });
   var mixHome = M.filesSay(Object.assign({}, { html: '', css: '', page: '4', light: 'x', sand: '11', sandExpected: '11' }, { home: true }));

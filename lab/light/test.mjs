@@ -103,7 +103,7 @@ const EDGE = [0xec / 255, 0xe9 / 255, 0xe2 / 255];     // the light look's --edg
 const TONES = HW.toneTable(palette('coarse'));
 /** The quality the live frames run at (the governor's input, plan B.2 setQuality): step 2's optics in f32. */
 const LIVE_QUALITY = Object.freeze({ optics: 'step2', precision: 'f32' });
-const STORE = 'hourglass-light-test', RUN = 'hourglass-light-run', PREFS = 'hourglass-light-prefs';
+const STORE = 'hourglass-light-test', PREFS = 'hourglass-light-prefs';
 /**
  * The results kept for later opens: one record an open, under a key of its own (measure.mjs KEPT_PREFIX and this open's start:
  * { stamp, opened, saved, text, copiedAt }), three opens' at most, so that no open's saves overwrite another's.
@@ -485,9 +485,7 @@ function staticFacts() {
     quick: QUICK, when: new Date().toISOString() });
   Object.assign(R.device, { gpu: !!navigator.gpu, hdrMedia: matchMedia('(dynamic-range: high)').matches, p3: matchMedia('(color-gamut: p3)').matches,
     dpr: window.devicePixelRatio || 1, screen: { w: screen.width, h: screen.height }, viewport: { w: window.innerWidth, h: window.innerHeight } });
-  const last = store.get(RUN, true);
-  store.del(RUN, true);              // (its line is said once: this open keeps it in its results, which the next open offers)
-  R.crash.lastRun = last && last.minute !== undefined ? { minute: last.minute, phase: last.phase, segment: last.segment } : 'none';
+  R.crash.lastRun = null;            // (judged at the start: judgeLastRun)
   R.crash.lost = 'none';
   // are the page's files of one build? (index.html's stamp and test.css's against the scripts': a reload soon after a new version can mix them)
   let html = '', css = '';
@@ -559,8 +557,8 @@ async function boot() {
   offers = M.offersOf(keptList(), stamp, R.meta.when).map(o => ({ ...o, copied: null }));
   showOffers();
   if (offers.length) log('results kept from earlier opens are offered: ' + offers.map(o => o.says).join(' '));
-  // (the last run did not end: this open keeps the line, so the next open offers it, and it is said this once)
-  if (R.crash.lastRun !== 'none') saveResults();
+  // (a long run of an earlier open that did not end: said once, and this open keeps the line, so the next open offers it)
+  runJudged = judgeLastRun().catch(e => { R.crash.lastRun = 'none'; fail('the last run\'s record: ' + String(e && e.message || e)); });
   listenTabs();
   showBuild();
   const checks = [{ code: 'nogpu', ok: !!navigator.gpu }];
@@ -570,7 +568,7 @@ async function boot() {
     noGPU(new Error('navigator.gpu is missing'), 'No WebGPU');
     blocked = 'start'; sayCannot();
     render();
-    readyResolve(snapshot());
+    runJudged.then(() => { render(); readyResolve(snapshot()); });
     return;
   }
   try {
@@ -673,7 +671,37 @@ function firstFrame(gpuMs) {
       log(`the live optics' env and caustics made in ${n(nowMs() - t0, 0)} ms after the first frame`);
     } catch (e) { fail('the live optics after the first frame: ' + String(e && e.message || e)); }
   })();
-  afterFirst.then(() => { render(); readyResolve(snapshot()); });
+  Promise.all([afterFirst, runJudged]).then(() => { render(); readyResolve(snapshot()); });
+}
+/* ---- the long run's record: a run cut short is said at the next open ---- */
+/** This open's long run record's key (localStorage), and the name of the Web Lock its run holds while it is under way. */
+const runKey = () => M.RUN_PREFIX + R.meta.when;
+/** Settles once the last run's record has been judged (judgeLastRun): ready waits for it. */
+let runJudged = Promise.resolve();
+/** The names of the Web Locks held now in this site's pages (a run under way holds one named as its record), or none known. */
+async function locksHeld() {
+  try { return new Set(((await navigator.locks.query()).held || []).map(l => l.name)); } catch (e) { return new Set(); }
+}
+/** A lock still seen held a moment after its page went (closed, or reloaded): a record whose lock is held is asked again after this. */
+const RUN_LOCK_GRACE_MS = 1500;
+/**
+ * The last long run that did not end, from an earlier open (its record kept, its page gone: the app closed, or reloaded by the
+ * system, during the run): R.crash.lastRun, its line at the top, and R7. Its record is removed (the line is said once: this open
+ * keeps it in its results, which the next open offers). Another tab's run under way holds its lock and is left alone.
+ */
+async function judgeLastRun() {
+  const list = store.keys(M.RUN_PREFIX).map(key => ({ key, rec: store.get(key) }));
+  let held = list.length ? await locksHeld() : new Set();
+  if (list.some(x => held.has(x.key))) { await sleep(RUN_LOCK_GRACE_MS); held = await locksHeld(); }
+  const { cut, last } = M.runsCut(list, held, runKey());
+  for (const k of cut) store.del(k);
+  R.crash.lastRun = last;
+  if (last !== 'none') { log(`the last run did not end: it stopped at minute ${last.minute} (${last.phase}, ${last.segment})`); saveResults(); }
+  render();
+}
+/** The run's record, whole (where it is now), under this open's key. */
+function writeRun(run) {
+  store.set(runKey(), { minute: runMinute(run), phase: run.phase, segment: run.seg ? run.seg.kind : null, startedAt: run.startedAt });
 }
 /**
  * A second tab of this page open at the same time (a BroadcastChannel): each says so, since their measures would share the GPU
@@ -1106,7 +1134,11 @@ async function runLong() {
   say('busy-text', 'The long run.' + (R.long.wakeLock === 'held' ? '' : ' ' + M.SCREEN_MAY_LOCK));
   // over: the run has ended (done, stopped, or the device lost by itself: runLost ends it at once, and this function,
   // should a lost device's promise ever settle, then changes nothing); wait: ends the wait for a phase's frames
-  const run = longRun = { phase: null, t: 0, seg: null, segAcc: null, minAcc: null, minute: 0, guard: M.newGuard(), window: [], pendingBurst: false, burstAt: null, kept: [], over: false, wait: null };
+  const run = longRun = { phase: null, t: 0, seg: null, segAcc: null, minAcc: null, minute: 0, guard: M.newGuard(), window: [], pendingBurst: false, burstAt: null, kept: [], over: false, wait: null,
+    startedAt: new Date().toISOString(), unlock: null };
+  // while the run is under way its page holds a Web Lock named as its record (localStorage, writeRun): a later open tells a run
+  // cut short (its page gone, and the lock with it) from another tab's run under way (judgeLastRun)
+  try { navigator.locks.request(runKey(), () => (run.over ? undefined : new Promise(r => { run.unlock = r; }))).catch(() => {}); } catch (e) { /* (no Web Locks: a later open counts a run left as cut short) */ }
   let stopped = false;
   try {
     for (const ph of L.phases) {
@@ -1117,7 +1149,8 @@ async function runLong() {
       if (run.over || gone) return;
       Object.assign(run, { phase: ph.id, t: 0, seg: M.segmentAt(0, L), segAcc: newAcc(), minAcc: newAcc(), minute: 0, guard: M.newGuard(), window: [] });
       live.mode = run.seg.kind; showMode(live.lightOn ? live.mode : 'sand');
-      store.set(RUN, { minute: runMinute(run), phase: ph.id, segment: run.seg.kind, startedAt: new Date().toISOString() }, true);
+      writeRun(run);
+      saveResults();                               // (kept now too: a run cut short in its first segment says it was under way)
       // the run's first burst (t = 0), then the frames
       await longBurst(run, 0);
       if (run.over || gone) return;
@@ -1139,7 +1172,7 @@ async function runLong() {
           if (st.minute !== null) {
             keep(run, R.long.minutes, run.minAcc, { phase: ph.id, minute: run.minute });
             run.minAcc = newAcc(); run.minute = st.minute;
-            store.set(RUN, { ...(store.get(RUN, true) || {}), minute: runMinute(run), phase: ph.id, segment: run.seg.kind }, true);
+            writeRun(run);
             renderLong();
             saveResults();
           }
@@ -1187,7 +1220,8 @@ function endRun(run, ended) {
   for (const k of run.kept) k.list[k.i] = accOut(k.acc, k.extra);
   R.long.totals = totals(R.long.segments);
   R.long.ended = ended;
-  store.del(RUN, true);
+  store.del(runKey());
+  if (run.unlock) run.unlock();
   const w = wake; wake = null;
   try { if (w) w.release().catch(() => {}); } catch (e) { /* (gone) */ }
   if (longRun === run) longRun = null;
@@ -1221,8 +1255,7 @@ function closeSegment(run, next) {
   keep(run, R.long.segments, run.segAcc, { phase: run.phase, index: run.seg.index, kind: run.seg.kind });
   run.segAcc = newAcc(); run.seg = next;
   live.mode = next.kind; showMode(live.lightOn ? live.mode : 'sand');
-  const cur = store.get(RUN, true) || {};
-  store.set(RUN, { ...cur, segment: next.kind }, true);
+  writeRun(run);
 }
 /** Every 5 minutes: the composite's cost by a burst at 3x (as section 3; used, the scale its target has), the run's clock stopped meanwhile. */
 async function longBurst(run, at) {

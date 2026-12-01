@@ -492,6 +492,25 @@ export function keptToDrop(list, own, stamp, max = KEPT_MAX) {
   return rest.slice().sort((a, b) => rank(a) - rank(b) || time(a) - time(b)).slice(0, rest.length - Math.max(0, room)).map(x => x.key);
 }
 
+/* ---- the long run's record while it runs, for a later open should the run be cut short ---- */
+/**
+ * The long run keeps where it is under a key of its open's own (this prefix and the open's start), in localStorage: a Home
+ * Screen app closed, or reloaded by the system, during the run loses its sessionStorage, not this. { minute, phase, segment,
+ * startedAt }. While the run is under way its page holds a Web Lock of the same name, which the browser lets go with the page.
+ */
+export const RUN_PREFIX = 'hourglass-light-run:';
+/**
+ * The long runs of other opens that did not end: list, the records ([{ key, rec }]); held, the names of the locks held now (a
+ * Set: another tab's run under way holds its own); own, this open's key. Returns { cut: the keys to remove (each record whose
+ * lock is not held, readable or not), last: the newest of those runs ({ minute, phase, segment }), or 'none' }.
+ */
+export function runsCut(list, held, own) {
+  const gone = (list || []).filter(x => x.key !== own && !(held && held.has(x.key)));
+  const ok = x => !!x.rec && typeof x.rec === 'object' && Number.isInteger(x.rec.minute);
+  const last = gone.filter(ok).sort((a, b) => String(b.rec.startedAt || '').localeCompare(String(a.rec.startedAt || '')))[0];
+  return { cut: gone.map(x => x.key), last: last ? { minute: last.rec.minute, phase: last.rec.phase, segment: last.rec.segment } : 'none' };
+}
+
 /* ---- what the page says when it cannot measure ---- */
 /**
  * Section 7's note once there are results Copy results has not copied yet (a measure begun, or new results kept, since the
@@ -593,7 +612,7 @@ export function verdicts(r) {
   v.R3 = lr && lr.sand && lr.light ? (() => {
     const worse = lr.light.guardTrips > lr.sand.guardTrips || lr.light.heldShare > lr.sand.heldShare + 0.02;
     return { ok: !worse, says: `heat guard trips: sand only ${lr.sand.guardTrips}, with the light ${lr.light.guardTrips}; time the sand was held below real time: ${(100 * lr.sand.heldShare).toFixed(1)} % against ${(100 * lr.light.heldShare).toFixed(1)} %` + (worse ? ': the light does worse' : ': no worse with the light') };
-  })() : { ok: null, says: 'not run' };
+  })() : { ok: null, says: r.long && r.long.ended === 'running' ? 'not yet: the run was under way when these results were kept' : 'not run' };
   const a = r.hdr && r.hdr.answer;
   v.R4 = a ? { ok: a === 'yes', says: a === 'yes' ? 'the bright patches glow: the excess is allowed (C4)' : `the answer was "${a}": SDR only` } : { ok: null, says: 'not asked' };
   const k = r.rhythm && r.rhythm.kind, m120 = (r.long && r.long.minutes || []).some(m => fin(m.rafMedian) && m.rafMedian < 9.6);
@@ -716,10 +735,11 @@ export function summaryText(r) {
     if (co.sweep) L.push(Array.isArray(co.sweep) ? '  synthetic sweep: ' + co.sweep.map(x => `${scaleOf(x)} ${x.iterations} ${said(x.ms)}`).join(', ') + (co.sweepSays ? '; ' + co.sweepSays : '') : `  synthetic sweep: ${co.sweep}`);
     if (co.timestamps) L.push(typeof co.timestamps !== 'object' ? `  timestamp-query: ${co.timestamps}` : co.timestamps.offered ? '  timestamp-query (the GPU\'s own times): ' + (co.timestamps.passes || []).map(p => `${p.label} ${n(p.ms, 3)}`).join(', ') : '  timestamp-query: not offered here');
   }
-  // 4 the long run
-  const lg = r.long || {};
+  // 4 the long run (kept while it ran: where it was then; its totals come at its end)
+  const lg = r.long || {}, runOf = `at ${lg.owner ? lg.owner.shape + ', Grain ' + lg.owner.grain : '-'}, then the heaviest (${lg.heaviest ? lg.heaviest.shape : '-'}); screen wake lock ${lg.wakeLock}`;
+  if (lg.ended === 'running') L.push(`The long run was under way at minute ${(lg.minutes || []).filter(x => !x.dropped).length} when these results were kept: ${runOf}.`);
   if (lg.totals) {
-    L.push(`The long run (${lg.ended}): at ${lg.owner ? lg.owner.shape + ', Grain ' + lg.owner.grain : '-'}, then the heaviest (${lg.heaviest ? lg.heaviest.shape : '-'}); screen wake lock ${lg.wakeLock}.`);
+    L.push(`The long run (${lg.ended}): ${runOf}.`);
     for (const k of ['sand', 'light']) {
       const t = lg.totals[k];
       if (t) L.push(`  ${k === 'sand' ? 'sand only' : 'sand + light'}: ${n(t.minutes, 1)} min, ${n(t.substepsPerS, 0)} substeps a second, simulated/real ${n(t.simReal, 3)}, frames skipped ${t.skipped}, rhythm ${n(t.rafMedian, 2)} ms, held below real time ${n(100 * t.heldShare, 1)} %, heat guard trips ${t.guardTrips}`);
