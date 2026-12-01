@@ -2,7 +2,7 @@
  "still": "brass-sun.all",
  "n": 20,
  "build": "optics-1",
- "stills": "stills-2",
+ "stills": "stills-3",
  "optics": 511,
  "opticsNames": [
   "REFRACT",
@@ -128,8 +128,8 @@
    "x": 102.214,
    "z": -76.597
   },
-  "gain": 12496.189,
-  "loss": 8300.791
+  "gain": 12497.475,
+  "loss": 8303.243
  },
  "silhouette": {
   "rows": [
@@ -209,11 +209,11 @@
  "caustics": {
   "counters": {
    "in": 221668.8,
-   "landed": 82651.39,
-   "escaped": 13722.51,
-   "absorbed": 113576.2,
-   "lost": 11673.88,
-   "takenBack": 73754.6
+   "landed": 82694.94,
+   "escaped": 13724.68,
+   "absorbed": 113525.91,
+   "lost": 11679.24,
+   "takenBack": 73800.24
   }
  }
 }

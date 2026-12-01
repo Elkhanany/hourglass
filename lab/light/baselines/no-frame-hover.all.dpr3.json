@@ -2,7 +2,7 @@
  "still": "no-frame-hover.all",
  "n": 18,
  "build": "optics-1",
- "stills": "stills-2",
+ "stills": "stills-3",
  "optics": 511,
  "opticsNames": [
   "REFRACT",
@@ -101,21 +101,21 @@
   }
  },
  "shadow": {
-  "px": 5228,
-  "cx": 250.317,
-  "cy": 766.624,
-  "sx": 54.674,
-  "sy": 11.501
+  "px": 5227,
+  "cx": 250.331,
+  "cy": 766.626,
+  "sx": 54.669,
+  "sy": 11.502
  },
  "causticAtlas": {
-  "peak": 1.691,
+  "peak": 1.683,
   "at": {
    "on": "table",
    "x": 85.513,
    "z": -65.463
   },
-  "gain": 21523.545,
-  "loss": 13444.695
+  "gain": 21525.293,
+  "loss": 13446.125
  },
  "silhouette": {
   "rows": [
@@ -195,11 +195,11 @@
  "caustics": {
   "counters": {
    "in": 221668.8,
-   "landed": 136898.09,
-   "escaped": 21541.43,
-   "absorbed": 48372.31,
-   "lost": 14804.91,
-   "takenBack": 119895.03
+   "landed": 136949.91,
+   "escaped": 21545.98,
+   "absorbed": 48300.81,
+   "lost": 14811.68,
+   "takenBack": 119946.1
   }
  }
 }

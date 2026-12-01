@@ -2,7 +2,7 @@
  "still": "moonstone-sunlit.all",
  "n": 3,
  "build": "optics-1",
- "stills": "stills-2",
+ "stills": "stills-3",
  "optics": 511,
  "opticsNames": [
   "REFRACT",
@@ -34,7 +34,7 @@
    "mean": [
     215.49,
     189.25,
-    162.67
+    162.68
    ],
    "luma": 192.91,
    "lab": [
@@ -67,8 +67,8 @@
    "luma": 115.2,
    "lab": [
     50.759,
-    11.33,
-    16.795
+    11.329,
+    16.794
    ]
   },
   "roomMiddle": {
@@ -115,21 +115,21 @@
   }
  },
  "shadow": {
-  "px": 17015,
-  "cx": 210.693,
-  "cy": 777.301,
-  "sx": 94.72,
-  "sy": 15.186
+  "px": 17009,
+  "cx": 210.634,
+  "cy": 777.309,
+  "sx": 94.684,
+  "sy": 15.184
  },
  "causticAtlas": {
-  "peak": 0.898,
+  "peak": 0.903,
   "at": {
    "on": "table",
-   "x": 102.214,
-   "z": -76.597
+   "x": 109.636,
+   "z": -84.019
   },
-  "gain": 12497.475,
-  "loss": 8303.243
+  "gain": 12506.949,
+  "loss": 8317.885
  },
  "silhouette": {
   "rows": [
@@ -209,11 +209,11 @@
  "caustics": {
   "counters": {
    "in": 221668.8,
-   "landed": 82694.94,
-   "escaped": 13724.68,
-   "absorbed": 113525.91,
-   "lost": 11679.24,
-   "takenBack": 73800.24
+   "landed": 82864,
+   "escaped": 13733.91,
+   "absorbed": 113327.82,
+   "lost": 11697.91,
+   "takenBack": 73979.74
   }
  }
 }

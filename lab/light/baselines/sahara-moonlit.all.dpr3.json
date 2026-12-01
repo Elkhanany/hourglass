@@ -2,7 +2,7 @@
  "still": "sahara-moonlit.all",
  "n": 2,
  "build": "optics-1",
- "stills": "stills-2",
+ "stills": "stills-3",
  "optics": 511,
  "opticsNames": [
   "REFRACT",
@@ -122,14 +122,14 @@
   "sy": 15.186
  },
  "causticAtlas": {
-  "peak": 0.898,
+  "peak": 0.899,
   "at": {
    "on": "table",
    "x": 102.214,
    "z": -76.597
   },
-  "gain": 12497.475,
-  "loss": 8303.243
+  "gain": 12500.142,
+  "loss": 8305.932
  },
  "silhouette": {
   "rows": [
@@ -209,11 +209,11 @@
  "caustics": {
   "counters": {
    "in": 221668.8,
-   "landed": 82694.94,
-   "escaped": 13724.68,
-   "absorbed": 113525.91,
-   "lost": 11679.24,
-   "takenBack": 73800.24
+   "landed": 82715.96,
+   "escaped": 13725.59,
+   "absorbed": 113502.99,
+   "lost": 11680.51,
+   "takenBack": 73821.2
   }
  }
 }

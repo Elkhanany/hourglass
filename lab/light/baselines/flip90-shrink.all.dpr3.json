@@ -2,7 +2,7 @@
  "still": "flip90-shrink.all",
  "n": 11,
  "build": "optics-1",
- "stills": "stills-2",
+ "stills": "stills-3",
  "optics": 511,
  "opticsNames": [
   "REFRACT",
@@ -36,7 +36,7 @@
     201.95,
     172.55
    ],
-   "luma": 205.35,
+   "luma": 205.36,
    "lab": [
     83.191,
     4.516,
@@ -52,7 +52,7 @@
    ],
    "luma": 208.35,
    "lab": [
-    83.931,
+    83.932,
     4.382,
     17.478
    ]
@@ -122,24 +122,24 @@
   "sy": 2.454
  },
  "causticAtlas": {
-  "peak": 0.426,
+  "peak": 0.428,
   "at": {
    "on": "table",
    "x": 306.872,
    "z": -301.95
   },
-  "gain": 2060.858,
-  "loss": 1460.071
+  "gain": 2125.813,
+  "loss": 1534.313
  },
  "silhouette": null,
  "caustics": {
   "counters": {
    "in": 211276.84,
-   "landed": 48629.61,
-   "escaped": 21437.94,
-   "absorbed": 128022.08,
-   "lost": 13150.2,
-   "takenBack": 42859.2
+   "landed": 53714.29,
+   "escaped": 21395.04,
+   "absorbed": 122084.99,
+   "lost": 14045.7,
+   "takenBack": 48039.82
   }
  }
 }

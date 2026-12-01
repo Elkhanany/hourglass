@@ -2,7 +2,7 @@
  "still": "moonstone-moonlit.all",
  "n": 4,
  "build": "optics-1",
- "stills": "stills-2",
+ "stills": "stills-3",
  "optics": 511,
  "opticsNames": [
   "REFRACT",
@@ -115,21 +115,21 @@
   }
  },
  "shadow": {
-  "px": 17015,
-  "cx": 210.693,
-  "cy": 777.301,
-  "sx": 94.72,
-  "sy": 15.186
+  "px": 17006,
+  "cx": 210.603,
+  "cy": 777.312,
+  "sx": 94.663,
+  "sy": 15.183
  },
  "causticAtlas": {
-  "peak": 0.898,
+  "peak": 0.904,
   "at": {
    "on": "table",
-   "x": 102.214,
-   "z": -76.597
+   "x": 109.636,
+   "z": -84.019
   },
-  "gain": 12497.475,
-  "loss": 8303.243
+  "gain": 12511.809,
+  "loss": 8324.567
  },
  "silhouette": {
   "rows": [
@@ -209,11 +209,11 @@
  "caustics": {
   "counters": {
    "in": 221668.8,
-   "landed": 82694.94,
-   "escaped": 13724.68,
-   "absorbed": 113525.91,
-   "lost": 11679.24,
-   "takenBack": 73800.24
+   "landed": 82987.44,
+   "escaped": 13738.78,
+   "absorbed": 113189.37,
+   "lost": 11709.04,
+   "takenBack": 74106.86
   }
  }
 }

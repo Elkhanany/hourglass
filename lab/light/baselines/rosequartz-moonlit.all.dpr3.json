@@ -2,7 +2,7 @@
  "still": "rosequartz-moonlit.all",
  "n": 6,
  "build": "optics-1",
- "stills": "stills-2",
+ "stills": "stills-3",
  "optics": 511,
  "opticsNames": [
   "REFRACT",
@@ -64,7 +64,7 @@
     18.39,
     17.01
    ],
-   "luma": 19.66,
+   "luma": 19.67,
    "lab": [
     6.476,
     2.776,
@@ -128,8 +128,8 @@
    "x": 109.636,
    "z": -84.019
   },
-  "gain": 12529.929,
-  "loss": 8331.522
+  "gain": 12532.27,
+  "loss": 8334.266
  },
  "silhouette": {
   "rows": [
@@ -209,11 +209,11 @@
  "caustics": {
   "counters": {
    "in": 221668.8,
-   "landed": 82811.5,
-   "escaped": 13728.29,
-   "absorbed": 113408.53,
-   "lost": 11676.15,
-   "takenBack": 73907.36
+   "landed": 82854.31,
+   "escaped": 13730.04,
+   "absorbed": 113361.75,
+   "lost": 11678.14,
+   "takenBack": 73951.05
   }
  }
 }
