@@ -212,6 +212,7 @@ function keptList() { return store.keys(KEPT).map(key => ({ key, rec: store.get(
  * over; at most three opens' are kept (measure.mjs keptToDrop). A record copied and not changed since keeps its mark.
  */
 function saveResults(text = M.resultsText(R)) {
+  if (copyShown !== null && text !== copyShown) newSinceCopy();
   if (!stamp) return;
   const key = ownKey(), was = store.get(key);
   const rec = { stamp, opened: R.meta.when, saved: new Date().toISOString(), text };
@@ -1365,6 +1366,18 @@ async function runProbe() {
 function snapshot() { return JSON.parse(JSON.stringify({ ...R, verdicts: M.verdicts(R) }, (k, v) => (typeof v === 'number' && !Number.isFinite(v) ? String(v) : v))); }
 /** What a Copy results tapped before the page has started adds (its results are nearly empty). */
 const EARLY_SAYS = 'The page had not started yet: copy again once the glass shows.';
+/** The text Copy results last put in section 7's box (copied or not), while it is still this open's results; else null. */
+let copyShown = null;
+/**
+ * There are results Copy results has not copied yet (a measure begun, or new results kept, since the last Copy): the old note
+ * and the old text below it go, and section 7 says to copy again.
+ */
+function newSinceCopy() {
+  copyShown = null;
+  const ta = $('results-text');
+  if (ta) { ta.value = ''; ta.hidden = true; }
+  say('copy-note', M.NEW_SINCE_COPY);
+}
 /**
  * Copy results: this open's text, kept for later opens too, to the clipboard (and into the box below the button); once copied,
  * this open's kept record is marked so, and no later open offers it again (unless this open measures more).
@@ -1372,6 +1385,7 @@ const EARLY_SAYS = 'The page had not started yet: copy again once the glass show
 function copyResults() {
   const early = !live.started && !cannot();
   const text = (early ? EARLY_SAYS + '\n' : '') + M.resultsText(R), key = ownKey();
+  copyShown = text;
   saveResults(text);
   return copyText(text, 'results-text', 'copy-note', () => {
     markCopied(key, text);
@@ -1444,6 +1458,7 @@ let quickOn = false;
 function measuring(on, text = '', { stop = true } = {}) {
   if (on) {
     document.body.classList.add('measuring');
+    if (copyShown !== null) newSinceCopy();          // (what Copy results copied before this measure is not all there is now)
     if (!quickOn && !gone) stopNow = false;          // (the graphics stopped: their Stop stays, whatever begins)
     $('busy').hidden = false; $('b-stop').hidden = !stop; say('busy-text', text);
     return;

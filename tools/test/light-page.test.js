@@ -536,7 +536,7 @@ function sample(M) {
   // this round's 5: the stamps cannot drift. A hash of the page's own files is kept here beside PAGE_BUILD: when any of them
   // changes, PAGE_BUILD is raised (and with it the meta, test.css's and each module's: the check above), and this record
   // written again (the reviewer's run 3: four of the page's files changed, no stamp raised, a silent mix of old and new)
-  var PAGE_FILES = { build: '5', sha256: '1639c5582d26bd3ed02104111d8d408c14cf13f5f764227e001c77a9643c896f' };
+  var PAGE_FILES = { build: '5', sha256: '6031b2cbf6055dd6342817265947b72f2a52bdd007c31191c3f39ee9efcd11de' };
   var PAGE_LIST = ['index.html', 'test.css', 'test.mjs', 'measure.mjs', 'test-gpu.mjs', 'host-web.mjs'], crypto = require('crypto');
   var filesHash = function (read) { var h = crypto.createHash('sha256'); PAGE_LIST.forEach(function (f) { h.update(f + '\n' + read(f) + '\n'); }); return h.digest('hex'); };
   var buildRule = function (read, kept) {
@@ -645,6 +645,22 @@ function sample(M) {
   check(lessRow(neg.costs) === 'one submit a frame / two | 14.000 ms / 14.200 ms: 4.9 % less' && lessRow(sample(M).costs) === 'one submit a frame / two | 14.000 ms / 14.200 ms: 1.4 % more' &&
         lessAt710(neg.costs) === 'one submit a frame / two | 14.000 ms / 14.200 ms: -4.9 % more' && lessAt710(sample(M).costs) === lessRow(sample(M).costs),
     'section 3\'s row of one submit against two says "less" below zero, as the summary does (control: ecac710\'s row, the same above zero, said "-4.9 % more")', lessRow(neg.costs));
+  // (fix3, finding 2) section 7's "Copied" note and the text below it go when a measure begins or new results are kept, and the
+  // note then says to copy again (the smoke sees it on the page; here, that test.mjs is wired so)
+  var copyWiring = function (src) {
+    var out = [];
+    if (!/if \(on\) \{\n    document\.body\.classList\.add\('measuring'\);\n    if \(copyShown !== null\) newSinceCopy\(\);/.test(src)) out.push('a measure begun leaves the old note and text');
+    if (!/function saveResults\(text = M\.resultsText\(R\)\) \{\n  if \(copyShown !== null && text !== copyShown\) newSinceCopy\(\);/.test(src)) out.push('new results kept leave the old note and text');
+    if (!/copyShown = text;\n  saveResults\(text\);/.test(src)) out.push('Copy results does not mark the text it shows');
+    if (!/function newSinceCopy\(\) \{\n  copyShown = null;\n  const ta = \$\('results-text'\);\n  if \(ta\) \{ ta\.value = ''; ta\.hidden = true; \}\n  say\('copy-note', M\.NEW_SINCE_COPY\);\n\}/.test(src)) out.push('the note and the box are not cleared');
+    return out;
+  };
+  var noMeasureClear = TEST.replace("    if (copyShown !== null) newSinceCopy();          // (what Copy results copied", '    // (what Copy results copied');
+  var noSaveClear = TEST.replace('  if (copyShown !== null && text !== copyShown) newSinceCopy();\n  if (!stamp) return;', '  if (!stamp) return;');
+  check(copyWiring(TEST).length === 0 && M.NEW_SINCE_COPY === 'New results since your last copy: tap Copy results again.',
+    'section 7\'s old "Copied" note and its text go when a measure begins and when new results are kept; the note then says "' + M.NEW_SINCE_COPY + '" (ecac710 kept "Copied to the clipboard" over the old text)', copyWiring(TEST).join('; '));
+  check(noMeasureClear !== TEST && noSaveClear !== TEST && copyWiring(noMeasureClear).join() === 'a measure begun leaves the old note and text' && copyWiring(noSaveClear).join() === 'new results kept leave the old note and text',
+    'control: test.mjs with either clearing taken out is caught', copyWiring(noMeasureClear).concat(copyWiring(noSaveClear)).join('; '));
   // (this round's finding 1) a measure under way when the graphics stopped by themselves is dropped: its field says so, no rule is
   // judged on it, and the summary says which it was
   var D = M.DROPPED, lostAt = { at: '2026-12-01T15:00:00Z', during: 'during Costs', reason: 'destroyed', message: 'Device was destroyed.', dropped: 'the composite at 3x, f32, step2' };

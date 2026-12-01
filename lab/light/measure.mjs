@@ -493,6 +493,12 @@ export function keptToDrop(list, own, stamp, max = KEPT_MAX) {
 }
 
 /* ---- what the page says when it cannot measure ---- */
+/**
+ * Section 7's note once there are results Copy results has not copied yet (a measure begun, or new results kept, since the
+ * last copy): the old note ("Copied to the clipboard") and the old text below it go.
+ */
+export const NEW_SINCE_COPY = 'New results since your last copy: tap Copy results again.';
+
 /** How to open the page again: a Home Screen web app has no reload button. */
 export function reopenSays(home) { return home ? 'close the app and open it again' : 'reload'; }
 /** When an earlier open's results are offered, they are sent first (copying anything else replaces them on the clipboard). */
