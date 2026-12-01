@@ -1204,11 +1204,12 @@ async function runLong() {
           addTo(run.segAcc, row); addTo(run.minAcc, row);
           run.window.push(row); while (run.window.length && row.t - run.window[0].t > 1000) run.window.shift();
           const real = run.window.reduce((a, r) => a + r.dt, 0), sim = run.window.reduce((a, r) => a + (r.sim || 0), 0);
-          // (each trip counted in the segment's and the minute's rows; one log line a segment, at its first: a phone whose sand falls
-          // behind would otherwise fill Copy results' log with them)
+          // (each trip counted in the segment's and the minute's rows, and in the summary; one log line a segment, at its first: a
+          // phone whose sand falls behind would otherwise fill Copy results' log with them. Its words are short: a full run's Copy
+          // results stays under 40,000 characters)
           if (M.guardStep(run.guard, row.t, real >= 0.5 ? sim / real : NaN)) {
             run.segAcc.guardTrips++; run.minAcc.guardTrips++;
-            if (run.segAcc.guardTrips === 1) log(`heat guard trip (${run.phase}, ${run.seg.kind}): this segment's next ones are counted, not logged`);
+            if (run.segAcc.guardTrips === 1) log(`heat guard trip (${run.phase}, ${run.seg.kind})`);
           }
           say('busy-text', M.runSays(run, L, R.long.wakeLock));
         };

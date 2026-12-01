@@ -536,7 +536,7 @@ function sample(M) {
   // this round's 5: the stamps cannot drift. A hash of the page's own files is kept here beside PAGE_BUILD: when any of them
   // changes, PAGE_BUILD is raised (and with it the meta, test.css's and each module's: the check above), and this record
   // written again (the reviewer's run 3: four of the page's files changed, no stamp raised, a silent mix of old and new)
-  var PAGE_FILES = { build: '5', sha256: 'c240011e76529869d8ba10c770275d7fd716bb2b076171c9bdb1b4fdb041a235' };
+  var PAGE_FILES = { build: '5', sha256: '61fd713134304c75dd2c59eabf7551478d54998e938db10e292e211d58871154' };
   var PAGE_LIST = ['index.html', 'test.css', 'test.mjs', 'measure.mjs', 'test-gpu.mjs', 'host-web.mjs'], crypto = require('crypto');
   var filesHash = function (read) { var h = crypto.createHash('sha256'); PAGE_LIST.forEach(function (f) { h.update(f + '\n' + read(f) + '\n'); }); return h.digest('hex'); };
   var buildRule = function (read, kept) {
@@ -804,7 +804,7 @@ function sample(M) {
         !/if \(hidden && run\.hiddenAt === null\) \{ h\.times\+\+; run\.hiddenAt = nowMs\(\); \}\n  else if \(!hidden && run\.hiddenAt !== null\) \{ h\.s \+= \(nowMs\(\) - run\.hiddenAt\) \/ 1000; run\.hiddenAt = null; \}/.test(src)) out.push('the run\'s hidden time is not counted');
     return out;
   };
-  var guard710 = TEST.replace("            if (run.segAcc.guardTrips === 1) log(`heat guard trip (${run.phase}, ${run.seg.kind}): this segment's next ones are counted, not logged`);", '            log(`heat guard trip (${run.phase}, ${run.seg.kind})`);');
+  var guard710 = TEST.replace("            if (run.segAcc.guardTrips === 1) log(`heat guard trip (${run.phase}, ${run.seg.kind})`);", '            log(`heat guard trip (${run.phase}, ${run.seg.kind})`);');
   check(guardWiring(TEST).length === 0,
     'test.mjs: the heat guard logs its first trip of a segment only (each trip counted); the page\'s own log keeps its start; the run\'s hidden time is counted when the page is hidden and shown, and at the run\'s end', guardWiring(TEST).join('; '));
   check(guard710 !== TEST && guardWiring(guard710).join() === 'the heat guard logs more than one line a segment',
