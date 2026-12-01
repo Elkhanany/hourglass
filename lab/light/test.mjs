@@ -100,8 +100,11 @@ const TONES = HW.toneTable(palette('coarse'));
 /** The quality the live frames run at (the governor's input, plan B.2 setQuality): step 2's optics in f32. */
 const LIVE_QUALITY = Object.freeze({ optics: 'step2', precision: 'f32' });
 const STORE = 'hourglass-light-test', RUN = 'hourglass-light-run', PREFS = 'hourglass-light-prefs';
-/** The results kept for the next open (one record: this build's stamp, when this open began, when they were saved, Copy results' text). */
-const RESULTS = 'hourglass-light-results';
+/**
+ * The results kept for later opens: one record an open, under a key of its own (measure.mjs KEPT_PREFIX and this open's start:
+ * { stamp, opened, saved, text, copiedAt }), three opens' at most, so that no open's saves overwrite another's.
+ */
+const KEPT = M.KEPT_PREFIX;
 /**
  * localStorage, or sessionStorage (session: true). Each area is reached inside its try: where site data is blocked, WebKit's
  * getter itself throws ("The operation is insecure."), and the page then keeps nothing but works.
@@ -137,11 +140,13 @@ let pipeGroup = 'start';
 /** Whose pipeline: the light's are labelled light/..., the page's own light-test/...; the rest, while starting, Real sand's. */
 const groupOf = desc => { const l = desc && desc.label || ''; return /^light\//.test(l) ? 'light' : /^light-test\//.test(l) ? 'page' : pipeGroup === 'start' ? 'sand' : pipeGroup; };
 const prefs = Object.assign({ shape: 'classic', grain: 'classic' }, store.get(PREFS) || {});
+/** The page runs from the Home Screen (a web app on its own): it has no reload button, so the page says "close the app and open it again". */
+const HOME = (() => { try { return navigator.standalone === true || matchMedia('(display-mode: standalone)').matches; } catch (e) { return false; } })();
 /** An iPhone or iPad (an iPad may say Macintosh). */
 const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
-/** The device lost by itself (not by section 0's button): { at, during, reason, message, says }; null while it works. */
+/** The device lost by itself (not by section 0's button): { at, atSays, during, reason, message, dropped }; null while it works. */
 let gone = null;
-/** The page did not start (no WebGPU, no device, an error), or the graphics did not come back: what the section buttons say; null. */
+/** The page did not start (no WebGPU, no device, an error: 'start'), or the graphics did not come back ('rebuild'); null. */
 let blocked = null;
 /** What is being measured now, for a loss's report ('Costs'); null at rest. */
 let section = null;
@@ -167,9 +172,8 @@ async function lostNow() {
 }
 /** This build's stamp (the page's, the light's and Real sand's builds): the kept results are this build's. */
 let stamp = null;
-/** The results an earlier open of this build kept, offered at the top: { says, text }; null. */
-let offer = null;
-const NOT_STARTED = 'The page did not start: tap Copy results and send it.';
+/** The results earlier opens of this build kept, offered at the top: [{ key, says, text, copied (a Date once its Copy worked) }]. */
+let offers = [];
 
 function log(s) { R.log.push(`${Math.round(nowMs())} ${s}`); if (R.log.length > 300) R.log.splice(1, 1); }
 function fail(s) { R.errors.push(s); log('error: ' + s); }
@@ -195,10 +199,26 @@ function listenErrors(dev) {
 }
 /** Keep the results for the next open (localStorage: a reload, a tab iOS put away, or the page's own advice to open it again, loses nothing). */
 let keepRefused = false;
+/** This open's key among the kept records. */
+const ownKey = () => KEPT + R.meta.when;
+/** The kept records: [{ key, rec }]. */
+function keptList() { return store.keys(KEPT).map(key => ({ key, rec: store.get(key) })); }
+/**
+ * Keep this open's results for later opens, under its own key: an earlier open's record, or another tab's, is never written
+ * over; at most three opens' are kept (measure.mjs keptToDrop). A record copied and not changed since keeps its mark.
+ */
 function saveResults(text = M.resultsText(R)) {
   if (!stamp) return;
-  const ok = store.set(RESULTS, { stamp, opened: R.meta.when, saved: new Date().toISOString(), text });
-  if (!ok && !keepRefused) { keepRefused = true; log('the results could not be kept for the next open (localStorage refused them)'); }
+  const key = ownKey(), was = store.get(key);
+  const rec = { stamp, opened: R.meta.when, saved: new Date().toISOString(), text };
+  if (was && was.copiedAt && was.text === text) rec.copiedAt = was.copiedAt;
+  if (!store.set(key, rec)) { if (!keepRefused) { keepRefused = true; log('the results could not be kept for the next open (this browser refused them)'); } return; }
+  for (const k of M.keptToDrop(keptList(), key, stamp)) store.del(k);
+}
+/** A kept record whose text was copied whole is marked so: no later open offers it again. */
+function markCopied(key, text) {
+  const rec = store.get(key);
+  if (rec && rec.text === text) { rec.copiedAt = new Date().toISOString(); store.set(key, rec); }
 }
 function say(id, text) { const e = $(id); if (e) e.textContent = text; }
 const n = M.n;
@@ -452,18 +472,19 @@ function resumeLive() { busy = false; live.lastNow = 0; live.lastDrawn = 0; pace
  *  0 and 1: the start, this device
  * ---------------------------------------------------------------------------------------- */
 function staticFacts() {
-  const ua = navigator.userAgent, standalone = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+  const ua = navigator.userAgent, standalone = HOME;
   Object.assign(R.meta, { light: LIGHT_BUILD, lightKind: LIGHT_KIND, sand: BUILD, sandExpected: BUILD_EXPECTED, sandLight: sandLightSays(), ua, standalone, where: M.whereOpened({ standalone, ua, ios: IOS }),
     quick: QUICK, when: new Date().toISOString() });
   Object.assign(R.device, { gpu: !!navigator.gpu, hdrMedia: matchMedia('(dynamic-range: high)').matches, p3: matchMedia('(color-gamut: p3)').matches,
     dpr: window.devicePixelRatio || 1, screen: { w: screen.width, h: screen.height }, viewport: { w: window.innerWidth, h: window.innerHeight } });
   const last = store.get(RUN, true);
+  store.del(RUN, true);              // (its line is said once: this open keeps it in its results, which the next open offers)
   R.crash.lastRun = last && last.minute !== undefined ? { minute: last.minute, phase: last.phase, segment: last.segment } : 'none';
   R.crash.lost = 'none';
   // are the page's files of one build? (index.html's stamp and test.css's against the scripts': a reload soon after a new version can mix them)
   let html = '', css = '';
   try { html = (document.querySelector('meta[name="light-test-build"]') || {}).content || ''; css = getComputedStyle(document.documentElement).getPropertyValue('--page-build').trim().replace(/^["']|["']$/g, ''); } catch (e) { /* (said below) */ }
-  const files = M.filesSay({ html, css, page: M.PAGE_BUILD, light: LIGHT_BUILD, sand: BUILD, sandExpected: BUILD_EXPECTED });
+  const files = M.filesSay({ html, css, page: M.PAGE_BUILD, light: LIGHT_BUILD, sand: BUILD, sandExpected: BUILD_EXPECTED, home: HOME });
   R.meta.files = files.one ? 'one build' : `a mix of old and new files (${files.detail})`;
   say('mix', files.one ? '' : files.says);
 }
@@ -473,8 +494,27 @@ function blockSections(says) {
   for (const id of SECTION_BUTTONS) { const b = $(id); if (b) { b.textContent = says; b.classList.add('quiet'); } }
 }
 const SECTION_BUTTONS = ['b-quick', 'b-loss', 'b-rhythm', 'b-costs', 'b-long', 'b-probe'];
-/** Why the sections cannot measure now, or null. */
-function cannot() { return gone ? gone.says : blocked; }
+/**
+ * Why the sections cannot measure now, in the page's words, or null: the graphics stopped, the page did not start, or the
+ * graphics did not come back; an earlier open's results shown and not yet copied are to be sent first; from the Home Screen
+ * the page is closed and opened again (it has no reload).
+ */
+function cannot() {
+  const o = { offer: offers.some(x => !x.copied), home: HOME };
+  return gone ? M.stoppedSays({ at: gone.atSays, ...o }) : blocked === 'rebuild' ? M.notBackSays(o) : blocked ? M.notStartedSays(o) : null;
+}
+/** The page cannot measure: every section's button, and (the graphics stopped, or did not come back) #status and the bar, say so as it now stands. */
+function sayCannot() {
+  const says = cannot();
+  if (!says) return;
+  blockSections(says);
+  if (gone || blocked === 'rebuild') say('status', says);
+  if (gone) {
+    say('busy-text', says);
+    document.body.classList.add('stopped');
+    document.documentElement.style.setProperty('--bar-h', Math.ceil($('busy').getBoundingClientRect().height + 10) + 'px');
+  }
+}
 function noGPU(e, why) {
   const nt = $('notice');
   nt.innerHTML = '';
@@ -497,16 +537,20 @@ async function boot() {
   stamp = M.stampOf(M.PAGE_BUILD, LIGHT_BUILD, BUILD);
   const sk = M.startKind(store.get(STORE), stamp);
   Object.assign(R.start, { kind: sk.kind, opens: sk.opens });
-  // what an earlier open of this build measured and kept: offered at the top, apart from this open's numbers
-  offer = M.lastOpen(store.get(RESULTS), stamp, R.meta.when);
-  if (offer) { say('last-says', offer.says); $('last').hidden = false; log('results kept from the last open are offered: ' + offer.says); }
+  // what earlier opens of this build measured and kept: offered at the top, each with its time, apart from this open's numbers
+  offers = M.offersOf(keptList(), stamp, R.meta.when).map(o => ({ ...o, copied: null }));
+  showOffers();
+  if (offers.length) log('results kept from earlier opens are offered: ' + offers.map(o => o.says).join(' '));
+  // (the last run did not end: this open keeps the line, so the next open offers it, and it is said this once)
+  if (R.crash.lastRun !== 'none') saveResults();
+  listenTabs();
   showBuild();
   const checks = [{ code: 'nogpu', ok: !!navigator.gpu }];
   if (!navigator.gpu) {
     realWhy(checks);
     for (const k of Object.keys(R.device)) if (R.device[k] === null) R.device[k] = 'n/a: no WebGPU';
     noGPU(new Error('navigator.gpu is missing'), 'No WebGPU');
-    blocked = NOT_STARTED; blockSections(blocked);
+    blocked = 'start'; sayCannot();
     render();
     readyResolve(snapshot());
     return;
@@ -519,7 +563,7 @@ async function boot() {
     realWhy(checks);
     R.device.deviceError = e && e.deviceError || String(e && e.message || e);
     noGPU(e, code === 'noadapter' ? 'No adapter' : 'No device');
-    blocked = NOT_STARTED; blockSections(blocked);
+    blocked = 'start'; sayCannot();
     render();
     readyReject(e);
     return;
@@ -586,7 +630,7 @@ async function boot() {
     realWhy(checks);
     fail('could not start: ' + String(e && e.message || e));
     say('status', 'Could not start: ' + String(e && e.message || e) + ' (Copy results has the details)');
-    blocked = NOT_STARTED; blockSections(blocked);
+    blocked = 'start'; sayCannot();
     render();
     readyReject(e);
   }
@@ -608,6 +652,31 @@ async function firstFrame(gpuMs) {
     log(`the live optics' env and caustics made in ${n(nowMs() - t0, 0)} ms after the first frame`);
   }, e => fail('the live optics after the first frame: ' + String(e && e.message || e)));
   afterFirst.then(() => { render(); readyResolve(snapshot()); });
+}
+/**
+ * A second tab of this page open at the same time (a BroadcastChannel): each says so, since their measures would share the GPU
+ * (their results are kept apart). A tab that goes says so too.
+ */
+function listenTabs() {
+  let bc = null;
+  try { bc = new BroadcastChannel('hourglass-light'); } catch (e) { return; }
+  const me = R.meta.when + ' ' + Math.random().toString(36).slice(2, 8), others = new Set();
+  const show = () => say('tabs', others.size ? 'This page is also open in another tab: close one.' : '');
+  bc.onmessage = e => {
+    const m = e.data || {};
+    if (!m.id || m.id === me) return;
+    if (m.kind === 'bye') others.delete(m.id);
+    else {
+      if (!others.has(m.id)) log('another tab of this page is open');
+      others.add(m.id);
+      if (m.kind === 'hello') bc.postMessage({ kind: 'here', id: me });
+    }
+    show();
+  };
+  const hello = () => { try { bc.postMessage({ kind: 'hello', id: me }); } catch (e) { /* (closed) */ } };
+  hello();
+  addEventListener('pagehide', () => { try { bc.postMessage({ kind: 'bye', id: me }); } catch (e) { /* (closed) */ } });
+  addEventListener('pageshow', e => { if (e.persisted) { others.clear(); show(); hello(); } });
 }
 function showBuild() {
   const same = BUILD === BUILD_EXPECTED;
@@ -631,8 +700,7 @@ function onLost(info) {
   // the measure under way is dropped: in the long run its segment and minute (and a burst), else the one in flight
   const dropped = run ? runDropped(run) : inFlight ? inFlight.what : 'none';
   gone = { at: new Date().toISOString(), during: run ? `in the long run, ${at} (${run.phase === 'heaviest' ? 'the heaviest glass' : 'your glass'})` : section ? at : 'at rest',
-    reason: String(info.reason || 'unknown'), message: String(info.message || '').replace(/\s+/g, ' ').slice(0, 160), dropped,
-    says: `The graphics stopped${at ? ' ' + at : ''}. Your results so far are kept: tap Copy results, then reload.` };
+    reason: String(info.reason || 'unknown'), message: String(info.message || '').replace(/\s+/g, ' ').slice(0, 160), dropped, atSays: at ? ' ' + at : '' };
   R.crash.lost = { at: gone.at, during: gone.during, reason: gone.reason, message: gone.message, dropped };
   if (!run && inFlight) inFlight.failed(DROPPED);
   fail('the device was lost by itself: ' + gone.reason + (gone.message ? ': ' + gone.message : ''));
@@ -642,8 +710,7 @@ function onLost(info) {
   if (keptResolve) keptResolve('n/a: the graphics stopped by themselves first');
   quickOn = false;
   measuring(false);                 // the sections back (Copy results), the bar kept with what happened and what to do
-  say('status', gone.says);
-  blockSections(gone.says);
+  sayCannot();
   render();
 }
 
@@ -722,7 +789,7 @@ async function runLoss(o = {}) {
     if (e === LOST_TOO || gone) { drop(DROPPED); log('the new device was lost too, during the rebuild'); }
     else {
       fail('the rebuild failed: ' + String(e && e.message || e));
-      blocked = 'The graphics did not come back: tap Copy results, then reload.'; blockSections(blocked); say('status', blocked);
+      blocked = 'rebuild'; sayCannot();
     }
   }
   lossRun = null;
@@ -1275,18 +1342,51 @@ async function runProbe() {
  *  7: the results
  * ---------------------------------------------------------------------------------------- */
 function snapshot() { return JSON.parse(JSON.stringify({ ...R, verdicts: M.verdicts(R) }, (k, v) => (typeof v === 'number' && !Number.isFinite(v) ? String(v) : v))); }
-/** Copy results: this open's text, kept for the next open too, to the clipboard (and into the box below the button). */
+/** What a Copy results tapped before the page has started adds (its results are nearly empty). */
+const EARLY_SAYS = 'The page had not started yet: copy again once the glass shows.';
+/**
+ * Copy results: this open's text, kept for later opens too, to the clipboard (and into the box below the button); once copied,
+ * this open's kept record is marked so, and no later open offers it again (unless this open measures more).
+ */
 function copyResults() {
-  const text = M.resultsText(R);
+  const early = !live.started && !cannot();
+  const text = (early ? EARLY_SAYS + '\n' : '') + M.resultsText(R), key = ownKey();
   saveResults(text);
-  return copyText(text, 'results-text', 'copy-note');
+  return copyText(text, 'results-text', 'copy-note', () => {
+    markCopied(key, text);
+    if (early) say('copy-note', 'Copied, but the page had not started yet: copy again once the glass shows.');
+  });
 }
-/** text to the clipboard, and into the box taId; noteId says whether it was copied. */
-function copyText(text, taId, noteId) {
+/** The offers at the top (#last): each earlier open's results with its time and its own Copy. */
+function showOffers() {
+  const box = $('last');
+  box.innerHTML = '';
+  offers.forEach((o, i) => {
+    const p = document.createElement('p'); p.id = 'last-says-' + i; p.textContent = o.says;
+    const b = document.createElement('button'); b.id = 'b-copy-last-' + i; b.className = 'quiet'; b.textContent = 'Copy';
+    b.addEventListener('click', () => copyOffer(i));
+    const note = document.createElement('p'); note.id = 'last-note-' + i; note.className = 'small';
+    const ta = document.createElement('textarea'); ta.id = 'last-text-' + i; ta.readOnly = true; ta.hidden = true;
+    box.append(p, b, note, ta);
+  });
+  box.hidden = !offers.length;
+}
+/** An offer's Copy: once it worked, its record is marked copied (no later open offers it) and its line says when. */
+function copyOffer(i) {
+  const o = offers[i];
+  copyText(o.text, 'last-text-' + i, 'last-note-' + i, () => {
+    markCopied(o.key, o.text);
+    o.copied = new Date();
+    say('last-says-' + i, M.copiedSays(o.says, o.copied));
+    sayCannot();                      // (a loss's or a failed start's words no longer ask for it first)
+  });
+}
+/** text to the clipboard, and into the box taId; noteId says whether it was copied; onCopied once it was. */
+function copyText(text, taId, noteId, onCopied = () => {}) {
   const ta = $(taId);
   ta.value = text; ta.hidden = false;
   const byHand = () => { say(noteId, 'Not copied: select the text below and copy it.'); try { ta.focus(); ta.setSelectionRange(0, text.length); } catch (e) { /* (optional) */ } };
-  const copied = () => say(noteId, 'Copied to the clipboard. The text is below too.');
+  const copied = () => { say(noteId, 'Copied to the clipboard. The text is below too.'); onCopied(); };
   // the write must start inside the tap (iOS); success is said only once it has happened (lab/sand/main.mjs)
   let started = false;
   try {
@@ -1332,7 +1432,7 @@ function measuring(on, text = '', { stop = true } = {}) {
   document.body.classList.remove('measuring');
   // (the graphics stopped: the bar stays with what happened and what to do, and no Stop: there is nothing left to stop)
   $('busy').hidden = !gone; $('b-stop').hidden = !!gone;
-  say('busy-text', gone ? gone.says : '');
+  say('busy-text', gone ? cannot() : '');
 }
 /** Measure the quick ones: the rhythm, the costs, the probe scene, about 2 minutes on a phone; Stop ends them all. */
 async function runQuick() {
@@ -1369,7 +1469,6 @@ function bindUI() {
   measure('b-probe', () => runProbe());
   on('b-copy', () => copyResults());
   on('b-copy-top', () => { copyResults(); $('s7').scrollIntoView(); });
-  on('b-copy-last', () => { if (offer) copyText(offer.text, 'last-text', 'last-note'); });
   measure('b-quick', () => runQuick());
   for (const v of ['yes', 'no', 'not sure']) on('b-hdr-' + v.replace(' ', '-'), () => { if (!cannot()) answerHDR(v); });
   on('b-limit', () => {
@@ -1533,4 +1632,4 @@ if (QUICK) Object.assign(window.__light, {
   }
 });
 
-boot().catch(e => { console.error(e); fail('boot: ' + String(e && e.message || e)); if (!live.started) { blocked = NOT_STARTED; blockSections(blocked); } render(); readyReject(e); });
+boot().catch(e => { console.error(e); fail('boot: ' + String(e && e.message || e)); if (!live.started) { blocked = 'start'; sayCannot(); } render(); readyReject(e); });

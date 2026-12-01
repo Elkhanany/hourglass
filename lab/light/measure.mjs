@@ -13,7 +13,8 @@
  *  - the probe scene's region means;
  *  - a burst's target within the device's largest texture;
  *  - what the page says: where it is open, whether its files are of one build, the sections still
- *    to do, the results kept from the last open;
+ *    to do and the measures that failed, the results kept from earlier opens (one record an open, three
+ *    at most) and what to do when it cannot measure;
  *  - the results: every field, the rules' verdicts (plan B.7 R1-R10), the plain-words summary, and
  *    Copy results' text (compact: some chat apps cut a message near 64,000 characters).
  *
@@ -386,12 +387,12 @@ export function browserOf(ua) {
  * Pages a reload within 10 minutes of a new version can run the old scripts under the new page (its files
  * are cached that long): { one: true, says: 'one build' } or { one: false, says (what to do), detail }.
  */
-export function filesSay({ html, css, page, light, sand, sandExpected }) {
+export function filesSay({ html, css, page, light, sand, sandExpected, home = false }) {
   const odd = [];
   if (html !== `page ${page} light ${light}`) odd.push(`the page is ${html ? '"' + html + '"' : 'without its stamp'}, its scripts page ${page} light ${light}`);
   if (css !== page) odd.push(`its style is ${css ? 'page ' + css : 'without its stamp'}`);
   if (sand !== sandExpected) odd.push(`Real sand is build ${sand}, the page was written for ${sandExpected}`);
-  return odd.length ? { one: false, says: 'A mix of old and new files: wait 10 minutes, then reload.', detail: odd.join('; ') } : { one: true, says: 'one build', detail: '' };
+  return odd.length ? { one: false, says: `A mix of old and new files: wait 10 minutes, then ${reopenSays(home)}.`, detail: odd.join('; ') } : { one: true, says: 'one build', detail: '' };
 }
 
 /** The page's sections in its order, by the results they fill (the start's own times come with the page). */
@@ -448,19 +449,60 @@ export function leftSays(paths, o = {}) {
   return line + (o.extra ? ' ' + o.extra : '');
 }
 
+/* ---- the results kept for later opens (test.mjs saves them after each section and each minute of the long run) ---- */
 /**
- * The results an earlier open kept (test.mjs saves them after each section and each minute of the long
- * run): what the page offers, or null. saved: what localStorage held ({ stamp, opened, saved, text });
- * stamp: this build's; opened: this open's start (ISO); now: a Date. Offered only for this build, from
- * another open: { says: 'Results from your last open, 14:35:', text }.
+ * Each open keeps its results under a key of its own (this prefix and its start's time), so that no open's saves overwrite
+ * another's (a later open, a second tab): { stamp, opened, saved, text, copiedAt }, copiedAt once its text was copied.
  */
-export function lastOpen(saved, stamp, opened, now = new Date()) {
-  if (!saved || typeof saved !== 'object' || saved.stamp !== stamp || saved.opened === opened || typeof saved.text !== 'string' || !saved.text) return null;
-  const t = new Date(saved.saved);
-  if (!Number.isFinite(t.getTime())) return null;
-  const hm = `${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`;
+export const KEPT_PREFIX = 'hourglass-light-kept:';
+/** At most this many opens' results are kept. */
+export const KEPT_MAX = 3;
+/** A time as the page says it: '14:35'. */
+export function hhmm(t) { return `${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`; }
+const keptOk = rec => !!rec && typeof rec === 'object' && typeof rec.text === 'string' && !!rec.text && Number.isFinite(new Date(rec.saved).getTime());
+/**
+ * What the page offers of a kept record, or null: offered only for this build (stamp), from another open (opened: this
+ * open's start), not yet copied, with its time: { says: 'Results from an earlier open, 14:35:', text }. now: a Date.
+ */
+export function offerOf(rec, stamp, opened, now = new Date()) {
+  if (!keptOk(rec) || rec.stamp !== stamp || rec.opened === opened || rec.copiedAt) return null;
+  const t = new Date(rec.saved);
   const day = t.toDateString() === now.toDateString() ? '' : `${t.getDate()} ${'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ')[t.getMonth()]}, `;
-  return { says: `Results from your last open, ${day}${hm}:`, text: saved.text };
+  return { says: `Results from an earlier open, ${day}${hhmm(t)}:`, text: rec.text };
+}
+/** The offers at the top: the kept records ([{ key, rec }]) offerOf offers, the newest first: [{ key, says, text }]. */
+export function offersOf(list, stamp, opened, now = new Date()) {
+  return (list || []).map(x => ({ key: x.key, at: keptOk(x.rec) ? new Date(x.rec.saved).getTime() : 0, o: offerOf(x.rec, stamp, opened, now) }))
+    .filter(x => x.o).sort((a, b) => b.at - a.at).map(x => ({ key: x.key, says: x.o.says, text: x.o.text }));
+}
+/** An offer once its Copy worked: 'Results from an earlier open, 14:35: copied 14:41.' */
+export function copiedSays(says, at) { return `${says} copied ${hhmm(at)}.`; }
+/**
+ * The kept records to remove so that at most max remain, this open's (own: its key) always kept: first those that cannot be
+ * read, then another build's (never offered here), then those copied, then the oldest. list: [{ key, rec }]. Returns keys.
+ */
+export function keptToDrop(list, own, stamp, max = KEPT_MAX) {
+  const rest = (list || []).filter(x => x.key !== own), room = max - ((list || []).some(x => x.key === own) ? 1 : 0);
+  if (rest.length <= room) return [];
+  const rank = x => (!keptOk(x.rec) ? 0 : x.rec.stamp !== stamp ? 1 : x.rec.copiedAt ? 2 : 3);
+  const time = x => (keptOk(x.rec) ? new Date(x.rec.saved).getTime() : 0);
+  return rest.slice().sort((a, b) => rank(a) - rank(b) || time(a) - time(b)).slice(0, rest.length - Math.max(0, room)).map(x => x.key);
+}
+
+/* ---- what the page says when it cannot measure ---- */
+/** How to open the page again: a Home Screen web app has no reload button. */
+export function reopenSays(home) { return home ? 'close the app and open it again' : 'reload'; }
+/** When an earlier open's results are offered, they are sent first (copying anything else replaces them on the clipboard). */
+const offerFirst = offer => (offer ? 'first tap Copy on the earlier results at the top and send them; then ' : '');
+/** The graphics stopped by themselves: at (' at minute 3', ' during Costs', ''), offer (one is shown), home (the Home Screen). */
+export function stoppedSays({ at = '', offer = false, home = false } = {}) {
+  return `The graphics stopped${at}. Your results so far are kept: ${offerFirst(offer)}tap Copy results, send it, then ${reopenSays(home)}.`;
+}
+/** The page did not start (no WebGPU, no device, an error at the start). */
+export function notStartedSays({ offer = false } = {}) { return `The page did not start: ${offerFirst(offer)}tap Copy results and send it.`; }
+/** The graphics did not come back after Lose the device. */
+export function notBackSays({ offer = false, home = false } = {}) {
+  return `The graphics did not come back: ${offerFirst(offer)}tap Copy results, send it, then ${reopenSays(home)}.`;
 }
 
 /* ---------------------------------------------------------------------------------------- *

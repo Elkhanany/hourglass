@@ -511,15 +511,59 @@ function sample(M) {
     'the page\'s files say one build: index.html\'s stamp (' + stampHtml + '), test.css\'s (' + stampCss + '), measure.mjs\'s page ' + M.PAGE_BUILD + ', light.mjs\'s ' + lightB + ', Real sand ' + sandB + ' as test.mjs expects', JSON.stringify(one));
   check([oldPage, oldCss, oldSand, newLight].every(function (x) { return x.one === false && x.says === 'A mix of old and new files: wait 10 minutes, then reload.'; }) && /without its stamp/.test(oldPage.detail) && /style is page 2/.test(oldCss.detail),
     'control: a page without the stamp (262bd20\'s), an older style, another Real sand build or a light build index.html does not name are each a mix, and the page says to wait 10 minutes and reload', oldPage.detail);
-  // 8: the results kept for the next open, offered for this build only and from another open
+  // 8 (and this round's 4, 11, 17): the results kept for later opens: one record an open, offered for this build only, from
+  // another open, until copied, each with its time
   var now = new Date(2026, 11, 1, 15, 10), at = new Date(2026, 11, 1, 14, 35).toISOString(), stampA = M.stampOf('3', 'optics-1', '11');
   var kept = { stamp: stampA, opened: '2026-12-01T13:00:00.000Z', saved: at, text: 'Light test (page 3) ...' };
-  var o1 = M.lastOpen(kept, stampA, '2026-12-01T15:09:00.000Z', now), oDay = M.lastOpen(Object.assign({}, kept, { saved: new Date(2026, 10, 30, 21, 5).toISOString() }), stampA, 'x', now);
-  check(o1 && o1.says === 'Results from your last open, 14:35:' && o1.text === kept.text && oDay && oDay.says === 'Results from your last open, 30 Nov, 21:05:',
-    'the results of the last open are offered by the time they were kept (' + (o1 && o1.says) + '; another day with its date)');
-  check(M.lastOpen(kept, M.stampOf('3', 'optics-1', '12'), 'x', now) === null && M.lastOpen(kept, stampA, kept.opened, now) === null && M.lastOpen(Object.assign({}, kept, { text: '' }), stampA, 'x', now) === null &&
-        M.lastOpen(null, stampA, 'x', now) === null && M.lastOpen('garbage', stampA, 'x', now) === null && M.lastOpen(Object.assign({}, kept, { saved: 'never' }), stampA, 'x', now) === null,
-    'control: another build\'s results, this open\'s own, an empty text, nothing kept, a broken record and one without its time are not offered');
+  var o1 = M.offerOf(kept, stampA, '2026-12-01T15:09:00.000Z', now), oDay = M.offerOf(Object.assign({}, kept, { saved: new Date(2026, 10, 30, 21, 5).toISOString() }), stampA, 'x', now);
+  check(o1 && o1.says === 'Results from an earlier open, 14:35:' && o1.text === kept.text && oDay && oDay.says === 'Results from an earlier open, 30 Nov, 21:05:' &&
+        M.copiedSays(o1.says, new Date(2026, 11, 1, 15, 2)) === 'Results from an earlier open, 14:35: copied 15:02.',
+    'the results of an earlier open are offered by the time they were kept (' + (o1 && o1.says) + '; another day with its date); once copied, the line says when');
+  check(M.offerOf(kept, M.stampOf('3', 'optics-1', '12'), 'x', now) === null && M.offerOf(kept, stampA, kept.opened, now) === null && M.offerOf(Object.assign({}, kept, { text: '' }), stampA, 'x', now) === null &&
+        M.offerOf(null, stampA, 'x', now) === null && M.offerOf('garbage', stampA, 'x', now) === null && M.offerOf(Object.assign({}, kept, { saved: 'never' }), stampA, 'x', now) === null &&
+        M.offerOf(Object.assign({}, kept, { copiedAt: '2026-12-01T14:50:00.000Z' }), stampA, 'x', now) === null,
+    'control: another build\'s results, this open\'s own, an empty text, nothing kept, a broken record, one without its time and one already copied are not offered');
+  // the owner's opens, one after another (the recheck's "kept" run): each saves under its own key, so a new open's save (a
+  // loss at rest, Copy results at once) never takes an earlier open's place; a copied record is offered no more; three at most
+  var opens = function (keyed) {
+    var store = {}, key = function (o) { return keyed ? M.KEPT_PREFIX + o : 'hourglass-light-results'; }, t = 0;
+    var save = function (o, text, copied) {
+      var rec = { stamp: stampA, opened: o, saved: new Date(2026, 11, 1, 13, t++).toISOString(), text: text }; if (copied) rec.copiedAt = rec.saved;
+      store[key(o)] = rec;
+      if (keyed) M.keptToDrop(Object.keys(store).map(function (k) { return { key: k, rec: store[k] }; }), key(o), stampA).forEach(function (k) { delete store[k]; });
+    };
+    var offered = function (o) { return M.offersOf(Object.keys(store).map(function (k) { return { key: k, rec: store[k] }; }), stampA, o, now).map(function (x) { return x.text; }); };
+    save('open1', 'open 1: the rhythm');                   // open 1 measured the rhythm
+    var at2 = offered('open2');
+    save('open2', 'open 2: lost at rest');                 // open 2's device lost at rest: its results saved at once
+    var at3 = offered('open3');
+    save('open3', 'open 3: copied at once', true);         // open 3: Copy results at once (copied)
+    var at4 = offered('open4');
+    save('open4', 'open 4: the quick ones'); save('open5', 'open 5: section 5');
+    return { at2: at2, at3: at3, at4: at4, at6: offered('open6'), kept: Object.keys(store).length };
+  };
+  var nowWay = opens(true), oldWay = opens(false);
+  check(nowWay.at2.join() === 'open 1: the rhythm' && nowWay.at3.join() === 'open 2: lost at rest,open 1: the rhythm' && nowWay.at4.join() === 'open 2: lost at rest,open 1: the rhythm' &&
+        nowWay.kept === 3 && nowWay.at6.join() === 'open 5: section 5,open 4: the quick ones,open 2: lost at rest',
+    'each open keeps its own record: open 2\'s loss does not take open 1\'s place (open 3 is offered both, newest first), a copied one is offered no more, and three are kept, the copied one dropped first', JSON.stringify(nowWay));
+  check(oldWay.at3.join() === 'open 2: lost at rest' && oldWay.at4.join() === '',
+    'control: one record for every open, as f2e4293 kept it, offers open 2\'s results alone at open 3 (open 1\'s rhythm offered nowhere), and nothing at open 4', JSON.stringify(oldWay));
+  var drop4 = M.keptToDrop([{ key: 'a', rec: Object.assign({}, kept, { saved: '2026-12-01T10:00:00Z' }) }, { key: 'b', rec: 'garbage' }, { key: 'c', rec: Object.assign({}, kept, { stamp: 'other' }) },
+    { key: 'd', rec: Object.assign({}, kept, { saved: '2026-12-01T09:00:00Z' }) }, { key: 'own', rec: kept }], 'own', stampA);
+  check(drop4.join() === 'b,c' && M.keptToDrop([{ key: 'own', rec: kept }], 'own', stampA).length === 0 && M.KEPT_MAX === 3,
+    'at most three opens\' records: an unreadable one goes first, then another build\'s, then a copied one, then the oldest; this open\'s never', drop4.join());
+  // this round's 11: what the page says when it cannot measure: an offer shown is sent first; from the Home Screen, close the app and open it again
+  var sA = M.stoppedSays({ at: ' during Costs' }), sB = M.stoppedSays({ at: ' at minute 3', offer: true, home: true }), sC = M.notStartedSays({ offer: true }), sD = M.notBackSays({ home: true });
+  var mixHome = M.filesSay(Object.assign({}, { html: '', css: '', page: '4', light: 'x', sand: '11', sandExpected: '11' }, { home: true }));
+  check(sA === 'The graphics stopped during Costs. Your results so far are kept: tap Copy results, send it, then reload.' &&
+        sB === 'The graphics stopped at minute 3. Your results so far are kept: first tap Copy on the earlier results at the top and send them; then tap Copy results, send it, then close the app and open it again.' &&
+        sC === 'The page did not start: first tap Copy on the earlier results at the top and send them; then tap Copy results and send it.' && M.notStartedSays() === 'The page did not start: tap Copy results and send it.' &&
+        sD === 'The graphics did not come back: tap Copy results, send it, then close the app and open it again.' && mixHome.says === 'A mix of old and new files: wait 10 minutes, then close the app and open it again.',
+    'when it cannot measure the page says what to do: with an earlier open\'s results offered, to send those first; from the Home Screen, to close the app and open it again (it has no reload)', sB);
+  var TEST0 = TEST;
+  check(/stoppedSays\(\{ at: gone\.atSays, \.\.\.o \}\)/.test(TEST0) && /offer: offers\.some\(x => !x\.copied\), home: HOME/.test(TEST0) && /\$\('b-stop'\)\.hidden = !!gone;/.test(TEST0) &&
+        !/Your results so far are kept: tap Copy results, then reload\./.test(TEST0),
+    'the page uses those words as it stands (an offer not yet copied, the Home Screen), and hides Stop once the graphics stopped; f2e4293\'s fixed "tap Copy results, then reload." is gone (control: it was in its test.mjs)');
   // 6, 11: a device lost by itself, and a measure that failed, are said in the summary and the rules
   var lostRun = sample(M); lostRun.crash.lost = { at: '2026-12-01T15:00:00Z', during: 'in the long run, at minute 12 (your glass)', reason: 'unknown', message: 'GPU process ended' }; lostRun.long.ended = 'the graphics stopped at minute 12 (owner)';
   var lostRest = sample(M); lostRest.crash.lost = { at: '2026-12-01T15:00:00Z', during: 'at rest', reason: 'unknown', message: 'x' };

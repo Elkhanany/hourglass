@@ -30,6 +30,8 @@ body { font: 16px/1.4 -apple-system, system-ui, "Segoe UI", sans-serif; -webkit-
 #sections > section > .col, #sections > section > .row, #sections > section > .seg, #sections > section > .pair { background: none; padding: 0; }
 #sections > section > p:empty { display: none; }
 body.measuring #sections { visibility: hidden; pointer-events: none; }
+/* the graphics stopped: the bar stays at the top with what to do, and the sections begin below it (--bar-h: its height) */
+body.stopped #sections > section { padding-top: calc(var(--sat) + 18px + var(--bar-h, 0px)); }
 /* the page did not start, or its graphics stopped: section 5's question and its canvases go (its row says why) */
 body.blocked #s5 .pair, body.blocked #hdr-q, body.blocked #s5 .row, body.blocked #b-limit { display: none; }
 
