@@ -1481,6 +1481,37 @@ function stillsToolChecks() {
   var sameSand = function (n) { return SSs.compareMetrics(b0, n).lines.filter(function (l) { return /sand layer/.test(l.what); }); };
   check(b0.gradient && b0.sandInput && sameSand(b0).length === 1 && sameSand(b0)[0].ok && !sameSand(other)[0].ok,
     'a baseline keeps the gradient and the sand layer\'s sha256; a drawing from another layer is told apart from one of the engine (control: one bit changed)');
+  // a baseline that names no layer: a drawing that names one is out of it (it cannot tell the layer); one that names none
+  // (A3's drawings, made before the tool named them; the probes' synthetic sand) is held without it
+  var bNone = Object.assign({}, b0, { sandInput: null }), sandLines = function (b, n) { return SSs.compareMetrics(b, n).lines.filter(function (l) { return /sand layer/.test(l.what); }); };
+  var outNone = sandLines(bNone, b0), heldNone = SSs.compareMetrics(bNone, Object.assign({}, b0, { sandInput: null }));
+  check(outNone.length === 1 && !outNone[0].ok && !SSs.compareMetrics(bNone, b0).ok && heldNone.ok && sandLines(bNone, heldNone).length === 0,
+    'a drawing that names its sand layer is out of a baseline that names none (the baseline must keep it); one that names none is held without it', JSON.stringify(outNone));
+  // the baselines in the tree: each of a still drawn from a sand layer names it as lab/light/sand.json has it; a probe's names none
+  var bdir = path.join(ROOT, 'lab', 'light', 'baselines');
+  // (a baseline's file is <scene>.<level>.dpr<d>.json; the layer its still was drawn from, { name, sha256, bytes }, or null)
+  var layerOf = function (file) {
+    var s = JSON.parse(fs.readFileSync(path.join(ROOT, 'lab', 'light', 'scenes', file.split('.')[0] + '.json'), 'utf8')).sand, nm = s && s.name, L = nm && man.layers[nm];
+    return nm ? { name: nm, sha256: L ? L.sha256 : '(not in sand.json)', bytes: L ? L.bytes : 0 } : null;
+  };
+  var baseSandFaults = function (files) {
+    return files.filter(function (x) { return JSON.stringify(x.base.sandInput || null) !== JSON.stringify(layerOf(x.name)); }).map(function (x) {
+      var si = x.base.sandInput, w = layerOf(x.name);
+      return x.name + ': ' + (si ? si.name + ' ' + String(si.sha256).slice(0, 12) : 'none') + (w ? ' (want ' + w.name + ' ' + w.sha256.slice(0, 12) + ')' : ' (its scene names none)');
+    });
+  };
+  var baseFiles = fs.readdirSync(bdir).filter(function (f) { return /\.json$/.test(f); }).sort().map(function (f) { return { name: f, base: JSON.parse(fs.readFileSync(path.join(bdir, f), 'utf8')) }; });
+  var withSand = baseFiles.filter(function (x) { return layerOf(x.name); }), bsf = baseSandFaults(baseFiles);
+  check(bsf.length === 0 && withSand.length === 50 && baseFiles.length === 56,
+    'each of the ' + withSand.length + ' baselines of a still drawn from a sand layer names it (sandInput) as lab/light/sand.json has it, so check tells a drawing from another layer; the ' + (baseFiles.length - withSand.length) + ' probes\' name none', bsf.slice(0, 4).join('; '));
+  // control: the same baselines as they should be pass; one without its layer, one naming another layer's sha256, and a probe naming one, are each caught
+  var asTheyShould = baseFiles.map(function (x) { return { name: x.name, base: Object.assign({}, x.base, { sandInput: layerOf(x.name) }) }; });
+  var oneOff = function (k, si) { return asTheyShould.map(function (x, i) { return i === k ? { name: x.name, base: Object.assign({}, x.base, { sandInput: si }) } : x; }); };
+  var k0 = asTheyShould.indexOf(asTheyShould.filter(function (x) { return x.base.sandInput; })[0]), kp = asTheyShould.indexOf(asTheyShould.filter(function (x) { return !x.base.sandInput; })[0]);
+  var oth = Object.assign({}, asTheyShould[k0].base.sandInput, { sha256: man.layers['sahara-dark'].sha256 === asTheyShould[k0].base.sandInput.sha256 ? man.layers['sahara-light'].sha256 : man.layers['sahara-dark'].sha256 });
+  var ctlSand = [baseSandFaults(asTheyShould), baseSandFaults(oneOff(k0, null)), baseSandFaults(oneOff(k0, oth)), baseSandFaults(oneOff(kp, oth))];
+  check(ctlSand[0].length === 0 && ctlSand[1].length === 1 && ctlSand[2].length === 1 && ctlSand[3].length === 1,
+    'control: a baseline without its layer, one naming another layer\'s sha256, and a probe\'s naming a layer, are each caught', ctlSand.slice(1).map(function (f) { return f.join(', '); }).join('; '));
   var inside = T.sheetsDirProblem(path.join(ROOT, 'lab', 'x')) !== null && T.sheetsDirProblem(ROOT) !== null && T.sheetsDirProblem(os.tmpdir()) === null;
   check(inside, 'the sheets (they carry the owner\'s picture) are refused a folder inside the tree; one outside it is taken');
   // What the worker answers with must reach the tool through the page: the fields of the worker's answer, the

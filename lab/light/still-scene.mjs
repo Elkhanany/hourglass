@@ -398,8 +398,10 @@ export function causticOf(share, frame) {
  * more, as at DPR 1: the mask places an edge no closer; none wrong; none marked). Where the baseline
  * has a gradient (the moonlit stills, B.9), the new drawing's is held absolutely too: the dither is
  * there (the median block's spread of luma at least gradientStd levels) and no band (no run of one
- * colour down a column of the room longer than gradientRun device px). Where both name their sand
- * layer's sha256 (the tool's, sand.json), it is the same layer.
+ * colour down a column of the room longer than gradientRun device px). Where the drawing names its
+ * sand layer's sha256 (the tool's, sand.json), the baseline names the same layer; a baseline that
+ * names none is out (every baseline of a still drawn from a layer keeps it). A drawing that names
+ * none (drawn before the tool named them, or a probe's synthetic sand) is held without it.
  */
 export const TOLERANCE = Object.freeze({ dE: 1.5, regionPx: 0.005, shadowAt: 1.5, shadowSpread: 0.03, shadowPx: 0.03, causticPeak: 0.05, causticGain: 0.03, causticLoss: 0.05, silhouette: 0.5,
   gradientStd: 0.3, gradientRun: 24 });
@@ -446,7 +448,10 @@ export function compareMetrics(base, now, tol = TOLERANCE) {
     line(`no band: no run of one colour down a column of the room longer than ${tol.gradientRun} device px (${n.longestRun})`,
       isNum(n.longestRun) && n.longestRun <= tol.gradientRun, base.gradient.longestRun, n.longestRun);
   }
-  if (base.sandInput && now.sandInput) line('the same sand layer (its sha256) as the baseline\'s', base.sandInput.sha256 === now.sandInput.sha256, base.sandInput, now.sandInput);
+  if (now.sandInput) {
+    line(base.sandInput ? 'the same sand layer (its sha256) as the baseline\'s' : 'the same sand layer (its sha256) as the baseline\'s: the baseline names none (write it, lab/light/sand.json)',
+      !!base.sandInput && base.sandInput.sha256 === now.sandInput.sha256, base.sandInput || null, now.sandInput);
+  }
   // (the mask tells an edge to half a device pixel: where that is more than the tolerance, as at DPR 1, it and a little)
   const silTol = Math.max(tol.silhouette, 0.5 / ((now.size && now.size.dpr) || 1) + 0.05);
   if (now.silhouette) line(`the silhouette at ${now.silhouette.rows.length} heights within ${+silTol.toFixed(3)} CSS px of the table's (worst ${now.silhouette.worst})`, now.silhouette.rows.length >= 8 && now.silhouette.worst <= silTol, base.silhouette && base.silhouette.worst, now.silhouette.worst);

@@ -20,7 +20,9 @@
  *          A sand layer must be byte for byte the one lab/light/sand.json names (its sha256 and
  *          size: the layers the baselines were drawn from, kept outside the tree); else the still is
  *          not drawn, unless --any-sand (a trial: check then says the layer differs). Each still's
- *          metrics name the layer's sha256 (sandInput), which its baseline keeps.
+ *          metrics name the layer's sha256 (sandInput), and so does each baseline of a still drawn
+ *          from a layer (light-unit holds the 50 to sand.json): a drawing from another layer is out
+ *          of its baseline, as is one whose baseline names no layer.
  * bar      today's bars, from the app in this tree (the light look, between the controls, a phone of
  *          393 x 852 at DPR 3): <out>/bar.png (the bars alone, on transparency), <out>/bar.json (the
  *          non-Zen zoom and the glass's centre, which still 22's scene must carry, and where the bars
@@ -34,7 +36,8 @@
  *          the owner's picture (--ref) is read from where it is and goes nowhere else.
  * check    the stills' metrics against their baselines (lab/light/baselines/<scene>.<level>.dpr<d>.json):
  *          still-scene.mjs compareMetrics, every line printed; --rebase writes the baselines anew
- *          and prints what changed. Exit 1 when a still is out of its tolerances.
+ *          and prints what changed (rebase from drawings that name their layer: a baseline without
+ *          it fails light-unit). Exit 1 when a still is out of its tolerances.
  *
  * Every browser run belongs under the machine's exclusive lock (SwiftShader takes every core): a
  * still at DPR 3 takes two to four minutes. License: GPL-3.0-or-later.

@@ -215,5 +215,10 @@
    "lost": 12091.63,
    "takenBack": 80637.27
   }
+ },
+ "sandInput": {
+  "name": "sahara-lean30-base",
+  "sha256": "6075583aeef682ac88deb4a0afd11ef34f807b5323f8ee09e4b3f4891759f274",
+  "bytes": 419173
  }
 }

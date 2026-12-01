@@ -141,5 +141,10 @@
    "lost": 14045.7,
    "takenBack": 48039.82
   }
+ },
+ "sandInput": {
+  "name": "sahara-flip90",
+  "sha256": "a6b8273f68d23e7752e1cfb4d93038b1f554d20413c410570235899cf45833f3",
+  "bytes": 439876
  }
 }

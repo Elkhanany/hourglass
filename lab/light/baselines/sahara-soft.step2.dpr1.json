@@ -210,5 +210,10 @@
    "lost": 26388.19,
    "takenBack": 75442.91
   }
+ },
+ "sandInput": {
+  "name": "sahara-soft",
+  "sha256": "717271114401c0e5756de1a021a52fd6ea385fd5c77fc78675469174bab4b9e8",
+  "bytes": 393748
  }
 }
