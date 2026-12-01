@@ -1543,18 +1543,9 @@ function render() {
     ['pixels a CSS px', n(d.dpr, 2)], ['screen', d.screen && d.screen.w ? d.screen.w + ' x ' + d.screen.h : '-'], ['viewport', d.viewport && d.viewport.w ? d.viewport.w + ' x ' + d.viewport.h : '-'],
     ['Real sand here', d.realWhy ? d.realWhy.says : '-']]);
   rowsInto('r-rhythm', M.isNa(rh.kind) ? [['not measured', rh.kind]] : rh.kind ? [['median', n(rh.median, 2) + ' ms'], ['p95', n(rh.p95, 2) + ' ms'], ['so', rh.kind === 'other' ? n(rh.hz, 0) + ' a second' : rh.kind + ' a second' + (rh.lowPower ? ' (Low Power Mode?)' : '')]] : [['not measured', '']]);
-  // (a measure that failed shows what stands in its place: 'n/a: ...')
-  const ms = (v, d = 3) => (typeof v === 'number' ? n(v, d) + ' ms' : v === null || v === undefined ? 'stopped before it' : String(v)), msOf = o => (o && typeof o === 'object' ? ms(o.ms) : String(o));
-  const cr = [];
-  for (const x of c.composite || []) cr.push([`composite ${x.scale}x${typeof x.used === 'number' && x.used < x.scale ? ` (at ${n(x.used, 2)}x)` : ''} ${x.precision} ${x.optics}`, ms(x.ms)]);
-  if ((c.composite || []).some(x => typeof x.used === 'number' && x.used < x.scale)) cr.push(['3x', 'the window is too large for 3x here: make it smaller and measure again']);
-  if (c.bakeSlice) cr.push(['a bake slice', msOf(c.bakeSlice)], ['a caustic slice', msOf(c.causticSlice)], ['the shadow map', msOf(c.shadow)]);
-  if (c.substep) cr.push(['Real sand\'s substep', typeof c.substep === 'object' ? `${ms(c.substep.ms)} (${c.substep.points} points)` : String(c.substep)], ['its grains drawn', msOf(c.grains)]);
-  if (c.submits) cr.push(['one submit a frame / two', typeof c.submits === 'object' ? `${ms(c.submits.one)} / ${ms(c.submits.two)}: ${n(c.submits.extraPct, 1)} % more` : String(c.submits)]);
-  if (c.blur) cr.push(['the panel\'s blur (estimated)', typeof c.blur === 'object' ? `${n(c.blur.costMs, 2)} ms a frame${c.blur.breaks ? ', breaks the rhythm' : ''}` : String(c.blur)]);
-  if (c.sweepSays) cr.push(['the sweep says', c.sweepSays]);
-  if (c.timestamps) cr.push(['timestamp-query', typeof c.timestamps !== 'object' ? String(c.timestamps) : c.timestamps.offered ? c.timestamps.passes.map(p => `${p.label} ${n(p.ms, 3)}`).join(', ') : 'not offered']);
-  rowsInto('r-costs', cr.length ? cr : [['not measured', '']]);
+  // section 3's rows (measure.mjs costRows): a measure that failed shows what stands in its place ('n/a: ...'), one not reached
+  // (Stop, or a loss, before it) says so, never "null"
+  rowsInto('r-costs', M.costRows(c, 'the window is too large for 3x here: make it smaller and measure again'));
   for (const b of document.querySelectorAll('#shapes button')) b.classList.toggle('on', b.dataset.val === prefs.shape);
   for (const b of document.querySelectorAll('#grains button')) b.classList.toggle('on', b.dataset.val === prefs.grain);
   renderLong();

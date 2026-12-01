@@ -536,7 +536,7 @@ function sample(M) {
   // this round's 5: the stamps cannot drift. A hash of the page's own files is kept here beside PAGE_BUILD: when any of them
   // changes, PAGE_BUILD is raised (and with it the meta, test.css's and each module's: the check above), and this record
   // written again (the reviewer's run 3: four of the page's files changed, no stamp raised, a silent mix of old and new)
-  var PAGE_FILES = { build: '5', sha256: '84814bbafb47b29b1541e25cac075a9ac087e56ab1b80961951576e8bde4a961' };
+  var PAGE_FILES = { build: '5', sha256: '1639c5582d26bd3ed02104111d8d408c14cf13f5f764227e001c77a9643c896f' };
   var PAGE_LIST = ['index.html', 'test.css', 'test.mjs', 'measure.mjs', 'test-gpu.mjs', 'host-web.mjs'], crypto = require('crypto');
   var filesHash = function (read) { var h = crypto.createHash('sha256'); PAGE_LIST.forEach(function (f) { h.update(f + '\n' + read(f) + '\n'); }); return h.digest('hex'); };
   var buildRule = function (read, kept) {
@@ -617,6 +617,34 @@ function sample(M) {
     'a device lost by itself is in the summary and in R7 (a run that ended unexpectedly: repeat it with the light off); at rest it is said, not judged; without one, nothing (control)', v7.says);
   check(/a bake slice n\/a: mapAsync failed, a caustic slice 0\.400/.test(sNa) && /one submit a frame against two: n\/a: the device was lost/.test(sNa) && /3x f16 step2 n\/a: WGSL error 12:3/.test(sNa) && M.missing(naRun).length === 0 && M.n('n/a: mapAsync failed', 3) === '-',
     'a measure that failed says so in its place in the summary (n/a and why), a filled field; written as a number it would read "-" (control)');
+  // (fix3, finding 1) section 3's rows: a measure not reached (Stop, or the graphics stopped by themselves, before it) says so,
+  // never "null"; test.mjs renders them through costRows
+  var notReached = { causticSlice: null, shadow: null, substep: null, grains: null, submits: null, blur: null, sweep: null, sweepSays: null, timestamps: null };
+  var stopAtBake = sample(M); Object.assign(stopAtBake.costs, notReached, { bakeSlice: { ms: 0.31, fixed: 0.9 } });
+  var lostAtBake = sample(M); Object.assign(lostAtBake.costs, notReached, { bakeSlice: { ms: M.DROPPED } });
+  var stopAtSub = sample(M); Object.assign(stopAtSub.costs, { substep: { ms: 1.4, small: 24, big: 96, points: 33000 }, grains: null, submits: null, blur: null, sweep: null, sweepSays: null, timestamps: null });
+  var rowsText = function (rows) { return rows.map(function (x) { return x[0] + ' | ' + x[1]; }).join('\n'); };
+  var hasNull = function (rows) { return rows.some(function (x) { return /\bnull\b|undefined|NaN/.test(String(x[1])); }); };
+  var rStopB = M.costRows(stopAtBake.costs), rLostB = M.costRows(lostAtBake.costs), rStopS = M.costRows(stopAtSub.costs);
+  check(!hasNull(rStopB) && !hasNull(rLostB) && !hasNull(rStopS) && rowsText(rStopB).indexOf('a bake slice | 0.310 ms\na caustic slice | stopped before it\nthe shadow map | stopped before it') >= 0 &&
+        rowsText(rLostB).indexOf('a bake slice | ' + M.DROPPED + '\na caustic slice | stopped before it\nthe shadow map | stopped before it') >= 0 && rowsText(rStopS).indexOf('Real sand\'s substep | 1.400 ms (33000 points)\nits grains drawn | stopped before it') >= 0 &&
+        /rowsInto\('r-costs', M\.costRows\(c, 'the window is too large for 3x here: make it smaller and measure again'\)\);/.test(TEST) && !/msOf = o =>/.test(TEST) && M.costRows(M.newResults().costs).join() === 'not measured,' &&
+        M.costRows(tooBig.costs, 'X').some(function (x) { return x[0] === '3x' && x[1] === 'X'; }),
+    'section 3\'s rows (measure.mjs costRows, which test.mjs renders): after a Stop or a loss during the bake slice, the caustic slice and the shadow map say "stopped before it"; after a Stop during the substep, its grains drawn too; no row reads "null"; nothing measured says so', rowsText(rStopB).split('\n').slice(-3).join('; '));
+  // ecac710's render (test.mjs), its slices' and grains' rows: msOf gave String(o) for a measure not reached
+  var rowsAt710 = function (c) {
+    var ms = function (v) { return typeof v === 'number' ? v.toFixed(3) + ' ms' : v === null || v === undefined ? 'stopped before it' : String(v); }, msOf = function (o) { return o && typeof o === 'object' ? ms(o.ms) : String(o); }, cr = [];
+    if (c.bakeSlice) cr.push(['a bake slice', msOf(c.bakeSlice)], ['a caustic slice', msOf(c.causticSlice)], ['the shadow map', msOf(c.shadow)]);
+    if (c.substep) cr.push(['Real sand\'s substep', ms(c.substep.ms)], ['its grains drawn', msOf(c.grains)]);
+    return cr;
+  };
+  check(hasNull(rowsAt710(stopAtBake.costs)) && hasNull(rowsAt710(lostAtBake.costs)) && hasNull(rowsAt710(stopAtSub.costs)),
+    'control: ecac710\'s rows read "null" in each of those three (the recheck\'s B5, B1, B2)', rowsText(rowsAt710(stopAtBake.costs)).split('\n').join('; '));
+  var lessRow = function (c) { return rowsText(M.costRows(c)).split('\n').filter(function (x) { return /^one submit a frame/.test(x); })[0]; };
+  var lessAt710 = function (c) { return 'one submit a frame / two | ' + c.submits.one.toFixed(3) + ' ms / ' + c.submits.two.toFixed(3) + ' ms: ' + M.n(c.submits.extraPct, 1) + ' % more'; };
+  check(lessRow(neg.costs) === 'one submit a frame / two | 14.000 ms / 14.200 ms: 4.9 % less' && lessRow(sample(M).costs) === 'one submit a frame / two | 14.000 ms / 14.200 ms: 1.4 % more' &&
+        lessAt710(neg.costs) === 'one submit a frame / two | 14.000 ms / 14.200 ms: -4.9 % more' && lessAt710(sample(M).costs) === lessRow(sample(M).costs),
+    'section 3\'s row of one submit against two says "less" below zero, as the summary does (control: ecac710\'s row, the same above zero, said "-4.9 % more")', lessRow(neg.costs));
   // (this round's finding 1) a measure under way when the graphics stopped by themselves is dropped: its field says so, no rule is
   // judged on it, and the summary says which it was
   var D = M.DROPPED, lostAt = { at: '2026-12-01T15:00:00Z', during: 'during Costs', reason: 'destroyed', message: 'Device was destroyed.', dropped: 'the composite at 3x, f32, step2' };

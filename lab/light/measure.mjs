@@ -640,6 +640,29 @@ const msOf = (o, d = 3) => (o && typeof o === 'object' ? said(o.ms, d) : said(o,
 /** A burst's scale: '3x', or '3x (at 2.84x: too large for 3x here)' where its target had to be smaller (the window too large for the device's largest texture). */
 const scaleOf = x => `${x.scale}x` + (fin(x.used) && x.used < x.scale ? ` (at ${x.used.toFixed(2)}x: too large for ${x.scale}x here)` : '');
 
+/** What section 3 says where a measure stands: a number in ms, what stands in its place ('n/a: ...'), or that Stop (or a loss) came before it. */
+export const STOPPED_BEFORE = 'stopped before it';
+/**
+ * Section 3's rows (test.mjs render) from the results' costs: [[label, value]]. A measure that was not reached (Stop, or the
+ * graphics stopped by themselves, before it) says so, never "null"; one that failed or was dropped says what stands in its place.
+ * tooLarge: the row's words when a burst's target was smaller than 3x (test.mjs's: this module names no page global, even in words).
+ */
+export function costRows(c, tooLarge = '') {
+  const ms = (v, d = 3) => (typeof v === 'number' ? n(v, d) + ' ms' : v === null || v === undefined ? STOPPED_BEFORE : String(v));
+  const msIn = o => (o && typeof o === 'object' ? ms(o.ms) : ms(o));
+  const rows = [], comp = Array.isArray(c && c.composite) ? c.composite : [];
+  if (!c) return [['not measured', '']];
+  for (const x of comp) rows.push([`composite ${x.scale}x${fin(x.used) && x.used < x.scale ? ` (at ${n(x.used, 2)}x)` : ''} ${x.precision} ${x.optics}`, ms(x.ms)]);
+  if (comp.some(x => fin(x.used) && x.used < x.scale)) rows.push(['3x', tooLarge]);
+  if (c.bakeSlice) rows.push(['a bake slice', msIn(c.bakeSlice)], ['a caustic slice', msIn(c.causticSlice)], ['the shadow map', msIn(c.shadow)]);
+  if (c.substep) rows.push(['Real sand\'s substep', typeof c.substep === 'object' ? `${ms(c.substep.ms)} (${c.substep.points} points)` : String(c.substep)], ['its grains drawn', msIn(c.grains)]);
+  if (c.submits) rows.push(['one submit a frame / two', typeof c.submits === 'object' ? `${ms(c.submits.one)} / ${ms(c.submits.two)}: ${moreLess(c.submits.extraPct)}` : String(c.submits)]);
+  if (c.blur) rows.push(['the panel\'s blur (estimated)', typeof c.blur === 'object' ? `${n(c.blur.costMs, 2)} ms a frame${c.blur.breaks ? ', breaks the rhythm' : ''}` : String(c.blur)]);
+  if (c.sweepSays) rows.push(['the sweep says', c.sweepSays]);
+  if (c.timestamps) rows.push(['timestamp-query', typeof c.timestamps !== 'object' ? String(c.timestamps) : c.timestamps.offered ? (c.timestamps.passes || []).map(p => `${p.label} ${n(p.ms, 3)}`).join(', ') : 'not offered']);
+  return rows.length ? rows : [['not measured', '']];
+}
+
 /** The plain-words summary (plan B.8 Brief B 7), before the JSON. */
 export function summaryText(r) {
   const L = [], m = r.meta || {};
