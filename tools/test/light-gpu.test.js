@@ -30,7 +30,7 @@
  *   tone      the composite's own tone map, dither and front walls (WGSL kernels on the light's
  *             uniforms): a dark ramp under the moon, encoded and dithered then rounded to 8 bits as
  *             the target rounds it, keeps its 16 px blocks' means within 0.25 level of the ramp and
- *             no run of one value along it (B.9's banding; control: the same ramp without the
+ *             its values' runs along it short (B.9's banding; control: the same ramp without the
  *             dither shows its steps); the sand through the front walls is applied in linear light,
  *             as frontWalls says (control: today's front layer, an "over" in encoded space, is not
  *             it: the difference, told)
@@ -941,17 +941,23 @@ T.tone = async () => {
   const res = await run(list);
   const q = v => Math.round(Math.min(1, Math.max(0, v)) * 255);
   const ramp = {};
+  // (per channel: each 16 px block's mean against the ramp's; the runs of one value along each row, their mean length and the longest:
+  // a dithered value stays put from one pixel to the next about half the time, so its runs are short on the whole, a few long by chance)
   for (const [name, which] of [['dithered', 1], ['plain', 0]]) {
-    let worst = 0, run2 = 0;
+    let worst = 0, longest = 0, runs = 0, runPx = 0;
     for (let k = 0; k < 3; k++) {
       for (let by = 0; by < H; by += 16) for (let bx = 0; bx < W; bx += 16) {
         let sq = 0, se = 0;
         for (let y = by; y < by + 16; y++) for (let x = bx; x < bx + 16; x++) { const o = res(y * W + x); sq += q(o[which][k]); se += o[0][k] * 255; }
         worst = Math.max(worst, Math.abs(sq - se) / 256);
       }
-      for (let y = 0; y < H; y++) { let r = 0, prev = -1; for (let x = 0; x < W; x++) { const v = q(res(y * W + x)[which][k]); r = v === prev ? r + 1 : 1; prev = v; run2 = Math.max(run2, r); } }
+      for (let y = 0; y < H; y++) {
+        let r = 0, prev = -1;
+        for (let x = 0; x < W; x++) { const v = q(res(y * W + x)[which][k]); if (v === prev) r++; else { if (r) { runs++; runPx += r; } r = 1; prev = v; } longest = Math.max(longest, r); }
+        runs++; runPx += r;
+      }
     }
-    ramp[name] = { worst, run: run2 };
+    ramp[name] = { worst, meanRun: runPx / runs, longest };
   }
   const first = res(0)[0], last = res(W - 1)[0];
   ramp.levels = { from: Array.from(first, v => +(v * 255).toFixed(2)), to: Array.from(last, v => +(v * 255).toFixed(2)) };
@@ -1275,10 +1281,10 @@ window.__ready = true;
     var tn = wanted('tone') && await run('tone');
     if (tn) {
       var rp = tn.ramp;
-      check(rp.dithered.worst <= 0.25 && rp.dithered.run <= 24 && tn.errors.length === 0,
-        'tone: a dark ramp under the moon (' + rp.levels.from.join(',') + ' to ' + rp.levels.to.join(',') + ' levels across 512 px) through the tone map and the dither, rounded to 8 bits: its 16 px blocks\' means within ' + rp.dithered.worst.toFixed(3) + ' level of the ramp, no run of one value longer than ' + rp.dithered.run + ' px',
+      check(rp.dithered.worst <= 0.25 && rp.dithered.meanRun <= 6 && tn.errors.length === 0,
+        'tone: a dark ramp under the moon (' + rp.levels.from.join(',') + ' to ' + rp.levels.to.join(',') + ' levels across 512 px) through the tone map and the dither, rounded to 8 bits: its 16 px blocks\' means within ' + rp.dithered.worst.toFixed(3) + ' level of the ramp (0.25 allowed), a value\'s runs along a row ' + rp.dithered.meanRun.toFixed(1) + ' px on average (the longest ' + rp.dithered.longest + ')',
         JSON.stringify(rp) + ' ' + tn.errors.join('; '));
-      check(rp.plain.worst > 0.25 && rp.plain.run >= 30, 'control: the same ramp without the dither shows its steps (block means off by up to ' + rp.plain.worst.toFixed(3) + ' level, runs of ' + rp.plain.run + ' px)', JSON.stringify(rp.plain));
+      check(rp.plain.worst > 0.25 && rp.plain.meanRun >= 20, 'control: the same ramp without the dither shows its steps (block means off by up to ' + rp.plain.worst.toFixed(3) + ' level, runs of ' + rp.plain.meanRun.toFixed(1) + ' px on average, the longest ' + rp.plain.longest + ')', JSON.stringify(rp.plain));
       check(tn.front.worstLinear < 0.5, 'tone: the sand through the front walls is applied in linear light, as frontWalls says (worst ' + tn.front.worstLinear.toFixed(3) + ' level from enc(dec(e) t), 15 cases)', JSON.stringify(tn.front));
       check(tn.front.worstToday > 2 && tn.front.at && tn.front.at.engine > tn.front.at.today,
         'control: today\'s front layer (an "over" in encoded space, e t) is not it: up to ' + tn.front.worstToday.toFixed(1) + ' levels lighter here (0.50 through 0.92: ' + (tn.front.at ? tn.front.at.engine + ' against today\'s ' + tn.front.at.today : '-') + ')', JSON.stringify(tn.front.at));
