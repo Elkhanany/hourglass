@@ -20,6 +20,8 @@
  *                               centre, CSS px; pull: a further camera scale, for probes)
  *   quality  { optics, shadowSize, causticSpacing, causticTexel, photonsPerSlice }   setQuality's
  *   alpha    { glass, sand, spill, shadow };  spill: setInputs's
+ *   dither   false: the composite drawn without its dither (setInputs dither; the gradient
+ *                               check's control); left out, with it
  *   render   { band, slices, mask, terms }   rows a submit, slices a round of the work due, the
  *                               mask's pass (DEBUG 1), the room's terms' pass (DEBUG 2: the shadow)
  *
@@ -68,6 +70,7 @@ export function stillProblems(s) {
   if (s.glass !== undefined && !(isObj(s.glass) && (s.glass.q === undefined || (isNum(s.glass.q) && s.glass.q > 0.25 && s.glass.q < 4)))) p.push('glass: { shape, q }');
   if (s.edge !== undefined && !(typeof s.edge === 'string' && /^#[0-9a-f]{6}$/i.test(s.edge))) p.push("edge: '#rrggbb'");
   if (s.sand !== undefined && s.sand !== null && !(isObj(s.sand) && (s.sand.synthetic === true || (typeof s.sand.name === 'string' && /^[a-z0-9][a-z0-9._-]*$/i.test(s.sand.name))))) p.push('sand: { name } (a file-safe name), { synthetic: true } or null');
+  if (s.dither !== undefined && typeof s.dither !== 'boolean') p.push('dither: true or false');
   if (s.sandColor !== undefined && !(Array.isArray(s.sandColor) && s.sandColor.length === 3 && s.sandColor.every(v => isNum(v) && v >= 0 && v <= 1))) p.push('sandColor: three linear values 0-1');
   if (s.pose !== undefined) {
     const o = s.pose;
@@ -115,7 +118,7 @@ export function resolveStill(s) {
     scene, lights: { a, b, mix: s.fade ? s.fade.mix : 0 },
     edge: s.edge || (moon ? '#090a0c' : '#ece9e2'),
     sand: s.sand === undefined ? null : s.sand,
-    sandColor: s.sandColor || null, glow: s.glow === undefined ? 0.10 : s.glow,
+    sandColor: s.sandColor || null, glow: s.glow === undefined ? 0.10 : s.glow, dither: s.dither !== false,
     pose,
     quality: { optics: 'all', shadowSize: 1024, causticSpacing: 0.5, causticTexel: 1.5, photonsPerSlice: 16384, ...(s.quality || {}) },
     alpha: { glass: 1, sand: 1, spill: 1, shadow: 1, ...(s.alpha || {}) },
@@ -162,6 +165,9 @@ export function edgeRows(h, dpr) {
  *             colour (linear mean, D65), which compareMetrics holds to the baseline by CIEDE2000
  *   shadow    the room's pixels in shadow (the terms' r below one half): how many, their centroid and
  *             their spread (standard deviations), CSS px
+ *   gradient  the dither's mark and any band in the room's middle (B.9: banding in the moonlit dark;
+ *             gradientOf): the median 16 px block's spread of luma and the longest run of one colour
+ *             down a column
  */
 export function stillMetrics(rgba, w, h, { edge, dpr, band, mask = null, terms = null } = {}) {
   const eb = [1, 3, 5].map(i => parseInt(edge.slice(i, i + 2), 16));
@@ -178,6 +184,7 @@ export function stillMetrics(rgba, w, h, { edge, dpr, band, mask = null, terms =
     s[4] += DEC[rgba[i]]; s[5] += DEC[rgba[i + 1]]; s[6] += DEC[rgba[i + 2]];
   };
   const bandPx = Math.round((band || 96) * dpr);
+  const mid = new Uint8Array(w * h);
   let nan = 0;
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const i = 4 * (y * w + x);
@@ -190,7 +197,7 @@ export function stillMetrics(rgba, w, h, { edge, dpr, band, mask = null, terms =
     add('all', i);
     add(k, i);
     if (k === 'card') add('glass', i);
-    if (k === 'room' && y >= bandPx && y < h - bandPx) add('roomMiddle', i);
+    if (k === 'room' && y >= bandPx && y < h - bandPx) { add('roomMiddle', i); mid[y * w + x] = 1; }
   }
   const regions = {};
   const r2 = v => Math.round(v * 100) / 100;
@@ -199,9 +206,54 @@ export function stillMetrics(rgba, w, h, { edge, dpr, band, mask = null, terms =
     regions[k] = { px: s[3], mean: m.map(r2), luma: r2(0.2126 * m[0] + 0.7152 * m[1] + 0.0722 * m[2]),
       lab: linearToLab([s[4] / s[3], s[5] / s[3], s[6] / s[3]]).map(v => Math.round(v * 1000) / 1000) };
   }
-  const out = { edge: { rows: rows.length, px: rows.length * w, wrong }, nan, regions };
+  const out = { edge: { rows: rows.length, px: rows.length * w, wrong }, nan, regions, gradient: gradientOf(rgba, w, h, mid) };
   if (terms) out.shadow = shadowOf(terms.rgba, terms.w, terms.h, terms.dpr);
   return out;
+}
+
+/** The side of gradientOf's blocks, device px. */
+export const GRADIENT_BLOCK = 16;
+
+/**
+ * The dither's mark and any band, over the pixels mid marks (the room's middle; B.9: "banding in the
+ * moonlit dark" is retired by the dither and a dark-gradient check in the stills):
+ *   blocks       the 16 x 16 device px blocks wholly in it and neither black nor white (their mean luma
+ *                above 2 and below 253 levels)
+ *   blockStd     the median block's standard deviation of luma, 8-bit levels (blockStdP10: the tenth
+ *                percentile's). The composite's dither (triangular, a level each way, then rounded to 8
+ *                bits) leaves about 0.37 on a smooth wall; a smooth wall drawn without it, near 0
+ *   longestRun   the longest run of one colour (the three bytes the same) down a column of it, device px,
+ *                over pixels neither black nor white (their mean 3-252): a band is a long run; at: where
+ *                it ends [x, y]
+ */
+export function gradientOf(rgba, w, h, mid) {
+  const B = GRADIENT_BLOCK, stds = [];
+  for (let by = 0; by + B <= h; by += B) for (let bx = 0; bx + B <= w; bx += B) {
+    let s = 0, s2 = 0, whole = true;
+    for (let y = by; y < by + B && whole; y++) for (let x = bx; x < bx + B; x++) {
+      if (!mid[y * w + x]) { whole = false; break; }
+      const i = 4 * (y * w + x), l = 0.2126 * rgba[i] + 0.7152 * rgba[i + 1] + 0.0722 * rgba[i + 2];
+      s += l; s2 += l * l;
+    }
+    if (!whole) continue;
+    const m = s / (B * B);
+    if (m <= 2 || m >= 253) continue;
+    stds.push(Math.sqrt(Math.max(0, s2 / (B * B) - m * m)));
+  }
+  stds.sort((a, b) => a - b);
+  let longest = 0, at = null;
+  for (let x = 0; x < w; x++) {
+    let run = 0, prev = -1;
+    for (let y = 0; y < h; y++) {
+      const i = 4 * (y * w + x), mean = (rgba[i] + rgba[i + 1] + rgba[i + 2]) / 3;
+      if (!mid[y * w + x] || mean < 3 || mean > 252) { run = 0; prev = -1; continue; }
+      const v = rgba[i] | (rgba[i + 1] << 8) | (rgba[i + 2] << 16);
+      run = v === prev ? run + 1 : 1; prev = v;
+      if (run > longest) { longest = run; at = [x, y]; }
+    }
+  }
+  const r3 = v => Math.round(v * 1000) / 1000, q = f => (stds.length ? r3(stds[Math.floor(f * (stds.length - 1))]) : null);
+  return { blocks: stds.length, blockStd: q(0.5), blockStdP10: q(0.1), longestRun: longest, at };
 }
 
 /** sRGB bytes decoded (linear 0-1). */
@@ -343,9 +395,14 @@ export function causticOf(share, frame) {
  * region's mean colour; its pixels (the mask's geometry); the shadow's centroid (CSS px) and spread
  * and size (shares); the caustics' peak, gain and loss (shares); the silhouette's worst row and the
  * edge's and NaN's counts are held absolutely (0.5 CSS px, or half a device pixel and 0.05 where that is
- * more, as at DPR 1: the mask places an edge no closer; none wrong; none marked).
+ * more, as at DPR 1: the mask places an edge no closer; none wrong; none marked). Where the baseline
+ * has a gradient (the moonlit stills, B.9), the new drawing's is held absolutely too: the dither is
+ * there (the median block's spread of luma at least gradientStd levels) and no band (no run of one
+ * colour down a column of the room longer than gradientRun device px). Where both name their sand
+ * layer's sha256 (the tool's, sand.json), it is the same layer.
  */
-export const TOLERANCE = Object.freeze({ dE: 1.5, regionPx: 0.005, shadowAt: 1.5, shadowSpread: 0.03, shadowPx: 0.03, causticPeak: 0.05, causticGain: 0.03, causticLoss: 0.05, silhouette: 0.5 });
+export const TOLERANCE = Object.freeze({ dE: 1.5, regionPx: 0.005, shadowAt: 1.5, shadowSpread: 0.03, shadowPx: 0.03, causticPeak: 0.05, causticGain: 0.03, causticLoss: 0.05, silhouette: 0.5,
+  gradientStd: 0.3, gradientRun: 24 });
 
 /**
  * A new drawing's metrics against its baseline's: { ok, lines } (each line { what, ok, base, now }).
@@ -382,6 +439,14 @@ export function compareMetrics(base, now, tol = TOLERANCE) {
     line(`the caustics' gain within ${tol.causticGain * 100} %`, isNum(n.gain) && rel(b.gain, n.gain) <= tol.causticGain, b.gain, n.gain);
     line(`the caustics' loss within ${tol.causticLoss * 100} %`, isNum(n.loss) && rel(b.loss, n.loss) <= tol.causticLoss, b.loss, n.loss);
   }
+  if (base.gradient) {
+    const n = now.gradient || {};
+    line(`the dither is there: the median ${GRADIENT_BLOCK} px block's spread of luma at least ${tol.gradientStd} level (${n.blockStd})`,
+      n.blocks > 0 && isNum(n.blockStd) && n.blockStd >= tol.gradientStd, base.gradient.blockStd, n.blockStd);
+    line(`no band: no run of one colour down a column of the room longer than ${tol.gradientRun} device px (${n.longestRun})`,
+      isNum(n.longestRun) && n.longestRun <= tol.gradientRun, base.gradient.longestRun, n.longestRun);
+  }
+  if (base.sandInput && now.sandInput) line('the same sand layer (its sha256) as the baseline\'s', base.sandInput.sha256 === now.sandInput.sha256, base.sandInput, now.sandInput);
   // (the mask tells an edge to half a device pixel: where that is more than the tolerance, as at DPR 1, it and a little)
   const silTol = Math.max(tol.silhouette, 0.5 / ((now.size && now.size.dpr) || 1) + 0.05);
   if (now.silhouette) line(`the silhouette at ${now.silhouette.rows.length} heights within ${+silTol.toFixed(3)} CSS px of the table's (worst ${now.silhouette.worst})`, now.silhouette.rows.length >= 8 && now.silhouette.worst <= silTol, base.silhouette && base.silhouette.worst, now.silhouette.worst);

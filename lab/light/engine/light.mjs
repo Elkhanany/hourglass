@@ -19,8 +19,8 @@
  *   light.encode(enc, target, pose, { now, sandMoved, slices, tile })   due work and the composite; records only
  *                                    (tile { x, y, w, h }: the target is a band of a w x h frame at x, y: stills)
  *   light.bench(enc, target, job, opts)   the test page's bursts ('composite', 'bake', 'bake-slice', 'shadow', 'caustic-slice')
- *   light.stats() -> { passes, slicesPending, bytes, errors, caustics, env, ... };  light.inspect() (tests: the
- *                                    caustics' sums and textures);  light.rebuild(device);  light.destroy()
+ *   light.stats() -> { passes, slicesPending, bytes, errors, caustics, env, ... };  light.inspect() (tests and
+ *                                    stills: the caustics' sums, textures and state per set);  light.rebuild(device);  light.destroy()
  * pose = { camera: { cx, cy, s, roll }, glass: { x, y, theta, k } }, from pose.js.
  *
  * Inside: no page, no window, no navigator, no fetch, no frames, no DPR of its own, no timers or
@@ -550,14 +550,19 @@ class Light {
     const s = c.sand;
     return { texture: s.texture, view: s.view, w: s.w, h: s.h, cellToTexel: { ...s.cellToTexel }, format: s.format };
   }
-  /** Real sand's light for this frame (B.2): the light set's sand block, its key turned into the glass's frame. */
+  /**
+   * Real sand's light for this frame (B.2): the light set's sand block, its key and the eye turned into
+   * the glass's frame (the grid's axes: x right, y up, z toward the eye), half: half way between them.
+   */
   sandLight(pose) {
     const st = mixLights(this.lights.a, this.lights.b, this.lights.mix);
     if (!st) return null;
     const th = pose && pose.glass ? pose.glass.theta : 0, c = Math.cos(th), s = Math.sin(th), L = st.dir;
-    // the room's key in the glass's frame: turned back by the glass's angle (the glass turns clockwise by theta)
+    // the room's key in the glass's frame: turned back by the glass's angle (the glass turns clockwise by theta;
+    // pose.js glassToRoom turns a glass point by -theta into the room, so a room direction by +theta into the glass)
     const key = norm([c * L[0] - s * L[1], s * L[0] + c * L[1], L[2]]);
-    const k = this.scene.camera.k, eye = norm([s * k, c * k, 1]);
+    // the eye, (0, k, 1) in the room (the oblique camera looks along (0, -k, -1)), turned the same way
+    const k = this.scene.camera.k, eye = norm([-s * k, c * k, 1]);
     const half = norm([key[0] + eye[0], key[1] + eye[1], key[2] + eye[2]]);
     const sd = st.sand;
     return { key, half, eye, A: sd.A, K: sd.K, X: sd.X, wrap: sd.wrap, C: sd.C, kw: sd.kw, kd: sd.kd, wd: sd.wd, ks: sd.ks,
@@ -935,10 +940,17 @@ class Light {
   }
 
   /** Tools and tests only: the GPU objects behind some numbers (the caustics' sums, their counters after the atlas). */
+  /**
+   * For tests and the still renderer (read only): the caustics' sums and textures, per light set the
+   * caustics' state (made, the newer texture of the two (front), the atlas's frame), and the glass's
+   * record in use (profile.js glassRecord: its tables), so that no host reads the light's own fields.
+   */
   inspect() {
     const st = this.st;
     return { causticSums: st && st.caus ? st.caus.acc : null, counterOffset: 3 * CAUSTIC_TEX * CAUSTIC_TEX * 4, counters: COUNTERS, countScale: COUNT_SCALE,
-      splatScale: SPLAT_SCALE, causticTex: CAUSTIC_TEX, causticTextures: st && st.caus ? st.caus.tex.map(a => a.map(t => t.tex)) : null };
+      splatScale: SPLAT_SCALE, causticTex: CAUSTIC_TEX, causticTextures: st && st.caus ? st.caus.tex.map(a => a.map(t => t.tex)) : null,
+      caustics: this.per.map(p => ({ made: !!p.caus.made, front: p.caus.front, frame: p.caus.frame ? { ...p.caus.frame } : null })),
+      glass: this.glassRec || null };
   }
 
   stats() {

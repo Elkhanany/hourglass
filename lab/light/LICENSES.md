@@ -1,8 +1,8 @@
 # Licences of the light lab
 
 Everything here is this project's, under GPL-3.0-or-later: the light engine (`engine/`), the still
-renderer (`stills.html`, `stills.mjs`, `still-scene.mjs`, `png.mjs`, the scenes in `scenes/` and
-their numbers in `baselines/`) and the phone test page (`index.html`, `test.mjs`, `test.css`,
+renderer (`stills.html`, `stills.mjs`, `still-scene.mjs`, `png.mjs`, the scenes in `scenes/`,
+their numbers in `baselines/` and their sand layers' fingerprints in `sand.json`) and the phone test page (`index.html`, `test.mjs`, `test.css`,
 `test-gpu.mjs`, `measure.mjs`, `probe-baseline.json`).
 
 The test page runs Real sand from `../../realsand/`, whose solver and shaders derive from Smoosh

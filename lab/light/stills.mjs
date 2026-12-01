@@ -37,7 +37,7 @@ import { createLight, LIGHT_BUILD, OPTICS } from './engine/light.mjs';
 import { resolveStill, meanSandColor, stillMetrics, silhouetteRows, silhouetteMeasured, causticOf } from './still-scene.mjs';
 import { encodePNG, decodePNG } from './png.mjs';
 
-export const STILLS_BUILD = 'stills-3';
+export const STILLS_BUILD = 'stills-4';
 
 let device = null, light = null, lost = null;
 /** The Worker's clock (ms), which only goes forward: where the next still's starts. */
@@ -100,9 +100,9 @@ function halfToFloat(h) {
   if (e === 31) return f ? NaN : s * Infinity;
   return s * (1 + f / 1024) * Math.pow(2, e - 15);
 }
-/** The light set A's resolved caustics (the newer texture), the texels in use: their mean of rgb. */
+/** The light set A's resolved caustics (the newer texture), the texels in use: their mean of rgb (the engine's state through inspect()). */
 async function causticShare() {
-  const ins = light.inspect(), cs = light.per && light.per[0] && light.per[0].caus, fr = cs && cs.frame;
+  const ins = light.inspect(), cs = ins.caustics && ins.caustics[0], fr = cs && cs.frame;
   if (!ins.causticTextures || !cs || !cs.made || !fr) return null;
   const N = ins.causticTex, tex = ins.causticTextures[0][cs.front], bpr = N * 8;
   const rb = device.createBuffer({ size: bpr * N, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
@@ -165,7 +165,7 @@ export async function renderStill(stillIn, sandPng, progress = () => {}) {
   else if (s.sand && s.sand.synthetic) layer = syntheticSand(st, geo, P);
   if (st) device.queue.writeTexture({ texture: st.texture }, layer || new Uint8Array(st.w * st.h * 4), { bytesPerRow: st.w * 4 }, [st.w, st.h]);
   const sandColor = s.sandColor || (layer && meanSandColor(layer)) || [0.62, 0.42, 0.20];
-  await light.setInputs({ edge: s.edge, sandColor, glow: s.glow, alpha: s.alpha, sandTurned: !!(s.sand && s.sand.turned), spill: s.spill });
+  await light.setInputs({ edge: s.edge, sandColor, glow: s.glow, alpha: s.alpha, sandTurned: !!(s.sand && s.sand.turned), spill: s.spill, dither: s.dither });
   const home = s.pose.home || { cx: w / 2, cy: h / 2 };
   const pose = Po.poseFor({ mode: s.pose.mode, geo, frame: s.scene.frame, angle: s.pose.angle,
     base: s.pose.base, omega: s.pose.omega, roll: s.pose.roll, body: { px: 0, py: 0 }, zkNow: s.pose.zkNow, scale, home,
@@ -214,7 +214,7 @@ export async function renderStill(stillIn, sandPng, progress = () => {}) {
   const stats = light.stats();
   const cau = await causticShare();
   // the silhouette: an upright glass's outer surface (its table, as the engine traces it) at ten heights
-  const rec = light.glassRec, Pr = self.HourglassLight.profile;
+  const rec = light.inspect().glass, Pr = self.HourglassLight.profile;
   // (the composite's own DPR each way: a frame's size in device px is rounded)
   const dpr2 = { x: Wd / w, y: Hd / h };
   const want = rec ? silhouetteRows(y => Pr.at(rec.outer, 0, rec.outerY, y), rec.outerY, s.scene.camera.k, pose, dpr2) : null;

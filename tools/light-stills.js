@@ -4,7 +4,7 @@
  * not a suite (it needs A1's sand layers and the owner's picture, which never enter the tree).
  *
  *   node tools/light-stills.js render --sand <dir> --out <dir> [--only 1,2,15] [--optics all,step2]
- *                                     [--dpr <x>] [--set '<json>'] [--force] [--port <n>]
+ *                                     [--dpr <x>] [--set '<json>'] [--force] [--any-sand] [--port <n>]
  *   node tools/light-stills.js bar    --out <dir> [--port <n>]
  *   node tools/light-stills.js sheets --out <dir> --sheets <dir> --ref <picture> [--dpr <x>]
  *   node tools/light-stills.js check  --out <dir> [--only ...] [--optics ...] [--rebase]
@@ -17,6 +17,10 @@
  *          still-scene.mjs); with --dpr d, <out>/<level>-dpr<d>/ (the step 2 baselines are drawn
  *          at DPR 1: --optics step2 --dpr 1). A still drawn already is kept unless --force. --set
  *          (fields laid over each still, as still-scene.mjs deepMerge) draws variants, for tuning.
+ *          A sand layer must be byte for byte the one lab/light/sand.json names (its sha256 and
+ *          size: the layers the baselines were drawn from, kept outside the tree); else the still is
+ *          not drawn, unless --any-sand (a trial: check then says the layer differs). Each still's
+ *          metrics name the layer's sha256 (sandInput), which its baseline keeps.
  * bar      today's bars, from the app in this tree (the light look, between the controls, a phone of
  *          393 x 852 at DPR 3): <out>/bar.png (the bars alone, on transparency), <out>/bar.json (the
  *          non-Zen zoom and the glass's centre, which still 22's scene must carry, and where the bars
@@ -40,8 +44,11 @@ const fs = require('fs');
 const path = require('path');
 const { pathToFileURL } = require('url');
 
+const crypto = require('crypto');
+
 const ROOT = path.resolve(__dirname, '..');
 const SCENES = path.join(ROOT, 'lab', 'light', 'scenes');
+const SAND_MANIFEST = path.join(ROOT, 'lab', 'light', 'sand.json');
 const BASELINES = path.join(ROOT, 'lab', 'light', 'baselines');
 const LEVELS = ['all', 'step2'];
 
@@ -124,7 +131,7 @@ const SHEETS = {
 };
 
 function args(argv) {
-  const o = { cmd: argv[0], port: 9861, optics: LEVELS.slice(), only: null, force: false, rebase: false };
+  const o = { cmd: argv[0], port: 9861, optics: LEVELS.slice(), only: null, force: false, rebase: false, anySand: false };
   for (let i = 1; i < argv.length; i++) {
     const a = argv[i], v = () => argv[++i];
     if (a === '--sand') o.sand = path.resolve(v());
@@ -138,6 +145,7 @@ function args(argv) {
     else if (a === '--set') o.set = JSON.parse(v());
     else if (a === '--force') o.force = true;
     else if (a === '--rebase') o.rebase = true;
+    else if (a === '--any-sand') o.anySand = true;
     else throw new Error(`light-stills: what is ${a}?`);
   }
   for (const l of o.optics) if (!LEVELS.includes(l)) throw new Error(`light-stills: --optics ${l} (all, step2)`);
@@ -152,6 +160,20 @@ const fileOf = (s, level, ext, dpr) => `${level}${dpr ? '-dpr' + dpr : ''}/${Str
 /** A baseline's file: lab/light/baselines/<scene>.<level>.dpr<d>.json (d: the DPR it was drawn at). */
 const baselineFile = (scene, level, dpr) => path.join(BASELINES, `${scene}.${level}.dpr${dpr}.json`);
 const SS = () => import(pathToFileURL(path.join(ROOT, 'lab', 'light', 'still-scene.mjs')).href);
+
+/** A sand layer's bytes, as a still's metrics name them: { name, sha256, bytes }. */
+const sandInputOf = (name, bytes) => ({ name, sha256: crypto.createHash('sha256').update(bytes).digest('hex'), bytes: bytes.length });
+/** Why a sand layer's bytes are not the ones sand.json names (manifest: its contents), or null when they are. */
+function sandProblem(name, bytes, manifest) {
+  const want = manifest && manifest.layers && manifest.layers[name];
+  if (!want) return `lab/light/sand.json names no sand layer "${name}"`;
+  const got = sandInputOf(name, bytes);
+  if (got.bytes === want.bytes && got.sha256 === want.sha256) return null;
+  return `the sand layer "${name}" is not the one the baselines were drawn from: sha256 ${got.sha256.slice(0, 16)}..., ${got.bytes} bytes, ` +
+    `where lab/light/sand.json has ${want.sha256.slice(0, 16)}..., ${want.bytes} bytes (a layer made again is not byte for byte the same: ` +
+    'draw the baselines again, docs/design/light.md; --any-sand draws it all the same, for a trial)';
+}
+const readManifest = () => JSON.parse(fs.readFileSync(SAND_MANIFEST, 'utf8'));
 
 /** A still's JSON as its scene has it, with --dpr and --set laid over, at a level of optics. */
 async function stillFor(s, level, o) {
@@ -191,10 +213,14 @@ async function render(o) {
     await page.waitForFunction(() => window.lightStills && window.lightStills.ready, null, { timeout: 30000 });
     for (const { s, level } of jobs) {
       const st = await stillFor(s, level, o);
-      let sand = null;
+      let sand = null, sandInput = null;
       if (st.sand && st.sand.name) {
         if (!o.sand) throw new Error(`light-stills: still ${s.n} names the sand layer "${st.sand.name}": --sand <dir of A1's snapshots>`);
-        sand = fs.readFileSync(path.join(o.sand, st.sand.name + '.png')).toString('base64');
+        const bytes = fs.readFileSync(path.join(o.sand, st.sand.name + '.png')), why = sandProblem(st.sand.name, bytes, readManifest());
+        if (why && !o.anySand) { failed++; console.log(`REFUSED ${s.n} ${s.scene} (${level}): ${why}`); continue; }
+        if (why) console.log(`(--any-sand) ${why}`);
+        sand = bytes.toString('base64');
+        sandInput = sandInputOf(st.sand.name, bytes);
       }
       const t0 = Date.now();
       const r = await page.evaluate(async ([still, b64]) => {
@@ -212,7 +238,7 @@ async function render(o) {
       if (r.mask) fs.writeFileSync(base + '-mask.png', Buffer.from(r.mask, 'base64'));
       if (r.terms) fs.writeFileSync(base + '-terms.png', Buffer.from(r.terms, 'base64'));
       const m = r.metrics;
-      m.n = s.n; m.wallMs = Date.now() - t0;
+      m.n = s.n; m.wallMs = Date.now() - t0; m.sandInput = sandInput;
       fs.writeFileSync(base + '.json', JSON.stringify(m, null, 1) + '\n');
       const reg = k => (m.regions[k] ? `${k} ${m.regions[k].luma}` : null);
       console.log(`drawn  ${fileOf(s, level, '.png', o.dpr)}  ${(m.wallMs / 1000).toFixed(1)} s (due ${(m.ms.due / 1000).toFixed(1)}, composite ${(m.ms.composite / 1000).toFixed(1)}, mask ${((m.ms.mask || 0) / 1000).toFixed(1)}, terms ${((m.ms.terms || 0) / 1000).toFixed(1)})  edge wrong ${m.edge.wrong}, NaN ${m.nan}, ` +
@@ -406,7 +432,8 @@ async function sheets(o) {
 function baselineOf(m) {
   return { still: m.still, n: m.n, build: m.build, stills: m.stills, optics: m.optics, opticsNames: m.opticsNames, size: m.size,
     edge: m.edge, nan: m.nan, regions: m.regions, shadow: m.shadow || null, causticAtlas: m.causticAtlas || null,
-    silhouette: m.silhouette || null, caustics: m.caustics ? { counters: m.caustics.counters } : null };
+    silhouette: m.silhouette || null, caustics: m.caustics ? { counters: m.caustics.counters } : null,
+    gradient: m.gradient || null, sandInput: m.sandInput || null };
 }
 async function check(o) {
   if (!o.out) throw new Error('light-stills check: --out <the stills>');
@@ -437,4 +464,4 @@ if (require.main === module) {
   run(o).then(code => process.exit(code || 0), e => { console.error(e && e.stack || e); process.exit(1); });
 }
 
-module.exports = { STILLS, SHEETS, LEVELS, fileOf, baselineFile, baselineOf, planSheet, sheetsDirProblem };
+module.exports = { STILLS, SHEETS, LEVELS, SAND_MANIFEST, fileOf, baselineFile, baselineOf, planSheet, sheetsDirProblem, sandProblem, sandInputOf };

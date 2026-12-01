@@ -5,7 +5,8 @@
  *   depth; through the glass, today's layering and today's blending space: what lies behind the back
  *   walls in linear light, tone-mapped and encoded; the sand layer over it in sRGB-encoded space as
  *   the browser composites #c-gpu today (src + dst (1 - a), clamped: the layer can hold rgb > a);
- *   the front walls' light and what they let through over that, as today's front glass layer; the
+ *   the front walls' light and what they let through over that, in linear light (today's front glass
+ *   layer is the browser's "over" in encoded space: frontWalls says why and by how much); the
  *   cracks; the HDR excess last. Two light sets cross-fade (the look fade). The assembly (glass,
  *   frame, sand) fades over the room by alpha.glass, the sand by alpha.sand. Then the edge rule in
  *   screen space: the room fades into the look's edge colour over the top and bottom band, the
@@ -89,6 +90,21 @@ fn toneMap(x: vec3f, ls: u32) -> vec3<hf> {
 /** Linear light to the canvas's sRGB-encoded value, through the set's tone map. */
 fn toneEncode(x: vec3f, ls: u32) -> vec3f {
   return chk3(vec3f(srgbEncode(toneMap(max(chk3(x), vec3f(0.0)), ls))));
+}
+/** The dither (setInputs dither), added to the encoded colour before the target rounds it: triangular, one 8-bit level each way, each channel its own, from the pixel. */
+fn dither(c: vec3f, p: vec2u) -> vec3f {
+  return c + (vec3f(hash2(p, 1u), hash2(p, 3u), hash2(p, 5u)) + vec3f(hash2(p, 2u), hash2(p, 4u), hash2(p, 6u)) - 1.0) / 255.0;
+}
+/**
+ * The front walls over what lies behind them (e, encoded): what they let through (t) and their own light
+ * (refl, linear), applied in the display's linear light (decoded), where today's front glass layer is
+ * the browser's "over" in encoded space: an encoded add would make a haze of any faint reflection (0.02
+ * is 0.15 encoded), and the multiply goes with it, so the sand seen through the walls is a little lighter
+ * than today's (an encoded 0.50 through 0.92: 0.481, where today's 0.460; docs/design/light.md).
+ */
+fn frontWalls(e: vec3f, t: vec3f, refl: vec3f, ls: u32) -> vec3f {
+  let lin = srgbDecode(clamp(chk3(e), vec3f(0.0), vec3f(1.0))) * chk3(t) + vec3f(toneMap(chk3(refl), ls));
+  return clamp(vec3f(srgbEncode(vec3<hf>(min(lin, vec3f(1.0))))), vec3f(0.0), vec3f(1.0));
 }
 /** EXCESS: how far a light goes past the tone map's white (0 at white, toward 1 far above it): the glints an HDR canvas may show brighter than white. */
 var<private> excessSeen: f32;
@@ -251,10 +267,8 @@ fn glassComposite(gs: GlassSample, behind: vec3f, ls: u32) -> vec3f {
     let sb = sandAt(gs.uvB);
     e = vec3f(blendOver(e, sr).r, blendOver(e, sg).g, blendOver(e, sb).b);
   }
-  // the front walls over it: what they let through and their own light (reflections, bands), added in the
-  // display's linear light (decoded): an encoded add would make a haze of any faint reflection (0.02 is 0.15 encoded)
-  let lin = srgbDecode(clamp(chk3(e), vec3f(0.0), vec3f(1.0))) * chk3(gs.tCard) + vec3f(toneMap(chk3(gs.reflFront), ls));
-  e = clamp(vec3f(srgbEncode(vec3<hf>(min(lin, vec3f(1.0))))), vec3f(0.0), vec3f(1.0));
+  // the front walls over it: what they let through and their own light (reflections, bands), in linear light
+  e = frontWalls(e, gs.tCard, gs.reflFront, ls);
   noteExcess(gs.reflFront, 1.0, ls);
   if (gs.card > 0.5) {
     let uv = sandUV(gs.cardP);
@@ -340,10 +354,7 @@ fn shadeSet(r: Ray, ls: u32, fp: f32) -> vec3f {
   // the room fades into the edge over the band, as --rim does (in sRGB-encoded space, linear in CSS px)
   let w = 1.0 - sat((fromEdge / dpr.y - 1.0) / max(U.cam2.w - 1.0, 1.0));
   c = mix(c, U.edge.rgb, w);
-  if (U.edge.w > 0.5) {
-    let p = vec2u(fc.xy);
-    c += (vec3f(hash2(p, 1u), hash2(p, 3u), hash2(p, 5u)) + vec3f(hash2(p, 2u), hash2(p, 4u), hash2(p, 6u)) - 1.0) / 255.0;
-  }
+  if (U.edge.w > 0.5) { c = dither(c, vec2u(fc.xy)); }
   // the HDR excess, last: above white on an extended canvas only (an SDR target clamps it away)
   if ((OPTICS & OPT_EXCESS) != 0u && U.tile.w > 0.5) { c += vec3f(U.tile.z * excessSeen * (1.0 - w)); }
   if (RAW_OUT) {
