@@ -7,16 +7,18 @@
  *
  *  1 load     ready, no page error; Real sand's build is the one the page expects; the light is
  *             the engine, its build named; the start's times and every pipeline's, Real sand's and
- *             the light's; the first open is cold; a section's button taken before the start says
- *             to wait, and the line goes once started; at rest the busy bar is not on screen (control:
- *             during a measure it is), the page's files say one build, nothing is offered from an
- *             earlier open (nothing kept yet), section 7 names the sections to do
+ *             the light's; the first open is cold; before the start the sections' buttons say
+ *             "Starting..." and cannot be tapped, and a Copy results then says the page had not
+ *             started; at rest the busy bar is not on screen (control: during a measure it is), the
+ *             page's files say one build, nothing is offered from an earlier open, section 7 names
+ *             the sections to do and where those not for here are done
  *  8 errors   a GPU error no error scope catches reaches the results, each kind once with its count
  *             (control: none before it); after Lose the device, the new device's too
- *  1b quick   Measure the quick ones by its button, Stop during Costs: they end there (the probe is
- *             not drawn), the bar goes and says nothing stale; the first measure of Costs made to fail
- *             (?quick=1's hook) says so in its place and the next is measured; the results are kept
- *             for the next open after each measure (localStorage, this build's stamp)
+ *  1b quick   Measure the quick ones by its button, Stop during "one submit a frame against two":
+ *             they end there (the probe is not drawn), the sand is put back, the bar goes and says
+ *             nothing stale; the first measure of Costs made to fail (?quick=1's hook) says so in its
+ *             place, the next is measured, and no row is left without its number; the results are
+ *             kept for the next open after each measure (localStorage, this open's own record)
  *  2 device   the adapter, its features and limits, the canvas format; which of the app's reasons
  *             would stop Real sand here (a fallback adapter: SwiftShader is one) and the self-test
  *  3 live     the glass runs: the sand moves on, frames are drawn through the light, and the grains
@@ -27,24 +29,36 @@
  *  4 fence    the light's frame throws: the light goes off and says why, Real sand carries on
  *             (control: before, the light is on)
  *  5 sections rhythm, costs, the probe (twice: the same numbers; its regions differ: sand is not
- *             wall), brighter than white (answered by the test), twenty minutes in seconds, a
- *             lost device rebuilt; each fills its fields; then every field is filled, the summary
- *             names each section and the JSON after it parses (control: a field taken out is named);
- *             the bursts' targets carry their scale, as burstTarget sizes them within the device's
- *             largest texture; the page's own measures make no GPU error no scope catches; section
- *             5 is made again on the new device after Lose the device (control: right after it, the
- *             old one's are gone)
- *  9 lost     the device lost by itself during the long run (?quick=1's hook): the run ends at once
- *             with its segments kept, the sections come back, the bar stays saying what happened and
- *             what to do, as every section's button does; Copy results can be tapped and has the
- *             run; Stop does no harm; Lose the device says why it cannot run and asks nothing
- *  6 reload   a second open is warm (control: the first was cold); the results kept before it are
- *             offered and copied whole, apart from the new open's (they start empty); a run that
- *             never ended is reported at the next open (control: none without one)
+ *             wall), brighter than white (answered by the test), thirty minutes in seconds (each
+ *             phase ends on a whole minute of the quick run's own clock: no one-frame minute, the bar
+ *             never past its last second), a lost device rebuilt (the bar up from the start to the
+ *             new device's first frame, without Stop); each fills its fields; then every field is
+ *             filled, the summary names each section and the JSON after it parses (control: a field
+ *             taken out is named); the bursts' targets carry their scale, as burstTarget sizes them
+ *             within the device's largest texture; the page's own measures make no GPU error no
+ *             scope catches; section 5 is made again on the new device after Lose the device
+ *             (control: right after it, the old one's are gone)
+ *  9 lost     the device lost by itself during the long run (?quick=1's hook): the run ends at once,
+ *             its segment and minute under way dropped, the sections come back, the bar stays saying
+ *             what happened and what to do (without Stop), as every section's button does; Copy
+ *             results can be tapped and has the run; Lose the device says why it cannot run
+ *  6 reload   a second open is warm (control: the first was cold); results copied are not offered
+ *             again, but kept; an open's results are offered at a later open and its Copy marks them
+ *             copied, earlier opens' records untouched; a run that never ended is reported at the
+ *             next open, once (control: none without one)
  *  7 no GPU   without WebGPU the page says what it needs and that Real sand would stop for it, and
  *             every section's button that the page did not start (control: with it they measure); a
- *             page whose stamp is another build's says to wait 10 minutes and reload (control: the
- *             page as served says nothing); no page error in the whole run (control: one made is seen)
+ *             page whose stamp, or one of whose modules, is another build's says to wait 10 minutes
+ *             and reload (control: the page as served says nothing); two tabs of the page each say the
+ *             other is open (control: one alone says nothing); no page error in the whole run (control:
+ *             one made is seen)
+ * 10 losses   the device lost by itself, each on a page of its own: during a measure of section 3 (the
+ *             measure dropped, never a number; R1 not judged; the summary names it; no row left
+ *             without its number), during Lose the device's rebuild (the rebuild dropped, the frames
+ *             not started again), and while the long run waits for its wake lock (the page at rest and
+ *             saying what to do, not frozen)
+ * 11 dead     where reading storage throws, the page works all the same; a file of the page that does
+ *             not load is said ("The page did not load: reload it."), and Copy results copies that
  *
  *   node tools/test/light-page-smoke.test.js [--port 9825] [--out file.json] [--rebase]
  *     --out: SwiftShader's probe region means and the results, written there
@@ -80,37 +94,71 @@ function within(p, ms, what) {
 var BUILD = (/export const BUILD = '([^']+)'/.exec(fs.readFileSync(path.join(ROOT, 'realsand', 'build.mjs'), 'utf8')) || [])[1];
 var LIGHT_BUILD = (/export const LIGHT_BUILD = '([^']+)'/.exec(fs.readFileSync(path.join(ROOT, 'lab', 'light', 'engine', 'light.mjs'), 'utf8')) || [])[1];
 var PAGE = (/export const PAGE_BUILD = '([^']+)'/.exec(fs.readFileSync(path.join(ROOT, 'lab', 'light', 'measure.mjs'), 'utf8')) || [])[1];
-/** What the section buttons say when the page did not start (test.mjs NOT_STARTED). */
+/** What the section buttons say when the page did not start (measure.mjs notStartedSays, nothing offered). */
 var NOT_STARTED = 'The page did not start: tap Copy results and send it.';
-/** The page as the owner sees it: the busy bar, the sections, the lines and buttons that speak. */
+/** What stands in place of a measure under way when the graphics stopped by themselves (measure.mjs DROPPED). */
+var DROPPED = 'n/a: the graphics stopped during it';
+/** What the page says once the graphics stopped by themselves, in a browser tab (measure.mjs stoppedSays); offer: an earlier open's results are shown. */
+function stoppedSays(at, offer) { return 'The graphics stopped' + at + '. Your results so far are kept: ' + (offer ? 'first tap Copy on the earlier results at the top and send them; then ' : '') + 'tap Copy results, send it, then reload.'; }
+/** The page as the owner sees it: the busy bar, the sections, the lines and buttons that speak (null where an element is not there). */
 function domOf() {
-  var $ = function (id) { return document.getElementById(id); }, b = $('busy');
-  return { measuring: document.body.classList.contains('measuring'), busyShown: getComputedStyle(b).display !== 'none', busyText: $('busy-text').textContent,
-    sections: getComputedStyle($('sections')).visibility, status: $('status').textContent, left: $('r-left').textContent, mix: $('mix').textContent, where: $('where').textContent,
-    lastHidden: $('last').hidden, lastSays: $('last-says').textContent, quick: $('b-quick').textContent, loss: $('b-loss').textContent, costs: $('b-costs').textContent, question: !$('question').hidden };
+  var $ = function (id) { return document.getElementById(id); }, t = function (id) { var e = $(id); return e ? e.textContent : null; }, b = $('busy'), st = $('b-stop');
+  return { measuring: document.body.classList.contains('measuring'), busyShown: b ? getComputedStyle(b).display !== 'none' : null, busyText: t('busy-text'),
+    stopShown: st ? !st.hidden && getComputedStyle(st).display !== 'none' : null, sections: $('sections') ? getComputedStyle($('sections')).visibility : null,
+    status: t('status'), left: t('r-left'), mix: t('mix'), tabs: t('tabs'), where: t('where'), lastHidden: $('last') ? $('last').hidden : null,
+    lastSays: Array.prototype.map.call(document.querySelectorAll('#last p[id^="last-says"]'), function (p) { return p.textContent; }),
+    quick: t('b-quick'), loss: t('b-loss'), costs: t('b-costs'), question: $('question') ? !$('question').hidden : null };
 }
-/** What localStorage keeps for the next open (test.mjs RESULTS), or null. */
-function keptOf() { try { return JSON.parse(localStorage.getItem('hourglass-light-results')); } catch (e) { return 'unreadable'; } }
+/** The results each open kept for later opens (test.mjs: one record an open, keyed by its start), by its start's time. */
+function keptOf() {
+  var out = {};
+  try { for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (k.indexOf('hourglass-light-kept:') === 0) out[k.slice(21)] = JSON.parse(localStorage.getItem(k)); } } catch (e) { return 'unreadable'; }
+  return out;
+}
 /** The JSON of a Copy results text. */
 function jsonOf(text) { return JSON.parse(text.slice(text.indexOf('\n\n{') + 2)); }
 /** A tap on a button as the owner taps it: true, or why it could not be tapped (a check says it; the run goes on). */
 function tap(pg, sel) { return pg.click(sel, { timeout: 10000 }).then(function () { return true; }, function (e) { return 'not tapped: ' + String(e && e.message || e).split('\n')[0]; }); }
 /** Until the page is at rest (nothing measuring), up to ms. */
 function atRest(pg, ms) { return pg.waitForFunction(function () { return !document.body.classList.contains('measuring'); }, null, { timeout: ms || 240000, polling: 250 }).catch(function () {}); }
+/** Until the busy bar's text matches re (a string), up to ms; false when it did not. */
+function barSays(pg, re, ms) { return pg.waitForFunction(function (r) { var e = document.getElementById('busy-text'); return !!e && new RegExp(r).test(e.textContent); }, re, { timeout: ms || 180000, polling: 50 }).then(function () { return true; }, function () { return false; }); }
+/** The bar, Stop, the sections and the question, sampled every 100 ms from now (barsOf: each change once). */
+function sampleBar() {
+  window.__bars = [];
+  window.__barT = setInterval(function () {
+    var $ = function (id) { return document.getElementById(id); };
+    window.__bars.push({ text: getComputedStyle($('busy')).display !== 'none' ? $('busy-text').textContent : null, stop: !$('b-stop').hidden, sections: getComputedStyle($('sections')).visibility, question: !$('question').hidden });
+  }, 100);
+}
+function barsOf() {
+  clearInterval(window.__barT);
+  var out = [], last = '';
+  (window.__bars || []).forEach(function (b) { var k = JSON.stringify(b); if (k !== last) out.push(b); last = k; });
+  return out;
+}
 
 async function main() {
   var server = srv.start(PORT, ROOT);
   var browser = await playwright.chromium.launch({ channel: 'chromium', args: ['--enable-unsafe-webgpu', '--use-webgpu-adapter=swiftshader'] });
   var ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
+  await ctx.grantPermissions(['clipboard-read', 'clipboard-write']);
   var page = await ctx.newPage(), errors = [], pageErrors = [];
   page.on('pageerror', function (e) { errors.push(e.message); pageErrors.push(e.message); });
   page.on('console', function (m) { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errors.push(m.text()); });
   var L = function (fn, a, ms, what) { return within(page.evaluate(fn, a), ms || 120000, what || 'the page'); };
+  var ctx2 = null, ctx3 = null;
   try {
     /* ---- 1 load ---- */
     await page.goto(URL0);
-    // (a section's button taken before the page has started: it says to wait; 262bd20's did nothing)
-    var tEarly = await tap(page, '#b-costs'), early = await page.evaluate(function () { return document.getElementById('status').textContent; });
+    // (before the start: the sections' buttons say "Starting..." and cannot be tapped; Copy results can, and says the page had not started)
+    var early = await page.evaluate(function () {
+      var b = function (id) { var e = document.getElementById(id); return e ? { text: e.textContent, disabled: e.disabled } : null; };
+      return { quick: b('b-quick'), costs: b('b-costs'), loss: b('b-loss'), long: b('b-long'), copy: b('b-copy-top'), started: !!(window.__light && window.__light.results().start.firstFrameMs) };
+    });
+    var tEarly = await tap(page, '#b-copy-top');
+    await page.waitForTimeout(600);
+    var earlyNote = await page.evaluate(function () { return document.getElementById('copy-note').textContent; }), earlyText = await page.evaluate(function () { return document.getElementById('results-text').value; });
     var r = await L(function () { return window.__light.ready; }, null, 180000, 'ready');
     console.log('adapter: ' + JSON.stringify(r.device.adapter) + ', fallback ' + r.device.fallback + '; first frame ' + Math.round(r.start.firstFrameMs) + ' ms');
     var groups = {};
@@ -123,13 +171,19 @@ async function main() {
       'the start: cold (the first open), the adapter, the device, Real sand\'s ' + groups.sand + ' pipelines and the light\'s ' + groups.light + ', the bake, the first frame after them',
       JSON.stringify({ kind: r.start.kind, sand: r.start.sandPipelinesMs, light: r.start.lightPipelinesMs, bake: r.start.bakeMs, first: r.start.firstFrameMs }));
 
-    // at rest: the busy bar not on screen, the files of one build, nothing kept and nothing offered, section 7 naming what is to do
-    var d0 = await L(domOf), k0 = await L(keptOf);
-    check(tEarly === true && early === 'The page is still starting: wait for the glass, then tap again.' && d0.status === '' && r.costs.composite === null,
-      'a section\'s button taken before the page has started says to wait for the glass and measures nothing (262bd20\'s did nothing, silently); once started, the line goes', JSON.stringify({ tap: tEarly, early: early, after: d0.status }));
-    check(!d0.busyShown && d0.busyText === '' && r.meta.files === 'one build' && d0.mix === '' && d0.lastHidden && k0 === null && d0.where === 'You are in: browser tab.' &&
-          d0.left === 'Still to do: 0 Lose the device, 2 Rhythm, 3 Costs, 4 Thirty minutes, 5 Brighter than white, 6 Same picture.',
-      'at rest the busy bar is not on screen (262bd20 showed it, hidden or not; control below: during a measure it is), the page\'s files say one build, nothing kept or offered yet, section 7 names the sections to do, a computer is not told of a Home Screen', JSON.stringify(d0));
+    // at rest: the busy bar not on screen, the files of one build, nothing offered, section 7 naming what is to do here and where the rest is done
+    var d0 = await L(domOf), k0 = await L(keptOf), own0 = k0 && typeof k0 === 'object' ? k0[r.meta.when] : null;
+    var labels = await page.evaluate(function () { return ['b-quick', 'b-costs', 'b-loss', 'b-long'].map(function (id) { var e = document.getElementById(id); return [e.textContent, e.disabled]; }); });
+    check(early.quick && early.quick.text === 'Starting...' && early.quick.disabled && early.costs.text === 'Starting...' && early.costs.disabled && early.loss.disabled && early.long.disabled && !early.started &&
+          early.copy.text === 'Copy results' && !early.copy.disabled && tEarly === true && earlyNote === 'Copied, but the page had not started yet: copy again once the glass shows.' &&
+          /^The page had not started yet: copy again once the glass shows\.\nLight test \(page /.test(earlyText) && r.costs.composite === null &&
+          labels[0][0] === 'Measure the quick ones (about 2 minutes)' && !labels[0][1] && labels[1][0] === 'Measure (about a minute)' && !labels[1][1] && labels[3][0] === 'Start (30 minutes)',
+      'before the start the sections\' buttons say "Starting..." and cannot be tapped (f2e4293\'s could, and said to wait in a line off screen); Copy results can, and says the page had not started yet ("' + earlyNote + '"); once started, the buttons read their labels',
+      JSON.stringify({ early: early, note: earlyNote, after: labels }));
+    check(!d0.busyShown && d0.busyText === '' && r.meta.files === 'one build' && d0.mix === '' && d0.tabs === '' && d0.lastHidden === true && d0.where === 'You are in: browser tab.' &&
+          Object.keys(k0).length === 1 && own0 && own0.copiedAt && /^The page had not started yet/.test(own0.text) &&
+          d0.left === 'Still to do: 0 Lose the device (on the iPhone), 2 Rhythm, 3 Costs, 4 Thirty minutes (on the iPhone, from the Home Screen), 5 Brighter than white, 6 Same picture.',
+      'at rest the busy bar is not on screen (control below: during a measure it is), the page\'s files say one build, no other tab, nothing offered (the early Copy\'s record, this open\'s own, is marked copied), section 7 names the sections to do and where the iPhone\'s are done, a computer is not told of a Home Screen', JSON.stringify(d0));
 
     /* ---- 8 errors: a GPU error no scope catches ---- */
     var gpuErrs = function () { return L(function () { return window.__light.results().errors.filter(function (e) { return /GPU error/.test(e); }); }); };
@@ -176,35 +230,43 @@ async function main() {
     check(s2.on === false && s2.relief.layer === s1.relief.layer && /^unlit/.test(s2.says) && s4.relief.layer > s3.relief.layer,
       'control: switched off, two frames draw no relief pass (the page as it was) and the summary says unlit; on again, they come back', JSON.stringify({ off: [s1.relief, s2.relief], on: [s3.relief, s4.relief] }));
 
-    /* ---- 1b the quick ones, by their button, and Stop during Costs ---- */
-    // (the first measure of section 3 fails, as WebKit's first f16 composite might: the next must still be measured)
+    /* ---- 1b the quick ones, by their button, and Stop during "one submit a frame against two" ---- */
+    // (the first measure of section 3 fails, as WebKit's first f16 composite might: the next must still be measured; Stop comes
+    // during the measure that runs the sand on: the sand must be put back as it was)
     await L(function () { window.__light.failOnce('composite'); });
+    var up0 = await L(function () { return window.__light.sandUploads(); });
     var tq = await tap(page, '#b-quick');
-    await page.waitForFunction(function () { return /^Costs: the composite at 3x, f32, step3/.test(document.getElementById('busy-text').textContent); }, null, { timeout: 180000, polling: 100 }).catch(function () {});
+    var atSubmits = await barSays(page, '^Costs: one submit a frame against two', 240000);
     var dq = await L(domOf), ts = await tap(page, '#b-stop');
     await atRest(page);
     await page.waitForTimeout(2000);                          // (the probe, were it next, would have begun)
     var dq2 = await L(domOf);
     await atRest(page);                                       // (and whatever they went on to is done: the test goes on from a page at rest)
-    var rq = await L(function () { return window.__light.results(); }), kq = await L(keptOf);
-    check(tq === true && ts === true && dq.measuring && dq.busyShown && dq.sections === 'hidden' && !dq2.measuring && !dq2.busyShown && dq2.busyText === '' && dq2.sections === 'visible' &&
-          !!rq.rhythm.kind && rq.probe.regions === null && rq.log.some(function (l) { return / costs: stopped$/.test(l); }),
-      'Measure the quick ones by its button, Stop during Costs: they end there (the probe is not drawn: 262bd20 went on to it), the bar goes with nothing on it, the sections come back; during them the bar was on screen and the sections hidden (control)',
+    var rq = await L(function () { return window.__light.results(); }), kq = (await L(keptOf))[rq.meta.when], up1 = await L(function () { return window.__light.sandUploads(); });
+    check(tq === true && atSubmits && ts === true && dq.measuring && dq.busyShown && dq.stopShown && dq.sections === 'hidden' && !dq2.measuring && !dq2.busyShown && dq2.busyText === '' && dq2.sections === 'visible' &&
+          !!rq.rhythm.kind && rq.probe.regions === null && rq.costs.submits && typeof rq.costs.submits === 'object' && rq.log.some(function (l) { return / costs: stopped$/.test(l); }),
+      'Measure the quick ones by its button, Stop during "one submit a frame against two": they end there (the probe is not drawn: 262bd20 went on to it), the bar goes with nothing on it, the sections come back; during them the bar and its Stop were on screen and the sections hidden (control)',
       JSON.stringify({ taps: [tq, ts], during: dq, after: dq2, rhythm: rq.rhythm.kind, probe: !!rq.probe.regions }));
+    check(rq.costs.sweep === null && up1 === up0 + 1, 'Stop during "one submit a frame against two" (the sweep after it not begun) puts the sand back as it was before its measures (Real sand\'s points uploaded once more; f2e4293 left the sand where the measure moved it)', JSON.stringify({ before: up0, after: up1, sweep: rq.costs.sweep }));
     var cq = rq.costs.composite || [];
     check(cq.length >= 2 && /^n\/a: test: the composite failed$/.test(cq[0].ms) && typeof cq[1].ms === 'number' && cq[1].ms > 0 && cq[1].optics === 'step3' &&
-          rq.errors.some(function (e) { return /^costs, the composite at 3x, f32, step2: test: the composite failed$/.test(e); }),
-      'a measure of section 3 that fails says so in its place ("' + (cq[0] && cq[0].ms) + '") and the next is still measured (262bd20 tried all of section 3 at once: one failure ended it)', JSON.stringify(cq.map(function (x) { return [x.scale, x.optics, x.ms]; })));
-    check(kq && typeof kq === 'object' && kq.stamp === 'page ' + PAGE + ' light ' + LIGHT_BUILD + ' sand ' + BUILD && kq.opened === rq.meta.when && /^Light test \(page /.test(kq.text) && /\nRhythm at rest: /.test(kq.text) && jsonOf(kq.text).rhythm.kind === rq.rhythm.kind,
-      'the results are kept for the next open after each measure (localStorage, this build\'s stamp, this open\'s): the rhythm\'s are there; before any, nothing was (control above)', kq && typeof kq === 'object' ? JSON.stringify({ stamp: kq.stamp, saved: kq.saved, length: kq.text.length }) : String(kq));
+          cq.every(function (x) { return x.ms !== null && x.ms !== undefined; }) && rq.errors.some(function (e) { return /^costs, the composite at 3x, f32, step2: test: the composite failed$/.test(e); }),
+      'a measure of section 3 that fails says so in its place ("' + (cq[0] && cq[0].ms) + '") and the next is still measured (262bd20 tried all of section 3 at once: one failure ended it); no row is without its number', JSON.stringify(cq.map(function (x) { return [x.scale, x.optics, x.ms]; })));
+    check(kq && typeof kq === 'object' && kq.stamp === 'page ' + PAGE + ' light ' + LIGHT_BUILD + ' sand ' + BUILD && kq.opened === rq.meta.when && /^Light test \(page /.test(kq.text) && /\nRhythm at rest: /.test(kq.text) &&
+          jsonOf(kq.text).rhythm.kind === rq.rhythm.kind && !kq.copiedAt,
+      'the results are kept for the next open after each measure (localStorage, this open\'s own record, this build\'s stamp): the rhythm\'s are there, and the early Copy\'s mark is gone (they changed since)', kq && typeof kq === 'object' ? JSON.stringify({ stamp: kq.stamp, saved: kq.saved, length: kq.text.length }) : String(kq));
 
     /* ---- 5 sections (the fence, 4, last: it switches the light off) ---- */
     var runs = [['rhythm', {}], ['costs', {}], ['probe', {}], ['hdr', { answer: 'no' }], ['long', {}], ['loss', { answer: 'yes' }]];
-    var res = {};
+    var res = {}, longBars = null, lossBars = null;
     for (var i = 0; i < runs.length; i++) {
       var t1 = Date.now();
       try {
+        if (runs[i][0] === 'long' || runs[i][0] === 'loss') await L(sampleBar);
         res[runs[i][0]] = await L(function (x) { return window.__light.run(x[0], x[1]).then(function () { return window.__light.results(); }); }, runs[i], 300000, runs[i][0]);
+        if (runs[i][0] === 'long' || runs[i][0] === 'loss') await page.waitForTimeout(300);          // (a sample at rest)
+        if (runs[i][0] === 'long') longBars = await L(barsOf);
+        if (runs[i][0] === 'loss') lossBars = (await L(barsOf)).filter(function (x, j, all) { return j > 0 || x.text !== null; });
         console.log('  ' + runs[i][0] + ': ' + ((Date.now() - t1) / 1000).toFixed(1) + ' s');
         if (runs[i][0] === 'long') res.litAfterLong = await L(function () { return window.__light.sandLit(); });
       } catch (e) { check(false, 'the section ' + runs[i][0] + ' runs', String(e && e.message || e)); }
@@ -236,11 +298,24 @@ async function main() {
       'in the long run the sand alone is drawn sunlit too (the app\'s key: ' + (la ? la.relief.alone : '-') + ' relief passes), as the frames through the light are (' + (la ? la.relief.layer : '-') + ')', JSON.stringify(la));
     check(lg.ended === 'done' && lg.segments.length >= 4 && lg.segments.some(function (s) { return s.kind === 'sand'; }) && lg.segments.some(function (s) { return s.kind === 'light'; }) &&
           lg.bursts.length >= 2 && lg.totals.sand && lg.totals.light && lg.owner.shape && lg.heaviest.shape && typeof lg.wakeLock === 'string',
-      'twenty minutes, in seconds: ' + lg.segments.length + ' segments of sand alone and with the light, at ' + lg.owner.shape + ' then the heaviest (' + lg.heaviest.shape + '), ' + lg.bursts.length + ' bursts; wake lock: ' + lg.wakeLock,
+      'thirty minutes, in seconds: ' + lg.segments.length + ' segments of sand alone and with the light, at ' + lg.owner.shape + ' then the heaviest (' + lg.heaviest.shape + '), ' + lg.bursts.length + ' bursts; wake lock: ' + lg.wakeLock,
       JSON.stringify(lg.totals));
+    // (each phase of the quick run ends on a whole minute of its own clock, as the real run's 20 and 10 do: the frame that crosses
+    // the end goes into no minute, and the bar never reads past the run's last second)
+    var mins = (lg.minutes || []).map(function (m) { return m.phase + ' ' + m.minute + ':' + m.frames; }), lastSecond = 0;
+    (longBars || []).forEach(function (x) { var m = /second (\d+) of (\d+)/.exec(x.text || ''); if (m) lastSecond = Math.max(lastSecond, +m[1]); });
+    check(lg.minutes.length === 4 && ['owner 0', 'owner 1', 'heaviest 0', 'heaviest 1'].every(function (k, j) { return lg.minutes[j] && lg.minutes[j].phase + ' ' + lg.minutes[j].minute === k; }) &&
+          lg.minutes.every(function (m) { return m.frames >= 2 && num(m.rafMedian) && num(m.rafP95); }) && lastSecond > 0 && lastSecond <= 15,
+      'the run\'s minutes: each phase ends on a whole minute of the quick run\'s own clock (4 s), and no minute is one frame long (f2e4293\'s frame that crossed an end opened a minute of its own): ' + mins.join(', ') + '; the bar at most "second ' + lastSecond + ' of 16"',
+      JSON.stringify({ minutes: lg.minutes.map(function (m) { return [m.phase, m.minute, m.frames, m.rafMedian]; }), bars: (longBars || []).length }));
     check(R.hdr.answer === 'no' && R.hdr.echo && R.hdr.media !== null, 'brighter than white: the answer kept, and what the HDR canvas said', JSON.stringify(R.hdr));
     check(R.loss.kept === 'yes' && R.loss.rebuildMs > 0 && R.loss.parts.device > 0 && R.loss.parts.firstFrame > 0 && typeof R.loss.probe === 'string',
       'a lost device: the answer kept, everything rebuilt in ' + Math.round(R.loss.rebuildMs) + ' ms', JSON.stringify(R.loss.parts));
+    var lb = lossBars || [], rest0 = lb.length ? lb[lb.length - 1] : null, row0 = await L(function () { var rows = document.getElementById('r-start').innerText.split('\n'); return rows.slice(-2).join(' '); });
+    check(lb.length >= 3 && lb[0].text === 'Lose the device: the graphics stop on purpose.' && lb.some(function (x) { return x.text === 'Lose the device: starting everything again.'; }) &&
+          lb.slice(0, -1).every(function (x) { return x.text !== null && !x.stop && x.sections === 'hidden'; }) && rest0 && rest0.text === null && rest0.sections === 'visible' && /rebuilt in \d+ ms/.test(row0),
+      'Lose the device: the bar is up from its start to the new device\'s first frame ("' + (lb[0] && lb[0].text) + '", then "starting everything again"), without Stop and with the sections hidden (f2e4293 showed nothing for 30 s); then section 0 says "rebuilt in"',
+      JSON.stringify({ bars: lb, row: row0 }));
     var after = await L(function () { return window.__light.live(); });
     check(after.on && after.lightOn && after.count > 1000, '... and after it the glass runs through the light again');
     // section 5 after Lose the device: made again on the new device (its patches and canvases were the lost one's)
@@ -288,7 +363,7 @@ async function main() {
     var M = await import(path.join(ROOT, 'lab', 'light', 'measure.mjs'));
     check(M.missing(taken).join() === 'costs.shadow', '... and with a field taken out, it is named (control)', M.missing(taken).join());
     var dAll = await L(domOf);
-    check(dAll.left === 'Every field is filled.', 'section 7 says every field is filled (at the load it named the sections to do: control)', dAll.left);
+    check(dAll.left === 'Every field is filled.', 'section 7 says every field is filled after the thirty minutes and the rest (at the load it named the sections to do: control)', dAll.left);
     if (OUT) {
       fs.mkdirSync(path.dirname(OUT), { recursive: true });
       fs.writeFileSync(OUT, JSON.stringify({ when: new Date().toISOString(), probe: R.probe, adapter: R.device.adapter, results: json }, null, 1));
@@ -306,54 +381,74 @@ async function main() {
     var before9 = await L(function () { return window.__light.results(); });
     var tl = await tap(page, '#b-long');
     await page.waitForFunction(function () { var r = window.__light.results(); return r.long.ended === 'running' && r.long.segments && r.long.segments.length >= 1; }, null, { timeout: 240000, polling: 250 }).catch(function () {});
-    var k9 = await L(keptOf);
+    var k9 = (await L(keptOf))[before9.meta.when];
     await L(function () { window.__light.loseByItself(); });
     await page.waitForFunction(function () { return /^the graphics stopped/.test(window.__light.results().long.ended || ''); }, null, { timeout: 30000, polling: 100 }).catch(function () {});
     await page.waitForTimeout(500);
     var r9 = await L(function () { return window.__light.results(); }), d9 = await L(domOf);
-    var says9 = 'The graphics stopped at minute 0. Your results so far are kept: tap Copy results, then reload.';
-    check(tl === true && /^the graphics stopped at minute 0 \((owner|heaviest)\)$/.test(r9.long.ended) && r9.long.segments.length >= 1 && !!r9.long.totals && r9.crash.lost && /^in the long run, at minute 0 /.test(r9.crash.lost.during) &&
-          !d9.measuring && d9.sections === 'visible' && d9.busyShown && d9.busyText === says9 && d9.status === says9 && d9.quick === says9 && d9.loss === says9 && d9.costs === says9,
-      'the device lost by itself in the long run (the test hook, ?quick=1 only): the run ends at once with its ' + r9.long.segments.length + ' segments, the sections come back, and the bar stays: "' + d9.busyText + '", as every section\'s button says (262bd20: the run never ended, the sections stayed hidden)',
+    var m9 = (/^the graphics stopped at minute (\d+) \((owner|heaviest)\)$/.exec(r9.long.ended) || [])[1], says9 = stoppedSays(' at minute ' + m9);
+    var cut9 = r9.long.segments.filter(function (s) { return s.dropped; });
+    check(tl === true && m9 !== undefined && +m9 <= 3 && r9.long.segments.length >= 1 && !!r9.long.totals && r9.crash.lost && r9.crash.lost.during.indexOf('in the long run, at minute ' + m9 + ' ') === 0 &&
+          !d9.measuring && d9.sections === 'visible' && d9.busyShown && !d9.stopShown && d9.busyText === says9 && d9.status === says9 && d9.quick === says9 && d9.loss === says9 && d9.costs === says9,
+      'the device lost by itself in the long run (the test hook, ?quick=1 only): the run ends at once with its ' + r9.long.segments.length + ' segments, the sections come back, and the bar stays without Stop: "' + d9.busyText + '", as every section\'s button says (262bd20: the run never ended, the sections stayed hidden)',
       JSON.stringify({ ended: r9.long.ended, lost: r9.crash.lost, dom: d9 }));
+    check(/^the long run's (burst at minute \d+, and its )?segment and minute under way$/.test(r9.crash.lost.dropped || '') && cut9.length <= 1 && cut9.every(function (s) { return s.dropped === DROPPED && s.s === undefined; }) &&
+          r9.long.segments.filter(function (s) { return !s.dropped; }).every(function (s) { return s.frames >= 2; }) && r9.long.minutes.filter(function (m) { return m.dropped; }).every(function (m) { return m.dropped === DROPPED; }),
+      'what was under way at the loss is dropped ("' + r9.crash.lost.dropped + '"), never kept as numbers from the lost device; the segments closed before it are kept', JSON.stringify({ segments: r9.long.segments.map(function (s) { return [s.kind, s.frames, s.dropped || '']; }) }));
     await L(function () { document.getElementById('s7').scrollIntoView(); });
     await page.waitForTimeout(500);
     var hit = await L(function () { var b = document.getElementById('b-copy'), q = b.getBoundingClientRect(), e = document.elementFromPoint(q.x + q.width / 2, q.y + q.height / 2); return e === b; });
     var tc = await tap(page, '#b-copy');
-    var copied9 = await L(function () { return document.getElementById('results-text').value; });
-    var tst = await tap(page, '#b-stop');
     await page.waitForTimeout(500);
+    var copied9 = await L(function () { return document.getElementById('results-text').value; });
     var d9b = await L(domOf);
-    check(hit && tc === true && tst === true && /\nThe graphics stopped by themselves in the long run, at minute 0 /.test(copied9) && /\nThe long run \(the graphics stopped at minute 0 /.test(copied9) && jsonOf(copied9).long.segments.length === r9.long.segments.length &&
-          d9b.busyText === says9 && !d9b.measuring && d9b.sections === 'visible',
-      'then Copy results can be tapped (nothing over it) and has the run as far as it went; Stop can be tapped and does no harm', JSON.stringify({ hit: hit, taps: [tc, tst], after: d9b }));
+    check(hit && tc === true && new RegExp('\\nThe graphics stopped by themselves in the long run, at minute ' + m9 + ' ').test(copied9) && /: the measure under way \(the long run's .*\) was dropped; what was measured before it is kept here\./.test(copied9) &&
+          new RegExp('\\nThe long run \\(the graphics stopped at minute ' + m9 + ' ').test(copied9) && jsonOf(copied9).long.segments.length === r9.long.segments.length &&
+          d9b.busyText === says9 && !d9b.stopShown && !d9b.measuring && d9b.sections === 'visible',
+      'then Copy results can be tapped (nothing over it) and has the run as far as it went, and the measure dropped; Stop is not on the bar (nothing to stop: f2e4293 kept one that did nothing)', JSON.stringify({ hit: hit, tap: tc, after: d9b }));
     var tlo = await tap(page, '#b-loss');
     await page.waitForTimeout(1500);
-    var r9c = await L(function () { return window.__light.results(); }), d9c = await L(domOf), k9b = await L(keptOf);
+    var r9c = await L(function () { return window.__light.results(); }), d9c = await L(domOf), k9b = (await L(keptOf))[before9.meta.when];
     check(tlo === true && !d9c.question && d9c.loss === says9 && r9c.loss.rebuildMs === before9.loss.rebuildMs && r9c.loss.kept === before9.loss.kept,
       'Lose the device, after that, says why it cannot run (its own button: the graphics stopped, Copy results, reload), asks nothing and changes nothing (262bd20 waited for ever)', JSON.stringify({ question: d9c.question, loss: r9c.loss }));
     var k9j = k9 && typeof k9 === 'object' ? jsonOf(k9.text) : null;
-    check(k9j && k9j.long.ended === 'running' && k9j.long.segments.length >= 1 && k9b && /\nThe graphics stopped by themselves in the long run/.test(k9b.text),
-      'the long run\'s results were kept for the next open as its segments closed (this run\'s, running, not the run before), and again at the loss', k9j ? k9.saved + ' ' + k9j.long.ended + ' ' + k9j.long.segments.length + ' / ' + (k9b && k9b.saved) : String(k9));
+    check(k9j && k9j.long.ended === 'running' && k9j.long.segments.length >= 1 && k9b && /\nThe graphics stopped by themselves in the long run/.test(k9b.text) && !!k9b.copiedAt,
+      'the long run\'s results were kept for the next open as its segments closed (this run\'s, running, not the run before), and again at the loss; Copy results then marked them copied', k9j ? k9.saved + ' ' + k9j.long.ended + ' ' + k9j.long.segments.length + ' / ' + (k9b && k9b.saved) + ' copied ' + (k9b && k9b.copiedAt) : String(k9));
 
-    /* ---- 6 reload ---- */
+    /* ---- 6 reload: offers, their Copy, a run that never ended ---- */
+    var open1 = before9.meta.when;
     await page.reload();
     var r2 = await L(function () { return window.__light.ready; }, null, 180000, 'ready again');
     check(r2.start.kind === 'warm' && r2.start.opens === 2 && r2.start.history.length === 2 && r2.start.history[0].kind === 'cold' && r2.crash.lastRun === 'none',
       'opened again: warm, the second open, the cold one kept beside it; no run left unfinished (control for the next)', JSON.stringify({ kind: r2.start.kind, opens: r2.start.opens }));
-    var d6 = await L(domOf), tlast = d6.lastHidden ? 'hidden' : await tap(page, '#b-copy-last');
-    var lastText = await L(function () { return document.getElementById('last-text').value; });
-    check(tlast === true && !d6.lastHidden && /^Results from your last open, \d\d:\d\d:$/.test(d6.lastSays) && lastText === k9b.text && r2.long.ended === null && r2.crash.lost === 'none' && r2.rhythm.kind === null &&
-          !r2.errors.some(function (e) { return /lost by itself/.test(e); }) && /\nThe graphics stopped by themselves/.test(lastText),
-      'the results kept before the reload are offered ("' + d6.lastSays + ' Copy") and copied whole; the new open\'s own start empty, the old ones not mixed in (control: they are in the copied text)', JSON.stringify({ lastSays: d6.lastSays, length: lastText.length }));
+    var d6 = await L(domOf), k6 = await L(keptOf);
+    check(d6.lastHidden === true && k6[open1] && k6[open1].copiedAt && k6[open1].text === k9b.text && r2.long.ended === null && r2.crash.lost === 'none' && r2.rhythm.kind === null &&
+          !r2.errors.some(function (e) { return /lost by itself/.test(e); }),
+      'the results copied before the reload are not offered again, but are kept as they were (f2e4293 offered them at every reload); the new open\'s own start empty, the old ones not mixed in', JSON.stringify({ last: d6.lastSays, kept: Object.keys(k6) }));
+    // the second open measures something; the third, after a run that never ended, offers it, and its Copy marks it copied
+    await L(function () { return window.__light.run('rhythm'); }, null, 120000, 'the second open\'s rhythm');
+    var open2 = r2.meta.when, k6b = (await L(keptOf))[open2];
     await L(function () { sessionStorage.setItem('hourglass-light-run', JSON.stringify({ minute: 7, phase: 'owner', segment: 'light' })); });
     await page.reload();
     var r3 = await L(function () { return window.__light.ready; }, null, 180000, 'ready a third time');
-    var crash = await page.evaluate(function () { return document.getElementById('crash').textContent; });
-    check(r3.crash.lastRun && r3.crash.lastRun.minute === 7 && /The last run stopped at minute 7 \(owner, light\)/.test(crash) && r3.verdicts.R7.ok === false,
-      'a run that never ended is reported at the next open: "' + crash + '"');
+    var crash = await page.evaluate(function () { return document.getElementById('crash').textContent; }), run3 = await page.evaluate(function () { return sessionStorage.getItem('hourglass-light-run'); });
+    check(r3.crash.lastRun && r3.crash.lastRun.minute === 7 && /The last run stopped at minute 7 \(owner, light\)/.test(crash) && r3.verdicts.R7.ok === false && run3 === null,
+      'a run that never ended is reported at the next open: "' + crash + '" (and said once: its record is cleared)', String(run3));
+    var d3 = await L(domOf), tlast = await tap(page, '#b-copy-last-0');
+    await page.waitForTimeout(600);
+    var lastText = await L(function () { var e = document.getElementById('last-text-0'); return e ? e.value : null; }), d3b = await L(domOf), k3 = await L(keptOf);
+    check(d3.lastSays.length === 1 && /^Results from an earlier open, \d\d:\d\d:$/.test(d3.lastSays[0]) && tlast === true && k6b && lastText === k6b.text && /\nRhythm at rest: /.test(lastText) &&
+          /^Results from an earlier open, \d\d:\d\d: copied \d\d:\d\d\.$/.test(d3b.lastSays[0]) && k3[open2] && !!k3[open2].copiedAt && k3[open1] && k3[open1].text === k9b.text && k3[r3.meta.when] && /\nThe last run stopped at minute 7/.test(k3[r3.meta.when].text),
+      'an earlier open\'s results are offered ("' + d3.lastSays[0] + '"), copied whole by its Copy, then marked "copied" (no later open offers them); the first open\'s record is untouched, and this open keeps the crash line for the next', JSON.stringify({ before: d3.lastSays, after: d3b.lastSays, kept: Object.keys(k3).length }));
+    await page.reload();
+    var r4 = await L(function () { return window.__light.ready; }, null, 180000, 'ready a fourth time');
+    var d4 = await L(domOf), crash4 = await page.evaluate(function () { return document.getElementById('crash').textContent; }), k4 = await L(keptOf);
+    check(r4.crash.lastRun === 'none' && crash4 === '' && d4.lastSays.length === 1 && Object.keys(k4).length === 3 && k4[open1] && k4[open2] && k4[r3.meta.when],
+      'opened again: the crash line is not said again (f2e4293 said it at every reload), only the third open\'s results are offered (the copied ones not), and three opens\' records are kept', JSON.stringify({ last: d4.lastSays, kept: Object.keys(k4) }));
+    await tap(page, '#b-copy-last-0');
+    await page.waitForTimeout(500);
 
-    /* ---- 7 no GPU (its page served with another build's stamp: a mix of old and new files) ---- */
+    /* ---- 7 no GPU (its page served with another build's stamp and module: a mix of old and new files), and two tabs ---- */
     var p0 = await ctx.newPage(), p0errors = [];
     p0.on('pageerror', function (e) { p0errors.push(e.message); });
     await p0.addInitScript(function () { Object.defineProperty(Navigator.prototype, 'gpu', { get: function () { return undefined; } }); });
@@ -361,8 +456,14 @@ async function main() {
       var resp = await route.fetch(), body = (await resp.text()).replace('content="page ' + PAGE + ' light ', 'content="page 0 light ');
       await route.fulfill({ response: resp, body: body });
     });
+    await p0.route(function (u) { return u.pathname === '/lab/light/host-web.mjs'; }, async function (route) {
+      var resp = await route.fetch(), body = (await resp.text()).replace("export const PAGE_BUILD = '" + PAGE + "';", "export const PAGE_BUILD = '0';");
+      await route.fulfill({ response: resp, body: body });
+    });
+    var tabs0 = (await L(domOf)).tabs;
     await p0.goto(URL0);
     var r0 = await within(p0.evaluate(function () { return window.__light.ready; }), 60000, 'ready without WebGPU');
+    await p0.waitForTimeout(800);
     var note = await p0.evaluate(function () { var n = document.getElementById('notice'); return n.hidden ? '' : n.textContent; });
     var noteMain = await page.evaluate(function () { return document.getElementById('notice').hidden; });
     check(/needs WebGPU/.test(note) && /iOS 26/.test(note) && r0.device.gpu === false && r0.device.realWhy.code === 'nogpu' && r0.device.realWhy.stops && noteMain === true,
@@ -372,13 +473,104 @@ async function main() {
     await p0.waitForTimeout(500);
     check(t7 === true && d7.quick === NOT_STARTED && d7.costs === NOT_STARTED && d7.loss === NOT_STARTED && /^Measure/.test(dMain.costs) && /^Measure the quick ones/.test(dMain.quick) && p0errors.length === 0,
       'without WebGPU every section\'s button says "' + NOT_STARTED + '", and taking one makes no error (262bd20\'s did nothing, silently); with WebGPU they measure (control)', JSON.stringify({ costs: d7.costs, main: dMain.costs, errors: p0errors }));
-    check(d7.mix === 'A mix of old and new files: wait 10 minutes, then reload.' && /^a mix of old and new files \(the page is "page 0 light /.test(r0.meta.files) && dMain.mix === '' && r3.meta.files === 'one build',
-      'a page whose stamp is another build\'s than its scripts\' says: "' + d7.mix + '", and its results say so; the page as served says nothing (control)', r0.meta.files);
+    check(d7.mix === 'A mix of old and new files: wait 10 minutes, then reload.' && /^a mix of old and new files \(the page is "page 0 light /.test(r0.meta.files) && /host-web\.mjs is page 0/.test(r0.meta.files) && dMain.mix === '' && r3.meta.files === 'one build',
+      'a page whose stamp, and one of whose modules (host-web.mjs, cached apart), are another build\'s says: "' + d7.mix + '", and its results name both; the page as served says nothing (control)', r0.meta.files);
+    check(tabs0 === '' && d7.tabs === 'This page is also open in another tab: close one.' && dMain.tabs === 'This page is also open in another tab: close one.',
+      'two tabs of the page open at once: each says so (f2e4293\'s said nothing, and the last to save took the other\'s results); one alone says nothing (control)', JSON.stringify({ alone: tabs0, second: d7.tabs, first: dMain.tabs }));
     await p0.close();
+    await page.waitForTimeout(800);
+    var tabsGone = (await L(domOf)).tabs;
+    check(tabsGone === '', 'the other tab closed: the line goes', tabsGone);
     // no page error in the whole run: one made here is seen (control), and is the only one
     await page.evaluate(function () { setTimeout(function () { throw new Error('the smoke\'s own control'); }, 0); });
     await page.waitForTimeout(500);
     check(pageErrors.length === 1 && /the smoke's own control/.test(pageErrors[0]), 'no page error in the whole run (an error made here is seen: control)', pageErrors.join(' | '));
+
+    /* ---- 10 losses, each on a page of its own (another context: its own storage) ---- */
+    ctx2 = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
+    await ctx2.grantPermissions(['clipboard-read', 'clipboard-write']);
+    var q1 = await ctx2.newPage(), qErrors = [];
+    q1.on('pageerror', function (e) { qErrors.push('costs: ' + e.message); });
+    await q1.goto(URL0);
+    await within(q1.evaluate(function () { return window.__light.ready; }), 180000, 'ready (loss in costs)');
+    var tq1 = await tap(q1, '#b-costs'), inR1 = await barSays(q1, '^Costs: the composite at 3x, f32, step2', 120000);
+    await q1.waitForTimeout(300);
+    await q1.evaluate(function () { window.__light.loseByItself(); });
+    await q1.waitForTimeout(2500);
+    var rL1 = await q1.evaluate(function () { return window.__light.results(); }), dL1 = await q1.evaluate(domOf), sL1 = await q1.evaluate(function () { return window.__light.summary(); });
+    var rowsL1 = await q1.evaluate(function () { return document.getElementById('r-costs').innerText; }), cL1 = rL1.costs.composite || [];
+    var saysL1 = stoppedSays(' during Costs');
+    check(tq1 === true && inR1 && cL1.length === 1 && cL1[0].ms === DROPPED && cL1[0].fixed === undefined && rL1.verdicts.R1.ok === null && rL1.verdicts.R1.says === 'n/a: the composite at 3x was dropped: the graphics stopped during it' &&
+          rL1.crash.lost.dropped === 'the composite at 3x, f32, step2' && /: the measure under way \(the composite at 3x, f32, step2\) was dropped; what was measured before it is kept here\./.test(sL1) &&
+          !/null/.test(rowsL1) && rowsL1.indexOf(DROPPED) >= 0,
+      'lost during a measure of section 3 (R1\'s, the composite at 3x): the measure is dropped ("' + DROPPED + '"), never a number from the lost device (f2e4293 kept -0.00 ms and R1 passed on it), R1 is not judged, the summary names it, and no row is left without its number (f2e4293 showed "null")',
+      JSON.stringify({ rows: cL1, R1: rL1.verdicts.R1, lost: rL1.crash.lost }));
+    check(!dL1.measuring && dL1.sections === 'visible' && dL1.busyText === saysL1 && !dL1.stopShown && dL1.costs === saysL1 && rL1.crash.lost.during === 'during Costs',
+      '... and the page says what to do: "' + dL1.busyText + '"', JSON.stringify(dL1));
+    await q1.close();
+    // the new device lost by itself while Lose the device rebuilds
+    var q2 = await ctx2.newPage();
+    q2.on('pageerror', function (e) { qErrors.push('rebuild: ' + e.message); });
+    await q2.goto(URL0);
+    await within(q2.evaluate(function () { return window.__light.ready; }), 180000, 'ready (loss in the rebuild)');
+    var tq2 = await tap(q2, '#b-loss');
+    await q2.waitForFunction(function () { return !document.getElementById('question').hidden; }, null, { timeout: 60000, polling: 100 }).catch(function () {});
+    var ty = await tap(q2, '#b-kept-yes'), inRe = await barSays(q2, '^Lose the device: starting everything again', 30000);
+    await q2.waitForTimeout(2500);
+    await q2.evaluate(function () { window.__light.loseByItself(); });
+    await q2.waitForTimeout(2000);
+    var simA = await q2.evaluate(function () { return window.__light.live(); });
+    await q2.waitForTimeout(3000);
+    var simB = await q2.evaluate(function () { return window.__light.live(); }), rL2 = await q2.evaluate(function () { return window.__light.results(); }), dL2 = await q2.evaluate(domOf);
+    // (the page before this one, in the same storage, lost its device too: its results are offered here, and the page asks for them first)
+    check(tq2 === true && ty === true && inRe && rL2.loss.kept === 'yes' && rL2.loss.rebuildMs === DROPPED && rL2.loss.parts === DROPPED && rL2.crash.lost.dropped === 'the rebuild after Lose the device' &&
+          !simB.on && simB.simTime === simA.simTime && dL2.lastSays.length === 1 && dL2.busyText === stoppedSays(' during Lose the device', true) && !dL2.measuring,
+      'the new device lost by itself while Lose the device rebuilds: the rebuild is dropped (f2e4293 recorded "rebuilt in" a time it did not take), the frames do not start again on the lost device, and the page says what to do, the earlier open\'s results first',
+      JSON.stringify({ loss: rL2.loss, live: [simA, simB].map(function (x) { return [x.on, x.simTime]; }), bar: dL2.busyText }));
+    await q2.close();
+    // lost while the long run waits for its wake lock (its answer made slow)
+    var q3 = await ctx2.newPage();
+    q3.on('pageerror', function (e) { qErrors.push('wake lock: ' + e.message); });
+    await q3.addInitScript(function () { var wl = { request: function () { return new Promise(function (r) { setTimeout(function () { r({ release: function () { return Promise.resolve(); } }); }, 3000); }); } }; Object.defineProperty(Navigator.prototype, 'wakeLock', { get: function () { return wl; } }); });
+    await q3.goto(URL0);
+    await within(q3.evaluate(function () { return window.__light.ready; }), 180000, 'ready (loss at the wake lock)');
+    var tq3 = await tap(q3, '#b-long');
+    await q3.waitForTimeout(800);
+    await q3.evaluate(function () { window.__light.loseByItself(); });
+    await q3.waitForTimeout(4000);
+    var rL3 = await q3.evaluate(function () { return window.__light.results(); }), dL3 = await q3.evaluate(domOf);
+    check(tq3 === true && !dL3.measuring && dL3.sections === 'visible' && dL3.lastSays.length === 2 && dL3.busyText === stoppedSays(' during the long run', true) && !dL3.stopShown && rL3.long.ended === null && rL3.crash.lost.during === 'during the long run',
+      'lost while the long run waits for its wake lock: the run does not begin, the page is at rest and says what to do (f2e4293 froze there, its sections hidden, the bar saying "The long run.")', JSON.stringify({ dom: dL3, ended: rL3.long.ended }));
+    await q3.close();
+    check(qErrors.length === 0, 'no page error on those pages', qErrors.join(' | '));
+
+    /* ---- 11 dead: reading storage throws; a file of the page does not load ---- */
+    ctx3 = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
+    await ctx3.grantPermissions(['clipboard-read', 'clipboard-write']);
+    var w1 = await ctx3.newPage(), w1errors = [];
+    w1.on('pageerror', function (e) { w1errors.push(e.message); });
+    await w1.addInitScript(function () {
+      Object.defineProperty(Navigator.prototype, 'gpu', { get: function () { return undefined; } });
+      var no = function () { throw new DOMException('The operation is insecure.', 'SecurityError'); };
+      Object.defineProperty(window, 'localStorage', { get: no, configurable: true }); Object.defineProperty(window, 'sessionStorage', { get: no, configurable: true });
+    });
+    await w1.goto(URL0);
+    var w1r = await within(w1.evaluate(function () { return window.__light ? window.__light.ready.then(function (r) { return r.device.gpu; }) : 'no page'; }), 30000, 'ready with storage refused').catch(function (e) { return String(e.message); });
+    var w1d = await w1.evaluate(domOf);
+    check(w1r === false && w1d.quick === NOT_STARTED && w1errors.length === 0,
+      'where reading storage throws (WebKit with site data blocked: "The operation is insecure."), the page works all the same: it starts, says what it needs, keeps nothing (f2e4293 died at its first read, silent)', JSON.stringify({ ready: w1r, quick: w1d.quick, errors: w1errors }));
+    await w1.close();
+    var w2 = await ctx3.newPage();
+    await w2.addInitScript(function () { Object.defineProperty(Navigator.prototype, 'gpu', { get: function () { return undefined; } }); });
+    await w2.route(function (u) { return u.pathname === '/lab/light/test-gpu.mjs'; }, function (route) { return route.abort('connectionreset'); });
+    await w2.goto(URL0);
+    await w2.waitForTimeout(1500);
+    var w2d = await w2.evaluate(domOf), tw2 = await tap(w2, '#b-copy-top');
+    await w2.waitForTimeout(600);
+    var w2text = await w2.evaluate(function () { return document.getElementById('results-text').value; }), w2light = await w2.evaluate(function () { return typeof window.__light; });
+    check(w2light === 'undefined' && w2d.status === 'The page did not load: reload it.' && tw2 === true && /^The page did not load: reload it\.\nWhy: a file of the page did not load\nAgent: Mozilla\//.test(w2text),
+      'a file of the page that did not load (test-gpu.mjs, its connection reset): the page says "' + w2d.status + '" and Copy results copies that, why, and the agent (f2e4293 was dead and silent)', JSON.stringify({ status: w2d.status, tap: tw2, text: w2text.slice(0, 120) }));
+    await w2.close();
   } catch (e) {
     check(false, 'no exception', e && e.stack ? e.stack.split('\n').slice(0, 4).join(' | ') : String(e));
   } finally {

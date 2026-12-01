@@ -536,13 +536,13 @@ function sample(M) {
   // this round's 5: the stamps cannot drift. A hash of the page's own files is kept here beside PAGE_BUILD: when any of them
   // changes, PAGE_BUILD is raised (and with it the meta, test.css's and each module's: the check above), and this record
   // written again (the reviewer's run 3: four of the page's files changed, no stamp raised, a silent mix of old and new)
-  var PAGE_FILES = { build: '4', sha256: '7bde0d1b25403eef6b23e73fd5083ae4b4594cf2ecefb91e5fbd334af66446ba' };
+  var PAGE_FILES = { build: '4', sha256: '6d86309f8fc03be8c3a669e4595300e081b5ddc5def10aa13d4cc0784f1cbc5b' };
   var PAGE_LIST = ['index.html', 'test.css', 'test.mjs', 'measure.mjs', 'test-gpu.mjs', 'host-web.mjs'], crypto = require('crypto');
   var filesHash = function (read) { var h = crypto.createHash('sha256'); PAGE_LIST.forEach(function (f) { h.update(f + '\n' + read(f) + '\n'); }); return h.digest('hex'); };
   var buildRule = function (read, kept) {
     var st = stampsOf(read), hash = filesHash(read), out = [];
     if (['html', 'css', 'test', 'gpu', 'host'].some(function (k) { return st[k] !== st.measure; })) out.push('the stamps differ: ' + JSON.stringify(st));
-    if (st.measure === kept.build && hash !== kept.sha256) out.push('the page\'s files changed but PAGE_BUILD (' + st.measure + ') did not: raise it to ' + (+st.measure + 1) + ' in measure.mjs, index.html\'s meta, test.css and each page module, then write PAGE_FILES here again');
+    if (st.measure === kept.build && hash !== kept.sha256) out.push('the page\'s files changed but PAGE_BUILD (' + st.measure + ') did not: raise it to ' + (+st.measure + 1) + ' in measure.mjs, index.html\'s meta, test.css and each page module, then write PAGE_FILES here again (only the hash, ' + hash + ', while page ' + st.measure + ' has not gone live)');
     else if (st.measure !== kept.build) out.push('PAGE_BUILD is ' + st.measure + ': write PAGE_FILES here again: { build: \'' + st.measure + '\', sha256: \'' + hash + '\' }');
     return { out: out, hash: hash };
   };

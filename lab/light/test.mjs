@@ -266,9 +266,12 @@ async function useGlass(shape, grain) {
   await light.setGlass(glass.geo, P.profile);
   live.theta = 0; live.flip = null; live.kfHold = 1;
 }
+/** Real sand's points onto the GPU (counted: ?quick=1's hook tells the smoke the sand was put back after section 3). */
+let sandUploads = 0;
+function uploadSand(data, k) { sandUploads++; solver.upload(data, k); }
 function fill() {
   const pts = makeFill(glass.g, 'top', { points: glass.points });
-  solver.upload(packParticles(pts, MATERIAL), pts.length / 2);
+  uploadSand(packParticles(pts, MATERIAL), pts.length / 2);
   live.simTime = 0; live.gateUntil = GATE_S; live.acc = 0;
   live.freshL = live.freshC = true;                       // (new beds: the sunlit sand's relief keeps nothing of before)
 }
@@ -649,22 +652,26 @@ async function boot() {
     readyReject(e);
   }
 }
-async function firstFrame(gpuMs) {
+function firstFrame(gpuMs) {
   const at = nowMs();
-  if (await lostNow()) { R.start.firstFrameMs = DROPPED; render(); return; }   // (a lost device's frame is "done" at once)
-  R.start.firstFrameMs = at;
-  log(`the first frame done ${n(R.start.firstFrameMs, 0)} ms after the page began (${n(gpuMs, 1)} ms on the GPU)`);
-  const next = M.withStart(M.startKind(store.get(STORE), M.stampOf(M.PAGE_BUILD, LIGHT_BUILD, BUILD)).next, R.start.kind, R.start.firstFrameMs, new Date().toISOString());
-  next.opens = R.start.opens;
-  store.set(STORE, next);
-  R.start.history = next.history;
-  render();
-  // the rest of the live optics, the env and the caustics, made now (B.2, "Start"); their pipelines join the start's, marked so
-  const n0 = pipeLog.length, t0 = nowMs();
-  afterFirst = light.setQuality(LIVE_QUALITY).then(() => {
-    R.start.pipelines.push(...pipeLog.slice(n0).filter(x => x.group === 'light').map(x => ({ label: x.label, kind: x.kind, ms: x.ms, group: x.group, after: 'the first frame' })));
-    log(`the live optics' env and caustics made in ${n(nowMs() - t0, 0)} ms after the first frame`);
-  }, e => fail('the live optics after the first frame: ' + String(e && e.message || e)));
+  // (set at once: a measure begun now waits for it; a lost device's frame is "done" at once, so the loss is waited for a moment)
+  afterFirst = (async () => {
+    if (await lostNow()) { R.start.firstFrameMs = DROPPED; render(); return; }
+    R.start.firstFrameMs = at;
+    log(`the first frame done ${n(R.start.firstFrameMs, 0)} ms after the page began (${n(gpuMs, 1)} ms on the GPU)`);
+    const next = M.withStart(M.startKind(store.get(STORE), M.stampOf(M.PAGE_BUILD, LIGHT_BUILD, BUILD)).next, R.start.kind, R.start.firstFrameMs, new Date().toISOString());
+    next.opens = R.start.opens;
+    store.set(STORE, next);
+    R.start.history = next.history;
+    render();
+    // the rest of the live optics, the env and the caustics, made now (B.2, "Start"); their pipelines join the start's, marked so
+    const n0 = pipeLog.length, t0 = nowMs();
+    try {
+      await light.setQuality(LIVE_QUALITY);
+      R.start.pipelines.push(...pipeLog.slice(n0).filter(x => x.group === 'light').map(x => ({ label: x.label, kind: x.kind, ms: x.ms, group: x.group, after: 'the first frame' })));
+      log(`the live optics' env and caustics made in ${n(nowMs() - t0, 0)} ms after the first frame`);
+    } catch (e) { fail('the live optics after the first frame: ' + String(e && e.message || e)); }
+  })();
   afterFirst.then(() => { render(); readyResolve(snapshot()); });
 }
 /**
@@ -964,7 +971,7 @@ async function runCosts() {
     } finally {
       // the sand put back as it was before its substep was timed, whether the measures go on or Stop ended them here (a
       // lost device's sand needs nothing)
-      if (snap && !gone) { const sn = snap; snap = null; try { solver.upload(sn.data, sn.n); } catch (e) { fail('costs, the sand put back: ' + String(e && e.message || e)); } }
+      if (snap && !gone) { const sn = snap; snap = null; try { uploadSand(sn.data, sn.n); } catch (e) { fail('costs, the sand put back: ' + String(e && e.message || e)); } }
     }
     // the synthetic sweep
     say('busy-text', 'Costs: the synthetic sweep');
@@ -1006,7 +1013,7 @@ async function runCosts() {
   } catch (e) {
     if (e === STOPPED) log('costs: stopped' + (gone ? ' (the graphics stopped by themselves)' : '')); else fail('costs: ' + String(e && e.message || e));
   } finally {
-    if (snap && !gone) try { solver.upload(snap.data, snap.n); } catch (e) { /* (said above) */ }
+    if (snap && !gone) try { uploadSand(snap.data, snap.n); } catch (e) { /* (said above) */ }
     if (targets) for (const t of Object.values(targets)) try { t.tex.destroy(); } catch (e) { /* (a lost device's) */ }
     if (!gone) await light.setQuality(was).catch(() => {});
     section = null;
@@ -1638,6 +1645,8 @@ window.__light = {
 if (QUICK) Object.assign(window.__light, {
   /** The device lost as a phone can lose it (not by section 0's button): what runs ends, and what was measured is kept. */
   loseByItself() { device.destroy(); },
+  /** How many times Real sand's points were put onto the GPU (a fill, or the sand put back after section 3's sand measures). */
+  sandUploads() { return sandUploads; },
   /** A GPU error no error scope catches (a texture larger than the device allows): the results must say it. */
   gpuError() { const m = device.limits.maxTextureDimension2D; device.createTexture({ label: 'light-test/too large (a test)', size: [m + 1, 1], format: 'rgba8unorm', usage: GPUTextureUsage.TEXTURE_BINDING }); },
   /** The light's next bench of job throws, once (a measure of section 3 that fails, as WebKit's first f16 composite might): the rest go on. */
