@@ -54,7 +54,7 @@ const STILLS = [
   { n: 5, scene: 'rosequartz-sunlit', label: 'Rose Quartz, sunlit' },
   { n: 6, scene: 'rosequartz-moonlit', label: 'Rose Quartz, moonlit' },
   { n: 7, scene: 'sahara-moonlit-cool', label: 'Sahara Quartz, a blue moon' },
-  { n: 8, scene: 'lean30-room-still', label: 'Leaned 30°: the room stays' },
+  { n: 8, scene: 'lean30-room-still', label: 'Leaned 30°: the room leans with the phone' },
   { n: 9, scene: 'lean30-level-room', label: 'Leaned 30°: the room stays level' },
   { n: 10, scene: 'flip90-pull-back', label: 'Mid-Flip: the view pulls back' },
   { n: 11, scene: 'flip90-shrink', label: 'Mid-Flip: the glass shrinks' },

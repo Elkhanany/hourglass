@@ -129,6 +129,7 @@ const G_TIRS: u32 = 6u;
  * what they see, into reflFront in front of the card and reflBack behind it; past the critical
  * angle a way is mirrored whole (TIR: an edge's bright band, followed out; without it the way ends
  * dark). DISPERSION follows red's and blue's own ways to the card (n 1.5 -+ 0.004) for their uv.
+ * Ways the events run out on land as the room's rest seen their way (restRadiance).
  * A ray that never meets the outer surface has cov 0; one whose own way ends inside the glass lets
  * nothing through behind (tBehind 0).
  * One loop, one call each of latheHit, the surface's bend and the room's look-up: the compilers
@@ -252,6 +253,15 @@ fn traceGlass(oR: vec3f, dR: vec3f, tA: f32, ls: u32) -> GlassSample {
       ended = true;
     }
     if (ended) { have = false; }
+  }
+  // what the events ran out on (the way in hand, the ways waiting: a long chain round the rim) still lands, as
+  // the room's rest seen its way (one look-up of the environment each), not as nothing (a black speck at the rim)
+  if (have && sp < G_STACK) { stack[sp] = cur; sp += 1u; }
+  for (var i = 0u; i < sp; i++) {
+    let wy = stack[i];
+    if (wy.kind >= 2u) { continue; }
+    let c = wy.w * restRadiance(normalize(glassToRoomD(wy.d)), 0.2, ls);
+    if (wy.front) { rf += c; } else { rb += c; }
   }
   gs.reflFront = rf;
   gs.reflBack = rb;
