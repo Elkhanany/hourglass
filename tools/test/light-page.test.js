@@ -536,7 +536,7 @@ function sample(M) {
   // this round's 5: the stamps cannot drift. A hash of the page's own files is kept here beside PAGE_BUILD: when any of them
   // changes, PAGE_BUILD is raised (and with it the meta, test.css's and each module's: the check above), and this record
   // written again (the reviewer's run 3: four of the page's files changed, no stamp raised, a silent mix of old and new)
-  var PAGE_FILES = { build: '5', sha256: '680699739af38230f2f357a43276a36a79cbcb42198b54280e051244391bab65' };
+  var PAGE_FILES = { build: '5', sha256: '9b82778c973f3f3fc74a84d60c06edefa388c49aa106bff618567ed4c625905e' };
   var PAGE_LIST = ['index.html', 'test.css', 'test.mjs', 'measure.mjs', 'test-gpu.mjs', 'host-web.mjs'], crypto = require('crypto');
   var filesHash = function (read) { var h = crypto.createHash('sha256'); PAGE_LIST.forEach(function (f) { h.update(f + '\n' + read(f) + '\n'); }); return h.digest('hex'); };
   var buildRule = function (read, kept) {
@@ -712,6 +712,32 @@ function sample(M) {
     'section 7\'s old "Copied" note and its text go when a measure begins and when new results are kept; the note then says "' + M.NEW_SINCE_COPY + '" (ecac710 kept "Copied to the clipboard" over the old text)', copyWiring(TEST).join('; '));
   check(noMeasureClear !== TEST && noSaveClear !== TEST && copyWiring(noMeasureClear).join() === 'a measure begun leaves the old note and text' && copyWiring(noSaveClear).join() === 'new results kept leave the old note and text',
     'control: test.mjs with either clearing taken out is caught', copyWiring(noMeasureClear).concat(copyWiring(noSaveClear)).join('; '));
+  // (fix3, finding 4) the top's Measure and Copy results stay on the first screen: in the top section they come right after the
+  // title, its warnings and the earlier opens' lines, before the page's other lines; an earlier open's text box shows only when its
+  // Copy failed; when the graphics stop by themselves, or do not come back, the top is brought into view, where the buttons the
+  // page's words name are (the smoke measures them on the page)
+  var topOrder = function (html) {
+    var top = (/<section id="s-top">([\s\S]*?)<\/section>/.exec(html) || [])[1] || '', at = function (s) { return top.indexOf(s); }, out = [];
+    var buttons = at('<button id="b-quick"'), copy = at('<button id="b-copy-top"');
+    if (buttons < 0 || copy < 0) return ['no buttons'];
+    ['<h1>', '<p id="mix"', '<p id="tabs"', '<p id="crash"', '<div id="last"'].forEach(function (s) { if (at(s) < 0 || at(s) > buttons) out.push(s + ' not before the buttons'); });
+    ['<p id="status"', '<div id="notice"', '<p class="lead">', '<p id="where"', '<p id="build"'].forEach(function (s) { if (at(s) < 0 || at(s) < copy) out.push(s + ' before the buttons'); });
+    return out;
+  };
+  // (ecac710's top: the lead, where, build, the warnings, status and notice, the offers, then the buttons)
+  var top710 = HTML.replace(/<section id="s-top">[\s\S]*?<\/section>/, '<section id="s-top">\n<h1>Light test</h1>\n<p class="lead">x</p>\n<p id="where"></p>\n<p id="build" class="small"></p>\n<p id="mix" class="warn"></p>\n<p id="tabs" class="warn"></p>\n<p id="crash" class="warn"></p>\n<p id="status" class="warn"></p>\n<div id="notice" hidden></div>\n<div id="last" hidden></div>\n<div class="col">\n<button id="b-quick" disabled>x</button>\n<button id="b-copy-top" disabled>x</button>\n</div>\n</section>');
+  var offerWiring = function (src) {
+    var out = [];
+    if (!/sayCannot\(\);                      \/\/ \(a loss's or a failed start's words no longer ask for it first\)\n  \}, \{ boxOnlyIfFailed: true \}\);/.test(src)) out.push('an offer\'s Copy shows its box');
+    if (!/ta\.value = text; ta\.hidden = boxOnlyIfFailed;/.test(src) || !/if \(boxOnlyIfFailed\) \{ ta\.hidden = true; say\(noteId, ''\); \}/.test(src) || !/const byHand = \(\) => \{ ta\.hidden = false;/.test(src)) out.push('the box is not shown only when the copy failed');
+    if (!/  sayCannot\(\);\n  toTop\(\);\n  render\(\);\n\}/.test(src) || !/if \(blocked === 'rebuild'\) toTop\(\);/.test(src) || !/function toTop\(\) \{ const s = \$\('s-top'\); if \(s\) s\.scrollIntoView\(\); \}/.test(src)) out.push('a loss leaves the top out of view');
+    return out;
+  };
+  var boxAlways = TEST.replace('  }, { boxOnlyIfFailed: true });', '  });'), noTop = TEST.replace('  sayCannot();\n  toTop();\n  render();\n}', '  sayCannot();\n  render();\n}');
+  check(topOrder(HTML).length === 0 && offerWiring(TEST).length === 0 && /#last \.offer \{ display: flex;/.test(CSS),
+    'the top\'s Measure and Copy results come right after the title, its warnings and the earlier opens\' lines (each one line with its Copy), before its other lines; an earlier open\'s text box shows only when its Copy failed; a loss brings the top into view', topOrder(HTML).concat(offerWiring(TEST)).join('; '));
+  check(topOrder(top710).length >= 5 && boxAlways !== TEST && offerWiring(boxAlways).join() === 'an offer\'s Copy shows its box' && noTop !== TEST && offerWiring(noTop).join() === 'a loss leaves the top out of view',
+    'control: ecac710\'s top (the buttons after every line), an offer\'s Copy that shows its box, and a loss that leaves the top out of view are each caught', topOrder(top710).join('; '));
   // (this round's finding 1) a measure under way when the graphics stopped by themselves is dropped: its field says so, no rule is
   // judged on it, and the summary says which it was
   var D = M.DROPPED, lostAt = { at: '2026-12-01T15:00:00Z', during: 'during Costs', reason: 'destroyed', message: 'Device was destroyed.', dropped: 'the composite at 3x, f32, step2' };

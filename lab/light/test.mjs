@@ -761,8 +761,14 @@ function onLost(info) {
   quickOn = false;
   measuring(false);                 // the sections back (Copy results), the bar kept with what happened and what to do
   sayCannot();
+  toTop();
   render();
 }
+/**
+ * The top section in view: the buttons the page's words name when it cannot measure (Copy results, and an earlier open's Copy)
+ * are there, on the first screen, whichever section was in view.
+ */
+function toTop() { const s = $('s-top'); if (s) s.scrollIntoView(); }
 
 /* ---- 0: lose the device ---- */
 let lossRun = null;
@@ -845,6 +851,7 @@ async function runLoss(o = {}) {
   lossRun = null;
   section = null;
   measuring(false);
+  if (blocked === 'rebuild') toTop();
   render();
 }
 function probeCanvasKept() {
@@ -1430,16 +1437,22 @@ function showOffers() {
   const box = $('last');
   box.innerHTML = '';
   offers.forEach((o, i) => {
+    // one line: the time it was kept, and its own Copy beside it; the text box below shows only when that Copy failed
+    const row = document.createElement('div'); row.className = 'offer';
     const p = document.createElement('p'); p.id = 'last-says-' + i; p.textContent = o.says;
     const b = document.createElement('button'); b.id = 'b-copy-last-' + i; b.className = 'quiet'; b.textContent = 'Copy';
     b.addEventListener('click', () => copyOffer(i));
+    row.append(p, b);
     const note = document.createElement('p'); note.id = 'last-note-' + i; note.className = 'small';
     const ta = document.createElement('textarea'); ta.id = 'last-text-' + i; ta.readOnly = true; ta.hidden = true;
-    box.append(p, b, note, ta);
+    box.append(row, note, ta);
   });
   box.hidden = !offers.length;
 }
-/** An offer's Copy: once it worked, its record is marked copied (no later open offers it) and its line says when. */
+/**
+ * An offer's Copy: once it worked, its record is marked copied (no later open offers it) and its line says when; its text box
+ * shows only when the Copy failed (to copy by hand), so the top's buttons stay where they were.
+ */
 function copyOffer(i) {
   const o = offers[i];
   copyText(o.text, 'last-text-' + i, 'last-note-' + i, () => {
@@ -1447,20 +1460,28 @@ function copyOffer(i) {
     o.copied = new Date();
     say('last-says-' + i, M.copiedSays(o.says, o.copied));
     sayCannot();                      // (a loss's or a failed start's words no longer ask for it first)
-  });
+  }, { boxOnlyIfFailed: true });
 }
-/** text to the clipboard, and into the box taId; noteId says whether it was copied; onCopied once it was. */
-function copyText(text, taId, noteId, onCopied = () => {}) {
+/**
+ * text to the clipboard, and into the box taId; noteId says whether it was copied; onCopied once it was. boxOnlyIfFailed: the
+ * box shows only when the copy failed (the person then copies it by hand), and a copy that worked says nothing more.
+ */
+function copyText(text, taId, noteId, onCopied = () => {}, { boxOnlyIfFailed = false } = {}) {
   const ta = $(taId);
-  ta.value = text; ta.hidden = false;
-  const byHand = () => { say(noteId, 'Not copied: select the text below and copy it.'); try { ta.focus(); ta.setSelectionRange(0, text.length); } catch (e) { /* (optional) */ } };
-  const copied = () => { say(noteId, 'Copied to the clipboard. The text is below too.'); onCopied(); };
+  ta.value = text; ta.hidden = boxOnlyIfFailed;
+  const byHand = () => { ta.hidden = false; say(noteId, 'Not copied: select the text below and copy it.'); try { ta.focus(); ta.setSelectionRange(0, text.length); } catch (e) { /* (optional) */ } };
+  const copied = () => {
+    if (boxOnlyIfFailed) { ta.hidden = true; say(noteId, ''); } else say(noteId, 'Copied to the clipboard. The text is below too.');
+    onCopied();
+  };
+  // (the older way selects the text in its box: the box is shown for it)
+  const fallback = () => { ta.hidden = false; return fallbackCopy(ta); };
   // the write must start inside the tap (iOS); success is said only once it has happened (lab/sand/main.mjs)
   let started = false;
   try {
-    if (navigator.clipboard?.writeText) { navigator.clipboard.writeText(text).then(copied, () => fallbackCopy(ta) ? copied() : byHand()); started = true; }
+    if (navigator.clipboard?.writeText) { navigator.clipboard.writeText(text).then(copied, () => fallback() ? copied() : byHand()); started = true; }
   } catch (e) { started = false; }
-  if (!started) { if (fallbackCopy(ta)) copied(); else byHand(); }
+  if (!started) { if (fallback()) copied(); else byHand(); }
   return text;
 }
 function fallbackCopy(ta) {

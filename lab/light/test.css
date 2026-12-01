@@ -64,6 +64,11 @@ button.quiet { background: rgba(255, 255, 255, 0.14); color: var(--ink); }
 #last { display: flex; flex-direction: column; gap: 8px; }
 #last[hidden] { display: none; }
 #last p { margin: 0; }
+#last p:empty { display: none; }
+/* an earlier open's results: one line, its time and its own Copy beside it (its text box shows only when the Copy failed) */
+#last .offer { display: flex; align-items: center; gap: 10px; }
+#last .offer p { flex: 1; }
+#last .offer button { width: auto; flex: none; min-height: 46px; padding: 8px 18px; }
 .pair { display: flex; gap: 8px; }
 .pair canvas { flex: 1; width: 50%; height: 34svh; border-radius: 10px; background: #808080; }
 textarea { width: 100%; min-height: 40svh; font: 12px/1.35 ui-monospace, Menlo, monospace; color: var(--ink); background: rgba(0, 0, 0, 0.6); border: 1px solid var(--line); border-radius: 10px; padding: 8px; }
