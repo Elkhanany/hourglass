@@ -1399,7 +1399,12 @@ if (QUICK) Object.assign(window.__light, {
   /** The device lost as a phone can lose it (not by section 0's button): what runs ends, and what was measured is kept. */
   loseByItself() { device.destroy(); },
   /** A GPU error no error scope catches (a texture larger than the device allows): the results must say it. */
-  gpuError() { const m = device.limits.maxTextureDimension2D; device.createTexture({ label: 'light-test/too large (a test)', size: [m + 1, 1], format: 'rgba8unorm', usage: GPUTextureUsage.TEXTURE_BINDING }); }
+  gpuError() { const m = device.limits.maxTextureDimension2D; device.createTexture({ label: 'light-test/too large (a test)', size: [m + 1, 1], format: 'rgba8unorm', usage: GPUTextureUsage.TEXTURE_BINDING }); },
+  /** The light's next bench of job throws, once (a measure of section 3 that fails, as WebKit's first f16 composite might): the rest go on. */
+  failOnce(job) {
+    const l = light, bench = l.bench;
+    l.bench = function (enc, target, j, opts) { if (j === job) { l.bench = bench; throw new Error(`test: the ${job} failed`); } return bench.call(l, enc, target, j, opts); };
+  }
 });
 
 boot().catch(e => { console.error(e); fail('boot: ' + String(e && e.message || e)); if (!live.started) { blocked = NOT_STARTED; blockSections(blocked); } render(); readyReject(e); });

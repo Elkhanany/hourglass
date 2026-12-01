@@ -13,8 +13,9 @@
  *  8 errors   a GPU error no error scope catches reaches the results, each kind once with its count
  *             (control: none before it); after Lose the device, the new device's too
  *  1b quick   Measure the quick ones by its button, Stop during Costs: they end there (the probe is
- *             not drawn), the bar goes and says nothing stale; the results are kept for the next
- *             open after each measure (localStorage, this build's stamp)
+ *             not drawn), the bar goes and says nothing stale; the first measure of Costs made to fail
+ *             (?quick=1's hook) says so in its place and the next is measured; the results are kept
+ *             for the next open after each measure (localStorage, this build's stamp)
  *  2 device   the adapter, its features and limits, the canvas format; which of the app's reasons
  *             would stop Real sand here (a fallback adapter: SwiftShader is one) and the self-test
  *  3 live     the glass runs: the sand moves on, frames are drawn through the light, and the grains
@@ -171,8 +172,10 @@ async function main() {
       'control: switched off, two frames draw no relief pass (the page as it was) and the summary says unlit; on again, they come back', JSON.stringify({ off: [s1.relief, s2.relief], on: [s3.relief, s4.relief] }));
 
     /* ---- 1b the quick ones, by their button, and Stop during Costs ---- */
+    // (the first measure of section 3 fails, as WebKit's first f16 composite might: the next must still be measured)
+    await L(function () { window.__light.failOnce('composite'); });
     var tq = await tap(page, '#b-quick');
-    await page.waitForFunction(function () { return /^Costs/.test(document.getElementById('busy-text').textContent); }, null, { timeout: 120000, polling: 100 }).catch(function () {});
+    await page.waitForFunction(function () { return /^Costs: the composite at 3x, f32, step3/.test(document.getElementById('busy-text').textContent); }, null, { timeout: 180000, polling: 100 }).catch(function () {});
     var dq = await L(domOf), ts = await tap(page, '#b-stop');
     await atRest(page);
     await page.waitForTimeout(2000);                          // (the probe, were it next, would have begun)
@@ -183,6 +186,10 @@ async function main() {
           !!rq.rhythm.kind && rq.probe.regions === null && rq.log.some(function (l) { return / costs: stopped$/.test(l); }),
       'Measure the quick ones by its button, Stop during Costs: they end there (the probe is not drawn: 262bd20 went on to it), the bar goes with nothing on it, the sections come back; during them the bar was on screen and the sections hidden (control)',
       JSON.stringify({ taps: [tq, ts], during: dq, after: dq2, rhythm: rq.rhythm.kind, probe: !!rq.probe.regions }));
+    var cq = rq.costs.composite || [];
+    check(cq.length >= 2 && /^n\/a: test: the composite failed$/.test(cq[0].ms) && typeof cq[1].ms === 'number' && cq[1].ms > 0 && cq[1].optics === 'step3' &&
+          rq.errors.some(function (e) { return /^costs, the composite at 3x, f32, step2: test: the composite failed$/.test(e); }),
+      'a measure of section 3 that fails says so in its place ("' + (cq[0] && cq[0].ms) + '") and the next is still measured (262bd20 tried all of section 3 at once: one failure ended it)', JSON.stringify(cq.map(function (x) { return [x.scale, x.optics, x.ms]; })));
     check(kq && typeof kq === 'object' && kq.stamp === 'page ' + PAGE + ' light ' + LIGHT_BUILD + ' sand ' + BUILD && kq.opened === rq.meta.when && /^Light test \(page /.test(kq.text) && /\nRhythm at rest: /.test(kq.text) && jsonOf(kq.text).rhythm.kind === rq.rhythm.kind,
       'the results are kept for the next open after each measure (localStorage, this build\'s stamp, this open\'s): the rhythm\'s are there; before any, nothing was (control above)', kq && typeof kq === 'object' ? JSON.stringify({ stamp: kq.stamp, saved: kq.saved, length: kq.text.length }) : String(kq));
 
