@@ -28,9 +28,18 @@
  *             change the glass, not the wall far from it
  *   depth     a post in front of the glass hides it, one behind it is seen through it
  *   still     the still renderer end to end: a still drawn in its Worker, its PNG, mask and metrics
+ * The stills as test scenes (A4; B.6 (b)):
+ *   scenes    the scenes that need no files (lab/light/scenes/probe*.json: the synthetic sand; at
+ *             home, mid-Flip with the camera pulled back to kf 0.47, the room righted by a half turn),
+ *             each at every optic and at step 2's subset, at DPR 1, drawn in the Worker: their metrics
+ *             (still-scene.mjs: the regions' colours, the shadow, the caustics' atlas, the silhouette,
+ *             the edge rows, no NaN) held to their baselines (lab/light/baselines/<scene>.<level>.dpr1.json)
+ *             by compareMetrics; --rebase writes the baselines anew and prints what changed. The 23
+ *             stills (A1's sand, which stays outside the tree) are held to theirs by
+ *             tools/light-stills.js check.
  * Each check has its control, which must fail.
  *
- *   node tools/test/light-gpu.test.js [--port <n>] [--only <case,case>]
+ *   node tools/test/light-gpu.test.js [--port <n>] [--only <case,case>] [--rebase]
  */
 'use strict';
 var playwright = require('playwright');
@@ -38,10 +47,11 @@ var staticServer = require('./lib/static-server.js');
 var paths = require('./lib/paths.js');
 var ROOT = paths.ROOT;
 var argv = process.argv.slice(2), PORT = +(process.env.PORT || 9850);
-var ONLY = null;
+var ONLY = null, REBASE = false;
 for (var i = 0; i < argv.length; i++) {
   if (argv[i] === '--port') PORT = +argv[++i];
   else if (argv[i] === '--only') ONLY = argv[++i].split(',');
+  else if (argv[i] === '--rebase') REBASE = true;
 }
 function wanted(name) { return !ONLY || ONLY.indexOf(name) >= 0; }
 
@@ -950,6 +960,23 @@ T.still = async () => {
   return { ok: true, w: img.w, h: img.h, mw: mask.w, mh: mask.h, metrics: r.metrics, again: { edge: again.edge, regions: again.regions }, other: { edge: other.edge } };
 };
 
+/** A scene of lab/light/scenes/ that needs no files, drawn in the Worker at DPR 1 at a level of optics: its metrics. */
+T.scenes = async ([name, level]) => {
+  const SS = await import('/lab/light/still-scene.mjs');
+  let still = await (await fetch('/lab/light/scenes/' + name + '.json')).json();
+  if (still.sand && still.sand.name) throw new Error(name + ' names a sand layer (a file): not for this case');
+  still = SS.deepMerge(still, { size: { dpr: 1 }, quality: { optics: level } });
+  still.name = name + '.' + level;
+  const w = new Worker('/lab/light/stills.mjs', { type: 'module' });
+  const r = await new Promise((resolve, reject) => {
+    w.onmessage = ev => { if (ev.data.progress) return; resolve(ev.data); };
+    w.onerror = e => reject(new Error(e.message || 'worker'));
+    w.postMessage({ id: 1, still, sand: null });
+  });
+  w.terminate();
+  return r.ok ? { ok: true, metrics: r.metrics } : { ok: false, error: r.error, errors: r.errors };
+};
+
 window.__case = async (name, arg) => {
   T.uncaptured = [];
   try { const r = await T[name](arg); if (device) await device.queue.onSubmittedWorkDone(); return { ok: true, r, uncaptured: T.uncaptured }; }
@@ -1147,6 +1174,8 @@ window.__ready = true;
         sl.ok ? JSON.stringify({ edge: m.edge, errors: m.errors, engine: m.engine, regions: rg }) : sl.error + ' ' + JSON.stringify(sl.errors || []));
       if (sl.ok) check(sl.other.edge.wrong === 2 * 180, 'control: the same rows against another edge colour are all counted off (' + sl.other.edge.wrong + ')');
     }
+
+    if (wanted('scenes')) await sceneChecks(run);
   } catch (e) {
     check(false, 'the suite ran to its end', e && e.stack || e);
   } finally {
@@ -1156,3 +1185,37 @@ window.__ready = true;
   console.log(failures ? 'light-gpu: ' + failures + ' of ' + count + ' checks FAILED' : 'light-gpu: all ' + count + ' checks passed');
   process.exit(failures ? 1 : 0);
 })();
+
+/** The scenes that need no files, held to their baselines (B.6 (b)); with --rebase, the baselines written anew. */
+async function sceneChecks(run) {
+  var fs = require('fs'), path = require('path');
+  var SS = await import(require('url').pathToFileURL(path.join(ROOT, 'lab', 'light', 'still-scene.mjs')).href);
+  var T = require(path.join(ROOT, 'tools', 'light-stills.js'));
+  var dir = path.join(ROOT, 'lab', 'light', 'baselines'), names = ['probe', 'probe-flip90', 'probe-righted'], got = {};
+  for (var i = 0; i < names.length; i++) for (var j = 0; j < T.LEVELS.length; j++) {
+    var name = names[i], level = T.LEVELS[j], r = await run('scenes', [name, level]);
+    if (!r) continue;
+    if (!r.ok) { check(false, 'scenes: ' + name + ' (' + level + ') drawn', r.error + ' ' + JSON.stringify(r.errors || [])); continue; }
+    var m = r.metrics, bf = T.baselineFile(name, level, m.size.dpr);
+    got[name + '.' + level] = m;
+    var base = fs.existsSync(bf) ? JSON.parse(fs.readFileSync(bf, 'utf8')) : null;
+    var c = base ? SS.compareMetrics(base, m) : null;
+    var off = c ? c.lines.filter(function (l) { return !l.ok; }) : [];
+    if (REBASE) {
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(bf, JSON.stringify(T.baselineOf(m), null, 1) + '\n');
+      console.log('       (rebased ' + path.relative(ROOT, bf) + (c ? (c.ok ? ', within its old tolerances' : ': ' + off.map(function (l) { return l.what + ' ' + JSON.stringify(l.base) + ' -> ' + JSON.stringify(l.now); }).join('; ')) : ', new') + ')');
+      continue;
+    }
+    check(c && c.ok, 'scenes: ' + name + ' (' + level + ', ' + m.size.Wd + ' x ' + m.size.Hd + ', ' + (m.ms ? (m.ms.total / 1000).toFixed(1) + ' s' : '?') + ') within its baseline: ' +
+      (c ? c.lines.length + ' lines (the edge, no NaN, ' + Object.keys(base.regions).length + ' regions\' ΔE and pixels, the shadow, the caustics\' atlas' + (m.silhouette ? ', the silhouette at ' + m.silhouette.rows.length + ' heights, worst ' + m.silhouette.worst + ' CSS px' : '') + ')' : 'no baseline (--rebase writes it)'),
+      off.map(function (l) { return l.what + ': ' + JSON.stringify(l.base) + ' -> ' + JSON.stringify(l.now); }).join('; '));
+  }
+  // control: a scene held to another's baseline (the glass turned and pulled back, at home's numbers) is out of it
+  var home = got['probe.all'], flip = got['probe-flip90.all'];
+  if (home && flip) {
+    var twin = JSON.parse(JSON.stringify(flip)); twin.still = home.still;
+    var cc = SS.compareMetrics(T.baselineOf(home), twin);
+    check(!cc.ok && cc.lines.filter(function (l) { return !l.ok; }).length >= 3, 'control: the mid-Flip drawing held to the home one\'s numbers is out on ' + cc.lines.filter(function (l) { return !l.ok; }).length + ' lines');
+  }
+}
