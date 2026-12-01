@@ -22,7 +22,8 @@
  *               error scopes in pairs and every object made inside them, encode records only, a
  *               failed set leaves the one in use, destroy leaves nothing; sandLight's key and eye
  *               turned into the glass's frame as pose.js turns it (several of their controls are
- *               copies of light.mjs broken one way: brokenEngine)
+ *               copies of light.mjs broken one way: brokenEngine; each runs on its own, and one whose
+ *               edit no longer applies to light.mjs is one failed check naming it, the rest still run)
  *   hosts       the still renderer, the web host and the test page read nothing of the light but
  *               its API (the caustics' state and the glass's record through inspect())
  *   hf          the precision alias, f32 and f16, and nothing else differs
@@ -601,7 +602,8 @@ function standInEncoder(dev) {
 
 /**
  * A copy of lab/light/engine/ with light.mjs's text changed (each [old, new] found there exactly once),
- * imported: a broken engine, for a control. Its folder goes at the end of the suite (brokenDirs).
+ * imported: a broken engine, for a control. Its folder goes at the end of the suite (brokenDirs). An edit
+ * whose text is not in light.mjs once throws (brokenEdit): brokenControl tells it as that control's failure.
  */
 var brokenDirs = [];
 async function brokenEngine(edits) {
@@ -611,11 +613,22 @@ async function brokenEngine(edits) {
   var f = path.join(tmp, 'light.mjs'), src = fs.readFileSync(f, 'utf8');
   edits.forEach(function (e) {
     var n = src.split(e[0]).length - 1;
-    if (n !== 1) throw new Error('brokenEngine: "' + e[0].slice(0, 60) + '" is in light.mjs ' + n + ' times');
+    if (n !== 1) { var err = new Error('brokenEngine: "' + e[0].slice(0, 60) + '" is in light.mjs ' + n + ' times'); err.brokenEdit = true; throw err; }
     src = src.replace(e[0], e[1]);
   });
   fs.writeFileSync(f, src);
   return import(require('url').pathToFileURL(f).href);
+}
+/**
+ * One control on a broken engine (its brokenEngine and its check, in run): when it throws, as when its edit no
+ * longer applies to light.mjs (the line it breaks was changed), that is one failed check naming the control, and
+ * the suite goes on with the rest. rec: the check (a stand-in for the guard's own control).
+ */
+async function brokenControl(name, run, rec) {
+  try { await run(); } catch (e) {
+    (rec || check)(false, 'control (' + name + '): ' + (e && e.brokenEdit ? 'its edit no longer applies to light.mjs: bring the edit up to date with the line it breaks' : 'it threw'),
+      String(e && e.message || e));
+  }
 }
 /** A light on a stand-in device: the default scene, the classic glass, a phone's size, the sun and the moon. */
 async function standInLight(E, S) {
@@ -827,45 +840,68 @@ async function apiChecks(E, S) {
 
 /**
  * The controls of apiChecks that need a broken engine (brokenEngine): each check above, run on a copy of
- * light.mjs that breaks its rule, must fail.
+ * light.mjs that breaks its rule, must fail. Each runs on its own (brokenControl): one whose edit no longer
+ * applies is one failed check, and the rest still run.
  */
 async function brokenApiChecks(S) {
   // the fence: a bind group made after the set's scopes were popped
-  var E1 = await brokenEngine([['    const prev = this.next;\n    this.next = nx;', '    nx.stray = d.createBindGroup({ label: \'light/stray group\', layout: st.g0, entries: [] });\n    const prev = this.next;\n    this.next = nx;']]);
-  var t1 = await standInLight(E1, S), out1 = outsideScopes(t1.dev.log);
-  check(out1.length >= 1 && out1.every(function (m) { return m.label === 'light/stray group'; }), 'control: a bind group made outside the set\'s error scopes is caught (one a set)',
-    out1.map(function (m) { return m.label + ' (' + m.depth + ')'; }).join(', '));
+  await brokenControl('a bind group made outside the set\'s error scopes', async function () {
+    var E1 = await brokenEngine([['    const prev = this.next;\n    this.next = nx;', '    nx.stray = d.createBindGroup({ label: \'light/stray group\', layout: st.g0, entries: [] });\n    const prev = this.next;\n    this.next = nx;']]);
+    var t1 = await standInLight(E1, S), out1 = outsideScopes(t1.dev.log);
+    check(out1.length >= 1 && out1.every(function (m) { return m.label === 'light/stray group'; }), 'control: a bind group made outside the set\'s error scopes is caught (one a set)',
+      out1.map(function (m) { return m.label + ' (' + m.depth + ')'; }).join(', '));
+  });
   // sandLight: the eye turned the other way (as it was)
-  var E2 = await brokenEngine([['eye = norm([-s * k, c * k, 1])', 'eye = norm([s * k, c * k, 1])']]);
-  var t2 = await standInLight(E2, S), f2 = sandLightFaults(t2.light, S.sunState(t2.sc).dir, t2.sc.camera.k);
-  check(f2.length === 5, 'control: sandLight with the eye turned the other way from the key is off at the five angles whose sine is not 0', f2.join('; '));
+  await brokenControl('sandLight with the eye turned the other way', async function () {
+    var E2 = await brokenEngine([['eye = norm([-s * k, c * k, 1])', 'eye = norm([s * k, c * k, 1])']]);
+    var t2 = await standInLight(E2, S), f2 = sandLightFaults(t2.light, S.sunState(t2.sc).dir, t2.sc.camera.k);
+    check(f2.length === 5, 'control: sandLight with the eye turned the other way from the key is off at the five angles whose sine is not 0', f2.join('; '));
+  });
   // the fence: a set whose error scope reports an error, taken all the same
-  var E3 = await brokenEngine([['const err = thrown || ev || eo || ei;', 'const err = thrown;']]);
-  var t3 = await standInLight(E3, S), cur3 = t3.light.cur, threw3 = false;
-  t3.dev.log.failNext = true;
-  try { await t3.light.setSize({ w: 400, h: 860, dpr: 3, cellPx: 1.5 }); } catch (e) { threw3 = true; }
-  t3.light.sandTarget();
-  check(!threw3 && t3.light.cur !== cur3, 'control: an engine that does not hear its error scopes takes the failed set (the fence check sees it)');
+  await brokenControl('an engine that does not hear its error scopes', async function () {
+    var E3 = await brokenEngine([['const err = thrown || ev || eo || ei;', 'const err = thrown;']]);
+    var t3 = await standInLight(E3, S), cur3 = t3.light.cur, threw3 = false;
+    t3.dev.log.failNext = true;
+    try { await t3.light.setSize({ w: 400, h: 860, dpr: 3, cellPx: 1.5 }); } catch (e) { threw3 = true; }
+    t3.light.sandTarget();
+    check(!threw3 && t3.light.cur !== cur3, 'control: an engine that does not hear its error scopes takes the failed set (the fence check sees it)');
+  });
   // the swap: a set swapped in at once, not between frames
-  var E4 = await brokenEngine([['    if (prev) this._drop(prev, [nx, this.cur]);\n    if (!this.cur) this._swap();', '    if (prev) this._drop(prev, [nx, this.cur]);\n    this._swap();']]);
-  var t4 = await standInLight(E4, S), cur4 = t4.light.cur;
-  await t4.light.setSize({ w: 400, h: 860, dpr: 3, cellPx: 1.5 });
-  check(t4.light.cur !== cur4, 'control: an engine that swaps a new set in as soon as it is made fails the between-frames check (the set in use changed before any frame)');
+  await brokenControl('an engine that swaps a new set in at once', async function () {
+    var E4 = await brokenEngine([['    if (prev) this._drop(prev, [nx, this.cur]);\n    if (!this.cur) this._swap();', '    if (prev) this._drop(prev, [nx, this.cur]);\n    this._swap();']]);
+    var t4 = await standInLight(E4, S), cur4 = t4.light.cur;
+    await t4.light.setSize({ w: 400, h: 860, dpr: 3, cellPx: 1.5 });
+    check(t4.light.cur !== cur4, 'control: an engine that swaps a new set in as soon as it is made fails the between-frames check (the set in use changed before any frame)');
+  });
   // the three frames: the scenario on the engine as it is has no fault; each broken one way is caught on its frame
-  var ok3 = await threeFrames(globalThis.__lightEngine, S);
-  var E6 = await brokenEngine([['  encode(enc, target, pose, { now = 0, sandMoved = false, slices = 1, tile = null } = {}) {\n    this._swap();',
-    '  encode(enc, target, pose, { now = 0, sandMoved = false, slices = 1, tile = null } = {}) {\n    this._swap();\n    this.device.createBuffer({ label: \'light/in encode\', size: 16, usage: 64 });']]);
-  var E7 = await brokenEngine([['const nb = whole ? p.bakeLeft : Math.min(p.bakeLeft, left);', 'const nb = p.bakeLeft;']]);
-  var E8 = await brokenEngine([['(sandMoved && now - this.occAt >= SAND_SHADOW_MS)', 'sandMoved']]);
-  var b6 = await threeFrames(E6, S), b7 = await threeFrames(E7, S), b8 = await threeFrames(E8, S);
-  check(!ok3.first.length && !ok3.next.length && !ok3.move.length && b6.first.length > 0 && b7.next.length > 0 && b8.move.length > 0,
+  // (a broken engine whose edit no longer applies is told by its brokenControl, and left out of the check below)
+  var ok3 = await threeFrames(globalThis.__lightEngine, S), b6 = null, b7 = null, b8 = null;
+  await brokenControl('an engine that makes a buffer in encode', async function () {
+    b6 = await threeFrames(await brokenEngine([['  encode(enc, target, pose, { now = 0, sandMoved = false, slices = 1, tile = null } = {}) {\n    this._swap();',
+      '  encode(enc, target, pose, { now = 0, sandMoved = false, slices = 1, tile = null } = {}) {\n    this._swap();\n    this.device.createBuffer({ label: \'light/in encode\', size: 16, usage: 64 });']]), S);
+  });
+  await brokenControl('an engine that spends the whole bake at once', async function () {
+    b7 = await threeFrames(await brokenEngine([['const nb = whole ? p.bakeLeft : Math.min(p.bakeLeft, left);', 'const nb = p.bakeLeft;']]), S);
+  });
+  await brokenControl('an engine that reads the sand at every move', async function () {
+    b8 = await threeFrames(await brokenEngine([['(sandMoved && now - this.occAt >= SAND_SHADOW_MS)', 'sandMoved']]), S);
+  });
+  check(!ok3.first.length && !ok3.next.length && !ok3.move.length && (!b6 || b6.first.length > 0) && (!b7 || b7.next.length > 0) && (!b8 || b8.move.length > 0),
     'control: an engine that makes a buffer in encode fails the first frame\'s check, one that spends the whole bake at once the next frame\'s, one that reads the sand at every move the move\'s (the engine as it is, none)',
-    JSON.stringify({ asIs: ok3, inEncode: b6.first, wholeBake: b7.next, everyMove: b8.move }));
+    JSON.stringify({ asIs: ok3, inEncode: b6 && b6.first, wholeBake: b7 && b7.next, everyMove: b8 && b8.move }));
   // destroy: one that destroys nothing
-  var E5 = await brokenEngine([['  destroy() {\n    const st = this.st;', '  destroy() {\n    return;\n    const st = this.st;']]);
-  var t5 = await standInLight(E5, S);
-  t5.light.destroy();
-  check(leftOver(t5.dev.log).length > 10, 'control: a destroy that destroys nothing leaves ' + leftOver(t5.dev.log).length + ' textures and buffers, caught');
+  await brokenControl('a destroy that destroys nothing', async function () {
+    var E5 = await brokenEngine([['  destroy() {\n    const st = this.st;', '  destroy() {\n    return;\n    const st = this.st;']]);
+    var t5 = await standInLight(E5, S);
+    t5.light.destroy();
+    check(leftOver(t5.dev.log).length > 10, 'control: a destroy that destroys nothing leaves ' + leftOver(t5.dev.log).length + ' textures and buffers, caught');
+  });
+  // the guard itself: a control whose edit no longer applies (here, text that is not in light.mjs) is one failed check
+  // that names it, heard by a stand-in for check; and the suite goes on to the next line
+  var heard = [];
+  await brokenControl('a stand-in', function () { return brokenEngine([['no such text in light.mjs', '']]); }, function (ok, what, detail) { heard.push({ ok: ok, what: what, detail: detail }); });
+  check(heard.length === 1 && heard[0].ok === false && /^control \(a stand-in\): its edit no longer applies to light\.mjs/.test(heard[0].what) && /is in light\.mjs 0 times/.test(heard[0].detail),
+    'a control whose edit no longer applies to light.mjs is one failed check that names it, and the suite goes on (an edit of text not in light.mjs)', JSON.stringify(heard));
 }
 
 /* ---- the start set (B.2, "Start"; the join) ---------------------------------------------------- */
