@@ -2636,7 +2636,10 @@
       };
       var dmg = sim.serializeDamage();
       if (dmg) s.damage = dmg;
-      if (seq.rest) s.seq = [seq.rest, seq.rounds, seq.phase];
+      // a sequence: its rest, rounds and phase, and whether it stands between two phases (from 1.22.1:
+      // a glass paused before a grain fell and then turned over also stands paused at 00:00 with its
+      // sand below, and it is not; restoreSession took it to be, and Start went on to the next phase)
+      if (seq.rest) s.seq = [seq.rest, seq.rounds, seq.phase, seq.gap ? 1 : 0];
       localStorage.setItem(SKEY, JSON.stringify(s));
     } catch (e) {}
   }
@@ -2699,7 +2702,9 @@
     seq.phase = ph;
     if (at) { turnedUnseen(at[2]); calibrate(phaseMs(at[0]), sim.nTop); }
     if (state === 'done' && seq.rest) calibrate(phaseMs(0), sim.total);          // (a finished sequence is timed as its first glass: finish)
-    else if (state === 'paused' && rem <= 0 && seq.rest && ph < 2 * seq.rounds - 1) seq.gap = Date.now();   // left between two phases
+    else if (state === 'paused' && rem <= 0 && seq.rest && ph < 2 * seq.rounds - 1 && (q.length < 4 || q[3] === 1)) {
+      seq.gap = Date.now();                            // left between two phases (as the session says; one saved before 1.22.1 cannot, and is taken to be)
+    }
     T.rem = rem;
     var top = state === 'done' ? 0
             : (state === 'paused' ? Math.min(sim.nTop, s.top | 0) : Math.ceil(topAt(rem)));

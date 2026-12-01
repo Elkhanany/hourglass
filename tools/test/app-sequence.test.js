@@ -26,7 +26,13 @@
  *          the glass); asleep past the end.
  *  RELOAD  a paused and a running sequence come back after a reload, also
  *          when phases ran out meanwhile, or when it was left paused between
- *          two phases; another sequence's session does not.
+ *          two phases; another sequence's session does not. A glass paused
+ *          before a grain fell and then turned over (at 00:00 with its sand
+ *          below, as between two phases, but not between them) comes back as
+ *          it was: its whole time shown, + Sand says to turn it over, Start
+ *          turns it over and runs its work (from 1.22.1; until then the
+ *          reload took it to be between two phases, and Start went on to the
+ *          rest). Control: --root of the tree before (git archive 0ef3d93).
  *  CALM    Reduce Motion: no turn, the sand fades across in the same time;
  *          with the Completion bowl off, no bowl.
  *  REVIEW  the page hidden during the gap between two phases: one bowl, not
@@ -700,6 +706,77 @@ async function testReload(s, env) {
   await waitFor(t, function () { return window.__mon.checks >= 2; }, 8000);       // (the census counts from the last reload)
   await H.invariants(s, t, 'RELOAD');
   await t.close();
+  await reloadPausedBelow(s, env);
+}
+/**
+ * A glass paused before a grain fell and then turned over by the Flip button (a 01:00 work, 00:30 rest, twice): it
+ * stands paused at 00:00 with its sand all below, as one paused between two phases does, but it is not between them;
+ * it shows its whole time and Start turns it over and runs it (START PAUSED, in app-motion). A reload brings back the
+ * glass it was (from 1.22.1 the session says whether a glass stands between two phases; until then the reload took
+ * this one to be: 00:00.0, + Sand said nothing, and Start went on to the rest, the work never run). Control: the tree
+ * before (git archive 0ef3d93, --root, --only reload).
+ */
+async function reloadPausedBelow(s, env) {
+  var st = {}; st[KEY] = { durationMs: 60000, restMs: 30000, rounds: 2 };
+  var u = await env.open({ init: skewInit, storage: st });
+  var read = function () {
+    return u.eval(function () {
+      var H = window.Hourglass, T = H.timer;
+      return { state: T.state, rem: T.rem, phase: H.seq.phase, gap: H.seq.gap, top: H.sim.nTop, total: H.sim.total,
+               shown: document.getElementById('readout').textContent.replace(/\s+/g, ''), status: document.getElementById('status').textContent,
+               said: (window.__said || []).slice() };
+    });
+  };
+  var said = function () {
+    return u.eval(function () {
+      var el = document.getElementById('toast'), out = window.__said = [];
+      new MutationObserver(function () { if (el.textContent) out.push(el.textContent); }).observe(el, { childList: true, characterData: true, subtree: true });
+    });
+  };
+  var show = function (r) { return r.state + ' ' + r.shown + ' "' + r.status + '", phase ' + r.phase + (r.gap ? ', between two phases' : '') + ', rem ' + Math.round(r.rem) + ', above ' + r.top + '/' + r.total; };
+  try {
+    await sleep(900);
+    await u.eval(function () { window.Hourglass.start(); window.Hourglass.pause(); });   // (paused before a grain fell)
+    await sleep(500);
+    await u.page.tap('#btn-flip');
+    await sleep(300);
+    await waitFor(u, function () { var H = window.Hourglass; return !H.flip.active && H.sim.angle === 0; }, 8000);
+    await sleep(600);
+    var a = await read(), saved = await u.eval(function (k) { return localStorage.getItem(k); }, SKEY);
+    await u.reload();
+    await sleep(1500);
+    await said();
+    var b = await read();
+    await u.page.tap('#btn-sand');                                     // (a pinch)
+    await sleep(800);
+    var c = await read();
+    await u.eval(function () { window.Hourglass.start(); });
+    await waitFor(u, function () { var H = window.Hourglass; return H.timer.state === 'running' && !H.flip.active && !H.seq.gap; }, 9000);   // (the turn Start makes, or the sequence's own)
+    await sleep(600);
+    var d = await read();
+    var below = function (r) { return r.state === 'paused' && r.rem === 0 && r.top === 0 && r.phase === 0 && !r.gap && r.shown === '01:00.0' && r.status === 'Work · 1 of 2 · paused'; };
+    s.check('RELOAD: a glass paused before a grain fell, then turned over by the Flip button (its sand all below, 01:00.0 shown): after a reload it is the glass it was, paused in its work at 01:00.0, not between two phases (until 1.22.1 the reload took it to be: 00:00.0)',
+            below(a) && below(b), 'before the reload ' + show(a) + '; after ' + show(b));
+    s.check('RELOAD: ... + Sand adds none and says "Turn the glass over to add sand" (until 1.22.1 it said nothing)',
+            below(c) && c.total === b.total && c.said.length === 1 && c.said[0] === 'Turn the glass over to add sand', show(c) + '; said ' + JSON.stringify(c.said));
+    s.check('RELOAD: ... and Start turns it over and runs its work, "Work · 1 of 2" (until 1.22.1 it went on to the rest, the work never run)',
+            d.state === 'running' && d.phase === 0 && d.status === 'Work · 1 of 2' && d.rem > 60000 - 6000 && d.rem < 60000 && !d.gap, show(d));
+    // the same glass in a session saved before 1.22.1, which does not say whether it is between two phases: taken to be, as then
+    var old = JSON.parse(saved || 'null');
+    if (old && Array.isArray(old.seq)) old.seq = old.seq.slice(0, 3);
+    await u.eval(function (a) {
+      window.Hourglass.pause();
+      window.addEventListener('pagehide', function () { localStorage.setItem(a[0], a[1]); });
+    }, [SKEY, JSON.stringify(old)]);
+    await u.reload();
+    await sleep(1500);
+    var e = await read();
+    s.check('RELOAD: ... the same glass in a session saved before 1.22.1 (its sequence without that word) is taken as it was then: between two phases, 00:00.0',
+            old && old.seq.length === 3 && JSON.parse(saved).seq[3] === 0 && e.state === 'paused' && e.rem === 0 && e.top === 0 && e.phase === 0 && e.gap > 0 && e.shown === '00:00.0' &&
+            e.status === 'Work · 1 of 2 · paused', 'saved ' + JSON.stringify(old && old.seq) + ' (as saved: ' + JSON.stringify(saved && JSON.parse(saved).seq) + '); ' + show(e));
+    await waitFor(u, function () { return window.__mon.checks >= 2; }, 8000);
+    await H.invariants(s, u, 'RELOAD paused below');
+  } finally { await u.close(); }
 }
 
 /* ---------------------------------------------------------------------- */
