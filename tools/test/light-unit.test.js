@@ -4,8 +4,8 @@
  *   tables      every shape's bore and outer surface: closed ends, the outer surface at least the
  *               bore plus the wall, each pyramid node bounding its children and its rows
  *   gl.js       the one outer surface is gl.js's: shapeTable's own bytes (its code, read out of
- *               glass/gl.js and run here) for the eight other shapes, the classic rOut formula
- *               (its GLSL lines still in gl.js); the collar's width is renderer.js's shapeMarks'
+ *               glass/gl.js and run here) for the eight other shapes, the classic rOut and prof
+ *               formulas (their GLSL lines still in gl.js); the collar's width is renderer.js's shapeMarks'
  *   frame       the frame's lathe records carry today's frame geometry (makeGeometry, _drawFront)
  *   schemas     the scene and the light states: the defaults pass, are JSON-able and versioned;
  *               broken ones are refused with their reasons; the sun's and the moon's sand blocks are
@@ -14,11 +14,17 @@
  *               along the whole path
  *   pose.js     against a transcription of applyBody's kf and hold (app.js:1665-1690, its lines
  *               still in app.js); the lift and tableY under C1b (a), (b) and (c); the roll (C1c)
- *   no DOM      nothing in lab/light/engine/ names the page, the window, timers or clocks
+ *   no DOM      nothing in lab/light/engine/ names the page, the window, timers or clocks, nor the
+ *               global object itself (globalThis, self: but its HourglassLight), however reached
  *   start       (the join) createLight's start set holds the composite at the host's first quality
  *               in place of the core's, and its optics' env and caustics wait for a setQuality
  *   API         createLight on a stand-in device: the API's surface, labels on every GPU object,
- *               error scopes in pairs, encode records only, a failed set leaves the one in use
+ *               error scopes in pairs and every object made inside them, encode records only, a
+ *               failed set leaves the one in use, destroy leaves nothing; sandLight's key and eye
+ *               turned into the glass's frame as pose.js turns it (several of their controls are
+ *               copies of light.mjs broken one way: brokenEngine)
+ *   hosts       the still renderer and the test page read nothing of the light but its API (the
+ *               caustics' state and the glass's record through inspect())
  *   hf          the precision alias, f32 and f16, and nothing else differs
  *   optics      (A2b) what the optics make, once and labelled; the env on a set's first frame; the
  *               caustics' job only once the glass has rested, in slices, resolved after the last,
@@ -31,9 +37,11 @@
  *   metrics     (A3/A4, B.6 (b)) CIEDE2000 against Sharma, Wu and Dalal's pairs; a region's CIELAB;
  *               the NaN marks (black pixels); the shadow off the room's terms; the silhouette worked
  *               out for an upright glass against a sphere's own, and measured off a mask; the
- *               caustics' atlas; a drawing held to its baseline (compareMetrics) within TOLERANCE
+ *               caustics' atlas; the gradient (B.9's dark-gradient check: the dither's spread, no
+ *               band); a drawing held to its baseline (compareMetrics) within TOLERANCE
  *   the tool    tools/light-stills.js: the 23 stills and the two sheets as B.8 lists them, each still
- *               a scene that passes, still 22 between the controls, the sheets kept out of the tree
+ *               a scene that passes, still 22 between the controls, the sheets kept out of the tree;
+ *               the sand layers (outside the tree) held to lab/light/sand.json's sha256 and size
  * Each check has its control: a copy that breaks the rule must fail it.
  *
  *   node tools/test/light-unit.test.js
@@ -47,7 +55,7 @@ var ROOT = paths.ROOT, ENGINE = path.join(ROOT, 'lab', 'light', 'engine');
 var Pr = require(path.join(ENGINE, 'profile.js'));
 var Po = require(path.join(ENGINE, 'pose.js'));
 
-var count = 0, failures = 0;
+var count = 0, failures = 0, SSs = null;
 function check(ok, what, detail) {
   count++; if (!ok) failures++;
   console.log((ok ? 'ok    ' : 'FAIL  ') + what + (detail ? '  — ' + detail : ''));
@@ -98,6 +106,8 @@ check(bad.length === 0, 'tables, all nine shapes: closed ends, the outer surface
 (function () {
   var g = P.makeGeometry(1.3, 'delta'), r = Pr.glassRecord(g, P.profile, { n: 257 });
   check(r.n === 257 && r.borePyr.leaves === 256 && tableFaults(r).length === 0, 'a table of 257 rows (another q) has 256 leaves and holds the same rules');
+  var open = Object.assign({}, r, { outer: Float32Array.from(r.outer) }); open.outer[256] = r.outer[200];
+  check(tableFaults(open).length > 0, 'control: that table with its outer surface left open at its end is caught', tableFaults(open)[0]);
 })();
 
 /* ---- the one outer surface is gl.js's ---------------------------------------------------- */
@@ -130,30 +140,44 @@ check(diffs.length === 0, 'the eight other shapes: profile.js gives gl.js shapeT
   check(n > 0, 'control: a profile.js with the bead 1 % heavier no longer gives gl.js\'s bytes (' + n + ' differ)');
 })();
 (function () {
-  // the classic: gl.js's GLSL rOut, transcribed, against profile.js; and its lines still in gl.js
-  var lines = ['float rOut(float y) {', 'float u = abs(y) / (uGeo.y + uWall);', 'if (u >= 1.0) return 0.0;',
+  // the classic: gl.js's GLSL rOut and the prof it calls (uGeo: R, HB, RN, the equator), transcribed, against
+  // profile.js; and their lines still in gl.js, so that a change to either there is seen here
+  var lines = ['float prof(float u) {', 'if (u >= 1.0) return 0.0;', 'float c = uGeo.w;',
+    'if (u <= c) return uGeo.z + (uGeo.x - uGeo.z) * sin(1.5707963 * pow(u / c, 1.22));', 'float w = (u - c) / (1.0 - c);',
+    'return uGeo.x * sqrt(max(0.0, 1.0 - pow(w, 2.3)));',
+    'float rOut(float y) {', 'float u = abs(y) / (uGeo.y + uWall);',
     'return prof(u) + uWall * (1.0 + 1.15 * exp(-u * u / 0.0035)) * (1.0 - smoothstep(0.985, 1.0, u));'];
-  var missing = lines.filter(function (l) { return glSrc.indexOf(l) < 0; });
+  var missingIn = function (src) { return lines.filter(function (l) { return src.indexOf(l) < 0; }); };
+  var missing = missingIn(glSrc);
   function glslSmooth(a, b, x) { var t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); }
-  function glslProf(u, g) {
-    if (u >= 1) return 0;
-    var c = g.equator;
-    if (u <= c) return g.RN + (g.R - g.RN) * Math.sin(1.5707963 * Math.pow(u / c, 1.22));
-    var w = (u - c) / (1 - c);
-    return g.R * Math.sqrt(Math.max(0, 1 - Math.pow(w, 2.3)));
+  function glslProfOf(ex) {
+    return function (u, g) {
+      if (u >= 1) return 0;
+      var c = g.equator;
+      if (u <= c) return g.RN + (g.R - g.RN) * Math.sin(1.5707963 * Math.pow(u / c, ex));
+      var w = (u - c) / (1 - c);
+      return g.R * Math.sqrt(Math.max(0, 1 - Math.pow(w, 2.3)));
+    };
   }
-  var worst = 0, at = 0;
-  [1.08, 1.3, 1.08 * Math.SQRT2, 2.16].forEach(function (q) {
-    var g = P.makeGeometry(q), r = Pr.glassRecord(g, P.profile);
-    for (var i = 0; i < r.n; i++) {
-      var y = i / (r.n - 1) * r.outerY, u = y / (g.HB + g.wall);
-      var want = u >= 1 ? 0 : glslProf(u, g) + g.wall * (1 + 1.15 * Math.exp(-u * u / 0.0035)) * (1 - glslSmooth(0.985, 1, u));
-      var e = Math.abs(want - r.outer[i]);
-      if (e > worst) { worst = e; at = y; }
-    }
-  });
-  check(missing.length === 0 && worst < 2e-5, 'the classic glass: profile.js is gl.js\'s rOut (its GLSL lines still in gl.js) at four q, to ' + worst.toExponential(1) + ' cells (f32 rows)',
-    missing.length ? 'gl.js no longer has: ' + missing.join(' | ') : 'worst at y ' + fmt(at));
+  function worstOff(glslProf) {
+    var worst = 0, at = 0;
+    [1.08, 1.3, 1.08 * Math.SQRT2, 2.16].forEach(function (q) {
+      var g = P.makeGeometry(q), r = Pr.glassRecord(g, P.profile);
+      for (var i = 0; i < r.n; i++) {
+        var y = i / (r.n - 1) * r.outerY, u = y / (g.HB + g.wall);
+        var want = u >= 1 ? 0 : glslProf(u, g) + g.wall * (1 + 1.15 * Math.exp(-u * u / 0.0035)) * (1 - glslSmooth(0.985, 1, u));
+        var e = Math.abs(want - r.outer[i]);
+        if (e > worst) { worst = e; at = y; }
+      }
+    });
+    return { worst: worst, at: at };
+  }
+  var wo = worstOff(glslProfOf(1.22)), worst = wo.worst;
+  check(missing.length === 0 && worst < 2e-5, 'the classic glass: profile.js is gl.js\'s rOut and prof (their GLSL lines still in gl.js) at four q, to ' + worst.toExponential(1) + ' cells (f32 rows)',
+    missing.length ? 'gl.js no longer has: ' + missing.join(' | ') : 'worst at y ' + fmt(wo.at));
+  var glHurt = glSrc.replace('pow(u / c, 1.22)', 'pow(u / c, 1.25)'), off = worstOff(glslProfOf(1.25)).worst;
+  check(glHurt !== glSrc && missingIn(glHurt).length === 1 && off > 2e-5,
+    'control: a gl.js whose prof rises with u to the 1.25 is caught by its lines, and that prof transcribed is ' + fmt(off) + ' cells off');
 })();
 (function () {
   var bad2 = [];
@@ -162,6 +186,12 @@ check(diffs.length === 0, 'the eight other shapes: profile.js gives gl.js shapeT
     if (Math.abs(want - mine) > 1e-9) bad2.push(id + ' ' + fmt(mine) + ' against ' + fmt(want));
   });
   check(bad2.length === 0, 'the collar\'s half-width is renderer.js\'s (shapeMarks colW; 0.62 R for the classic) for all nine', bad2.join(', '));
+  // control: a profile.js whose classic collar is 0.63 R
+  var src = fs.readFileSync(path.join(ENGINE, 'profile.js'), 'utf8'), hurt = src.replace('if (!g.shape) return g.R * 0.62;', 'if (!g.shape) return g.R * 0.63;');
+  var ctx = { module: { exports: {} } }; ctx.globalThis = ctx;
+  vm.createContext(ctx); vm.runInContext(hurt, ctx);
+  var g0 = P.makeGeometry(1.08);
+  check(hurt !== src && Math.abs(ctx.module.exports.collarHalf(g0, P.profile) - g0.R * 0.62) > 1e-3, 'control: a profile.js whose classic collar is 0.63 R is not renderer.js\'s');
 })();
 
 /* ---- the frame's lathe records ------------------------------------------------------------ */
@@ -222,9 +252,17 @@ check(diffs.length === 0, 'the eight other shapes: profile.js gives gl.js shapeT
     ];
     var passed = broken.filter(function (b) { return b[1].length === 0; }).map(function (b) { return b[0]; });
     check(passed.length === 0, 'control: eleven broken scenes and light states are each refused, with a reason', 'let through: ' + passed.join(', '));
-    var mixed = S.mixLights(Object.assign({}, sun, { windowSeen: 4 }), Object.assign({}, moon, { windowSeen: 2 }), 0.25), plain = S.mixLights(Object.assign({}, sun, { windowSeen: undefined }), moon, 0.5);
-    check(mixed.windowSeen === 3.5 && plain.windowSeen === (1 + moon.windowSeen) / 2 && S.lightProblems(mixed).length === 0,
-      'the look fade mixes the window as reflections see it (windowSeen; 1 when a state leaves it out)', JSON.stringify([mixed.windowSeen, plain.windowSeen]));
+    function fadeFaults(mix) {
+      var mixed = mix(Object.assign({}, sun, { windowSeen: 4 }), Object.assign({}, moon, { windowSeen: 2 }), 0.25), plain = mix(Object.assign({}, sun, { windowSeen: undefined }), moon, 0.5);
+      var out = [];
+      if (mixed.windowSeen !== 3.5) out.push('4 and 2 a quarter way: ' + mixed.windowSeen);
+      if (plain.windowSeen !== (1 + moon.windowSeen) / 2) out.push('none and the moon\'s half way: ' + plain.windowSeen);
+      if (S.lightProblems(mixed).length) out.push(S.lightProblems(mixed).join('; '));
+      return out;
+    }
+    check(fadeFaults(S.mixLights).length === 0, 'the look fade mixes the window as reflections see it (windowSeen; 1 when a state leaves it out)', fadeFaults(S.mixLights).join('; '));
+    var keepA = function (a, b, t) { var m = S.mixLights(a, b, t); m.windowSeen = a.windowSeen === undefined ? 1 : a.windowSeen; return m; };
+    check(fadeFaults(keepA).length === 2, 'control: a fade that keeps the first state\'s window is caught', fadeFaults(keepA).join('; '));
     var keys = ['A', 'K', 'X', 'wrap', 'C', 'kw', 'kd', 'ks', 'wd', 'hlK', 'sat', 'crest'];
     function sameSand(a, b) { return keys.every(function (k) { return a[k] === b[k]; }) && a.tint.join() === b.tint.join(); }
     check(sameSand(S.SUNLIT.paper, P.SUNLIT.paper) && sameSand(S.SUNLIT.dark, P.SUNLIT.dark) && sameSand(sun.sand, P.SUNLIT.paper) && sameSand(moon.sand, P.SUNLIT.dark),
@@ -232,11 +270,20 @@ check(diffs.length === 0, 'the eight other shapes: profile.js gives gl.js shapeT
     check(!sameSand(Object.assign({}, P.SUNLIT.paper, { K: 0.87 }), sun.sand), 'control: a SUNLIT.paper with K 0.87 is not the sun\'s');
 
     /* ---- the sun path and the window ---- */
-    var path0 = S.sunPath(sc), home = path0.dir(path0.home), key = P.KEY_LIGHT;
-    var dk = Math.hypot(home[0] - key[0], home[1] - key[1], home[2] - key[2]);
-    check(dk < 1e-12 && Math.abs(path0.at(-1).elev - 8) < 1e-12 && Math.abs(path0.at(1).elev - 8) < 1e-12 && Math.abs(path0.at(0).elev - 50) < 1e-12 &&
-      Math.abs(path0.at(1).azim - path0.at(-1).azim - 2 * sc.sunPath.sweep) < 1e-9,
-      'the sun path: home is today\'s KEY_LIGHT (to ' + dk.toExponential(1) + '), 8 degrees at dawn and dusk, 50 at noon, a sweep of ' + 2 * sc.sunPath.sweep + ' degrees about the window\'s normal');
+    var key = P.KEY_LIGHT;
+    function pathFaults(scene) {
+      var p0 = S.sunPath(scene), home = p0.dir(p0.home), out = [];
+      var dk = Math.hypot(home[0] - key[0], home[1] - key[1], home[2] - key[2]);
+      if (!(dk < 1e-12)) out.push('home is ' + fmt(dk) + ' from KEY_LIGHT');
+      if (Math.abs(p0.at(-1).elev - 8) > 1e-12 || Math.abs(p0.at(1).elev - 8) > 1e-12) out.push('the ends at ' + fmt(p0.at(-1).elev) + ', ' + fmt(p0.at(1).elev) + ' degrees');
+      if (Math.abs(p0.at(0).elev - 50) > 1e-12) out.push('noon at ' + fmt(p0.at(0).elev) + ' degrees');
+      if (Math.abs(p0.at(1).azim - p0.at(-1).azim - 2 * scene.sunPath.sweep) > 1e-9) out.push('the sweep');
+      return { out: out, dk: dk };
+    }
+    var pf = pathFaults(sc);
+    check(pf.out.length === 0, 'the sun path: home is today\'s KEY_LIGHT (to ' + pf.dk.toExponential(1) + '), 8 degrees at dawn and dusk, 50 at noon, a sweep of ' + 2 * sc.sunPath.sweep + ' degrees about the window\'s normal', pf.out.join('; '));
+    var moved = pathFaults(Object.assign({}, sc, { sunPath: Object.assign({}, sc.sunPath, { home: 0.3, elev: [8, 52] }) }));
+    check(moved.out.length === 2, 'control: a path whose home is set at 0.3 and whose noon is 52 degrees is caught on both', moved.out.join('; '));
     function beamHeld(win, scene) {
       var p = S.sunPath(scene), miss = 0, worst = 0;
       for (var i = 0; i <= 40; i++) {
@@ -263,8 +310,10 @@ check(diffs.length === 0, 'the eight other shapes: profile.js gives gl.js shapeT
       'var bw = c * lw + s * lh, bh = s * lw + c * lh;', 'kf = Math.min(1, window.innerWidth * 0.97 / bw, window.innerHeight * 0.97 / bh);',
       'if (w > 3) kfHold = kfMinimum(lw, lh);', 'kfHold += (1 - kfHold) * (1 - Math.exp(-dtMs / 250));', 'if (kfHold > 0.9999) kfHold = 1;',
       'kfNow = kf < kfHold ? kf : kfHold;'];
-    var gone = applyLines.filter(function (l) { return app.indexOf(l) < 0; });
+    var goneIn = function (text) { return applyLines.filter(function (l) { return text.indexOf(l) < 0; }); }, gone = goneIn(app);
     check(gone.length === 0, 'app.js applyBody still has the arithmetic transcribed here', gone.join(' | '));
+    var app98 = app.replace('kf = Math.min(1, window.innerWidth * 0.97 / bw, window.innerHeight * 0.97 / bh);', 'kf = Math.min(1, window.innerWidth * 0.98 / bw, window.innerHeight * 0.97 / bh);');
+    check(app98 !== app && goneIn(app98).length === 1, 'control: an app.js that fits the turned box to 98 % of the width is caught', goneIn(app98).join(''));
     /** applyBody's kf and hold, transcribed (app.js:1660-1684), the window's size given. */
     function applyBody(st, vw, vh, theta, omega, lw, lh, dtMs) {
       var th = theta, w = omega < 0 ? -omega : omega, kf = 1;
@@ -348,7 +397,12 @@ check(diffs.length === 0, 'the eight other shapes: profile.js gives gl.js shapeT
     })();
 
     /* ---- no DOM in the engine ---- */
-    var FORBID = /\b(document|window|navigator|fetch|requestAnimationFrame|cancelAnimationFrame|devicePixelRatio|setTimeout|setInterval|clearTimeout|clearInterval|performance|Date|localStorage|sessionStorage|XMLHttpRequest|importScripts|addEventListener)\b/;
+    // the page's and the Worker's names: the global object itself (but globalThis.HourglassLight, the engine's own
+    // namespace, and the classic pieces' wrapper), its timers, clocks, storage, media queries, images and the like
+    var FORBID = /\b(document|window|self|globalThis|navigator|location|screen|fetch|requestAnimationFrame|cancelAnimationFrame|requestIdleCallback|cancelIdleCallback|queueMicrotask|setTimeout|setInterval|setImmediate|clearTimeout|clearInterval|clearImmediate|devicePixelRatio|matchMedia|getComputedStyle|performance|Date|localStorage|sessionStorage|indexedDB|XMLHttpRequest|WebSocket|importScripts|addEventListener|removeEventListener|Image|OffscreenCanvas|createImageBitmap|process|eval|Function)\b/;
+    var GLOBALS = /\b(globalThis|self|window|top|parent|frames)\s*\??\.\s*$/;
+    var WRAPPER = "(typeof globalThis !== '' ? globalThis : this)";
+    /** The DOM, timers and clocks a folder's code names, as file:line name (comments and strings left out). */
     function domFaults(dir) {
       var out = [];
       (function walk(d) {
@@ -359,11 +413,17 @@ check(diffs.length === 0, 'the eight other shapes: profile.js gives gl.js shapeT
           fs.readFileSync(p, 'utf8').split('\n').forEach(function (line, i) {
             // the code of the line: no comments, no strings (a room has a window: scene.window, window: { } are its own)
             var code = line.replace(/\/\/.*$/, '').replace(/^\s*\*.*$/, '').replace(/\/\*.*?\*\//g, '')
-              .replace(/'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"/g, "''");
+              .replace(/'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"/g, "''").split(WRAPPER).join('(WRAPPER)');
             var re = new RegExp(FORBID.source, 'g'), m;
             while ((m = re.exec(code))) {
               var pre = code.slice(0, m.index), post = code.slice(m.index + m[0].length);
-              if (/\.\s*$/.test(pre) || /^\s*:/.test(post)) continue;
+              // a field of something else (o.window), but not of the global object (globalThis.performance, self.setTimeout)
+              if (/\??\.\s*$/.test(pre) && !GLOBALS.test(pre)) continue;
+              // a key ({ window: 1 }), but not a name taken out of an object ({ devicePixelRatio: dpr } = ...)
+              if (/^\s*:/.test(post) && /(^|[{,])\s*$/.test(pre) && !/\}\s*=(?!=|>)/.test(post)) continue;
+              // the engine's own namespace on the global object; a WGSL attribute (@location(0))
+              if (m[0] === 'globalThis' && /^\s*\.\s*HourglassLight\b/.test(post)) continue;
+              if (/@\s*$/.test(pre)) continue;
               out.push(path.relative(ROOT, p) + ':' + (i + 1) + ' ' + m[0]);
             }
           });
@@ -372,13 +432,21 @@ check(diffs.length === 0, 'the eight other shapes: profile.js gives gl.js shapeT
       return out;
     }
     var dom = domFaults(ENGINE);
-    check(dom.length === 0, 'no DOM in lab/light/engine/: no document, window, navigator, fetch, frames, DPR, timers or clocks (' + fs.readdirSync(ENGINE).length + ' entries walked)', dom.slice(0, 4).join(', '));
+    check(dom.length === 0, 'no DOM in lab/light/engine/: no document, window, navigator, fetch, frames, DPR, timers, clocks or the global object (but its HourglassLight) (' + fs.readdirSync(ENGINE).length + ' entries walked)', dom.slice(0, 4).join(', '));
     (function () {
       var tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'light-lint-'));
       fs.writeFileSync(path.join(tmp, 'bad.mjs'), 'export const w = () => document.body.clientWidth;\n');
       fs.writeFileSync(path.join(tmp, 'bad2.js'), 'var t = performance.now();\nvar o = { window: 1 }, v = o.window;\nvar d = window.innerWidth;\n');
-      var df = domFaults(tmp);
-      check(df.length === 3, 'control: a module that reads document, one that reads performance and window, are found (a scene\'s own window is not)', df.join(', '));
+      // the ways round the first lint (each was let through), and what is the engine's own (none found)
+      fs.writeFileSync(path.join(tmp, 'bad3.mjs'), [
+        'const t = globalThis.performance.now();', 'self.setTimeout(f, 0);', 'queueMicrotask(f);', 'requestIdleCallback(f);',
+        'const { devicePixelRatio: dpr } = globalThis;', 'const w = ok ? window : null;',
+        'const Pose = globalThis.HourglassLight.pose;', '(function (root) { root.x = 1; })(typeof globalThis !== \'undefined\' ? globalThis : this);',
+        'const room = {', '  window: 2,', '  frames: 3 };', 'const n = room.frames + room.window;'].join('\n') + '\n');
+      var df = domFaults(tmp), at = function (f) { return df.filter(function (x) { return x.indexOf(f + ':') >= 0; }).map(function (x) { return +x.split(':')[1].split(' ')[0]; }); };
+      var lines3 = at('bad3.mjs'), firstFive = [1, 2, 3, 4, 5].every(function (l) { return lines3.indexOf(l) >= 0; });
+      check(at('bad.mjs').join() === '1' && at('bad2.js').join() === '1,3' && firstFive && lines3.indexOf(6) >= 0 && lines3.every(function (l) { return l <= 6; }),
+        'control: document, performance and window are found, and the ways round the first lint (globalThis.performance, self.setTimeout, queueMicrotask, requestIdleCallback, a name taken out of globalThis, window in a choice); a scene\'s own window, the engine\'s HourglassLight and the classic pieces\' wrapper are not', df.join(', '));
       fs.rmSync(tmp, { recursive: true, force: true });
     })();
 
@@ -393,15 +461,23 @@ check(diffs.length === 0, 'the eight other shapes: profile.js gives gl.js shapeT
 
     /* ---- the lathes as the WGSL reads them ---- */
     (function () {
-      var g = recs.florence, pk = E.packLathes(g), faults = [];
-      var items = [g.bore, g.outer].concat(g.parts.map(function (p) { return p.rows; }));
-      items.forEach(function (rows, i) {
-        var r = pk.recs.subarray(16 * i, 16 * i + 16), off = r[6], n = r[4], lv = r[5];
-        for (var j = 0; j < n; j++) if (pk.data[off + j] !== Math.fround(rows[j])) { faults.push('record ' + i + ' row ' + j); break; }
-        var mx = r[7], mn = r[8], pyr = i === 0 ? g.borePyr : i === 1 ? g.outerPyr : g.parts[i - 2].pyr;
-        if (lv !== pyr.leaves || pk.data[mx + 1] !== pyr.max[1] || pk.data[mn + 1] !== pyr.min[1]) faults.push('record ' + i + ' pyramid');
-      });
+      var g = recs.florence, pk = E.packLathes(g);
+      function packFaults(pk) {
+        var faults = [], items = [g.bore, g.outer].concat(g.parts.map(function (p) { return p.rows; }));
+        items.forEach(function (rows, i) {
+          var r = pk.recs.subarray(16 * i, 16 * i + 16), off = r[6], n = r[4], lv = r[5];
+          for (var j = 0; j < n; j++) if (pk.data[off + j] !== Math.fround(rows[j])) { faults.push('record ' + i + ' row ' + j); break; }
+          var mx = r[7], mn = r[8], pyr = i === 0 ? g.borePyr : i === 1 ? g.outerPyr : g.parts[i - 2].pyr;
+          if (lv !== pyr.leaves || pk.data[mx + 1] !== pyr.max[1] || pk.data[mn + 1] !== pyr.min[1]) faults.push('record ' + i + ' pyramid');
+        });
+        return faults;
+      }
+      var faults = packFaults(pk);
       check(faults.length === 0 && pk.nParts === 3, 'packLathes: every table and pyramid where its record says, bore, outer surface and the three parts', faults.join(', '));
+      // control: the outer surface's record pointing one row on, and a part's pyramid at the next part's
+      var hurt = { data: pk.data, recs: Float32Array.from(pk.recs), nParts: pk.nParts };
+      hurt.recs[16 + 6] += 1; hurt.recs[32 + 7] = pk.recs[48 + 7];
+      check(packFaults(hurt).length === 2, 'control: a record that points one row on, and one with another part\'s pyramid, are caught', packFaults(hurt).join(', '));
     })();
 
     /* ---- the window's penumbra stretch ---- */
@@ -417,8 +493,11 @@ check(diffs.length === 0, 'the eight other shapes: profile.js gives gl.js shapeT
       q1 = nrm(crossv(Ld, [0, 1, 0])); var q2 = crossv(Ld, q1), dd = 1e-6, h0 = hit(Ld);
       var du = [q1, q2].map(function (q) { var h = hit(nrm([Ld[0] + dd * q[0], Ld[1] + dd * q[1], Ld[2] + dd * q[2]])); return [(h[0] - h0[0]) * w.eu[0] + (h[2] - h0[2]) * w.eu[2], h[1] - h0[1]]; });
       var ju = Math.hypot(du[0][0], du[1][0]) / dd / t0, jv = Math.hypot(du[0][1], du[1][1]) / dd / t0;
-      check(Math.abs(ju - st[0]) < 1e-3 * ju && Math.abs(jv - st[1]) < 1e-3 * jv, 'the window\'s penumbra stretch along its width and height is the plane\'s own (finite differences: ' + fmt(ju) + ', ' + fmt(jv) + ')',
+      var held = function (s2) { return Math.abs(ju - s2[0]) < 1e-3 * ju && Math.abs(jv - s2[1]) < 1e-3 * jv; };
+      check(held(st), 'the window\'s penumbra stretch along its width and height is the plane\'s own (finite differences: ' + fmt(ju) + ', ' + fmt(jv) + ')',
         'engine ' + st.map(fmt).join(', '));
+      var swapped = E.penumbraStretch(Ld, w.normal, w.ev, w.eu), flat = [1, 1];
+      check(!held(swapped) && !held(flat), 'control: the stretch with the window\'s two axes swapped (' + swapped.map(fmt).join(', ') + '), and none at all, are caught');
     })();
 
     /* ---- the start set: the composite at the host's first quality, the optics' parts after the first frame ---- */
@@ -433,16 +512,19 @@ check(diffs.length === 0, 'the eight other shapes: profile.js gives gl.js shapeT
     /* ---- the WGSL as a software adapter compiles it: every call inlined ---- */
     inlineChecks(E);
     reservedChecks(E);
+    hostChecks();
 
     /* ---- the still renderer's pure parts: a still's scene, its metrics, the PNGs ---- */
     await stillChecks(S);
 
     /* ---- A3/A4: the stills' metrics (B.6 (b)), how a drawing is held to its baseline, the stills' tool ---- */
     await metricChecks();
+    SSs = await import(require('url').pathToFileURL(path.join(ROOT, 'lab', 'light', 'still-scene.mjs')).href);
     stillsToolChecks();
   } catch (e) {
     check(false, 'the suite ran to its end', e && e.stack || e);
   }
+  brokenDirs.forEach(function (d) { fs.rmSync(d, { recursive: true, force: true }); });
   console.log(failures ? 'light-unit: ' + failures + ' of ' + count + ' checks FAILED' : 'light-unit: all ' + count + ' checks passed');
   process.exit(failures ? 1 : 0);
 })();
@@ -455,15 +537,16 @@ function installGpuGlobals() {
 }
 /**
  * A device that makes plain objects and writes down what is asked of it: every object made (its
- * kind, label, and whether encode was running), the error scopes pushed and popped, the passes an
- * encoder recorded. o.fail: the next popped validation scope reports an error (a set that fails).
+ * kind, label, whether encode was running, how many error scopes were open, the object), the error
+ * scopes pushed and popped, the passes an encoder recorded. log.failNext: the next popped scope
+ * reports an error (a set that fails).
  */
 function standInDevice(o) {
   o = o || {};
-  var log = { made: [], pushed: 0, popped: 0, encoding: false, failNext: false, destroyed: 0 };
+  var log = { made: [], pushed: 0, popped: 0, depth: 0, encoding: false, failNext: false, destroyed: 0 };
   function obj(kind, d) {
-    var x = { kind: kind, label: d && d.label, destroy: function () { x.gone = true; log.destroyed++; } };
-    log.made.push({ kind: kind, label: x.label, encoding: log.encoding });
+    var x = { kind: kind, label: d && d.label, destroy: function () { if (!x.gone) log.destroyed++; x.gone = true; } };
+    log.made.push({ kind: kind, label: x.label, encoding: log.encoding, depth: log.depth, ref: x });
     return x;
   }
   var dev = {
@@ -484,9 +567,9 @@ function standInDevice(o) {
     createShaderModule: function (d) { var m = obj('module', d); m.getCompilationInfo = function () { return Promise.resolve({ messages: [] }); }; return m; },
     createRenderPipelineAsync: function (d) { return Promise.resolve(obj('render pipeline', d)); },
     createComputePipelineAsync: function (d) { return Promise.resolve(obj('compute pipeline', d)); },
-    pushErrorScope: function () { log.pushed++; },
+    pushErrorScope: function () { log.pushed++; log.depth++; },
     popErrorScope: function () {
-      log.popped++;
+      log.popped++; log.depth--;
       // (the scopes come off in the order validation, then the others: report on the first one popped after a failNext)
       if (log.failNext) { log.failNext = false; return Promise.resolve({ message: 'a stand-in validation error' }); }
       return Promise.resolve(null);
@@ -515,12 +598,71 @@ function standInEncoder(dev) {
   };
 }
 
+/**
+ * A copy of lab/light/engine/ with light.mjs's text changed (each [old, new] found there exactly once),
+ * imported: a broken engine, for a control. Its folder goes at the end of the suite (brokenDirs).
+ */
+var brokenDirs = [];
+async function brokenEngine(edits) {
+  var tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'light-engine-'));
+  brokenDirs.push(tmp);
+  fs.cpSync(ENGINE, tmp, { recursive: true });
+  var f = path.join(tmp, 'light.mjs'), src = fs.readFileSync(f, 'utf8');
+  edits.forEach(function (e) {
+    var n = src.split(e[0]).length - 1;
+    if (n !== 1) throw new Error('brokenEngine: "' + e[0].slice(0, 60) + '" is in light.mjs ' + n + ' times');
+    src = src.replace(e[0], e[1]);
+  });
+  fs.writeFileSync(f, src);
+  return import(require('url').pathToFileURL(f).href);
+}
+/** A light on a stand-in device: the default scene, the classic glass, a phone's size, the sun and the moon. */
+async function standInLight(E, S) {
+  var dev = standInDevice(), errors = [];
+  var light = await E.createLight({ device: dev, format: 'bgra8unorm', features: [], onError: function (s) { errors.push(s); } });
+  var sc = S.defaultScene(), g = P.makeGeometry(1.08);
+  light.setScene(sc);
+  await light.setGlass(g, P.profile);
+  await light.setSize({ w: 393, h: 852, dpr: 3, cellPx: 1.49 });
+  light.setLights(S.sunState(sc), S.moonState(sc), 0);
+  return { dev: dev, light: light, sc: sc, g: g, errors: errors };
+}
+/** The objects the light made outside encode with fewer than its three error scopes open (B.2's fence: none). */
+function outsideScopes(log) {
+  return log.made.filter(function (m) { return !m.encoding && m.depth < 3 && m.label !== 'light/test target'; });
+}
+/** The light's textures and buffers not destroyed (after its destroy: none). */
+function leftOver(log) {
+  return log.made.filter(function (m) { return (m.kind === 'texture' || m.kind === 'buffer') && m.label !== 'light/test target' && !m.ref.gone; });
+}
+/**
+ * sandLight against the room's key and eye ((0, k, 1): the oblique camera looks along (0, -k, -1)) turned into
+ * the glass's frame by pose.js's own turn (glassToRoom turns the glass's frame into the room; at -theta it turns
+ * the room into the glass's frame, its inverse, checked), and half way between them, at seven angles.
+ */
+function sandLightFaults(light, L, k) {
+  var faults = [], nrm = function (v) { var l = Math.hypot(v[0], v[1], v[2]); return [v[0] / l, v[1] / l, v[2] / l]; };
+  var off = function (a, b) { return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]); };
+  [0, 0.4, 1.1, Math.PI / 2, 2.3, Math.PI, -0.7].forEach(function (th) {
+    var toGlass = function (v) { return Po.glassToRoom({ glass: { x: 0, y: 0, theta: -th, k: 1 } }, v); };
+    var back = Po.glassToRoom({ glass: { x: 0, y: 0, theta: th, k: 1 } }, toGlass([0.3, -0.5, 0.8]));
+    if (off(back, [0.3, -0.5, 0.8]) > 1e-12) faults.push('the turn by -theta is not glassToRoom\'s inverse at ' + fmt(th));
+    var key = nrm(toGlass(L)), eye = nrm(toGlass([0, k, 1])), half = nrm([key[0] + eye[0], key[1] + eye[1], key[2] + eye[2]]);
+    var sl = light.sandLight({ glass: { x: 0, y: 0, theta: th, k: 1 }, camera: { cx: 0, cy: 0, s: 1, roll: 0 } });
+    if (!sl || off(sl.key, key) > 1e-12 || off(sl.eye, eye) > 1e-12 || off(sl.half, half) > 1e-12)
+      faults.push('at ' + fmt(th) + ' rad: ' + (sl ? 'key ' + fmt(off(sl.key, key)) + ', eye ' + fmt(off(sl.eye, eye)) + ', half ' + fmt(off(sl.half, half)) + ' off' : 'none'));
+  });
+  return faults;
+}
+
 async function apiChecks(E, S) {
   var dev = standInDevice(), errors = [];
   var light = await E.createLight({ device: dev, format: 'bgra8unorm', features: [], onError: function (s) { errors.push(s); } });
-  var api = ['setScene', 'setGlass', 'setLights', 'setQuality', 'setSize', 'setInputs', 'sandTarget', 'sandLight', 'encode', 'bench', 'stats', 'rebuild', 'destroy'];
-  var missing = api.filter(function (k) { return typeof light[k] !== 'function'; });
+  var api = ['setScene', 'setGlass', 'setLights', 'setQuality', 'setSize', 'setInputs', 'sandTarget', 'sandLight', 'encode', 'bench', 'stats', 'inspect', 'rebuild', 'destroy'];
+  var apiMissing = function (o) { return api.filter(function (k) { return typeof o[k] !== 'function'; }); }, missing = apiMissing(light);
   check(missing.length === 0 && E.LIGHT_BUILD && light.build === E.LIGHT_BUILD, 'the API of B.2: ' + api.join(', ') + '; the build stamp ' + E.LIGHT_BUILD, missing.join(', '));
+  var without = {}; api.forEach(function (k) { if (k !== 'sandLight') without[k] = light[k]; });
+  check(apiMissing(without).join() === 'sandLight', 'control: a light without sandLight is caught');
   var sc = S.defaultScene(), g = P.makeGeometry(1.08);
   light.setScene(sc);
   var before = light.sandTarget();
@@ -531,10 +673,13 @@ async function apiChecks(E, S) {
   // Real sand's canvas (realsand/app-sand.mjs layout): #c-sand's box at the device's pixels, the dpr lowered by 0.25 to 4.2 Mpx
   var rs = function (cssW, cssH, d) { d = Math.max(1, Math.min(d, 3)); while (cssW * d * cssH * d > 4.2e6 && d > 1) d -= 0.25; return { w: Math.round(cssW * d), h: Math.round(cssH * d), dpr: d }; };
   var want = rs(g.W * 1.49, g.H * 1.49, 3);
-  check(before === null && st && st.format === 'bgra8unorm' && st.w === want.w && st.h === want.h && Math.abs(st.cellToTexel.scaleX - st.w / g.W) < 1e-12 &&
-    st.cellToTexel.x0 === st.w / 2 && dev.log.made.some(function (m) { return m.label === 'light/sand layer'; }),
+  var targetOk = function (t) {
+    return !!t && t.format === 'bgra8unorm' && t.w === want.w && t.h === want.h && Math.abs(t.cellToTexel.scaleX - t.w / g.W) < 1e-12 && t.cellToTexel.x0 === t.w / 2;
+  };
+  check(before === null && targetOk(st) && dev.log.made.some(function (m) { return m.label === 'light/sand layer'; }),
     'sandTarget: none before a glass; then the sand layer in Real sand\'s canvas format over the W x H cells, the size Real sand\'s canvas would have (' + want.w + ' x ' + want.h + ' at dpr ' + want.dpr + ')',
     st && JSON.stringify({ w: st.w, h: st.h, c: st.cellToTexel }));
+  check(!targetOk(Object.assign({}, st, { w: 1179, h: 2556 })), 'control: a sand layer the size of the screen (1179 x 2556) is not Real sand\'s canvas');
   var unlabelled = dev.log.made.filter(function (m) { return !(typeof m.label === 'string' && /^light\//.test(m.label)); });
   check(unlabelled.length === 0, 'every GPU object the light made is labelled light/... (' + dev.log.made.length + ' made)', unlabelled.slice(0, 3).map(function (m) { return m.kind; }).join(', '));
   check([{ label: 'light/x' }, { label: undefined }].filter(function (m) { return !(typeof m.label === 'string' && /^light\//.test(m.label)); }).length === 1,
@@ -607,9 +752,10 @@ async function apiChecks(E, S) {
   // sandLight: the key in the glass's frame
   var sl = light.sandLight(pose), K = globalThis.HourglassLight && S.KEY_LIGHT, th = pose.glass.theta;
   var wantKey = [Math.cos(th) * K[0] - Math.sin(th) * K[1], Math.sin(th) * K[0] + Math.cos(th) * K[1], K[2]];
+  var slFaults = sandLightFaults(light, S.sunState(sc).dir, sc.camera.k);
   check(Math.hypot(sl.key[0] - wantKey[0], sl.key[1] - wantKey[1], sl.key[2] - wantKey[2]) < 1e-12 && sl.K === S.SUNLIT.paper.K && sl.soft === 0 &&
-    Math.abs(Math.hypot.apply(null, sl.half) - 1) < 1e-12,
-    'sandLight: the home key turned back by the glass\'s angle in the room (as Real sand turns KEY_LIGHT), the sun\'s sand block, a unit half vector');
+    Math.abs(Math.hypot.apply(null, sl.half) - 1) < 1e-12 && slFaults.length === 0,
+    'sandLight: the home key turned back by the glass\'s angle in the room (as Real sand turns KEY_LIGHT), the eye (0, k, 1) turned the same way and the half vector between them (pose.js\'s turn, seven angles), the sun\'s sand block', slFaults.join('; '));
   // a set that fails is not used: the old one stays, onError hears of it
   var errs0 = light.stats().errors, cur = light.cur;
   dev.log.failNext = true;
@@ -624,12 +770,53 @@ async function apiChecks(E, S) {
   var stillOld = light.cur === cur;
   var st3 = light.sandTarget();
   check(stillOld && light.cur !== cur && st3.w !== st.w, 'a new sand layer is made aside and swapped in at the next sandTarget (or encode), not before');
+  var out = outsideScopes(dev.log);
+  check(out.length === 0 && dev.log.made.filter(function (m) { return !m.encoding; }).length > 100,
+    'the fence: every GPU object the light made outside encode was made inside its three error scopes (' + dev.log.made.length + ' made; in encode only the target\'s view)',
+    out.slice(0, 4).map(function (m) { return m.kind + ' ' + m.label + ' (' + m.depth + ' scopes)'; }).join(', '));
   var destroyedBefore = dev.log.destroyed;
   light.destroy();
-  check(dev.log.destroyed > destroyedBefore, 'destroy: the light\'s textures and buffers are destroyed (' + (dev.log.destroyed - destroyedBefore) + ')');
+  var left = leftOver(dev.log);
+  check(dev.log.destroyed > destroyedBefore && left.length === 0, 'destroy: every texture and buffer the light made is destroyed (' + (dev.log.destroyed - destroyedBefore) + ' at its destroy)',
+    left.slice(0, 4).map(function (m) { return m.kind + ' ' + m.label; }).join(', '));
   // stats
-  var s = light.stats();
-  check(['passes', 'slicesPending', 'bytes', 'errors'].every(function (k) { return k in s; }), 'stats: passes, slicesPending, bytes, errors');
+  var s = light.stats(), statsOk = function (x) { return ['passes', 'slicesPending', 'bytes', 'errors'].every(function (k) { return k in x; }); };
+  check(statsOk(s), 'stats: passes, slicesPending, bytes, errors');
+  check(!statsOk({ passes: 1, slicesPending: 0, errors: 0 }), 'control: stats without bytes are caught');
+  await brokenApiChecks(S);
+}
+
+/**
+ * The controls of apiChecks that need a broken engine (brokenEngine): each check above, run on a copy of
+ * light.mjs that breaks its rule, must fail.
+ */
+async function brokenApiChecks(S) {
+  // the fence: a bind group made after the set's scopes were popped
+  var E1 = await brokenEngine([['    const prev = this.next;\n    this.next = nx;', '    nx.stray = d.createBindGroup({ label: \'light/stray group\', layout: st.g0, entries: [] });\n    const prev = this.next;\n    this.next = nx;']]);
+  var t1 = await standInLight(E1, S), out1 = outsideScopes(t1.dev.log);
+  check(out1.length >= 1 && out1.every(function (m) { return m.label === 'light/stray group'; }), 'control: a bind group made outside the set\'s error scopes is caught (one a set)',
+    out1.map(function (m) { return m.label + ' (' + m.depth + ')'; }).join(', '));
+  // sandLight: the eye turned the other way (as it was)
+  var E2 = await brokenEngine([['eye = norm([-s * k, c * k, 1])', 'eye = norm([s * k, c * k, 1])']]);
+  var t2 = await standInLight(E2, S), f2 = sandLightFaults(t2.light, S.sunState(t2.sc).dir, t2.sc.camera.k);
+  check(f2.length === 5, 'control: sandLight with the eye turned the other way from the key is off at the five angles whose sine is not 0', f2.join('; '));
+  // the fence: a set whose error scope reports an error, taken all the same
+  var E3 = await brokenEngine([['const err = thrown || ev || eo || ei;', 'const err = thrown;']]);
+  var t3 = await standInLight(E3, S), cur3 = t3.light.cur, threw3 = false;
+  t3.dev.log.failNext = true;
+  try { await t3.light.setSize({ w: 400, h: 860, dpr: 3, cellPx: 1.5 }); } catch (e) { threw3 = true; }
+  t3.light.sandTarget();
+  check(!threw3 && t3.light.cur !== cur3, 'control: an engine that does not hear its error scopes takes the failed set (the fence check sees it)');
+  // the swap: a set swapped in at once, not between frames
+  var E4 = await brokenEngine([['    if (prev) this._drop(prev, [nx, this.cur]);\n    if (!this.cur) this._swap();', '    if (prev) this._drop(prev, [nx, this.cur]);\n    this._swap();']]);
+  var t4 = await standInLight(E4, S), cur4 = t4.light.cur;
+  await t4.light.setSize({ w: 400, h: 860, dpr: 3, cellPx: 1.5 });
+  check(t4.light.cur !== cur4, 'control: an engine that swaps a new set in as soon as it is made fails the between-frames check (the set in use changed before any frame)');
+  // destroy: one that destroys nothing
+  var E5 = await brokenEngine([['  destroy() {\n    const st = this.st;', '  destroy() {\n    return;\n    const st = this.st;']]);
+  var t5 = await standInLight(E5, S);
+  t5.light.destroy();
+  check(leftOver(t5.dev.log).length > 10, 'control: a destroy that destroys nothing leaves ' + leftOver(t5.dev.log).length + ' textures and buffers, caught');
 }
 
 /* ---- the start set (B.2, "Start"; the join) ---------------------------------------------------- */
@@ -703,7 +890,13 @@ async function opticsChecks(E, S, C) {
   var lastP = photonsAt.reduce(function (a, n, k) { return n ? k : a; }, -1);
   var sliced = photonsAt.slice(0, jb.S).every(function (n) { return n === 1; }) && photonsAt.reduce(function (a, b) { return a + b; }, 0) === jb.S &&
     seq[0].clears === 1 && resolveAt.indexOf(true) === lastP && resolveAt.lastIndexOf(true) === lastP && seq[0].passes[seq[0].passes.length - 1].label === 'light/composite';
-  var st = A.light.stats().caustics[0];
+  var st = A.light.stats().caustics[0], ins = A.light.inspect(), own = A.light.per.map(function (p) { return p.caus; });
+  var insOk = function (x) {
+    return x.caustics.length === 2 && x.caustics.every(function (c, i) { return c.made === !!own[i].made && c.front === own[i].front && JSON.stringify(c.frame) === JSON.stringify(own[i].frame); }) &&
+      x.caustics[0].made && x.glass === A.light.glassRec && x.causticTextures && x.causticSums;
+  };
+  check(insOk(ins), 'inspect(): per light set the caustics\' state (made, the newer texture, the atlas\'s frame) and the glass\'s record, as the light holds them, beside its sums and textures');
+  check(!insOk(Object.assign({}, ins, { caustics: [Object.assign({}, ins.caustics[0], { front: 1 - ins.caustics[0].front }), ins.caustics[1]] })), 'control: the other caustic texture named as the newer is caught');
   check(envOk && quiet && sliced && st.made && levelAt[lastP] === 0 && jb.S > 1,
     'the work the optics add: the env of the set in use on its first frame (the map and 4 mips); the caustics only once the glass has rested 150 ms, then one photon slice a frame within a budget of one (' +
     jb.S + ' slices, the sums cleared at the first), resolved into the set\'s newer texture after the last, shown from strength 0', 'env ' + envOk + ', quiet ' + quiet + ', slices ' + JSON.stringify(photonsAt) + ', resolve ' + JSON.stringify(resolveAt) + ', made ' + st.made + ' level ' + st.level);
@@ -765,6 +958,27 @@ async function opticsChecks(E, S, C) {
       'the caustics\' job: its photon grid covers the glass\'s box across the light, its atlas (texel ' + fmt(j0.frame.tau) + ' cells, ' + j0.frame.W + ' x ' + j0.frame.H + ') the box\'s straight shadow on the table and the wall', f0.join(', '));
     check(f1.length > 0, 'control: that job does not cover the glass moved 180 cells along the table', f1.slice(0, 3).join(', '));
   })();
+}
+
+/* ---- the hosts (the still renderer, the test page) read nothing of the light but its API ------------ */
+var LIGHT_API = ['setScene', 'setGlass', 'setLights', 'setQuality', 'setSize', 'setInputs', 'sandTarget', 'sandLight', 'encode', 'bench', 'stats', 'inspect', 'rebuild', 'destroy', 'build', 'kind'];
+/** The names a host's code reads off its light that are not the light's API (comments and strings left out). */
+function hostPeeks(text) {
+  var out = [];
+  text.split('\n').forEach(function (line, i) {
+    var code = line.replace(/\/\/.*$/, '').replace(/^\s*\*.*$/, '').replace(/\/\*.*?\*\//g, '').replace(/'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"|`(?:[^`\\]|\\.)*`/g, "''");
+    var re = /(^|[^.\w$])light\.([A-Za-z_$][\w$]*)/g, m;
+    while ((m = re.exec(code))) if (LIGHT_API.indexOf(m[2]) < 0) out.push((i + 1) + ' light.' + m[2]);
+  });
+  return out;
+}
+function hostChecks() {
+  var files = ['lab/light/stills.mjs', 'lab/light/test.mjs', 'lab/light/test-gpu.mjs', 'lab/light/measure.mjs'], peeks = [];
+  files.forEach(function (f) { hostPeeks(fs.readFileSync(path.join(ROOT, f), 'utf8')).forEach(function (x) { peeks.push(f + ':' + x); }); });
+  check(peeks.length === 0, 'the hosts (' + files.map(function (f) { return path.basename(f); }).join(', ') + ') read nothing of the light but its API (B.2; the caustics\' state and the glass\'s record through inspect())', peeks.join(', '));
+  var was = 'const ins = light.inspect(), cs = light.per && light.per[0] && light.per[0].caus, fr = cs && cs.frame;\nconst rec = light.glassRec, Pr = self.HourglassLight.profile;\n';
+  var wasPeeks = hostPeeks(was).map(function (x) { return x.split(' ')[1]; });
+  check(wasPeeks.indexOf('light.per') >= 0 && wasPeeks.indexOf('light.glassRec') >= 0, 'control: the still renderer as it was (light.per[0].caus, light.glassRec) is caught', hostPeeks(was).join(', '));
 }
 
 /* ---- every call inlined (SwiftShader compiles a shader so at its first draw) --------------------- */
@@ -867,8 +1081,17 @@ async function stillChecks(S) {
   var lay = new Uint8Array(4 * 4); lay.set([107, 88, 60, 128, 214, 176, 120, 255, 0, 0, 0, 0, 0, 0, 0, 0]);
   var mc = SS.meanSandColor(lay), dec = function (v) { return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
   var wantC = [214, 176, 120].map(function (v, i) { return (dec(Math.min(1, [107, 88, 60][i] / 128)) * 128 / 255 + dec(v / 255)) / (128 / 255 + 1); });
-  check(mc.every(function (v, i) { return Math.abs(v - wantC[i]) < 1e-12; }) && SS.meanSandColor(new Uint8Array(8)) === null,
+  var meanOk = function (c) { return !!c && c.every(function (v, i) { return Math.abs(v - wantC[i]) < 1e-12; }); };
+  check(meanOk(mc) && SS.meanSandColor(new Uint8Array(8)) === null,
     'the sand\'s mean colour: each covered texel\'s own colour (rgb over alpha) decoded, weighted by its cover; none for an empty layer');
+  // control: the premultiplied bytes decoded as they are (not over their alpha), or every texel counted alike
+  var asIs = [0, 1, 2].map(function (k) { return (dec([107, 88, 60][k] / 255) * 128 / 255 + dec([214, 176, 120][k] / 255)) / (128 / 255 + 1); });
+  var alike = [0, 1, 2].map(function (k) { return (dec(Math.min(1, [107, 88, 60][k] / 128)) + dec([214, 176, 120][k] / 255)) / 2; });
+  check(!meanOk(asIs) && !meanOk(alike), 'control: the layer\'s bytes decoded as they are (premultiplied), and a mean that counts every texel alike, are not it');
+  // the still's dither (resolveStill, for the gradient check's control): on unless a still says false
+  var dz = { v: 1, name: 'd' };
+  check(SS.resolveStill(dz).dither === true && SS.resolveStill(Object.assign({}, dz, { dither: false })).dither === false &&
+    SS.stillProblems(Object.assign({}, dz, { dither: 'no' })).length === 1, 'a still is drawn with the dither unless it says dither: false (the gradient check\'s control); dither: \'no\' is refused');
   // the PNGs: what png.mjs writes, zlib reads back to the same bytes; it reads every row filter (A1's sand layers come so)
   var zlib = require('zlib'), w = 7, h = 5, rgba = new Uint8Array(w * h * 4);
   for (var q = 0; q < rgba.length; q++) rgba[q] = (q * 37 + (q >> 3) * 11) & 255;
@@ -923,6 +1146,8 @@ async function metricChecks() {
   check(Math.abs(white[0] - 100) < 1e-4 && Math.hypot(white[1], white[2]) < 1e-3 && Math.abs(grey[0] - 49.496) < 0.01 && Math.hypot(grey[1], grey[2]) < 1e-3 &&
     Math.abs(red[0] - 53.24) < 0.01 && Math.abs(red[1] - 80.09) < 0.02 && Math.abs(red[2] - 67.20) < 0.02,
     'CIELAB of linear sRGB (D65): white (100, 0, 0), 18 % grey L 49.50 and neutral, the red primary (53.24, 80.09, 67.20)', JSON.stringify([white, grey, red].map(function (v) { return v.map(fmt); })));
+  var greyEnc = SS.linearToLab([0.461, 0.461, 0.461]);
+  check(Math.abs(greyEnc[0] - 49.496) > 20, 'control: 18 % grey given as its encoded value (0.461) is not L 49.50 (L ' + fmt(greyEnc[0]) + ')');
   // a still's pixels: the NaN marks (black, but not in the edge rows), the regions' CIELAB, the shadow off the terms
   var W = 40, H = 30, dpr = 2, img = new Uint8Array(W * H * 4).fill(200), mask = new Uint8Array(W * H * 4), terms = new Uint8Array(W * H * 4);
   for (var p = 0; p < W * H; p++) { img[4 * p + 3] = 255; terms[4 * p] = 255; terms[4 * p + 2] = 64; }
@@ -974,8 +1199,31 @@ async function metricChecks() {
   // the caustics' atlas
   var fr = { W: 4, H: 3, tau: 2, x0: -4, Rt: 2, zf: 100, yt: -50 }, share = new Float64Array([0, 0.5, -0.25, 0, 0, 0, 0, 0, 0, 1.5, -0.5, 0.25]);
   var co = SS.causticOf(share, fr);
-  check(co.peak === 1.5 && co.at.on === 'wall' && co.at.x === -1 && co.at.y === -49 && co.gain === 9 && co.loss === 3,
-    'the caustics\' atlas: its peak (1.5) and where (the wall, x -1, y -49 cells), the light it adds (9 cells^2) and takes back (3)', JSON.stringify(co));
+  var atlasOk = function (c) { return c.peak === 1.5 && c.at.on === 'wall' && c.at.x === -1 && c.at.y === -49 && c.gain === 9 && c.loss === 3; };
+  check(atlasOk(co), 'the caustics\' atlas: its peak (1.5) and where (the wall, x -1, y -49 cells), the light it adds (9 cells^2) and takes back (3)', JSON.stringify(co));
+  var share2 = Float64Array.from(share); share2[10] = 0.5; share2[1] = 1.6;
+  var co2 = SS.causticOf(share2, fr);
+  check(!atlasOk(co2), 'control: an atlas with the light taken back on the wall added instead, and its peak on the table, is caught', JSON.stringify(co2));
+  // the gradient (B.9, banding in the moonlit dark): a smooth dark ramp down the picture, three levels over 128 rows,
+  // rounded to 8 bits with the composite's dither (triangular, a level each way) and without it
+  var GW = 96, GH = 128, seed = 12345, rnd = function () { seed = (Math.imul(seed, 1103515245) + 12345) >>> 0; return seed / 4294967296; };
+  var ramp = function (dith) {
+    var px = new Uint8Array(GW * GH * 4);
+    for (var y = 0; y < GH; y++) for (var x = 0; x < GW; x++) for (var k = 0; k < 4; k++) {
+      var v = k === 3 ? 255 : Math.round(40 + 3 * y / GH + (dith ? rnd() + rnd() - 1 : 0));
+      px[4 * (y * GW + x) + k] = Math.max(0, Math.min(255, v));
+    }
+    return SS.stillMetrics(px, GW, GH, { edge: '#282828', dpr: 1, band: 4 });
+  };
+  var gd = ramp(true), gn = ramp(false);
+  var gBase = { still: 'g', optics: 1, size: { Wd: GW, Hd: GH }, edge: { wrong: 0 }, nan: 0, regions: {}, gradient: gd.gradient };
+  var held = function (m) { return SS.compareMetrics(gBase, Object.assign({}, gBase, { gradient: m.gradient })).lines.filter(function (l) { return /dither|band/.test(l.what); }); };
+  var hd = held(gd), hn = held(gn);
+  check(gd.gradient.blocks === 36 && hd.length === 2 && hd.every(function (l) { return l.ok; }),
+    'the gradient: a dark ramp rounded with the dither keeps a spread of luma in its 16 px blocks (median ' + gd.gradient.blockStd + ' level, ' + gd.gradient.blocks + ' blocks) and no run of one colour down a column longer than ' + gd.gradient.longestRun + ' px; held where the baseline has it',
+    JSON.stringify(gd.gradient));
+  check(hn.length === 2 && hn.every(function (l) { return !l.ok; }),
+    'control: the same ramp rounded without the dither fails both (median spread ' + gn.gradient.blockStd + ', a run of ' + gn.gradient.longestRun + ' px)', JSON.stringify(gn.gradient));
   // a drawing held to its baseline
   var base = { still: 'a.all', optics: 191, size: { Wd: 100, Hd: 200 }, edge: { wrong: 0 }, nan: 0,
     regions: { glass: { px: 5000, lab: [70, 5, 20] }, room: { px: 9000, lab: [80, 4, 18] } }, shadow: { px: 900, cx: 50, cy: 120, sx: 10, sy: 6 },
@@ -1000,22 +1248,57 @@ async function metricChecks() {
 
 function stillsToolChecks() {
   var T = require(path.join(ROOT, 'tools', 'light-stills.js'));
-  var nums = T.STILLS.map(function (s) { return s.n; });
-  var scenes = T.STILLS.filter(function (s) { return !fs.existsSync(path.join(ROOT, 'lab', 'light', 'scenes', s.scene + '.json')); });
-  var cellsOf = function (sh) { return [].concat.apply([], T.SHEETS[sh].rows.map(function (r) { return r.cells; })).filter(function (c) { return typeof c === 'number'; }); };
-  var look = cellsOf('look'), ch = cellsOf('choices'), pairs = T.SHEETS.choices.rows.map(function (r) { return r.cells.map(function (c) { return typeof c === 'number' ? c : c && c.note ? 'note' : '-'; }).join('+'); });
-  var refs = [].concat.apply([], T.SHEETS.look.rows.map(function (r) { return r.cells; })).filter(function (c) { return c && c.ref; }).map(function (c) { return c.ref; });
   var plan = ['8+9', '10+11', '12+13', '5+14', '15+16', '1+17', '18+19', '2+7', '20+21'];
-  check(JSON.stringify(nums) === JSON.stringify(Array.from({ length: 23 }, function (_, i) { return i + 1; })) && scenes.length === 0 &&
-    JSON.stringify(look.slice().sort(function (a, b) { return a - b; })) === '[1,2,3,4,5,6,7]' && JSON.stringify(refs) === '[1,2,3]' &&
-    plan.every(function (q) { return pairs.indexOf(q) >= 0; }) && ch.indexOf(22) >= 0 && ch.indexOf(23) >= 0,
-    'tools/light-stills.js: the 23 stills, each a scene in lab/light/scenes/; the look sheet: the owner\'s three panels beside 1-6, and 7; the choices: the pairs of B.8 (C1a 8+9 ... C8 2+7), then 20-23', scenes.map(function (s) { return s.scene; }).join(', ') + ' ' + pairs.join(' '));
+  /** What is not as B.8 lists them in a list of stills and the two sheets (none when all is). */
+  function listFaults(STILLS, SHEETS) {
+    var out = [], nums = STILLS.map(function (s) { return s.n; });
+    var scenes = STILLS.filter(function (s) { return !fs.existsSync(path.join(ROOT, 'lab', 'light', 'scenes', s.scene + '.json')); });
+    var cellsOf = function (sh) { return [].concat.apply([], SHEETS[sh].rows.map(function (r) { return r.cells; })).filter(function (c) { return typeof c === 'number'; }); };
+    var look = cellsOf('look'), ch = cellsOf('choices'), pairs = SHEETS.choices.rows.map(function (r) { return r.cells.map(function (c) { return typeof c === 'number' ? c : c && c.note ? 'note' : '-'; }).join('+'); });
+    var refs = [].concat.apply([], SHEETS.look.rows.map(function (r) { return r.cells; })).filter(function (c) { return c && c.ref; }).map(function (c) { return c.ref; });
+    if (JSON.stringify(nums) !== JSON.stringify(Array.from({ length: 23 }, function (_, i) { return i + 1; }))) out.push('the stills are ' + nums.join(','));
+    if (scenes.length) out.push('no scene for ' + scenes.map(function (s) { return s.scene; }).join(', '));
+    if (JSON.stringify(look.slice().sort(function (a, b) { return a - b; })) !== '[1,2,3,4,5,6,7]' || JSON.stringify(refs) !== '[1,2,3]') out.push('the look sheet');
+    var lost = plan.filter(function (q) { return pairs.indexOf(q) < 0; });
+    if (lost.length) out.push('the choices lack ' + lost.join(', '));
+    if (ch.indexOf(22) < 0 || ch.indexOf(23) < 0) out.push('the choices lack 22 or 23');
+    return out;
+  }
+  var lf = listFaults(T.STILLS, T.SHEETS);
+  check(lf.length === 0, 'tools/light-stills.js: the 23 stills, each a scene in lab/light/scenes/; the look sheet: the owner\'s three panels beside 1-6, and 7; the choices: the pairs of B.8 (C1a 8+9 ... C8 2+7), then 20-23', lf.join('; '));
+  var dropped = T.STILLS.filter(function (s) { return s.n !== 14; }), noPair = JSON.parse(JSON.stringify(T.SHEETS));
+  noPair.choices.rows = noPair.choices.rows.filter(function (r) { return !/^C2 /.test(r.head); });
+  check(listFaults(dropped, T.SHEETS).length > 0 && listFaults(T.STILLS, noPair).length > 0, 'control: the list with still 14 dropped, and the choices without C2\'s pair, are caught',
+    listFaults(dropped, T.SHEETS).concat(listFaults(T.STILLS, noPair)).join('; '));
   var sc = function (n) { return JSON.parse(fs.readFileSync(path.join(ROOT, 'lab', 'light', 'scenes', T.STILLS[n - 1].scene + '.json'), 'utf8')); };
-  var s10 = sc(10), s11 = sc(11), s12 = sc(12), s13 = sc(13), s22 = sc(22), s23 = sc(23), s9 = sc(9), s17 = sc(17), s7 = sc(7);
-  check(s10.pose.mode === 'a' && s11.pose.mode === 'b' && Math.abs(s10.pose.angle - Math.PI / 2) < 1e-9 && s10.pose.omega > 3 && s12.sand.turned === true && s13.sand.turned === true &&
-    Math.abs(s13.pose.roll - Math.PI) < 1e-9 && T.STILLS[11].turn && T.STILLS[12].turn && s22.pose.zkNow < 1 && s22.pose.home && T.STILLS[21].bars &&
-    s23.size.w === 1280 && s23.size.h === 800 && Math.abs(s9.pose.roll + Math.PI / 6) < 1e-9 && s17.light.veil === 1 && s7.light.tint === 'cool',
+  /** Whether the stills' scenes are as B.8 has them, given a scene by its still's number. */
+  function asPlanned(sc) {
+    var s10 = sc(10), s11 = sc(11), s12 = sc(12), s13 = sc(13), s22 = sc(22), s23 = sc(23), s9 = sc(9), s17 = sc(17), s7 = sc(7);
+    return s10.pose.mode === 'a' && s11.pose.mode === 'b' && Math.abs(s10.pose.angle - Math.PI / 2) < 1e-9 && s10.pose.omega > 3 && s12.sand.turned === true && s13.sand.turned === true &&
+      Math.abs(s13.pose.roll - Math.PI) < 1e-9 && T.STILLS[11].turn && T.STILLS[12].turn && s22.pose.zkNow < 1 && s22.pose.home && T.STILLS[21].bars &&
+      s23.size.w === 1280 && s23.size.h === 800 && Math.abs(s9.pose.roll + Math.PI / 6) < 1e-9 && s17.light.veil === 1 && s7.light.tint === 'cool';
+  }
+  check(asPlanned(sc),
     'the stills\' scenes as B.8 has them: 10 and 11 mid-Flip at 90 degrees (mode a, b; the hold), 12 and 13 the swapped sand (13 righted, roll pi; both shown turned), 22 between the controls (the bars laid over), 23 1280 x 800, 9 rolled -30 degrees, 17 veiled, 7 the cool moon');
+  check(!asPlanned(function (n) { var x = sc(n); if (n === 10) x.pose.angle = 80 * Math.PI / 180; return x; }), 'control: still 10 at 80 degrees is not mid-Flip at 90');
+  // the sand layers (outside the tree) are the ones sand.json names, byte for byte (F4): the tool refuses any other
+  var man = JSON.parse(fs.readFileSync(T.SAND_MANIFEST, 'utf8')), named = {};
+  fs.readdirSync(path.join(ROOT, 'lab', 'light', 'scenes')).forEach(function (f) {
+    var x = JSON.parse(fs.readFileSync(path.join(ROOT, 'lab', 'light', 'scenes', f), 'utf8'));
+    if (x.sand && x.sand.name) named[x.sand.name] = true;
+  });
+  var unnamed = Object.keys(named).filter(function (n) { return !man.layers[n] || !/^[0-9a-f]{64}$/.test(man.layers[n].sha256) || !(man.layers[n].bytes > 0); });
+  var bytes = Buffer.from('a sand layer, as bytes'), mine = { layers: { 'sahara-test': T.sandInputOf('sahara-test', bytes) } };
+  var hurt = Buffer.from(bytes); hurt[3] ^= 1;
+  check(unnamed.length === 0 && Object.keys(named).length === 10 && T.sandProblem('sahara-test', bytes, mine) === null,
+    'lab/light/sand.json names the sha256 and size of each of the ' + Object.keys(named).length + ' sand layers the scenes name; the tool takes a layer whose bytes are those', unnamed.join(', '));
+  check(/not the one the baselines were drawn from/.test(T.sandProblem('sahara-test', hurt, mine) || '') && /names no sand layer/.test(T.sandProblem('sahara-noon', bytes, mine) || ''),
+    'control: a layer with one bit changed, and one sand.json does not name, are refused', T.sandProblem('sahara-test', hurt, mine));
+  var b0 = T.baselineOf({ still: 'x', optics: 1, size: { Wd: 8, Hd: 8 }, edge: { wrong: 0 }, nan: 0, regions: {}, gradient: { blocks: 3, blockStd: 0.4, longestRun: 9 }, sandInput: mine.layers['sahara-test'] });
+  var other = Object.assign({}, b0, { sandInput: T.sandInputOf('sahara-test', hurt) });
+  var sameSand = function (n) { return SSs.compareMetrics(b0, n).lines.filter(function (l) { return /sand layer/.test(l.what); }); };
+  check(b0.gradient && b0.sandInput && sameSand(b0).length === 1 && sameSand(b0)[0].ok && !sameSand(other)[0].ok,
+    'a baseline keeps the gradient and the sand layer\'s sha256; a drawing from another layer is told apart from one of the engine (control: one bit changed)');
   var inside = T.sheetsDirProblem(path.join(ROOT, 'lab', 'x')) !== null && T.sheetsDirProblem(ROOT) !== null && T.sheetsDirProblem(os.tmpdir()) === null;
   check(inside, 'the sheets (they carry the owner\'s picture) are refused a folder inside the tree; one outside it is taken');
   // What the worker answers with must reach the tool through the page: the fields of the worker's answer, the
