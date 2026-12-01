@@ -1675,8 +1675,14 @@
     if (flip.active) {
       var f = Math.min(1, Math.abs(sim.angle) / Math.PI);
       f = f * f * (3 - 2 * f);
-      var from = waitingMs();
-      flip.shown = from + (turnedMs() - from) * f;
+      var from = seq.gap ? 0 : waitingMs(), to = turnedMs();
+      // between two phases (from 00:00 to the next phase's whole time) a hand past half a turn has swapped the
+      // glass already (swapEnds: T.rem then holds the ended phase's time, not to be shown) and the angle counts
+      // from its other end: from there the roll runs back, the whole time at that end, 00:00 only if the hand
+      // turns the glass back (until 1.22.1 the readout stepped to the ended phase's time at the swap, and back
+      // to the next phase's as the glass landed)
+      if (seq.gap && flip.swapped) { from = to; to = 0; }
+      flip.shown = from + (to - from) * f;
     }
     renderer.drawGlass(sim.angle + sim.tilt);            // reflections follow the room, not the glass
     renderer.syncDamage(sim.angle + sim.tilt, now);      // cracks glint as the glass turns
@@ -1989,8 +1995,10 @@
    * The time the readout will show once the glass under way has turned over: between two phases of a
    * sequence the next one's length; else the time of the sand that is below now, which the turn makes
    * the time left (swapEnds), or, where that leaves a waiting or paused glass with all its sand below,
-   * its whole time (waitingMs). As it turns the readout rolls from what it shows (waitingMs) to this,
-   * so it lands with no jump. (A finished sequence is timed as its first glass: finish.)
+   * its whole time (waitingMs). As it turns the readout rolls from what it shows (waitingMs; between two
+   * phases 00:00) to this, so it lands with no jump; between two phases, once a hand has taken it past
+   * half a turn (swapped there, its angle counted from the other end), from this back towards 00:00
+   * (frame). (A finished sequence is timed as its first glass: finish.)
    */
   function turnedMs() {
     if (seq.gap) return phaseMs(seq.phase + 1);

@@ -45,8 +45,18 @@
  *          past it) and lands there with no step (from 1.22.1: the finished
  *          sequence is timed as its first glass; until then it rolled to the
  *          rest's 00:10.0 and stepped to 00:20.0 as it landed).
+ *  GAP     a sequence (30 s work, 10 s rest) paused between two phases, its
+ *          sand all below, turned over, frame by frame: by a finger (past
+ *          half a turn the glass is swapped under it), the readout rolls up
+ *          from 00:00.0 to the next phase's time, never above it, no step
+ *          from one frame to the next, and lands there (from 1.22.1; until
+ *          then it stepped to the ended phase's time at the swap and back as
+ *          it landed); past half a turn and back again, up and back down to
+ *          00:00.0, still between the phases; by the Flip button, up to the
+ *          next phase's time, as before. Control: --root of the tree before
+ *          (git archive 0ef3d93 or a62b75d, --only gap).
  *
- *   node tools/test/app-sequence.test.js [--root <dir>] [--port <n>] [--only ui|run|phase|clock|reload|calm|review|again]
+ *   node tools/test/app-sequence.test.js [--root <dir>] [--port <n>] [--only ui|run|phase|clock|reload|calm|review|again|gap]
  */
 'use strict';
 var H = require('./stubs/harness.js');
@@ -907,27 +917,27 @@ async function testReview(s, env) {
 /* ---- AGAIN: a finished sequence turned over rolls to its first glass's time ------------------ */
 /** "MM:SS.d" as seconds. */
 function secs(sh) { var m = /^(\d\d):(\d\d)\.(\d)$/.exec(sh || ''); return m ? +m[1] * 60 + +m[2] + +m[3] / 10 : NaN; }
-/** Every frame's readout from now on, with whether the glass is turning, its state and phase, until readoutStop. */
+/** Every frame's readout from now on, with whether the glass is turning, its state and phase and whether the turn has swapped it, until readoutStop. */
 function readoutLog(t) {
   return t.eval(function () {
     var Hg = window.Hourglass, log = window.__rlog = [], t0 = performance.now();
     window.__rlogOn = true;
     (function f() {
       if (!window.__rlogOn) return;
-      log.push([Math.round(performance.now() - t0), document.getElementById('readout').textContent.replace(/\s+/g, ''), Hg.flip.active, Hg.timer.state, Hg.seq.phase]);
+      log.push([Math.round(performance.now() - t0), document.getElementById('readout').textContent.replace(/\s+/g, ''), Hg.flip.active, Hg.timer.state, Hg.seq.phase, Hg.flip.active && Hg.flip.swapped]);
       requestAnimationFrame(f);
     })();
   });
 }
 function readoutStop(t) { return t.eval(function () { window.__rlogOn = false; return window.__rlog; }); }
-/** A finger takes the upper bulb and brings it round by `sweep` rad in ms, holds, lets go (app-gestures' arc). */
-async function fingerTurn(t, sweep, ms) {
+/** A finger takes the upper bulb and brings it round by `sweep` rad in ms, holds, lets go (app-gestures' arc); `back`: round and back again in the ms. */
+async function fingerTurn(t, sweep, ms, back) {
   var g = await t.glass(), R = 0.2 * g.h, R1 = R + 22, a0 = -Math.PI / 2;
   await t.touch.down(g.cx + R * Math.cos(a0), g.cy + R * Math.sin(a0));
   await sleep(30);
   await t.touch.move(g.cx + R1 * Math.cos(a0), g.cy + R1 * Math.sin(a0));
   await sleep(50);
-  await t.touch.path(function (u) { var a = a0 + sweep * u; return { x: g.cx + R1 * Math.cos(a), y: g.cy + R1 * Math.sin(a) }; }, ms);
+  await t.touch.path(function (u) { var a = a0 + sweep * (back ? 1 - Math.abs(2 * u - 1) : u); return { x: g.cx + R1 * Math.cos(a), y: g.cy + R1 * Math.sin(a) }; }, ms);
   await sleep(250);
   await t.touch.up();
 }
@@ -948,6 +958,7 @@ async function turnLogged(t, way) {
   await sleep(100);
   if (way === 'start') await t.page.tap('#btn-play');
   else if (way === 'flip') await t.page.tap('#btn-flip');
+  else if (way === 'back') await fingerTurn(t, 200 * Math.PI / 180, 2400, true);   // (past half a turn and back again)
   else await fingerTurn(t, 200 * Math.PI / 180, 1200);
   await sleep(300);
   await waitFor(t, function () { var H = window.Hourglass; return !H.flip.active && H.body.mode === 'rest' && H.sim.angle === 0; }, 8000);
@@ -1001,13 +1012,84 @@ async function testAgain(s, env) {
   } finally { await t.close(); }
 }
 
+/* ---- GAP: turned by hand between two phases, the readout rolls with no step ------------------ */
+/** From where it is, run on to the end of its phase and pause there, between it and the next (the work or rest run out, the glass not turned yet). */
+async function pauseInGap(t) {
+  await t.eval(function () { if (window.Hourglass.timer.state !== 'running') window.Hourglass.start(); });
+  await sleep(500);
+  await t.eval(function () { window.__jump(window.Hourglass.timer.rem - 1500); });
+  await t.eval(function () {
+    var H = window.Hourglass;
+    return new Promise(function (resolve) {
+      (function f() { if (H.seq.gap) { H.pause(); resolve(); } else requestAnimationFrame(f); })();
+    });
+  });
+  await sleep(1500);
+  return snap(t);
+}
+/**
+ * The roll of a glass turned between two phases (`next` ms: the length of the phase after the gap): from 00:00.0, never above
+ * the next phase's whole time and no step from one frame to the next (none bigger than a third of that time: a frame of the
+ * smoothest roll moves it a few tenths), landing with no step on that time (`back`: turned past half a turn and back again, on
+ * 00:00.0, still between the two phases).
+ */
+function gapRoll(r, next, gap, back, swapped) {
+  var log = r.log, k = -1, i, big = 0, at = -1;
+  for (i = 0; i < log.length; i++) if (log[i][2]) k = i;
+  for (i = 1; i < log.length; i++) { var d = Math.abs(secs(log[i][1]) - secs(log[i - 1][1])); if (d > big) { big = d; at = i; } }
+  var turning = log.filter(function (q) { return q[2]; }).map(function (q) { return secs(q[1]); });
+  var swaps = 0;                       // (how often the turn swapped the glass under the hand: once past half a turn, twice past it and back)
+  for (i = 1; i < log.length; i++) if (log[i][2] && log[i - 1][2] && log[i][5] !== log[i - 1][5]) swaps++;
+  var top = Math.max.apply(null, turning.concat([0])), w = next / 1000, e = r.end;
+  var last = k >= 0 ? secs(log[k][1]) : NaN, landed = k >= 0 && k + 1 < log.length ? secs(log[k + 1][1]) : NaN, want = back ? 0 : w;
+  var after = back ? e.state === 'paused' && e.phase === gap.phase && e.gap > 0 && e.rem === 0
+                   : e.state === 'paused' && e.phase === gap.phase + 1 && !e.gap && Math.abs(e.rem - next) < 0.5;
+  var ok = gap.state === 'paused' && gap.gap > 0 && gap.rem === 0 && gap.top === 0 && turning.length > 5 && secs(log[0][1]) === 0 && top <= w + 1e-9 && top >= w - 0.6 &&
+           big <= w / 3 && Math.abs(landed - last) <= 0.2 && Math.abs(landed - want) <= 0.05 && after && swaps === swapped;
+  var vals = [], prev = null;
+  log.forEach(function (q) { var v = q[1] + (q[2] ? '*' : ''); if (v !== prev) vals.push(v); prev = v; });
+  return { ok: ok, detail: 'frames (* turning): ' + vals.slice(0, 8).join(' ') + (vals.length > 16 ? ' ... ' : ' ') + vals.slice(Math.max(8, vals.length - 8)).join(' ') +
+                 '; highest while turning ' + top.toFixed(1) + ', the largest step from one frame to the next ' + big.toFixed(1) + ' s' + (at > 0 ? ' (' + log[at - 1][1] + ' to ' + log[at][1] + ')' : '') +
+                 ', last ' + (last === last ? last.toFixed(1) : 'none') + ', landed ' + (landed === landed ? landed.toFixed(1) : 'none') + '; swapped under the hand ' + swaps + ' times' +
+                 '; then ' + e.state + ' "' + e.status + '", phase ' + e.phase + (e.gap ? ', between two phases' : '') + ', ' + Math.round(e.rem) + ' ms' };
+}
+/*
+ * GAP: a sequence (30 s work, 10 s rest, twice) paused between two phases, its sand all below (00:00.0), turned over, every
+ * frame's readout from just before until it has landed. By a finger, 200 degrees and let go: past half a turn the glass is
+ * swapped under the finger (swapEnds), and the readout rolls on from the rest's 00:10.0 there, back towards 00:00.0 only as far
+ * as the hand takes it past, and lands on 00:10.0 with no step (until 1.22.1 it stepped at the swap to the ended work's 00:30.0,
+ * and back to 00:10.0 as it landed). By a finger past half a turn and back again (between the rest and the second work): up
+ * towards the work's 00:30.0 and back down to 00:00.0, still between the two phases. By the Flip button, which swaps it as it
+ * lands: up to the next phase's time, as before. Control: --root of the tree before (git archive 0ef3d93 or a62b75d, --only gap).
+ */
+async function testGap(s, env) {
+  var WORK = 30000, REST = 10000, st = {};
+  st[KEY] = { durationMs: WORK, restMs: REST, rounds: 2 };
+  var t = await env.open({ init: skewInit, storage: st });
+  try {
+    await sleep(900);
+    var g = await pauseInGap(t);
+    var r = gapRoll(await turnLogged(t, 'finger'), REST, g, false, 1);
+    s.check('GAP: paused between the work and the rest (00:00.0, its sand all below), turned over by a finger (200 degrees, let go): its readout rolls up to the rest\'s 00:10.0, never above it, no step from one frame to the next, and lands there; paused in the rest (until 1.22.1 it stepped to 00:30.0 at half a turn and back to 00:10.0 as it landed)',
+            r.ok, 'between them ' + JSON.stringify({ state: g.state, phase: g.phase, rem: g.rem, top: g.top }) + '; ' + r.detail);
+    g = await pauseInGap(t);
+    var b = gapRoll(await turnLogged(t, 'back'), WORK, g, true, 2);
+    s.check('GAP: ... paused between the rest and the second work, turned by a finger past half a turn and back again: up towards the work\'s 00:30.0 and back down to 00:00.0 as the hand brings it back, no step, landing on 00:00.0 still between the two phases',
+            b.ok, 'between them ' + JSON.stringify({ state: g.state, phase: g.phase, rem: g.rem, top: g.top }) + '; ' + b.detail);
+    g = await snap(t);
+    var f = gapRoll(await turnLogged(t, 'flip'), WORK, g, false, 0);
+    s.check('GAP: ... and then the Flip button (which swaps the glass as it lands): its readout rolls up to the work\'s 00:30.0 and lands there, no step; paused in the second work', f.ok, f.detail);
+    s.check('GAP: no page or console errors', t.errors.length === 0, t.errors.slice(0, 3).join(' | '));
+  } finally { await t.close(); }
+}
+
 /* ---------------------------------------------------------------------- */
 
 (async function main() {
   var s = new H.Suite('app-sequence');
   var env = await H.start();
   var only = env.args.only;
-  var tests = [['ui', testUi], ['run', testRun], ['phase', testPhase], ['clock', testClock], ['reload', testReload], ['calm', testCalm], ['review', testReview], ['again', testAgain]];
+  var tests = [['ui', testUi], ['run', testRun], ['phase', testPhase], ['clock', testClock], ['reload', testReload], ['calm', testCalm], ['review', testReview], ['again', testAgain], ['gap', testGap]];
   for (var i = 0; i < tests.length; i++) {
     if (only && only !== tests[i][0]) continue;
     try {
