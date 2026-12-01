@@ -198,6 +198,12 @@ T.lathe = async (perturb) => {
     rays.forEach((ry, i) => { kin.set([...ry.o, 0, ...ry.d, 0], 8 * i); });
     const res = await run(pipe, [{ binding: 2, resource: { buffer: buf(pk.data, GPUBufferUsage.STORAGE) } }, { binding: 3, resource: { buffer: buf(pk.recs, GPUBufferUsage.STORAGE) } }],
       kin, rays.length, Math.ceil(rays.length / 64));
+    // the control for the normals: the same records with their smooth flag off (each segment's own normal)
+    const flat = Float32Array.from(pk.recs);
+    for (let j = 15; j < flat.length; j += 16) flat[j] = 0;
+    const resFlat = kind === 'sphere' && !perturb ? await run(pipe, [{ binding: 2, resource: { buffer: buf(pk.data, GPUBufferUsage.STORAGE) } }, { binding: 3, resource: { buffer: buf(flat, GPUBufferUsage.STORAGE) } }],
+      kin, rays.length, Math.ceil(rays.length / 64)) : null;
+    const normal = { smooth: 0, faceted: 0, n: 0 };
     let worstTable = 0, worstShape = 0, nShape = 0, missMatch = 0;
     rays.forEach((ry, i) => {
       const tg = res[4 * i], tj = jsHit(rows, H, ry.o, ry.d, 0);
@@ -206,8 +212,17 @@ T.lathe = async (perturb) => {
       const ts = shapeHit(kind, r, H, ry.o, ry.d, 0), yh = Math.abs(ry.o[1] + ts * ry.d[1]);
       const ok = kind === 'sphere' ? yh < 0.8 * r : yh < 0.97 * H;
       if (Number.isFinite(ts) && ok && Math.abs(ts - tj) < 1) { worstShape = Math.max(worstShape, Math.abs(tg - ts)); nShape++; }
+      if (resFlat && ok && resFlat[4 * i] >= 0) {
+        // the sphere's own normal at the hit, against the engine's (the angle between them, rad)
+        const p = [0, 1, 2].map(a => ry.o[a] + tg * ry.d[a]), l = Math.hypot(...p);
+        const ang = g => Math.acos(Math.min(1, (p[0] * g[0] + p[1] * g[1] + p[2] * g[2]) / (l * Math.hypot(g[0], g[1], g[2]))));
+        normal.smooth = Math.max(normal.smooth, ang([res[4 * i + 1], res[4 * i + 2], res[4 * i + 3]]));
+        normal.faceted = Math.max(normal.faceted, ang([resFlat[4 * i + 1], resFlat[4 * i + 2], resFlat[4 * i + 3]]));
+        normal.n++;
+      }
     });
     out[kind] = { worstTable, worstShape, nShape, missMatch, rays: rays.length };
+    if (resFlat) out[kind].normal = normal;
   }
   return out;
 };
@@ -592,10 +607,11 @@ T.bend = async (incidentSide) => {
   return { snell, back, recip, schlickOff, tirWrong, mirrorOff, nTir, r0: res[2], n: N, slab: { shiftOff, shift145, parallel, maxShift, thick } };
 };
 
-/** f64: the normal of a mirrored table at a point (out of the solid), as the engine's lathe gives it. */
+/** f64: the normal of a mirrored, smooth table (the glass's) at a point (out of the solid), as the engine's lathe gives it: the rows' central slopes mixed along the segment. */
 function jsNormal(rows, y1, p) {
   const n = rows.length, dh = y1 / (n - 1), h = Math.abs(p[1]), sg = p[1] < 0 ? -1 : 1, s = Math.min(Math.floor(h / dh), n - 1);
-  const slope = ((s + 1 < n ? rows[s + 1] : 0) - rows[s]) / dh, rho = Math.max(Math.hypot(p[0], p[2]), 1e-9);
+  const row = i => (i < n ? rows[i] : 0), rm = s === 0 ? row(1) : row(s - 1), f = Math.min(1, Math.max(0, h / dh - s));
+  const slope = ((row(s + 1) - rm) * (1 - f) + (row(s + 2) - row(s)) * f) / (2 * dh), rho = Math.max(Math.hypot(p[0], p[2]), 1e-9);
   const v = [p[0] / rho, -slope * sg, p[2] / rho], l = Math.hypot(...v);
   return v.map(x => x / l);
 }
@@ -978,6 +994,11 @@ window.__ready = true;
       check(faults.length === 0, 'lathe: latheHit against the f64 crossing of the same table and against the shape itself (cylinder, double cone, sphere within 0.8 r), to 2e-4 cells: ' +
         Object.keys(l).map(function (k) { return k + ' ' + l[k].worstTable.toExponential(1) + ' / ' + l[k].worstShape.toExponential(1); }).join(', '), faults.join('; '));
       check(ctl.length === 0, 'control: the same tables 0.01 cell wider are off by more than 2e-3', 'not off: ' + ctl.join(', '));
+      var nm = l.sphere.normal;
+      check(nm.n > 100 && nm.smooth < 5e-5, 'lathe: the glass\'s tables turn their normal smoothly from row to row: a sphere\'s own normal at ' + nm.n +
+        ' hits within 0.8 r, to ' + nm.smooth.toExponential(1) + ' rad', JSON.stringify(nm));
+      check(nm.faceted > 2e-4, 'control: each segment\'s own normal (the smooth flag off) is off the sphere\'s by up to ' + nm.faceted.toExponential(1) +
+        ' rad (the facets the glass showed at dpr 3)', JSON.stringify(nm));
     }
 
     var b = wanted('blend') && await run('blend');

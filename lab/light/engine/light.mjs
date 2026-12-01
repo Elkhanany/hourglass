@@ -981,13 +981,13 @@ export function penumbraStretch(L, n, eu, ev) {
 
 /**
  * The glass record's lathes as the WGSL reads them (wgsl/lathe.mjs): every table, its max and min
- * pyramids in one Float32Array; four vec4f a record. Record 0 the bore, 1 the outer surface, 2.. parts
- * (a post's wood grain runs along it, a cap's across).
+ * pyramids in one Float32Array; four vec4f a record. Record 0 the bore, 1 the outer surface (both smooth:
+ * their normals turn from row to row), 2.. parts (a post's wood grain runs along it, a cap's across).
  */
 export function packLathes(g) {
   const items = [
-    { rows: g.bore, pyr: g.borePyr, axis: [0, 0], y0: 0, y1: g.boreY, mirror: true, base: 0, room: false, rMax: Math.max(...g.bore), material: 0 },
-    { rows: g.outer, pyr: g.outerPyr, axis: [0, 0], y0: 0, y1: g.outerY, mirror: true, base: 0, room: false, rMax: Math.max(...g.outer), material: 0 }
+    { rows: g.bore, pyr: g.borePyr, axis: [0, 0], y0: 0, y1: g.boreY, mirror: true, base: 0, room: false, rMax: Math.max(...g.bore), material: 0, smooth: true },
+    { rows: g.outer, pyr: g.outerPyr, axis: [0, 0], y0: 0, y1: g.outerY, mirror: true, base: 0, room: false, rMax: Math.max(...g.outer), material: 0, smooth: true }
   ].concat(g.parts.map(p => ({ rows: p.rows, pyr: p.pyr, axis: p.axis, y0: p.y0, y1: p.y1, mirror: p.mirror, base: p.base, room: p.room, rMax: p.rMax, material: 1,
     style: /^post/.test(p.id) ? 1 : 0 })));
   let n = 0;
@@ -999,7 +999,7 @@ export function packLathes(g) {
     const offMax = at; data.set(it.pyr.max, at); at += it.pyr.max.length;
     const offMin = at; data.set(it.pyr.min, at); at += it.pyr.min.length;
     recs.set([it.axis[0], it.axis[1], it.y0, it.y1, it.rows.length, it.pyr.leaves, offR, offMax, offMin, it.mirror ? 1 : 0, it.base, it.room ? 1 : 0,
-      it.rMax, it.material, it.style || 0, 0], 16 * i);
+      it.rMax, it.material, it.style || 0, it.smooth ? 1 : 0], 16 * i);
   });
   return { data, recs, nParts: g.parts.length };
 }
