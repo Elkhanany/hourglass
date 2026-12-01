@@ -83,7 +83,20 @@ const SHEETS = {
       { head: 'Sahara Quartz', cells: [{ ref: 1 }, 1, 2] },
       { head: 'Moonstone', cells: [{ ref: 2 }, 3, 4] },
       { head: 'Rose Quartz with layers', cells: [{ ref: 3 }, 5, 6] },
-      { head: 'The moon\'s colour (C8): 2 is the neutral moon, 7 a clearly blue one', cells: [null, null, 7] }
+      { head: 'The moon\'s colour (C8): 2 is the neutral moon, 7 a clearly blue one', cells: [{ note: [
+        'Every picture here is the light engine\'s own,',
+        'drawn in software (one sample a pixel).',
+        '',
+        'The sand is Real sand\'s own picture from the app,',
+        'lit by today\'s light; from step 2 it takes the',
+        'room\'s sun or moon.',
+        '',
+        'Under the moon the walnut caps stay dark: one',
+        'moon lights the whole room alike. Your picture\'s',
+        'dark panel lights the hourglass as a studio does,',
+        'and its big side lights give the glass its bright',
+        'edges; this room\'s plain wall makes clear glass',
+        'faint at its rim.'] }, null, 7] }
     ]
   },
   choices: {
@@ -100,7 +113,11 @@ const SHEETS = {
       { head: 'C7  Without the frame', cells: [18, 19], rec: 18 },
       { head: 'C8  The moon\'s colour', cells: [2, 7], rec: 2 },
       { head: 'Checks: brass in the sun; the caps only', cells: [20, 21] },
-      { head: 'Checks: between today\'s controls', cells: [22, null] },
+      { head: 'Checks: between today\'s controls', cells: [22, { note: [
+        'The bars are a screenshot of today\'s app',
+        '(Chromium: no safe areas, another font);',
+        'the glass\'s size and place between them',
+        'are the app\'s own.'] }] },
       { head: 'Checks: a PC window', cells: [23], wide: true }
     ]
   }
@@ -318,6 +335,10 @@ function planSheet(name, o, bars) {
       row.cells.forEach((c, i) => {
         const x = pad + i * (cw + gap);
         if (c === null) return;
+        if (typeof c === 'object' && c.note) {
+          c.note.forEach((line, j) => texts.push({ text: line, x, y: y + lab + 40 + j * 34, font: font(24), color: '#a9a296', max: cw }));
+          return;
+        }
         if (typeof c === 'object' && c.ref) {
           images.ref = o.ref;
           texts.push({ text: 'Your picture', x, y: y + 26, font: font(24), color: '#a9a296' });

@@ -963,7 +963,7 @@ function stillsToolChecks() {
   var nums = T.STILLS.map(function (s) { return s.n; });
   var scenes = T.STILLS.filter(function (s) { return !fs.existsSync(path.join(ROOT, 'lab', 'light', 'scenes', s.scene + '.json')); });
   var cellsOf = function (sh) { return [].concat.apply([], T.SHEETS[sh].rows.map(function (r) { return r.cells; })).filter(function (c) { return typeof c === 'number'; }); };
-  var look = cellsOf('look'), ch = cellsOf('choices'), pairs = T.SHEETS.choices.rows.map(function (r) { return r.cells.join('+'); });
+  var look = cellsOf('look'), ch = cellsOf('choices'), pairs = T.SHEETS.choices.rows.map(function (r) { return r.cells.map(function (c) { return typeof c === 'number' ? c : c && c.note ? 'note' : '-'; }).join('+'); });
   var refs = [].concat.apply([], T.SHEETS.look.rows.map(function (r) { return r.cells; })).filter(function (c) { return c && c.ref; }).map(function (c) { return c.ref; });
   var plan = ['8+9', '10+11', '12+13', '5+14', '15+16', '1+17', '18+19', '2+7', '20+21'];
   check(JSON.stringify(nums) === JSON.stringify(Array.from({ length: 23 }, function (_, i) { return i + 1; })) && scenes.length === 0 &&
