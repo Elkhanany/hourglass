@@ -552,6 +552,7 @@ async function boot() {
     log(`started: Real sand's pipelines ${n(tSand, 0)} ms, the light's ${n(tLight, 0)} ms; the bake ${n(R.start.bakeMs, 2)} ms; ${glass.points} points`);
     showMode('light');
     live.on = true; live.started = true;
+    if (!gone) say('status', '');               // (a tap before the start was told to wait: it is over)
     HW.frames(frame);
   } catch (e) {
     console.error(e);
@@ -1234,11 +1235,14 @@ async function runQuick() {
 }
 function bindUI() {
   const on = (id, f) => { const e = $(id); if (e) e.addEventListener('click', f); };
-  // a section's button measures; when the page cannot (it did not start, or the graphics stopped) the button says so, and goes to Copy results
+  // a section's button measures, begun inside the tap (the long run asks for the wake lock there); when the page cannot (it
+  // did not start, or the graphics stopped) the button says so, and goes to Copy results
   const measure = (id, f) => on(id, () => {
     if (cannot()) { $('s7').scrollIntoView(); return; }
     if (!live.started) { say('status', 'The page is still starting: wait for the glass, then tap again.'); return; }
-    Promise.resolve().then(f).catch(e => { console.error(e); fail(`${id}: ` + String(e && e.message || e)); render(); });
+    let p;
+    try { p = f(); } catch (e) { p = Promise.reject(e); }
+    Promise.resolve(p).catch(e => { console.error(e); fail(`${id}: ` + String(e && e.message || e)); render(); });
   });
   measure('b-loss', () => runLoss());
   on('b-kept-yes', () => keptResolve && keptResolve('yes'));

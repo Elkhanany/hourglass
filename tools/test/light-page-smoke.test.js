@@ -7,7 +7,8 @@
  *
  *  1 load     ready, no page error; Real sand's build is the one the page expects; the light is
  *             the engine, its build named; the start's times and every pipeline's, Real sand's and
- *             the light's; the first open is cold; at rest the busy bar is not on screen (control:
+ *             the light's; the first open is cold; a section's button taken before the start says
+ *             to wait, and the line goes once started; at rest the busy bar is not on screen (control:
  *             during a measure it is), the page's files say one build, nothing is offered from an
  *             earlier open (nothing kept yet), section 7 names the sections to do
  *  8 errors   a GPU error no error scope catches reaches the results, each kind once with its count
@@ -108,6 +109,8 @@ async function main() {
   try {
     /* ---- 1 load ---- */
     await page.goto(URL0);
+    // (a section's button taken before the page has started: it says to wait; 262bd20's did nothing)
+    var tEarly = await tap(page, '#b-costs'), early = await page.evaluate(function () { return document.getElementById('status').textContent; });
     var r = await L(function () { return window.__light.ready; }, null, 180000, 'ready');
     console.log('adapter: ' + JSON.stringify(r.device.adapter) + ', fallback ' + r.device.fallback + '; first frame ' + Math.round(r.start.firstFrameMs) + ' ms');
     var groups = {};
@@ -122,6 +125,8 @@ async function main() {
 
     // at rest: the busy bar not on screen, the files of one build, nothing kept and nothing offered, section 7 naming what is to do
     var d0 = await L(domOf), k0 = await L(keptOf);
+    check(tEarly === true && early === 'The page is still starting: wait for the glass, then tap again.' && d0.status === '' && r.costs.composite === null,
+      'a section\'s button taken before the page has started says to wait for the glass and measures nothing (262bd20\'s did nothing, silently); once started, the line goes', JSON.stringify({ tap: tEarly, early: early, after: d0.status }));
     check(!d0.busyShown && d0.busyText === '' && r.meta.files === 'one build' && d0.mix === '' && d0.lastHidden && k0 === null && d0.where === 'You are in: browser tab.' &&
           d0.left === 'Still to do: 0 Lose the device, 2 Rhythm, 3 Costs, 4 Thirty minutes, 5 Brighter than white, 6 Same picture.',
       'at rest the busy bar is not on screen (262bd20 showed it, hidden or not; control below: during a measure it is), the page\'s files say one build, nothing kept or offered yet, section 7 names the sections to do, a computer is not told of a Home Screen', JSON.stringify(d0));
