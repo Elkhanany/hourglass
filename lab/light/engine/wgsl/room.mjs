@@ -378,12 +378,21 @@ fn directLit(h: RoomHit, ls: u32) -> vec3f {
   return e * max(windowLight(h.p, ls) * shadowAt(h.p, ls) + causticAt(h, ls), vec3f(0.0));
 }
 
-/** The light leaving a room point toward the eye (linear; diffuse, the 1 / pi folded into E). fp: room units a pixel (large: the plain albedo, as a reflection sees it). */
-fn roomRadiance(h: RoomHit, ls: u32, fp: f32) -> vec3f {
-  let alb = roomAlbedo(h, fp);
+/** The light a room point gets (linear irradiance, the 1 / pi folded into E): the direct light past the casters with the caustics, the bake's soft light under the contact shade. */
+fn roomLight(h: RoomHit, ls: u32) -> vec3f {
   let bk = bakeAt(h, ls);
   let ao = mix(1.0, bk.a, U.absorb.w);
-  return alb * (directLit(h, ls) + bk.rgb * ao);
+  return directLit(h, ls) + bk.rgb * ao;
+}
+/** The light leaving a room point toward the eye (linear; diffuse). fp: room units a pixel, to fade the finest grain. */
+fn roomRadiance(h: RoomHit, ls: u32, fp: f32) -> vec3f {
+  return roomAlbedo(h, fp) * roomLight(h, ls);
+}
+/** The room's plain albedo by its plane (no grain): as a reflection or a far look sees it. */
+fn roomPlain(h: RoomHit) -> vec3f {
+  if (h.kind == 0u) { return U.roomA.rgb; }
+  if (h.kind == 2u) { return U.roomC.rgb * exp(-U.room.w * (U.geo2.x - h.p.y) / U.roomC.w); }
+  return U.roomB.rgb;
 }
 
 /** The set's reflection environment along d (the room's soft rest, from the glass's home), at a mip for a lobe's width. */
@@ -432,7 +441,7 @@ fn envRadiance(p: vec3f, d: vec3f, s: f32, ls: u32) -> vec3f {
   let tEnd = select(1e7, rh.t, rh.hit);
   let ph = partsHit(p, d, 0.05, tEnd);
   if (ph.hit) { return partFlat(p + ph.t * d, ph.n, ls); }
-  if (rh.hit) { return roomRadiance(rh, ls, 1e3); }
+  if (rh.hit) { return roomPlain(rh) * roomLight(rh, ls); }
   return missRadiance(p, d, s, vec3f(1.0), ls);
 }
 `;

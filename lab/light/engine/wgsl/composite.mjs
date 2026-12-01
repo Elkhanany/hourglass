@@ -148,7 +148,7 @@ fn woodGrain(ph: PartHit, k: f32) -> f32 {
 /** What a part's reflection sees along d (lobe width s): the room's planes plainly, else the window, the room's rest and the light's disc past the casters (vis). */
 fn partReflection(p: vec3f, d: vec3f, s: f32, vis: vec3f, ls: u32) -> vec3f {
   let rh = roomHit(p, d, 0.05);
-  if (rh.hit) { return roomRadiance(rh, ls, 1e3); }
+  if (rh.hit) { return roomPlain(rh) * roomLight(rh, ls); }
   return missRadiance(p, d, s, vis, ls);
 }
 
@@ -157,7 +157,7 @@ fn partRadiance(ph: PartHit, ro: vec3f, rd: vec3f, ls: u32) -> vec3f {
   let lb = U.lights[ls];
   let p = ro + ph.t * rd;
   let n = ph.n;
-  var vis = vec3f(0.0);
+  var vis = vec3f(1.0);
   if (dot(n, lb.dir.xyz) > 0.0 && U.alpha.w > 0.0) { vis = mix(vec3f(1.0), partShadow(p + 0.25 * n, ls), U.alpha.w); }
   let ndv = max(dot(n, -rd), 1e-3);
   let r = mirror(rd, n);
@@ -190,12 +190,13 @@ fn spillHeight(x: f32, z: f32) -> f32 {
   return h * max(0.0, 1.0 - w * w) * U.alpha.z;
 }
 
-/** The light leaving what the ray meets first behind the glass (or anywhere): a frame part, the spill, the room, or the room's rest past its planes. */
-fn radianceAlong(o: vec3f, d: vec3f, ls: u32, fp: f32) -> vec3f {
+/** The light leaving what a ray meets first (linear): a frame's part (when parts: the assembly's rays), the spill, the room, or the room's rest past its planes. */
+fn radianceAlong(o: vec3f, d: vec3f, parts: bool, ls: u32, fp: f32) -> vec3f {
   let rh = roomHit(o, d, 0.0);
-  let tEnd = select(1e7, rh.t, rh.hit);
-  let ph = partsHit(o, d, 0.0, tEnd);
-  if (ph.hit) { return partRadiance(ph, o, d, ls); }
+  if (parts) {
+    let ph = partsHit(o, d, 0.0, select(1e7, rh.t, rh.hit));
+    if (ph.hit) { return partRadiance(ph, o, d, ls); }
+  }
   if (!rh.hit) { return missRadiance(o, d, mirrorLobe(64.0), vec3f(1.0), ls); }
   return roomOrSpill(rh, o, d, ls, fp);
 }
@@ -228,22 +229,20 @@ fn roomOrSpill(rh: RoomHit, o: vec3f, d: vec3f, ls: u32, fp: f32) -> vec3f {
   return c;
 }
 
-/** The glass's layers over what lies behind it, for one light set (encoded). */
-fn glassComposite(gs: GlassSample, ls: u32, fp: f32) -> vec3f {
-  var behind = vec3f(0.0);
-  if (maxc(gs.tBehind) > 0.0) { behind = chk3(radianceAlong(gs.bP, gs.bD, ls, fp)); }
-  var e = toneEncode(chk3(gs.tBehind) * behind + chk3(gs.reflBack), ls);
+/** The glass's layers over what lies behind it (behind: the light along gs.bP, gs.bD), for one light set (encoded). */
+fn glassComposite(gs: GlassSample, behind: vec3f, ls: u32) -> vec3f {
+  var e = toneEncode(chk3(gs.tBehind) * chk3(behind) + chk3(gs.reflBack), ls);
   if (gs.card > 0.5) {
-    if (((OPTICS & OPT_DISPERSION) != 0u)) {
-      let sr = sandAt(gs.uvR);
-      let sg = sandAt(gs.uvG);
-      let sb = sandAt(gs.uvB);
-      e = vec3f(blendOver(e, sr).r, blendOver(e, sg).g, blendOver(e, sb).b);
-    } else {
-      e = blendOver(e, sandAt(gs.uvG));
-    }
+    // the sand over it, red, green and blue each from its own way under DISPERSION (one point else)
+    let sr = sandAt(gs.uvR);
+    let sg = sandAt(gs.uvG);
+    let sb = sandAt(gs.uvB);
+    e = vec3f(blendOver(e, sr).r, blendOver(e, sg).g, blendOver(e, sb).b);
   }
-  e = clamp(toneEncode(gs.reflFront, ls) + chk3(e) * chk3(gs.tCard), vec3f(0.0), vec3f(1.0));
+  // the front walls over it: what they let through and their own light (reflections, bands), added in the
+  // display's linear light (decoded): an encoded add would make a haze of any faint reflection (0.02 is 0.15 encoded)
+  let lin = srgbDecode(clamp(chk3(e), vec3f(0.0), vec3f(1.0))) * chk3(gs.tCard) + vec3f(toneMap(chk3(gs.reflFront), ls));
+  e = clamp(vec3f(srgbEncode(vec3<hf>(min(lin, vec3f(1.0))))), vec3f(0.0), vec3f(1.0));
   noteExcess(gs.reflFront, 1.0, ls);
   if (gs.card > 0.5) {
     let uv = sandUV(gs.cardP);
@@ -252,39 +251,56 @@ fn glassComposite(gs: GlassSample, ls: u32, fp: f32) -> vec3f {
   return e;
 }
 
-/** Everything along one camera ray, for one light set (encoded). */
+/**
+ * Everything along one camera ray, for one light set (encoded). The assembly (the glass, or a frame's
+ * part met first) and the room behind it: what the glass's own way meets behind it, or the part
+ * (radianceAlong with the parts); where the assembly fades (alpha.glass) the room alone along the
+ * camera's ray too. One radianceAlong for both, in a loop (see traceGlass on call sites).
+ * DEBUG (tools): 1 what the ray meets (r the glass, g a part's index + 1 over 8, b the card); 2 the
+ * room's own terms where the ray meets it (r the shadow's mean, g the caustics' mean, b the plane's
+ * kind over 4; magenta past the room).
+ */
 fn shadeSet(r: Ray, ls: u32, fp: f32) -> vec3f {
-  let rh = roomHit(r.o, r.d, 0.0);
-  var room = missRadiance(r.o, r.d, mirrorLobe(64.0), vec3f(1.0), ls);
-  if (rh.hit) { room = roomOrSpill(rh, r.o, r.d, ls, fp); }
-  let eRoom = toneEncode(chk3(room), ls);
-  if (U.alpha.x <= 0.0) { return eRoom; }
-  let tEnd = select(1e7, rh.t, rh.hit);
-  let ph = partsHit(r.o, r.d, 0.0, tEnd);
-  let gs = traceGlass(r.o, r.d, 0.0, ls);
-  var e = eRoom;
-  if (gs.cov > 0.5 && (!ph.hit || gs.tIn < ph.t)) { e = glassComposite(gs, ls, fp); }
-  else if (ph.hit) { e = toneEncode(partRadiance(ph, r.o, r.d, ls), ls); }
-  else { return eRoom; }
-  return mix(eRoom, e, U.alpha.x);
-}
-
-/** DEBUG 1: what the ray meets (r the glass, g a part's index + 1 over 8, b the card), set A's pose. */
-fn debugMask(r: Ray) -> vec4f {
-  let rh = roomHit(r.o, r.d, 0.0);
-  let tEnd = select(1e7, rh.t, rh.hit);
-  let ph = partsHit(r.o, r.d, 0.0, tEnd);
-  let gs = traceGlass(r.o, r.d, 0.0, 0u);
-  let glassFirst = gs.cov > 0.5 && (!ph.hit || gs.tIn < ph.t);
-  return vec4f(select(0.0, 1.0, glassFirst), select(0.0, f32(ph.id + 1u) / 8.0, ph.hit && !glassFirst), select(0.0, gs.card, glassFirst), 1.0);
-}
-/** DEBUG 2: the room's own terms where the ray meets it (no glass, no parts): r the shadow's mean, g the caustics' mean (signed), b the plane's kind / 4. */
-fn debugRoom(r: Ray) -> vec4f {
-  let rh = roomHit(r.o, r.d, 0.0);
-  if (!rh.hit) { return vec4f(1.0, 0.0, 1.0, 1.0); }
-  let s = shadowAt(rh.p, 0u);
-  let c = causticAt(rh, 0u);
-  return vec4f((s.x + s.y + s.z) / 3.0, (c.x + c.y + c.z) / 3.0, f32(rh.kind) / 4.0, 1.0);
+  var gs: GlassSample;
+  gs.cov = 0.0; gs.card = 0.0;
+  var glassFirst = false;
+  var assembly = false;
+  var partId = -1.0;
+  if (U.alpha.x > 0.0 || DEBUG == 1u) {
+    let rh = roomHit(r.o, r.d, 0.0);
+    let ph = partsHit(r.o, r.d, 0.0, select(1e7, rh.t, rh.hit));
+    gs = traceGlass(r.o, r.d, 0.0, ls);
+    glassFirst = gs.cov > 0.5 && (!ph.hit || gs.tIn < ph.t);
+    assembly = glassFirst || ph.hit;
+    if (ph.hit && !glassFirst) { partId = f32(ph.id); }
+  }
+  if (DEBUG == 1u) { return vec3f(select(0.0, 1.0, glassFirst), select(0.0, (partId + 1.0) / 8.0, partId >= 0.0), select(0.0, gs.card, glassFirst)); }
+  if (DEBUG == 2u) {
+    let rh = roomHit(r.o, r.d, 0.0);
+    if (!rh.hit) { return vec3f(1.0, 0.0, 1.0); }
+    let sh = shadowAt(rh.p, ls);
+    let ca = causticAt(rh, ls);
+    return vec3f((sh.x + sh.y + sh.z) / 3.0, (ca.x + ca.y + ca.z) / 3.0, f32(rh.kind) / 4.0);
+  }
+  // the rays into the room: the assembly's first, then the room alone where it is needed
+  var lAsm = vec3f(0.0);
+  var lRoom = vec3f(0.0);
+  let nRays = select(1u, 2u, assembly && U.alpha.x < 1.0);
+  for (var i = 0u; i < nRays; i++) {
+    let forAsm = assembly && i == 0u;
+    var o = r.o;
+    var d = r.d;
+    if (forAsm && glassFirst) { o = gs.bP; d = gs.bD; }
+    var c = vec3f(0.0);
+    if (!(forAsm && glassFirst && maxc(gs.tBehind) <= 0.0)) { c = chk3(radianceAlong(o, d, forAsm, ls, fp)); }
+    if (forAsm) { lAsm = c; } else { lRoom = c; }
+  }
+  if (!assembly) { return toneEncode(lRoom, ls); }
+  var e: vec3f;
+  if (glassFirst) { e = glassComposite(gs, lAsm, ls); }
+  else { e = toneEncode(lAsm, ls); }
+  if (U.alpha.x >= 1.0) { return e; }
+  return mix(toneEncode(lRoom, ls), e, U.alpha.x);
 }
 
 @fragment fn fsComposite(@builtin(position) fcIn: vec4f) -> @location(0) vec4f {
@@ -296,18 +312,19 @@ fn debugRoom(r: Ray) -> vec4f {
   let fromEdge = min(fc.y, U.tgt.y - fc.y);
   let r = cameraRay(fc.xy / dpr);
   pxCells = 1.0 / max(U.cam.z * dpr.x, 1e-6);
-  if (DEBUG == 1u) { return debugMask(r); }
-  if (DEBUG == 2u) { return debugRoom(r); }
   // the outermost rows: the edge itself, undithered, whatever the camera or the light
-  if (fromEdge < dpr.y) { return vec4f(U.edge.rgb, 1.0); }
+  if (fromEdge < dpr.y && DEBUG == 0u) { return vec4f(U.edge.rgb, 1.0); }
   let fp = 1.0 / max(U.cam.z * dpr.x * U.roomC.w, 1e-6);
+  // the light sets drawn (A, B, or both in the look fade), one shadeSet in a loop
   let m = U.mixT.x;
-  var c: vec3f;
-  if (m >= 1.0) { c = shadeSet(r, 1u, fp); }
-  else {
-    c = shadeSet(r, 0u, fp);
-    if (m > 0.0) { c = mix(c, shadeSet(r, 1u, fp), m); }
+  let sA = select(0u, 1u, m >= 1.0);
+  let sB = select(sA, 1u, m > 0.0);
+  var c = vec3f(0.0);
+  for (var s = sA; s <= sB; s++) {
+    let e = shadeSet(r, s, fp);
+    c = select(e, mix(c, e, m), s == 1u && sA == 0u);
   }
+  if (DEBUG != 0u) { return vec4f(c, 1.0); }
   // the room fades into the edge over the band, as --rim does (in sRGB-encoded space, linear in CSS px)
   let w = 1.0 - sat((fromEdge / dpr.y - 1.0) / max(U.cam2.w - 1.0, 1.0));
   c = mix(c, U.edge.rgb, w);

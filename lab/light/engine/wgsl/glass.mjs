@@ -98,63 +98,40 @@ var<private> pxCells: f32 = 0.25;
 /** The width (rad) of a mirror's lobe at a point of the glass rho from its axis: the spread of the normals under one pixel, reflected (twice the pixel over the curvature's radius). */
 fn mirrorLobe(rho: f32) -> f32 { return max(2.0 * pxCells / max(rho, 4.0), 5e-4); }
 
-/** What a ray leaving the glass (glass frame p, d) sees, as a reflection sees it. */
-fn seenFrom(p: vec3f, d: vec3f, ls: u32) -> vec3f {
-  return envRadiance(glassToRoomP(p), normalize(glassToRoomD(d)), mirrorLobe(length(p.xz)), ls);
-}
-
 fn maxc(v: vec3f) -> f32 { return max(v.x, max(v.y, v.z)); }
 
-/** A surface crossed under the composite's optics: bent (REFRACT) or straight (common.mjs crossingIf). */
-fn crossing(d: vec3f, n: vec3f, n1: f32, n2: f32) -> Bend { return crossingIf(d, n, n1, n2, (OPTICS & OPT_REFRACT) != 0u); }
+/**
+ * A way of light through the glass (glass frame), followed back from the eye: where it is and which
+ * way it goes, the share of the pixel's light it carries, the medium it is in (0 outside, 1 the
+ * glass, 2 the bore), what it is (0 the camera's own, 1 a reflection or a band of total internal
+ * reflection, 2 red's way to the card, 3 blue's), whether the card is still ahead (a reflection's
+ * light lands in reflFront, else in reflBack), and the index it sees.
+ */
+struct GPath { p: vec3f, d: vec3f, w: vec3f, med: u32, kind: u32, front: bool, n: f32 };
 
-/** INNER, in front: a ray mirrored inside the wall off the bore (p, d: glass frame), out through the outer surface (unless mirrored again) to what it sees, times what the way lets through. */
-fn wallReflection(p: vec3f, d: vec3f, span: f32, ls: u32) -> vec3f {
-  let ho = latheHit(lathe(1u), p, d, 1e-3, span);
-  if (!ho.hit) { return vec3f(0.0); }
-  let b = crossing(d, ho.n, N_GLASS, 1.0);
-  if (b.tir) { return vec3f(0.0); }
-  return exp(-U.absorb.xyz * ho.t) * (1.0 - b.R) * seenFrom(p + ho.t * d, b.d, ls);
-}
-
-/** INNER, behind: a ray mirrored off the far wall's inside (p, d: glass frame, in the bore): across the bore, in and out through the near wall, to what it sees. */
-fn boreReflection(p: vec3f, d: vec3f, span: f32, ls: u32) -> vec3f {
-  let h1 = latheHit(lathe(0u), p, d, 1e-3, span);
-  if (!h1.hit) { return vec3f(0.0); }
-  let b1 = crossing(d, h1.n, 1.0, N_GLASS);
-  let q1 = p + h1.t * d;
-  let h2 = latheHit(lathe(1u), q1, b1.d, 1e-3, span);
-  if (!h2.hit) { return vec3f(0.0); }
-  let b2 = crossing(b1.d, h2.n, N_GLASS, 1.0);
-  if (b2.tir) { return vec3f(0.0); }
-  return (1.0 - b1.R) * (1.0 - b2.R) * exp(-U.absorb.xyz * h2.t) * seenFrom(q1 + h2.t * b1.d, b2.d, ls);
-}
-
-/** DISPERSION: the card's uv for another index nc, along the near wall's way (entering at pIn, normal nIn, the ray d0): x < 0 when that way does not reach the card. */
-fn cardFor(pIn: vec3f, nIn: vec3f, d0: vec3f, nc: f32, span: f32) -> vec3f {
-  let b1 = bend(d0, nIn, 1.0, nc);
-  let h = latheHit(lathe(0u), pIn, b1.d, 1e-3, span);
-  if (!h.hit) { return vec3f(-1.0); }
-  let q = pIn + h.t * b1.d;
-  let b2 = bend(b1.d, h.n, nc, 1.0);
-  if (b2.tir || abs(b2.d.z) < 1e-6) { return vec3f(-1.0); }
-  let tc = -q.z / b2.d.z;
-  if (tc <= 0.0) { return vec3f(-1.0); }
-  return vec3f(sandUV((q + tc * b2.d).xy), 1.0);
-}
+/** Ways waiting their turn; surfaces met by all of a pixel's ways together; a reflection carrying less is not followed. */
+const G_STACK: u32 = 6u;
+const G_EVENTS: u32 = 40u;
+const G_MIN: f32 = 2e-3;
 
 /**
- * The camera ray's way through the glass (oR, dR: room, unit; from tA, room length): through the
- * outer surface, the wall, the bore with the card at z = 0, the far wall and out, every surface
- * splitting the light by Schlick's R (bent by Snell under REFRACT, mirrored whole past the critical
- * angle), every stretch of glass absorbing as its tint says. Reflections are traced to what they
- * see: in front of the card into reflFront, behind it into reflBack. A ray that never meets the
- * outer surface has cov 0; one that ends inside the wall (mirrored, without TIR) lets nothing through.
+ * The camera ray's way through the glass (oR, dR: room, unit; from tA, room length) by OPTICS bit:
+ * through the outer surface, the wall, the bore with the card at z = 0, the far wall and out; every
+ * surface splitting the light by Schlick's R (bent by Snell under REFRACT, else straight, as the
+ * core and the shadow map have it), every stretch of glass absorbing as its tint says. Reflections
+ * (OUTER: off the outer surface; INNER: off the walls' insides) are followed as ways of their own to
+ * what they see, into reflFront in front of the card and reflBack behind it; past the critical
+ * angle a way is mirrored whole (TIR: an edge's bright band, followed out; without it the way ends
+ * dark). DISPERSION follows red's and blue's own ways to the card (n 1.5 -+ 0.004) for their uv.
+ * A ray that never meets the outer surface has cov 0; one whose own way ends inside the glass lets
+ * nothing through behind (tBehind 0).
+ * One loop, one call each of latheHit, the surface's bend and the room's look-up: the compilers
+ * inline every call, so each further call site would copy them whole.
  */
 fn traceGlass(oR: vec3f, dR: vec3f, tA: f32, ls: u32) -> GlassSample {
   var gs: GlassSample;
   gs.cov = 0.0; gs.card = 0.0; gs.tIn = 0.0;
-  gs.tCard = vec3f(1.0); gs.tBehind = vec3f(1.0);
+  gs.tCard = vec3f(1.0); gs.tBehind = vec3f(0.0);
   gs.reflFront = vec3f(0.0); gs.reflBack = vec3f(0.0); gs.excess = vec3f(0.0);
   gs.bP = oR; gs.bD = dR; gs.cardP = vec2f(0.0);
   gs.uvR = vec2f(-1.0); gs.uvG = vec2f(-1.0); gs.uvB = vec2f(-1.0);
@@ -163,126 +140,112 @@ fn traceGlass(oR: vec3f, dR: vec3f, tA: f32, ls: u32) -> GlassSample {
   let d0 = roomToGlassD(dR);
   let bounds = glassBounds(o, d0);
   if (bounds.y <= bounds.x) { return gs; }
-  let LO = lathe(1u);
-  let LB = lathe(0u);
-  let e = latheHit(LO, o, d0, max(tA / k, bounds.x - 1.0), bounds.y + 1.0);
-  if (!e.hit) { return gs; }
-  gs.cov = 1.0;
-  gs.tIn = e.t * k;
   let refr = (OPTICS & OPT_REFRACT) != 0u;
   let span = 2.0 * U.geo2.w + 4.0;      // longer than any way across the bounding sphere (glass frame)
   let ab = U.absorb.xyz;
+  let t0 = max(tA / k, bounds.x - 1.0);
+  var cur: GPath;
+  cur.p = o + t0 * d0; cur.d = d0; cur.w = vec3f(1.0); cur.med = 0u; cur.kind = 0u; cur.front = true; cur.n = N_GLASS;
+  var stack: array<GPath, G_STACK>;
+  var sp = 0u;
+  // DISPERSION: red's and blue's ways first, from the same point (then the camera's own, then the reflections)
+  if ((OPTICS & OPT_DISPERSION) != 0u && refr) {
+    stack[0] = cur;
+    cur.kind = 3u; cur.n = N_GLASS + N_SPREAD;
+    stack[1] = cur;
+    cur.kind = 2u; cur.n = N_GLASS - N_SPREAD;
+    sp = 2u;
+  }
+  var have = true;            // a way in hand
+  var first = true;           // the camera's way has met nothing yet
   var rf = vec3f(0.0);
   var rb = vec3f(0.0);
-  // into the glass through the outer surface
-  var p = o + e.t * d0;
-  var d = d0;
-  var T = vec3f(1.0);
-  var b = crossing(d, e.n, 1.0, N_GLASS);
-  if ((OPTICS & OPT_OUTER) != 0u && b.R > 2e-3) { rf += b.R * seenFrom(p, mirror(d, e.n), ls); }
-  T *= 1.0 - b.R;
-  d = b.d;
-  var med = 1u;               // 0 outside, 1 in the glass, 2 in the bore
-  var front = true;           // not yet past the card
-  var band = false;           // mirrored whole inside the wall: an edge's band
-  var straightIn = true;      // the way so far: the outer surface, then the bore (DISPERSION's offsets hold)
-  var alive = true;
-  for (var ev = 0; ev < 14; ev++) {
-    if (med == 1u) {
-      let hb = latheHit(LB, p, d, 1e-3, span);
-      let ho = latheHit(LO, p, d, 1e-3, span);
-      if (!hb.hit && !ho.hit) { alive = false; break; }
-      let toBore = hb.hit && (!ho.hit || hb.t <= ho.t);
-      var h = ho;
-      if (toBore) { h = hb; }
-      let q = p + h.t * d;
-      T *= exp(-ab * h.t);
-      b = crossing(d, h.n, N_GLASS, 1.0);
-      if (b.tir) {
-        // mirrored whole: an edge's band (followed under TIR), else the light ends here
-        if ((OPTICS & OPT_TIR) == 0u) { alive = false; break; }
-        p = q; d = b.d; band = true; straightIn = false;
-        continue;
-      }
-      if (toBore) {
-        // INNER: mirrored off the bore back into the wall, out to what it sees
-        if ((OPTICS & OPT_INNER) != 0u && maxc(T) * b.R > 2e-3) {
-          let x = T * b.R * wallReflection(q, mirror(d, h.n), span, ls);
-          if (front) { rf += x; } else { rb += x; }
-        }
-        T *= 1.0 - b.R;
-        d = b.d;
-        p = q; med = 2u;
-      } else {
-        T *= 1.0 - b.R;
-        d = b.d;
-        p = q; med = 0u; straightIn = false;
-        if (band) {
-          // a band's light leaves the wall: what it sees, as a reflection does (and nothing more behind it)
-          let x = T * seenFrom(q, d, ls);
-          if (front) { rf += x; } else { rb += x; }
-          alive = false;
-          break;
-        }
-      }
-    } else if (med == 2u) {
-      let hx = latheHit(LB, p, d, 1e-3, span);
-      if (front && abs(d.z) > 1e-6) {
-        let tc = -p.z / d.z;
-        if (tc > 1e-4 && (!hx.hit || tc < hx.t)) {
-          let c = p + tc * d;
-          gs.card = 1.0; gs.cardP = c.xy;
-          let uv = sandUV(c.xy);
-          gs.uvR = uv; gs.uvG = uv; gs.uvB = uv;
-          if ((OPTICS & OPT_DISPERSION) != 0u && refr && straightIn) {
-            let pIn = o + e.t * d0;
-            let r = cardFor(pIn, e.n, d0, N_GLASS - N_SPREAD, span);
-            let bl = cardFor(pIn, e.n, d0, N_GLASS + N_SPREAD, span);
-            if (r.z > 0.0 && bl.z > 0.0) { gs.uvR = r.xy; gs.uvB = bl.xy; }
-          }
-          gs.tCard = T;
-          T = vec3f(1.0);
-          front = false;
-        }
-      }
-      if (!hx.hit) { alive = false; break; }
-      let q = p + hx.t * d;
-      b = crossing(d, hx.n, 1.0, N_GLASS);
-      // INNER: mirrored off the bore's inside (the far wall, seen through the near one)
-      if ((OPTICS & OPT_INNER) != 0u && maxc(T) * b.R > 2e-3) {
-        let x = T * b.R * boreReflection(q, mirror(d, hx.n), span, ls);
-        if (front) { rf += x; } else { rb += x; }
-      }
-      T *= 1.0 - b.R;
-      d = b.d;
-      p = q; med = 1u; straightIn = false;
-    } else {
-      // out of the glass: does the ray come back in (past a waist)?
-      let hi = latheHit(LO, p, d, 1e-3, span);
-      if (!hi.hit) { break; }
-      let q = p + hi.t * d;
-      b = crossing(d, hi.n, 1.0, N_GLASS);
-      if ((OPTICS & OPT_OUTER) != 0u && maxc(T) * b.R > 2e-3) {
-        let x = T * b.R * seenFrom(q, mirror(d, hi.n), ls);
-        if (front) { rf += x; } else { rb += x; }
-      }
-      T *= 1.0 - b.R;
-      d = b.d;
-      p = q; med = 1u;
+  for (var ev = 0u; ev < G_EVENTS; ev++) {
+    if (!have) {
+      if (sp == 0u) { break; }
+      sp -= 1u;
+      cur = stack[sp];
+      have = true;
     }
+    // the next surface: from outside the outer one; in the wall either (the bore first); in the bore the bore
+    var h: LHit;
+    h.hit = false; h.t = span; h.n = vec3f(0.0, 1.0, 0.0);
+    var toBore = false;
+    let jA = select(0u, 1u, cur.med == 0u);
+    let jB = select(1u, 0u, cur.med == 2u);
+    for (var j = jA; j <= jB; j++) {
+      let hj = latheHit(lathe(j), cur.p, cur.d, 1e-3, h.t);
+      if (hj.hit) { h = hj; toBore = j == 0u; }
+    }
+    if (first && cur.kind == 0u) {
+      first = false;
+      if (!h.hit) { return gs; }
+      gs.cov = 1.0;
+      gs.tIn = (t0 + h.t) * k;
+    }
+    var look = false;         // the way leaves the glass here as light seen by reflection: what does it see?
+    var ended = false;
+    // the card, ahead in the bore (the camera's way and red's and blue's)
+    if (cur.med == 2u && cur.front && cur.kind != 1u && abs(cur.d.z) > 1e-6) {
+      let tc = -cur.p.z / cur.d.z;
+      if (tc > 1e-4 && (!h.hit || tc < h.t)) {
+        let c = cur.p + tc * cur.d;
+        let uv = sandUV(c.xy);
+        if (cur.kind == 0u) {
+          gs.card = 1.0; gs.cardP = c.xy; gs.uvG = uv;
+          gs.tCard = cur.w;
+          cur.w = vec3f(1.0);
+          cur.front = false;
+        } else {
+          if (cur.kind == 2u) { gs.uvR = uv; } else { gs.uvB = uv; }
+          ended = true;
+        }
+      }
+    }
+    if (!ended) {
+      if (!h.hit) {
+        // nothing more ahead: out of the glass (or lost in it, and nothing comes of it)
+        if (cur.med == 0u && cur.kind == 0u) {
+          gs.tBehind = cur.w; gs.bP = glassToRoomP(cur.p); gs.bD = normalize(glassToRoomD(cur.d));
+        }
+        look = cur.med == 0u && cur.kind == 1u;
+        ended = !look;
+      } else {
+        let q = cur.p + h.t * cur.d;
+        if (cur.med == 1u) { cur.w *= exp(-ab * h.t); }
+        let inGlass = cur.med == 1u;
+        let b = crossingIf(cur.d, h.n, select(1.0, cur.n, inGlass), select(cur.n, 1.0, inGlass), refr || cur.kind >= 2u);
+        if (b.tir) {
+          // mirrored whole inside the wall: an edge's band, followed out under TIR; the camera's way no longer
+          // reaches behind; red's and blue's end
+          if ((OPTICS & OPT_TIR) == 0u || cur.kind >= 2u) { ended = true; }
+          else { cur.p = q; cur.d = b.d; cur.kind = 1u; }
+        } else {
+          // the reflected share, a way of its own, where the optics follow it
+          let follow = select((OPTICS & OPT_INNER) != 0u, (OPTICS & OPT_OUTER) != 0u, cur.med == 0u);
+          if (follow && cur.kind < 2u && maxc(cur.w) * b.R > G_MIN && sp < G_STACK) {
+            var r: GPath;
+            r.p = q; r.d = mirror(cur.d, h.n); r.w = cur.w * b.R; r.med = cur.med; r.kind = 1u; r.front = cur.front; r.n = cur.n;
+            stack[sp] = r;
+            sp += 1u;
+          }
+          cur.w *= 1.0 - b.R;
+          cur.p = q; cur.d = b.d;
+          if (inGlass) { cur.med = select(0u, 2u, toBore); } else { cur.med = 1u; }
+        }
+      }
+    }
+    if (look) {
+      let c = cur.w * envRadiance(glassToRoomP(cur.p), normalize(glassToRoomD(cur.d)), mirrorLobe(length(cur.p.xz)), ls);
+      if (cur.front) { rf += c; } else { rb += c; }
+      ended = true;
+    }
+    if (ended) { have = false; }
   }
-  if (med != 0u) { alive = false; }
   gs.reflFront = rf;
   gs.reflBack = rb;
-  if (alive) {
-    gs.tBehind = T;
-    gs.bP = glassToRoomP(p);
-    gs.bD = normalize(glassToRoomD(d));
-  } else {
-    gs.tBehind = vec3f(0.0);
-    gs.bP = glassToRoomP(p);
-    gs.bD = dR;
-  }
+  if (gs.uvR.x < 0.0) { gs.uvR = gs.uvG; }
+  if (gs.uvB.x < 0.0) { gs.uvB = gs.uvG; }
   return gs;
 }
 `;
