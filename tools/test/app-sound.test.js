@@ -1113,11 +1113,15 @@ async function rendered(env, routes, ways) {
         };
       });
       await tapInit(t);
+      // (the context running before the glass starts: a browser's first one can take a while to open its output,
+      // and a start made meanwhile would rise in a context whose time stands still, the level before the lock unmeasured)
+      await t.page.waitForFunction(function () { return window.Hourglass.audio.ctx.state === 'running'; }, null, { timeout: 15000, polling: 50 });
       await t.eval(function () { window.Hourglass.start(); });
       await sleep(11000);                                                    // (the start's rise is over)
       var c0 = await t.eval(function () { return window.Hourglass.audio.ctx.currentTime; });
       await sleep(3000);
       var c1 = await t.eval(function () { return window.Hourglass.audio.ctx.currentTime; });
+      m.c = [c0, c1];
       if (way === 'unmute') { await t.page.keyboard.press('m'); await sleep(400); }   // (muted in the app before the lock)
       // the lock: the page hidden (lateKey: in view) and the context stopped
       await t.eval(function (o) {
@@ -1175,6 +1179,8 @@ function renderedOk(m) {
     v[way] = { ok: bu.pre > 0 && bu.preBlocks > 100 && stopped && bu.ctx === 'running' && told && early >= 5 && loud < -40,
                detail: after.length + ' blocks rendered after the lock until the rise began (' + early + ' of them before the engine had seen the context run), the loudest ' + show(loud) +
                        ' against the output\'s level before the lock; the first five ' + after.slice(0, 5).map(function (x) { return show(dB(x[1], bu.pre)); }).join(', ') +
+                       '; before the lock ' + bu.preBlocks + ' blocks at ' + (bu.pre > 0 ? (20 * Math.log10(bu.pre)).toFixed(1) + ' dBFS' : 'nothing') +
+                       (bu.c ? ' (the context\'s time ' + bu.c.map(function (x) { return x.toFixed(2); }).join(' to ') + ' s)' : '') +
                        '; stopped ' + bu.stopped + (bu.stillStopped ? ', shown ' + bu.stillStopped : '') + ', then ' + bu.ctx + (way === 'unmute' ? ', muted ' + bu.muted : '') + (way === 'volume' ? ', volume ' + bu.volume : '') +
                        ((bu.errors || []).length ? '; ' + j(bu.errors) : '') };
   });
