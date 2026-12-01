@@ -1294,17 +1294,18 @@ let quickOn = false;
  * with Stop. At its end the results are kept for the next open, the bar goes (unless the device was lost by itself: then
  * it stays, saying what happened and what to do) and the sections come back.
  */
-function measuring(on, text = '') {
+function measuring(on, text = '', { stop = true } = {}) {
   if (on) {
     document.body.classList.add('measuring');
-    if (!quickOn) stopNow = false;
-    $('busy').hidden = false; say('busy-text', text);
+    if (!quickOn && !gone) stopNow = false;          // (the graphics stopped: their Stop stays, whatever begins)
+    $('busy').hidden = false; $('b-stop').hidden = !stop; say('busy-text', text);
     return;
   }
   saveResults();
   if (quickOn && !stopNow && !gone) { say('busy-text', ''); return; }
   document.body.classList.remove('measuring');
-  $('busy').hidden = !gone;
+  // (the graphics stopped: the bar stays with what happened and what to do, and no Stop: there is nothing left to stop)
+  $('busy').hidden = !gone; $('b-stop').hidden = !!gone;
   say('busy-text', gone ? gone.says : '');
 }
 /** Measure the quick ones: the rhythm, the costs, the probe scene, about 2 minutes on a phone; Stop ends them all. */
@@ -1315,7 +1316,11 @@ async function runQuick() {
   try {
     for (const part of [runRhythm, runCosts, runProbe]) { if (stopNow || gone) break; await part(); }
   } finally { quickOn = false; measuring(false); render(); }
-  if (!stopNow && !gone) $('s7').scrollIntoView();
+  if (!stopNow && !gone) {
+    $('s7').scrollIntoView();
+    // (a window too large for 3x: the bar says what to do, until the next measure)
+    if (M.notFit(R)) { $('busy').hidden = false; $('b-stop').hidden = true; say('busy-text', FIT_SAYS); }
+  }
 }
 function bindUI() {
   const on = (id, f) => { const e = $(id); if (e) e.addEventListener('click', f); };
@@ -1411,9 +1416,16 @@ function render() {
   const pv = R.probe.vs;
   rowsInto('r-probe', M.isNa(R.probe.regions) ? [['not rendered', R.probe.regions]] : Array.isArray(R.probe.regions) ? R.probe.regions.map(r => [r.name, `${n(r.r, 0)}, ${n(r.g, 0)}, ${n(r.b, 0)}`])
     .concat([['against SwiftShader', pv && typeof pv === 'object' ? `largest ${n(pv.worst.d, 1)} at ${pv.worst.name}, mean ${n(pv.mean, 1)}` : String(pv)]]) : [['not rendered', '']]);
-  say('r-left', M.leftSays(M.missing(R)));
+  say('r-left', leftNow());
   showBuild();
 }
+/**
+ * Section 7's line: the sections still to do (with where the owner does those that are not for here), the measures that failed,
+ * and, when a window too large for 3x had its bursts measured smaller, what to do.
+ */
+function leftNow() { return M.leftSays(M.missing(R), { where: R.meta.where, ios: IOS, run: R.long.ended, failed: M.failedOf(R), extra: M.notFit(R) ? FIT_SAYS : '' }); }
+/** What to do when the window is too large for 3x (section 7's line, and the bar at the end of the quick ones). */
+const FIT_SAYS = '3x did not fit this window: make the window smaller, then tap Measure the quick ones again.';
 function renderLong() {
   const lg = R.long, rows = [['glass', `${P.SHAPES[prefs.shape] ? P.SHAPES[prefs.shape].name : prefs.shape}, Grain ${prefs.grain}` + (lg.heaviest ? `; then the heaviest: ${lg.heaviest.shape}` : '')]];
   if (lg.ended) rows.push(['state', lg.ended], ['screen wake lock', String(lg.wakeLock)]);

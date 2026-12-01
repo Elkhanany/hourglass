@@ -402,11 +402,50 @@ export function sectionsLeft(paths) {
   const keys = new Set((paths || []).map(p => String(p).split(/[.\s]/)[0]));
   return SECTIONS.filter(s => keys.has(s.key)).map(s => `${s.n} ${s.name}`);
 }
-/** The line in section 7: the sections still to do, or that every field is filled. */
-export function leftSays(paths) {
-  if (!paths || !paths.length) return 'Every field is filled.';
-  const s = sectionsLeft(paths);
-  return s.length ? `Still to do: ${s.join(', ')}.` : `Not filled: ${paths.join(', ')}.`;
+const sectionName = key => { const s = SECTIONS.find(x => x.key === key); return `${s.n} ${s.name}`; };
+/**
+ * The measures that failed or were dropped: those with 'n/a: ...' in their place, not one that does not apply here (no
+ * shader-f16). [{ section ('3 Costs'), what, says }], in the page's order. The long run is not among them: a run that did
+ * not end by itself is still to do (leftSays).
+ */
+export function failedOf(r) {
+  const out = [], add = (key, what, v) => { if (isNa(v) && v !== 'n/a: no shader-f16') out.push({ section: sectionName(key), what, says: v }); };
+  const st = r.start || {}, lo = r.loss || {}, rh = r.rhythm || {}, c = r.costs || {}, p = r.probe || {}, ms = v => (v && typeof v === 'object' ? v.ms : v);
+  add('start', 'the first frame', st.firstFrameMs);
+  add('loss', 'the rebuild', lo.rebuildMs);
+  add('rhythm', 'the rhythm', rh.kind);
+  for (const x of Array.isArray(c.composite) ? c.composite : []) add('costs', `the composite at ${x.scale}x, ${x.precision}, ${x.optics}`, x.ms);
+  for (const [k, what] of [['bakeSlice', 'a bake slice'], ['causticSlice', 'a caustic slice'], ['shadow', 'the shadow map'], ['substep', 'Real sand\'s substep'], ['grains', 'its grains'],
+    ['submits', 'one submit against two'], ['blur', 'the panel\'s blur'], ['timestamps', 'timestamp-query']]) add('costs', what, ms(c[k]));
+  if (Array.isArray(c.sweep)) for (const x of c.sweep) add('costs', `the sweep at ${x.scale}x, ${x.iterations} iterations`, x.ms); else add('costs', 'the sweep', c.sweep);
+  add('probe', 'the probe scene', p.regions);
+  return out;
+}
+/** Whether a burst's target was smaller than its scale (the window too large for the device's largest texture at 3x). */
+export function notFit(r) {
+  const c = r.costs || {}, rows = [...(Array.isArray(c.composite) ? c.composite : []), ...(Array.isArray(c.sweep) ? c.sweep : [])].concat(((r.long && r.long.bursts) || []).map(b => ({ scale: 3, used: b.used })));
+  return rows.some(x => fin(x.used) && x.used < x.scale);
+}
+/**
+ * The line in section 7: the sections still to do, or that every field is filled; with o (the page's): where each section is
+ * done when it is not here (o.where: 'Home Screen' runs the thirty minutes; an iPhone, o.ios, loses the device), a long run that
+ * did not end by itself (o.run: R.long.ended) still to do, the measures that failed (o.failed: failedOf's), then o.extra.
+ */
+export function leftSays(paths, o = {}) {
+  const here = typeof o.where === 'string', failed = o.failed || [], keys = new Set((paths || []).map(p => String(p).split(/[.\s]/)[0]));
+  if (typeof o.run === 'string' && o.run !== 'done' && o.run !== 'running') keys.add('long');
+  const secs = SECTIONS.filter(s => keys.has(s.key)).map(s => {
+    const name = `${s.n} ${s.name}`;
+    if (here && s.key === 'long' && o.where !== 'Home Screen') return name + ' (on the iPhone, from the Home Screen)';
+    if (here && s.key === 'loss' && !o.ios) return name + ' (on the iPhone)';
+    return name;
+  });
+  const fsecs = [...new Set(failed.map(f => f.section))];
+  const fails = failed.length ? `${failed.length} measure${failed.length === 1 ? '' : 's'} failed: see ${fsecs.join(', ')}.` : '';
+  const line = secs.length ? `Still to do: ${secs.join(', ')}.` + (fails ? ' ' + fails : '')
+    : paths && paths.length ? `Not filled: ${paths.join(', ')}.` + (fails ? ' ' + fails : '')
+    : fails ? `Every field is filled; ${fails}` : 'Every field is filled.';
+  return line + (o.extra ? ' ' + o.extra : '');
 }
 
 /**

@@ -419,6 +419,7 @@ function sample(M) {
     'where it was opened: the Home Screen, a Safari tab, another browser on the iPhone or a computer (control: Chrome on iOS is not Safari)');
 
   /* ---- what the page says (the served page's review, findings 6-17) ---- */
+  var TEST = fs.readFileSync(path.join(ROOT, 'lab', 'light', 'test.mjs'), 'utf8');
   // 17: the Home Screen sentence only on an iPhone or iPad, by iOS 26's way to it
   var wPC = M.whereSays({ where: 'browser tab', ios: false }), wIOS = M.whereSays({ where: 'Safari tab', ios: true });
   check(wPC === 'You are in: browser tab.' && /from the Home Screen \(•••, Share, Add to Home Screen\) and in a Safari tab/.test(wIOS) && /Home Screen/.test(M.whereSays({ where: 'browser tab', ios: true })),
@@ -439,6 +440,33 @@ function sample(M) {
         ['0 Start', '0 Lose the device', '1 This device', '2 Rhythm', '3 Costs', '4 Thirty minutes', '5 Brighter than white', '6 Same picture'].every(function (x) { return l0.indexOf(x) >= 0; }) &&
         M.leftSays(M.missing(noSec)) === 'Not filled: meta.ua.' && /Not filled: \d+ \(sections 0 Lose the device, 4 Thirty minutes, 5 Brighter than white; /.test(M.summaryText(quickDone)),
     'section 7 names what is still to do after the quick ones (' + lq + '), every section on a fresh open, none when all is filled; a field of no section is named as a field (control); the summary names them too');
+  // (this round's 7) a measure that failed: section 7 says how many and where, not "Every field is filled." alone, and the rules say n/a and why
+  var oneFail = sample(M); oneFail.costs.composite[1].ms = 'n/a: light/composite f16: 12:3 error';
+  var threeFail = sample(M); threeFail.costs.composite[1].ms = 'n/a: x'; threeFail.costs.submits = 'n/a: mapAsync failed'; threeFail.costs.blur = M.DROPPED;
+  var noF16 = sample(M); noF16.costs.composite[1].ms = 'n/a: no shader-f16'; noF16.device.features['shader-f16'] = false;
+  var f1 = M.failedOf(oneFail), f3 = M.failedOf(threeFail), v3 = M.verdicts(threeFail), v1 = M.verdicts(oneFail);
+  var l1 = M.leftSays(M.missing(oneFail), { failed: f1 }), l3 = M.leftSays(M.missing(threeFail), { failed: f3 }), lNo = M.leftSays(M.missing(noF16), { failed: M.failedOf(noF16) });
+  check(l1 === 'Every field is filled; 1 measure failed: see 3 Costs.' && l3 === 'Every field is filled; 3 measures failed: see 3 Costs.' && lNo === 'Every field is filled.' &&
+        v1.R2.ok === null && v1.R2.says === 'n/a: the f16 composite at 3x failed: light/composite f16: 12:3 error' && v3.R9.says === 'n/a: one submit against two failed: mapAsync failed' &&
+        v3.R10.says === 'n/a: the panel\'s blur was dropped: the graphics stopped during it' && M.verdicts(noF16).R2.says === 'n/a: no shader-f16 here' && M.failedOf(sample(M)).length === 0,
+    'a measure that failed: section 7 says so ("' + l1 + '"), and R2, R9 and R10 say n/a and why, as R1 does; no shader-f16 is not a failure (it does not apply)', [l1, l3, v1.R2.says, v3.R9.says].join(' | '));
+  check(M.leftSays(M.missing(oneFail)) === 'Every field is filled.' && /^not measured$/.test(M.verdicts(Object.assign(sample(M), { costs: Object.assign(sample(M).costs, { submits: null }) })).R9.says),
+    'control: without the failed measures given, the line says "Every field is filled." as f2e4293\'s did; a measure never run is "not measured"');
+  // (this round's 16) the sections the owner does elsewhere say where: the thirty minutes from the Home Screen, Lose the device on the iPhone
+  var leftQ = quickDone, pathsQ = M.missing(leftQ);
+  var onPC = M.leftSays(pathsQ, { where: 'browser tab', ios: false }), inSafari = M.leftSays(pathsQ, { where: 'Safari tab', ios: true }), atHome = M.leftSays(pathsQ, { where: 'Home Screen', ios: true });
+  check(onPC === 'Still to do: 0 Lose the device (on the iPhone), 4 Thirty minutes (on the iPhone, from the Home Screen), 5 Brighter than white.' &&
+        inSafari === 'Still to do: 0 Lose the device, 4 Thirty minutes (on the iPhone, from the Home Screen), 5 Brighter than white.' && atHome === 'Still to do: 0 Lose the device, 4 Thirty minutes, 5 Brighter than white.' &&
+        M.leftSays([], { where: 'Home Screen', ios: true, run: 'stopped at minute 3 (owner)' }) === 'Still to do: 4 Thirty minutes.' && M.leftSays([], { where: 'Home Screen', ios: true, run: 'done' }) === 'Every field is filled.',
+    'section 7 says where the sections not for here are done: on the PC "' + onPC + '"; in Safari the thirty minutes are from the Home Screen; there, plain; a run that did not end by itself is still to do', inSafari);
+  check(M.leftSays(pathsQ) === lq && /^Still to do: 0 Lose the device, 4 Thirty minutes, /.test(lq),
+    'control: without where it is open the line names them bare, as f2e4293\'s did on the PC and in Safari');
+  // (this round's 15) a window too large for 3x: section 7, and the bar at the end of the quick ones, say what to do (test.mjs: its words say "window")
+  var tooBig = sample(M); tooBig.costs.composite = tooBig.costs.composite.map(function (x) { return Object.assign({}, x, { used: 2.34 }); });
+  var fitWords = /const FIT_SAYS = '3x did not fit this window: make the window smaller, then tap Measure the quick ones again\.';/.test(TEST) && /extra: M\.notFit\(R\) \? FIT_SAYS : ''/.test(TEST) && /if \(M\.notFit\(R\)\) \{ \$\('busy'\)\.hidden = false; \$\('b-stop'\)\.hidden = true; say\('busy-text', FIT_SAYS\); \}/.test(TEST);
+  check(M.notFit(tooBig) && !M.notFit(sample(M)) && M.notFit(Object.assign(sample(M), { long: Object.assign(sample(M).long, { bursts: [{ phase: 'owner', t: 0, used: 2.9, ms: 1 }] }) })) && fitWords &&
+        M.leftSays(M.missing(tooBig), { extra: 'X.' }) === 'Every field is filled. X.',
+    'a window too large for 3x (a row measured at 2.34x): section 7\'s line and the bar at the end of the quick ones say "3x did not fit this window: make the window smaller, then tap Measure the quick ones again."; at 3x, nothing (control)');
   // 9: a burst's target within the device's largest texture, its scale recorded
   var tP = M.burstTarget(393, 852, 3, 1, 8192), tW = M.burstTarget(2800, 1000, 3, 1, 8192), tW2 = M.burstTarget(2800, 1000, 2, 1, 8192), t4k = M.burstTarget(3840, 2160, 3, 1, 8192), tQ = M.burstTarget(390, 844, 3, 0.1, 8192);
   var asItWas = function (w, h) { return [w * 3, h * 3]; };              // (262bd20: view.w * 3 x view.h * 3)
@@ -474,7 +502,7 @@ function sample(M) {
     'control: the same results as Copy results wrote them before (indented, the whole log) are ' + asWas.length + ' characters, past where some chat apps cut a message; 16.699999999982538 is kept as 16.7, 33000 whole, NaN as text');
   // 14: the page's files of one build: index.html's stamp, test.css's and the scripts' agree
   var HTML = fs.readFileSync(path.join(ROOT, 'lab', 'light', 'index.html'), 'utf8'), CSS = fs.readFileSync(path.join(ROOT, 'lab', 'light', 'test.css'), 'utf8');
-  var TEST = fs.readFileSync(path.join(ROOT, 'lab', 'light', 'test.mjs'), 'utf8'), SANDB = fs.readFileSync(path.join(ROOT, 'realsand', 'build.mjs'), 'utf8');
+  var SANDB = fs.readFileSync(path.join(ROOT, 'realsand', 'build.mjs'), 'utf8');
   var stampHtml = (/<meta name="light-test-build" content="([^"]*)">/.exec(HTML) || [])[1] || '', stampCss = ((/--page-build:\s*([^;]+);/.exec(CSS) || [])[1] || '').trim();
   var lightB = (/export const LIGHT_BUILD = '([^']+)'/.exec(LIGHT) || [])[1], sandB = (/export const BUILD = '([^']+)'/.exec(SANDB) || [])[1], sandE = (/const BUILD_EXPECTED = '([^']+)'/.exec(TEST) || [])[1];
   var files = { html: stampHtml, css: stampCss, page: M.PAGE_BUILD, light: lightB, sand: sandB, sandExpected: sandE }, one = M.filesSay(files);
