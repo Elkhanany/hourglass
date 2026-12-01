@@ -556,7 +556,7 @@ class Light {
     if (this.roomC && this.roomC.gen === `${this.gen.scene}:${this.gen.glass}`) return this.roomC;
     const sc = this.scene, g = this.glassRec, q = g.q, r = sc.room;
     const yt = Pose.tableY(g, sc.frame), win = designWindow(sc), fr = Pose.frameOf(sc.frame);
-    const Rb = fr === 'frame' ? Math.hypot(g.HB + 14 * q, g.frame.capHalf) + 2 * q : Math.hypot(g.HB + g.wall, g.rMax) + 2 * q;
+    const Rb = fr === 'frame' || fr === 'caps' ? Math.hypot(g.HB + 14 * q, g.frame.capHalf) + 2 * q : Math.hypot(g.HB + g.wall, g.rMax) + 2 * q;
     const ring = fr === 'ring' ? g.parts.find(p => p.id === 'ring') : null;
     this.roomC = {
       gen: `${this.gen.scene}:${this.gen.glass}`, q, yt, Rb, frame: fr,
@@ -658,7 +658,7 @@ class Light {
     put('alpha', a.glass, a.sand, a.spill, a.shadow);
     put('edge', i.edge[0], i.edge[1], i.edge[2], i.dither ? 1 : 0);
     put('geo', g.R, g.HB, g.wall, q);
-    put('geo2', R.yt, R.frame === 'frame' ? 1 : R.frame === 'ring' ? 2 : 0, c.nParts, R.Rb);
+    put('geo2', R.yt, R.frame === 'frame' || R.frame === 'caps' ? 1 : R.frame === 'ring' ? 2 : 0, c.nParts, R.Rb);
     const off = Math.hypot(gl.x, gl.y);
     put('absorb', g.absorb[0], g.absorb[1], g.absorb[2], a.shadow * Math.max(0, 1 - off / (6 * q)) * (k >= 0.999 ? 1 : 0));
     put('room', R.wallZ, R.frontZ, R.nosing, sc.room.below.shade);

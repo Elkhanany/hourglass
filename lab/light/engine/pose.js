@@ -40,12 +40,13 @@
   /** The camera's three ways with a turning glass (C1b). */
   var MODES = ['a', 'b', 'c'];
 
-  /** 'frame', 'none' or 'ring' from a frame flag (true / false / a name). */
+  /** 'frame', 'caps', 'none' or 'ring' from a frame flag (true / false / a name). 'caps': the frame's two caps without its posts (the reference's). */
   function frameOf(frame) {
     if (frame === undefined || frame === null || frame === true || frame === 'frame') return 'frame';
+    if (frame === 'caps') return 'caps';
     if (frame === false || frame === 'none') return 'none';
     if (frame === 'ring') return 'ring';
-    throw new Error('pose: no frame "' + frame + '" (frame, none or ring)');
+    throw new Error('pose: no frame "' + frame + '" (frame, caps, none or ring)');
   }
 
   /**
@@ -55,7 +56,7 @@
    */
   function tableY(geo, frame) {
     var f = frameOf(frame), tip = geo.HB + geo.wall;
-    if (f === 'frame') return -(geo.HB + 14 * geo.q);
+    if (f === 'frame' || f === 'caps') return -(geo.HB + 14 * geo.q);
     if (f === 'ring') return -(tip + (RING.h - RING.sink) * geo.q);
     return -(tip + HOVER * 2 * tip);
   }
@@ -63,7 +64,7 @@
   /** h: from the centre to the foot of the body that turns (no hover gap, no ring); w: its widest half-width. */
   function extents(geo, frame) {
     var f = frameOf(frame);
-    if (f === 'frame') return { h: geo.HB + 14 * geo.q, w: geo.capHalf };
+    if (f === 'frame' || f === 'caps') return { h: geo.HB + 14 * geo.q, w: geo.capHalf };
     return { h: geo.HB + geo.wall, w: geo.R + geo.wall };
   }
 
@@ -141,7 +142,7 @@
   /**
    * The pose the engine draws (light.encode) from the app's state:
    *   mode      'a' | 'b' | 'c' (C1b); lift: false for none (today's sizes)
-   *   geo       makeGeometry's; frame: true / false / 'ring'
+   *   geo       makeGeometry's; frame: true / false / 'caps' / 'ring'
    *   angle     sim.angle; base: grav.base; omega: body.w; roll: the camera's (C1c), 0 by default
    *   body      { px, py }: the app's body offset (CSS px), as applyBody has it
    *   zkNow     the zoom applyBody uses (1 in Zen, Z.k0 else); zoom: the live #zoom transform

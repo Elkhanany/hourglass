@@ -171,11 +171,16 @@ check(diffs.length === 0, 'the eight other shapes: profile.js gives gl.js shapeT
     if (Math.abs(r(post, g.HB - 40 * q) - 1.7 * q) > 1e-3 || Math.abs(r(post, g.HB - 9 * q) - 2.9 * q) > 1e-3 || Math.abs(r(post, 0) - 2.61 * q) > 2e-2) faults.push('the post\'s turnings');
     if (post.axis[0] !== g.postX || by['post-left'].axis[0] !== -g.postX || !cap.mirror || !post.mirror) faults.push('the parts\' axes or mirroring');
     if (Pr.frameParts(g, P.profile, { frame: 'none' }).length !== 0) faults.push('parts without the frame');
+    var caps = Pr.frameParts(g, P.profile, { frame: 'caps' });
+    if (caps.length !== 1 || caps[0].id !== 'cap' || JSON.stringify(caps[0]) !== JSON.stringify(cap)) faults.push('the caps alone are not the frame\'s cap');
+    if (Po.tableY(g, 'caps') !== Po.tableY(g, true) || JSON.stringify(Po.extents(g, 'caps')) !== JSON.stringify(Po.extents(g, true))) faults.push('the caps alone do not stand as the frame does');
     var ring = Pr.frameParts(g, P.profile, { frame: 'ring', tableY: Po.tableY(g, 'ring') });
     if (ring.length !== 1 || !ring[0].room || ring[0].mirror || Math.abs(ring[0].base - Po.tableY(g, 'ring')) > 1e-9 ||
       Math.abs(ring[0].base + ring[0].y1 - (-(g.HB + g.wall) + Po.RING.sink * q)) > 1e-9) faults.push('the ring');
   }
-  check(faults.length === 0, 'the frame\'s lathe records: the cap (collar colW, slab capHalf from HB + 3q to the table at HB + 14q), the two posts (1.7q, swells 2.9q, ring 2.6q), none without the frame, C7\'s ring on the table', faults.join('; '));
+  check(faults.length === 0, 'the frame\'s lathe records: the cap (collar colW, slab capHalf from HB + 3q to the table at HB + 14q), the two posts (1.7q, swells 2.9q, ring 2.6q), none without the frame, C7\'s ring on the table; the caps alone (the reference\'s) the same cap, standing as the frame does', faults.join('; '));
+  check(Pr.frameParts(g, P.profile, { frame: 'frame' }).length === 3 && Pr.frameParts(g, P.profile, { frame: 'caps' }).length === 1,
+    'control: the frame has its two posts as well (3 parts against the caps\' 1)');
 })();
 
 /* ---- the rest needs the modules ------------------------------------------------------------ */

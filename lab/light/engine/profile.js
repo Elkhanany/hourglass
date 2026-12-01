@@ -216,7 +216,8 @@
    * x = -postX and +postX (half-width 1.7q; a swell of 2.9q near each end, 14q long; a fine ring of
    * 2.6q at the waist). Mirrored at y = 0, as the frame is point-symmetric. A cap is round, as a
    * turned cap is (the 2-D picture draws its section).
-   *   opts.frame   'frame' (default), 'none' (no parts), 'ring' (C7's turned ring, on the table)
+   *   opts.frame   'frame' (default), 'caps' (the two caps without the posts: the reference's),
+   *                'none' (no parts), 'ring' (C7's turned ring, on the table)
    *   opts.ring    { h, sink, half }: the ring's height, how deep the glass's end sits in it, and its
    *                outer half-width, in q (pose.js RING); opts.tableY: the table's line (pose.js)
    */
@@ -224,11 +225,13 @@
     opts = opts || {};
     var frame = opts.frame === undefined || opts.frame === true ? 'frame' : (opts.frame === false ? 'none' : opts.frame);
     var q = g.q, HB = g.HB, out = [];
-    if (frame === 'frame') {
+    if (frame === 'frame' || frame === 'caps') {
       var colW = collarHalf(g, profile), cy0 = HB - 3.5 * q, cy1 = HB + 3 * q, sy1 = HB + 14 * q;
       out.push(lathe('cap', 0, 0, cy0, sy1, partRows(function (t) {
         return Math.max(roundedHalf(t, cy0, cy1 + 0.5 * q, colW, 1.6 * q), roundedHalf(t, cy1, sy1, g.capHalf, 2.6 * q));
       }, cy0, sy1, PART_N), 'finish'));
+    }
+    if (frame === 'frame') {
       var py1 = HB + 4 * q, post = function (t) {
         var r = roundedHalf(t, 0, py1, 1.7 * q, 1.7 * q);
         if (t <= py1) r = Math.max(r, 1.7 * q);

@@ -126,7 +126,7 @@ export async function renderStill(stillIn, sandPng, progress = () => {}) {
   const sandColor = s.sandColor || (layer && meanSandColor(layer)) || [0.62, 0.42, 0.20];
   await light.setInputs({ edge: s.edge, sandColor, glow: s.glow, alpha: s.alpha, sandTurned: !!(s.sand && s.sand.turned), spill: s.spill });
   const home = s.pose.home || { cx: w / 2, cy: h / 2 };
-  const pose = Po.poseFor({ mode: s.pose.mode, geo, frame: s.scene.frame === 'ring' ? 'ring' : s.scene.frame === 'frame', angle: s.pose.angle,
+  const pose = Po.poseFor({ mode: s.pose.mode, geo, frame: s.scene.frame, angle: s.pose.angle,
     base: s.pose.base, omega: s.pose.omega, roll: s.pose.roll, body: { px: 0, py: 0 }, zkNow: s.pose.zkNow, scale, home,
     box: { w: geo.AW * scale, h: geo.AH * scale }, view: { w, h }, kfHold: 1, dtMs: 16 });
   if (s.pose.pull !== 1) pose.camera.s *= s.pose.pull;

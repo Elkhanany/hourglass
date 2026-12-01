@@ -65,7 +65,7 @@ export const FINISHES = Object.freeze({
  *   sunPath         elevations (degrees, low and noon), sweep (degrees each way about the window's
  *                   normal), home: where on the path [-1 dawn, 0 noon, 1 dusk] the fixed afternoon
  *                   sun is (null: where today's KEY_LIGHT lies on it)
- *   frame           'frame', 'none' or 'ring' (C7); finish: one of FINISHES
+ *   frame           'frame', 'caps' (the caps without the posts), 'none' or 'ring' (C7); finish: one of FINISHES
  */
 export function defaultScene() {
   return {
@@ -226,7 +226,7 @@ export function sceneProblems(s) {
   const p = s.sunPath || {};
   need(isVec(p.elev, 2, 1, 89) && p.elev[0] < p.elev[1] && isNum(p.sweep) && p.sweep >= 0 && p.sweep <= 45 &&
     (p.home === null || (isNum(p.home) && p.home >= -1 && p.home <= 1)), 'sunPath: elev [low, noon] in (1, 89) degrees, sweep 0-45, home null or in [-1, 1]');
-  need(['frame', 'none', 'ring'].includes(s.frame), 'frame: frame, none or ring');
+  need(['frame', 'caps', 'none', 'ring'].includes(s.frame), 'frame: frame, caps, none or ring');
   need(Object.prototype.hasOwnProperty.call(FINISHES, s.finish), `finish: one of ${Object.keys(FINISHES).join(', ')}`);
   if (!out.length) need(JSON.stringify(JSON.parse(JSON.stringify(s))) === JSON.stringify(s), 'the scene is JSON-able');
   return out;
