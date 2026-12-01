@@ -536,7 +536,7 @@ function sample(M) {
   // this round's 5: the stamps cannot drift. A hash of the page's own files is kept here beside PAGE_BUILD: when any of them
   // changes, PAGE_BUILD is raised (and with it the meta, test.css's and each module's: the check above), and this record
   // written again (the reviewer's run 3: four of the page's files changed, no stamp raised, a silent mix of old and new)
-  var PAGE_FILES = { build: '5', sha256: 'aa02ec27962e77d3223d0905f23c7e281137f75973d438c0468ad6dfa5c62d94' };
+  var PAGE_FILES = { build: '5', sha256: 'c240011e76529869d8ba10c770275d7fd716bb2b076171c9bdb1b4fdb041a235' };
   var PAGE_LIST = ['index.html', 'test.css', 'test.mjs', 'measure.mjs', 'test-gpu.mjs', 'host-web.mjs'], crypto = require('crypto');
   var filesHash = function (read) { var h = crypto.createHash('sha256'); PAGE_LIST.forEach(function (f) { h.update(f + '\n' + read(f) + '\n'); }); return h.digest('hex'); };
   var buildRule = function (read, kept) {

@@ -12,11 +12,12 @@
  *    a turning glass, and where the grains are drawn;
  *  - the probe scene's region means;
  *  - a burst's target within the device's largest texture;
- *  - what the page says: where it is open, whether its files are of one build, the sections still
- *    to do and the measures that failed, the results kept from earlier opens (one record an open, three
- *    at most) and what to do when it cannot measure;
- *  - the results: every field, the rules' verdicts (plan B.7 R1-R10), the plain-words summary, and
- *    Copy results' text (compact: some chat apps cut a message near 64,000 characters).
+ *  - what the page says: where it is open and what follows the quick ones there, whether its files are
+ *    of one build, the sections still to do and the measures that failed (and what to do then), the
+ *    results kept from earlier opens (one record an open, three at most), the long runs that earlier
+ *    opens left cut short, and what to do when it cannot measure;
+ *  - the results: every field, the rules' verdicts (plan B.7 R1-R10), section 3's rows, the plain-words
+ *    summary, and Copy results' text (compact: some chat apps cut a message near 64,000 characters).
  *
  * Part of the Hourglass project. License: GPL-3.0-or-later.
  */

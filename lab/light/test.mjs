@@ -35,7 +35,11 @@
  * runs at once and keeps what was measured, and the page says what to do; the results are kept in
  * localStorage after each section and each minute of the long run, and the next open offers them; a burst's
  * target fits the device's largest texture; GPU errors no scope catches go into the results; each measure
- * of section 3 is tried on its own; a page that did not start says so on every section's button.
+ * of section 3 is tried on its own; a page that did not start says so on every section's button. And (its
+ * owner's walk, fix2): the long run keeps its record in localStorage under its open's key, with a Web Lock
+ * while it runs, so that a run cut short (the Home Screen app closed or reloaded by the system) is said at
+ * the next open; section 7 says when there are results not yet copied; the top's Measure and Copy results
+ * stay on the first screen.
  *
  * Part of the Hourglass project. License: GPL-3.0-or-later. Real sand's solver derives from Smoosh
  * (MIT) and EA's PB-MPM (BSD-3-Clause): see ../../realsand/LICENSES.md.
@@ -1735,6 +1739,11 @@ if (QUICK) Object.assign(window.__light, {
   failOnce(job) {
     const l = light, bench = l.bench;
     l.bench = function (enc, target, j, opts) { if (j === job) { l.bench = bench; throw new Error(`test: the ${job} failed`); } return bench.call(l, enc, target, j, opts); };
+  },
+  /** Stop, as the bar's Stop sets it, once the light's next bench of job begins: that measure ends, and the next is not begun. */
+  stopAt(job) {
+    const l = light, bench = l.bench;
+    l.bench = function (enc, target, j, opts) { if (j === job) { l.bench = bench; stopNow = true; } return bench.call(l, enc, target, j, opts); };
   }
 });
 
