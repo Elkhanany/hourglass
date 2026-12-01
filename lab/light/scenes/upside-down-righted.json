@@ -1,0 +1,12 @@
+{
+  "v": 1,
+  "name": "upside-down-righted",
+  "about": "C1c, the alternative (still 13): as still 12 with the room righted by a half turn (roll pi): the table at the screen's top, the right way up as the user sees it. The sheet shows it turned, as the user sees it.",
+  "size": { "w": 393, "h": 852, "dpr": 3 },
+  "glass": { "shape": "classic", "q": 1.08 },
+  "light": { "kind": "sun" },
+  "edge": "#ece9e2",
+  "sand": { "name": "sahara-light", "turned": true },
+  "pose": { "scale": 1.4922, "roll": 3.141592653589793 },
+  "quality": { "optics": "all" }
+}

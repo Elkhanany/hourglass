@@ -1,0 +1,13 @@
+{
+  "v": 1,
+  "name": "rosequartz-own-room",
+  "about": "C2, the alternative (still 14): Rose Quartz with layers in a room of its own, a darker rose taupe wall and table, as the reference's third panel (beside still 5, the one room).",
+  "size": { "w": 393, "h": 852, "dpr": 3 },
+  "glass": { "shape": "classic", "q": 1.08 },
+  "scene": { "room": { "wall": { "albedo": [0.44, 0.32, 0.28] }, "table": { "albedo": [0.54, 0.43, 0.38] } } },
+  "light": { "kind": "sun" },
+  "edge": "#ece9e2",
+  "sand": { "name": "rosequartz-layers-light" },
+  "pose": { "scale": 1.4922 },
+  "quality": { "optics": "all" }
+}

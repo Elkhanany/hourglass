@@ -1,0 +1,13 @@
+{
+  "v": 1,
+  "name": "brass-sun",
+  "about": "The frame in brass in the sun (the choices sheet's check 20), Sahara Quartz, every optic.",
+  "size": { "w": 393, "h": 852, "dpr": 3 },
+  "glass": { "shape": "classic", "q": 1.08 },
+  "scene": { "finish": "brass" },
+  "light": { "kind": "sun" },
+  "edge": "#ece9e2",
+  "sand": { "name": "sahara-light" },
+  "pose": { "scale": 1.4922 },
+  "quality": { "optics": "all" }
+}

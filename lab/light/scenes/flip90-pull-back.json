@@ -1,0 +1,12 @@
+{
+  "v": 1,
+  "name": "flip90-pull-back",
+  "about": "C1b, recommended (still 10): mid-Flip at 90 degrees (turning at 6 rad/s, so the hold applies), the camera pulls back about the glass, which keeps its size against the room (A1's sahara-flip90).",
+  "size": { "w": 393, "h": 852, "dpr": 3 },
+  "glass": { "shape": "classic", "q": 1.08 },
+  "light": { "kind": "sun" },
+  "edge": "#ece9e2",
+  "sand": { "name": "sahara-flip90" },
+  "pose": { "scale": 1.4922, "mode": "a", "angle": 1.5707963267948966, "base": 0, "omega": 6 },
+  "quality": { "optics": "all" }
+}

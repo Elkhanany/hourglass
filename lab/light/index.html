@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Light test">
+<meta name="theme-color" content="#0b0c0e">
+<meta name="robots" content="noindex">
+<title>Light test</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="test.css">
+</head>
+<body>
+<!--
+  Hourglass light test page: the light's scene full screen with Real sand's glass running in it,
+  and what a phone can say about running both. It is not the app and changes nothing in it.
+  Part of the Hourglass project (GPL-3.0-or-later); Real sand's solver derives from Smoosh (MIT)
+  and EA's PB-MPM (BSD-3-Clause): see ../../realsand/LICENSES.md.
+-->
+<div id="stage"></div>
+
+<!-- the app's bottom panel, as styles.css draws it (.panel), for the blur's cost (R10) -->
+<div id="panel-probe" hidden><div class="app-panel"><div class="pill"></div><div class="pill"></div><div class="pill"></div></div></div>
+
+<div id="question" hidden>
+  <p>The graphics device was lost on purpose. Is the last picture of the glass still on the screen?</p>
+  <div class="row"><button id="b-kept-yes">Yes, still there</button><button id="b-kept-no">No, it went</button></div>
+</div>
+
+<div id="busy" hidden><span id="busy-text"></span><button id="b-stop">Stop</button></div>
+
+<main id="sections">
+  <section id="s-top">
+    <h1>Light test</h1>
+    <p class="lead">A test page for the light engine, not the app. It runs Real sand's glass in the light's room and measures what this phone can do.</p>
+    <p id="where"></p>
+    <p id="build" class="small"></p>
+    <p id="crash" class="warn"></p>
+    <p id="status" class="warn"></p>
+    <div id="notice" hidden></div>
+    <div class="col">
+      <button id="b-quick">Measure the quick ones (rhythm, costs, picture)</button>
+      <button id="b-copy-top">Copy results</button>
+    </div>
+    <p class="small">Each section below is one screen: scroll down. Twenty minutes (section 4) runs on its own.</p>
+  </section>
+
+  <section id="s0">
+    <h2>0 Start</h2>
+    <p class="small">Times from opening the page to the first frame. The first open of this build is cold; open it again for a warm one.</p>
+    <div id="r-start" class="kvs"></div>
+    <div class="col"><button id="b-loss">Lose the device</button></div>
+    <p class="small">The page destroys its graphics device, asks whether the last picture stays on screen, then rebuilds everything and times it.</p>
+  </section>
+
+  <section id="s1">
+    <h2>1 This device</h2>
+    <div id="r-device" class="kvs"></div>
+  </section>
+
+  <section id="s2">
+    <h2>2 Rhythm</h2>
+    <p class="small">Ten seconds at rest: the time between the screen's frames says 60, 120, or 30 a second (Low Power Mode).</p>
+    <div class="col"><button id="b-rhythm">Measure (10 s)</button></div>
+    <div id="r-rhythm" class="kvs"></div>
+  </section>
+
+  <section id="s3">
+    <h2>3 Costs</h2>
+    <p class="small">About a minute. Put the phone down and do not touch it. Bursts of 8 and 32 of each job, ten rounds; then the app's panel over the live glass, and without it.</p>
+    <div class="col"><button id="b-costs">Measure (about a minute)</button></div>
+    <div id="r-costs" class="kvs"></div>
+  </section>
+
+  <section id="s4">
+    <h2>4 Twenty minutes</h2>
+    <p class="small">Twenty minutes at your glass, then ten at the heaviest: the hour's sand running, a Flip every 30 s, sand alone and sand with the light by turns. Keep the phone on its charger, the screen on. Pick the glass you use in the app (this page cannot read the app's settings):</p>
+    <div id="shapes" class="seg"></div>
+    <div id="grains" class="seg"></div>
+    <div class="col"><button id="b-long">Start (30 minutes)</button></div>
+    <div id="r-long" class="kvs"></div>
+  </section>
+
+  <section id="s5">
+    <h2>5 Brighter than white</h2>
+    <p class="small">Left: the screen's normal range. Right: the same patches, asking for up to 4 times white.</p>
+    <div class="pair"><canvas id="c-sdr"></canvas><canvas id="c-hdr"></canvas></div>
+    <p>Do the patches on the right glow brighter than white, brighter than those on the left?</p>
+    <div class="row"><button id="b-hdr-yes">Yes</button><button id="b-hdr-no">No</button><button id="b-hdr-not-sure">Not sure</button></div>
+    <div class="col"><button id="b-limit" class="quiet">Limit to standard range</button></div>
+    <div id="r-hdr" class="kvs"></div>
+  </section>
+
+  <section id="s6">
+    <h2>6 Same picture</h2>
+    <p class="small">The light renders a fixed scene with a made-up sand layer; its colours are set beside a computer's.</p>
+    <div class="col"><button id="b-probe">Render</button></div>
+    <div id="r-probe" class="kvs"></div>
+  </section>
+
+  <section id="s7">
+    <h2>7 Results</h2>
+    <p id="r-left" class="small"></p>
+    <div class="col"><button id="b-copy">Copy results</button></div>
+    <p id="copy-note" class="small"></p>
+    <textarea id="results-text" readonly hidden></textarea>
+  </section>
+</main>
+
+<script src="../../glass/shapes.js"></script>
+<script type="module" src="test.mjs"></script>
+</body>
+</html>

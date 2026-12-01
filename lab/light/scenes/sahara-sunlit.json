@@ -1,0 +1,12 @@
+{
+  "v": 1,
+  "name": "sahara-sunlit",
+  "about": "Sahara Quartz in the light look (A1's sahara-light snapshot), the sun at home, every optic, walnut, at rest.",
+  "size": { "w": 393, "h": 852, "dpr": 3 },
+  "glass": { "shape": "classic", "q": 1.08 },
+  "light": { "kind": "sun" },
+  "edge": "#ece9e2",
+  "sand": { "name": "sahara-light" },
+  "pose": { "scale": 1.4922 },
+  "quality": { "optics": "all" }
+}

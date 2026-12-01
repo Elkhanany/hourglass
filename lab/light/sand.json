@@ -1,0 +1,116 @@
+{
+ "v": 1,
+ "about": "The stills' sand layers (A1's snapshots of Real sand in the app, light plan B.8): kept outside the tree, as the stills' input. tools/light-stills.js render refuses a layer that is not byte for byte the one named here, and writes its sha256 into each still's metrics, which the baselines keep. docs/design/light.md says how they were made and where they are kept.",
+ "layers": {
+  "moonstone-dark": {
+   "sha256": "7d529c12d7f40dce8d30ec1e71d3a8267e2d1445f1b5b8841c4f4ada8afedd07",
+   "bytes": 362497,
+   "w": 927,
+   "h": 2028,
+   "look": "dark",
+   "light": "sunlit",
+   "tiltDeg": 0,
+   "key": "app",
+   "thetaDeg": 0
+  },
+  "moonstone-light": {
+   "sha256": "360507930287ef32acd8182959105e351e8366c0864fe84bc560bf51a909c912",
+   "bytes": 364092,
+   "w": 927,
+   "h": 2028,
+   "look": "light",
+   "light": "sunlit",
+   "tiltDeg": 0,
+   "key": "app",
+   "thetaDeg": 0
+  },
+  "rosequartz-layers-dark": {
+   "sha256": "1a5847f1228d9514851c016da42fb25a69b8c974dca905bcc8a3663087777357",
+   "bytes": 383776,
+   "w": 927,
+   "h": 2028,
+   "look": "dark",
+   "light": "sunlit",
+   "tiltDeg": 0,
+   "key": "app",
+   "thetaDeg": 0
+  },
+  "rosequartz-layers-light": {
+   "sha256": "032f189bd28f02ef503b2422c77b39f314607c285489650e730b9cd41f8ffeb3",
+   "bytes": 384033,
+   "w": 927,
+   "h": 2028,
+   "look": "light",
+   "light": "sunlit",
+   "tiltDeg": 0,
+   "key": "app",
+   "thetaDeg": 0
+  },
+  "sahara-dark": {
+   "sha256": "1053e487917012bfab2600e94d41ad5854ddfb46b39610ef722f0f5c57730f4e",
+   "bytes": 401124,
+   "w": 927,
+   "h": 2028,
+   "look": "dark",
+   "light": "sunlit",
+   "tiltDeg": 0,
+   "key": "app",
+   "thetaDeg": 0
+  },
+  "sahara-flip90": {
+   "sha256": "a6b8273f68d23e7752e1cfb4d93038b1f554d20413c410570235899cf45833f3",
+   "bytes": 439876,
+   "w": 927,
+   "h": 2028,
+   "look": "light",
+   "light": "sunlit",
+   "tiltDeg": 0,
+   "key": "app",
+   "thetaDeg": 90
+  },
+  "sahara-lean30-base": {
+   "sha256": "6075583aeef682ac88deb4a0afd11ef34f807b5323f8ee09e4b3f4891759f274",
+   "bytes": 419173,
+   "w": 927,
+   "h": 2028,
+   "look": "light",
+   "light": "sunlit",
+   "tiltDeg": 30,
+   "key": "angle + base (harness-only patch)",
+   "thetaDeg": 0
+  },
+  "sahara-lean30-tilt": {
+   "sha256": "3a1a659eb42720ee0b1baf2b7ddf4db42655a7394df6b9b74cf32049f128ca43",
+   "bytes": 414291,
+   "w": 927,
+   "h": 2028,
+   "look": "light",
+   "light": "sunlit",
+   "tiltDeg": 30,
+   "key": "app",
+   "thetaDeg": 0
+  },
+  "sahara-light": {
+   "sha256": "d190d713de4312ef279e87d70a48d680ccbb33d10f00351da5a5746c2cdb5316",
+   "bytes": 399432,
+   "w": 927,
+   "h": 2028,
+   "look": "light",
+   "light": "sunlit",
+   "tiltDeg": 0,
+   "key": "app",
+   "thetaDeg": 0
+  },
+  "sahara-soft": {
+   "sha256": "717271114401c0e5756de1a021a52fd6ea385fd5c77fc78675469174bab4b9e8",
+   "bytes": 393748,
+   "w": 927,
+   "h": 2028,
+   "look": "light",
+   "light": "soft",
+   "tiltDeg": 0,
+   "key": "app",
+   "thetaDeg": 0
+  }
+ }
+}

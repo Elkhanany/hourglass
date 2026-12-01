@@ -1,0 +1,12 @@
+{
+  "v": 1,
+  "name": "between-controls",
+  "about": "Check 22: the camera between the controls (not Zen): the glass at the app's zoom and centre between its controls (tools/light-stills.js bar reads them off the app: a phone of 393 x 852, no safe areas); the sheet lays today's bars over it from a screenshot of the app.",
+  "size": { "w": 393, "h": 852, "dpr": 3 },
+  "glass": { "shape": "classic", "q": 1.08 },
+  "light": { "kind": "sun" },
+  "edge": "#ece9e2",
+  "sand": { "name": "sahara-light" },
+  "pose": { "scale": 1.4922, "zkNow": 0.7824, "home": { "cx": 196.5, "cy": 414.8 } },
+  "quality": { "optics": "all" }
+}

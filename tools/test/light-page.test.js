@@ -1,0 +1,371 @@
+#!/usr/bin/env node
+/*
+ * The light test page's arithmetic (lab/light/measure.mjs) in Node, without a browser: what the
+ * phone page computes from what it measures.
+ *
+ * Checks, each with its control (a wrong input or a wrong version that the check must catch):
+ *  - the display's rhythm: 60, 120 and 30 a second (30: Low Power Mode suspected) from the
+ *    median time between frames, another rhythm named as such; the p95 is the nearest rank;
+ *  - a burst's cost removes a submit's fixed latency (the sand lab's burstCost); the synthetic
+ *    sweep's line per scale, whether its cost follows the pixels, and where the loop costs as
+ *    much as the pass;
+ *  - the heat guard counts as realsand/modes.mjs does: slower than 0.6 of real time for 20 s
+ *    in a row (not 19.9 s, and a frame at 0.6 starts the count again);
+ *  - the long run's schedule: sand only first, then sand with the light, by turns; one Flip in
+ *    the middle of each segment; a burst every 5 minutes from the start; events between frames
+ *    counted once, however the frames fall;
+ *  - cold on the first open of a build (another page, light or sand build is another build),
+ *    warm after, with the opens counted and the last starts kept;
+ *  - the turning glass's pose is the engine's pose.js's (light-unit holds its pull-back to app.js
+ *    applyBody's) from what the page gives it: the camera on the window's centre at the Zen size,
+ *    pulled back while the glass spins to fit the frame's diagonal at its CSS size (control: the
+ *    frame's box in cells), the glass lifted and the camera with it; the Flip's ease; the sand's
+ *    field in a turned glass is app-sand.mjs's upright field;
+ *  - where the grains are drawn: into the sand texture by its cellToTexel, at the texel the engine
+ *    reads (its two scales: control, their mean for both), onto a canvas as the sand lab's
+ *    grainLook draws them (an earlier version of this file had a sign wrong: control);
+ *  - the sunlit sand (host-web.mjs), as the app draws Real sand by default: the tone table's layout
+ *    as grains.mjs reads it (control: its bytes the other way round), the app's own key on sand alone
+ *    as app-sand.mjs _litLook turns it (its lines still there; control: turned the other way), every
+ *    field of look.lit that encode reads (control: one left out); the summary says which light;
+ *  - the probe's region means, rgba and bgra;
+ *  - the results: every field (a null, a number that is not finite or an empty list that must
+ *    hold something is named), the rules' verdicts at their limits, the summary in plain words,
+ *    the JSON after it; where the page was opened;
+ *  - the module touches no page and no GPU (it runs here).
+ *
+ *   node tools/test/light-page.test.js
+ */
+'use strict';
+var path = require('path'), fs = require('fs');
+var count = 0, failures = 0;
+function check(ok, what, detail) {
+  count++; if (!ok) failures++;
+  console.log((ok ? 'ok    ' : 'FAIL  ') + what + (detail !== undefined && detail !== '' ? '  — ' + detail : ''));
+}
+var ROOT = path.join(__dirname, '..', '..');
+var near = function (a, b, e) { return Math.abs(a - b) <= e; };
+
+/** A results object with every field filled, as a phone's would be (the schema in one place: measure.mjs newResults). */
+function sample(M) {
+  var r = M.newResults();
+  Object.assign(r.meta, { light: 'optics-1', lightKind: 'engine', sand: '11', sandExpected: '11', sandLight: 'sunlit, as the app draws it by default', ua: 'Mozilla/5.0 (iPhone; CPU iPhone OS 26_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.1 Mobile/15E148 Safari/604.1',
+    where: 'Safari tab', standalone: false, quick: false, when: '2026-11-30T20:00:00Z', amount: '60 min' });
+  Object.assign(r.start, { kind: 'cold', opens: 1, adapterMs: 12, deviceMs: 30, sandPipelinesMs: 400, lightPipelinesMs: 120,
+    pipelines: [{ label: 'lab g2p2g', kind: 'compute', ms: 210 }, { label: 'light/composite', kind: 'render', ms: 90 }], bakeMs: 3.2, firstFrameMs: 900,
+    history: [{ kind: 'cold', firstFrameMs: 900, at: '2026-11-30T20:00:00Z' }] });
+  Object.assign(r.loss, { kept: 'yes', probe: 'kept', rebuildMs: 640, parts: { device: 40, pipelines: 420, light: 100, firstFrame: 80 } });
+  Object.assign(r.device, { gpu: true, adapter: { vendor: 'apple', architecture: 'common-3', device: '', description: '' }, fallback: false,
+    features: { 'shader-f16': true, 'timestamp-query': false, 'float32-filterable': true, 'rg11b10ufloat-renderable': true },
+    limits: { maxTextureDimension2D: 16384 }, format: 'bgra8unorm', deviceError: 'none', hdrMedia: true, p3: true, dpr: 3, screen: { w: 393, h: 852 }, viewport: { w: 393, h: 852 },
+    realWhy: { stops: false, code: 'none', says: 'Real sand would run here', checks: [{ code: 'nogpu', ok: true }] } });
+  Object.assign(r.rhythm, { n: 600, median: 16.67, p95: 17.4, hz: 60, kind: '60', lowPower: false });
+  Object.assign(r.costs, {
+    composite: [{ scale: 3, precision: 'f32', optics: 'step2', ms: 1.5, mpx: 3.0 }, { scale: 3, precision: 'f16', optics: 'step2', ms: 1.2, mpx: 3.0 }],
+    bakeSlice: { ms: 0.3 }, causticSlice: { ms: 0.4 }, shadow: { ms: 0.2 }, substep: { ms: 1.4, small: 24, big: 96, points: 33000 }, grains: { ms: 0.8 },
+    submits: { one: 14, two: 14.2, extraPct: 1.4 }, blur: { with: { gpuMs: 15, rafMedian: 16.7 }, without: { gpuMs: 14.8, rafMedian: 16.7 }, costMs: 0.2, breaks: false },
+    sweep: [{ scale: 3, iterations: 0, ms: 0.3, mpx: 3 }, { scale: 3, iterations: 32, ms: 0.6, mpx: 3 }], sweepSays: 'the loop\'s cost follows the pixels',
+    timestamps: { offered: false, passes: [] } });
+  Object.assign(r.long, { owner: { shape: 'classic', grain: 'classic' }, heaviest: { shape: 'onion' },
+    segments: [{ phase: 'owner', index: 0, kind: 'sand', s: 30 }], minutes: [{ phase: 'owner', minute: 0, rafMedian: 16.7 }], bursts: [{ phase: 'owner', t: 0, ms: 1.5 }],
+    wakeLock: 'held', ended: 'done',
+    totals: { sand: { minutes: 15, drawnPerS: 60, substepsPerS: 478, simReal: 0.99, skipped: 3, rafMedian: 16.7, heldShare: 0.01, guardTrips: 0 },
+              light: { minutes: 15, drawnPerS: 58, substepsPerS: 470, simReal: 0.98, skipped: 9, rafMedian: 16.7, heldShare: 0.02, guardTrips: 0 } } });
+  Object.assign(r.hdr, { answer: 'no', echo: { toneMapping: { mode: 'extended' } }, media: true, limitTried: true });
+  Object.assign(r.probe, { w: 360, h: 780, regions: [{ name: 'sand', r: 200, g: 170, b: 120, n: 100 }], vs: { against: 'swiftshader (light optics-1)', worst: { name: 'sand', d: 1.5 }, mean: 0.7, n: 13 } });
+  r.crash.lastRun = 'none';
+  return r;
+}
+
+(async function () {
+  var M = await import(path.join(ROOT, 'lab', 'light', 'measure.mjs'));
+  var HW = await import(path.join(ROOT, 'lab', 'light', 'host-web.mjs'));
+  var T = await import(path.join(ROOT, 'lab', 'sand', 'timer.mjs'));
+  var MODES = (await import(path.join(ROOT, 'realsand', 'modes.mjs'))).MODES;
+
+  /* ---- the module is pure ---- */
+  var SRC = fs.readFileSync(path.join(ROOT, 'lab', 'light', 'measure.mjs'), 'utf8');
+  var impure = function (src) {
+    var code = src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
+    return ['document', 'window', 'navigator', 'requestAnimationFrame', 'performance', 'localStorage', 'sessionStorage', 'GPUBufferUsage', 'GPUTextureUsage', 'fetch']
+      .filter(function (w) { return new RegExp('\\b' + w + '\\b').test(code); });
+  };
+  check(impure(SRC).length === 0 && M.median === T.median && M.burstCost === T.burstCost,
+    'measure.mjs touches no page and no GPU, and its median and burstCost are the sand lab\'s own (lab/sand/timer.mjs)', impure(SRC).join(', '));
+  check(impure('const x = 1;\nfunction f() { return document.body; }').join() === 'document' && impure('// document.body in a comment\n').length === 0,
+    '... and that check finds a page global in code, not in a comment (control)');
+
+  /* ---- the rhythm ---- */
+  var jitter = function (ms, n, amp) { var a = []; for (var i = 0; i < n; i++) a.push(ms + amp * Math.sin(i * 1.7)); return a; };
+  var c60 = M.cadence(jitter(1000 / 60, 600, 0.8)), c120 = M.cadence(jitter(1000 / 120, 600, 0.4)), c30 = M.cadence(jitter(1000 / 30, 300, 1.5)), c90 = M.cadence(jitter(1000 / 90, 300, 0.3));
+  check(c60.kind === '60' && !c60.lowPower && near(c60.hz, 60, 1) && c120.kind === '120' && c30.kind === '30' && c30.lowPower && c90.kind === 'other' && near(c90.hz, 90, 1.5),
+    'the rhythm: 60, 120 and 30 a second (30: Low Power Mode suspected); 90 is another rhythm, by its rate', [c60, c120, c30, c90].map(function (c) { return c.kind + ' ' + c.median.toFixed(2); }).join(', '));
+  var dropped = jitter(1000 / 60, 100, 0.2);
+  for (var di = 0; di < 100; di += 10) dropped[di] = 2000 / 60;            // every tenth frame missed: still 60 by the median, p95 shows it
+  var cd = M.cadence(dropped), stamps = [0];
+  for (var si = 0; si < 10; si++) stamps.push(stamps[si] + 16 + (si % 2));
+  check(cd.kind === '60' && near(cd.p95, 2000 / 60, 0.01) && M.percentile([5, 1, 4, 2, 3], 95) === 5 && M.percentile([5, 1, 4, 2, 3], 40) === 2 &&
+        M.intervalsOf(stamps).join() === '16,17,16,17,16,17,16,17,16,17' && M.cadence([NaN, -1, 0]).kind === 'other',
+    '... a frame missed in ten leaves it 60 a second with the p95 at two frames (nearest rank); nothing measured is another rhythm, not 60 (control)');
+
+  /* ---- bursts ---- */
+  var small = [], big = [];
+  for (var bi = 0; bi < 10; bi++) { small.push(2 + 8 * 0.5 + 0.05 * Math.sin(bi)); big.push(2 + 32 * 0.5 + 0.05 * Math.cos(bi)); }
+  var b = M.burstOf(small, big, 8, 32);
+  check(near(b.ms, 0.5, 0.01) && near(b.fixed, 2, 0.1) && b.rounds === 10 && !near(M.median(big) / 32, 0.5, 0.05),
+    'a burst\'s cost is the slope, 0.5 ms a unit, with 2 ms of a submit\'s latency removed; the big burst over its count (0.56) would not have it (control)', JSON.stringify({ ms: b.ms.toFixed(4), fixed: b.fixed.toFixed(3) }));
+  var rows = [], fixedRows = [];
+  [[3, 9.0], [2, 4.0]].forEach(function (s) {
+    [0, 32, 128, 512].forEach(function (it) {
+      rows.push({ scale: s[0], iterations: it, mpx: s[1], ms: s[1] * (0.1 + 0.002 * it) });
+      fixedRows.push({ scale: s[0], iterations: it, mpx: s[1], ms: 1 + s[1] * 0.002 * it });
+    });
+  });
+  var sw = M.sweepSays(rows), sf = M.sweepSays(fixedRows);
+  check(near(sw.scales[3].base, 0.9, 1e-9) && near(sw.scales[3].perIterMpx, 0.002, 1e-12) && near(sw.scales[3].breakEven, 50, 1e-6) && sw.follows.base && sw.follows.loop && /follows the pixels/.test(sw.says) && /about 50 iterations/.test(sw.says),
+    'the sweep: the line per scale (0.1 ms a megapixel, 2 us an iteration a megapixel), the loop as dear as the pass at 50 iterations, the cost following the pixels', sw.says);
+  check(!sf.follows.base && sf.follows.loop && /a fixed part/.test(sf.says),
+    '... and a pass with a fixed millisecond is found not to follow the pixels (control)', sf.says);
+
+  /* ---- the heat guard ---- */
+  var run = function (secs, ratioAt) {
+    var g = M.newGuard(), trips = [];
+    for (var f = 0; f <= secs * 60; f++) { var t = f * 1000 / 60; if (M.guardStep(g, t, ratioAt(t))) trips.push(t); }
+    return trips;
+  };
+  var t1 = run(45, function () { return 0.5; }), t2 = run(19.9, function () { return 0.5; }), t3 = run(45, function (t) { return near(t, 10000, 9) ? 0.6 : 0.5; });
+  check(MODES.GUARD_RATIO === 0.6 && MODES.GUARD_MS === 20000 && t1.length === 2 && near(t1[0], 20000, 17) && near(t1[1], 40017, 17) && t2.length === 0 && t3.length === 1 && t3[0] >= 30000,
+    'the heat guard counts as realsand/modes.mjs: a trip after 20 s under 0.6 of real time (two in 45 s), none in 19.9 s, and one frame at 0.6 starts the count again (control)',
+    JSON.stringify({ t1: t1.map(Math.round), t2: t2.length, t3: t3.map(Math.round) }));
+
+  /* ---- the long run's schedule ---- */
+  var L = M.LONG_RUN, ph = L.phases[0];
+  var flips = [], bursts = [], prev = -1, kinds = {}, perSeg = {};
+  for (var fr = 0; fr <= ph.s * 60; fr++) {
+    var tt = fr / 60;
+    M.eventsIn(prev, tt, L, ph.s).forEach(function (e) {
+      (e.kind === 'flip' ? flips : bursts).push(e.t);
+      if (e.kind === 'flip') { var sg = M.segmentAt(e.t, L); perSeg[sg.index] = (perSeg[sg.index] || 0) + 1; }
+    });
+    if (tt < ph.s) kinds[M.segmentAt(tt, L).index] = M.segmentAt(tt, L).kind;
+    prev = tt;
+  }
+  var segs = Object.keys(kinds).length, alt = Object.keys(kinds).every(function (k) { return kinds[k] === (k % 2 ? 'light' : 'sand'); });
+  check(ph.id === 'owner' && ph.s === 1200 && L.phases[1].id === 'heaviest' && L.phases[1].s === 600 && segs === 40 && alt && flips.length === 40 &&
+        Object.keys(perSeg).length === 40 && Object.keys(perSeg).every(function (k) { return perSeg[k] === 1; }) && flips[0] === 15 && bursts.join() === '0,300,600,900',
+    'the long run: 20 minutes at the owner\'s glass then 10 at the heaviest; 40 segments of 30 s, sand only first and then by turns; one Flip in the middle of each; a burst at 0, 5, 10 and 15 minutes',
+    JSON.stringify({ segs: segs, flips: flips.length, bursts: bursts }));
+  var once = 0, a = M.eventsIn(14.9, 15, L, 1200), bnd = M.eventsIn(15, 15.1, L, 1200), late = M.eventsIn(1190, 1300, L, 1200);
+  once = a.length + bnd.length;
+  check(once === 1 && a.length === 1 && late.filter(function (e) { return e.kind === 'burst'; }).length === 0 && late.every(function (e) { return e.t <= 1200; }) &&
+        M.eventsIn(-1, 0, L, 1200).map(function (e) { return e.kind; }).join() === 'burst' && M.eventsIn(0, 0.016, L, 1200).length === 0,
+    '... an event on a frame\'s edge is counted once (in (t0, t1]), none past the phase\'s end, the run\'s first burst at t = 0 and not again (control: the edges)');
+  check(M.LONG_QUICK.phases.every(function (p) { return p.s <= 10; }) && M.LONG_QUICK.seg * 2 <= M.LONG_QUICK.phases[0].s,
+    '?quick=1 runs the same schedule in seconds, with both kinds of segment in each phase');
+
+  /* ---- cold and warm ---- */
+  var st = M.stampOf('1', 'optics-1', '11');
+  var k1 = M.startKind(null, st), s1 = M.withStart(k1.next, k1.kind, 2500, 'a'), k2 = M.startKind(s1, st), s2 = M.withStart(k2.next, k2.kind, 700, 'b');
+  var k3 = M.startKind(s2, M.stampOf('1', 'optics-1', '12')), k4 = M.startKind({ stamp: st, opens: 'x' }, st), k5 = M.startKind('garbage', st);
+  check(k1.kind === 'cold' && k1.opens === 1 && k2.kind === 'warm' && k2.opens === 2 && s2.history.length === 2 && s2.history[0].kind === 'cold' && s2.history[1].firstFrameMs === 700 &&
+        k3.kind === 'cold' && k3.opens === 1 && k3.next.history.length === 0 && k4.kind === 'warm' && k4.opens === 1 && k5.kind === 'cold',
+    'cold on the first open of a build, warm after (opens counted, the starts kept); another sand build is another build (control); a record without a count starts it again',
+    JSON.stringify([k1.kind, k2.kind, k3.kind, k4.opens, k5.kind]));
+  var many = { stamp: st, opens: 9, history: [1, 2, 3, 4, 5, 6, 7].map(function (i) { return { kind: 'warm', firstFrameMs: i }; }) };
+  check(M.withStart(M.startKind(many, st).next, 'warm', 8, 'z').history.length === 5, '... and keeps the last five starts');
+
+  /* ---- the turning glass: what the page gives the engine's pose.js ---- */
+  var Po = require(path.join(ROOT, 'lab', 'light', 'engine', 'pose.js')), Ph = require('./lib/load-physics.js').P;
+  var geo = Ph.makeGeometry(1.08), vw = 393, vh = 852, s0 = Math.min(0.94 * vw / geo.AW, 0.86 * vh / geo.AH);
+  var view = { w: vw, h: vh, s0: s0, cx: vw / 2, cy: vh / 2 }, dg = s0 * Math.hypot(geo.AW, geo.AH), hFoot = geo.HB + 14 * geo.q;
+  var poseAt = function (th, w, input) { return Po.poseFor((input || M.poseInput)({ theta: th, w: w, dtMs: 16, kfHold: 1, view: view, geo: geo, frame: 'frame' })); };
+  var rest = poseAt(0, 0), spin = poseAt(Math.PI / 2, 4), down = poseAt(Math.PI, 0);
+  check(rest.camera.cx === vw / 2 && rest.camera.cy === vh / 2 && rest.camera.s === s0 && rest.camera.roll === 0 && rest.glass.x === 0 && rest.glass.y === 0 && rest.glass.theta === 0 && rest.glass.k === 1 &&
+        near(down.glass.y, 0, 1e-9) && near(down.camera.cy, vh / 2, 1e-9) && down.camera.s === s0 &&
+        near(spin.kf, 0.97 * vw / dg, 1e-12) && near(spin.camera.s, s0 * spin.kf, 1e-12) && near(spin.glass.y, 0.04 * hFoot, 1e-9) &&
+        near(spin.camera.cy, vh / 2 - spin.glass.y * spin.camera.s, 1e-9) && spin.glass.k === 1 && spin.glass.theta === Math.PI / 2,
+    'the page\'s pose (the engine\'s pose.js, C1b (a)) on a phone: at rest the camera on the window\'s centre at s0 CSS px a cell and the glass on the table, upside down the same; spinning at 90 degrees, pulled back to fit the frame\'s diagonal across the window (kf ' + spin.kf.toFixed(3) + '), the glass lifted by the hand lift (' + spin.glass.y.toFixed(2) + ' cells) and the camera with it',
+    JSON.stringify({ kf: spin.kf, lift: spin.glass.y, cy: spin.camera.cy }));
+  var inCells = function (o) { var x = M.poseInput(o); x.box = { w: geo.AW, h: geo.AH }; return x; }, bad = poseAt(Math.PI / 2, 4, inCells);
+  check(dg * bad.kf > 0.97 * vw + 100,
+    '... and the frame\'s box given in cells, not CSS px, pulls back too little: the spinning frame\'s diagonal ' + Math.round(dg * bad.kf) + ' px across a window of ' + vw + ' (control)');
+  var f0 = M.flipAt(0, 0, Math.PI), fm = M.flipAt(0.5, 0, Math.PI), f1 = M.flipAt(1, 0, Math.PI);
+  check(f0.theta === 0 && f0.w === 0 && near(fm.theta, Math.PI / 2, 1e-12) && near(fm.w, Math.PI * Math.PI / 2 / M.FLIP_S, 1e-12) && near(fm.alpha, 0, 1e-9) && f1.theta === Math.PI && f1.w === 0,
+    'the Flip: the sand lab\'s eased half turn in 1.2 s, fastest half way');
+  var G = 2145, fl = M.fieldFor(0, 0, 0, G, 0.09), fp = M.fieldFor(Math.PI, 0, 0, G, 0.09), fq = M.fieldFor(Math.PI / 2, 2, 3, G, 0.09);
+  check(fl.gravity[0] === 0 && fl.gravity[1] === -G && near(fp.gravity[1], G, 1e-9) && near(fq.gravity[0], G, 1e-9) && near(fq.gravity[1], 0, 1e-9) &&
+        near(fq.omega, -2 * 0.3, 1e-12) && near(fq.alpha, -3 * 0.09, 1e-12) && near(fq.cor, 0.3, 1e-12) && fq.gate === false,
+    'the sand\'s field: down the grid upright, up it upside down, along +x turned a quarter clockwise (app-sand.mjs _uprightField), the turning scaled by the square root of lambda and by lambda');
+
+  /* ---- where the grains are drawn ---- */
+  var g = { cx: 68.5, cy: 151.0 }, s = 0.65, c2t = { scale: 4.2, x0: 412, y0: 930 }, W = 824, H = 1860;
+  var lt = M.lookIntoTexture(g, s, c2t, W, H), toTexel = function (c) { return [(c[0] + 1) / 2 * W, (1 - c[1]) / 2 * H]; };
+  var neck = toTexel(M.clipOf(lt, g.cx, g.cy)), up10 = toTexel(M.clipOf(lt, g.cx, g.cy + 10 * s)), right5 = toTexel(M.clipOf(lt, g.cx + 5 * s, g.cy));
+  check(near(neck[0], 412, 1e-6) && near(neck[1], 930, 1e-6) && near(up10[1], 930 - 42, 1e-6) && near(up10[0], 412, 1e-6) && near(right5[0], 412 + 21, 1e-6),
+    'into the sand texture: the neck at cellToTexel\'s origin, 10 cells up 42 texels higher, 5 cells right 21 texels on', JSON.stringify({ neck: neck, up10: up10 }));
+  // the engine's sand layer has a scale each way (light.mjs: its size over the glass's box, each rounded to whole texels, or a size forced on it)
+  var c2 = { scale: 4.2, scaleX: 4.0, scaleY: 4.4, x0: 412, y0: 930 }, l2 = M.lookIntoTexture(g, s, c2, W, H);
+  var n2 = toTexel(M.clipOf(l2, g.cx, g.cy)), up100 = toTexel(M.clipOf(l2, g.cx, g.cy + 100 * s)), right50 = toTexel(M.clipOf(l2, g.cx + 50 * s, g.cy));
+  var LIGHT = fs.readFileSync(path.join(ROOT, 'lab', 'light', 'engine', 'light.mjs'), 'utf8'), GLASS = fs.readFileSync(path.join(ROOT, 'lab', 'light', 'engine', 'wgsl', 'glass.mjs'), 'utf8');
+  var reads = function (light, wgsl) { return /put\('sandMap', m\.scaleX, m\.scaleY, m\.x0, m\.y0\)/.test(light) && wgsl.indexOf('(U.sandMap.z + p.x * U.sandMap.x) / U.sandSz.x, (U.sandMap.w - p.y * U.sandMap.y) / U.sandSz.y') >= 0; };
+  check(near(n2[0], 412, 1e-6) && near(n2[1], 930, 1e-6) && near(up100[1], 930 - 440, 1e-6) && near(right50[0], 412 + 200, 1e-6) && reads(LIGHT, GLASS) &&
+        !reads(LIGHT.replace('m.scaleX, m.scaleY', 'm.scale, m.scale'), GLASS),
+    '... and where the engine reads it (x0 + scaleX x, y0 - scaleY y: its uniform and its WGSL, a change there found) when the two scales differ: 100 cells up 440 texels higher, 50 cells right 200 on',
+    JSON.stringify({ up100: up100, right50: right50 }));
+  var l1 = M.lookIntoTexture(g, s, { scale: c2.scale, x0: 412, y0: 930 }, W, H), up1 = toTexel(M.clipOf(l1, g.cx, g.cy + 100 * s));
+  check(Math.abs(up1[1] - up100[1]) > 19,
+    '... where their mean for both puts the grains ' + Math.abs(up1[1] - up100[1]).toFixed(0) + ' texels off (control)');
+  // the sand lab's grainLook (lab/sand/main.mjs), with its k the CSS px a grid cell
+  var labLook = function (th, k, hx, hy, Wc, Hc) {
+    var c = Math.cos(th), sn = Math.sin(th);
+    return { m: [2 * k * c / Wc, 2 * k * sn / Wc, -2 * k * sn / Hc, 2 * k * c / Hc], o: [2 / Wc * (hx - k * c * g.cx - k * sn * g.cy) - 1, 1 - 2 / Hc * (hy - k * sn * g.cx + k * c * g.cy)] };
+  };
+  var worst = 0;
+  [0, 0.4, Math.PI / 2, 2.5, Math.PI].forEach(function (th) {
+    var mine = M.lookOntoScreen(g, s, th, 1.7, 196, 420, 393, 852), lab = labLook(th, 1.7 / s, 196, 420, 393, 852);
+    for (var i = 0; i < 4; i++) worst = Math.max(worst, Math.abs(mine.m[i] - lab.m[i]));
+    for (var j = 0; j < 2; j++) worst = Math.max(worst, Math.abs(mine.o[j] - lab.o[j]));
+  });
+  var q = M.lookOntoScreen(g, s, Math.PI / 2, 1.7, 196, 420, 393, 852), tip = M.clipOf(q, g.cx, g.cy + 100 * s), px = [(tip[0] + 1) / 2 * 393, (1 - tip[1]) / 2 * 852];
+  check(worst < 1e-12 && near(px[0], 196 + 170, 1e-9) && near(px[1], 420, 1e-9),
+    'onto a canvas as the sand lab\'s grainLook draws (five angles); turned a quarter clockwise, the top bulb points right', 'largest difference ' + worst.toExponential(1));
+  var wrong = { m: [q.m[0], q.m[1], -q.m[2], q.m[3]], o: q.o }, tipW = M.clipOf(wrong, g.cx + 100 * s, g.cy);
+  check(Math.abs((1 - tipW[1]) / 2 * 852 - 420) > 100,
+    '... and the earlier version\'s sign (the y row\'s x term) puts the glass\'s side off by over 100 px (control)');
+
+  /* ---- the sunlit sand (the app draws Real sand Sunlit by default) ---- */
+  (function () {
+    // the tone table: 48 levels x 256 seeds, r in the low byte (unpack4x8unorm), the seed's kind in the alpha byte
+    var pal = new Float32Array(1024);
+    for (var s = 0; s < 256; s++) pal.set([0.5, 0.25, 0.75, s >= 240 ? 2 : 1], 4 * s);
+    var t = HW.toneTable(pal), dec = function (c) { return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); };
+    var enc = function (c) { return c <= 0.0031308 ? 12.92 * c : 1.055 * Math.pow(c, 1 / 2.4) - 0.055; };
+    var want = function (l, c) { return Math.round(255 * enc(Math.min(1, dec(c) * (0.3245 + 0.031 * l)))); };
+    var tableFaults = function (tab) {
+      var out = [];
+      if (tab.length !== 48 * 256) out.push('length ' + tab.length);
+      [3, 22, 44].forEach(function (l) {
+        var v = tab[(l << 8) | 7], m = tab[(l << 8) | 250];
+        if ((v & 255) !== want(l, 0.5) || ((v >>> 8) & 255) !== want(l, 0.25) || ((v >>> 16) & 255) !== want(l, 0.75)) out.push('level ' + l + ' colour ' + (v >>> 0).toString(16));
+        if ((v >>> 24) !== 255 || (m >>> 24) !== 253) out.push('level ' + l + ' kinds ' + (v >>> 24) + ', ' + (m >>> 24));
+      });
+      return out;
+    };
+    check(tableFaults(t).length === 0, 'the sunlit sand\'s tone table: 48 levels x 256 seeds, each seed\'s colour at its level\'s light (r in the low byte, as unpack4x8unorm reads it), a mica seed\'s kind 253 in the alpha byte, a plain one\'s 255', tableFaults(t).join('; '));
+    var swapped = Uint32Array.from(t, function (v) { return ((v & 0xff) << 16 | (v & 0xff00) | ((v >>> 16) & 0xff) | (v & 0xff000000)) >>> 0; });
+    check(tableFaults(swapped).length > 0, 'control: the same table with red and blue the other way round is caught');
+    // the app's key on sand alone: app-sand.mjs _litLook's lines, still there, and the same numbers
+    var app = fs.readFileSync(path.join(ROOT, 'realsand', 'app-sand.mjs'), 'utf8');
+    var lines = ['const L = [c * K0[0] - sn * K0[1], sn * K0[0] + c * K0[1], K0[2]];', 'const hl = Math.hypot(L[0], L[1], L[2] + 1), H = [L[0] / hl, L[1] / hl, (L[2] + 1) / hl];'];
+    var K0 = [-0.66, 0.52, 0.54], kn = Math.hypot.apply(null, K0); K0 = K0.map(function (v) { return v / kn; });
+    var sunlit = { A: 0.5, K: 0.88, X: 1, wrap: 0.42, C: 0.08, kw: 0.32, kd: 0.1, wd: 1.5 };
+    var keyFaults = function (fn) {
+      var out = [];
+      [0, 0.7, Math.PI / 2, Math.PI, -1.2].forEach(function (th) {
+        var c = Math.cos(th), sn = Math.sin(th), L = [c * K0[0] - sn * K0[1], sn * K0[0] + c * K0[1], K0[2]];
+        var hl = Math.hypot(L[0], L[1], L[2] + 1), H = [L[0] / hl, L[1] / hl, (L[2] + 1) / hl], a = fn(K0, th, sunlit);
+        if (Math.hypot(a.key[0] - L[0], a.key[1] - L[1], a.key[2] - L[2]) > 1e-12 || Math.hypot(a.half[0] - H[0], a.half[1] - H[1], a.half[2] - H[2]) > 1e-12 || a.K !== 0.88) out.push(th.toFixed(2));
+      });
+      return out;
+    };
+    var gone = lines.filter(function (l) { return app.indexOf(l) < 0; });
+    check(gone.length === 0 && keyFaults(HW.appSandLight).length === 0, 'sand alone, sunlit by the app\'s key: KEY_LIGHT turned back by the glass\'s angle and the half vector toward an eye in front, as app-sand.mjs _litLook has them (its lines still there), the look\'s constants', gone.join(' | '));
+    var other = function (k0, th, sl) { return HW.appSandLight(k0, -th, sl); };
+    check(keyFaults(other).length === 3, 'control: the key turned the other way is caught at the three angles whose sine is not 0', keyFaults(other).join(', '));
+    // look.lit: every field grains.mjs encode reads, finite; the floor at the end the field points to
+    var NEED = ['key', 'half', 'A', 'K', 'X', 'wrap', 'C', 'kw', 'kd', 'wd', 'cells', 'share', 'mica', 'glint', 'still', 'slow', 'frame', 'down', 'g', 'side'];
+    var litFaults = function (lit) {
+      return NEED.filter(function (k) {
+        var v = lit[k];
+        return Array.isArray(v) ? !v.every(function (x) { return typeof x === 'number' && isFinite(x); }) : !(typeof v === 'number' && isFinite(v));
+      });
+    };
+    var sl = HW.appSandLight(K0, 0.3, sunlit), G = 2145 * 0.702 / 1.08, Hc = 400;
+    var up = HW.sandLitLook(sl, { cells: 0.65, hz: 480, G: G, H: Hc, down: [0, -G], frame: 3, fresh: true });
+    var turned = HW.sandLitLook(sl, { cells: 0.65, hz: 480, G: G, H: Hc, down: [0, G] });
+    check(litFaults(up).length === 0 && up.still === 2 / 480 && near(up.slow, 0.02 * Math.sqrt(2 * G * Hc) / 480, 1e-15) && up.side === 1 && turned.side === -1 && up.fresh === true && turned.fresh === false &&
+      up.key !== sl.key && up.half[2] === sl.half[2] && HW.sandLitLook(null, {}) === null,
+      'look.lit: every field grains.mjs encode reads, finite; a grain moves above 2 cells/s, a bed below 2 % of a free fall over the glass; the floor at the end the field points to (side 1, then -1 turned over); none without a light', litFaults(up).join(', '));
+    var holed = Object.assign({}, up); delete holed.half;
+    check(litFaults(holed).join() === 'half', 'control: a look.lit without its half vector is caught');
+    // the summary says which light the sand was drawn under
+    var r1 = sample(M), r2 = sample(M); r2.meta.sandLight = null;
+    check(/The sand: sunlit, as the app draws it by default\./.test(M.summaryText(r1)) && M.missing(r2).join() === 'meta.sandLight',
+      'the summary says which light the sand was drawn under (meta.sandLight), a field to fill (control: left out, it is named)');
+  })();
+
+  /* ---- the probe's region means ---- */
+  var w = 10, h = 10, bpr = 48, rgba = new Uint8Array(bpr * h), bgra = new Uint8Array(bpr * h);
+  for (var y = 0; y < h; y++) for (var x = 0; x < w; x++) {
+    var o = y * bpr + 4 * x, top = y < 5;
+    rgba.set(top ? [200, 100, 50, 255] : [10, 20, 30, 255], o);
+    bgra.set(top ? [50, 100, 200, 255] : [30, 20, 10, 255], o);
+  }
+  var regs = [{ name: 'top', x0: 0, y0: 0, x1: 1, y1: 0.5 }, { name: 'bottom', x0: 0, y0: 0.5, x1: 1, y1: 1 }, { name: 'all', x0: 0, y0: 0, x1: 1, y1: 1 }];
+  var ra = M.regionMeans(rgba, w, h, bpr, false, regs), rb = M.regionMeans(bgra, w, h, bpr, true, regs), rx = M.regionMeans(bgra, w, h, bpr, false, regs);
+  check(ra[0].r === 200 && ra[0].b === 50 && ra[0].n === 50 && ra[1].g === 20 && ra[2].r === 105 && JSON.stringify(ra) === JSON.stringify(rb) && rx[0].r === 50,
+    'the probe\'s region means: the mean of each box, bgra read as rgba once swapped; read unswapped, red and blue trade places (control)');
+  var mine = [{ name: 'a', r: 10, g: 20, b: 30 }, { name: 'b', r: 100, g: 100, b: 100 }, { name: 'c', r: 5, g: 5, b: 5 }];
+  var basel = [{ name: 'a', r: 10, g: 22, b: 30 }, { name: 'b', r: 100, g: 100, b: 96.5 }, { name: 'z', r: 0, g: 0, b: 0 }];
+  var va = M.probeAgainst(mine, basel), vb = M.probeAgainst(mine, mine), vc = M.probeAgainst(mine, [{ name: 'q', r: 0, g: 0, b: 0 }]);
+  check(va.worst.name === 'b' && va.worst.d === 3.5 && va.mean === 2.75 && va.n === 2 && vb.worst.d === 0 && vb.mean === 0 && vc === null,
+    'beside SwiftShader\'s: the largest channel difference and where (3.5 at b), the mean over the regions in both; the same numbers differ by nothing; none in common is null (control)', JSON.stringify(va));
+  check(M.PROBE_REGIONS.length >= 10 && M.PROBE_REGIONS.every(function (R) { return R.x1 > R.x0 && R.y1 > R.y0 && R.x0 >= 0 && R.y1 <= 1; }) && new Set(M.PROBE_REGIONS.map(function (R) { return R.name; })).size === M.PROBE_REGIONS.length,
+    'the probe\'s ' + M.PROBE_REGIONS.length + ' regions are boxes inside the frame, each named once');
+
+  /* ---- the results ---- */
+  var full = sample(M), fresh = M.newResults();
+  var mf = M.missing(full), m0 = M.missing(fresh);
+  check(mf.length === 0, 'a phone\'s results with every field filled: nothing missing', mf.join(', '));
+  check(m0.length > 40 && m0.indexOf('start.firstFrameMs') >= 0 && m0.indexOf('errors') < 0 && m0.indexOf('meta.page') < 0, 'fresh results: ' + m0.length + ' fields not filled yet, the lists that may stay empty not among them');
+  var gap = sample(M); delete gap.costs.shadow; gap.costs.composite[1].ms = NaN; gap.long.segments = []; gap.device.features['timestamp-query'] = null;
+  var mg = M.missing(gap);
+  check(mg.join() === 'device.features.timestamp-query,costs.composite.1.ms,costs.shadow,long.segments (empty)',
+    '... a field deleted, a row\'s number that is not one, an empty list that must hold something and a null inside an object are each named (control)', mg.join(', '));
+  var withV = sample(M); withV.verdicts = M.verdicts(Object.assign(sample(M), { costs: Object.assign(sample(M).costs, { submits: null }) }));
+  check(withV.verdicts.R9.ok === null && M.missing(withV).length === 0, '... the verdicts that come with the JSON are not fields to fill (a rule with nothing to judge says ok: null)');
+
+  var v = M.verdicts(full);
+  var v2 = sample(M);
+  v2.costs.composite[0].ms = 1.8; v2.costs.composite[1].ms = 1.6; v2.costs.submits.extraPct = 3.5; v2.start.kind = 'warm'; v2.start.firstFrameMs = 1100; v2.hdr.answer = 'not sure';
+  v2.costs.blur.costMs = 0.6; v2.long.totals.light.guardTrips = 1; v2.crash.lastRun = { minute: 7, phase: 'owner', segment: 'light' }; v2.device.realWhy = { stops: true, says: 'Its graphics are too slow' };
+  var w2 = M.verdicts(v2);
+  check(v.R1.ok === true && v.R2.ok === true && v.R3.ok === true && v.R4.ok === false && v.R6.ok === true && v.R7.ok === true && v.R8.ok === true && v.R9.ok === true && v.R10.ok === true &&
+        w2.R1.ok === false && w2.R2.ok === false && w2.R3.ok === false && w2.R4.ok === false && w2.R6.ok === false && w2.R7.ok === false && w2.R8.ok === false && w2.R9.ok === false && w2.R10.ok === false,
+    'the rules at their limits: R1 1.5 ms passes and 1.8 fails; R2 f16 20 % faster passes, 11 % fails; R3 a trip with the light fails; R4 "not sure" is no; R7 a run that stopped; R8 a cold 0.9 s passes, a warm 1.1 s fails; R9 1.4 % passes, 3.5 % fails; R10 0.6 ms fails',
+    JSON.stringify({ R2: w2.R2.says, R8: w2.R8.says }));
+  var none = M.verdicts(M.newResults());
+  check(['R1', 'R2', 'R3', 'R4', 'R5', 'R8', 'R9', 'R10'].every(function (k) { return none[k].ok === null; }), '... and with nothing measured each says so instead of judging (control)');
+
+  var txt = M.summaryText(full);
+  var want = ['the largest difference 1.5 (of 255) at sand', 'Opened in a Safari tab; the owner is asked for both', 'light optics-1 (the engine), Real sand build 11', 'Real sand would run here', 'Start (cold: the first open of this build)',
+    'stayed on screen', 'Rhythm at rest: 16.67 ms between frames', 'Costs (bursts of 8 and 32', '3x f32 step2 1.500', 'in one submit', 'The long run (done)', 'sand + light:', 'Brighter than white: "no"',
+    'Same picture (360 x 780)', 'R1:', 'R10:', 'Every field is filled.'];
+  var lacking = want.filter(function (w) { return txt.indexOf(w) < 0; });
+  check(lacking.length === 0, 'the summary says it in plain words: where it was opened, each section\'s numbers, the rules, every field filled', lacking.join(' | '));
+  var home = sample(M); home.meta.where = 'Home Screen'; home.meta.standalone = true;
+  check(/from the Home Screen/.test(M.summaryText(home)) && /The last run stopped at minute 7 \(owner, light\)/.test(M.summaryText(v2)) &&
+        /Not filled: \d+ \(/.test(M.summaryText(gap)) && /this page was written for build 12/.test(M.summaryText(Object.assign(sample(M), { meta: Object.assign(sample(M).meta, { sandExpected: '12' }) }))),
+    '... from the Home Screen; a run that stopped; the fields not filled; another Real sand build than the page\'s');
+  var all = M.resultsText(full), json = JSON.parse(all.slice(all.indexOf('\n\n{') + 2));
+  var nan = sample(M); nan.costs.shadow.ms = NaN;
+  check(all.indexOf(txt) === 0 && json.verdicts && json.verdicts.R9.ok === true && json.costs.substep.points === 33000 && JSON.parse(M.resultsText(nan).split('\n\n').slice(1).join('\n\n')).costs.shadow.ms === 'NaN',
+    'Copy results: the summary, then the JSON with the verdicts; a number that is not finite is written as text, not lost as null');
+
+  var ge = M.gpuEstimate(full), sandMs = 478 * 1.4 + 60 * 0.8, lightMs = 470 * 1.4 + 58 * (0.8 + 1.5);
+  var noCosts = sample(M); noCosts.costs.substep = null;
+  var behind = sample(M); behind.long.totals.light.simReal = 0.5;
+  var neg = sample(M); neg.costs.submits.extraPct = -4.9; neg.costs.blur.costMs = -2;
+  check(!ge.full && M.gpuEstimate(behind).full === true && /no estimate, the sand fell behind real time/.test(M.summaryText(behind)) &&
+        /cost 4\.9 % less than one/.test(M.verdicts(neg).R9.says) && /nothing measurable \(-2\.00 ms\)/.test(M.verdicts(neg).R10.says) && /in two 14\.200: 4\.9 % less/.test(M.summaryText(neg)),
+    'numbers below zero are said as less, not as "-4.9 % more"; a run whose sand fell behind real time gets no share of the GPU (control: one that kept up does)');
+  check(ge && near(ge.sandBusy, sandMs / 1000, 1e-9) && near(ge.lightBusy, lightMs / 1000, 1e-9) && near(ge.morePct, 100 * (lightMs / sandMs - 1), 1e-9) && M.gpuEstimate(noCosts) === null &&
+        new RegExp("about " + (100 * (lightMs / sandMs - 1)).toFixed(0) + " % more GPU time with the light").test(txt) && (100 * (lightMs / sandMs - 1)).toFixed(0) === "10" && /run section 3 too for an estimate/.test(M.summaryText(noCosts)),
+    'the light\'s share of the GPU, estimated: substeps a second times a substep, frames drawn times the grains (and the composite with the light): ' + (ge ? (100 * ge.sandBusy).toFixed(0) + ' % against ' + (100 * ge.lightBusy).toFixed(0) + ' %' : '-') + '; without the costs, none (control)');
+  check(M.whereOpened({ standalone: true, ua: 'x', ios: true }) === 'Home Screen' && M.whereOpened({ standalone: false, ua: full.meta.ua, ios: true }) === 'Safari tab' &&
+        M.whereOpened({ standalone: false, ua: full.meta.ua.replace('Version/26.1', 'CriOS/140.0'), ios: true }) === 'browser tab' && M.whereOpened({ standalone: false, ua: 'Mozilla/5.0 (X11; Linux) Chrome/140 Safari/537.36', ios: false }) === 'browser tab',
+    'where it was opened: the Home Screen, a Safari tab, another browser on the iPhone or a computer (control: Chrome on iOS is not Safari)');
+
+  console.log('light-page: ' + (count - failures) + '/' + count + ' passed');
+  if (failures) process.exitCode = 1;
+})().catch(function (e) { console.log('FAIL  no exception  — ' + (e && e.stack || e)); console.log('light-page: ' + (count - failures) + '/' + (count + 1) + ' passed'); process.exitCode = 1; });
