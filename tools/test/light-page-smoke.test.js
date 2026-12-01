@@ -6,8 +6,8 @@
  * runs this only when its filter names "light".
  *
  *  1 load     ready, no page error; Real sand's build is the one the page expects; the light is
- *             named (the stand-in until the engine lands); the start's times and every pipeline's,
- *             Real sand's and the light's; the first open is cold
+ *             the engine, its build named; the start's times and every pipeline's, Real sand's and
+ *             the light's; the first open is cold
  *  2 device   the adapter, its features and limits, the canvas format; which of the app's reasons
  *             would stop Real sand here (a fallback adapter: SwiftShader is one) and the self-test
  *  3 live     the glass runs: the sand moves on, frames are drawn through the light, and the grains
@@ -54,6 +54,7 @@ function within(p, ms, what) {
     .finally(function () { clearTimeout(tm); });
 }
 var BUILD = (/export const BUILD = '([^']+)'/.exec(fs.readFileSync(path.join(ROOT, 'realsand', 'build.mjs'), 'utf8')) || [])[1];
+var LIGHT_BUILD = (/export const LIGHT_BUILD = '([^']+)'/.exec(fs.readFileSync(path.join(ROOT, 'lab', 'light', 'engine', 'light.mjs'), 'utf8')) || [])[1];
 
 async function main() {
   var server = srv.start(PORT, ROOT);
@@ -71,8 +72,8 @@ async function main() {
     var groups = {};
     (r.start.pipelines || []).forEach(function (p) { groups[p.group] = (groups[p.group] || 0) + 1; });
     check(errors.length === 0, 'the page loads with no error', errors.slice(0, 3).join(' | '));
-    check(r.meta.sand === BUILD && r.meta.sandExpected === BUILD && /stand-in|engine/.test(r.meta.lightKind) && r.meta.light && r.meta.quick === true && r.meta.where === 'browser tab',
-      'Real sand\'s build ' + BUILD + ' is the page\'s; the light is named (' + r.meta.lightKind + ' ' + r.meta.light + '); quick; opened in a browser tab', JSON.stringify(r.meta).slice(0, 300));
+    check(r.meta.sand === BUILD && r.meta.sandExpected === BUILD && r.meta.lightKind === 'engine' && LIGHT_BUILD && r.meta.light === LIGHT_BUILD && r.meta.quick === true && r.meta.where === 'browser tab',
+      'Real sand\'s build ' + BUILD + ' is the page\'s; the light is the engine (' + r.meta.lightKind + ' ' + r.meta.light + ', lab/light/engine/light.mjs says ' + LIGHT_BUILD + '); quick; opened in a browser tab', JSON.stringify(r.meta).slice(0, 300));
     check(r.start.kind === 'cold' && r.start.opens === 1 && r.start.adapterMs >= 0 && r.start.deviceMs > 0 && r.start.sandPipelinesMs > 0 && r.start.lightPipelinesMs > 0 &&
           r.start.bakeMs > 0 && r.start.firstFrameMs > r.start.sandPipelinesMs && groups.sand >= 10 && groups.light >= 3,
       'the start: cold (the first open), the adapter, the device, Real sand\'s ' + groups.sand + ' pipelines and the light\'s ' + groups.light + ', the bake, the first frame after them',

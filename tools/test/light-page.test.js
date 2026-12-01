@@ -16,11 +16,14 @@
  *    counted once, however the frames fall;
  *  - cold on the first open of a build (another page, light or sand build is another build),
  *    warm after, with the opens counted and the last starts kept;
- *  - the turning glass's pull-back is app.js applyBody's (its text is checked, so that a change
- *    there shows here), about 0.53 at 90 degrees and 0.47 under the hold on a phone; the lift;
- *    the Flip's ease; the sand's field in a turned glass is app-sand.mjs's upright field;
- *  - where the grains are drawn: into the sand texture by its cellToTexel, onto a canvas as the
- *    sand lab's grainLook draws them (an earlier version of this file had a sign wrong: control);
+ *  - the turning glass's pose is the engine's pose.js's (light-unit holds its pull-back to app.js
+ *    applyBody's) from what the page gives it: the camera on the window's centre at the Zen size,
+ *    pulled back while the glass spins to fit the frame's diagonal at its CSS size (control: the
+ *    frame's box in cells), the glass lifted and the camera with it; the Flip's ease; the sand's
+ *    field in a turned glass is app-sand.mjs's upright field;
+ *  - where the grains are drawn: into the sand texture by its cellToTexel, at the texel the engine
+ *    reads (its two scales: control, their mean for both), onto a canvas as the sand lab's
+ *    grainLook draws them (an earlier version of this file had a sign wrong: control);
  *  - the probe's region means, rgba and bgra;
  *  - the results: every field (a null, a number that is not finite or an empty list that must
  *    hold something is named), the rules' verdicts at their limits, the summary in plain words,
@@ -42,7 +45,7 @@ var near = function (a, b, e) { return Math.abs(a - b) <= e; };
 /** A results object with every field filled, as a phone's would be (the schema in one place: measure.mjs newResults). */
 function sample(M) {
   var r = M.newResults();
-  Object.assign(r.meta, { light: 'standin-1', lightKind: 'stand-in', sand: '11', sandExpected: '11', ua: 'Mozilla/5.0 (iPhone; CPU iPhone OS 26_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.1 Mobile/15E148 Safari/604.1',
+  Object.assign(r.meta, { light: 'optics-1', lightKind: 'engine', sand: '11', sandExpected: '11', ua: 'Mozilla/5.0 (iPhone; CPU iPhone OS 26_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.1 Mobile/15E148 Safari/604.1',
     where: 'Safari tab', standalone: false, quick: false, when: '2026-11-30T20:00:00Z', amount: '60 min' });
   Object.assign(r.start, { kind: 'cold', opens: 1, adapterMs: 12, deviceMs: 30, sandPipelinesMs: 400, lightPipelinesMs: 120,
     pipelines: [{ label: 'lab g2p2g', kind: 'compute', ms: 210 }, { label: 'light/composite', kind: 'render', ms: 90 }], bakeMs: 3.2, firstFrameMs: 900,
@@ -65,7 +68,7 @@ function sample(M) {
     totals: { sand: { minutes: 15, drawnPerS: 60, substepsPerS: 478, simReal: 0.99, skipped: 3, rafMedian: 16.7, heldShare: 0.01, guardTrips: 0 },
               light: { minutes: 15, drawnPerS: 58, substepsPerS: 470, simReal: 0.98, skipped: 9, rafMedian: 16.7, heldShare: 0.02, guardTrips: 0 } } });
   Object.assign(r.hdr, { answer: 'no', echo: { toneMapping: { mode: 'extended' } }, media: true, limitTried: true });
-  Object.assign(r.probe, { w: 360, h: 780, regions: [{ name: 'sand', r: 200, g: 170, b: 120, n: 100 }], vs: { against: 'swiftshader (light standin-1)', worst: { name: 'sand', d: 1.5 }, mean: 0.7, n: 13 } });
+  Object.assign(r.probe, { w: 360, h: 780, regions: [{ name: 'sand', r: 200, g: 170, b: 120, n: 100 }], vs: { against: 'swiftshader (light optics-1)', worst: { name: 'sand', d: 1.5 }, mean: 0.7, n: 13 } });
   r.crash.lastRun = 'none';
   return r;
 }
@@ -156,9 +159,9 @@ function sample(M) {
     '?quick=1 runs the same schedule in seconds, with both kinds of segment in each phase');
 
   /* ---- cold and warm ---- */
-  var st = M.stampOf('1', 'standin-1', '11');
+  var st = M.stampOf('1', 'optics-1', '11');
   var k1 = M.startKind(null, st), s1 = M.withStart(k1.next, k1.kind, 2500, 'a'), k2 = M.startKind(s1, st), s2 = M.withStart(k2.next, k2.kind, 700, 'b');
-  var k3 = M.startKind(s2, M.stampOf('1', 'standin-1', '12')), k4 = M.startKind({ stamp: st, opens: 'x' }, st), k5 = M.startKind('garbage', st);
+  var k3 = M.startKind(s2, M.stampOf('1', 'optics-1', '12')), k4 = M.startKind({ stamp: st, opens: 'x' }, st), k5 = M.startKind('garbage', st);
   check(k1.kind === 'cold' && k1.opens === 1 && k2.kind === 'warm' && k2.opens === 2 && s2.history.length === 2 && s2.history[0].kind === 'cold' && s2.history[1].firstFrameMs === 700 &&
         k3.kind === 'cold' && k3.opens === 1 && k3.next.history.length === 0 && k4.kind === 'warm' && k4.opens === 1 && k5.kind === 'cold',
     'cold on the first open of a build, warm after (opens counted, the starts kept); another sand build is another build (control); a record without a count starts it again',
@@ -166,28 +169,21 @@ function sample(M) {
   var many = { stamp: st, opens: 9, history: [1, 2, 3, 4, 5, 6, 7].map(function (i) { return { kind: 'warm', firstFrameMs: i }; }) };
   check(M.withStart(M.startKind(many, st).next, 'warm', 8, 'z').history.length === 5, '... and keeps the last five starts');
 
-  /* ---- the turning glass ---- */
-  var APP = fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8');
-  var RULE = ['var bw = c * lw + s * lh, bh = s * lw + c * lh;', 'kf = Math.min(1, window.innerWidth * 0.97 / bw, window.innerHeight * 0.97 / bh);',
-    'if (w > 3) kfHold = kfMinimum(lw, lh);', 'kfHold += (1 - kfHold) * (1 - Math.exp(-dtMs / 250));', 'if (kfHold > 0.9999) kfHold = 1;',
-    'return Math.min(1, window.innerWidth * 0.97 / dg, window.innerHeight * 0.97 / dg);'];
-  var ruleIn = function (src) { return RULE.filter(function (l) { return src.indexOf(l) < 0; }); };
-  check(ruleIn(APP).length === 0, 'app.js applyBody still pulls back by the rule measure.mjs transcribes (kf, the hold, its 250 ms)', ruleIn(APP).join(' | '));
-  check(ruleIn(APP.replace('window.innerWidth * 0.97 / bw', 'window.innerWidth * 0.98 / bw')).length === 1, '... and a changed rule there would be found (control)');
-  var kf90 = M.kfAt(Math.PI / 2, 377, 724, 393, 852), kmin = M.kfMinimum(377, 724, 393, 852);
-  var hold = kmin, hs = [];
-  for (var hi = 0; hi < 150; hi++) { hold = M.kfHoldStep(hold, 1, 1000 / 60, 377, 724, 393, 852); hs.push(hold); }
-  check(M.kfAt(0, 377, 724, 393, 852) === 1 && near(kf90, 0.53, 0.01) && near(kmin, 0.47, 0.01) && M.kfHoldStep(1, 4, 16, 377, 724, 393, 852) === kmin &&
-        near(hs[14], 1 - (1 - kmin) * Math.exp(-15 * (1000 / 60) / 250), 1e-9) && hs[119] < 1 && hs[149] === 1 && M.kfAt(Math.PI / 2, 300, 300, 1280, 800) === 1,
-    'the pull-back on a phone (a 377 x 724 box on 393 x 852): about 0.53 at 90 degrees, 0.47 held while it spins, let go over 250 ms (1 again after about 2.15 s); on a PC window it stays 1',
-    JSON.stringify({ kf90: kf90.toFixed(3), hold: kmin.toFixed(3) }));
-  var P = function (th, kf) { return M.poseFor({ theta: th, kf: kf, s0: 1.6, cx: 196, cy: 400, h: 240, w: 110 }); };
-  var p0 = P(0, 1), p90 = P(Math.PI / 2, 0.53), p180 = P(Math.PI, 1), tm = Math.atan2(110, 240), pm = P(tm, 0.9), lifts = [];
-  for (var li = 0; li <= 180; li++) lifts.push(P(li * Math.PI / 180, 1).glass.y);
-  check(p0.glass.y === 0 && near(p180.glass.y, 0, 1e-9) && near(p90.glass.y, 0.02 * 240, 1e-9) && near(pm.glass.y, Math.hypot(240, 110) - 240 + 0.02 * 240 * Math.pow(Math.sin(tm), 2), 1e-9) &&
-        Math.max.apply(null, lifts) < pm.glass.y + 0.2 && near(p90.camera.s, 1.6 * 0.53, 1e-12) && p90.glass.k === 1 && p90.camera.cx === 196,
-    'the pose: on the table at rest and upside down; lifted most where the turned box reaches lowest (about 25 degrees: its corner, 24 cells), at 90 degrees by the 2 % hand lift alone; the camera pulled back about the glass, which keeps its size',
-    JSON.stringify({ at90: p90.glass.y, most: pm.glass.y.toFixed(2) }));
+  /* ---- the turning glass: what the page gives the engine's pose.js ---- */
+  var Po = require(path.join(ROOT, 'lab', 'light', 'engine', 'pose.js')), Ph = require('./lib/load-physics.js').P;
+  var geo = Ph.makeGeometry(1.08), vw = 393, vh = 852, s0 = Math.min(0.94 * vw / geo.AW, 0.86 * vh / geo.AH);
+  var view = { w: vw, h: vh, s0: s0, cx: vw / 2, cy: vh / 2 }, dg = s0 * Math.hypot(geo.AW, geo.AH), hFoot = geo.HB + 14 * geo.q;
+  var poseAt = function (th, w, input) { return Po.poseFor((input || M.poseInput)({ theta: th, w: w, dtMs: 16, kfHold: 1, view: view, geo: geo, frame: 'frame' })); };
+  var rest = poseAt(0, 0), spin = poseAt(Math.PI / 2, 4), down = poseAt(Math.PI, 0);
+  check(rest.camera.cx === vw / 2 && rest.camera.cy === vh / 2 && rest.camera.s === s0 && rest.camera.roll === 0 && rest.glass.x === 0 && rest.glass.y === 0 && rest.glass.theta === 0 && rest.glass.k === 1 &&
+        near(down.glass.y, 0, 1e-9) && near(down.camera.cy, vh / 2, 1e-9) && down.camera.s === s0 &&
+        near(spin.kf, 0.97 * vw / dg, 1e-12) && near(spin.camera.s, s0 * spin.kf, 1e-12) && near(spin.glass.y, 0.04 * hFoot, 1e-9) &&
+        near(spin.camera.cy, vh / 2 - spin.glass.y * spin.camera.s, 1e-9) && spin.glass.k === 1 && spin.glass.theta === Math.PI / 2,
+    'the page\'s pose (the engine\'s pose.js, C1b (a)) on a phone: at rest the camera on the window\'s centre at s0 CSS px a cell and the glass on the table, upside down the same; spinning at 90 degrees, pulled back to fit the frame\'s diagonal across the window (kf ' + spin.kf.toFixed(3) + '), the glass lifted by the hand lift (' + spin.glass.y.toFixed(2) + ' cells) and the camera with it',
+    JSON.stringify({ kf: spin.kf, lift: spin.glass.y, cy: spin.camera.cy }));
+  var inCells = function (o) { var x = M.poseInput(o); x.box = { w: geo.AW, h: geo.AH }; return x; }, bad = poseAt(Math.PI / 2, 4, inCells);
+  check(dg * bad.kf > 0.97 * vw + 100,
+    '... and the frame\'s box given in cells, not CSS px, pulls back too little: the spinning frame\'s diagonal ' + Math.round(dg * bad.kf) + ' px across a window of ' + vw + ' (control)');
   var f0 = M.flipAt(0, 0, Math.PI), fm = M.flipAt(0.5, 0, Math.PI), f1 = M.flipAt(1, 0, Math.PI);
   check(f0.theta === 0 && f0.w === 0 && near(fm.theta, Math.PI / 2, 1e-12) && near(fm.w, Math.PI * Math.PI / 2 / M.FLIP_S, 1e-12) && near(fm.alpha, 0, 1e-9) && f1.theta === Math.PI && f1.w === 0,
     'the Flip: the sand lab\'s eased half turn in 1.2 s, fastest half way');
@@ -202,6 +198,18 @@ function sample(M) {
   var neck = toTexel(M.clipOf(lt, g.cx, g.cy)), up10 = toTexel(M.clipOf(lt, g.cx, g.cy + 10 * s)), right5 = toTexel(M.clipOf(lt, g.cx + 5 * s, g.cy));
   check(near(neck[0], 412, 1e-6) && near(neck[1], 930, 1e-6) && near(up10[1], 930 - 42, 1e-6) && near(up10[0], 412, 1e-6) && near(right5[0], 412 + 21, 1e-6),
     'into the sand texture: the neck at cellToTexel\'s origin, 10 cells up 42 texels higher, 5 cells right 21 texels on', JSON.stringify({ neck: neck, up10: up10 }));
+  // the engine's sand layer has a scale each way (light.mjs: its size over the glass's box, each rounded to whole texels, or a size forced on it)
+  var c2 = { scale: 4.2, scaleX: 4.0, scaleY: 4.4, x0: 412, y0: 930 }, l2 = M.lookIntoTexture(g, s, c2, W, H);
+  var n2 = toTexel(M.clipOf(l2, g.cx, g.cy)), up100 = toTexel(M.clipOf(l2, g.cx, g.cy + 100 * s)), right50 = toTexel(M.clipOf(l2, g.cx + 50 * s, g.cy));
+  var LIGHT = fs.readFileSync(path.join(ROOT, 'lab', 'light', 'engine', 'light.mjs'), 'utf8'), GLASS = fs.readFileSync(path.join(ROOT, 'lab', 'light', 'engine', 'wgsl', 'glass.mjs'), 'utf8');
+  var reads = function (light, wgsl) { return /put\('sandMap', m\.scaleX, m\.scaleY, m\.x0, m\.y0\)/.test(light) && wgsl.indexOf('(U.sandMap.z + p.x * U.sandMap.x) / U.sandSz.x, (U.sandMap.w - p.y * U.sandMap.y) / U.sandSz.y') >= 0; };
+  check(near(n2[0], 412, 1e-6) && near(n2[1], 930, 1e-6) && near(up100[1], 930 - 440, 1e-6) && near(right50[0], 412 + 200, 1e-6) && reads(LIGHT, GLASS) &&
+        !reads(LIGHT.replace('m.scaleX, m.scaleY', 'm.scale, m.scale'), GLASS),
+    '... and where the engine reads it (x0 + scaleX x, y0 - scaleY y: its uniform and its WGSL, a change there found) when the two scales differ: 100 cells up 440 texels higher, 50 cells right 200 on',
+    JSON.stringify({ up100: up100, right50: right50 }));
+  var l1 = M.lookIntoTexture(g, s, { scale: c2.scale, x0: 412, y0: 930 }, W, H), up1 = toTexel(M.clipOf(l1, g.cx, g.cy + 100 * s));
+  check(Math.abs(up1[1] - up100[1]) > 19,
+    '... where their mean for both puts the grains ' + Math.abs(up1[1] - up100[1]).toFixed(0) + ' texels off (control)');
   // the sand lab's grainLook (lab/sand/main.mjs), with its k the CSS px a grid cell
   var labLook = function (th, k, hx, hy, Wc, Hc) {
     var c = Math.cos(th), sn = Math.sin(th);
@@ -256,23 +264,23 @@ function sample(M) {
   v2.costs.composite[0].ms = 1.8; v2.costs.composite[1].ms = 1.6; v2.costs.submits.extraPct = 3.5; v2.start.kind = 'warm'; v2.start.firstFrameMs = 1100; v2.hdr.answer = 'not sure';
   v2.costs.blur.costMs = 0.6; v2.long.totals.light.guardTrips = 1; v2.crash.lastRun = { minute: 7, phase: 'owner', segment: 'light' }; v2.device.realWhy = { stops: true, says: 'Its graphics are too slow' };
   var w2 = M.verdicts(v2);
-  check(v.R1.ok === true && v.R2.ok === true && v.R3.ok === true && v.R4.ok === false && v.R6.ok === true && v.R7.ok === true && v.R8.ok === true && v.R9.ok === true && v.R10.ok === true && /stand-in/.test(v.R1.says) &&
+  check(v.R1.ok === true && v.R2.ok === true && v.R3.ok === true && v.R4.ok === false && v.R6.ok === true && v.R7.ok === true && v.R8.ok === true && v.R9.ok === true && v.R10.ok === true &&
         w2.R1.ok === false && w2.R2.ok === false && w2.R3.ok === false && w2.R4.ok === false && w2.R6.ok === false && w2.R7.ok === false && w2.R8.ok === false && w2.R9.ok === false && w2.R10.ok === false,
     'the rules at their limits: R1 1.5 ms passes and 1.8 fails; R2 f16 20 % faster passes, 11 % fails; R3 a trip with the light fails; R4 "not sure" is no; R7 a run that stopped; R8 a cold 0.9 s passes, a warm 1.1 s fails; R9 1.4 % passes, 3.5 % fails; R10 0.6 ms fails',
     JSON.stringify({ R2: w2.R2.says, R8: w2.R8.says }));
   var none = M.verdicts(M.newResults());
   check(['R1', 'R2', 'R3', 'R4', 'R5', 'R8', 'R9', 'R10'].every(function (k) { return none[k].ok === null; }), '... and with nothing measured each says so instead of judging (control)');
 
-  var txt = M.summaryText(full), engine = sample(M); engine.meta.lightKind = 'engine'; engine.meta.light = 'light-1';
-  var want = ['the largest difference 1.5 (of 255) at sand', 'Opened in a Safari tab; the owner is asked for both', 'the stand-in composite', 'Real sand build 11', 'Real sand would run here', 'Start (cold: the first open of this build)',
+  var txt = M.summaryText(full);
+  var want = ['the largest difference 1.5 (of 255) at sand', 'Opened in a Safari tab; the owner is asked for both', 'light optics-1 (the engine), Real sand build 11', 'Real sand would run here', 'Start (cold: the first open of this build)',
     'stayed on screen', 'Rhythm at rest: 16.67 ms between frames', 'Costs (bursts of 8 and 32', '3x f32 step2 1.500', 'in one submit', 'The long run (done)', 'sand + light:', 'Brighter than white: "no"',
     'Same picture (360 x 780)', 'R1:', 'R10:', 'Every field is filled.'];
   var lacking = want.filter(function (w) { return txt.indexOf(w) < 0; });
   check(lacking.length === 0, 'the summary says it in plain words: where it was opened, each section\'s numbers, the rules, every field filled', lacking.join(' | '));
   var home = sample(M); home.meta.where = 'Home Screen'; home.meta.standalone = true;
-  check(/from the Home Screen/.test(M.summaryText(home)) && !/stand-in/.test(M.summaryText(engine)) && /The last run stopped at minute 7 \(owner, light\)/.test(M.summaryText(v2)) &&
+  check(/from the Home Screen/.test(M.summaryText(home)) && /The last run stopped at minute 7 \(owner, light\)/.test(M.summaryText(v2)) &&
         /Not filled: \d+ \(/.test(M.summaryText(gap)) && /this page was written for build 12/.test(M.summaryText(Object.assign(sample(M), { meta: Object.assign(sample(M).meta, { sandExpected: '12' }) }))),
-    '... from the Home Screen; no stand-in wording for the engine (control); a run that stopped; the fields not filled; another Real sand build than the page\'s');
+    '... from the Home Screen; a run that stopped; the fields not filled; another Real sand build than the page\'s');
   var all = M.resultsText(full), json = JSON.parse(all.slice(all.indexOf('\n\n{') + 2));
   var nan = sample(M); nan.costs.shadow.ms = NaN;
   check(all.indexOf(txt) === 0 && json.verdicts && json.verdicts.R9.ok === true && json.costs.substep.points === 33000 && JSON.parse(M.resultsText(nan).split('\n\n').slice(1).join('\n\n')).costs.shadow.ms === 'NaN',

@@ -8,8 +8,8 @@
  *  - the heat guard's count (realsand/modes.mjs: slower than 0.6 of real time for 20 s in a row);
  *  - the long run's schedule (sand only and sand with the light by turns, a Flip and a burst due);
  *  - the first open of a build (cold) against a later one (warm);
- *  - the turning glass's camera until the engine's pose.js comes (app.js applyBody's pull-back),
- *    the sand's field in a turning glass, and where the grains are drawn;
+ *  - what the page gives the engine's pose.js for its turning glass, the Flip, the sand's field in
+ *    a turning glass, and where the grains are drawn;
  *  - the probe scene's region means;
  *  - the results: every field, the rules' verdicts (plan B.7 R1-R10), the plain-words summary.
  *
@@ -178,39 +178,18 @@ export function withStart(next, kind, firstFrameMs, at) {
 }
 
 /* ---------------------------------------------------------------------------------------- *
- *  The turning glass until the engine's pose.js comes (plan B.1 C1b (a): the camera pulls back).
- *  app.js applyBody: the turned box fitted to 0.97 of the window; while |w| > 3 rad/s held at the
- *  diagonal's fit (kfMinimum), let go over 250 ms.
+ *  The turning glass: its pose is the engine's pose.js's (plan B.1 C1b (a): the camera pulls back,
+ *  the glass lifted clear of the table); this is what the page gives it.
  * ---------------------------------------------------------------------------------------- */
-export function kfAt(theta, lw, lh, vw, vh) {
-  if (!theta) return 1;
-  const c = Math.abs(Math.cos(theta)), s = Math.abs(Math.sin(theta));
-  const bw = c * lw + s * lh, bh = s * lw + c * lh;
-  return Math.min(1, vw * 0.97 / bw, vh * 0.97 / bh);
-}
-export function kfMinimum(lw, lh, vw, vh) {
-  const dg = Math.sqrt(lw * lw + lh * lh);
-  return Math.min(1, vw * 0.97 / dg, vh * 0.97 / dg);
-}
-/** The hold after a frame of dtMs at turning rate w. */
-export function kfHoldStep(hold, w, dtMs, lw, lh, vw, vh) {
-  if (Math.abs(w) > 3) return kfMinimum(lw, lh, vw, vh);
-  if (hold < 1) {
-    hold += (1 - hold) * (1 - Math.exp(-dtMs / 250));
-    if (hold > 0.9999) hold = 1;
-  }
-  return hold;
-}
 /**
- * The engine's pose (plan B.2) for a glass turned by theta at home: the camera on the glass's
- * centre (cx, cy, CSS px) at s0 CSS px a cell times kf; the glass lifted clear of the table as it
- * turns (plan B.1: max(0, h |cos| + w |sin| - h) plus a 2 % hand lift, room cells), at its own size.
- * h: half its height to the slab's foot; w: the cap's half-width (cells).
+ * pose.js poseFor's input for the page's glass: at home on the window's centre at the Zen size
+ * (this page has no controls: s0 CSS px a cell, the frame's box AW x AH cells at that size), turned
+ * by theta at w rad/s, camera C1b (a), no roll; kfHold carried from the last frame, dtMs the
+ * frame's time. view: { w, h, s0, cx, cy } (CSS px); geo: makeGeometry's; frame: the scene's.
  */
-export function poseFor({ theta, kf, s0, cx, cy, h, w }) {
-  const c = Math.abs(Math.cos(theta)), s = Math.abs(Math.sin(theta));
-  const lift = Math.max(0, h * c + w * s - h) + 0.02 * h * s * s;
-  return { camera: { cx, cy, s: s0 * kf, roll: 0 }, glass: { x: 0, y: lift, theta, k: 1 } };
+export function poseInput({ theta, w = 0, dtMs = 0, kfHold = 1, view, geo, frame }) {
+  return { mode: 'a', geo, frame, angle: theta, base: 0, omega: w, roll: 0, zkNow: 1, body: { px: 0, py: 0 },
+    scale: view.s0, home: { cx: view.cx, cy: view.cy }, box: { w: geo.AW * view.s0, h: geo.AH * view.s0 }, view: { w: view.w, h: view.h }, kfHold, dtMs };
 }
 /** The Flip (the sand lab's): theta from a to b over FLIP_S, eased; with its turning rate and acceleration. u: 0 to 1. */
 export const FLIP_S = 1.2;
@@ -236,12 +215,14 @@ export function fieldFor(theta, w, alpha, G, lam) {
  * ---------------------------------------------------------------------------------------- */
 /**
  * Into the engine's sand texture, in the glass's frame (plan B.2 sandTarget): grid point (gx, gy)
- * is the glass-frame cell ((gx - g.cx) / s, (gy - g.cy) / s), at texel (x0 + scale x, y0 - scale y).
+ * is the glass-frame cell ((gx - g.cx) / s, (gy - g.cy) / s), at texel (x0 + scaleX x, y0 - scaleY y),
+ * where the engine reads it (its sand layer's two scales differ by its rounding to whole texels, and
+ * by more when a size is forced on it; scale, their mean, for both when it gives only that).
  * g: the glass (cx, cy: its neck, grid cells); s: solver cells per app cell; c2t: cellToTexel.
  */
 export function lookIntoTexture(g, s, c2t, W, H) {
-  const k = c2t.scale;
-  return { m: [2 * k / (s * W), 0, 0, 2 * k / (s * H)], o: [2 * (c2t.x0 - k * g.cx / s) / W - 1, 1 - 2 * (c2t.y0 + k * g.cy / s) / H] };
+  const kx = c2t.scaleX || c2t.scale, ky = c2t.scaleY || c2t.scale;
+  return { m: [2 * kx / (s * W), 0, 0, 2 * ky / (s * H)], o: [2 * (c2t.x0 - kx * g.cx / s) / W - 1, 1 - 2 * (c2t.y0 + ky * g.cy / s) / H] };
 }
 /**
  * Onto a canvas of W x H CSS px (today's Real sand canvas): the glass turned by theta clockwise
@@ -372,16 +353,15 @@ export function missing(r, base = newResults()) {
 /** The plan's rules for step 1's numbers (B.7), as far as this open's results answer them. */
 export function verdicts(r) {
   const v = {};
-  const stand = r.meta && r.meta.lightKind === 'stand-in' ? ' (the stand-in composite, not the engine: says only that the page measures)' : '';
   const row = (scale, precision, optics) => (r.costs.composite || []).find(x => x.scale === scale && x.precision === precision && x.optics === optics);
   const c3 = row(3, 'f32', 'step2'), h3 = row(3, 'f16', 'step2');
-  v.R1 = c3 && fin(c3.ms) ? { ok: c3.ms <= 1.7, says: `the composite at 3x (step 2's optics) ${c3.ms.toFixed(2)} ms: ` + (c3.ms <= 1.7 ? 'at most 1.7 ms, so traced each frame' : 'over 1.7 ms: cache the glass sample per pose if that is cheaper, else render scale 0.8') + stand } : { ok: null, says: 'not measured' };
-  v.R2 = c3 && h3 && fin(c3.ms) && fin(h3.ms) ? { ok: (c3.ms - h3.ms) / c3.ms >= 0.15, says: `f16 ${(100 * (c3.ms - h3.ms) / c3.ms).toFixed(0)} % faster than f32: ` + ((c3.ms - h3.ms) / c3.ms >= 0.15 ? 'f16 for colours and light sums' : 'f32 throughout') + stand }
+  v.R1 = c3 && fin(c3.ms) ? { ok: c3.ms <= 1.7, says: `the composite at 3x (step 2's optics) ${c3.ms.toFixed(2)} ms: ` + (c3.ms <= 1.7 ? 'at most 1.7 ms, so traced each frame' : 'over 1.7 ms: cache the glass sample per pose if that is cheaper, else render scale 0.8') } : { ok: null, says: 'not measured' };
+  v.R2 = c3 && h3 && fin(c3.ms) && fin(h3.ms) ? { ok: (c3.ms - h3.ms) / c3.ms >= 0.15, says: `f16 ${(100 * (c3.ms - h3.ms) / c3.ms).toFixed(0)} % faster than f32: ` + ((c3.ms - h3.ms) / c3.ms >= 0.15 ? 'f16 for colours and light sums' : 'f32 throughout') }
     : { ok: null, says: r.device && r.device.features && r.device.features['shader-f16'] === false ? 'n/a: no shader-f16 here' : 'not measured' };
   const lr = r.long && r.long.totals;
   v.R3 = lr && lr.sand && lr.light ? (() => {
     const worse = lr.light.guardTrips > lr.sand.guardTrips || lr.light.heldShare > lr.sand.heldShare + 0.02;
-    return { ok: !worse, says: `heat guard trips: sand only ${lr.sand.guardTrips}, with the light ${lr.light.guardTrips}; time the sand was held below real time: ${(100 * lr.sand.heldShare).toFixed(1)} % against ${(100 * lr.light.heldShare).toFixed(1)} %` + (worse ? ': the light does worse' : ': no worse with the light') + stand };
+    return { ok: !worse, says: `heat guard trips: sand only ${lr.sand.guardTrips}, with the light ${lr.light.guardTrips}; time the sand was held below real time: ${(100 * lr.sand.heldShare).toFixed(1)} % against ${(100 * lr.light.heldShare).toFixed(1)} %` + (worse ? ': the light does worse' : ': no worse with the light') };
   })() : { ok: null, says: 'not run' };
   const a = r.hdr && r.hdr.answer;
   v.R4 = a ? { ok: a === 'yes', says: a === 'yes' ? 'the bright patches glow: the excess is allowed (C4)' : `the answer was "${a}": SDR only` } : { ok: null, says: 'not asked' };
@@ -399,7 +379,7 @@ export function verdicts(r) {
       (other ? `; the last ${other.kind} open: ${Math.round(other.firstFrameMs)} ms` : `; open it again for a ${st.kind === 'cold' ? 'warm' : 'cold'} one`) };
   } else v.R8 = { ok: null, says: 'not measured' };
   const sb = r.costs && r.costs.submits;
-  v.R9 = sb && fin(sb.extraPct) ? { ok: sb.extraPct <= 3, says: `two submits a frame cost ${moreLess(sb.extraPct)} than one: ` + (sb.extraPct <= 3 ? 'the light gets its own command buffer' : 'one command buffer, under the fence\'s rules') + stand } : { ok: null, says: 'not measured' };
+  v.R9 = sb && fin(sb.extraPct) ? { ok: sb.extraPct <= 3, says: `two submits a frame cost ${moreLess(sb.extraPct)} than one: ` + (sb.extraPct <= 3 ? 'the light gets its own command buffer' : 'one command buffer, under the fence\'s rules') } : { ok: null, says: 'not measured' };
   const bl = r.costs && r.costs.blur;
   v.R10 = bl && fin(bl.costMs) ? { ok: !(bl.costMs > 0.5 || bl.breaks), says: `the panel's blur over the live canvas: ${bl.costMs > 0 ? `about ${bl.costMs.toFixed(2)} ms a frame of GPU time` : `nothing measurable (${bl.costMs.toFixed(2)} ms)`} (estimated)` + (bl.breaks ? ', and it breaks the rhythm' : '') + ': ' + (bl.costMs > 0.5 || bl.breaks ? 'split into a still room canvas under a glass-box canvas' : 'one canvas') } : { ok: null, says: 'not measured' };
   return v;
@@ -431,7 +411,7 @@ export function n(v, d = 1) { return fin(v) ? v.toFixed(d) : '-'; }
 /** The plain-words summary (plan B.8 Brief B 7), before the JSON. */
 export function summaryText(r) {
   const L = [], m = r.meta || {};
-  L.push(`Light test (page ${m.page}), light ${m.light || '-'}` + (m.lightKind === 'stand-in' ? ' (the stand-in composite: a full-screen pass of N loop iterations reading a texture, not the light engine)' : '') +
+  L.push(`Light test (page ${m.page}), light ${m.light || '-'}` + (m.lightKind ? ` (the ${m.lightKind})` : '') +
     `, Real sand build ${m.sand || '-'}` + (m.sand && m.sandExpected && m.sand !== m.sandExpected ? ` (this page was written for build ${m.sandExpected}: a mix of old and new files)` : '') + (m.quick ? '. A quick run (?quick=1): its numbers mean nothing.' : '.'));
   L.push(`Opened ${m.where === 'Home Screen' ? 'from the Home Screen (a web app on its own)' : m.where === 'Safari tab' ? 'in a Safari tab' : 'in a browser tab'}; the owner is asked for both. ${m.when || ''}`.trim());
   L.push(`Browser: ${m.ua || '-'}`);

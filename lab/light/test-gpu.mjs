@@ -264,12 +264,12 @@ export const PROBE_SAND = [214, 176, 120];
  * a stream between them, 5 cells wide, at 0.6. bore(y): the bore's half-width y cells from the neck.
  */
 export function probeSand(st, HB, bore) {
-  const { w, h } = st, { scale, x0, y0 } = st.cellToTexel, bgra = /^bgra/.test(st.format);
+  const { w, h } = st, c = st.cellToTexel, kx = c.scaleX || c.scale, ky = c.scaleY || c.scale, bgra = /^bgra/.test(st.format);
   const px = new Uint8Array(w * h * 4), [r, g, b] = PROBE_SAND;
   for (let j = 0; j < h; j++) {
-    const y = (y0 - (j + 0.5)) / scale;
+    const y = (c.y0 - (j + 0.5)) / ky;
     for (let i = 0; i < w; i++) {
-      const x = (i + 0.5 - x0) / scale, ay = Math.abs(y), hw = ay < HB ? bore(ay) : 0;
+      const x = (i + 0.5 - c.x0) / kx, ay = Math.abs(y), hw = ay < HB ? bore(ay) : 0;
       let a = 0;
       if (Math.abs(x) < hw) {
         if (y > 0 && y < 0.3 * HB) a = 1;
