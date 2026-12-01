@@ -28,7 +28,7 @@
   the light engine in a Worker and shows the picture and its numbers. It is not the app and changes
   nothing in it. Part of the Hourglass project (GPL-3.0-or-later).
   ?still=scenes/<name>.json[&sand=<url of the sand layer's PNG>] draws one at once; a tool calls
-  window.lightStills.render(still, sandPngBytes) -> { png, mask, metrics }.
+  window.lightStills.render(still, sandPngBytes) -> { png, mask, terms, metrics }.
 -->
 <main>
   <h1>Light stills</h1>
@@ -39,7 +39,7 @@
     <button id="go" type="submit">Draw</button>
   </form>
   <pre id="log" aria-live="polite"></pre>
-  <div class="out"><img id="img" alt=""><img id="mask" alt=""></div>
+  <div class="out"><img id="img" alt=""><img id="mask" alt=""><img id="terms" alt=""></div>
   <pre id="metrics"></pre>
 </main>
 <script type="module">
@@ -53,7 +53,7 @@ worker.onmessage = ev => {
   if (!w) return;
   if (d.progress) { log(d.progress); return; }
   waiting.delete(d.id);
-  if (d.ok) w.resolve({ png: d.png, mask: d.mask, metrics: d.metrics });
+  if (d.ok) w.resolve({ png: d.png, mask: d.mask, terms: d.terms, metrics: d.metrics });
   else w.reject(new Error(d.error + (d.errors && d.errors.length ? '\n' + d.errors.join('\n') : '')));
 };
 worker.onerror = e => { log('worker: ' + (e.message || e)); for (const w of waiting.values()) w.reject(new Error(e.message || 'worker error')); waiting.clear(); };
@@ -71,6 +71,7 @@ function show(r) {
   const url = b => URL.createObjectURL(new Blob([b], { type: 'image/png' }));
   $('img').src = url(r.png);
   if (r.mask) $('mask').src = url(r.mask);
+  if (r.terms) $('terms').src = url(r.terms);
   $('metrics').textContent = JSON.stringify(r.metrics, null, 1);
 }
 async function drawFrom(stillJson, sandBytes) {

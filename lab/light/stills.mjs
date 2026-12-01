@@ -23,7 +23,11 @@
  * The work is cut into submits each awaited (a software adapter's long submit loses the device): the
  * work due (occupancy, shadow maps, the bakes, the env, the caustics' slices) in rounds into a
  * one-pixel target, then the composite in bands of rows. One device and one light serve every
- * still the Worker is given.
+ * still the Worker is given, and each still is drawn as on a light of its own: its clock starts a
+ * minute after the last still's ended (the engine's gates are times: the sand's occupancy at most
+ * twice a second, the caustics' settle, refresh and fades; a clock started again at 0 kept the first
+ * still's occupancy, so its sand's shadow and tint, for every later still in the Worker), and a
+ * still without a sand layer clears the one a still before it wrote.
  * License: GPL-3.0-or-later.
  */
 import '../../glass/shapes.js';
@@ -33,9 +37,11 @@ import { createLight, LIGHT_BUILD, OPTICS } from './engine/light.mjs';
 import { resolveStill, meanSandColor, stillMetrics, silhouetteRows, silhouetteMeasured, causticOf } from './still-scene.mjs';
 import { encodePNG, decodePNG } from './png.mjs';
 
-export const STILLS_BUILD = 'stills-2';
+export const STILLS_BUILD = 'stills-3';
 
 let device = null, light = null, lost = null;
+/** The Worker's clock (ms), which only goes forward: where the next still's starts. */
+let clock = 0;
 const errors = [];
 
 async function ensure(progress) {
@@ -157,7 +163,7 @@ export async function renderStill(stillIn, sandPng, progress = () => {}) {
   let layer = null;
   if (sand) layer = sand.rgba;
   else if (s.sand && s.sand.synthetic) layer = syntheticSand(st, geo, P);
-  if (layer) device.queue.writeTexture({ texture: st.texture }, layer, { bytesPerRow: st.w * 4 }, [st.w, st.h]);
+  if (st) device.queue.writeTexture({ texture: st.texture }, layer || new Uint8Array(st.w * st.h * 4), { bytesPerRow: st.w * 4 }, [st.w, st.h]);
   const sandColor = s.sandColor || (layer && meanSandColor(layer)) || [0.62, 0.42, 0.20];
   await light.setInputs({ edge: s.edge, sandColor, glow: s.glow, alpha: s.alpha, sandTurned: !!(s.sand && s.sand.turned), spill: s.spill });
   const home = s.pose.home || { cx: w / 2, cy: h / 2 };
@@ -169,18 +175,18 @@ export async function renderStill(stillIn, sandPng, progress = () => {}) {
   t = performance.now();
   const one = device.createTexture({ label: 'stills/one', size: [1, 1], format: 'rgba8unorm', usage: GPUTextureUsage.RENDER_ATTACHMENT });
   const oneView = one.createView();
-  let now = 0, rounds = 0;
+  let now = clock + 60000, rounds = 0;
   do {
     const enc = device.createCommandEncoder({ label: 'stills/round' });
     light.encode(enc, { view: oneView, width: 1, height: 1 }, pose, { now, sandMoved: rounds === 0, slices: rounds === 0 ? 0 : s.render.slices, tile: { x: 0, y: 0, w: Wd, h: Hd } });
     device.queue.submit([enc.finish()]);
     await device.queue.onSubmittedWorkDone();
     if (lost) throw new Error(`the device was lost: ${lost}`);
-    now += 250; rounds++;
+    now += 250; rounds++; clock = now;
     if (rounds % 8 === 0) progress(`work due: round ${rounds}, ${light.stats().slicesPending} slices to go`);
   } while (light.stats().slicesPending > 0 && rounds < 2000);
   one.destroy();
-  now += 1000;      // (the caustics' fade in, whole)
+  now += 1000; clock = now;     // (the caustics' fade in, whole)
   lap('due', t);
   const counts = await counters();
   progress(`work due ${ms.due} ms in ${rounds} rounds`);

@@ -985,4 +985,20 @@ function stillsToolChecks() {
     'the stills\' scenes as B.8 has them: 10 and 11 mid-Flip at 90 degrees (mode a, b; the hold), 12 and 13 the swapped sand (13 righted, roll pi; both shown turned), 22 between the controls (the bars laid over), 23 1280 x 800, 9 rolled -30 degrees, 17 veiled, 7 the cool moon');
   var inside = T.sheetsDirProblem(path.join(ROOT, 'lab', 'x')) !== null && T.sheetsDirProblem(ROOT) !== null && T.sheetsDirProblem(os.tmpdir()) === null;
   check(inside, 'the sheets (they carry the owner\'s picture) are refused a folder inside the tree; one outside it is taken');
+  // What the worker answers with must reach the tool through the page: the fields of the worker's answer, the
+  // page's resolve and what the tool reads off it. Control: the page as it was (it left out the room's terms).
+  var src = function (f) { return fs.readFileSync(path.join(ROOT, f), 'utf8'); };
+  var fieldsOf = function (text, re) { var m = re.exec(text); return m ? m[1].split(',').map(function (f) { return f.split(':')[0].trim(); }).filter(Boolean).sort() : null; };
+  var passProblem = function (worker, page, tool) {
+    var sent = fieldsOf(worker, /self\.postMessage\(\{\s*id,\s*ok:\s*true,([^}]*)\}/), kept = fieldsOf(page, /w\.resolve\(\{([^}]*)\}\)/);
+    var m = /const out = await window\.lightStills\.render[\s\S]*?return \{([^}]*)\}/.exec(tool), read = [];
+    if (m) m[1].replace(/out\.(\w+)/g, function (_, f) { if (read.indexOf(f) < 0) read.push(f); return _; });
+    if (!sent || !kept || !m) return 'not found: ' + [!sent && 'the worker\'s answer', !kept && 'the page\'s resolve', !m && 'the tool\'s read'].filter(Boolean).join(', ');
+    var lost = sent.filter(function (f) { return kept.indexOf(f) < 0; }).concat(read.filter(function (f) { return kept.indexOf(f) < 0; }));
+    return lost.length ? 'not passed on: ' + lost.join(', ') : null;
+  };
+  var wk = src('lab/light/stills.mjs'), pg = src('lab/light/stills.html'), tl = src('tools/light-stills.js');
+  var oldPage = pg.replace('terms: d.terms, ', ''), now = passProblem(wk, pg, tl), was = passProblem(wk, oldPage, tl);
+  check(now === null && oldPage !== pg && was !== null && /terms/.test(was),
+    'lab/light/stills.html passes on all the worker answers with (png, mask, terms, metrics), all the tool reads; control: the page without terms', 'now ' + now + '; control ' + was);
 }

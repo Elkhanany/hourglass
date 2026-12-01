@@ -37,6 +37,12 @@
  *             by compareMetrics; --rebase writes the baselines anew and prints what changed. The 23
  *             stills (A1's sand, which stays outside the tree) are held to theirs by
  *             tools/light-stills.js check.
+ *   order     a still drawn after another in the same Worker is the still drawn alone: the probe with
+ *             no sand, drawn after the probe with its sand (one Worker, as the tool draws its stills)
+ *             and in a Worker of its own, at step 2's subset at DPR 0.5: the same metrics, to the
+ *             caustics' counters (the sand's occupancy, which the engine refreshes at most twice a
+ *             second, is the new still's, and its layer is cleared); control: the drawing with the sand
+ *             is out of the one without it (the comparison sees the sand).
  * Each check has its control, which must fail.
  *
  *   node tools/test/light-gpu.test.js [--port <n>] [--only <case,case>] [--rebase]
@@ -960,6 +966,30 @@ T.still = async () => {
   return { ok: true, w: img.w, h: img.h, mw: mask.w, mh: mask.h, metrics: r.metrics, again: { edge: again.edge, regions: again.regions }, other: { edge: other.edge } };
 };
 
+/** The probe without its sand drawn after the probe with it in one Worker, and alone in another: their metrics. */
+T.order = async ([level, dpr]) => {
+  const SS = await import('/lab/light/still-scene.mjs');
+  const probe = await (await fetch('/lab/light/scenes/probe.json')).json();
+  const of = (sand, name) => { const s = SS.deepMerge(probe, { size: { dpr }, quality: { optics: level }, render: { mask: true, terms: true } }); s.sand = sand; s.name = name; return s; };
+  const withSand = of(probe.sand, 'probe.order.sand'), without = of(null, 'probe.order.none');
+  let id = 0;
+  const draw = (w, still) => new Promise((resolve, reject) => {
+    const me = ++id;
+    w.onmessage = ev => { if (ev.data.id !== me || ev.data.progress) return; resolve(ev.data); };
+    w.onerror = e => reject(new Error(e.message || 'worker'));
+    w.postMessage({ id: me, still, sand: null });
+  });
+  const one = new Worker('/lab/light/stills.mjs', { type: 'module' });
+  const first = await draw(one, withSand), after = await draw(one, without);
+  one.terminate();
+  const two = new Worker('/lab/light/stills.mjs', { type: 'module' });
+  const alone = await draw(two, without);
+  two.terminate();
+  const bad = [first, after, alone].find(r => !r.ok);
+  if (bad) return { ok: false, error: bad.error, errors: bad.errors };
+  return { ok: true, first: first.metrics, after: after.metrics, alone: alone.metrics };
+};
+
 /** A scene of lab/light/scenes/ that needs no files, drawn in the Worker at DPR 1 at a level of optics: its metrics. */
 T.scenes = async ([name, level]) => {
   const SS = await import('/lab/light/still-scene.mjs');
@@ -1176,6 +1206,7 @@ window.__ready = true;
     }
 
     if (wanted('scenes')) await sceneChecks(run);
+    if (wanted('order')) await orderChecks(run);
   } catch (e) {
     check(false, 'the suite ran to its end', e && e.stack || e);
   } finally {
@@ -1185,6 +1216,26 @@ window.__ready = true;
   console.log(failures ? 'light-gpu: ' + failures + ' of ' + count + ' checks FAILED' : 'light-gpu: all ' + count + ' checks passed');
   process.exit(failures ? 1 : 0);
 })();
+
+/** A still drawn after another in the same Worker is the still drawn alone (the order the tool draws them in does not matter). */
+async function orderChecks(run) {
+  var path = require('path');
+  var SS = await import(require('url').pathToFileURL(path.join(ROOT, 'lab', 'light', 'still-scene.mjs')).href);
+  var T = require(path.join(ROOT, 'tools', 'light-stills.js'));
+  var r = await run('order', ['step2', 0.5]);
+  if (!r) return;
+  if (!r.ok) { check(false, 'order: the three drawings made', r.error + ' ' + JSON.stringify(r.errors || [])); return; }
+  var same = function (a, b) { return JSON.stringify(a) === JSON.stringify(b); };
+  var c = SS.compareMetrics(T.baselineOf(r.alone), r.after), off = c.lines.filter(function (l) { return !l.ok; });
+  var cs = r.after.caustics && r.after.caustics.counters, ca = r.alone.caustics && r.alone.caustics.counters;
+  check(c.ok && same(r.after.shadow, r.alone.shadow) && same(r.after.causticAtlas, r.alone.causticAtlas) && cs && same(cs, ca) && same(r.after.regions.glass, r.alone.regions.glass),
+    'order: the probe without its sand drawn after the probe with it, in the same Worker, is the one drawn alone (' + c.lines.length + ' lines within, the shadow (' +
+    (r.alone.shadow ? r.alone.shadow.px + ' px' : '-') + '), the caustics\' atlas and counters, the glass\'s colour the same)',
+    off.map(function (l) { return l.what + ': ' + JSON.stringify(l.base) + ' -> ' + JSON.stringify(l.now); }).join('; ') + ' | shadow ' + JSON.stringify(r.after.shadow) + ' vs ' + JSON.stringify(r.alone.shadow) +
+    ' | counters ' + JSON.stringify(cs) + ' vs ' + JSON.stringify(ca));
+  var cc = SS.compareMetrics(T.baselineOf(r.alone), Object.assign({}, r.first, { still: r.alone.still })), ccOff = cc.lines.filter(function (l) { return !l.ok; });
+  check(!cc.ok && !same(r.first.caustics.counters, ca), 'control: the probe with its sand is out of the numbers of the one without (' + ccOff.map(function (l) { return l.what; }).join(', ') + '), its caustics\' counters too');
+}
 
 /** The scenes that need no files, held to their baselines (B.6 (b)); with --rebase, the baselines written anew. */
 async function sceneChecks(run) {
