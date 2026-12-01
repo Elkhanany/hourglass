@@ -81,14 +81,19 @@
  *             rendered (a tap on the output, an AudioWorklet, the page busy for its first 60 ms
  *             back, as a frame that catches up is): every block after the lock until the rise
  *             begins is under -40 dB against the output's level before it (until 1.22.1 the first
- *             tens of milliseconds were the sound from before the lock at its level, then cut off)
+ *             tens of milliseconds were the sound from before the lock at its level, then cut off).
+ *             And so by other ways back ('rendered'), each on a page of its own: muted before
+ *             the lock and unmuted by M as the first gesture back (unlocked and unmuted in one
+ *             keydown); the volume set while the context is stopped, then the context run again
+ *             from outside the engine (until 1.22.1 both brought the sound from before the lock
+ *             back first: the output glided to the volume from the time the context had stopped)
  *
  * Every check has its control: the same measurements on a copy of the app with that one thing
  * undone (a line taken out of app.js or audio.js, a rule more in the style sheet), which must
  * fail it. The copy is handed to the page in place of the file it stands for; the tree served is
  * the app as it ships.
  *
- *   node tools/test/app-sound.test.js [--port <n>] [--root <dir>] [--only layout,levels,rings,tap,twice,two,quiet,away,rounds,awake,asleep,back,fade,silent,restored,return,owed]
+ *   node tools/test/app-sound.test.js [--port <n>] [--root <dir>] [--only layout,levels,rings,tap,twice,two,quiet,away,rounds,awake,asleep,back,fade,silent,restored,return,rendered,owed]
  */
 'use strict';
 var fs = require('fs'), path = require('path');
@@ -1055,6 +1060,101 @@ function returnedOk(m) {
   };
 }
 
+/* ---- RETURN as rendered, the other ways back (1.22.1) ---------------------------------------- */
+/**
+ * Ways back that RETURN's own does not take, each on a page of its own and each measured as
+ * RETURN's 'as rendered' is (the tap on the output: every block after the lock until the rise
+ * begins, against the output's level in the 3 s before the lock):
+ *   unmute    muted before the lock (the stop told while the page is hidden); shown with the context
+ *             left stopped (it runs again only when the system or a gesture says, as on an iPhone:
+ *             _recover does nothing), the first gesture back M: the sound unlocked and unmuted in
+ *             one keydown, the page busy 60 ms after it: the output set to the volume and the mute
+ *             only while the context runs (_applyMaster; until 1.22.1 it glided to them from the
+ *             time the context had stopped)
+ *   volume    the volume set (Sound 50) while the context is stopped, as the Sound slider or Restore
+ *             defaults set it; shown with the context left stopped, then run again from outside the
+ *             engine (as iOS ending an interruption), the page busy 60 ms after it: the same
+ */
+var WAYS = ['unmute', 'volume'];
+async function rendered(env, routes, ways) {
+  var out = {};
+  for (var w = 0; w < ways.length; w++) {
+    var way = ways[w], m = out[way] = {};
+    var t = await env.open({ routes: routes || [], init: soundInit, storage: { 'hourglass.settings.v1': { durationMs: 120000, ambience: 'brook' } } });
+    try {
+      await sleep(600);
+      await t.eval(function () { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); });
+      await t.page.keyboard.press('m'); await t.page.keyboard.press('m');   // (a key, muted and back: the sound unlocks)
+      await sleep(300);
+      await t.eval(function () {
+        // the context's time as the engine sees it run again (onAt, once the lock has set it to null)
+        var A = window.Hourglass.audio, W = window.__way = { onAt: undefined }, onState = A._onState;
+        A._onState = function () {
+          if (A.ctx.state === 'running' && W.onAt === null) W.onAt = A.ctx.currentTime;
+          return onState.apply(A, arguments);
+        };
+        window.__busyAfterKey = function (ms) {               // (the page busy for ms after the next keydown, as a frame that catches up is)
+          window.addEventListener('keydown', function once() { window.removeEventListener('keydown', once); for (var q = performance.now(); performance.now() - q < ms;) { /* busy */ } });
+        };
+      });
+      await tapInit(t);
+      await t.eval(function () { window.Hourglass.start(); });
+      await sleep(11000);                                                    // (the start's rise is over)
+      var c0 = await t.eval(function () { return window.Hourglass.audio.ctx.currentTime; });
+      await sleep(3000);
+      var c1 = await t.eval(function () { return window.Hourglass.audio.ctx.currentTime; });
+      if (way === 'unmute') { await t.page.keyboard.press('m'); await sleep(400); }   // (muted in the app before the lock)
+      // the lock: the page hidden and the context stopped
+      await t.eval(function () {
+        window.__way.onAt = null;
+        window.__hide(true);
+        return window.Hourglass.audio.ctx.suspend().then(function () { if (window.__mark) window.__mark(); });   // (blocks from here on are rendered after the lock)
+      });
+      await sleep(1000);
+      await t.eval(function () { window.Hourglass.audio._recover = function () {}; });
+      m.stopped = await t.eval(function () { return window.Hourglass.audio.ctx.state; });
+      await t.eval(function () { window.__hide(false); });
+      await sleep(600);
+      m.stillStopped = await t.eval(function () { return window.Hourglass.audio.ctx.state; });
+      if (way === 'unmute') {
+        await t.eval(function () { window.__busyAfterKey(60); });
+        await t.page.keyboard.press('m');                                    // (the first gesture: unlocked and unmuted in one keydown)
+      } else {
+        await t.eval(function () {
+          var A = window.Hourglass.audio;
+          A.setVolume(0.5);                                                  // (the volume set while it is stopped: Sound 50)
+          A.ctx.resume();                                                    // (from outside the engine)
+          for (var q = performance.now(); performance.now() - q < 60;) { /* busy */ }
+        });
+      }
+      await sleep(1500);
+      Object.assign(m, await t.eval(function (c) {
+        var L = window.__tapLog, on = window.__way.onAt, pre = [], after = [], A = window.Hourglass.audio;
+        L.forEach(function (b) { if (b[0] >= c[0] && b[0] < c[1]) pre.push(b[1]); else if (b[2] === 1 && on != null && b[0] < on + 0.01) after.push([+(b[0] - on).toFixed(4), b[1]]); });
+        return { pre: pre.reduce(function (x, y) { return x + y; }, 0) / (pre.length || 1), preBlocks: pre.length, after: after, on: on,
+                 ctx: A.ctx.state, muted: !!A.muted, volume: A.volume };
+      }, [c0, c1], { max: 40000 }));
+      m.errors = t.errors.slice();
+    } finally { await t.close(); }
+  }
+  return out;
+}
+function renderedOk(m) {
+  var v = {}, j = JSON.stringify;
+  Object.keys(m).forEach(function (way) {
+    var bu = m[way], after = bu.after || [], early = after.filter(function (x) { return x[0] < 0; }).length;
+    var loud = after.reduce(function (q, x) { return Math.max(q, dB(x[1], bu.pre)); }, -Infinity), show = function (x) { return x < -200 ? 'silence' : x.toFixed(1) + ' dB'; };
+    var told = way === 'unmute' ? !bu.muted : Math.abs(bu.volume - 0.5) < 1e-9;
+    var stopped = bu.stopped === 'suspended' && bu.stillStopped === 'suspended';
+    v[way] = { ok: bu.pre > 0 && bu.preBlocks > 100 && stopped && bu.ctx === 'running' && told && early >= 5 && loud < -40,
+               detail: after.length + ' blocks rendered after the lock until the rise began (' + early + ' of them before the engine had seen the context run), the loudest ' + show(loud) +
+                       ' against the output\'s level before the lock; the first five ' + after.slice(0, 5).map(function (x) { return show(dB(x[1], bu.pre)); }).join(', ') +
+                       '; stopped ' + bu.stopped + (bu.stillStopped ? ', shown ' + bu.stillStopped : '') + ', then ' + bu.ctx + (way === 'unmute' ? ', muted ' + bu.muted : '') + (way === 'volume' ? ', volume ' + bu.volume : '') +
+                       ((bu.errors || []).length ? '; ' + j(bu.errors) : '') };
+  });
+  return v;
+}
+
 /* ---- ASLEEP, the context stopped: the bowl once it runs (1.22.1) ---------------------------- */
 async function owed(env, routes) {
   var st = {}; st[KEY] = { durationMs: 10000, chime: true, bowlRings: 'once' };
@@ -1363,6 +1463,18 @@ function owedRingsOk(m) {
       await control('RETURN: a copy of app.js that begins the sound whenever the page is shown again', 'pc', function () {
         return returned(env, copyOf('app.js', /      motion\.reset\(\);                  \/\/ stale sensor history is not felt on return\n/, '      motion.reset();\n      if (T.state === \'running\') soundBegins(true);\n'));
       }, returnedOk);
+    }
+    if (wanted('rendered')) {
+      var AUDIO = paths.script('audio.js', env.root);
+      var rd = renderedOk(await rendered(env, [], WAYS));
+      s.check('RETURN: as rendered, back by other ways, each the page busy 60 ms as the context runs again, every block after the lock under -40 dB until the rise begins: muted before the lock, the context stopped until a gesture, and the first gesture back M: the sound unlocked and unmuted in one keydown (the output set to the volume and the mute only while the context runs; until 1.22.1 the sound from before the lock came back first)', rd.unmute.ok, rd.unmute.detail);
+      s.check('RETURN: ... the volume set (Sound 50) while the context is stopped (as the Sound slider or Restore defaults set it), then the context run again from outside the engine (as iOS ending an interruption, the engine not asking; until 1.22.1 this too brought the sound from before the lock back first)', rd.volume.ok, rd.volume.detail);
+      await control('RETURN: a copy of audio.js that sets the output to the volume and the mute while the context is stopped (as 0ef3d93): unmuted by M as the first gesture back', 'unmute', function () {
+        return rendered(env, copyOf(AUDIO, /    if \(!this\.ready \|\| this\.ctx\.state !== 'running'\) return;\n    this\.out\.gain\.setTargetAtTime/, '    if (!this.ready) return;\n    this.out.gain.setTargetAtTime'), ['unmute']);
+      }, renderedOk);
+      await control('RETURN: the same copy, the volume set while the context is stopped', 'volume', function () {
+        return rendered(env, copyOf(AUDIO, /    if \(!this\.ready \|\| this\.ctx\.state !== 'running'\) return;\n    this\.out\.gain\.setTargetAtTime/, '    if (!this.ready) return;\n    this.out.gain.setTargetAtTime'), ['volume']);
+      }, renderedOk);
     }
     if (wanted('owed')) {
       var ow = owedOk(await owed(env));

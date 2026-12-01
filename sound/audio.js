@@ -2250,8 +2250,10 @@
    * main thread, later still while the page is busy catching up): until 1.22.1 those were the gains
    * it had stopped with, and the sand and the stream from before the lock came back at their level
    * for some tens of milliseconds, then were cut off as the rise began. Called as the context stops
-   * and again just before the engine resumes it, for a stop that iOS tells of late. A context that
-   * keeps running while the page is hidden (a computer's) never comes here.
+   * and again just before the engine resumes it, for a stop that iOS tells of late. Nothing opens it
+   * again before it runs: the volume and the mute set meanwhile (the mute button, M or the Sound
+   * slider, also as the gesture that resumes it) are only kept, for _onState's rise (_applyMaster).
+   * A context that keeps running while the page is hidden (a computer's) never comes here.
    */
   HourglassAudio.prototype._hushStopped = function () {
     var ctx = this.ctx;
@@ -2534,8 +2536,14 @@
     return Math.pow(this.volume, 1.7) * 0.8;
   };
 
+  /**
+   * The output to the volume and the mute, while the context runs. A stopped context's time stands
+   * still where it stopped, so a glide set then would start right after its silence (_hushStopped),
+   * and the first blocks rendered as it runs again would carry the sound from before the stop; the
+   * rise as it runs again (_onState) goes to the volume and the mute as they are then.
+   */
   HourglassAudio.prototype._applyMaster = function () {
-    if (!this.ready) return;
+    if (!this.ready || this.ctx.state !== 'running') return;
     this.out.gain.setTargetAtTime(this._masterTarget(), this.ctx.currentTime, 0.05);
   };
 
