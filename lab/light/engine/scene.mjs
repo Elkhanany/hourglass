@@ -39,11 +39,11 @@ const SAND_KEYS = ['A', 'K', 'X', 'wrap', 'C', 'kw', 'kd', 'ks', 'wd', 'hlK', 's
 /**
  * The frame's finishes as materials (the frames task's records): base colour (linear), roughness,
  * metal (0 or 1) and grain (wood's figure). Started from today's caps (sand/sands.js THEMES[..].cap,
- * the mid tone); A2b tunes walnut and brass by eye.
+ * the mid tone); walnut set against the owner's picture (A3: a darker, redder base, a satin finish).
  */
 const lin = c => c.map(v => { v /= 255; return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); });
 export const FINISHES = Object.freeze({
-  walnut: { base: lin([112, 70, 42]), roughness: 0.45, metal: 0, grain: 1 },
+  walnut: { base: lin([104, 58, 30]), roughness: 0.55, metal: 0, grain: 1 },
   brass: { base: lin([196, 170, 108]), roughness: 0.28, metal: 1, grain: 0 },
   silver: { base: lin([236, 240, 245]), roughness: 0.22, metal: 1, grain: 0 },
   gold: { base: lin([236, 204, 128]), roughness: 0.24, metal: 1, grain: 0 },
@@ -72,8 +72,8 @@ export function defaultScene() {
     v: SCENE_V,
     camera: { k: 0.15 },
     room: {
-      wall: { z: -330, albedo: [0.60, 0.52, 0.43] },
-      table: { front: 210, albedo: [0.56, 0.50, 0.42], nosing: 4 },
+      wall: { z: -330, albedo: [0.64, 0.47, 0.33] },
+      table: { front: 210, albedo: [0.60, 0.47, 0.35], nosing: 4 },
       below: { albedo: [0.30, 0.27, 0.23], shade: 0.0016 },
       reach: { x: 1000, up: 1500, down: 1300 },
       texture: { plaster: 0.05, stone: 0.07 }
@@ -160,7 +160,11 @@ function sandBlock(src, soft) {
   return o;
 }
 
-/** The sun at s on the path (home: the fixed afternoon sun): golden and lower toward its ends. */
+/**
+ * The sun at s on the path (home: the fixed afternoon sun): golden and lower toward its ends. Its
+ * numbers set against the owner's picture (A3): the sky through the window bright enough to be seen
+ * in the glass (its panes in the bulbs), the fill (bounce) and the exposure a warm, unwashed room.
+ */
 export function sunState(scene, s, veil = 0) {
   const path = sunPath(scene), at = s === undefined || s === null ? path.home : s, a = path.at(at);
   const low = Math.max(0, Math.min(1, (path.hi - a.elev) / (path.hi - path.lo)));     // 0 at noon, 1 at the path's ends
@@ -169,9 +173,9 @@ export function sunState(scene, s, veil = 0) {
     v: LIGHT_V, kind: 'sun', dir: path.dir(at), disc: 0.0047, veil,
     colour: mix([1.0, 0.95, 0.88], [1.0, 0.70, 0.42], low * low),
     E: 2.4 * (1 - 0.25 * low * low),
-    sky: mix([0.34, 0.38, 0.46], [0.36, 0.33, 0.33], low),
+    sky: mix([2.04, 2.28, 2.76], [2.16, 1.98, 1.98], low),
     bounce: 0.75,
-    tone: { exposure: 1.0, knee: 0.62, white: 4.0, blueShift: 0, wb: [1, 1, 1] },
+    tone: { exposure: 0.48, knee: 0.62, white: 4.0, blueShift: 0, wb: [1, 1, 1] },
     sand: sandBlock(SUNLIT.paper, veil)
   };
 }
@@ -179,7 +183,8 @@ export function sunState(scene, s, veil = 0) {
 /**
  * The moon at home (C8): 'neutral' (recommended: neutral with a slight cool tint, like the dark
  * panel of the reference) or 'cool' (a clearly blue moonlight). A dim key, a darker sky, a tone map
- * that lifts it and shifts its darks toward blue (the night's look, not a blue lamp).
+ * that holds the room to the reference's charcoal and shifts it toward blue (the night's look, not a
+ * blue lamp); the window's sky a few times the moonlit wall, so the glass shows it faintly.
  */
 export function moonState(scene, tint = 'neutral', veil = 0) {
   const path = sunPath(scene), cool = tint === 'cool';
@@ -188,9 +193,9 @@ export function moonState(scene, tint = 'neutral', veil = 0) {
     v: LIGHT_V, kind: 'moon', dir: path.dir(path.home), disc: 0.0047, veil,
     colour: cool ? [0.62, 0.78, 1.0] : [0.90, 0.94, 1.0],
     E: 0.34,
-    sky: cool ? [0.020, 0.030, 0.055] : [0.024, 0.027, 0.034],
+    sky: cool ? [0.22, 0.32, 0.56] : [0.29, 0.32, 0.40],
     bounce: 0.45,
-    tone: { exposure: 1.0, knee: 0.55, white: 3.0, blueShift: cool ? 0.45 : 0.12, wb: cool ? [0.92, 0.97, 1.08] : [0.98, 1.0, 1.02] },
+    tone: { exposure: 0.30, knee: 0.55, white: 3.0, blueShift: cool ? 0.5 : 0.3, wb: cool ? [0.90, 0.98, 1.12] : [0.94, 1.0, 1.06] },
     sand: sandBlock(SUNLIT.dark, veil)
   };
 }

@@ -106,12 +106,19 @@ fn maxc(v: vec3f) -> f32 { return max(v.x, max(v.y, v.z)); }
  * reflection, 2 red's way to the card, 3 blue's), whether the card is still ahead (a reflection's
  * light lands in reflFront, else in reflBack), and the index it sees.
  */
-struct GPath { p: vec3f, d: vec3f, w: vec3f, med: u32, kind: u32, front: bool, n: f32 };
+struct GPath { p: vec3f, d: vec3f, w: vec3f, med: u32, kind: u32, front: bool, n: f32, tirs: u32 };
 
-/** Ways waiting their turn; surfaces met by all of a pixel's ways together; a reflection carrying less is not followed. */
+/**
+ * Ways waiting their turn; surfaces met by all of a pixel's ways together; a way carrying less is not
+ * followed (a reflection is not made, a way going on is dropped: near the silhouette the camera's own
+ * way goes into the wall with almost nothing, and bounced there through every event the reflection
+ * that carries the pixel's light was never followed: the rim came out black); a way the wall mirrors
+ * this many times running (a light guide round the bulb) leaves it there, seeing what lies its way.
+ */
 const G_STACK: u32 = 6u;
 const G_EVENTS: u32 = 40u;
 const G_MIN: f32 = 2e-3;
+const G_TIRS: u32 = 6u;
 
 /**
  * The camera ray's way through the glass (oR, dR: room, unit; from tA, room length) by OPTICS bit:
@@ -144,7 +151,7 @@ fn traceGlass(oR: vec3f, dR: vec3f, tA: f32, ls: u32) -> GlassSample {
   let ab = U.absorb.xyz;
   let t0 = max(tA / k, bounds.x - 1.0);
   var cur: GPath;
-  cur.p = o + t0 * d0; cur.d = d0; cur.w = vec3f(1.0); cur.med = 0u; cur.kind = 0u; cur.front = true; cur.n = N_GLASS;
+  cur.p = o + t0 * d0; cur.d = d0; cur.w = vec3f(1.0); cur.med = 0u; cur.kind = 0u; cur.front = true; cur.n = N_GLASS; cur.tirs = 0u;
   var stack: array<GPath, G_STACK>;
   var sp = 0u;
   // DISPERSION: red's and blue's ways first, from the same point (then the camera's own, then the reflections)
@@ -216,21 +223,26 @@ fn traceGlass(oR: vec3f, dR: vec3f, tA: f32, ls: u32) -> GlassSample {
         let b = crossingIf(cur.d, h.n, select(1.0, cur.n, inGlass), select(cur.n, 1.0, inGlass), refr || cur.kind >= 2u);
         if (b.tir) {
           // mirrored whole inside the wall: an edge's band, followed out under TIR; the camera's way no longer
-          // reaches behind; red's and blue's end
+          // reaches behind; red's and blue's end; one the wall keeps mirroring leaves it here (G_TIRS)
           if ((OPTICS & OPT_TIR) == 0u || cur.kind >= 2u) { ended = true; }
-          else { cur.p = q; cur.d = b.d; cur.kind = 1u; }
+          else {
+            cur.p = q; cur.d = b.d; cur.kind = 1u; cur.tirs += 1u;
+            if (cur.tirs >= G_TIRS) { look = true; }
+          }
         } else {
           // the reflected share, a way of its own, where the optics follow it
           let follow = select((OPTICS & OPT_INNER) != 0u, (OPTICS & OPT_OUTER) != 0u, cur.med == 0u);
           if (follow && cur.kind < 2u && maxc(cur.w) * b.R > G_MIN && sp < G_STACK) {
             var r: GPath;
-            r.p = q; r.d = mirror(cur.d, h.n); r.w = cur.w * b.R; r.med = cur.med; r.kind = 1u; r.front = cur.front; r.n = cur.n;
+            r.p = q; r.d = mirror(cur.d, h.n); r.w = cur.w * b.R; r.med = cur.med; r.kind = 1u; r.front = cur.front; r.n = cur.n; r.tirs = 0u;
             stack[sp] = r;
             sp += 1u;
           }
           cur.w *= 1.0 - b.R;
-          cur.p = q; cur.d = b.d;
+          cur.p = q; cur.d = b.d; cur.tirs = 0u;
           if (inGlass) { cur.med = select(0u, 2u, toBore); } else { cur.med = 1u; }
+          // (a way going on with almost nothing is dropped, so the budget of events goes to the ways that carry the light)
+          if (cur.kind < 2u && maxc(cur.w) < G_MIN) { ended = true; }
         }
       }
     }

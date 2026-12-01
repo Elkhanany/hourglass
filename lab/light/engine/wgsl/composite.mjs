@@ -152,6 +152,18 @@ fn partReflection(p: vec3f, d: vec3f, s: f32, vis: vec3f, ls: u32) -> vec3f {
   return missRadiance(p, d, s, vis, ls);
 }
 
+/**
+ * A satin lacquer's share reflected at cos theta: Schlick's (F0 0.04), its rise toward grazing held
+ * to (1 - roughness)^2, as a rough finish scatters what a gloss one mirrors (a walnut cap seen
+ * edge-on does not turn into a mirror of the wall behind it).
+ */
+fn fresnelSatin(c: f32, rough: f32) -> f32 {
+  let m = 1.0 - sat(c);
+  let m2 = m * m;
+  let top = (1.0 - rough) * (1.0 - rough);
+  return 0.04 + max(top - 0.04, 0.0) * m2 * m2 * m;
+}
+
 /** A frame's part, lit (linear): a metal's reflection in its colour (Schlick from its base), or the wood's diffuse light under a satin lacquer's reflection. */
 fn partRadiance(ph: PartHit, ro: vec3f, rd: vec3f, ls: u32) -> vec3f {
   let lb = U.lights[ls];
@@ -171,7 +183,7 @@ fn partRadiance(ph: PartHit, ro: vec3f, rd: vec3f, ls: u32) -> vec3f {
   }
   let alb = U.mat0.rgb * woodGrain(ph, U.mat1.y);
   let lit = directLight(p, n, ls) * vis + roomIrradiance(p, n, ls);
-  let F = fresnel(ndv);
+  let F = fresnelSatin(ndv, rough);
   let c = alb * lit * (1.0 - F) + F * spec;
   noteExcess(F * spec, 1.0, ls);
   return chk3(c);
@@ -335,7 +347,8 @@ fn shadeSet(r: Ray, ls: u32, fp: f32) -> vec3f {
   // the HDR excess, last: above white on an extended canvas only (an SDR target clamps it away)
   if ((OPTICS & OPT_EXCESS) != 0u && U.tile.w > 0.5) { c += vec3f(U.tile.z * excessSeen * (1.0 - w)); }
   if (RAW_OUT) {
-    if (nanSeen || badBits(c.x) || badBits(c.y) || badBits(c.z)) { return vec4f(-1000.0, -1000.0, -1000.0, 1.0); }
+    // (a NaN met: -1000 in a float target; alpha 0 marks it in an 8-bit one, where every other pixel is opaque)
+    if (nanSeen || badBits(c.x) || badBits(c.y) || badBits(c.z)) { return vec4f(-1000.0, -1000.0, -1000.0, 0.0); }
     return vec4f(c, 1.0);
   }
   if ((OPTICS & OPT_EXCESS) != 0u && U.tile.w > 0.5) { return vec4f(max(c, vec3f(0.0)), 1.0); }
