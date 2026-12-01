@@ -153,6 +153,13 @@
  *        time. The control (appWithout: stateAfterSwap as it was before the rule): the same turns
  *        end the waiting glass at the first and run it at the second, and its points cross.
  *
+ *  COLOPHON the Sand tab's colophon says which sand runs also while Tune stays open as the sand
+ *        changes hands (1.22.1): opened at a launch while the classic sand stands in (a slow start),
+ *        its grains, no "graphics chip", then Real sand's points "on the graphics chip" once it has
+ *        taken over; opened on Real sand, the chip lost: the classic sand's grains at once, and the
+ *        points "on the graphics chip" again once rebuilt. The control (appWithout: the handover
+ *        not writing it, as up to 1.22.1): it keeps what it said as Tune opened.
+ *
  *  Some controls are app.js with one thing undone (appWithout), served in its place: the check
  *  that thing answers must fail on it.
  *
@@ -166,7 +173,7 @@
  *        what they are by then. The control is an app that never tells the engine.
  *   node tools/test/app-realsand.test.js [--port 8905] [--only slow]
  *   (cases: off nogpu mock fail stamp again slow wake life norebuild crash residue asleep quiet
- *    sounds defaultna defaultmock migrate build hang restart light waits)
+ *    sounds defaultna defaultmock migrate build hang restart light waits colophon)
  */
 'use strict';
 var fs = require('fs'), path = require('path');
@@ -2529,6 +2536,69 @@ async function testWaits(s, env) {
   } finally { await t.close(); }
 }
 
+/*
+ * COLOPHON (1.22.1): the Sand tab's colophon says which sand runs (its grains, "each one simulated", and "on the graphics
+ * chip" while Real sand runs) also while Tune stays open as the sand changes hands (app.js sandColophon, from handover).
+ * Tune opened at a launch while the classic sand stands in (a slow start, the engine's start held 4 s) and left open:
+ * the classic sand's grains, no "graphics chip"; once Real sand has taken over, its points "on the graphics chip". Tune
+ * opened again on Real sand and left open, the chip lost: at once the classic sand's grains, no "graphics chip"; rebuilt
+ * after 2 s and taken over: the points "on the graphics chip" again. Until 1.22.1 it was written only as Tune opened, and
+ * open across a takeover or a loss it said what had run before. The control: app.js whose handover does not write it.
+ */
+async function colophonRun(env, routes) {
+  var t = await openMock(env, { seed: 43, startDelay: 4000 }, { durationMs: 60000 }, { routes: routes });
+  var read = function () {
+    return t.eval(function () {
+      var Hg = window.Hourglass, c = document.querySelector('#panel-sand > p.colophon'), live = !!Hg.realSand && Hg.sim === Hg.realSand;
+      return { open: !document.getElementById('sheet-settings').hidden, live: live, cpu: Hg.sim instanceof window.HourglassPhysics.Sim,
+               text: c ? c.textContent.replace(/\s+/g, ' ').trim() : '', count: (live ? Hg.realSand.points : Hg.sim.total).toLocaleString(),
+               rstate: JSON.parse(Hg.realSandReport()).state };
+    });
+  };
+  try {
+    await sleep(1500);                                                   // (the veil lifted, the classic sand standing in)
+    await t.page.tap('#btn-settings');
+    await sleep(600);
+    var a = await read();
+    await waitLive(t, 20000);                                            // (Real sand takes over, Tune still open)
+    await sleep(400);
+    var b = await read();
+    await t.page.tap('#sheet-settings .sheet-close');
+    await sleep(800);
+    await t.page.tap('#btn-settings');                                   // (Tune opened on Real sand)
+    await sleep(600);
+    var b2 = await read();
+    await watchToasts(t);
+    var lost = await loseNow(t, 'mock: the graphics chip was reset with Tune open');
+    var c = await read();
+    await waitLive(t, 8000);                                             // (rebuilt after 2 s, Tune still open)
+    await sleep(400);
+    var d = await read();
+    return { a: a, b: b, b2: b2, c: c, d: d, lost: lost, errors: t.errors.slice() };
+  } finally { await t.close(); }
+}
+function colophonOk(m) {
+  var said = function (r, gpu) { return r.text === r.count + ' grains, each one simulated' + (gpu ? ' on the graphics chip' : '') + '. Every sound is synthesised live.'; };
+  var show = function (r) { return (r.live ? 'Real sand' : r.cpu ? 'the classic sand' : '?') + ' (' + r.rstate + '), Tune ' + (r.open ? 'open' : 'closed') + ': "' + r.text + '"'; };
+  return {
+    takeover: { ok: m.a.open && m.a.cpu && !m.a.live && said(m.a, false) && m.b.open && m.b.live && said(m.b, true),
+                detail: 'at the launch ' + show(m.a) + '; taken over ' + show(m.b) },
+    loss: { ok: m.b2.open && m.b2.live && said(m.b2, true) && m.c.open && m.c.cpu && !m.c.live && said(m.c, false) && m.d.open && m.d.live && said(m.d, true) && m.errors.length === 0,
+            detail: 'opened on ' + show(m.b2) + '; lost ' + show(m.c) + '; rebuilt ' + show(m.d) + (m.errors.length ? '; ' + m.errors.slice(0, 2).join(' | ') : '') }
+  };
+}
+async function testColophon(s, env) {
+  var k = colophonOk(await colophonRun(env));
+  s.check('COLOPHON: Tune opened at a launch while the classic sand stands in, and left open: the Sand tab\'s colophon gives its grains, "each one simulated." with no "graphics chip"; once Real sand has taken over, its points, "each one simulated on the graphics chip." (until 1.22.1 it kept what it said as Tune opened)',
+          k.takeover.ok, k.takeover.detail);
+  s.check('COLOPHON: Tune opened on Real sand and left open, the graphics chip lost: at once the classic sand\'s grains, no "graphics chip"; rebuilt and taken over: the points "on the graphics chip" again (until 1.22.1 it went on saying "on the graphics chip")',
+          k.loss.ok, k.loss.detail);
+  var old = appWithout(env, [['    sandColophon();                  // (Tune may be open: its Sand tab says which sand runs)\n', '']]);
+  var c = colophonOk(await colophonRun(env, [old.route]));
+  s.check('COLOPHON (control): app.js whose handover does not write the colophon (as up to 1.22.1): both fail, the colophon saying what ran as Tune opened',
+          old.found && !c.takeover.ok && !c.loss.ok, (old.found ? '' : 'the text to undo is not in app.js; ') + c.takeover.detail + ' | ' + c.loss.detail);
+}
+
 async function main() {
   var s = new H.Suite('app-realsand');
   var env = await H.start();
@@ -2537,7 +2607,7 @@ async function main() {
     var cases = { off: testOff, nogpu: testNoGpu, mock: testMock, fail: testFail, stamp: testStamp, again: testAgain,
       slow: testSlow, wake: testWake, life: testLife, norebuild: testNoRebuild, crash: testCrash, residue: testResidue, asleep: testAsleep,
       quiet: testQuiet, sounds: testSounds, defaultna: testDefaultNa, defaultmock: testDefaultMock, migrate: testMigrate, build: testBuild, hang: testHang,
-      restart: testRestart, light: testLight, waits: testWaits };
+      restart: testRestart, light: testLight, waits: testWaits, colophon: testColophon };
     for (var k in cases) {
       if (only && only !== k) continue;
       try { await cases[k](s, env); } catch (e) {

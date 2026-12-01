@@ -3422,11 +3422,21 @@
   for (var ci = 0; ci < closers.length; ci++) closers[ci].addEventListener('click', function () { closeSheet(); });
   /** Tune as it opens: the counts under the Sand tab, the shape in use on the Glass tab. */
   function tuneOpening() {
+    sandColophon();
+    lookAtShapeInUse();
+  }
+  /**
+   * The Sand tab's colophon: the grains of the sand that runs and, while Real sand runs, that they are
+   * simulated on the graphics chip. Written as Tune opens, and as the sand changes hands (handover:
+   * Real sand taking over, or lost and given back to the classic sand), so that it is right while Tune
+   * stays open too (until 1.22.1 only as Tune opened: open across a takeover or a loss, it said what
+   * had run before).
+   */
+  function sandColophon() {
     // (Real sand: the material points the graphics chip simulates)
     $('grain-count').textContent = (real ? real.points : sim.total).toLocaleString();
     $('sim-where').textContent = real ? ' on the graphics chip' : '';
     $('spilled').textContent = sim.lost > 0 ? ' · ' + sim.lost.toLocaleString() + ' spilled' : '';
-    lookAtShapeInUse();
   }
   btnSettings.addEventListener('click', function () {
     tuneOpening();
@@ -4678,6 +4688,7 @@
       sim = cpuSim;
       app.classList.remove('real');
     }
+    sandColophon();                  // (Tune may be open: its Sand tab says which sand runs)
     dirty = true;
   }
   /** The graphics chip is gone (design 7.9), or no longer answers (the watchdog: info.why). */
