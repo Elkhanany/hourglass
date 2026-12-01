@@ -47,8 +47,8 @@
     <!-- the results earlier opens kept, each with its time and its own Copy (test.mjs showOffers) -->
     <div id="last" hidden></div>
     <div class="col">
-      <button id="b-quick">Measure the quick ones (about 2 minutes)</button>
-      <button id="b-copy-top">Copy results</button>
+      <button id="b-quick" disabled data-label="Measure the quick ones (about 2 minutes)">Starting...</button>
+      <button id="b-copy-top" disabled data-label="Copy results">Starting...</button>
     </div>
     <p class="small">The quick ones take about 2 minutes. Then section 5 (your answer), section 0 (Lose the device), and section 4 (30 minutes on the charger). Each section below is one screen: scroll down.</p>
   </section>
@@ -57,7 +57,7 @@
     <h2>0 Start</h2>
     <p class="small">Times from opening the page to the first frame. The first open of this build is cold, the next ones warm. Opening the page again keeps your results: it offers them at the top.</p>
     <div id="r-start" class="kvs"></div>
-    <div class="col"><button id="b-loss">Lose the device</button></div>
+    <div class="col"><button id="b-loss" disabled data-label="Lose the device">Starting...</button></div>
     <p class="small">The page stops its graphics on purpose, asks whether the last picture stays on screen, then starts everything again and times it.</p>
   </section>
 
@@ -69,14 +69,14 @@
   <section id="s2">
     <h2>2 Rhythm</h2>
     <p class="small">Ten seconds at rest: the time between the screen's frames says 60, 120, or 30 a second (Low Power Mode).</p>
-    <div class="col"><button id="b-rhythm">Measure (10 s)</button></div>
+    <div class="col"><button id="b-rhythm" disabled data-label="Measure (10 s)">Starting...</button></div>
     <div id="r-rhythm" class="kvs"></div>
   </section>
 
   <section id="s3">
     <h2>3 Costs</h2>
     <p class="small">About a minute. Put the phone down and do not touch it. Bursts of 8 and 32 of each job, ten rounds; then the app's panel over the live glass, and without it.</p>
-    <div class="col"><button id="b-costs">Measure (about a minute)</button></div>
+    <div class="col"><button id="b-costs" disabled data-label="Measure (about a minute)">Starting...</button></div>
     <div id="r-costs" class="kvs"></div>
   </section>
 
@@ -85,7 +85,7 @@
     <p class="small">Twenty minutes at your glass, then ten at the heaviest: the hour's sand running, a Flip every 30 s, sand alone and sand with the light by turns. Keep the phone on its charger, the screen on. Pick the glass you use in the app (this page cannot read the app's settings):</p>
     <div class="pick"><span class="label">Shape</span><div id="shapes" class="seg"></div></div>
     <div class="pick"><span class="label">Grain</span><div id="grains" class="seg"></div></div>
-    <div class="col"><button id="b-long">Start (30 minutes)</button></div>
+    <div class="col"><button id="b-long" disabled data-label="Start (30 minutes)">Starting...</button></div>
     <div id="r-long" class="kvs"></div>
   </section>
 
@@ -102,20 +102,49 @@
   <section id="s6">
     <h2>6 Same picture</h2>
     <p class="small">The light renders a fixed scene with a made-up sand layer; its colours are set beside a computer's.</p>
-    <div class="col"><button id="b-probe">Render</button></div>
+    <div class="col"><button id="b-probe" disabled data-label="Render">Starting...</button></div>
     <div id="r-probe" class="kvs"></div>
   </section>
 
   <section id="s7">
     <h2>7 Results</h2>
     <p id="r-left" class="small"></p>
-    <div class="col"><button id="b-copy">Copy results</button></div>
+    <div class="col"><button id="b-copy" disabled data-label="Copy results">Starting...</button></div>
     <p id="copy-note" class="small"></p>
     <textarea id="results-text" readonly hidden></textarea>
   </section>
 </main>
 
-<script src="../../glass/shapes.js"></script>
-<script type="module" src="test.mjs"></script>
+<!-- (if the page's scripts do not run, it says so: a file that did not load, or nothing of the page 10 s after it loaded) -->
+<script>
+(function () {
+  var home = false, done = false;
+  try { home = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches; } catch (e) { /* (an old browser) */ }
+  var says = 'The page did not load: ' + (home ? 'close the app and open it again.' : 'reload it.');
+  window.lightDidNotLoad = function (why) {
+    if (done || window.__light) return;
+    done = true;
+    var $ = function (id) { return document.getElementById(id); }, text = says + '\nWhy: ' + why + '\nAgent: ' + navigator.userAgent;
+    $('status').textContent = says;
+    ['b-quick', 'b-loss', 'b-rhythm', 'b-costs', 'b-long', 'b-probe'].forEach(function (id) { $(id).textContent = says; });
+    // Copy results copies what happened and the browser's agent
+    ['b-copy-top', 'b-copy'].forEach(function (id) {
+      var b = $(id);
+      b.disabled = false; b.textContent = 'Copy results';
+      b.onclick = function () {
+        var ta = $('results-text'), note = $('copy-note');
+        ta.value = text; ta.hidden = false;
+        var ok = function () { note.textContent = 'Copied to the clipboard. The text is below too.'; };
+        var byHand = function () { try { ta.focus(); ta.setSelectionRange(0, text.length); if (document.execCommand('copy')) { ok(); return; } } catch (e) { /* (below) */ } note.textContent = 'Not copied: select the text below and copy it.'; };
+        try { if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(ok, byHand); else byHand(); } catch (e) { byHand(); }
+        if (id === 'b-copy-top') $('s7').scrollIntoView();
+      };
+    });
+  };
+  addEventListener('load', function () { setTimeout(function () { if (!window.__light) window.lightDidNotLoad('nothing of the page ran 10 s after it loaded'); }, 10000); });
+})();
+</script>
+<script src="../../glass/shapes.js" onerror="lightDidNotLoad('a file of the page did not load (glass/shapes.js)')"></script>
+<script type="module" src="test.mjs" onerror="lightDidNotLoad('a file of the page did not load')"></script>
 </body>
 </html>

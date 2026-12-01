@@ -70,6 +70,8 @@ const SAND_LIT = Q.get('sandlight') !== '0';
 const QUICK_SCALE = 0.1;
 const $ = id => document.getElementById(id);
 const P = globalThis.HourglassPhysics;       // glass/shapes.js: makeGeometry, profile, SHAPES, SHAPE_ORDER
+// (without it the page cannot run: index.html says "The page did not load", as for a module that did not load)
+if (!P) throw new Error('a file of the page did not load: glass/shapes.js');
 const Pose = globalThis.HourglassLight.pose; // engine/pose.js: poseFor
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const nowMs = () => performance.now();
@@ -491,7 +493,17 @@ function staticFacts() {
 /** Every section's button says why it cannot measure (the page did not start, or the graphics stopped), and taking it goes to Copy results. */
 function blockSections(says) {
   document.body.classList.add('blocked');
-  for (const id of SECTION_BUTTONS) { const b = $(id); if (b) { b.textContent = says; b.classList.add('quiet'); } }
+  for (const id of SECTION_BUTTONS) { const b = $(id); if (b) { b.textContent = says; b.classList.add('quiet'); b.disabled = false; } }
+}
+/**
+ * The buttons say "Starting..." and cannot be tapped until the page's scripts run (index.html); Copy results then can (a page
+ * that does not start is copied), the sections' buttons once the glass shows (start: true), as their labels say.
+ */
+function buttonsReady(start) {
+  for (const id of start ? SECTION_BUTTONS : ['b-copy-top', 'b-copy']) {
+    const b = $(id);
+    if (b && b.dataset.label && !cannot()) { b.textContent = b.dataset.label; b.disabled = false; }
+  }
 }
 const SECTION_BUTTONS = ['b-quick', 'b-loss', 'b-rhythm', 'b-costs', 'b-long', 'b-probe'];
 /**
@@ -623,7 +635,7 @@ async function boot() {
     log(`started: Real sand's pipelines ${n(tSand, 0)} ms, the light's ${n(tLight, 0)} ms; the bake ${n(R.start.bakeMs, 2)} ms; ${glass.points} points`);
     showMode('light');
     live.on = true; live.started = true;
-    if (!gone) say('status', '');               // (a tap before the start was told to wait: it is over)
+    buttonsReady(true);
     HW.frames(frame);
   } catch (e) {
     console.error(e);
@@ -1449,12 +1461,13 @@ async function runQuick() {
   }
 }
 function bindUI() {
+  buttonsReady(false);
   const on = (id, f) => { const e = $(id); if (e) e.addEventListener('click', f); };
   // a section's button measures, begun inside the tap (the long run asks for the wake lock there); when the page cannot (it
   // did not start, or the graphics stopped) the button says so, and goes to Copy results
   const measure = (id, f) => on(id, () => {
     if (cannot()) { $('s7').scrollIntoView(); return; }
-    if (!live.started) { say('status', 'The page is still starting: wait for the glass, then tap again.'); return; }
+    if (!live.started) { say(id, 'Still starting: wait for the glass, then tap again.'); return; }
     let p;
     try { p = f(); } catch (e) { p = Promise.reject(e); }
     Promise.resolve(p).catch(e => { console.error(e); fail(`${id}: ` + String(e && e.message || e)); render(); });
