@@ -230,6 +230,7 @@ check(diffs.length === 0, 'the eight other shapes: profile.js gives gl.js shapeT
     var C = await import(url('wgsl/common.mjs'));
     var E = await import(url('light.mjs'));
     globalThis.__lightCommon = C;
+    globalThis.__lightEngine = E;
 
     /* ---- schemas ---- */
     var sc = S.defaultScene(), sun = S.sunState(sc), moon = S.moonState(sc), cool = S.moonState(sc, 'cool'), soft = S.veiled(sun);
@@ -655,6 +656,51 @@ function sandLightFaults(light, L, k) {
   return faults;
 }
 
+/** What is wrong with a light's first frame (madeIn: objects made in encode but the target's view; rec: the encoder's record), [] when nothing. */
+function firstFrameFaults(E, madeIn, rec, stats) {
+  var kinds = rec.passes.map(function (p) { return p.label; }), levels = Math.log2(512) + 1, out = [];
+  var scOf = function (re) { return rec.passes.filter(function (p) { return re.test(p.label); }).reduce(function (s, p) { return s + p.scissors; }, 0); };
+  if (madeIn.length) out.push('made in encode: ' + madeIn.map(function (m) { return m.label; }).join(', '));
+  if (!rec.passes.every(function (p) { return p.ended; })) out.push('a pass not ended');
+  if (kinds[0] !== 'light/sand occupancy') out.push('the occupancy not first');
+  if (kinds.filter(function (k) { return /shadow raw A$/.test(k); }).length !== 1 || kinds.filter(function (k) { return /shadow mip A/.test(k); }).length !== levels - 1 || kinds.indexOf('light/shadow soft A') < 0) out.push('set A\'s shadow map');
+  if (scOf(/bake A/) !== E.BAKE_SLICES || scOf(/bake B/) !== 1) out.push('the bakes: A ' + scOf(/bake A/) + ', B ' + scOf(/bake B/));
+  if (kinds[kinds.length - 1] !== 'light/composite') out.push('the composite not last');
+  if (stats.passes !== kinds.length || stats.slicesPending !== E.BAKE_SLICES - 1) out.push('stats ' + stats.passes + ', ' + stats.slicesPending);
+  return out;
+}
+/** What is wrong with the next frame, nothing moved (one slice of set B's bake, then the composite). */
+function nextFrameFaults(E, rec, stats) {
+  var k2 = rec.passes.map(function (p) { return p.label; });
+  return k2.length === 2 && k2[0] === 'light/bake B' && rec.passes[0].scissors === 1 && k2[1] === 'light/composite' && stats.slicesPending === E.BAKE_SLICES - 2 ? [] : [k2.join(', ') + ' (' + stats.slicesPending + ' pending)'];
+}
+/** What is wrong with a frame of a move with a budget of none (set A's shadow map again, no occupancy within its half second, no bake). */
+function moveFrameFaults(rec) {
+  var k3 = rec.passes.map(function (p) { return p.label; });
+  return k3[0] === 'light/shadow raw A' && k3.indexOf('light/sand occupancy') < 0 && k3[k3.length - 1] === 'light/composite' && !k3.some(function (k) { return /bake/.test(k); }) ? [] : [k3.join(', ')];
+}
+/** The three frames of apiChecks (the first, the next with nothing moved, a move) on a light of engine E: their faults. */
+async function threeFrames(E, S) {
+  var t = await standInLight(E, S), dev = t.dev, light = t.light, g = t.g;
+  var pose = Po.poseFor({ mode: 'a', geo: g, frame: true, angle: 0.4, base: 0, omega: 0, body: { px: 0, py: 0 }, zkNow: 1, scale: 1.49,
+    home: { cx: 196, cy: 426 }, box: { w: g.AW * 1.49, h: g.AH * 1.49 }, view: { w: 393, h: 852 }, kfHold: 1, dtMs: 16 });
+  var target = dev.createTexture({ label: 'light/test target', size: [1179, 2556] });
+  light.sandTarget();
+  var madeBefore = dev.log.made.length, enc = standInEncoder(dev);
+  dev.log.encoding = true;
+  light.encode(enc, target, pose, { now: 0, sandMoved: true, slices: 1 });
+  dev.log.encoding = false;
+  var madeIn = dev.log.made.slice(madeBefore).filter(function (m) { return m.kind !== 'view' || m.label !== 'light/target view'; });
+  var first = firstFrameFaults(E, madeIn, enc.rec, light.stats());
+  enc = standInEncoder(dev);
+  light.encode(enc, target, pose, { now: 16, sandMoved: false, slices: 1 });
+  var next = nextFrameFaults(E, enc.rec, light.stats());
+  var pose2 = JSON.parse(JSON.stringify(pose)); pose2.glass.theta += 0.1;
+  enc = standInEncoder(dev);
+  light.encode(enc, target, pose2, { now: 32, sandMoved: true, slices: 0 });
+  return { first: first, next: next, move: moveFrameFaults(enc.rec) };
+}
+
 async function apiChecks(E, S) {
   var dev = standInDevice(), errors = [];
   var light = await E.createLight({ device: dev, format: 'bgra8unorm', features: [], onError: function (s) { errors.push(s); } });
@@ -694,28 +740,21 @@ async function apiChecks(E, S) {
   light.encode(enc, target, pose, { now: 0, sandMoved: true, slices: 1 });
   dev.log.encoding = false;
   var madeIn = dev.log.made.slice(madeBefore).filter(function (m) { return m.kind !== 'view' || m.label !== 'light/target view'; });
-  var kinds = enc.rec.passes.map(function (p) { return p.label; });
-  var levels = Math.log2(512) + 1;
-  var scOf = function (re) { return enc.rec.passes.filter(function (p) { return re.test(p.label); }).reduce(function (s, p) { return s + p.scissors; }, 0); };
-  check(madeIn.length === 0 && enc.rec.passes.every(function (p) { return p.ended; }) && kinds[0] === 'light/sand occupancy' &&
-    kinds.filter(function (k) { return /shadow raw A$/.test(k); }).length === 1 && kinds.filter(function (k) { return /shadow mip A/.test(k); }).length === levels - 1 &&
-    kinds.indexOf('light/shadow soft A') > 0 && scOf(/bake A/) === E.BAKE_SLICES && scOf(/bake B/) === 1 && kinds[kinds.length - 1] === 'light/composite' &&
-    light.stats().passes === kinds.length && light.stats().slicesPending === E.BAKE_SLICES - 1,
-    'a first frame records only (no GPU object made but the target\'s one view): the occupancy, set A\'s shadow map (raw, ' + (levels - 1) + ' mips, soft), set A\'s whole bake (' + E.BAKE_SLICES + ' slices: in use, none yet), one slice of B\'s (the budget), the composite last',
-    'made: ' + madeIn.map(function (m) { return m.label; }).join(', ') + '; passes: ' + kinds.join(', '));
+  var kinds = enc.rec.passes.map(function (p) { return p.label; }), ff = firstFrameFaults(E, madeIn, enc.rec, light.stats());
+  check(ff.length === 0,
+    'a first frame records only (no GPU object made but the target\'s one view): the occupancy, set A\'s shadow map (raw, ' + Math.log2(512) + ' mips, soft), set A\'s whole bake (' + E.BAKE_SLICES + ' slices: in use, none yet), one slice of B\'s (the budget), the composite last',
+    ff.join('; ') + '; passes: ' + kinds.join(', '));
   // the next frame, the glass still: only the composite and a bake slice of the second set (B: the moon)
   enc = standInEncoder(dev);
   light.encode(enc, target, pose, { now: 16, sandMoved: false, slices: 1 });
-  var k2 = enc.rec.passes.map(function (p) { return p.label; });
-  check(k2.length === 2 && k2[0] === 'light/bake B' && enc.rec.passes[0].scissors === 1 && k2[1] === 'light/composite' && light.stats().slicesPending === E.BAKE_SLICES - 2,
-    'the next frame, nothing moved: one slice of set B\'s bake within the budget of one, then the composite', k2.join(', '));
+  var nf = nextFrameFaults(E, enc.rec, light.stats());
+  check(nf.length === 0, 'the next frame, nothing moved: one slice of set B\'s bake within the budget of one, then the composite', enc.rec.passes.map(function (p) { return p.label; }).join(', '));
   // a move: the shadow map again, no occupancy (the sand is not due)
   var pose2 = JSON.parse(JSON.stringify(pose)); pose2.glass.theta += 0.1;
   enc = standInEncoder(dev);
   light.encode(enc, target, pose2, { now: 32, sandMoved: true, slices: 0 });
-  var k3 = enc.rec.passes.map(function (p) { return p.label; });
-  check(k3[0] === 'light/shadow raw A' && k3.indexOf('light/sand occupancy') < 0 && k3[k3.length - 1] === 'light/composite' && !k3.some(function (k) { return /bake/.test(k); }),
-    'a frame of a move: set A\'s shadow map again; the sand\'s part waits its half second; no slice with a budget of none', k3.join(', '));
+  var mf = moveFrameFaults(enc.rec);
+  check(mf.length === 0, 'a frame of a move: set A\'s shadow map again; the sand\'s part waits its half second; no slice with a budget of none', enc.rec.passes.map(function (p) { return p.label; }).join(', '));
   // the frame's uniforms, as the WGSL reads them (common.mjs's one list): a few fields against what was said
   (function () {
     var C = globalThis.__lightCommon, F = dev.log.frame, g2 = pose2.glass, faults = [];
@@ -812,6 +851,16 @@ async function brokenApiChecks(S) {
   var t4 = await standInLight(E4, S), cur4 = t4.light.cur;
   await t4.light.setSize({ w: 400, h: 860, dpr: 3, cellPx: 1.5 });
   check(t4.light.cur !== cur4, 'control: an engine that swaps a new set in as soon as it is made fails the between-frames check (the set in use changed before any frame)');
+  // the three frames: the scenario on the engine as it is has no fault; each broken one way is caught on its frame
+  var ok3 = await threeFrames(globalThis.__lightEngine, S);
+  var E6 = await brokenEngine([['  encode(enc, target, pose, { now = 0, sandMoved = false, slices = 1, tile = null } = {}) {\n    this._swap();',
+    '  encode(enc, target, pose, { now = 0, sandMoved = false, slices = 1, tile = null } = {}) {\n    this._swap();\n    this.device.createBuffer({ label: \'light/in encode\', size: 16, usage: 64 });']]);
+  var E7 = await brokenEngine([['const nb = whole ? p.bakeLeft : Math.min(p.bakeLeft, left);', 'const nb = p.bakeLeft;']]);
+  var E8 = await brokenEngine([['(sandMoved && now - this.occAt >= SAND_SHADOW_MS)', 'sandMoved']]);
+  var b6 = await threeFrames(E6, S), b7 = await threeFrames(E7, S), b8 = await threeFrames(E8, S);
+  check(!ok3.first.length && !ok3.next.length && !ok3.move.length && b6.first.length > 0 && b7.next.length > 0 && b8.move.length > 0,
+    'control: an engine that makes a buffer in encode fails the first frame\'s check, one that spends the whole bake at once the next frame\'s, one that reads the sand at every move the move\'s (the engine as it is, none)',
+    JSON.stringify({ asIs: ok3, inEncode: b6.first, wholeBake: b7.next, everyMove: b8.move }));
   // destroy: one that destroys nothing
   var E5 = await brokenEngine([['  destroy() {\n    const st = this.st;', '  destroy() {\n    return;\n    const st = this.st;']]);
   var t5 = await standInLight(E5, S);
