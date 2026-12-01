@@ -25,7 +25,15 @@
  *             photon accounted for, the reflections followed, nothing taken back past the light, the
  *             resolve, the same sums from more slices
  *   optframe  whole frames with every optic (sun, moon, half way): no NaN, the edge exact; the optics
- *             change the glass, not the wall far from it
+ *             change the glass, not the wall far from it (controls: a NaN put into the frame's uniforms
+ *             is found; the sun against the moon changes the wall; a frame against itself, no glass)
+ *   tone      the composite's own tone map, dither and front walls (WGSL kernels on the light's
+ *             uniforms): a dark ramp under the moon, encoded and dithered then rounded to 8 bits as
+ *             the target rounds it, keeps its 16 px blocks' means within 0.25 level of the ramp and
+ *             no run of one value along it (B.9's banding; control: the same ramp without the
+ *             dither shows its steps); the sand through the front walls is applied in linear light,
+ *             as frontWalls says (control: today's front layer, an "over" in encoded space, is not
+ *             it: the difference, told)
  *   depth     a post in front of the glass hides it, one behind it is seen through it
  *   still     the still renderer end to end: a still drawn in its Worker, its PNG, mask and metrics
  * The stills as test scenes (A4; B.6 (b)):
@@ -870,17 +878,97 @@ T.optframe = async () => {
       for (let i = 0; i < f.length; i++) if (!Number.isFinite(f[i]) || f[i] < -100) nan++;
       const want = [1, 3, 5].map(i => parseInt(edge.slice(i, i + 2), 16));
       for (const y of [0, H - 1]) for (let x = 0; x < W; x++) for (let k = 0; k < 3; k++) if (Math.round(f[4 * (y * W + x) + k] * 255) !== want[k]) edgeOff++;
-      res[ln] = { nan, edgeOff, f: ln === 'sun' ? Array.from(f) : null };
+      res[ln] = { nan, edgeOff, f: ln === 'sun' || (name === 'all' && ln === 'moon') ? Array.from(f) : null };
+    }
+    if (name === 'all') {
+      // control: a NaN put into the frame's uniforms after encode (the sun's exposure) is found in the band it reaches
+      t.light.setLights(S.sunState(t.scene), null, 0);
+      await t.light.setInputs({ edge: '#ece9e2' });
+      const enc = d.createCommandEncoder(), bpr = Math.ceil(W * 16 / 256) * 256;
+      t.light.encode(enc, { view: target.createView(), width: W, height: 32 }, pose, { now: t.now + 99000, slices: 0, tile: { x: 0, y: 160, w: W, h: H } });
+      d.queue.writeBuffer(t.light.st.frameBuf, (C.LIGHTS_AT + C.LIGHT_AT.tone0 + 1) * 4, new Float32Array([NaN]));
+      const rb = d.createBuffer({ size: bpr * 32, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+      enc.copyTextureToBuffer({ texture: target }, { buffer: rb, bytesPerRow: bpr }, [W, 32]);
+      d.queue.submit([enc.finish()]);
+      await rb.mapAsync(GPUMapMode.READ);
+      const raw = new Float32Array(rb.getMappedRange().slice(0));
+      let nanBand = 0;
+      for (let y = 0; y < 32; y++) for (let x = 0; x < W * 4; x++) { const v = raw[y * bpr / 4 + x]; if (!Number.isFinite(v) || v < -100) nanBand++; }
+      rb.unmap(); rb.destroy();
+      res.control = { nanBand };
     }
     out[name] = res;
     t.light.destroy();
   }
   // where the optics change the picture: the glass (its middle third across, the upper bulb) and the wall's corner (none)
-  const a = out.all.sun.f, b = out.core.sun.f, W = 196, H = 426;
-  const diff = (x0, x1, y0, y1) => { let s = 0, n = 0; for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) for (let k = 0; k < 3; k++) { s += Math.abs(a[4 * (y * W + x) + k] - b[4 * (y * W + x) + k]); n++; } return s / n; };
-  const r = { glass: diff(70, 126, 120, 180), rim: diff(20, 40, 300, 340), wall: diff(2, 12, 150, 200) };
-  out.all.sun.f = null; out.core.sun.f = null;
-  return { out, diff: r };
+  const W = 196, H = 426;
+  const diffOf = (a, b) => (x0, x1, y0, y1) => { let s = 0, n = 0; for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) for (let k = 0; k < 3; k++) { s += Math.abs(a[4 * (y * W + x) + k] - b[4 * (y * W + x) + k]); n++; } return s / n; };
+  const regions = df => ({ glass: df(70, 126, 120, 180), rim: df(20, 40, 300, 340), wall: df(2, 12, 150, 200) });
+  const r = regions(diffOf(out.all.sun.f, out.core.sun.f));
+  // controls: the sun against the moon (both every optic) changes the wall too; a frame against itself changes nothing
+  const controls = { sunMoon: regions(diffOf(out.all.sun.f, out.all.moon.f)), self: regions(diffOf(out.all.sun.f, out.all.sun.f)), nanBand: out.all.control.nanBand };
+  out.all.sun.f = null; out.core.sun.f = null; out.all.moon.f = null;
+  return { out, diff: r, controls };
+};
+
+/**
+ * tone: the composite's own toneEncode, dither and frontWalls, on the light's uniforms (the moon's light set):
+ * a dark ramp, rounded to 8 bits as the target rounds it, with and without the dither; the front walls over
+ * the sand, against their rule (linear light) and today's front layer (an "over" in encoded space).
+ */
+const TONE_KERNEL = ['', '@fragment fn fsTone(@builtin(position) fc: vec4f) -> @location(0) vec4f {', '  let i = u32(fc.y) * 64u + u32(fc.x);',
+  '  if (i >= arrayLength(&kin) / 2u) { return vec4f(0.0); }', '  let a = kin[2u * i];', '  let b = kin[2u * i + 1u];',
+  '  if (a.w < 0.5) {', '    let e = toneEncode(a.xyz, 0u);', '    kout[2u * i] = vec4f(e, 0.0);', '    kout[2u * i + 1u] = vec4f(dither(e, vec2u(u32(b.x), u32(b.y))), 0.0);',
+  '  } else {', '    kout[2u * i] = vec4f(frontWalls(a.xyz, vec3f(b.z), vec3f(0.0), 0u), 0.0);', '    kout[2u * i + 1u] = vec4f(0.0);', '  }',
+  '  return vec4f(0.0);', '}'].join('\n');
+T.tone = async () => {
+  const t = await opticsLight(0), d = device;
+  t.light.setLights(S.moonState(t.scene), null, 0);
+  const one = d.createTexture({ size: [1, 1], format: 'rgba8unorm', usage: GPUTextureUsage.RENDER_ATTACHMENT });
+  const enc = d.createCommandEncoder();
+  t.light.encode(enc, { view: one.createView(), width: 1, height: 1 }, t.pose, { now: t.now + 1000, slices: 0, tile: { x: 0, y: 0, w: t.W, h: t.H } });
+  d.queue.submit([enc.finish()]);
+  await d.queue.onSubmittedWorkDone();
+  const pairs = list => { const k = new Float32Array(list.length * 8); list.forEach((x, i) => { k.set(x[0], 8 * i); k.set(x[1], 8 * i + 4); }); return k; };
+  const run = async list => { const r = await fragKernel(t.light, TONE_KERNEL, 'fsTone', {}, pairs(list), 2 * list.length); return i => [r.subarray(8 * i, 8 * i + 3), r.subarray(8 * i + 4, 8 * i + 7)]; };
+  // the ramp's radiances: the tone map's encoded green from 4 to 14 levels across 512 columns (found by a first pass, log-spaced)
+  const N0 = 4096, xs = Array.from({ length: N0 }, (_, i) => 1e-5 * Math.pow(1e6, i / (N0 - 1)));
+  const cal = await run(xs.map(x => [[x, x, x, 0], [0, 0, 0, 0]]));
+  const eg = xs.map((x, i) => cal(i)[0][1] * 255);
+  const xAt = lv => { let j = 1; while (j < N0 - 1 && eg[j] < lv) j++; const f = (lv - eg[j - 1]) / Math.max(1e-12, eg[j] - eg[j - 1]); return xs[j - 1] + f * (xs[j] - xs[j - 1]); };
+  const W = 512, H = 32, list = [];
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const r = xAt(4 + 10 * (x + 0.5) / W); list.push([[r, r, r, 0], [x, y, 0, 0]]); }
+  const res = await run(list);
+  const q = v => Math.round(Math.min(1, Math.max(0, v)) * 255);
+  const ramp = {};
+  for (const [name, which] of [['dithered', 1], ['plain', 0]]) {
+    let worst = 0, run2 = 0;
+    for (let k = 0; k < 3; k++) {
+      for (let by = 0; by < H; by += 16) for (let bx = 0; bx < W; bx += 16) {
+        let sq = 0, se = 0;
+        for (let y = by; y < by + 16; y++) for (let x = bx; x < bx + 16; x++) { const o = res(y * W + x); sq += q(o[which][k]); se += o[0][k] * 255; }
+        worst = Math.max(worst, Math.abs(sq - se) / 256);
+      }
+      for (let y = 0; y < H; y++) { let r = 0, prev = -1; for (let x = 0; x < W; x++) { const v = q(res(y * W + x)[which][k]); r = v === prev ? r + 1 : 1; prev = v; run2 = Math.max(run2, r); } }
+    }
+    ramp[name] = { worst, run: run2 };
+  }
+  const first = res(0)[0], last = res(W - 1)[0];
+  ramp.levels = { from: Array.from(first, v => +(v * 255).toFixed(2)), to: Array.from(last, v => +(v * 255).toFixed(2)) };
+  // the front walls over the sand: the engine's against their rule, enc(dec(e) t), and against today's front layer, e t
+  const dec = c => (c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4)), encS = c => (c <= 0.0031308 ? 12.92 * c : 1.055 * Math.pow(c, 1 / 2.4) - 0.055);
+  const cases = [];
+  for (const e of [0.1, 0.25, 0.5, 0.75, 0.9]) for (const tr of [0.6, 0.85, 0.92]) cases.push([e, tr]);
+  const fr = await run(cases.map(([e, tr]) => [[e, e, e, 1], [0, 0, tr, 0]]));
+  let worstLinear = 0, worstToday = 0, at = null;
+  cases.forEach(([e, tr], i) => {
+    const got = fr(i)[0][1], lin = encS(dec(e) * tr), today = e * tr;
+    worstLinear = Math.max(worstLinear, Math.abs(got - lin) * 255);
+    worstToday = Math.max(worstToday, Math.abs(got - today) * 255);
+    if (e === 0.5 && tr === 0.92) at = { engine: +got.toFixed(4), linear: +lin.toFixed(4), today: +today.toFixed(4) };
+  });
+  one.destroy(); t.light.destroy();
+  return { ramp, front: { worstLinear, worstToday, at }, errors: t.errors };
 };
 
 /**
@@ -1178,6 +1266,22 @@ window.__ready = true;
       ['all', 'core'].forEach(function (v) { Object.keys(of.out[v]).forEach(function (ln) { var x = of.out[v][ln]; if (x.nan || x.edgeOff) bad2.push(v + ' ' + ln + ' ' + JSON.stringify(x)); }); });
       check(bad2.length === 0, 'optframe: every optic, and the core\'s, under the sun, the moon and half way: no NaN or infinity, the outermost rows exactly the edge', bad2.join('; '));
       check(of.diff.glass > 0.02 && of.diff.wall < 2 / 255, 'optframe: the optics change the glass (its middle by ' + of.diff.glass.toFixed(3) + '), not the wall far from it (' + of.diff.wall.toFixed(4) + '; the rim ' + of.diff.rim.toFixed(3) + ')', JSON.stringify(of.diff));
+      var oc = of.controls;
+      check(oc.nanBand > 0 && oc.sunMoon.wall >= 2 / 255 && !(oc.self.glass > 0.02),
+        'control: a NaN put into the frame\'s uniforms is found (' + oc.nanBand + ' values in its band); the sun against the moon changes the wall (' + oc.sunMoon.wall.toFixed(3) + '); a frame against itself changes no glass',
+        JSON.stringify(oc));
+    }
+
+    var tn = wanted('tone') && await run('tone');
+    if (tn) {
+      var rp = tn.ramp;
+      check(rp.dithered.worst <= 0.25 && rp.dithered.run <= 24 && tn.errors.length === 0,
+        'tone: a dark ramp under the moon (' + rp.levels.from.join(',') + ' to ' + rp.levels.to.join(',') + ' levels across 512 px) through the tone map and the dither, rounded to 8 bits: its 16 px blocks\' means within ' + rp.dithered.worst.toFixed(3) + ' level of the ramp, no run of one value longer than ' + rp.dithered.run + ' px',
+        JSON.stringify(rp) + ' ' + tn.errors.join('; '));
+      check(rp.plain.worst > 0.25 && rp.plain.run >= 30, 'control: the same ramp without the dither shows its steps (block means off by up to ' + rp.plain.worst.toFixed(3) + ' level, runs of ' + rp.plain.run + ' px)', JSON.stringify(rp.plain));
+      check(tn.front.worstLinear < 0.5, 'tone: the sand through the front walls is applied in linear light, as frontWalls says (worst ' + tn.front.worstLinear.toFixed(3) + ' level from enc(dec(e) t), 15 cases)', JSON.stringify(tn.front));
+      check(tn.front.worstToday > 2 && tn.front.at && tn.front.at.engine > tn.front.at.today,
+        'control: today\'s front layer (an "over" in encoded space, e t) is not it: up to ' + tn.front.worstToday.toFixed(1) + ' levels lighter here (0.50 through 0.92: ' + (tn.front.at ? tn.front.at.engine + ' against today\'s ' + tn.front.at.today : '-') + ')', JSON.stringify(tn.front.at));
     }
 
     var dp = wanted('depth') && await run('depth');
