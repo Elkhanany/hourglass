@@ -8,6 +8,8 @@
 <meta name="apple-mobile-web-app-title" content="Light test">
 <meta name="theme-color" content="#0b0c0e">
 <meta name="robots" content="noindex">
+<!-- the page's build (measure.mjs PAGE_BUILD) and the light's (engine/light.mjs LIGHT_BUILD), as its scripts must say them: else a mix of old and new files -->
+<meta name="light-test-build" content="page 3 light optics-1">
 <title>Light test</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="test.css">
@@ -25,7 +27,7 @@
 <div id="panel-probe" hidden><div class="app-panel"><div class="pill"></div><div class="pill"></div><div class="pill"></div></div></div>
 
 <div id="question" hidden>
-  <p>The graphics device was lost on purpose. Is the last picture of the glass still on the screen?</p>
+  <p>The page stopped its graphics on purpose. Is the last picture of the glass still on the screen?</p>
   <div class="row"><button id="b-kept-yes">Yes, still there</button><button id="b-kept-no">No, it went</button></div>
 </div>
 
@@ -37,22 +39,29 @@
     <p class="lead">A test page for the light engine, not the app. It runs Real sand's glass in the light's room and measures what this phone can do.</p>
     <p id="where"></p>
     <p id="build" class="small"></p>
+    <p id="mix" class="warn"></p>
     <p id="crash" class="warn"></p>
     <p id="status" class="warn"></p>
     <div id="notice" hidden></div>
+    <div id="last" hidden>
+      <p id="last-says"></p>
+      <button id="b-copy-last" class="quiet">Copy</button>
+      <p id="last-note" class="small"></p>
+      <textarea id="last-text" readonly hidden></textarea>
+    </div>
     <div class="col">
-      <button id="b-quick">Measure the quick ones (rhythm, costs, picture)</button>
+      <button id="b-quick">Measure the quick ones (about 2 minutes)</button>
       <button id="b-copy-top">Copy results</button>
     </div>
-    <p class="small">Each section below is one screen: scroll down. Twenty minutes (section 4) runs on its own.</p>
+    <p class="small">The quick ones take about 2 minutes. Then section 5 (your answer), section 0 (Lose the device), and section 4 (30 minutes on the charger). Each section below is one screen: scroll down.</p>
   </section>
 
   <section id="s0">
     <h2>0 Start</h2>
-    <p class="small">Times from opening the page to the first frame. The first open of this build is cold; open it again for a warm one.</p>
+    <p class="small">Times from opening the page to the first frame. The first open of this build is cold, the next ones warm. Opening the page again keeps your results: it offers them at the top.</p>
     <div id="r-start" class="kvs"></div>
     <div class="col"><button id="b-loss">Lose the device</button></div>
-    <p class="small">The page destroys its graphics device, asks whether the last picture stays on screen, then rebuilds everything and times it.</p>
+    <p class="small">The page stops its graphics on purpose, asks whether the last picture stays on screen, then starts everything again and times it.</p>
   </section>
 
   <section id="s1">
@@ -75,10 +84,10 @@
   </section>
 
   <section id="s4">
-    <h2>4 Twenty minutes</h2>
+    <h2>4 Thirty minutes (20 + 10)</h2>
     <p class="small">Twenty minutes at your glass, then ten at the heaviest: the hour's sand running, a Flip every 30 s, sand alone and sand with the light by turns. Keep the phone on its charger, the screen on. Pick the glass you use in the app (this page cannot read the app's settings):</p>
-    <div id="shapes" class="seg"></div>
-    <div id="grains" class="seg"></div>
+    <div class="pick"><span class="label">Shape</span><div id="shapes" class="seg"></div></div>
+    <div class="pick"><span class="label">Grain</span><div id="grains" class="seg"></div></div>
     <div class="col"><button id="b-long">Start (30 minutes)</button></div>
     <div id="r-long" class="kvs"></div>
   </section>
@@ -87,7 +96,7 @@
     <h2>5 Brighter than white</h2>
     <p class="small">Left: the screen's normal range. Right: the same patches, asking for up to 4 times white.</p>
     <div class="pair"><canvas id="c-sdr"></canvas><canvas id="c-hdr"></canvas></div>
-    <p>Do the patches on the right glow brighter than white, brighter than those on the left?</p>
+    <p id="hdr-q">Do the patches on the right glow brighter than white, brighter than those on the left?</p>
     <div class="row"><button id="b-hdr-yes">Yes</button><button id="b-hdr-no">No</button><button id="b-hdr-not-sure">Not sure</button></div>
     <div class="col"><button id="b-limit" class="quiet">Limit to standard range</button></div>
     <div id="r-hdr" class="kvs"></div>

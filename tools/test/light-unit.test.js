@@ -14,15 +14,19 @@
  *               along the whole path
  *   pose.js     against a transcription of applyBody's kf and hold (app.js:1665-1690, its lines
  *               still in app.js); the lift and tableY under C1b (a), (b) and (c); the roll (C1c)
- *   no DOM      nothing in lab/light/engine/ names the page, the window, timers or clocks, nor the
- *               global object itself (globalThis, self: but its HourglassLight), however reached
+ *   no DOM      nothing in lab/light/engine/ names the page, the window or its sizes, timers or clocks,
+ *               nor the global object itself (but its HourglassLight): not by its names (globalThis,
+ *               self, window), not in the classic pieces as their root, arguments[0] or this, nor as
+ *               their wrapper used as a value; read in code only (codeOf: comments, strings, regular
+ *               expressions and a template literal's text are not code, its ${ } is)
  *   start       (the join) createLight's start set holds the composite at the host's first quality
  *               in place of the core's, and its optics' env and caustics wait for a setQuality
  *   API         createLight on a stand-in device: the API's surface, labels on every GPU object,
  *               error scopes in pairs and every object made inside them, encode records only, a
  *               failed set leaves the one in use, destroy leaves nothing; sandLight's key and eye
  *               turned into the glass's frame as pose.js turns it (several of their controls are
- *               copies of light.mjs broken one way: brokenEngine)
+ *               copies of light.mjs broken one way: brokenEngine; each runs on its own, and one whose
+ *               edit no longer applies to light.mjs is one failed check naming it, the rest still run)
  *   hosts       the still renderer, the web host and the test page read nothing of the light but
  *               its API (the caustics' state and the glass's record through inspect())
  *   hf          the precision alias, f32 and f16, and nothing else differs
@@ -41,7 +45,9 @@
  *               band); a drawing held to its baseline (compareMetrics) within TOLERANCE
  *   the tool    tools/light-stills.js: the 23 stills and the two sheets as B.8 lists them, each still
  *               a scene that passes, still 22 between the controls, the sheets kept out of the tree;
- *               the sand layers (outside the tree) held to lab/light/sand.json's sha256 and size
+ *               the sand layers (outside the tree) held to lab/light/sand.json's sha256 and size, and
+ *               every baseline of a still drawn from one naming it so (a drawing that names its layer
+ *               is out of a baseline that names none)
  * Each check has its control: a copy that breaks the rule must fail it.
  *
  *   node tools/test/light-unit.test.js
@@ -399,11 +405,69 @@ check(diffs.length === 0, 'the eight other shapes: profile.js gives gl.js shapeT
 
     /* ---- no DOM in the engine ---- */
     // the page's and the Worker's names: the global object itself (but globalThis.HourglassLight, the engine's own
-    // namespace, and the classic pieces' wrapper), its timers, clocks, storage, media queries, images and the like
-    var FORBID = /\b(document|window|self|globalThis|navigator|location|screen|fetch|requestAnimationFrame|cancelAnimationFrame|requestIdleCallback|cancelIdleCallback|queueMicrotask|setTimeout|setInterval|setImmediate|clearTimeout|clearInterval|clearImmediate|devicePixelRatio|matchMedia|getComputedStyle|performance|Date|localStorage|sessionStorage|indexedDB|XMLHttpRequest|WebSocket|importScripts|addEventListener|removeEventListener|Image|OffscreenCanvas|createImageBitmap|process|eval|Function)\b/;
+    // namespace, and the classic pieces' wrapper as their function's argument), its timers, clocks, sizes, storage,
+    // media queries, images and the like
+    var FORBID = ['document', 'window', 'self', 'globalThis', 'navigator', 'location', 'screen', 'innerWidth', 'innerHeight', 'outerWidth', 'outerHeight',
+      'visualViewport', 'ResizeObserver', 'fetch', 'requestAnimationFrame', 'cancelAnimationFrame', 'requestIdleCallback', 'cancelIdleCallback', 'queueMicrotask',
+      'setTimeout', 'setInterval', 'setImmediate', 'clearTimeout', 'clearInterval', 'clearImmediate', 'scheduler', 'MessageChannel', 'postMessage',
+      'devicePixelRatio', 'matchMedia', 'getComputedStyle', 'performance', 'Date', 'localStorage', 'sessionStorage', 'indexedDB', 'XMLHttpRequest', 'WebSocket',
+      'importScripts', 'addEventListener', 'removeEventListener', 'Image', 'OffscreenCanvas', 'createImageBitmap', 'process', 'eval', 'Function'];
     var GLOBALS = /\b(globalThis|self|window|top|parent|frames)\s*\??\.\s*$/;
+    // the classic pieces' wrapper as codeOf leaves it (its 'undefined' a string)
     var WRAPPER = "(typeof globalThis !== '' ? globalThis : this)";
-    /** The DOM, timers and clocks a folder's code names, as file:line name (comments and strings left out). */
+    /**
+     * A file's code as the lint reads it: its comments left out, each string and regular expression '', a template
+     * literal's text left out but its ${ } kept (code), every newline kept (each line keeps its number). A scanner,
+     * not a parser: a / opens a regular expression where a value is due (after an operator, a bracket or return), else
+     * it divides.
+     */
+    function codeOf(src) {
+      var out = '', i = 0, n = src.length, stack = [], depth = 0, last = '', j;
+      var put = function (s) { out += s; var t = s.replace(/\s+/g, ''); if (t) last = (last + t).slice(-12); };
+      var KEYWORD = /(^|[^\w$])(return|typeof|case|do|else|in|of|new|delete|void|throw|instanceof|yield|await)$/;
+      while (i < n) {
+        var c = src[i], d = src[i + 1];
+        if (stack.length && stack[stack.length - 1] === '`') {
+          // a template literal's text: only its end, an escape and a ${ count
+          if (c === '`') { stack.pop(); put('`'); i++; }
+          else if (c === '$' && d === '{') { stack.push(depth); put('${'); depth++; i += 2; }
+          else { if (c === '\n' || (c === '\\' && d === '\n')) out += '\n'; i += c === '\\' ? 2 : 1; }
+          continue;
+        }
+        if (c === '/' && d === '/') { while (i < n && src[i] !== '\n') i++; continue; }
+        if (c === '/' && d === '*') { j = src.indexOf('*/', i + 2); j = j < 0 ? n : j + 2; out += src.slice(i, j).replace(/[^\n]/g, ''); i = j; continue; }
+        if (c === "'" || c === '"') {
+          var nl = '';
+          for (j = i + 1; j < n && src[j] !== c && src[j] !== '\n'; j++) if (src[j] === '\\') { if (src[j + 1] === '\n') nl += '\n'; j++; }
+          put("''"); out += nl; i = j < n && src[j] === c ? j + 1 : j;
+          continue;
+        }
+        if (c === '`') { stack.push('`'); put('`'); i++; continue; }
+        if (c === '/' && (!last || (/[(,=:[!&|?{};+\-*%<>~^]$/.test(last) && !/(\+\+|--)$/.test(last)) || KEYWORD.test(last))) {
+          // a regular expression: to its closing / on the line (not one in a [class]), and its flags
+          var cls = false;
+          for (j = i + 1; j < n && src[j] !== '\n'; j++) {
+            if (src[j] === '\\') { j++; continue; }
+            if (cls) { if (src[j] === ']') cls = false; } else if (src[j] === '[') cls = true; else if (src[j] === '/') break;
+          }
+          if (j < n && src[j] === '/') { j++; while (j < n && /[\w$]/.test(src[j])) j++; put("''"); i = j; continue; }
+        }
+        if (c === '{') depth++;
+        else if (c === '}') {
+          depth--;
+          // the end of a template literal's ${ }: back to its text
+          if (stack.length && stack[stack.length - 1] === depth) { stack.pop(); put('}'); i++; continue; }
+        }
+        put(c); i++;
+      }
+      return out;
+    }
+    /**
+     * The DOM, timers and clocks a folder's code names, as file:line name (codeOf: comments, strings, regular
+     * expressions and a template literal's text left out). A classic piece (the dual form: its function given the
+     * wrapper, })(wrapper);) has the global object as its function's parameter (root), its arguments[0] and, were it
+     * not strict, its this: each of those names is the global object there, but root.HourglassLight.
+     */
     function domFaults(dir) {
       var out = [];
       (function walk(d) {
@@ -411,43 +475,79 @@ check(diffs.length === 0, 'the eight other shapes: profile.js gives gl.js shapeT
           var p = path.join(d, f);
           if (fs.statSync(p).isDirectory()) return walk(p);
           if (!/\.(m?js|wgsl)$/.test(f)) return;
-          fs.readFileSync(p, 'utf8').split('\n').forEach(function (line, i) {
-            // the code of the line: no comments, no strings (a room has a window: scene.window, window: { } are its own)
-            var code = line.replace(/\/\/.*$/, '').replace(/^\s*\*.*$/, '').replace(/\/\*.*?\*\//g, '')
-              .replace(/'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"/g, "''").split(WRAPPER).join('(WRAPPER)');
-            var re = new RegExp(FORBID.source, 'g'), m;
-            while ((m = re.exec(code))) {
-              var pre = code.slice(0, m.index), post = code.slice(m.index + m[0].length);
-              // a field of something else (o.window), but not of the global object (globalThis.performance, self.setTimeout)
-              if (/\??\.\s*$/.test(pre) && !GLOBALS.test(pre)) continue;
-              // a key ({ window: 1 }), but not a name taken out of an object ({ devicePixelRatio: dpr } = ...)
-              if (/^\s*:/.test(post) && /(^|[{,])\s*$/.test(pre) && !/\}\s*=(?!=|>)/.test(post)) continue;
-              // the engine's own namespace on the global object; a WGSL attribute (@location(0))
-              if (m[0] === 'globalThis' && /^\s*\.\s*HourglassLight\b/.test(post)) continue;
+          var code = codeOf(fs.readFileSync(p, 'utf8')).split(WRAPPER).join('(WRAPPER)');
+          var dual = /\}\s*\)\s*\(WRAPPER\)\s*;?\s*$/m.test(code), head = /\(\s*function\s*\(\s*([A-Za-z_$][\w$]*)\s*\)/.exec(code);
+          var own = dual ? [head ? head[1] : 'root', 'arguments', 'this'] : [];
+          var names = new RegExp('\\b(' + FORBID.concat(own, ['WRAPPER']).join('|') + ')\\b', 'g'), prevEnd = '';
+          code.split('\n').forEach(function (line, i) {
+            var m, at = path.relative(ROOT, p) + ':' + (i + 1) + ' ';
+            names.lastIndex = 0;
+            while ((m = names.exec(line))) {
+              var name = m[0], pre = line.slice(0, m.index), post = line.slice(m.index + name.length);
+              // the classic pieces' wrapper: their function's argument, })(wrapper);, and nothing else (as a value it is the global object)
+              if (name === 'WRAPPER') { if (!(dual && /\}\s*\)\s*\($/.test(pre) && /^\)\s*;?\s*$/.test(post))) out.push(at + 'the wrapper as a value'); continue; }
+              // a field of something else (o.window), but not of the global object (globalThis.performance, self.setTimeout); a spread (...self) is none
+              if (/(^|[^.])\.\s*$|\?\.\s*$/.test(pre) && !GLOBALS.test(pre)) continue;
+              // a key ({ window: 1 }, or at a line's start where the line before ends in { or ,), but not a name taken out of an
+              // object ({ devicePixelRatio: dpr } = ...) nor a choice's middle at a line's start (fast ?\n performance : null)
+              if (/^\s*:/.test(post) && !/\}\s*=(?!=|>)/.test(post) && (/[{,]\s*$/.test(pre) || (/^\s*$/.test(pre) && /[{,]$/.test(prevEnd)))) continue;
+              // the engine's own namespace on the global object; a classic piece's parameter where its function takes it
+              if ((name === 'globalThis' || name === own[0]) && /^\s*\.\s*HourglassLight\b/.test(post)) continue;
+              if (name === own[0] && /\(\s*function\s*\(\s*$/.test(pre) && /^\s*\)/.test(post)) continue;
+              // a WGSL attribute (@location(0))
               if (/@\s*$/.test(pre)) continue;
-              out.push(path.relative(ROOT, p) + ':' + (i + 1) + ' ' + m[0]);
+              out.push(at + name);
             }
+            if (line.trim()) prevEnd = line.trim().slice(-1);
           });
         });
       })(dir);
       return out;
     }
     var dom = domFaults(ENGINE);
-    check(dom.length === 0, 'no DOM in lab/light/engine/: no document, window, navigator, fetch, frames, DPR, timers, clocks or the global object (but its HourglassLight) (' + fs.readdirSync(ENGINE).length + ' entries walked)', dom.slice(0, 4).join(', '));
+    check(dom.length === 0, 'no DOM in lab/light/engine/: no document, window, its sizes, navigator, fetch, frames, DPR, timers, clocks or the global object (but its HourglassLight), by name, as the classic pieces\' root or their wrapper used as a value (' + fs.readdirSync(ENGINE).length + ' entries walked)', dom.slice(0, 4).join(', '));
     (function () {
       var tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'light-lint-'));
-      fs.writeFileSync(path.join(tmp, 'bad.mjs'), 'export const w = () => document.body.clientWidth;\n');
-      fs.writeFileSync(path.join(tmp, 'bad2.js'), 'var t = performance.now();\nvar o = { window: 1 }, v = o.window;\nvar d = window.innerWidth;\n');
-      // the ways round the first lint (each was let through), and what is the engine's own (none found)
-      fs.writeFileSync(path.join(tmp, 'bad3.mjs'), [
-        'const t = globalThis.performance.now();', 'self.setTimeout(f, 0);', 'queueMicrotask(f);', 'requestIdleCallback(f);',
-        'const { devicePixelRatio: dpr } = globalThis;', 'const w = ok ? window : null;',
-        'const Pose = globalThis.HourglassLight.pose;', '(function (root) { root.x = 1; })(typeof globalThis !== \'undefined\' ? globalThis : this);',
-        'const room = {', '  window: 2,', '  frames: 3 };', 'const n = room.frames + room.window;'].join('\n') + '\n');
-      var df = domFaults(tmp), at = function (f) { return df.filter(function (x) { return x.indexOf(f + ':') >= 0; }).map(function (x) { return +x.split(':')[1].split(' ')[0]; }); };
-      var lines3 = at('bad3.mjs'), firstFive = [1, 2, 3, 4, 5].every(function (l) { return lines3.indexOf(l) >= 0; });
-      check(at('bad.mjs').join() === '1' && at('bad2.js').join() === '1,3' && firstFive && lines3.indexOf(6) >= 0 && lines3.every(function (l) { return l <= 6; }),
-        'control: document, performance and window are found, and the ways round the first lint (globalThis.performance, self.setTimeout, queueMicrotask, requestIdleCallback, a name taken out of globalThis, window in a choice); a scene\'s own window, the engine\'s HourglassLight and the classic pieces\' wrapper are not', df.join(', '));
+      // planted files: their lines, and the lines the lint must find (each other line it must not)
+      var planted = {
+        'bad.mjs': [['export const w = () => document.body.clientWidth;'], [1]],
+        'bad2.js': [['var t = performance.now();', 'var o = { window: 1 }, v = o.window;', 'var d = window.innerWidth;'], [1, 3]],
+        // the ways round the first lint (step 1's review), then what is the engine's own
+        'bad3.mjs': [['const t = globalThis.performance.now();', 'self.setTimeout(f, 0);', 'queueMicrotask(f);', 'requestIdleCallback(f);',
+          'const { devicePixelRatio: dpr } = globalThis;', 'const w = ok ? window : null;',
+          'const Pose = globalThis.HourglassLight.pose;', '(function (root) { var NS = root.HourglassLight || (root.HourglassLight = {}); })(typeof globalThis !== \'undefined\' ? globalThis : this);',
+          'const room = {', '  window: 2,', '  frames: 3 };', 'const n = room.frames + room.window;'], [1, 2, 3, 4, 5, 6]],
+        // the ways round the second (step 1's second review), then what is the engine's own: comments, strings, a template's
+        // text, a regular expression, a division, a key after a comment
+        'bad4.mjs': [[
+          'const a = (typeof globalThis !== \'undefined\' ? globalThis : this).performance.now();', 'const g = (typeof globalThis !== \'undefined\' ? globalThis : this);',
+          'export function px(cells) {', '  return cells', '    * devicePixelRatio;', '}',
+          'export function clock(fast) {', '  return fast ?', '    performance : null;', '}',
+          'const u = [\'https://example.org\', performance.now()];',
+          'const w = innerWidth;', 'const h = innerHeight;', 'const ow = outerWidth;', 'const oh = outerHeight;', 'const vv = visualViewport;',
+          'scheduler.postTask(f, { delay: 16 });', 'const mc = new MessageChannel();', 'postMessage(1);', 'new ResizeObserver(f);',
+          'const s = `the glass\'s ${document.title}, it\'s`;', 'const o = { ...self };',
+          '/**', ' * the window, performance and self, in a comment', ' */', 'const url = \'https://example.org/window\'; // performance.now()',
+          'const wgsl = `@location(0) window ${n}', 'performance: document`;', 'const re = /window|performance/g, half = w / 2 / h;',
+          'const room = {', '  // its window', '  window: 2 };'], [1, 2, 5, 9, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22]],
+        // a classic piece: its root, its arguments[0] and its this are the global object, but root.HourglassLight; a key named root is not
+        'dual.js': [['(function (root) {', '  \'use strict\';', '  var NS = root.HourglassLight || (root.HourglassLight = {});',
+          '  function now() { return root.performance.now(); }', '  function later(f) { return root.setTimeout(f, 16); }', '  var dpr = root.devicePixelRatio || 1;',
+          '  var p = root[\'performance\'];', '  var g = root;', '  var a = arguments[0];', '  var t = this;', '  root.x = 1;',
+          '  NS.dual = { root: 1 };', '})(typeof globalThis !== \'undefined\' ? globalThis : this);'], [4, 5, 6, 7, 8, 9, 10, 11]]
+      };
+      Object.keys(planted).forEach(function (f) { fs.writeFileSync(path.join(tmp, f), planted[f][0].join('\n') + '\n'); });
+      var df = domFaults(tmp), at = function (f) {
+        var ls = df.filter(function (x) { return x.indexOf(f + ':') >= 0; }).map(function (x) { return +x.split(':')[1].split(' ')[0]; });
+        return ls.filter(function (l, k) { return ls.indexOf(l) === k; }).sort(function (a, b) { return a - b; });
+      };
+      var off = Object.keys(planted).filter(function (f) { return at(f).join() !== planted[f][1].join(); });
+      check(off.length === 0,
+        'control: document, performance and window are found, and the ways round the lint: globalThis.performance, self.setTimeout, queueMicrotask, requestIdleCallback, a name taken out of globalThis, window in a choice; ' +
+        'the classic pieces\' wrapper as a value, their root (a field, an index, an alias, a write), arguments[0] and this, a line in code that starts with *, a choice\'s middle at a line\'s start, a // in a string before the name, ' +
+        'the window\'s sizes, scheduler, MessageChannel, postMessage, ResizeObserver, a name in a template literal\'s ${ } between apostrophes, a spread; not a scene\'s own window, the engine\'s HourglassLight, ' +
+        'the classic pieces\' wrapper as their argument, a key named root, comments, strings, a template\'s text, a regular expression or a division',
+        off.map(function (f) { return f + ' found ' + at(f).join(',') + ' (want ' + planted[f][1].join(',') + ')'; }).join('; ') + ' | ' + df.join(', '));
       fs.rmSync(tmp, { recursive: true, force: true });
     })();
 
@@ -601,7 +701,8 @@ function standInEncoder(dev) {
 
 /**
  * A copy of lab/light/engine/ with light.mjs's text changed (each [old, new] found there exactly once),
- * imported: a broken engine, for a control. Its folder goes at the end of the suite (brokenDirs).
+ * imported: a broken engine, for a control. Its folder goes at the end of the suite (brokenDirs). An edit
+ * whose text is not in light.mjs once throws (brokenEdit): brokenControl tells it as that control's failure.
  */
 var brokenDirs = [];
 async function brokenEngine(edits) {
@@ -611,11 +712,22 @@ async function brokenEngine(edits) {
   var f = path.join(tmp, 'light.mjs'), src = fs.readFileSync(f, 'utf8');
   edits.forEach(function (e) {
     var n = src.split(e[0]).length - 1;
-    if (n !== 1) throw new Error('brokenEngine: "' + e[0].slice(0, 60) + '" is in light.mjs ' + n + ' times');
+    if (n !== 1) { var err = new Error('brokenEngine: "' + e[0].slice(0, 60) + '" is in light.mjs ' + n + ' times'); err.brokenEdit = true; throw err; }
     src = src.replace(e[0], e[1]);
   });
   fs.writeFileSync(f, src);
   return import(require('url').pathToFileURL(f).href);
+}
+/**
+ * One control on a broken engine (its brokenEngine and its check, in run): when it throws, as when its edit no
+ * longer applies to light.mjs (the line it breaks was changed), that is one failed check naming the control, and
+ * the suite goes on with the rest. rec: the check (a stand-in for the guard's own control).
+ */
+async function brokenControl(name, run, rec) {
+  try { await run(); } catch (e) {
+    (rec || check)(false, 'control (' + name + '): ' + (e && e.brokenEdit ? 'its edit no longer applies to light.mjs: bring the edit up to date with the line it breaks' : 'it threw'),
+      String(e && e.message || e));
+  }
 }
 /** A light on a stand-in device: the default scene, the classic glass, a phone's size, the sun and the moon. */
 async function standInLight(E, S) {
@@ -827,45 +939,68 @@ async function apiChecks(E, S) {
 
 /**
  * The controls of apiChecks that need a broken engine (brokenEngine): each check above, run on a copy of
- * light.mjs that breaks its rule, must fail.
+ * light.mjs that breaks its rule, must fail. Each runs on its own (brokenControl): one whose edit no longer
+ * applies is one failed check, and the rest still run.
  */
 async function brokenApiChecks(S) {
   // the fence: a bind group made after the set's scopes were popped
-  var E1 = await brokenEngine([['    const prev = this.next;\n    this.next = nx;', '    nx.stray = d.createBindGroup({ label: \'light/stray group\', layout: st.g0, entries: [] });\n    const prev = this.next;\n    this.next = nx;']]);
-  var t1 = await standInLight(E1, S), out1 = outsideScopes(t1.dev.log);
-  check(out1.length >= 1 && out1.every(function (m) { return m.label === 'light/stray group'; }), 'control: a bind group made outside the set\'s error scopes is caught (one a set)',
-    out1.map(function (m) { return m.label + ' (' + m.depth + ')'; }).join(', '));
+  await brokenControl('a bind group made outside the set\'s error scopes', async function () {
+    var E1 = await brokenEngine([['    const prev = this.next;\n    this.next = nx;', '    nx.stray = d.createBindGroup({ label: \'light/stray group\', layout: st.g0, entries: [] });\n    const prev = this.next;\n    this.next = nx;']]);
+    var t1 = await standInLight(E1, S), out1 = outsideScopes(t1.dev.log);
+    check(out1.length >= 1 && out1.every(function (m) { return m.label === 'light/stray group'; }), 'control: a bind group made outside the set\'s error scopes is caught (one a set)',
+      out1.map(function (m) { return m.label + ' (' + m.depth + ')'; }).join(', '));
+  });
   // sandLight: the eye turned the other way (as it was)
-  var E2 = await brokenEngine([['eye = norm([-s * k, c * k, 1])', 'eye = norm([s * k, c * k, 1])']]);
-  var t2 = await standInLight(E2, S), f2 = sandLightFaults(t2.light, S.sunState(t2.sc).dir, t2.sc.camera.k);
-  check(f2.length === 5, 'control: sandLight with the eye turned the other way from the key is off at the five angles whose sine is not 0', f2.join('; '));
+  await brokenControl('sandLight with the eye turned the other way', async function () {
+    var E2 = await brokenEngine([['eye = norm([-s * k, c * k, 1])', 'eye = norm([s * k, c * k, 1])']]);
+    var t2 = await standInLight(E2, S), f2 = sandLightFaults(t2.light, S.sunState(t2.sc).dir, t2.sc.camera.k);
+    check(f2.length === 5, 'control: sandLight with the eye turned the other way from the key is off at the five angles whose sine is not 0', f2.join('; '));
+  });
   // the fence: a set whose error scope reports an error, taken all the same
-  var E3 = await brokenEngine([['const err = thrown || ev || eo || ei;', 'const err = thrown;']]);
-  var t3 = await standInLight(E3, S), cur3 = t3.light.cur, threw3 = false;
-  t3.dev.log.failNext = true;
-  try { await t3.light.setSize({ w: 400, h: 860, dpr: 3, cellPx: 1.5 }); } catch (e) { threw3 = true; }
-  t3.light.sandTarget();
-  check(!threw3 && t3.light.cur !== cur3, 'control: an engine that does not hear its error scopes takes the failed set (the fence check sees it)');
+  await brokenControl('an engine that does not hear its error scopes', async function () {
+    var E3 = await brokenEngine([['const err = thrown || ev || eo || ei;', 'const err = thrown;']]);
+    var t3 = await standInLight(E3, S), cur3 = t3.light.cur, threw3 = false;
+    t3.dev.log.failNext = true;
+    try { await t3.light.setSize({ w: 400, h: 860, dpr: 3, cellPx: 1.5 }); } catch (e) { threw3 = true; }
+    t3.light.sandTarget();
+    check(!threw3 && t3.light.cur !== cur3, 'control: an engine that does not hear its error scopes takes the failed set (the fence check sees it)');
+  });
   // the swap: a set swapped in at once, not between frames
-  var E4 = await brokenEngine([['    if (prev) this._drop(prev, [nx, this.cur]);\n    if (!this.cur) this._swap();', '    if (prev) this._drop(prev, [nx, this.cur]);\n    this._swap();']]);
-  var t4 = await standInLight(E4, S), cur4 = t4.light.cur;
-  await t4.light.setSize({ w: 400, h: 860, dpr: 3, cellPx: 1.5 });
-  check(t4.light.cur !== cur4, 'control: an engine that swaps a new set in as soon as it is made fails the between-frames check (the set in use changed before any frame)');
+  await brokenControl('an engine that swaps a new set in at once', async function () {
+    var E4 = await brokenEngine([['    if (prev) this._drop(prev, [nx, this.cur]);\n    if (!this.cur) this._swap();', '    if (prev) this._drop(prev, [nx, this.cur]);\n    this._swap();']]);
+    var t4 = await standInLight(E4, S), cur4 = t4.light.cur;
+    await t4.light.setSize({ w: 400, h: 860, dpr: 3, cellPx: 1.5 });
+    check(t4.light.cur !== cur4, 'control: an engine that swaps a new set in as soon as it is made fails the between-frames check (the set in use changed before any frame)');
+  });
   // the three frames: the scenario on the engine as it is has no fault; each broken one way is caught on its frame
-  var ok3 = await threeFrames(globalThis.__lightEngine, S);
-  var E6 = await brokenEngine([['  encode(enc, target, pose, { now = 0, sandMoved = false, slices = 1, tile = null } = {}) {\n    this._swap();',
-    '  encode(enc, target, pose, { now = 0, sandMoved = false, slices = 1, tile = null } = {}) {\n    this._swap();\n    this.device.createBuffer({ label: \'light/in encode\', size: 16, usage: 64 });']]);
-  var E7 = await brokenEngine([['const nb = whole ? p.bakeLeft : Math.min(p.bakeLeft, left);', 'const nb = p.bakeLeft;']]);
-  var E8 = await brokenEngine([['(sandMoved && now - this.occAt >= SAND_SHADOW_MS)', 'sandMoved']]);
-  var b6 = await threeFrames(E6, S), b7 = await threeFrames(E7, S), b8 = await threeFrames(E8, S);
-  check(!ok3.first.length && !ok3.next.length && !ok3.move.length && b6.first.length > 0 && b7.next.length > 0 && b8.move.length > 0,
+  // (a broken engine whose edit no longer applies is told by its brokenControl, and left out of the check below)
+  var ok3 = await threeFrames(globalThis.__lightEngine, S), b6 = null, b7 = null, b8 = null;
+  await brokenControl('an engine that makes a buffer in encode', async function () {
+    b6 = await threeFrames(await brokenEngine([['  encode(enc, target, pose, { now = 0, sandMoved = false, slices = 1, tile = null } = {}) {\n    this._swap();',
+      '  encode(enc, target, pose, { now = 0, sandMoved = false, slices = 1, tile = null } = {}) {\n    this._swap();\n    this.device.createBuffer({ label: \'light/in encode\', size: 16, usage: 64 });']]), S);
+  });
+  await brokenControl('an engine that spends the whole bake at once', async function () {
+    b7 = await threeFrames(await brokenEngine([['const nb = whole ? p.bakeLeft : Math.min(p.bakeLeft, left);', 'const nb = p.bakeLeft;']]), S);
+  });
+  await brokenControl('an engine that reads the sand at every move', async function () {
+    b8 = await threeFrames(await brokenEngine([['(sandMoved && now - this.occAt >= SAND_SHADOW_MS)', 'sandMoved']]), S);
+  });
+  check(!ok3.first.length && !ok3.next.length && !ok3.move.length && (!b6 || b6.first.length > 0) && (!b7 || b7.next.length > 0) && (!b8 || b8.move.length > 0),
     'control: an engine that makes a buffer in encode fails the first frame\'s check, one that spends the whole bake at once the next frame\'s, one that reads the sand at every move the move\'s (the engine as it is, none)',
-    JSON.stringify({ asIs: ok3, inEncode: b6.first, wholeBake: b7.next, everyMove: b8.move }));
+    JSON.stringify({ asIs: ok3, inEncode: b6 && b6.first, wholeBake: b7 && b7.next, everyMove: b8 && b8.move }));
   // destroy: one that destroys nothing
-  var E5 = await brokenEngine([['  destroy() {\n    const st = this.st;', '  destroy() {\n    return;\n    const st = this.st;']]);
-  var t5 = await standInLight(E5, S);
-  t5.light.destroy();
-  check(leftOver(t5.dev.log).length > 10, 'control: a destroy that destroys nothing leaves ' + leftOver(t5.dev.log).length + ' textures and buffers, caught');
+  await brokenControl('a destroy that destroys nothing', async function () {
+    var E5 = await brokenEngine([['  destroy() {\n    const st = this.st;', '  destroy() {\n    return;\n    const st = this.st;']]);
+    var t5 = await standInLight(E5, S);
+    t5.light.destroy();
+    check(leftOver(t5.dev.log).length > 10, 'control: a destroy that destroys nothing leaves ' + leftOver(t5.dev.log).length + ' textures and buffers, caught');
+  });
+  // the guard itself: a control whose edit no longer applies (here, text that is not in light.mjs) is one failed check
+  // that names it, heard by a stand-in for check; and the suite goes on to the next line
+  var heard = [];
+  await brokenControl('a stand-in', function () { return brokenEngine([['no such text in light.mjs', '']]); }, function (ok, what, detail) { heard.push({ ok: ok, what: what, detail: detail }); });
+  check(heard.length === 1 && heard[0].ok === false && /^control \(a stand-in\): its edit no longer applies to light\.mjs/.test(heard[0].what) && /is in light\.mjs 0 times/.test(heard[0].detail),
+    'a control whose edit no longer applies to light.mjs is one failed check that names it, and the suite goes on (an edit of text not in light.mjs)', JSON.stringify(heard));
 }
 
 /* ---- the start set (B.2, "Start"; the join) ---------------------------------------------------- */
@@ -1348,6 +1483,37 @@ function stillsToolChecks() {
   var sameSand = function (n) { return SSs.compareMetrics(b0, n).lines.filter(function (l) { return /sand layer/.test(l.what); }); };
   check(b0.gradient && b0.sandInput && sameSand(b0).length === 1 && sameSand(b0)[0].ok && !sameSand(other)[0].ok,
     'a baseline keeps the gradient and the sand layer\'s sha256; a drawing from another layer is told apart from one of the engine (control: one bit changed)');
+  // a baseline that names no layer: a drawing that names one is out of it (it cannot tell the layer); one that names none
+  // (A3's drawings, made before the tool named them; the probes' synthetic sand) is held without it
+  var bNone = Object.assign({}, b0, { sandInput: null }), sandLines = function (b, n) { return SSs.compareMetrics(b, n).lines.filter(function (l) { return /sand layer/.test(l.what); }); };
+  var outNone = sandLines(bNone, b0), heldNone = SSs.compareMetrics(bNone, Object.assign({}, b0, { sandInput: null }));
+  check(outNone.length === 1 && !outNone[0].ok && !SSs.compareMetrics(bNone, b0).ok && heldNone.ok && sandLines(bNone, heldNone).length === 0,
+    'a drawing that names its sand layer is out of a baseline that names none (the baseline must keep it); one that names none is held without it', JSON.stringify(outNone));
+  // the baselines in the tree: each of a still drawn from a sand layer names it as lab/light/sand.json has it; a probe's names none
+  var bdir = path.join(ROOT, 'lab', 'light', 'baselines');
+  // (a baseline's file is <scene>.<level>.dpr<d>.json; the layer its still was drawn from, { name, sha256, bytes }, or null)
+  var layerOf = function (file) {
+    var s = JSON.parse(fs.readFileSync(path.join(ROOT, 'lab', 'light', 'scenes', file.split('.')[0] + '.json'), 'utf8')).sand, nm = s && s.name, L = nm && man.layers[nm];
+    return nm ? { name: nm, sha256: L ? L.sha256 : '(not in sand.json)', bytes: L ? L.bytes : 0 } : null;
+  };
+  var baseSandFaults = function (files) {
+    return files.filter(function (x) { return JSON.stringify(x.base.sandInput || null) !== JSON.stringify(layerOf(x.name)); }).map(function (x) {
+      var si = x.base.sandInput, w = layerOf(x.name);
+      return x.name + ': ' + (si ? si.name + ' ' + String(si.sha256).slice(0, 12) : 'none') + (w ? ' (want ' + w.name + ' ' + w.sha256.slice(0, 12) + ')' : ' (its scene names none)');
+    });
+  };
+  var baseFiles = fs.readdirSync(bdir).filter(function (f) { return /\.json$/.test(f); }).sort().map(function (f) { return { name: f, base: JSON.parse(fs.readFileSync(path.join(bdir, f), 'utf8')) }; });
+  var withSand = baseFiles.filter(function (x) { return layerOf(x.name); }), bsf = baseSandFaults(baseFiles);
+  check(bsf.length === 0 && withSand.length === 50 && baseFiles.length === 56,
+    'each of the ' + withSand.length + ' baselines of a still drawn from a sand layer names it (sandInput) as lab/light/sand.json has it, so check tells a drawing from another layer; the ' + (baseFiles.length - withSand.length) + ' probes\' name none', bsf.slice(0, 4).join('; '));
+  // control: the same baselines as they should be pass; one without its layer, one naming another layer's sha256, and a probe naming one, are each caught
+  var asTheyShould = baseFiles.map(function (x) { return { name: x.name, base: Object.assign({}, x.base, { sandInput: layerOf(x.name) }) }; });
+  var oneOff = function (k, si) { return asTheyShould.map(function (x, i) { return i === k ? { name: x.name, base: Object.assign({}, x.base, { sandInput: si }) } : x; }); };
+  var k0 = asTheyShould.indexOf(asTheyShould.filter(function (x) { return x.base.sandInput; })[0]), kp = asTheyShould.indexOf(asTheyShould.filter(function (x) { return !x.base.sandInput; })[0]);
+  var oth = Object.assign({}, asTheyShould[k0].base.sandInput, { sha256: man.layers['sahara-dark'].sha256 === asTheyShould[k0].base.sandInput.sha256 ? man.layers['sahara-light'].sha256 : man.layers['sahara-dark'].sha256 });
+  var ctlSand = [baseSandFaults(asTheyShould), baseSandFaults(oneOff(k0, null)), baseSandFaults(oneOff(k0, oth)), baseSandFaults(oneOff(kp, oth))];
+  check(ctlSand[0].length === 0 && ctlSand[1].length === 1 && ctlSand[2].length === 1 && ctlSand[3].length === 1,
+    'control: a baseline without its layer, one naming another layer\'s sha256, and a probe\'s naming a layer, are each caught', ctlSand.slice(1).map(function (f) { return f.join(', '); }).join('; '));
   var inside = T.sheetsDirProblem(path.join(ROOT, 'lab', 'x')) !== null && T.sheetsDirProblem(ROOT) !== null && T.sheetsDirProblem(os.tmpdir()) === null;
   check(inside, 'the sheets (they carry the owner\'s picture) are refused a folder inside the tree; one outside it is taken');
   // What the worker answers with must reach the tool through the page: the fields of the worker's answer, the

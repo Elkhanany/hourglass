@@ -210,5 +210,10 @@
    "lost": 25621.61,
    "takenBack": 73757.23
   }
+ },
+ "sandInput": {
+  "name": "rosequartz-layers-light",
+  "sha256": "032f189bd28f02ef503b2422c77b39f314607c285489650e730b9cd41f8ffeb3",
+  "bytes": 384033
  }
 }

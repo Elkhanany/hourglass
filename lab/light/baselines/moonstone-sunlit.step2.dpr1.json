@@ -210,5 +210,10 @@
    "lost": 25623.86,
    "takenBack": 73779.52
   }
+ },
+ "sandInput": {
+  "name": "moonstone-light",
+  "sha256": "360507930287ef32acd8182959105e351e8366c0864fe84bc560bf51a909c912",
+  "bytes": 364092
  }
 }

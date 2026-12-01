@@ -141,5 +141,10 @@
    "lost": 11348.09,
    "takenBack": 135703.81
   }
+ },
+ "sandInput": {
+  "name": "sahara-lean30-tilt",
+  "sha256": "3a1a659eb42720ee0b1baf2b7ddf4db42655a7394df6b9b74cf32049f128ca43",
+  "bytes": 414291
  }
 }

@@ -141,5 +141,10 @@
    "lost": 11679.24,
    "takenBack": 73800.24
   }
+ },
+ "sandInput": {
+  "name": "sahara-light",
+  "sha256": "d190d713de4312ef279e87d70a48d680ccbb33d10f00351da5a5746c2cdb5316",
+  "bytes": 399432
  }
 }
