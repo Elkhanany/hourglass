@@ -93,10 +93,10 @@ const SHEETS = {
         '',
         'Under the moon the walnut caps stay dark: one',
         'moon lights the whole room alike. Your picture\'s',
-        'dark panel lights the hourglass as a studio does,',
-        'and its big side lights give the glass its bright',
-        'edges; this room\'s plain wall makes clear glass',
-        'faint at its rim.'] }, null, 7] }
+        'dark panel lights the hourglass as a studio does.',
+        '',
+        'The bright panes in the glass are the window',
+        '(off to the left, in front), seen in the glass.'] }, null, 7] }
     ]
   },
   choices: {
