@@ -141,9 +141,9 @@ from (`light/s1/sand/`, made on 30 November and unchanged since; A3 drew from it
 | Check | Runs | Holds |
 |---|---|---|
 | light-unit | Node, CI | the tables against gl.js, the frame, the scene and light states, the sun path, pose.js against applyBody, no DOM in the engine (nor the global object), the API on a stand-in device (labels, every object made inside its error scopes, encode records only, the fence, destroy), sandLight, the optics' scheduling, the WGSL's size and reserved words, the hosts' use of the API, the stills' schema and metrics, the tool |
-| light-page | Node, CI | the test page's arithmetic: rhythm, bursts, the heat guard, the long run's schedule, cold and warm, the pose, where the grains go, the sunlit sand's look and table, the probe, the results and summary; a burst's target within the device's largest texture; what the page says (where it is open, the browser, the sections still to do, a mix of old and new files, the results kept from the last open, a device lost by itself, a measure that failed); Copy results of a full run under 40,000 characters; its styles (a hidden element stays hidden, a section the window's height) |
+| light-page | Node, CI | the test page's arithmetic: rhythm, bursts, the heat guard, the long run's schedule and clock (each phase ends on a whole minute: no minute of one frame, the bar at most minute 29 of 30), cold and warm, the pose, where the grains go, the sunlit sand's look and table, the probe, the results and summary; a burst's target within the device's largest texture (and test.mjs sizing every burst through it); what the page says (where it is open, the browser, the sections still to do and where the rest is done, the measures that failed, a window too large for 3x, a mix of old and new files, the results kept from earlier opens, one record an open, three at most, and their Copy, what to do when it cannot measure, from the Home Screen too, a device lost by itself and the measure it dropped, a measure that failed and what to do then, a rebuild that failed, the top's guide by where it is open, section 7's note once there are results not yet copied); section 3's rows (a measure not reached says so, never "null"); the long run's record (in localStorage under its open's key, with a Web Lock while it runs: a run cut short is said at the next open, another tab's run is not; a record kept mid-run says the run was under way) and its hidden time; the top's order (Measure and Copy results on the first screen; an earlier open's text box only when its Copy failed; a loss brings the top into view); Copy results of a full run under 40,000 characters, its log keeping the start's lines (the heat guard one line a segment); its styles (a hidden element stays hidden, a section the window's height); the stamps (every page file of one build, and their hash kept beside PAGE_BUILD) |
 | light-gpu | SwiftShader, by hand | the kernels (lathe, blend, window, shadow, bend, trace, caustics, tone), whole frames, the optics, depth, the still renderer, the probes against their baselines, the order of stills in a Worker |
-| light-page-smoke | SwiftShader, by hand | every section of the page in `?quick=1`, the grains in the light's layer and sunlit, every field filled, the probe against its baseline; the busy bar and Stop; a GPU error no scope catches in the results; the device lost by itself in the long run (the run ends with its results, Copy results can be tapped, Lose the device says why it cannot run); the results kept across a reload; section 5 after Lose the device; a page that did not start, or whose files are of two builds |
+| light-page-smoke | SwiftShader, by hand | every section of the page in `?quick=1`, the grains in the light's layer and sunlit, every field filled, the probe against its baseline; the buttons before the start; the busy bar and Stop (the sand put back), Lose the device's bar; the quick run's minutes; a GPU error no scope catches in the results; the device lost by itself in the long run, in a measure of section 3, in Lose the device's rebuild and at the long run's wake lock (the measure dropped, the page at rest and saying what to do); the results kept across reloads, offered and marked copied (an earlier open's box hidden after its Copy, the top's buttons on the first screen); section 5 after Lose the device; a page that did not start, whose files are of two builds, open in two tabs, without storage, or with a file that did not load; the top's guide on a computer; section 7's note after new measures, and its line on a measure that failed; Costs stopped at the bake slice (no row "null"); the page hidden during the thirty minutes (its hidden time in the summary); after a loss with earlier results offered, the top in view with their Copy and Copy results; the graphics not back after Lose the device; a long run cut short by closing its page or by a reload, said at the next open, and another tab's run under way left alone |
 | light-stills check | Node, on drawn stills | the 23 stills against their baselines |
 
 Each check has a control: a copy that breaks its rule must fail it. Several of light-unit's are copies
@@ -154,3 +154,28 @@ expressions and a template literal's text are not code; its `${ }` is) and in th
 `pose.js` and `profile.js` holds their `root`, `arguments[0]`, `this` and their wrapper as the global
 object too, but `root.HourglassLight`. light-gpu's tone case holds the dither at its full strength:
 its dark ramp's runs of one value average 2.2 px (2.5 allowed; at half strength 4.3, its control).
+
+## 6. The stamps
+
+Three stamps tell which code a phone ran, and the test page says when its files are not of one build:
+
+| Stamp | Where | Raised |
+|---|---|---|
+| Real sand's build | `realsand/build.mjs` `BUILD` | whenever the engine's code changes (docs/testing.md); `test.mjs` names the build it was written for (`BUILD_EXPECTED`) |
+| the light's build | `lab/light/engine/light.mjs` `LIGHT_BUILD` | with the engine's optics; the probe's baseline (`probe-baseline.json`) is one light build's |
+| the page's build | `lab/light/measure.mjs` `PAGE_BUILD` | whenever any of the page's own files changes (below) |
+
+**The page's build.** The page is six files a browser can cache apart: `index.html`, `test.css`,
+`test.mjs`, `measure.mjs`, `test-gpu.mjs` and `host-web.mjs` (GitHub Pages serves each with 10
+minutes of cache, so a reload soon after a new version can run old files under new ones). Each
+carries the stamp: `index.html`'s `light-test-build` meta (with the light's), `test.css`'s
+`--page-build`, `measure.mjs`'s `PAGE_BUILD`, and the `PAGE_BUILD` that `test.mjs`, `test-gpu.mjs`
+and `host-web.mjs` each have. The page compares them all and, should one differ, says "A mix of old
+and new files: wait 10 minutes, then reload." (from the Home Screen, "close the app and open it
+again"), and its results say which. So whenever any of the six changes from a version that has gone
+live, even by a word or a comment, `PAGE_BUILD` is raised by one in all of them at once. light-page keeps
+a hash of the six files beside the build (`PAGE_FILES`) and fails when they change and the build does
+not; it prints their new hash, to be written there once the build is raised (while a raised build has
+not gone live yet, a further change of it needs only the hash written again). The results kept for
+later opens are offered only to the same build, and the first open of a new build is cold. When a new
+page build goes live, the owner waits 10 minutes before opening it.

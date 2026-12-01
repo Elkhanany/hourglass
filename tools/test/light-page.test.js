@@ -68,7 +68,7 @@ function sample(M) {
     timestamps: { offered: false, passes: [] } });
   Object.assign(r.long, { owner: { shape: 'classic', grain: 'classic' }, heaviest: { shape: 'onion' },
     segments: [{ phase: 'owner', index: 0, kind: 'sand', s: 30 }], minutes: [{ phase: 'owner', minute: 0, rafMedian: 16.7 }], bursts: [{ phase: 'owner', t: 0, ms: 1.5 }],
-    wakeLock: 'held', ended: 'done',
+    wakeLock: 'held', ended: 'done', hidden: { times: 0, s: 0 },
     totals: { sand: { minutes: 15, drawnPerS: 60, substepsPerS: 478, simReal: 0.99, skipped: 3, rafMedian: 16.7, heldShare: 0.01, guardTrips: 0 },
               light: { minutes: 15, drawnPerS: 58, substepsPerS: 470, simReal: 0.98, skipped: 9, rafMedian: 16.7, heldShare: 0.02, guardTrips: 0 } } });
   Object.assign(r.hdr, { answer: 'no', echo: { toneMapping: { mode: 'extended' } }, media: true, limitTried: true });
@@ -161,6 +161,57 @@ function sample(M) {
   check(once === 1 && a.length === 1 && late.filter(function (e) { return e.kind === 'burst'; }).length === 0 && late.every(function (e) { return e.t <= 1200; }) &&
         M.eventsIn(-1, 0, L, 1200).map(function (e) { return e.kind; }).join() === 'burst' && M.eventsIn(0, 0.016, L, 1200).length === 0,
     '... an event on a frame\'s edge is counted once (in (t0, t1]), none past the phase\'s end, the run\'s first burst at t = 0 and not again (control: the edges)');
+  // (the walk's run G, finding 10: each phase of the real run ends on a whole minute, 20 and 10; the frame that crossed its end
+  // opened a minute of its own, one frame long, and section 7 said "Still to do: 4 Thirty minutes" after the run was done)
+  var longRun = function (Ls, dtOf, tick, least) {
+    var minutes = [], bars = [];
+    Ls.phases.forEach(function (ph) {
+      var clock = { phase: ph.id, t: 0, seg: M.segmentAt(0, Ls), minute: 0 }, cur = { phase: ph.id, minute: 0, frames: 0, raf: [] }, k = 0;
+      var close = function () { if (cur.frames >= (least || 2)) minutes.push({ phase: cur.phase, minute: cur.minute, frames: cur.frames, rafMedian: M.median(cur.raf) }); };
+      for (;;) {
+        var st = tick(clock, dtOf(k++), Ls, ph.s);
+        if (st.end) break;
+        if (st.seg) clock.seg = st.seg;
+        if (st.minute !== null) { close(); cur = { phase: ph.id, minute: st.minute, frames: 0, raf: [] }; clock.minute = st.minute; }
+        cur.frames++; if (cur.frames > 1) cur.raf.push(16.7);                // (the frame drawn after the tick, into the minute under way)
+        bars.push(M.runSays(clock, Ls, 'held'));
+      }
+      close();
+    });
+    return { minutes: minutes, bars: bars };
+  };
+  // f2e4293's tick: the minute first, then the end; the frame that crossed the end was recorded (the sink kept), and a minute of one frame kept
+  var oldTick = function (clock, dt, Ls, s) {
+    var t0 = clock.t, t1 = t0 + dt, mi = Math.floor(t1 / 60);
+    clock.t = t1;
+    var minute = mi !== clock.minute ? mi : null, sg = M.segmentAt(Math.min(t1, s - 1e-9), Ls);
+    if (minute !== null && t1 >= s) { clock.minute = mi; return { end: false, events: [], seg: null, minute: minute, crossed: true }; }
+    if (t1 >= s) return { end: true };
+    return { end: false, events: M.eventsIn(t0, t1, Ls, s), seg: sg.index !== clock.seg.index ? sg : null, minute: minute };
+  };
+  var oldWay = function (clock, dt, Ls, s) { if (clock.crossed) return { end: true }; var r = oldTick(clock, dt, Ls, s); if (r.crossed) clock.crossed = true; return r; };
+  var runFaults = function (got, Ls) {
+    var out = [], want = [];
+    Ls.phases.forEach(function (ph) { for (var m = 0; m < ph.s / (Ls.minute || 60); m++) want.push(ph.id + ' ' + m); });
+    var have = got.minutes.map(function (m) { return m.phase + ' ' + m.minute; });
+    if (have.join() !== want.join()) out.push('minutes ' + have.filter(function (h) { return want.indexOf(h) < 0; }).join(', ') + ' (' + have.length + ' rows, ' + want.length + ' wanted)');
+    got.minutes.forEach(function (m) { if (m.frames < 2 || !isFinite(m.rafMedian)) out.push(m.phase + ' minute ' + m.minute + ': ' + m.frames + ' frame'); });
+    var last = got.bars[got.bars.length - 1], all = Ls.phases.reduce(function (a, p) { return a + p.s; }, 0);
+    if (all >= 120 && last !== 'The long run: minute ' + (Math.round(all / 60) - 1) + ' of ' + Math.round(all / 60) + ', the heaviest glass, ' + (/sand \+ light/.test(last) ? 'sand + light' : 'sand only') + '.') out.push('the bar ends "' + last + '"');
+    return out;
+  };
+  var at60 = function () { return 1 / 60; }, jit = function (k) { return (1 / 60) * (1 + 0.37 * Math.sin(k * 0.91)); };
+  var runNow = longRun(M.LONG_RUN, at60, M.phaseTick), runJit = longRun(M.LONG_RUN, jit, M.phaseTick), runQ = longRun(M.LONG_QUICK, function (k) { return 0.45 + 0.2 * Math.sin(k); }, M.phaseTick);
+  var asRes = function (got) { var r = sample(M); r.long.minutes = got.minutes.map(function (m) { return Object.assign({ s: 60, frames: m.frames, drawn: m.frames, skipped: 0, drawnPerS: 60, substepsPerS: 480, simReal: 1, heldShare: 0, rafP95: 17, gpuMs: 4, guardTrips: 0 }, m); }); return r; };
+  var leftNow = M.leftSays(M.missing(asRes(runNow)));
+  check(runFaults(runNow, M.LONG_RUN).length === 0 && runFaults(runJit, M.LONG_RUN).length === 0 && runFaults(runQ, M.LONG_QUICK).length === 0 && leftNow === 'Every field is filled.' &&
+        runNow.minutes.length === 30 && runNow.minutes.every(function (m) { return m.frames >= 3599; }) && M.LONG_QUICK.phases.every(function (p) { return p.s % M.LONG_QUICK.minute === 0; }) &&
+        M.runMinute({ phase: 'heaviest', t: 600 }, M.LONG_RUN) === 29 && M.runSays({ phase: 'heaviest', t: 600.01, seg: { kind: 'sand' } }, M.LONG_RUN, 'held') === 'The long run: minute 29 of 30, the heaviest glass, sand only.',
+    'the long run\'s clock (phaseTick): each phase ends on a whole minute (20 and 10; ?quick=1\'s 8 s on its own 4-s minutes too), and the frame that crosses the end goes into no minute: 30 minute rows of a minute\'s frames each, at 60 a second and at an uneven rhythm; the bar never past "minute 29 of 30"; section 7 then says "' + leftNow + '"',
+    JSON.stringify({ rows: runNow.minutes.length, faults: runFaults(runNow, M.LONG_RUN).concat(runFaults(runJit, M.LONG_RUN), runFaults(runQ, M.LONG_QUICK)) }));
+  var runOld = longRun(M.LONG_RUN, at60, oldWay, 1), oldFaults = runFaults(runOld, M.LONG_RUN), oldLeft = M.leftSays(M.missing(asRes(runOld)));
+  check(oldFaults.some(function (f) { return /owner minute 20: 1 frame/.test(f); }) && oldFaults.some(function (f) { return /heaviest minute 10: 1 frame/.test(f); }) && /^Still to do: 4 Thirty minutes/.test(oldLeft),
+    'control: f2e4293\'s tick (the minute opened before the end, the crossing frame kept) is caught: ' + oldFaults.slice(0, 3).join('; ') + '; section 7 "' + oldLeft + '"');
   check(M.LONG_QUICK.phases.every(function (p) { return p.s <= 10; }) && M.LONG_QUICK.seg * 2 <= M.LONG_QUICK.phases[0].s,
     '?quick=1 runs the same schedule in seconds, with both kinds of segment in each phase');
 
@@ -368,6 +419,7 @@ function sample(M) {
     'where it was opened: the Home Screen, a Safari tab, another browser on the iPhone or a computer (control: Chrome on iOS is not Safari)');
 
   /* ---- what the page says (the served page's review, findings 6-17) ---- */
+  var TEST = fs.readFileSync(path.join(ROOT, 'lab', 'light', 'test.mjs'), 'utf8');
   // 17: the Home Screen sentence only on an iPhone or iPad, by iOS 26's way to it
   var wPC = M.whereSays({ where: 'browser tab', ios: false }), wIOS = M.whereSays({ where: 'Safari tab', ios: true });
   check(wPC === 'You are in: browser tab.' && /from the Home Screen \(•••, Share, Add to Home Screen\) and in a Safari tab/.test(wIOS) && /Home Screen/.test(M.whereSays({ where: 'browser tab', ios: true })),
@@ -388,6 +440,33 @@ function sample(M) {
         ['0 Start', '0 Lose the device', '1 This device', '2 Rhythm', '3 Costs', '4 Thirty minutes', '5 Brighter than white', '6 Same picture'].every(function (x) { return l0.indexOf(x) >= 0; }) &&
         M.leftSays(M.missing(noSec)) === 'Not filled: meta.ua.' && /Not filled: \d+ \(sections 0 Lose the device, 4 Thirty minutes, 5 Brighter than white; /.test(M.summaryText(quickDone)),
     'section 7 names what is still to do after the quick ones (' + lq + '), every section on a fresh open, none when all is filled; a field of no section is named as a field (control); the summary names them too');
+  // (this round's 7) a measure that failed: section 7 says how many and where, not "Every field is filled." alone, and the rules say n/a and why
+  var oneFail = sample(M); oneFail.costs.composite[1].ms = 'n/a: light/composite f16: 12:3 error';
+  var threeFail = sample(M); threeFail.costs.composite[1].ms = 'n/a: x'; threeFail.costs.submits = 'n/a: mapAsync failed'; threeFail.costs.blur = M.DROPPED;
+  var noF16 = sample(M); noF16.costs.composite[1].ms = 'n/a: no shader-f16'; noF16.device.features['shader-f16'] = false;
+  var f1 = M.failedOf(oneFail), f3 = M.failedOf(threeFail), v3 = M.verdicts(threeFail), v1 = M.verdicts(oneFail);
+  var l1 = M.leftSays(M.missing(oneFail), { failed: f1 }), l3 = M.leftSays(M.missing(threeFail), { failed: f3 }), lNo = M.leftSays(M.missing(noF16), { failed: M.failedOf(noF16) });
+  check(l1 === 'Every field is filled; 1 measure failed: see 3 Costs. It is in the results: carry on.' && l3 === 'Every field is filled; 3 measures failed: see 3 Costs. They are in the results: carry on.' && lNo === 'Every field is filled.' &&
+        v1.R2.ok === null && v1.R2.says === 'n/a: the f16 composite at 3x failed: light/composite f16: 12:3 error' && v3.R9.says === 'n/a: one submit against two failed: mapAsync failed' &&
+        v3.R10.says === 'n/a: the panel\'s blur was dropped: the graphics stopped during it' && M.verdicts(noF16).R2.says === 'n/a: no shader-f16 here' && M.failedOf(sample(M)).length === 0,
+    'a measure that failed: section 7 says so ("' + l1 + '"), and R2, R9 and R10 say n/a and why, as R1 does; no shader-f16 is not a failure (it does not apply)', [l1, l3, v1.R2.says, v3.R9.says].join(' | '));
+  check(M.leftSays(M.missing(oneFail)) === 'Every field is filled.' && /^not measured$/.test(M.verdicts(Object.assign(sample(M), { costs: Object.assign(sample(M).costs, { submits: null }) })).R9.says),
+    'control: without the failed measures given, the line says "Every field is filled." as f2e4293\'s did; a measure never run is "not measured"');
+  // (this round's 16) the sections the owner does elsewhere say where: the thirty minutes from the Home Screen, Lose the device on the iPhone
+  var leftQ = quickDone, pathsQ = M.missing(leftQ);
+  var onPC = M.leftSays(pathsQ, { where: 'browser tab', ios: false }), inSafari = M.leftSays(pathsQ, { where: 'Safari tab', ios: true }), atHome = M.leftSays(pathsQ, { where: 'Home Screen', ios: true });
+  check(onPC === 'Still to do: 0 Lose the device (on the iPhone), 4 Thirty minutes (on the iPhone, from the Home Screen), 5 Brighter than white.' &&
+        inSafari === 'Still to do: 0 Lose the device, 4 Thirty minutes (on the iPhone, from the Home Screen), 5 Brighter than white.' && atHome === 'Still to do: 0 Lose the device, 4 Thirty minutes, 5 Brighter than white.' &&
+        M.leftSays([], { where: 'Home Screen', ios: true, run: 'stopped at minute 3 (owner)' }) === 'Still to do: 4 Thirty minutes.' && M.leftSays([], { where: 'Home Screen', ios: true, run: 'done' }) === 'Every field is filled.',
+    'section 7 says where the sections not for here are done: on the PC "' + onPC + '"; in Safari the thirty minutes are from the Home Screen; there, plain; a run that did not end by itself is still to do', inSafari);
+  check(M.leftSays(pathsQ) === lq && /^Still to do: 0 Lose the device, 4 Thirty minutes, /.test(lq),
+    'control: without where it is open the line names them bare, as f2e4293\'s did on the PC and in Safari');
+  // (this round's 15) a window too large for 3x: section 7, and the bar at the end of the quick ones, say what to do (test.mjs: its words say "window")
+  var tooBig = sample(M); tooBig.costs.composite = tooBig.costs.composite.map(function (x) { return Object.assign({}, x, { used: 2.34 }); });
+  var fitWords = /const FIT_SAYS = '3x did not fit this window: make the window smaller, then tap Measure the quick ones again\.';/.test(TEST) && /extra: M\.notFit\(R\) \? FIT_SAYS : ''/.test(TEST) && /if \(M\.notFit\(R\)\) \{ \$\('busy'\)\.hidden = false; \$\('b-stop'\)\.hidden = true; say\('busy-text', FIT_SAYS\); \}/.test(TEST);
+  check(M.notFit(tooBig) && !M.notFit(sample(M)) && M.notFit(Object.assign(sample(M), { long: Object.assign(sample(M).long, { bursts: [{ phase: 'owner', t: 0, used: 2.9, ms: 1 }] }) })) && fitWords &&
+        M.leftSays(M.missing(tooBig), { extra: 'X.' }) === 'Every field is filled. X.',
+    'a window too large for 3x (a row measured at 2.34x): section 7\'s line and the bar at the end of the quick ones say "3x did not fit this window: make the window smaller, then tap Measure the quick ones again."; at 3x, nothing (control)');
   // 9: a burst's target within the device's largest texture, its scale recorded
   var tP = M.burstTarget(393, 852, 3, 1, 8192), tW = M.burstTarget(2800, 1000, 3, 1, 8192), tW2 = M.burstTarget(2800, 1000, 2, 1, 8192), t4k = M.burstTarget(3840, 2160, 3, 1, 8192), tQ = M.burstTarget(390, 844, 3, 0.1, 8192);
   var asItWas = function (w, h) { return [w * 3, h * 3]; };              // (262bd20: view.w * 3 x view.h * 3)
@@ -395,8 +474,18 @@ function sample(M) {
         tW.w === 8192 && tW.h <= 8192 && near(tW.used, 8192 / 2800, 1e-12) && tW2.used === 2 && tW2.w === 5600 && t4k.w <= 8192 && t4k.h <= 8192 && near(t4k.used, 8192 / 3840, 1e-12) &&
         [tP, tW, tW2, t4k, tQ].every(function (t) { return t.w <= 8192 && t.h <= 8192 && t.w >= 1 && t.h >= 1; }),
     'a burst\'s target: an iPhone\'s 393 x 852 at 3x is 1179 x 2556, as before; a window of 2800 CSS px gets the largest that fits (' + tW.w + ' x ' + tW.h + ', at ' + tW.used.toFixed(3) + 'x), its 2x untouched; 4K at ' + t4k.used.toFixed(3) + 'x');
-  check(asItWas(2800, 1000)[0] > 8192 && asItWas(3840, 2160)[0] > 8192,
-    'control: the target as it was (the window times 3) is over the largest texture for both, so their bursts measured nothing (' + asItWas(2800, 1000)[0] + ' px wide)');
+  // (this round's 9) the page itself sizes every burst's target through burstTarget, within the device's largest texture: read
+  // from test.mjs (a check that reads no page code cannot fail)
+  var targetFaults = function (src) {
+    var out = [], calls = src.match(/G\.makeTarget\(device, [^,]+, [^,]+,/g) || [];
+    calls.forEach(function (c) { var size = c.replace(/^G\.makeTarget\(device, /, '').replace(/,$/, ''); if (['t.w, t.h', 'ow, oh', 'PR.w, PR.h'].indexOf(size) < 0) out.push(c); });
+    if (!/const t = M\.burstTarget\(view\.w, view\.h, scale, QUICK \? QUICK_SCALE : 1, device\.limits\.maxTextureDimension2D\);/.test(src)) out.push('burstTarget does not size by M.burstTarget within maxTextureDimension2D');
+    if (!/targets = \{ 3: burstTarget\(3, 'light-test\/3x'\), 2: burstTarget\(2, 'light-test\/2x'\) \}/.test(src) || !/t = burstTarget\(3, 'light-test\/long 3x'\)/.test(src)) out.push('a burst not through burstTarget');
+    return out;
+  };
+  var asWas262 = TEST.replace(/const t = M\.burstTarget\([^;]+;\n  return \{ \.\.\.t, tex: G\.makeTarget\(device, t\.w, t\.h, format, label\) \};/, 'const k = QUICK ? QUICK_SCALE : 1;\n  return { asked: scale, used: scale, w: view.w * scale * k, h: view.h * scale * k, tex: G.makeTarget(device, view.w * scale * k, view.h * scale * k, format, label) };');
+  check(targetFaults(TEST).length === 0 && targetFaults(asWas262).length === 2 && asWas262 !== TEST && asItWas(2800, 1000)[0] > 8192,
+    'test.mjs sizes every burst\'s target through burstTarget, within the device\'s largest texture (control: its burstTarget sizing as 262bd20 did, the window times the scale, is caught: ' + asItWas(2800, 1000)[0] + ' px wide for a window of 2800, over 8192)', targetFaults(TEST).concat(targetFaults(asWas262)).join(' | '));
   var big = sample(M); big.costs.composite = big.costs.composite.map(function (x) { return Object.assign({}, x, { used: 2.93 }); });
   var r1big = M.verdicts(big).R1, r1ok = M.verdicts(Object.assign(sample(M), { costs: Object.assign(sample(M).costs, { composite: sample(M).costs.composite.map(function (x) { return Object.assign({}, x, { used: 3 }); }) }) })).R1;
   check(r1big.ok === null && /^n\/a: too large for 3x here \(the composite measured at 2\.93x: 1\.50 ms\)/.test(r1big.says) && r1ok.ok === true && /3x \(at 2\.93x: too large for 3x here\) f32 step2 1\.500/.test(M.summaryText(big)),
@@ -418,29 +507,156 @@ function sample(M) {
   var asWas = M.summaryText(run30) + '\n\n' + JSON.stringify(Object.assign({}, run30, { verdicts: M.verdicts(run30) }), function (k, v) { return typeof v === 'number' && !isFinite(v) ? String(v) : v; }, 1);
   check(text30.length < 40000 && text30.split('\n').length === M.summaryText(run30).split('\n').length + 2 && json30.log.length === 50 && json30.log[49] === run30.log[299] &&
         longest <= 6 && json30.long.segments[59].substepsPerS === +run30.long.segments[59].substepsPerS.toPrecision(6) && json30.long.minutes[0].guardTrips === 0,
-    'Copy results of a full run (30 minutes, 60 segments, 6 bursts, the log full): ' + text30.length + ' characters, under 40,000: the JSON on one line, numbers to 6 significant digits (the longest ' + longest + '), the log\'s last 50 lines');
+    'Copy results of a full run (30 minutes, 60 segments, 6 bursts, the log full): ' + text30.length + ' characters, under 40,000: the JSON on one line, numbers to 6 significant digits (the longest ' + longest + '), 50 log lines (the start\'s first, then the last: logKept)');
   check(asWas.length > 40000 && M.jsonNumber(16.699999999982538) === 16.7 && M.jsonNumber(0.023959131971065827) === 0.0239591 && M.jsonNumber(33000) === 33000 && M.jsonNumber(NaN) === 'NaN',
     'control: the same results as Copy results wrote them before (indented, the whole log) are ' + asWas.length + ' characters, past where some chat apps cut a message; 16.699999999982538 is kept as 16.7, 33000 whole, NaN as text');
-  // 14: the page's files of one build: index.html's stamp, test.css's and the scripts' agree
+  // 14: the page's files of one build: index.html's stamp, test.css's and the scripts' agree (this round's 5: each page module
+  // that a browser can cache apart carries the stamp, and the page compares them all)
   var HTML = fs.readFileSync(path.join(ROOT, 'lab', 'light', 'index.html'), 'utf8'), CSS = fs.readFileSync(path.join(ROOT, 'lab', 'light', 'test.css'), 'utf8');
-  var TEST = fs.readFileSync(path.join(ROOT, 'lab', 'light', 'test.mjs'), 'utf8'), SANDB = fs.readFileSync(path.join(ROOT, 'realsand', 'build.mjs'), 'utf8');
-  var stampHtml = (/<meta name="light-test-build" content="([^"]*)">/.exec(HTML) || [])[1] || '', stampCss = ((/--page-build:\s*([^;]+);/.exec(CSS) || [])[1] || '').trim();
+  var SANDB = fs.readFileSync(path.join(ROOT, 'realsand', 'build.mjs'), 'utf8');
+  var readPage = function (f) { return fs.readFileSync(path.join(ROOT, 'lab', 'light', f), 'utf8'); };
+  /** Each file's stamp, read from its text. */
+  var stampsOf = function (read) {
+    var m = function (re, t) { return ((re.exec(t) || [])[1] || '').trim(); };
+    return { html: m(/<meta name="light-test-build" content="page ([^ "]*) light [^"]*">/, read('index.html')), css: m(/--page-build:\s*([^;]+);/, read('test.css')),
+      measure: m(/^export const PAGE_BUILD = '([^']*)';/m, read('measure.mjs')), test: m(/^const PAGE_BUILD = '([^']*)';/m, read('test.mjs')),
+      gpu: m(/^export const PAGE_BUILD = '([^']*)';/m, read('test-gpu.mjs')), host: m(/^export const PAGE_BUILD = '([^']*)';/m, read('host-web.mjs')) };
+  };
+  var stampHtml = (/<meta name="light-test-build" content="([^"]*)">/.exec(HTML) || [])[1] || '', stampCss = ((/--page-build:\s*([^;]+);/.exec(CSS) || [])[1] || '').trim(), st0 = stampsOf(readPage);
   var lightB = (/export const LIGHT_BUILD = '([^']+)'/.exec(LIGHT) || [])[1], sandB = (/export const BUILD = '([^']+)'/.exec(SANDB) || [])[1], sandE = (/const BUILD_EXPECTED = '([^']+)'/.exec(TEST) || [])[1];
-  var files = { html: stampHtml, css: stampCss, page: M.PAGE_BUILD, light: lightB, sand: sandB, sandExpected: sandE }, one = M.filesSay(files);
+  var files = { html: stampHtml, css: stampCss, page: M.PAGE_BUILD, scripts: { 'test.mjs': st0.test, 'test-gpu.mjs': st0.gpu, 'host-web.mjs': st0.host }, light: lightB, sand: sandB, sandExpected: sandE }, one = M.filesSay(files);
   var oldPage = M.filesSay(Object.assign({}, files, { html: '' })), oldCss = M.filesSay(Object.assign({}, files, { css: '2' })), oldSand = M.filesSay(Object.assign({}, files, { sand: '10' })), newLight = M.filesSay(Object.assign({}, files, { light: 'optics-2' }));
-  check(one.one === true && one.says === 'one build' && stampHtml === 'page ' + M.PAGE_BUILD + ' light ' + lightB && stampCss === M.PAGE_BUILD,
-    'the page\'s files say one build: index.html\'s stamp (' + stampHtml + '), test.css\'s (' + stampCss + '), measure.mjs\'s page ' + M.PAGE_BUILD + ', light.mjs\'s ' + lightB + ', Real sand ' + sandB + ' as test.mjs expects', JSON.stringify(one));
-  check([oldPage, oldCss, oldSand, newLight].every(function (x) { return x.one === false && x.says === 'A mix of old and new files: wait 10 minutes, then reload.'; }) && /without its stamp/.test(oldPage.detail) && /style is page 2/.test(oldCss.detail),
-    'control: a page without the stamp (262bd20\'s), an older style, another Real sand build or a light build index.html does not name are each a mix, and the page says to wait 10 minutes and reload', oldPage.detail);
-  // 8: the results kept for the next open, offered for this build only and from another open
+  var oldHost = M.filesSay(Object.assign({}, files, { scripts: Object.assign({}, files.scripts, { 'host-web.mjs': undefined }) })), oldGpu = M.filesSay(Object.assign({}, files, { scripts: Object.assign({}, files.scripts, { 'test-gpu.mjs': '3' }) }));
+  check(one.one === true && one.says === 'one build' && stampHtml === 'page ' + M.PAGE_BUILD + ' light ' + lightB && stampCss === M.PAGE_BUILD && st0.test === M.PAGE_BUILD && st0.gpu === M.PAGE_BUILD && st0.host === M.PAGE_BUILD &&
+        /\{ 'test\.mjs': PAGE_BUILD, 'test-gpu\.mjs': G\.PAGE_BUILD, 'host-web\.mjs': HW\.PAGE_BUILD \}/.test(TEST),
+    'the page\'s files say one build: index.html\'s stamp (' + stampHtml + '), test.css\'s (' + stampCss + '), measure.mjs\'s page ' + M.PAGE_BUILD + ', test.mjs\'s, test-gpu.mjs\'s and host-web.mjs\'s (each cached apart: the page compares them all), light.mjs\'s ' + lightB + ', Real sand ' + sandB + ' as test.mjs expects', JSON.stringify(st0));
+  check([oldPage, oldCss, oldSand, newLight, oldHost, oldGpu].every(function (x) { return x.one === false && x.says === 'A mix of old and new files: wait 10 minutes, then reload.'; }) && /without its stamp/.test(oldPage.detail) && /style is page 2/.test(oldCss.detail) &&
+        /host-web\.mjs is without its stamp/.test(oldHost.detail) && /test-gpu\.mjs is page 3/.test(oldGpu.detail),
+    'control: a page without the stamp (262bd20\'s), an older style, another Real sand build, a light build index.html does not name, a host-web.mjs without its stamp (f2e4293\'s) or a test-gpu.mjs of page 3 are each a mix, and the page says to wait 10 minutes and reload', oldHost.detail);
+  // this round's 5: the stamps cannot drift. A hash of the page's own files is kept here beside PAGE_BUILD: when any of them
+  // changes, PAGE_BUILD is raised (and with it the meta, test.css's and each module's: the check above), and this record
+  // written again (the reviewer's run 3: four of the page's files changed, no stamp raised, a silent mix of old and new)
+  var PAGE_FILES = { build: '5', sha256: '61fd713134304c75dd2c59eabf7551478d54998e938db10e292e211d58871154' };
+  var PAGE_LIST = ['index.html', 'test.css', 'test.mjs', 'measure.mjs', 'test-gpu.mjs', 'host-web.mjs'], crypto = require('crypto');
+  var filesHash = function (read) { var h = crypto.createHash('sha256'); PAGE_LIST.forEach(function (f) { h.update(f + '\n' + read(f) + '\n'); }); return h.digest('hex'); };
+  var buildRule = function (read, kept) {
+    var st = stampsOf(read), hash = filesHash(read), out = [];
+    if (['html', 'css', 'test', 'gpu', 'host'].some(function (k) { return st[k] !== st.measure; })) out.push('the stamps differ: ' + JSON.stringify(st));
+    if (st.measure === kept.build && hash !== kept.sha256) out.push('the page\'s files changed but PAGE_BUILD (' + st.measure + ') did not: raise it to ' + (+st.measure + 1) + ' in measure.mjs, index.html\'s meta, test.css and each page module, then write PAGE_FILES here again (only the hash, ' + hash + ', while page ' + st.measure + ' has not gone live)');
+    else if (st.measure !== kept.build) out.push('PAGE_BUILD is ' + st.measure + ': write PAGE_FILES here again: { build: \'' + st.measure + '\', sha256: \'' + hash + '\' }');
+    return { out: out, hash: hash };
+  };
+  var ruleNow = buildRule(readPage, PAGE_FILES);
+  check(ruleNow.out.length === 0, 'the page\'s files are those of page ' + PAGE_FILES.build + ' (their hash, kept here beside PAGE_BUILD): a change to any of them raises PAGE_BUILD (docs/design/light.md, "The stamps")', ruleNow.out.join('; ') + ' (now ' + ruleNow.hash + ')');
+  var run3 = function (f) { var t = readPage(f); return f === 'index.html' ? t.replace('<h1>Light test</h1>', '<h1>Light test (new)</h1>') : f === 'test.css' ? t.replace('--accent: #e7b86b;', '--accent: #e7b86b; --new: 1;') : t; };
+  var raised = function (f) { var t = run3(f), b = M.PAGE_BUILD, nb = String(+b + 1); return t.replace("content=\"page " + b + " light", "content=\"page " + nb + " light").replace('--page-build: ' + b + ';', '--page-build: ' + nb + ';').replace("PAGE_BUILD = '" + b + "';", "PAGE_BUILD = '" + nb + "';"); };
+  var rule3 = buildRule(run3, PAGE_FILES), ruleR = buildRule(raised, PAGE_FILES), ruleMix = buildRule(function (f) { return f === 'test.css' ? raised(f) : run3(f); }, PAGE_FILES);
+  check(rule3.out.length === 1 && /files changed but PAGE_BUILD \(\d+\) did not/.test(rule3.out[0]) && ruleR.out.length === 1 && /write PAGE_FILES here again/.test(ruleR.out[0]) && /the stamps differ/.test(ruleMix.out.join()),
+    'control: the reviewer\'s run 3 (index.html\'s h1 and a test.css variable changed, no stamp raised) fails, so does PAGE_BUILD raised without its record written again, and a stamp raised in one file alone', rule3.out.concat(ruleR.out).join(' | '));
+  // 8 (and this round's 4, 11, 17): the results kept for later opens: one record an open, offered for this build only, from
+  // another open, until copied, each with its time
   var now = new Date(2026, 11, 1, 15, 10), at = new Date(2026, 11, 1, 14, 35).toISOString(), stampA = M.stampOf('3', 'optics-1', '11');
   var kept = { stamp: stampA, opened: '2026-12-01T13:00:00.000Z', saved: at, text: 'Light test (page 3) ...' };
-  var o1 = M.lastOpen(kept, stampA, '2026-12-01T15:09:00.000Z', now), oDay = M.lastOpen(Object.assign({}, kept, { saved: new Date(2026, 10, 30, 21, 5).toISOString() }), stampA, 'x', now);
-  check(o1 && o1.says === 'Results from your last open, 14:35:' && o1.text === kept.text && oDay && oDay.says === 'Results from your last open, 30 Nov, 21:05:',
-    'the results of the last open are offered by the time they were kept (' + (o1 && o1.says) + '; another day with its date)');
-  check(M.lastOpen(kept, M.stampOf('3', 'optics-1', '12'), 'x', now) === null && M.lastOpen(kept, stampA, kept.opened, now) === null && M.lastOpen(Object.assign({}, kept, { text: '' }), stampA, 'x', now) === null &&
-        M.lastOpen(null, stampA, 'x', now) === null && M.lastOpen('garbage', stampA, 'x', now) === null && M.lastOpen(Object.assign({}, kept, { saved: 'never' }), stampA, 'x', now) === null,
-    'control: another build\'s results, this open\'s own, an empty text, nothing kept, a broken record and one without its time are not offered');
+  var o1 = M.offerOf(kept, stampA, '2026-12-01T15:09:00.000Z', now), oDay = M.offerOf(Object.assign({}, kept, { saved: new Date(2026, 10, 30, 21, 5).toISOString() }), stampA, 'x', now);
+  check(o1 && o1.says === 'Results from an earlier open, 14:35:' && o1.text === kept.text && oDay && oDay.says === 'Results from an earlier open, 30 Nov, 21:05:' &&
+        M.copiedSays(o1.says, new Date(2026, 11, 1, 15, 2)) === 'Results from an earlier open, 14:35: copied 15:02.',
+    'the results of an earlier open are offered by the time they were kept (' + (o1 && o1.says) + '; another day with its date); once copied, the line says when');
+  check(M.offerOf(kept, M.stampOf('3', 'optics-1', '12'), 'x', now) === null && M.offerOf(kept, stampA, kept.opened, now) === null && M.offerOf(Object.assign({}, kept, { text: '' }), stampA, 'x', now) === null &&
+        M.offerOf(null, stampA, 'x', now) === null && M.offerOf('garbage', stampA, 'x', now) === null && M.offerOf(Object.assign({}, kept, { saved: 'never' }), stampA, 'x', now) === null &&
+        M.offerOf(Object.assign({}, kept, { copiedAt: '2026-12-01T14:50:00.000Z' }), stampA, 'x', now) === null,
+    'control: another build\'s results, this open\'s own, an empty text, nothing kept, a broken record, one without its time and one already copied are not offered');
+  // the owner's opens, one after another (the recheck's "kept" run): each saves under its own key, so a new open's save (a
+  // loss at rest, Copy results at once) never takes an earlier open's place; a copied record is offered no more; three at most
+  var opens = function (keyed) {
+    var store = {}, key = function (o) { return keyed ? M.KEPT_PREFIX + o : 'hourglass-light-results'; }, t = 0;
+    var save = function (o, text, copied) {
+      var rec = { stamp: stampA, opened: o, saved: new Date(2026, 11, 1, 13, t++).toISOString(), text: text }; if (copied) rec.copiedAt = rec.saved;
+      store[key(o)] = rec;
+      if (keyed) M.keptToDrop(Object.keys(store).map(function (k) { return { key: k, rec: store[k] }; }), key(o), stampA).forEach(function (k) { delete store[k]; });
+    };
+    var offered = function (o) { return M.offersOf(Object.keys(store).map(function (k) { return { key: k, rec: store[k] }; }), stampA, o, now).map(function (x) { return x.text; }); };
+    save('open1', 'open 1: the rhythm');                   // open 1 measured the rhythm
+    var at2 = offered('open2');
+    save('open2', 'open 2: lost at rest');                 // open 2's device lost at rest: its results saved at once
+    var at3 = offered('open3');
+    save('open3', 'open 3: copied at once', true);         // open 3: Copy results at once (copied)
+    var at4 = offered('open4');
+    save('open4', 'open 4: the quick ones'); save('open5', 'open 5: section 5');
+    return { at2: at2, at3: at3, at4: at4, at6: offered('open6'), kept: Object.keys(store).length };
+  };
+  var nowWay = opens(true), oldWay = opens(false);
+  check(nowWay.at2.join() === 'open 1: the rhythm' && nowWay.at3.join() === 'open 2: lost at rest,open 1: the rhythm' && nowWay.at4.join() === 'open 2: lost at rest,open 1: the rhythm' &&
+        nowWay.kept === 3 && nowWay.at6.join() === 'open 5: section 5,open 4: the quick ones,open 2: lost at rest',
+    'each open keeps its own record: open 2\'s loss does not take open 1\'s place (open 3 is offered both, newest first), a copied one is offered no more, and three are kept, the copied one dropped first', JSON.stringify(nowWay));
+  check(oldWay.at3.join() === 'open 2: lost at rest' && oldWay.at4.join() === '',
+    'control: one record for every open, as f2e4293 kept it, offers open 2\'s results alone at open 3 (open 1\'s rhythm offered nowhere), and nothing at open 4', JSON.stringify(oldWay));
+  var drop4 = M.keptToDrop([{ key: 'a', rec: Object.assign({}, kept, { saved: '2026-12-01T10:00:00Z' }) }, { key: 'b', rec: 'garbage' }, { key: 'c', rec: Object.assign({}, kept, { stamp: 'other' }) },
+    { key: 'd', rec: Object.assign({}, kept, { saved: '2026-12-01T09:00:00Z' }) }, { key: 'own', rec: kept }], 'own', stampA);
+  check(drop4.join() === 'b,c' && M.keptToDrop([{ key: 'own', rec: kept }], 'own', stampA).length === 0 && M.KEPT_MAX === 3,
+    'at most three opens\' records: an unreadable one goes first, then another build\'s, then a copied one, then the oldest; this open\'s never', drop4.join());
+  // (fix3, finding 3) a long run cut short (the Home Screen app closed, or reloaded by the system, during it) is said at the next
+  // open, whatever that open's session: its record is in localStorage under its open's own key, and its page holds a Web Lock of
+  // that name while the run is under way, so another tab's run is not taken for one cut short
+  var rec7 = { minute: 7, phase: 'owner', segment: 'light', startedAt: '2026-12-01T10:07:00Z' }, rec3 = { minute: 3, phase: 'heaviest', segment: 'sand', startedAt: '2026-12-01T09:00:00Z' };
+  var cutA = M.runsCut([{ key: M.RUN_PREFIX + 'a', rec: rec7 }, { key: M.RUN_PREFIX + 'b', rec: rec3 }, { key: M.RUN_PREFIX + 'c', rec: 'garbage' }], new Set(), M.RUN_PREFIX + 'own');
+  var cutHeld = M.runsCut([{ key: M.RUN_PREFIX + 'a', rec: rec7 }], new Set([M.RUN_PREFIX + 'a']), M.RUN_PREFIX + 'own'), cutOwn = M.runsCut([{ key: M.RUN_PREFIX + 'own', rec: rec7 }], new Set(), M.RUN_PREFIX + 'own');
+  check(cutA.cut.join() === [M.RUN_PREFIX + 'a', M.RUN_PREFIX + 'b', M.RUN_PREFIX + 'c'].join() && JSON.stringify(cutA.last) === '{"minute":7,"phase":"owner","segment":"light"}' &&
+        cutHeld.cut.length === 0 && cutHeld.last === 'none' && cutOwn.cut.length === 0 && cutOwn.last === 'none' && M.runsCut([], new Set(), 'x').last === 'none',
+    'the runs cut short: each other open\'s record whose lock is not held (the newest said: minute 7; one that cannot be read removed, not said); another tab\'s run under way (its lock held) and this open\'s own are left', JSON.stringify(cutA));
+  // the owner's opens in turn: open 1 runs and is closed (Home Screen: a new page, a new session) or reloaded at minute 7; open 2
+  var cutOpens = function (asAt710) {
+    var local = {}, session = {}, locks = new Set(), said = [];
+    var start = function (open, page) { if (asAt710) (session[page] = session[page] || {})['hourglass-light-run'] = rec7; else { local[M.RUN_PREFIX + open] = rec7; locks.add(M.RUN_PREFIX + open); } };
+    var gone = function (open) { locks.delete(M.RUN_PREFIX + open); };
+    var boot = function (open, page) {
+      if (asAt710) { var s = session[page] || {}, last = s['hourglass-light-run']; delete s['hourglass-light-run']; said.push(open + ': ' + (last ? last.minute : 'none')); return; }
+      var r = M.runsCut(Object.keys(local).map(function (k) { return { key: k, rec: local[k] }; }), locks, M.RUN_PREFIX + open);
+      r.cut.forEach(function (k) { delete local[k]; });
+      said.push(open + ': ' + (r.last === 'none' ? 'none' : r.last.minute));
+    };
+    start('o1', 'p1'); gone('o1'); boot('o2', 'p2');            // the app closed during the run, opened again: a new page
+    boot('o3', 'p3');                                            // and again: said once
+    start('o4', 'p4'); boot('o5', 'p5');                         // another tab opened while o4's run is under way
+    gone('o4'); boot('o6', 'p4');                                // o4's page reloaded by the system: the same page, its session kept
+    return said.join(', ');
+  };
+  check(cutOpens(false) === 'o2: 7, o3: none, o5: none, o6: 7',
+    'the owner\'s opens in turn: a run cut short by closing the app is said at the next open (minute 7) and once; another tab opened during a run says nothing of it; a page reloaded by the system says it', cutOpens(false));
+  check(cutOpens(true) === 'o2: none, o3: none, o5: none, o6: 7',
+    'control: the record in each page\'s session, as ecac710 kept it, says nothing at the open after the app was closed (the walk\'s C4: R7 "no run ended unexpectedly")', cutOpens(true));
+  // what a record kept while the run was under way says (the walk's C5: no line on the run, R3 "not run")
+  var midRun = sample(M); Object.assign(midRun.long, { ended: 'running', totals: null, segments: midRun.long.segments.slice(), minutes: [0, 1, 2].map(function (k) { return { phase: 'owner', minute: k, rafMedian: 16.7 }; }) });
+  var sMid = M.summaryText(midRun), vMid = M.verdicts(midRun).R3;
+  check(sMid.indexOf('\nThe long run was under way at minute 3 when these results were kept: at classic, Grain classic, then the heaviest (onion); screen wake lock held; the page was never hidden.') >= 0 && vMid.ok === null &&
+        vMid.says === 'not yet: the run was under way when these results were kept' && !/under way/.test(M.summaryText(sample(M))) && M.verdicts(Object.assign(sample(M), { long: M.newResults().long })).R3.says === 'not run',
+    'a record kept while the run was under way says so in its summary, and at which minute (3); R3 says it was under way, not "not run"; a run done, or none, says neither (control)', sMid.split('\n').filter(function (l) { return /long run/.test(l); }).join(' | '));
+  // test.mjs keeps the run's record so and judges it at the start (the smoke closes a page during a run and opens another)
+  var runWiring = function (src) {
+    var out = [];
+    if (!/const runKey = \(\) => M\.RUN_PREFIX \+ R\.meta\.when;/.test(src)) out.push('the record is not under the open\'s own key');
+    if (!/function writeRun\(run\) \{\n  store\.set\(runKey\(\), \{ minute: runMinute\(run\), phase: run\.phase, segment: run\.seg \? run\.seg\.kind : null, startedAt: run\.startedAt \}\);\n\}/.test(src)) out.push('the record is not written whole into localStorage');
+    if ((src.match(/writeRun\(run\);/g) || []).length < 3) out.push('the record is not written at each phase, segment and minute');
+    if (!/navigator\.locks\.request\(runKey\(\), /.test(src)) out.push('the run holds no lock');
+    if (!/store\.del\(runKey\(\)\);\n  if \(run\.unlock\) run\.unlock\(\);/.test(src)) out.push('the run\'s end leaves its record or its lock');
+    if (!/runJudged = judgeLastRun\(\)/.test(src) || !/const \{ cut, last \} = M\.runsCut\(list, held, runKey\(\)\);/.test(src)) out.push('the start does not judge the records');
+    if (/hourglass-light-run'|store\.(get|set|del)\(RUN\b/.test(src)) out.push('the record is still in sessionStorage');
+    return out;
+  };
+  var runSession = TEST.replace("  store.set(runKey(), { minute: runMinute(run), phase: run.phase, segment: run.seg ? run.seg.kind : null, startedAt: run.startedAt });", "  store.set(runKey(), { minute: runMinute(run), phase: run.phase, segment: run.seg ? run.seg.kind : null, startedAt: run.startedAt }, true);");
+  check(runWiring(TEST).length === 0 && runSession !== TEST && runWiring(runSession).join() === 'the record is not written whole into localStorage',
+    'test.mjs keeps the run\'s record whole in localStorage under its open\'s key at each phase, segment and minute, holds the lock while it runs, lets both go at its end, and judges the records at the start (control: the record put in sessionStorage is caught)', runWiring(TEST).join('; '));
+  // this round's 11: what the page says when it cannot measure: an offer shown is sent first; from the Home Screen, close the app and open it again
+  var sA = M.stoppedSays({ at: ' during Costs' }), sB = M.stoppedSays({ at: ' at minute 3', offer: true, home: true }), sC = M.notStartedSays({ offer: true }), sD = M.notBackSays({ home: true });
+  var mixHome = M.filesSay(Object.assign({}, { html: '', css: '', page: '4', light: 'x', sand: '11', sandExpected: '11' }, { home: true }));
+  check(sA === 'The graphics stopped during Costs. Your results so far are kept: tap Copy results, send it, then reload.' &&
+        sB === 'The graphics stopped at minute 3. Your results so far are kept: first tap Copy on the earlier results at the top and send them; then tap Copy results, send it, then close the app and open it again.' &&
+        sC === 'The page did not start: first tap Copy on the earlier results at the top and send them; then tap Copy results and send it.' && M.notStartedSays() === 'The page did not start: tap Copy results and send it.' &&
+        sD === 'The graphics did not come back: tap Copy results, send it, then close the app and open it again.' && mixHome.says === 'A mix of old and new files: wait 10 minutes, then close the app and open it again.',
+    'when it cannot measure the page says what to do: with an earlier open\'s results offered, to send those first; from the Home Screen, to close the app and open it again (it has no reload)', sB);
+  var TEST0 = TEST;
+  check(/stoppedSays\(\{ at: gone\.atSays, \.\.\.o \}\)/.test(TEST0) && /offer: offers\.some\(x => !x\.copied\), home: HOME/.test(TEST0) && /\$\('b-stop'\)\.hidden = !!gone;/.test(TEST0) &&
+        !/Your results so far are kept: tap Copy results, then reload\./.test(TEST0),
+    'the page uses those words as it stands (an offer not yet copied, the Home Screen), and hides Stop once the graphics stopped; f2e4293\'s fixed "tap Copy results, then reload." is gone (control: it was in its test.mjs)');
   // 6, 11: a device lost by itself, and a measure that failed, are said in the summary and the rules
   var lostRun = sample(M); lostRun.crash.lost = { at: '2026-12-01T15:00:00Z', during: 'in the long run, at minute 12 (your glass)', reason: 'unknown', message: 'GPU process ended' }; lostRun.long.ended = 'the graphics stopped at minute 12 (owner)';
   var lostRest = sample(M); lostRest.crash.lost = { at: '2026-12-01T15:00:00Z', during: 'at rest', reason: 'unknown', message: 'x' };
@@ -452,6 +668,166 @@ function sample(M) {
     'a device lost by itself is in the summary and in R7 (a run that ended unexpectedly: repeat it with the light off); at rest it is said, not judged; without one, nothing (control)', v7.says);
   check(/a bake slice n\/a: mapAsync failed, a caustic slice 0\.400/.test(sNa) && /one submit a frame against two: n\/a: the device was lost/.test(sNa) && /3x f16 step2 n\/a: WGSL error 12:3/.test(sNa) && M.missing(naRun).length === 0 && M.n('n/a: mapAsync failed', 3) === '-',
     'a measure that failed says so in its place in the summary (n/a and why), a filled field; written as a number it would read "-" (control)');
+  // (fix3, finding 1) section 3's rows: a measure not reached (Stop, or the graphics stopped by themselves, before it) says so,
+  // never "null"; test.mjs renders them through costRows
+  var notReached = { causticSlice: null, shadow: null, substep: null, grains: null, submits: null, blur: null, sweep: null, sweepSays: null, timestamps: null };
+  var stopAtBake = sample(M); Object.assign(stopAtBake.costs, notReached, { bakeSlice: { ms: 0.31, fixed: 0.9 } });
+  var lostAtBake = sample(M); Object.assign(lostAtBake.costs, notReached, { bakeSlice: { ms: M.DROPPED } });
+  var stopAtSub = sample(M); Object.assign(stopAtSub.costs, { substep: { ms: 1.4, small: 24, big: 96, points: 33000 }, grains: null, submits: null, blur: null, sweep: null, sweepSays: null, timestamps: null });
+  var rowsText = function (rows) { return rows.map(function (x) { return x[0] + ' | ' + x[1]; }).join('\n'); };
+  var hasNull = function (rows) { return rows.some(function (x) { return /\bnull\b|undefined|NaN/.test(String(x[1])); }); };
+  var rStopB = M.costRows(stopAtBake.costs), rLostB = M.costRows(lostAtBake.costs), rStopS = M.costRows(stopAtSub.costs);
+  check(!hasNull(rStopB) && !hasNull(rLostB) && !hasNull(rStopS) && rowsText(rStopB).indexOf('a bake slice | 0.310 ms\na caustic slice | stopped before it\nthe shadow map | stopped before it') >= 0 &&
+        rowsText(rLostB).indexOf('a bake slice | ' + M.DROPPED + '\na caustic slice | stopped before it\nthe shadow map | stopped before it') >= 0 && rowsText(rStopS).indexOf('Real sand\'s substep | 1.400 ms (33000 points)\nits grains drawn | stopped before it') >= 0 &&
+        /rowsInto\('r-costs', M\.costRows\(c, 'the window is too large for 3x here: make it smaller and measure again'\)\);/.test(TEST) && !/msOf = o =>/.test(TEST) && M.costRows(M.newResults().costs).join() === 'not measured,' &&
+        M.costRows(tooBig.costs, 'X').some(function (x) { return x[0] === '3x' && x[1] === 'X'; }),
+    'section 3\'s rows (measure.mjs costRows, which test.mjs renders): after a Stop or a loss during the bake slice, the caustic slice and the shadow map say "stopped before it"; after a Stop during the substep, its grains drawn too; no row reads "null"; nothing measured says so', rowsText(rStopB).split('\n').slice(-3).join('; '));
+  // ecac710's render (test.mjs), its slices' and grains' rows: msOf gave String(o) for a measure not reached
+  var rowsAt710 = function (c) {
+    var ms = function (v) { return typeof v === 'number' ? v.toFixed(3) + ' ms' : v === null || v === undefined ? 'stopped before it' : String(v); }, msOf = function (o) { return o && typeof o === 'object' ? ms(o.ms) : String(o); }, cr = [];
+    if (c.bakeSlice) cr.push(['a bake slice', msOf(c.bakeSlice)], ['a caustic slice', msOf(c.causticSlice)], ['the shadow map', msOf(c.shadow)]);
+    if (c.substep) cr.push(['Real sand\'s substep', ms(c.substep.ms)], ['its grains drawn', msOf(c.grains)]);
+    return cr;
+  };
+  check(hasNull(rowsAt710(stopAtBake.costs)) && hasNull(rowsAt710(lostAtBake.costs)) && hasNull(rowsAt710(stopAtSub.costs)),
+    'control: ecac710\'s rows read "null" in each of those three (the recheck\'s B5, B1, B2)', rowsText(rowsAt710(stopAtBake.costs)).split('\n').join('; '));
+  var lessRow = function (c) { return rowsText(M.costRows(c)).split('\n').filter(function (x) { return /^one submit a frame/.test(x); })[0]; };
+  var lessAt710 = function (c) { return 'one submit a frame / two | ' + c.submits.one.toFixed(3) + ' ms / ' + c.submits.two.toFixed(3) + ' ms: ' + M.n(c.submits.extraPct, 1) + ' % more'; };
+  check(lessRow(neg.costs) === 'one submit a frame / two | 14.000 ms / 14.200 ms: 4.9 % less' && lessRow(sample(M).costs) === 'one submit a frame / two | 14.000 ms / 14.200 ms: 1.4 % more' &&
+        lessAt710(neg.costs) === 'one submit a frame / two | 14.000 ms / 14.200 ms: -4.9 % more' && lessAt710(sample(M).costs) === lessRow(sample(M).costs),
+    'section 3\'s row of one submit against two says "less" below zero, as the summary does (control: ecac710\'s row, the same above zero, said "-4.9 % more")', lessRow(neg.costs));
+  // (fix3, finding 2) section 7's "Copied" note and the text below it go when a measure begins or new results are kept, and the
+  // note then says to copy again (the smoke sees it on the page; here, that test.mjs is wired so)
+  var copyWiring = function (src) {
+    var out = [];
+    if (!/if \(on\) \{\n    document\.body\.classList\.add\('measuring'\);\n    if \(copyShown !== null\) newSinceCopy\(\);/.test(src)) out.push('a measure begun leaves the old note and text');
+    if (!/function saveResults\(text = M\.resultsText\(R\)\) \{\n  if \(copyShown !== null && text !== copyShown\) newSinceCopy\(\);/.test(src)) out.push('new results kept leave the old note and text');
+    if (!/copyShown = text;\n  saveResults\(text\);/.test(src)) out.push('Copy results does not mark the text it shows');
+    if (!/function newSinceCopy\(\) \{\n  copyShown = null;\n  const ta = \$\('results-text'\);\n  if \(ta\) \{ ta\.value = ''; ta\.hidden = true; \}\n  say\('copy-note', M\.NEW_SINCE_COPY\);\n\}/.test(src)) out.push('the note and the box are not cleared');
+    return out;
+  };
+  var noMeasureClear = TEST.replace("    if (copyShown !== null) newSinceCopy();          // (what Copy results copied", '    // (what Copy results copied');
+  var noSaveClear = TEST.replace('  if (copyShown !== null && text !== copyShown) newSinceCopy();\n  if (!stamp) return;', '  if (!stamp) return;');
+  check(copyWiring(TEST).length === 0 && M.NEW_SINCE_COPY === 'New results since your last copy: tap Copy results again.',
+    'section 7\'s old "Copied" note and its text go when a measure begins and when new results are kept; the note then says "' + M.NEW_SINCE_COPY + '" (ecac710 kept "Copied to the clipboard" over the old text)', copyWiring(TEST).join('; '));
+  check(noMeasureClear !== TEST && noSaveClear !== TEST && copyWiring(noMeasureClear).join() === 'a measure begun leaves the old note and text' && copyWiring(noSaveClear).join() === 'new results kept leave the old note and text',
+    'control: test.mjs with either clearing taken out is caught', copyWiring(noMeasureClear).concat(copyWiring(noSaveClear)).join('; '));
+  // (fix3, finding 4) the top's Measure and Copy results stay on the first screen: in the top section they come right after the
+  // title, its warnings and the earlier opens' lines, before the page's other lines; an earlier open's text box shows only when its
+  // Copy failed; when the graphics stop by themselves, or do not come back, the top is brought into view, where the buttons the
+  // page's words name are (the smoke measures them on the page)
+  var topOrder = function (html) {
+    var top = (/<section id="s-top">([\s\S]*?)<\/section>/.exec(html) || [])[1] || '', at = function (s) { return top.indexOf(s); }, out = [];
+    var buttons = at('<button id="b-quick"'), copy = at('<button id="b-copy-top"');
+    if (buttons < 0 || copy < 0) return ['no buttons'];
+    ['<h1>', '<p id="mix"', '<p id="tabs"', '<p id="crash"', '<div id="last"'].forEach(function (s) { if (at(s) < 0 || at(s) > buttons) out.push(s + ' not before the buttons'); });
+    ['<p id="status"', '<div id="notice"', '<p class="lead">', '<p id="where"', '<p id="build"'].forEach(function (s) { if (at(s) < 0 || at(s) < copy) out.push(s + ' before the buttons'); });
+    return out;
+  };
+  // (ecac710's top: the lead, where, build, the warnings, status and notice, the offers, then the buttons)
+  var top710 = HTML.replace(/<section id="s-top">[\s\S]*?<\/section>/, '<section id="s-top">\n<h1>Light test</h1>\n<p class="lead">x</p>\n<p id="where"></p>\n<p id="build" class="small"></p>\n<p id="mix" class="warn"></p>\n<p id="tabs" class="warn"></p>\n<p id="crash" class="warn"></p>\n<p id="status" class="warn"></p>\n<div id="notice" hidden></div>\n<div id="last" hidden></div>\n<div class="col">\n<button id="b-quick" disabled>x</button>\n<button id="b-copy-top" disabled>x</button>\n</div>\n</section>');
+  var offerWiring = function (src) {
+    var out = [];
+    if (!/sayCannot\(\);                      \/\/ \(a loss's or a failed start's words no longer ask for it first\)\n  \}, \{ boxOnlyIfFailed: true \}\);/.test(src)) out.push('an offer\'s Copy shows its box');
+    if (!/ta\.value = text; ta\.hidden = boxOnlyIfFailed;/.test(src) || !/if \(boxOnlyIfFailed\) \{ ta\.hidden = true; say\(noteId, ''\); \}/.test(src) || !/const byHand = \(\) => \{ ta\.hidden = false;/.test(src)) out.push('the box is not shown only when the copy failed');
+    if (!/  sayCannot\(\);\n  toTop\(\);\n  render\(\);\n\}/.test(src) || !/if \(blocked === 'rebuild'\) toTop\(\);/.test(src) || !/function toTop\(\) \{ const s = \$\('s-top'\); if \(s\) s\.scrollIntoView\(\); \}/.test(src)) out.push('a loss leaves the top out of view');
+    return out;
+  };
+  var boxAlways = TEST.replace('  }, { boxOnlyIfFailed: true });', '  });'), noTop = TEST.replace('  sayCannot();\n  toTop();\n  render();\n}', '  sayCannot();\n  render();\n}');
+  check(topOrder(HTML).length === 0 && offerWiring(TEST).length === 0 && /#last \.offer \{ display: flex;/.test(CSS),
+    'the top\'s Measure and Copy results come right after the title, its warnings and the earlier opens\' lines (each one line with its Copy), before its other lines; an earlier open\'s text box shows only when its Copy failed; a loss brings the top into view', topOrder(HTML).concat(offerWiring(TEST)).join('; '));
+  check(topOrder(top710).length >= 5 && boxAlways !== TEST && offerWiring(boxAlways).join() === 'an offer\'s Copy shows its box' && noTop !== TEST && offerWiring(noTop).join() === 'a loss leaves the top out of view',
+    'control: ecac710\'s top (the buttons after every line), an offer\'s Copy that shows its box, and a loss that leaves the top out of view are each caught', topOrder(top710).join('; '));
+  // (fix3, finding 5) a rebuild that failed after Lose the device (the graphics did not come back): its fields say so, never
+  // "rebuilt in - ms" in Copy results nor "not tried" in section 0, and section 7 does not ask for Lose the device again
+  var notBack = sample(M), why5 = 'n/a: the rebuild failed: No WebGPU adapter';
+  Object.assign(notBack.loss, { kept: 'yes', probe: 'kept', rebuildMs: why5, parts: why5 });
+  var asAt710 = sample(M); Object.assign(asAt710.loss, { kept: 'yes', probe: 'kept', rebuildMs: null, parts: null });
+  var sBack = M.summaryText(notBack), lBack = M.leftSays(M.missing(notBack), { where: 'Safari tab', ios: true, failed: M.failedOf(notBack) }), f5 = M.failedOf(notBack);
+  var backWiring = function (src) { return /const why = String\(e && e\.message \|\| e\)\.replace\(\/\\s\+\/g, ' '\)\.slice\(0, 120\);\n      drop\('n\/a: the rebuild failed: ' \+ why\);/.test(src); };
+  check(/Losing the device: the last frame stayed on screen \(the owner; the page's probe: kept\); the rebuild: n\/a: the rebuild failed: No WebGPU adapter\./.test(sBack) && !/rebuilt in/.test(sBack) &&
+        f5.length === 1 && f5[0].section === '0 Lose the device' && f5[0].what === 'the rebuild' && !/Still to do/.test(lBack) && /1 measure failed: see 0 Lose the device\./.test(lBack) && backWiring(TEST),
+    'a rebuild that failed: its fields say "' + why5 + '": the summary says so (not "rebuilt in - ms"), section 7 names it as failed (not "Still to do: 0 Lose the device"); test.mjs fills them so', lBack);
+  check(/everything was rebuilt in - ms\./.test(M.summaryText(asAt710)) && /^Still to do: 0 Lose the device/.test(M.leftSays(M.missing(asAt710), { where: 'Safari tab', ios: true })) &&
+        !backWiring(TEST.replace("      drop('n/a: the rebuild failed: ' + why);\n", '')),
+    'control: the fields left empty, as ecac710 left them, give "everything was rebuilt in - ms." and "Still to do: 0 Lose the device" (the walk\'s C7); test.mjs without the fill is caught');
+  // (fix3, finding 6) the top's guide says what follows the quick ones where the page is open, as section 7 says where each
+  // section is done (leftSays): its "Then ..." names no section that section 7 says is for elsewhere
+  var gPC = M.guideSays({ where: 'browser tab', ios: false }), gSafari = M.guideSays({ where: 'Safari tab', ios: true }), gHome = M.guideSays({ where: 'Home Screen', ios: true });
+  var placePC = { where: 'browser tab', ios: false }, placeSafari = { where: 'Safari tab', ios: true }, placeHome = { where: 'Home Screen', ios: true };
+  var thenOf = function (line) { return (/Then ([^.]*)\./.exec(line) || [])[1] || ''; };
+  var clash = function (line, o) {
+    var left = M.leftSays(pathsQ, o), out = [];
+    if (/section 4/.test(thenOf(line)) && /4 Thirty minutes \(on the iPhone/.test(left)) out.push('4');
+    if (/section 0/.test(thenOf(line)) && /0 Lose the device \(on the iPhone\)/.test(left)) out.push('0');
+    return out.join();
+  };
+  check(gHome === 'The quick ones take about 2 minutes. Then section 5 (your answer), section 0 (Lose the device), and section 4 (30 minutes on the charger). Each section below is one screen: scroll down.' &&
+        gSafari === 'The quick ones take about 2 minutes. Then section 5 (your answer) and section 0 (Lose the device). Section 4 (30 minutes) is for the Home Screen. Each section below is one screen: scroll down.' &&
+        gPC === 'The quick ones take about 2 minutes. Then section 5 (your answer). Sections 0 and 4 are for the iPhone. Each section below is one screen: scroll down.' &&
+        clash(gPC, placePC) === '' && clash(gSafari, placeSafari) === '' && clash(gHome, placeHome) === '' && /say\('guide', M\.guideSays\(\{ where: R\.meta\.where, ios: IOS \}\)\);/.test(TEST),
+    'the top\'s guide by where the page is open: on a computer "' + thenOf(gPC) + '" (0 and 4 are for the iPhone), in a Safari tab "' + thenOf(gSafari) + '" (4 is for the Home Screen), from the Home Screen all three; none sends the owner where section 7 says not to; test.mjs says it', gPC);
+  var line710 = 'The quick ones take about 2 minutes. Then section 5 (your answer), section 0 (Lose the device), and section 4 (30 minutes on the charger). Each section below is one screen: scroll down.';
+  check(clash(line710, placePC) === '4,0' && clash(line710, placeSafari) === '4' && clash(line710, placeHome) === '',
+    'control: ecac710\'s one line for every place sends the PC to sections 4 and 0 and the Safari tab to section 4, against section 7 (the walk\'s D and A)', clash(line710, placePC) + ' | ' + clash(line710, placeSafari));
+  // (fix3, finding 7) the line on measures that failed says what to do: they are in the results, carry on (a second try of Costs
+  // replaces all of it, and the owner measures the quick ones in three places anyway)
+  var failedQ = M.leftSays(pathsQ, { where: 'Safari tab', ios: true, failed: f1 }), failedPC = M.leftSays(pathsQ, { where: 'browser tab', ios: false, failed: f3 });
+  var saysWhatToDo = function (line) { return /failed: see [^.]+\. (It is|They are) in the results: carry on\./.test(line); };
+  check(failedQ === 'Still to do: 0 Lose the device, 4 Thirty minutes (on the iPhone, from the Home Screen), 5 Brighter than white. 1 measure failed: see 3 Costs. It is in the results: carry on.' &&
+        saysWhatToDo(failedPC) && saysWhatToDo(l1) && saysWhatToDo(lBack),
+    'a measure that failed (or was dropped): section 7 says what to do: "' + failedQ.split('. ').slice(-2).join('. ') + '"', failedPC);
+  check(!saysWhatToDo('Still to do: 0 Lose the device, 4 Thirty minutes (on the iPhone, from the Home Screen), 5 Brighter than white. 1 measure failed: see 3 Costs.'),
+    'control: ecac710\'s line (the walk\'s C2: "1 measure failed: see 3 Costs.", no action named) is caught');
+  // (fix3, finding 8) the long run's hidden time is a field the summary states; the heat guard logs one line a segment (each trip
+  // counted in the rows); Copy results' log keeps the start's lines however many come after
+  var hid2 = sample(M); hid2.long.hidden = { times: 2, s: 41.3 };
+  var hid1 = sample(M); hid1.long.hidden = { times: 1, s: 0.6 };
+  var hidNull = sample(M); hidNull.long.hidden = null;
+  check(/The long run \(done\): at classic, Grain classic, then the heaviest \(onion\); screen wake lock held; the page was hidden 2 times, 41 s in all\./.test(M.summaryText(hid2)) &&
+        /; the page was hidden 1 time, 1 s in all\./.test(M.summaryText(hid1)) && /; screen wake lock held; the page was never hidden\./.test(M.summaryText(sample(M))) &&
+        M.missing(hidNull).join() === 'long.hidden' && M.newResults().long.hidden === null,
+    'the long run\'s hidden time is a field (long.hidden: how many times, and seconds in all), and the summary states it: "the page was hidden 2 times, 41 s in all", or that it never was; a run without it is not filled (control)', M.summaryText(hid2).split('\n').filter(function (l) { return /^The long run/.test(l); })[0]);
+  var startLines = ['10 device: 3 ms to the adapter, 40 to the device', '900 started: Real sand\'s pipelines 400 ms, the light\'s 120 ms', '1800 the first frame done 1800 ms after the page began', '2500 the live optics\' env and caustics made in 700 ms after the first frame'];
+  var flooded = sample(M); flooded.log = startLines.concat(Array.from({ length: 296 }, function (_, i) { return (3000 + i * 997) + ' heat guard trip (owner, light)'; }));
+  var keptLog = JSON.parse(M.resultsText(flooded).split('\n\n').slice(1).join('\n\n')).log, at710 = flooded.log.slice(-50);
+  check(keptLog.length === M.LOG_LINES && startLines.every(function (l, i) { return keptLog[i] === l; }) && keptLog[M.LOG_HEAD] === '(251 lines left out)' && keptLog[49] === flooded.log[299] &&
+        (function () { var short = ['1 a', '2 b']; return M.logKept(short) === short; })(),
+    'Copy results\' log keeps the start\'s lines (the device, the pipelines, the first frame), says how many were left out, then the last ones: ' + M.LOG_LINES + ' lines in all; a short log whole', keptLog.slice(3, 6).join(' | '));
+  check(startLines.every(function (l) { return at710.indexOf(l) < 0; }),
+    'control: ecac710\'s last 50 lines of the same log keep none of the start\'s lines (the walk\'s run L: 48 of 50 were heat guard trips)');
+  var guardWiring = function (src) {
+    var out = [];
+    if (!/run\.segAcc\.guardTrips\+\+; run\.minAcc\.guardTrips\+\+;\n            if \(run\.segAcc\.guardTrips === 1\) log\(/.test(src) || (src.match(/heat guard trip/g) || []).length !== 1) out.push('the heat guard logs more than one line a segment');
+    if (!/function log\(s\) \{ R\.log\.push\(`\$\{Math\.round\(nowMs\(\)\)\} \$\{s\}`\); if \(R\.log\.length > 300\) R\.log\.splice\(M\.LOG_HEAD, 1\); \}/.test(src)) out.push('the page\'s log drops its start');
+    if (!/hidden: \{ times: 0, s: 0 \} \}\);/.test(src) || !/log\(document\.hidden \? 'hidden' : 'shown'\);\n    hiddenInRun\(document\.hidden\);/.test(src) || !/function endRun\(run, ended\) \{\n  hiddenInRun\(false\);/.test(src) ||
+        !/if \(hidden && run\.hiddenAt === null\) \{ h\.times\+\+; run\.hiddenAt = nowMs\(\); \}\n  else if \(!hidden && run\.hiddenAt !== null\) \{ h\.s \+= \(nowMs\(\) - run\.hiddenAt\) \/ 1000; run\.hiddenAt = null; \}/.test(src)) out.push('the run\'s hidden time is not counted');
+    return out;
+  };
+  var guard710 = TEST.replace("            if (run.segAcc.guardTrips === 1) log(`heat guard trip (${run.phase}, ${run.seg.kind})`);", '            log(`heat guard trip (${run.phase}, ${run.seg.kind})`);');
+  check(guardWiring(TEST).length === 0,
+    'test.mjs: the heat guard logs its first trip of a segment only (each trip counted); the page\'s own log keeps its start; the run\'s hidden time is counted when the page is hidden and shown, and at the run\'s end', guardWiring(TEST).join('; '));
+  check(guard710 !== TEST && guardWiring(guard710).join() === 'the heat guard logs more than one line a segment',
+    'control: the line at every trip, as ecac710 logged it, is caught');
+  // (this round's finding 1) a measure under way when the graphics stopped by themselves is dropped: its field says so, no rule is
+  // judged on it, and the summary says which it was
+  var D = M.DROPPED, lostAt = { at: '2026-12-01T15:00:00Z', during: 'during Costs', reason: 'destroyed', message: 'Device was destroyed.', dropped: 'the composite at 3x, f32, step2' };
+  var dropIn = {
+    R1: function (r) { r.costs.composite[0].ms = D; }, R2: function (r) { r.costs.composite[1].ms = D; }, R5: function (r) { Object.keys(r.rhythm).forEach(function (k) { r.rhythm[k] = D; }); },
+    R8: function (r) { r.start.firstFrameMs = D; }, R9: function (r) { r.costs.submits = D; }, R10: function (r) { r.costs.blur = D; }
+  };
+  var judged = Object.keys(dropIn).filter(function (k) { var r = sample(M); dropIn[k](r); r.crash.lost = lostAt; var v = M.verdicts(r)[k]; return v.ok !== null || v.says.indexOf('was dropped: the graphics stopped during it') < 0; });
+  var dropAll = sample(M); Object.keys(dropIn).forEach(function (k) { dropIn[k](dropAll); }); dropAll.crash.lost = lostAt;
+  dropAll.probe = { w: D, h: D, regions: D, vs: D }; dropAll.loss.rebuildMs = D; dropAll.loss.parts = D;
+  dropAll.long.bursts.push({ phase: 'owner', t: 300, dropped: D }); dropAll.long.minutes.push({ phase: 'owner', minute: 5, dropped: D }); dropAll.long.segments.push({ phase: 'owner', index: 10, kind: 'sand', dropped: D });
+  var sDrop = M.summaryText(dropAll), wantDrop = ['The graphics stopped by themselves during Costs (destroyed: Device was destroyed.): the measure under way (the composite at 3x, f32, step2) was dropped; what was measured before it is kept here.',
+    '3x f32 step2 ' + D, 'Rhythm at rest: ' + D + '.', 'Same picture: ' + D + '.', 'the rebuild: ' + D + '.', 'owner 5 min ' + D, 'one submit a frame against two: ' + D, '  the panel\'s blur: ' + D, 'Start (cold): the first frame ' + D + '.'];
+  check(judged.length === 0 && wantDrop.every(function (w) { return sDrop.indexOf(w) >= 0; }) && M.missing(dropAll).length === 0 && !/NaN|undefined/.test(sDrop),
+    'a measure under way when the graphics stopped by themselves is dropped ("' + D + '" in its place): no rule is judged on it (R1, R2, R5, R8, R9, R10 each say so instead), and the summary says which measure was dropped and shows each in its place', judged.join(', ') + ' | ' + wantDrop.filter(function (w) { return sDrop.indexOf(w) < 0; }).join(' | '));
+  var bogus = sample(M); bogus.costs.composite[0].ms = -1.86e-9; bogus.crash.lost = Object.assign({}, lostAt, { dropped: 'none' });
+  var rhythmBogus = sample(M); Object.assign(rhythmBogus.rhythm, { n: 3, median: 16.4, kind: '60' }); rhythmBogus.crash.lost = Object.assign({}, lostAt, { during: 'during Rhythm' });
+  check(M.verdicts(bogus).R1.ok === true && M.verdicts(rhythmBogus).R5.ok === true && !/was dropped/.test(M.summaryText(bogus)),
+    'control: kept as numbers, as f2e4293 kept them (the composite from the lost device\'s burst, -0.00 ms; the rhythm cut by the loss), R1 and R5 pass on them and nothing says a measure was dropped');
   // 7, 16: the page's styles: an element the page hides keeps hidden whatever its display; a section is the window's height, not a viewport unit's
   var hiddenRule = function (css, html) {
     var out = [];
@@ -474,14 +850,14 @@ function sample(M) {
   // 8, 10, 15: the page's words: section 4 is thirty minutes with its rows named, the quick ones say how long and what they leave, section 0 says a new open keeps the results
   var pageWords = function (html) {
     var want = ['<h2>4 Thirty minutes (20 + 10)</h2>', '<span class="label">Shape</span><div id="shapes"', '<span class="label">Grain</span><div id="grains"', 'Measure the quick ones (about 2 minutes)',
-      'Then section 5 (your answer), section 0 (Lose the device), and section 4 (30 minutes on the charger).', 'Opening the page again keeps your results: it offers them at the top.'];
+      '<p id="guide" class="small"></p>', 'Opening the page again keeps your results: it offers them at the top.'];
     return want.filter(function (w) { return html.indexOf(w) < 0; });
   };
   var HTML0 = HTML.replace('<h2>4 Thirty minutes (20 + 10)</h2>', '<h2>4 Twenty minutes</h2>').replace('<span class="label">Shape</span>', '').replace('<span class="label">Grain</span>', '')
     .replace('Measure the quick ones (about 2 minutes)', 'Measure the quick ones (rhythm, costs, picture)').replace('Opening the page again keeps your results: it offers them at the top.', 'Open it again for a warm one.')
-    .replace('Then section 5 (your answer), section 0 (Lose the device), and section 4 (30 minutes on the charger).', 'Twenty minutes (section 4) runs on its own.');
+    .replace('<p id="guide" class="small"></p>', '<p class="small">Twenty minutes (section 4) runs on its own.</p>');
   check(pageWords(HTML).length === 0 && pageWords(HTML0).length === 6,
-    'the page\'s words: "4 Thirty minutes (20 + 10)" with its rows named Shape and Grain; the quick ones say about 2 minutes and what is left after them; section 0 says opening again keeps the results (control: 262bd20\'s words are caught, ' + pageWords(HTML0).length + ' of them)', pageWords(HTML).join(' | '));
+    'the page\'s words: "4 Thirty minutes (20 + 10)" with its rows named Shape and Grain; the quick ones say about 2 minutes, and the guide what is left after them (its words by where it is open: guideSays, below); section 0 says opening again keeps the results (control: 262bd20\'s words are caught, ' + pageWords(HTML0).length + ' of them)', pageWords(HTML).join(' | '));
   var secHeight = function (css) { var m = /#sections > section \{([^}]*)\}/.exec(css); return m ? ((/min-height:\s*([^;]+);/.exec(m[1]) || [])[1] || '').trim() : ''; };
   check(secHeight(CSS) === '100%' && secHeight(CSS.replace('min-height: 100%;', 'min-height: 100svh;')) === '100svh',
     'a section is as tall as #sections, the window (100%), not a viewport unit, which measured 56 px over the window in this iPhone\'s Home Screen app (control: 262bd20\'s 100svh is told apart)', secHeight(CSS));

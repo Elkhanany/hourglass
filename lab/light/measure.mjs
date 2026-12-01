@@ -12,10 +12,12 @@
  *    a turning glass, and where the grains are drawn;
  *  - the probe scene's region means;
  *  - a burst's target within the device's largest texture;
- *  - what the page says: where it is open, whether its files are of one build, the sections still
- *    to do, the results kept from the last open;
- *  - the results: every field, the rules' verdicts (plan B.7 R1-R10), the plain-words summary, and
- *    Copy results' text (compact: some chat apps cut a message near 64,000 characters).
+ *  - what the page says: where it is open and what follows the quick ones there, whether its files are
+ *    of one build, the sections still to do and the measures that failed (and what to do then), the
+ *    results kept from earlier opens (one record an open, three at most), the long runs that earlier
+ *    opens left cut short, and what to do when it cannot measure;
+ *  - the results: every field, the rules' verdicts (plan B.7 R1-R10), section 3's rows, the plain-words
+ *    summary, and Copy results' text (compact: some chat apps cut a message near 64,000 characters).
  *
  * Part of the Hourglass project. License: GPL-3.0-or-later.
  */
@@ -24,11 +26,12 @@ import { MODES } from '../../realsand/modes.mjs';
 export { median, burstCost };
 
 /**
- * The page's own stamp: with the light's and Real sand's, it tells the first open of a build. index.html
- * (its light-test-build meta) and test.css (--page-build) carry it too, so that a mix of old and new files
- * is told (filesSay).
+ * The page's own stamp: with the light's and Real sand's, it tells the first open of a build. Each of the page's files
+ * that a browser can cache apart carries it too (index.html's light-test-build meta, test.css's --page-build, test.mjs,
+ * test-gpu.mjs and host-web.mjs), so that a mix of old and new files is told (filesSay). Raised whenever any of them
+ * changes: light-page keeps a hash of them beside it and fails when they change and it does not (docs/design/light.md).
  */
-export const PAGE_BUILD = '3';
+export const PAGE_BUILD = '5';
 
 /* ---------------------------------------------------------------------------------------- *
  *  Numbers
@@ -156,13 +159,32 @@ export function guardStep(g, now, ratio) {
  *  of the composite every 5 minutes from the start. Times are the run's own seconds (they stop
  *  while a burst runs or the page is hidden).
  * ---------------------------------------------------------------------------------------- */
-export const LONG_RUN = Object.freeze({ seg: 30, flipAt: 15, burst: 300, phases: Object.freeze([Object.freeze({ id: 'owner', s: 1200 }), Object.freeze({ id: 'heaviest', s: 600 })]) });
-/** ?quick=1: the same schedule in seconds (segments of 4 s: a software adapter's frame with the light can take one or two). */
-export const LONG_QUICK = Object.freeze({ seg: 4, flipAt: 2, burst: 8, phases: Object.freeze([Object.freeze({ id: 'owner', s: 8 }), Object.freeze({ id: 'heaviest', s: 8 })]) });
+export const LONG_RUN = Object.freeze({ seg: 30, flipAt: 15, burst: 300, minute: 60, phases: Object.freeze([Object.freeze({ id: 'owner', s: 1200 }), Object.freeze({ id: 'heaviest', s: 600 })]) });
+/**
+ * ?quick=1: the same schedule in seconds (segments of 4 s: a software adapter's frame with the light can take one or two),
+ * its minute 4 s long, so that each phase ends on a whole minute of its own clock, as the real run's do (20 and 10).
+ */
+export const LONG_QUICK = Object.freeze({ seg: 4, flipAt: 2, burst: 8, minute: 4, phases: Object.freeze([Object.freeze({ id: 'owner', s: 8 }), Object.freeze({ id: 'heaviest', s: 8 })]) });
+/** A schedule's minute, s (60, or ?quick=1's own). */
+const minuteOf = L => L.minute || 60;
 /** The segment at t s into a phase: { index, kind: 'sand' | 'light', minute }. */
 export function segmentAt(t, L) {
   const index = Math.max(0, Math.floor(t / L.seg));
-  return { index, kind: index % 2 ? 'light' : 'sand', minute: Math.floor(t / 60) };
+  return { index, kind: index % 2 ? 'light' : 'sand', minute: Math.floor(t / minuteOf(L)) };
+}
+/**
+ * One frame of a phase s long on the long run's clock (test.mjs's tick): clock.t goes on by dt (the only field changed). In this
+ * order: the phase's end (t1 >= s: the frame that crosses it belongs to no minute and no segment of the phase, and nothing else
+ * happens: a minute opened by it would hold that one frame); else the Flips and bursts due in (t0, t1], the segment the frame
+ * is in when it is another than clock.seg, and the minute when it is another than clock.minute.
+ * Returns { end, events, seg (segmentAt's, or null), minute (a number, or null) }.
+ */
+export function phaseTick(clock, dt, L, s) {
+  const t0 = clock.t, t1 = t0 + dt;
+  clock.t = t1;
+  if (t1 >= s) return { end: true, events: [], seg: null, minute: null };
+  const sg = segmentAt(t1, L), mi = Math.floor(t1 / minuteOf(L));
+  return { end: false, events: eventsIn(t0, t1, L, s), seg: sg.index !== clock.seg.index ? sg : null, minute: mi !== clock.minute ? mi : null };
 }
 /** The Flips (at flipAt + k seg) and the bursts (at k burst) that fall in (t0, t1] of a phase s long; t0 < 0 takes in t = 0. */
 export function eventsIn(t0, t1, L, s) {
@@ -178,8 +200,14 @@ export function eventsIn(t0, t1, L, s) {
   return out.sort((a, b) => a.t - b.t || (a.kind === 'burst' ? -1 : 1));
 }
 
-/** The long run's minute, 0 to 29 (the heaviest's after the owner's twenty). run: { phase, t } (t: the phase's own seconds); L: its schedule. */
-export function runMinute(run, L) { return Math.floor(((run.phase === 'heaviest' ? L.phases[0].s : 0) + (run.t || 0)) / 60); }
+/**
+ * The long run's minute, 0 to 29 (the heaviest's after the owner's twenty; never 30: the frame that ends the run is in none).
+ * run: { phase, t } (t: the phase's own seconds); L: its schedule (?quick=1's minute is its own).
+ */
+export function runMinute(run, L) {
+  const all = L.phases.reduce((a, p) => a + p.s, 0), m = minuteOf(L);
+  return Math.max(0, Math.min(Math.ceil(all / m) - 1, Math.floor(((run.phase === 'heaviest' ? L.phases[0].s : 0) + (run.t || 0)) / m)));
+}
 /** What the busy bar adds when the screen is not held on (the wake lock refused): the run's clock stops while the screen is locked. */
 export const SCREEN_MAY_LOCK = 'The screen may lock: set Auto-Lock to Never.';
 /**
@@ -188,7 +216,7 @@ export const SCREEN_MAY_LOCK = 'The screen may lock: set Auto-Lock to Never.';
  */
 export function runSays(run, L, wakeLock) {
   const all = L.phases.reduce((a, p) => a + p.s, 0), at = (run.phase === 'heaviest' ? L.phases[0].s : 0) + (run.t || 0);
-  const clock = all >= 120 ? `minute ${runMinute(run, L)} of ${Math.round(all / 60)}` : `second ${Math.floor(at)} of ${all}`;
+  const clock = all >= 120 ? `minute ${runMinute(run, L)} of ${Math.round(all / minuteOf(L))}` : `second ${Math.max(0, Math.min(all - 1, Math.floor(at)))} of ${all}`;
   return `The long run: ${clock}, ${run.phase === 'heaviest' ? 'the heaviest glass' : 'your glass'}, ${run.seg && run.seg.kind === 'light' ? 'sand + light' : 'sand only'}.` +
     (wakeLock === 'held' ? '' : ' ' + SCREEN_MAY_LOCK);
 }
@@ -357,16 +385,18 @@ export function browserOf(ua) {
 /**
  * Whether the page's files are of one build. html: the stamp index.html carries (its light-test-build meta,
  * 'page P light L'); css: test.css's --page-build; page and light: what the scripts say (PAGE_BUILD,
- * LIGHT_BUILD); sand and sandExpected: Real sand's build and the one the page was written for. On GitHub
+ * LIGHT_BUILD); scripts: each other page module's own stamp ({ 'test-gpu.mjs': '4', ... }: one without it is of
+ * an older build); sand and sandExpected: Real sand's build and the one the page was written for. On GitHub
  * Pages a reload within 10 minutes of a new version can run the old scripts under the new page (its files
  * are cached that long): { one: true, says: 'one build' } or { one: false, says (what to do), detail }.
  */
-export function filesSay({ html, css, page, light, sand, sandExpected }) {
+export function filesSay({ html, css, page, scripts = {}, light, sand, sandExpected, home = false }) {
   const odd = [];
   if (html !== `page ${page} light ${light}`) odd.push(`the page is ${html ? '"' + html + '"' : 'without its stamp'}, its scripts page ${page} light ${light}`);
   if (css !== page) odd.push(`its style is ${css ? 'page ' + css : 'without its stamp'}`);
+  for (const [file, b] of Object.entries(scripts)) if (b !== page) odd.push(`${file} is ${b ? 'page ' + b : 'without its stamp'}`);
   if (sand !== sandExpected) odd.push(`Real sand is build ${sand}, the page was written for ${sandExpected}`);
-  return odd.length ? { one: false, says: 'A mix of old and new files: wait 10 minutes, then reload.', detail: odd.join('; ') } : { one: true, says: 'one build', detail: '' };
+  return odd.length ? { one: false, says: `A mix of old and new files: wait 10 minutes, then ${reopenSays(home)}.`, detail: odd.join('; ') } : { one: true, says: 'one build', detail: '' };
 }
 
 /** The page's sections in its order, by the results they fill (the start's own times come with the page). */
@@ -377,31 +407,157 @@ export function sectionsLeft(paths) {
   const keys = new Set((paths || []).map(p => String(p).split(/[.\s]/)[0]));
   return SECTIONS.filter(s => keys.has(s.key)).map(s => `${s.n} ${s.name}`);
 }
-/** The line in section 7: the sections still to do, or that every field is filled. */
-export function leftSays(paths) {
-  if (!paths || !paths.length) return 'Every field is filled.';
-  const s = sectionsLeft(paths);
-  return s.length ? `Still to do: ${s.join(', ')}.` : `Not filled: ${paths.join(', ')}.`;
+const sectionName = key => { const s = SECTIONS.find(x => x.key === key); return `${s.n} ${s.name}`; };
+/**
+ * The measures that failed or were dropped: those with 'n/a: ...' in their place, not one that does not apply here (no
+ * shader-f16). [{ section ('3 Costs'), what, says }], in the page's order. The long run is not among them: a run that did
+ * not end by itself is still to do (leftSays).
+ */
+export function failedOf(r) {
+  const out = [], add = (key, what, v) => { if (isNa(v) && v !== 'n/a: no shader-f16') out.push({ section: sectionName(key), what, says: v }); };
+  const st = r.start || {}, lo = r.loss || {}, rh = r.rhythm || {}, c = r.costs || {}, p = r.probe || {}, ms = v => (v && typeof v === 'object' ? v.ms : v);
+  add('start', 'the first frame', st.firstFrameMs);
+  add('loss', 'the rebuild', lo.rebuildMs);
+  add('rhythm', 'the rhythm', rh.kind);
+  for (const x of Array.isArray(c.composite) ? c.composite : []) add('costs', `the composite at ${x.scale}x, ${x.precision}, ${x.optics}`, x.ms);
+  for (const [k, what] of [['bakeSlice', 'a bake slice'], ['causticSlice', 'a caustic slice'], ['shadow', 'the shadow map'], ['substep', 'Real sand\'s substep'], ['grains', 'its grains'],
+    ['submits', 'one submit against two'], ['blur', 'the panel\'s blur'], ['timestamps', 'timestamp-query']]) add('costs', what, ms(c[k]));
+  if (Array.isArray(c.sweep)) for (const x of c.sweep) add('costs', `the sweep at ${x.scale}x, ${x.iterations} iterations`, x.ms); else add('costs', 'the sweep', c.sweep);
+  add('probe', 'the probe scene', p.regions);
+  return out;
+}
+/** Whether a burst's target was smaller than its scale (the window too large for the device's largest texture at 3x). */
+export function notFit(r) {
+  const c = r.costs || {}, rows = [...(Array.isArray(c.composite) ? c.composite : []), ...(Array.isArray(c.sweep) ? c.sweep : [])].concat(((r.long && r.long.bursts) || []).map(b => ({ scale: 3, used: b.used })));
+  return rows.some(x => fin(x.used) && x.used < x.scale);
+}
+/**
+ * The line in section 7: the sections still to do, or that every field is filled; with o (the page's): where each section is
+ * done when it is not here (o.where: 'Home Screen' runs the thirty minutes; an iPhone, o.ios, loses the device), a long run that
+ * did not end by itself (o.run: R.long.ended) still to do, the measures that failed (o.failed: failedOf's), then o.extra.
+ */
+export function leftSays(paths, o = {}) {
+  const here = typeof o.where === 'string', failed = o.failed || [], keys = new Set((paths || []).map(p => String(p).split(/[.\s]/)[0]));
+  if (typeof o.run === 'string' && o.run !== 'done' && o.run !== 'running') keys.add('long');
+  const secs = SECTIONS.filter(s => keys.has(s.key)).map(s => {
+    const name = `${s.n} ${s.name}`;
+    if (here && s.key === 'long' && o.where !== 'Home Screen') return name + ' (on the iPhone, from the Home Screen)';
+    if (here && s.key === 'loss' && !o.ios) return name + ' (on the iPhone)';
+    return name;
+  });
+  // (a measure that failed, or was dropped, is in the results as such: nothing to do but go on with the steps)
+  const fsecs = [...new Set(failed.map(f => f.section))];
+  const fails = failed.length ? `${failed.length} measure${failed.length === 1 ? '' : 's'} failed: see ${fsecs.join(', ')}. ${failed.length === 1 ? 'It is' : 'They are'} in the results: carry on.` : '';
+  const line = secs.length ? `Still to do: ${secs.join(', ')}.` + (fails ? ' ' + fails : '')
+    : paths && paths.length ? `Not filled: ${paths.join(', ')}.` + (fails ? ' ' + fails : '')
+    : fails ? `Every field is filled; ${fails}` : 'Every field is filled.';
+  return line + (o.extra ? ' ' + o.extra : '');
 }
 
 /**
- * The results an earlier open kept (test.mjs saves them after each section and each minute of the long
- * run): what the page offers, or null. saved: what localStorage held ({ stamp, opened, saved, text });
- * stamp: this build's; opened: this open's start (ISO); now: a Date. Offered only for this build, from
- * another open: { says: 'Results from your last open, 14:35:', text }.
+ * The top's guide: what follows the quick ones where the page is open, by leftSays's rule (the thirty minutes are run from the
+ * Home Screen; Lose the device is done on the iPhone). where: whereOpened's; ios: an iPhone or iPad.
  */
-export function lastOpen(saved, stamp, opened, now = new Date()) {
-  if (!saved || typeof saved !== 'object' || saved.stamp !== stamp || saved.opened === opened || typeof saved.text !== 'string' || !saved.text) return null;
-  const t = new Date(saved.saved);
-  if (!Number.isFinite(t.getTime())) return null;
-  const hm = `${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`;
+export function guideSays({ where, ios }) {
+  const home = where === 'Home Screen', then = ['section 5 (your answer)'];
+  if (ios) then.push('section 0 (Lose the device)');
+  if (home) then.push('section 4 (30 minutes on the charger)');
+  const list = then.length < 3 ? then.join(' and ') : `${then.slice(0, -1).join(', ')}, and ${then[then.length - 1]}`;
+  const elsewhere = !ios && !home ? ' Sections 0 and 4 are for the iPhone.' : !ios ? ' Section 0 is for the iPhone.' : !home ? ' Section 4 (30 minutes) is for the Home Screen.' : '';
+  return `The quick ones take about 2 minutes. Then ${list}.${elsewhere} Each section below is one screen: scroll down.`;
+}
+
+/* ---- the results kept for later opens (test.mjs saves them after each section and each minute of the long run) ---- */
+/**
+ * Each open keeps its results under a key of its own (this prefix and its start's time), so that no open's saves overwrite
+ * another's (a later open, a second tab): { stamp, opened, saved, text, copiedAt }, copiedAt once its text was copied.
+ */
+export const KEPT_PREFIX = 'hourglass-light-kept:';
+/** At most this many opens' results are kept. */
+export const KEPT_MAX = 3;
+/** A time as the page says it: '14:35'. */
+export function hhmm(t) { return `${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`; }
+const keptOk = rec => !!rec && typeof rec === 'object' && typeof rec.text === 'string' && !!rec.text && Number.isFinite(new Date(rec.saved).getTime());
+/**
+ * What the page offers of a kept record, or null: offered only for this build (stamp), from another open (opened: this
+ * open's start), not yet copied, with its time: { says: 'Results from an earlier open, 14:35:', text }. now: a Date.
+ */
+export function offerOf(rec, stamp, opened, now = new Date()) {
+  if (!keptOk(rec) || rec.stamp !== stamp || rec.opened === opened || rec.copiedAt) return null;
+  const t = new Date(rec.saved);
   const day = t.toDateString() === now.toDateString() ? '' : `${t.getDate()} ${'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ')[t.getMonth()]}, `;
-  return { says: `Results from your last open, ${day}${hm}:`, text: saved.text };
+  return { says: `Results from an earlier open, ${day}${hhmm(t)}:`, text: rec.text };
+}
+/** The offers at the top: the kept records ([{ key, rec }]) offerOf offers, the newest first: [{ key, says, text }]. */
+export function offersOf(list, stamp, opened, now = new Date()) {
+  return (list || []).map(x => ({ key: x.key, at: keptOk(x.rec) ? new Date(x.rec.saved).getTime() : 0, o: offerOf(x.rec, stamp, opened, now) }))
+    .filter(x => x.o).sort((a, b) => b.at - a.at).map(x => ({ key: x.key, says: x.o.says, text: x.o.text }));
+}
+/** An offer once its Copy worked: 'Results from an earlier open, 14:35: copied 14:41.' */
+export function copiedSays(says, at) { return `${says} copied ${hhmm(at)}.`; }
+/**
+ * The kept records to remove so that at most max remain, this open's (own: its key) always kept: first those that cannot be
+ * read, then another build's (never offered here), then those copied, then the oldest. list: [{ key, rec }]. Returns keys.
+ */
+export function keptToDrop(list, own, stamp, max = KEPT_MAX) {
+  const rest = (list || []).filter(x => x.key !== own), room = max - ((list || []).some(x => x.key === own) ? 1 : 0);
+  if (rest.length <= room) return [];
+  const rank = x => (!keptOk(x.rec) ? 0 : x.rec.stamp !== stamp ? 1 : x.rec.copiedAt ? 2 : 3);
+  const time = x => (keptOk(x.rec) ? new Date(x.rec.saved).getTime() : 0);
+  return rest.slice().sort((a, b) => rank(a) - rank(b) || time(a) - time(b)).slice(0, rest.length - Math.max(0, room)).map(x => x.key);
+}
+
+/* ---- the long run's record while it runs, for a later open should the run be cut short ---- */
+/**
+ * The long run keeps where it is under a key of its open's own (this prefix and the open's start), in localStorage: a Home
+ * Screen app closed, or reloaded by the system, during the run loses its sessionStorage, not this. { minute, phase, segment,
+ * startedAt }. While the run is under way its page holds a Web Lock of the same name, which the browser lets go with the page.
+ */
+export const RUN_PREFIX = 'hourglass-light-run:';
+/**
+ * The long runs of other opens that did not end: list, the records ([{ key, rec }]); held, the names of the locks held now (a
+ * Set: another tab's run under way holds its own); own, this open's key. Returns { cut: the keys to remove (each record whose
+ * lock is not held, readable or not), last: the newest of those runs ({ minute, phase, segment }), or 'none' }.
+ */
+export function runsCut(list, held, own) {
+  const gone = (list || []).filter(x => x.key !== own && !(held && held.has(x.key)));
+  const ok = x => !!x.rec && typeof x.rec === 'object' && Number.isInteger(x.rec.minute);
+  const last = gone.filter(ok).sort((a, b) => String(b.rec.startedAt || '').localeCompare(String(a.rec.startedAt || '')))[0];
+  return { cut: gone.map(x => x.key), last: last ? { minute: last.rec.minute, phase: last.rec.phase, segment: last.rec.segment } : 'none' };
+}
+
+/* ---- what the page says when it cannot measure ---- */
+/**
+ * Section 7's note once there are results Copy results has not copied yet (a measure begun, or new results kept, since the
+ * last copy): the old note ("Copied to the clipboard") and the old text below it go.
+ */
+export const NEW_SINCE_COPY = 'New results since your last copy: tap Copy results again.';
+
+/** How to open the page again: a Home Screen web app has no reload button. */
+export function reopenSays(home) { return home ? 'close the app and open it again' : 'reload'; }
+/** When an earlier open's results are offered, they are sent first (copying anything else replaces them on the clipboard). */
+const offerFirst = offer => (offer ? 'first tap Copy on the earlier results at the top and send them; then ' : '');
+/** The graphics stopped by themselves: at (' at minute 3', ' during Costs', ''), offer (one is shown), home (the Home Screen). */
+export function stoppedSays({ at = '', offer = false, home = false } = {}) {
+  return `The graphics stopped${at}. Your results so far are kept: ${offerFirst(offer)}tap Copy results, send it, then ${reopenSays(home)}.`;
+}
+/** The page did not start (no WebGPU, no device, an error at the start). */
+export function notStartedSays({ offer = false } = {}) { return `The page did not start: ${offerFirst(offer)}tap Copy results and send it.`; }
+/** The graphics did not come back after Lose the device. */
+export function notBackSays({ offer = false, home = false } = {}) {
+  return `The graphics did not come back: ${offerFirst(offer)}tap Copy results, send it, then ${reopenSays(home)}.`;
 }
 
 /* ---------------------------------------------------------------------------------------- *
  *  The results
  * ---------------------------------------------------------------------------------------- */
+/**
+ * What stands in place of a measure that was under way when the graphics stopped by themselves (a device lost, as an
+ * iPhone loses it): it is dropped, never kept as a number made on the lost device, and no rule is judged on it.
+ */
+export const DROPPED = 'n/a: the graphics stopped during it';
+/** A field that holds what stands in place of a measure ('n/a: ...'): it failed, was dropped, or does not apply here. */
+export const isNa = v => typeof v === 'string' && /^n\/a: /.test(v);
 /**
  * Every field the page fills, null until it does. A field that does not apply here holds a
  * string that says so ('n/a: ...'), never null: so "every field filled" means no null is left
@@ -415,7 +571,7 @@ export function newResults() {
     device: { gpu: null, adapter: null, fallback: null, features: null, limits: null, format: null, deviceError: null, hdrMedia: null, p3: null, dpr: null, screen: null, viewport: null, realWhy: null },
     rhythm: { n: null, median: null, p95: null, hz: null, kind: null, lowPower: null },
     costs: { composite: null, bakeSlice: null, causticSlice: null, shadow: null, substep: null, grains: null, submits: null, blur: null, sweep: null, sweepSays: null, timestamps: null },
-    long: { owner: null, heaviest: null, segments: null, minutes: null, bursts: null, wakeLock: null, ended: null, totals: null },
+    long: { owner: null, heaviest: null, segments: null, minutes: null, bursts: null, wakeLock: null, ended: null, totals: null, hidden: null },
     hdr: { answer: null, echo: null, media: null, limitTried: null },
     probe: { w: null, h: null, regions: null, vs: null },
     crash: { lastRun: null, lost: null },
@@ -450,6 +606,11 @@ export function missing(r, base = newResults()) {
   return out;
 }
 
+/**
+ * What a rule says of a measure that stands as 'n/a: ...': dropped (the graphics stopped during it) or failed, and why; the
+ * rule is not judged on it (ok: null).
+ */
+const naSays = (what, v) => `n/a: ${what} ` + (v === DROPPED ? 'was dropped: the graphics stopped during it' : `failed: ${String(v).slice(5)}`);
 /** The plan's rules for step 1's numbers (B.7), as far as this open's results answer them. */
 export function verdicts(r) {
   const v = {};
@@ -458,18 +619,19 @@ export function verdicts(r) {
   // (a window too large for 3x is measured at the scale that fits, recorded as used: not 3x, so not judged)
   v.R1 = c3 && fin(c3.ms) && fin(c3.used) && c3.used < 3 ? { ok: null, says: `n/a: too large for 3x here (the composite measured at ${c3.used.toFixed(2)}x: ${c3.ms.toFixed(2)} ms); measured again in a smaller browser, it is judged` }
     : c3 && fin(c3.ms) ? { ok: c3.ms <= 1.7, says: `the composite at 3x (step 2's optics) ${c3.ms.toFixed(2)} ms: ` + (c3.ms <= 1.7 ? 'at most 1.7 ms, so traced each frame' : 'over 1.7 ms: cache the glass sample per pose if that is cheaper, else render scale 0.8') }
-    : { ok: null, says: c3 && typeof c3.ms === 'string' ? c3.ms : 'not measured' };
+    : { ok: null, says: c3 && isNa(c3.ms) ? naSays('the composite at 3x', c3.ms) : 'not measured' };
   v.R2 = c3 && h3 && fin(c3.ms) && fin(h3.ms) ? { ok: (c3.ms - h3.ms) / c3.ms >= 0.15, says: `f16 ${(100 * (c3.ms - h3.ms) / c3.ms).toFixed(0)} % faster than f32: ` + ((c3.ms - h3.ms) / c3.ms >= 0.15 ? 'f16 for colours and light sums' : 'f32 throughout') }
-    : { ok: null, says: r.device && r.device.features && r.device.features['shader-f16'] === false ? 'n/a: no shader-f16 here' : 'not measured' };
+    : { ok: null, says: r.device && r.device.features && r.device.features['shader-f16'] === false ? 'n/a: no shader-f16 here'
+      : h3 && isNa(h3.ms) && h3.ms !== 'n/a: no shader-f16' ? naSays('the f16 composite at 3x', h3.ms) : c3 && isNa(c3.ms) ? naSays('the f32 composite at 3x', c3.ms) : 'not measured' };
   const lr = r.long && r.long.totals;
   v.R3 = lr && lr.sand && lr.light ? (() => {
     const worse = lr.light.guardTrips > lr.sand.guardTrips || lr.light.heldShare > lr.sand.heldShare + 0.02;
     return { ok: !worse, says: `heat guard trips: sand only ${lr.sand.guardTrips}, with the light ${lr.light.guardTrips}; time the sand was held below real time: ${(100 * lr.sand.heldShare).toFixed(1)} % against ${(100 * lr.light.heldShare).toFixed(1)} %` + (worse ? ': the light does worse' : ': no worse with the light') };
-  })() : { ok: null, says: 'not run' };
+  })() : { ok: null, says: r.long && r.long.ended === 'running' ? 'not yet: the run was under way when these results were kept' : 'not run' };
   const a = r.hdr && r.hdr.answer;
   v.R4 = a ? { ok: a === 'yes', says: a === 'yes' ? 'the bright patches glow: the excess is allowed (C4)' : `the answer was "${a}": SDR only` } : { ok: null, says: 'not asked' };
   const k = r.rhythm && r.rhythm.kind, m120 = (r.long && r.long.minutes || []).some(m => fin(m.rafMedian) && m.rafMedian < 9.6);
-  v.R5 = k ? { ok: true, says: k === '120' || m120 ? '120 a second seen: the 60 fps drawing cap applies' : `${k === 'other' ? 'another rhythm' : k + ' a second'} at rest` + (r.rhythm.lowPower ? ' (Low Power Mode suspected)' : '') } : { ok: null, says: 'not measured' };
+  v.R5 = isNa(k) ? { ok: null, says: naSays('the rhythm', k) } : k ? { ok: true, says: k === '120' || m120 ? '120 a second seen: the 60 fps drawing cap applies' : `${k === 'other' ? 'another rhythm' : k + ' a second'} at rest` + (r.rhythm.lowPower ? ' (Low Power Mode suspected)' : '') } : { ok: null, says: 'not measured' };
   const rw = r.device && r.device.realWhy;
   v.R6 = rw ? { ok: !rw.stops, says: rw.stops ? `Real sand would stop here: ${rw.says}` : 'Real sand would run here' } : { ok: null, says: 'not checked' };
   const lr2 = r.crash && r.crash.lastRun, lost = r.crash && r.crash.lost && r.crash.lost !== 'none' ? r.crash.lost : null;
@@ -481,11 +643,11 @@ export function verdicts(r) {
     const other = hist.filter(x => x.kind !== st.kind).slice(-1)[0];
     v.R8 = { ok: st.firstFrameMs <= lim, says: `this open was ${st.kind}: the first frame ${Math.round(st.firstFrameMs)} ms after the page began (at most ${lim})` +
       (other ? `; the last ${other.kind} open: ${Math.round(other.firstFrameMs)} ms` : `; open it again for a ${st.kind === 'cold' ? 'warm' : 'cold'} one`) };
-  } else v.R8 = { ok: null, says: 'not measured' };
+  } else v.R8 = { ok: null, says: isNa(st.firstFrameMs) ? naSays('the first frame', st.firstFrameMs) : 'not measured' };
   const sb = r.costs && r.costs.submits;
-  v.R9 = sb && fin(sb.extraPct) ? { ok: sb.extraPct <= 3, says: `two submits a frame cost ${moreLess(sb.extraPct)} than one: ` + (sb.extraPct <= 3 ? 'the light gets its own command buffer' : 'one command buffer, under the fence\'s rules') } : { ok: null, says: 'not measured' };
+  v.R9 = sb && fin(sb.extraPct) ? { ok: sb.extraPct <= 3, says: `two submits a frame cost ${moreLess(sb.extraPct)} than one: ` + (sb.extraPct <= 3 ? 'the light gets its own command buffer' : 'one command buffer, under the fence\'s rules') } : { ok: null, says: isNa(sb) ? naSays('one submit against two', sb) : 'not measured' };
   const bl = r.costs && r.costs.blur;
-  v.R10 = bl && fin(bl.costMs) ? { ok: !(bl.costMs > 0.5 || bl.breaks), says: `the panel's blur over the live canvas: ${bl.costMs > 0 ? `about ${bl.costMs.toFixed(2)} ms a frame of GPU time` : `nothing measurable (${bl.costMs.toFixed(2)} ms)`} (estimated)` + (bl.breaks ? ', and it breaks the rhythm' : '') + ': ' + (bl.costMs > 0.5 || bl.breaks ? 'split into a still room canvas under a glass-box canvas' : 'one canvas') } : { ok: null, says: 'not measured' };
+  v.R10 = bl && fin(bl.costMs) ? { ok: !(bl.costMs > 0.5 || bl.breaks), says: `the panel's blur over the live canvas: ${bl.costMs > 0 ? `about ${bl.costMs.toFixed(2)} ms a frame of GPU time` : `nothing measurable (${bl.costMs.toFixed(2)} ms)`} (estimated)` + (bl.breaks ? ', and it breaks the rhythm' : '') + ': ' + (bl.costMs > 0.5 || bl.breaks ? 'split into a still room canvas under a glass-box canvas' : 'one canvas') } : { ok: null, says: isNa(bl) ? naSays('the panel\'s blur', bl) : 'not measured' };
   return v;
 }
 
@@ -518,6 +680,29 @@ const msOf = (o, d = 3) => (o && typeof o === 'object' ? said(o.ms, d) : said(o,
 /** A burst's scale: '3x', or '3x (at 2.84x: too large for 3x here)' where its target had to be smaller (the window too large for the device's largest texture). */
 const scaleOf = x => `${x.scale}x` + (fin(x.used) && x.used < x.scale ? ` (at ${x.used.toFixed(2)}x: too large for ${x.scale}x here)` : '');
 
+/** What section 3 says where a measure stands: a number in ms, what stands in its place ('n/a: ...'), or that Stop (or a loss) came before it. */
+export const STOPPED_BEFORE = 'stopped before it';
+/**
+ * Section 3's rows (test.mjs render) from the results' costs: [[label, value]]. A measure that was not reached (Stop, or the
+ * graphics stopped by themselves, before it) says so, never "null"; one that failed or was dropped says what stands in its place.
+ * tooLarge: the row's words when a burst's target was smaller than 3x (test.mjs's: this module names no page global, even in words).
+ */
+export function costRows(c, tooLarge = '') {
+  const ms = (v, d = 3) => (typeof v === 'number' ? n(v, d) + ' ms' : v === null || v === undefined ? STOPPED_BEFORE : String(v));
+  const msIn = o => (o && typeof o === 'object' ? ms(o.ms) : ms(o));
+  const rows = [], comp = Array.isArray(c && c.composite) ? c.composite : [];
+  if (!c) return [['not measured', '']];
+  for (const x of comp) rows.push([`composite ${x.scale}x${fin(x.used) && x.used < x.scale ? ` (at ${n(x.used, 2)}x)` : ''} ${x.precision} ${x.optics}`, ms(x.ms)]);
+  if (comp.some(x => fin(x.used) && x.used < x.scale)) rows.push(['3x', tooLarge]);
+  if (c.bakeSlice) rows.push(['a bake slice', msIn(c.bakeSlice)], ['a caustic slice', msIn(c.causticSlice)], ['the shadow map', msIn(c.shadow)]);
+  if (c.substep) rows.push(['Real sand\'s substep', typeof c.substep === 'object' ? `${ms(c.substep.ms)} (${c.substep.points} points)` : String(c.substep)], ['its grains drawn', msIn(c.grains)]);
+  if (c.submits) rows.push(['one submit a frame / two', typeof c.submits === 'object' ? `${ms(c.submits.one)} / ${ms(c.submits.two)}: ${moreLess(c.submits.extraPct)}` : String(c.submits)]);
+  if (c.blur) rows.push(['the panel\'s blur (estimated)', typeof c.blur === 'object' ? `${n(c.blur.costMs, 2)} ms a frame${c.blur.breaks ? ', breaks the rhythm' : ''}` : String(c.blur)]);
+  if (c.sweepSays) rows.push(['the sweep says', c.sweepSays]);
+  if (c.timestamps) rows.push(['timestamp-query', typeof c.timestamps !== 'object' ? String(c.timestamps) : c.timestamps.offered ? (c.timestamps.passes || []).map(p => `${p.label} ${n(p.ms, 3)}`).join(', ') : 'not offered']);
+  return rows.length ? rows : [['not measured', '']];
+}
+
 /** The plain-words summary (plan B.8 Brief B 7), before the JSON. */
 export function summaryText(r) {
   const L = [], m = r.meta || {};
@@ -529,7 +714,8 @@ export function summaryText(r) {
   if (m.sandLight) L.push(`The sand: ${m.sandLight}.`);
   const c = r.crash && r.crash.lastRun, gone = r.crash && r.crash.lost;
   if (c && c !== 'none') L.push(`The last run stopped at minute ${c.minute} (${c.phase}, ${c.segment}): it did not end by itself or by Stop.`);
-  if (gone && gone !== 'none') L.push(`The graphics stopped by themselves ${gone.during} (${gone.reason}: ${gone.message}): what was measured before it is kept here.`);
+  if (gone && gone !== 'none') L.push(`The graphics stopped by themselves ${gone.during} (${gone.reason}: ${gone.message}): ` +
+    (gone.dropped && gone.dropped !== 'none' ? `the measure under way (${gone.dropped}) was dropped; ` : '') + 'what was measured before it is kept here.');
   // 1 this device
   const d = r.device || {};
   if (d.gpu === false) L.push('This device: no WebGPU.');
@@ -540,15 +726,18 @@ export function summaryText(r) {
   if (d.realWhy) L.push(d.realWhy.stops ? `Real sand would stop here: ${d.realWhy.says}.` : 'Real sand would run here.');
   // 0 start
   const s = r.start || {};
+  if (isNa(s.firstFrameMs)) L.push(`Start (${s.kind}): the first frame ${s.firstFrameMs}.`);
   if (fin(s.firstFrameMs)) {
     const pl = (s.pipelines || []).slice().sort((a, b) => b.ms - a.ms)[0];
     L.push(`Start (${s.kind}: ${s.kind === 'cold' ? 'the first open of this build' : 'opened ' + s.opens + ' times'}): adapter ${n(s.adapterMs, 0)} ms, device ${n(s.deviceMs, 0)} ms; Real sand's pipelines ${n(s.sandPipelinesMs, 0)} ms, the light's ${n(s.lightPipelinesMs, 0)} ms (${(s.pipelines || []).length} in all${pl ? ', the slowest ' + pl.label + ' ' + n(pl.ms, 0) + ' ms' : ''}); the smooth bake ${n(s.bakeMs, 2)} ms; the first frame ${n(s.firstFrameMs, 0)} ms after the page began.`);
   }
   const lo = r.loss || {};
-  if (lo.kept || fin(lo.rebuildMs)) L.push(`Losing the device: the last frame ${lo.kept === 'yes' ? 'stayed on screen' : lo.kept === 'no' ? 'did not stay on screen' : 'was not judged'} (the owner${lo.probe ? '; the page\'s probe: ' + lo.probe : ''}); everything was rebuilt in ${n(lo.rebuildMs, 0)} ms.`);
+  if (lo.kept || fin(lo.rebuildMs)) L.push(`Losing the device: the last frame ${lo.kept === 'yes' ? 'stayed on screen' : lo.kept === 'no' ? 'did not stay on screen' : 'was not judged'} (the owner${lo.probe ? '; the page\'s probe: ' + lo.probe : ''}); ` +
+    (isNa(lo.rebuildMs) ? `the rebuild: ${lo.rebuildMs}.` : `everything was rebuilt in ${n(lo.rebuildMs, 0)} ms.`));
   // 2 rhythm
   const rh = r.rhythm || {};
-  if (rh.kind) L.push(`Rhythm at rest: ${n(rh.median, 2)} ms between frames (p95 ${n(rh.p95, 2)}): ${rh.kind === 'other' ? n(rh.hz, 0) + ' a second' : rh.kind + ' a second'}${rh.lowPower ? ', Low Power Mode suspected' : ''}.`);
+  if (isNa(rh.kind)) L.push(`Rhythm at rest: ${rh.kind}.`);
+  else if (rh.kind) L.push(`Rhythm at rest: ${n(rh.median, 2)} ms between frames (p95 ${n(rh.p95, 2)}): ${rh.kind === 'other' ? n(rh.hz, 0) + ' a second' : rh.kind + ' a second'}${rh.lowPower ? ', Low Power Mode suspected' : ''}.`);
   // 3 costs
   const co = r.costs || {};
   if (co.composite) {
@@ -561,15 +750,18 @@ export function summaryText(r) {
     if (co.sweep) L.push(Array.isArray(co.sweep) ? '  synthetic sweep: ' + co.sweep.map(x => `${scaleOf(x)} ${x.iterations} ${said(x.ms)}`).join(', ') + (co.sweepSays ? '; ' + co.sweepSays : '') : `  synthetic sweep: ${co.sweep}`);
     if (co.timestamps) L.push(typeof co.timestamps !== 'object' ? `  timestamp-query: ${co.timestamps}` : co.timestamps.offered ? '  timestamp-query (the GPU\'s own times): ' + (co.timestamps.passes || []).map(p => `${p.label} ${n(p.ms, 3)}`).join(', ') : '  timestamp-query: not offered here');
   }
-  // 4 the long run
-  const lg = r.long || {};
+  // 4 the long run (kept while it ran: where it was then; its totals come at its end), and how long the page was hidden during it
+  const lg = r.long || {}, hid = lg.hidden && typeof lg.hidden === 'object' ? lg.hidden : null;
+  const runOf = `at ${lg.owner ? lg.owner.shape + ', Grain ' + lg.owner.grain : '-'}, then the heaviest (${lg.heaviest ? lg.heaviest.shape : '-'}); screen wake lock ${lg.wakeLock}` +
+    (hid ? (hid.times ? `; the page was hidden ${hid.times} time${hid.times === 1 ? '' : 's'}, ${n(hid.s, 0)} s in all` : '; the page was never hidden') : '');
+  if (lg.ended === 'running') L.push(`The long run was under way at minute ${(lg.minutes || []).filter(x => !x.dropped).length} when these results were kept: ${runOf}.`);
   if (lg.totals) {
-    L.push(`The long run (${lg.ended}): at ${lg.owner ? lg.owner.shape + ', Grain ' + lg.owner.grain : '-'}, then the heaviest (${lg.heaviest ? lg.heaviest.shape : '-'}); screen wake lock ${lg.wakeLock}.`);
+    L.push(`The long run (${lg.ended}): ${runOf}.`);
     for (const k of ['sand', 'light']) {
       const t = lg.totals[k];
       if (t) L.push(`  ${k === 'sand' ? 'sand only' : 'sand + light'}: ${n(t.minutes, 1)} min, ${n(t.substepsPerS, 0)} substeps a second, simulated/real ${n(t.simReal, 3)}, frames skipped ${t.skipped}, rhythm ${n(t.rafMedian, 2)} ms, held below real time ${n(100 * t.heldShare, 1)} %, heat guard trips ${t.guardTrips}`);
     }
-    if (lg.bursts && lg.bursts.length) L.push('  the composite\'s burst every 5 minutes: ' + lg.bursts.map(b => `${b.phase} ${n(b.t / 60, 0)} min ${said(b.ms)} ms` + (fin(b.used) && b.used < 3 ? ` (at ${b.used.toFixed(2)}x)` : '')).join(', '));
+    if (lg.bursts && lg.bursts.length) L.push('  the composite\'s burst every 5 minutes: ' + lg.bursts.map(b => `${b.phase} ${n(b.t / 60, 0)} min ` + (b.dropped ? b.dropped : `${said(b.ms)} ms`) + (fin(b.used) && b.used < 3 ? ` (at ${b.used.toFixed(2)}x)` : '')).join(', '));
     const ge = gpuEstimate(r);
     L.push(!ge ? '  the light\'s share of the GPU: run section 3 too for an estimate'
       : ge.full ? '  the light\'s share of the GPU: no estimate, the sand fell behind real time (the GPU was full either way)'
@@ -580,7 +772,8 @@ export function summaryText(r) {
   if (h.answer) L.push(`Brighter than white: "${h.answer}"${h.answer === 'not sure' ? ' (counts as no)' : ''}; the HDR canvas said it is ${typeof h.echo === 'object' && h.echo ? JSON.stringify(h.echo) : h.echo} (an echo, not trusted).`);
   // 6 same picture
   const p = r.probe || {};
-  if (p.regions) L.push(`Same picture (${p.w} x ${p.h}): ` + p.regions.map(x => `${x.name} ${n(x.r, 0)},${n(x.g, 0)},${n(x.b, 0)}`).join('; ') +
+  if (isNa(p.regions)) L.push(`Same picture: ${p.regions}.`);
+  else if (Array.isArray(p.regions)) L.push(`Same picture (${p.w} x ${p.h}): ` + p.regions.map(x => `${x.name} ${n(x.r, 0)},${n(x.g, 0)},${n(x.b, 0)}`).join('; ') +
     (p.vs && typeof p.vs === 'object' ? `; against ${p.vs.against}: the largest difference ${n(p.vs.worst.d, 1)} (of 255) at ${p.vs.worst.name}, ${n(p.vs.mean, 1)} on average` : p.vs ? `; ${p.vs}` : ''));
   // the rules
   const v = verdicts(r);
@@ -591,12 +784,20 @@ export function summaryText(r) {
   if (r.errors && r.errors.length) L.push('Errors: ' + r.errors.slice(0, 6).join(' | '));
   return L.join('\n');
 }
-/** The log lines Copy results carries: the last ones (the page keeps more; a full run's text stays under 40,000 characters). */
-export const LOG_LINES = 50;
+/**
+ * The log lines Copy results carries, LOG_LINES at most: the first LOG_HEAD (the start's: the device, the pipelines, the first
+ * frame), then how many were left out, then the last ones (the page keeps more; a full run's text stays under 40,000 characters).
+ */
+export const LOG_LINES = 50, LOG_HEAD = 10;
+/** The log as Copy results carries it. */
+export function logKept(log) {
+  if (!Array.isArray(log) || log.length <= LOG_LINES) return log;
+  return [...log.slice(0, LOG_HEAD), `(${log.length - LOG_LINES + 1} lines left out)`, ...log.slice(log.length - (LOG_LINES - LOG_HEAD - 1))];
+}
 /** A number in Copy results' JSON: 6 significant digits (the measures' noise is far above that), whole numbers as they are, one that is not finite as text. */
 export function jsonNumber(v) { return typeof v !== 'number' ? v : !Number.isFinite(v) ? String(v) : Number.isInteger(v) ? v : +v.toPrecision(6); }
-/** Copy results: the summary, then the JSON on one line (with the verdicts, the log's last LOG_LINES lines). */
+/** Copy results: the summary, then the JSON on one line (with the verdicts, the log as logKept keeps it). */
 export function resultsText(r) {
-  const log = Array.isArray(r.log) ? r.log.slice(-LOG_LINES) : r.log;
+  const log = logKept(r.log);
   return summaryText(r) + '\n\n' + JSON.stringify({ ...r, log, verdicts: verdicts(r) }, (k, v) => jsonNumber(v));
 }

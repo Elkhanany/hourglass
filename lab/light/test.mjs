@@ -35,7 +35,11 @@
  * runs at once and keeps what was measured, and the page says what to do; the results are kept in
  * localStorage after each section and each minute of the long run, and the next open offers them; a burst's
  * target fits the device's largest texture; GPU errors no scope catches go into the results; each measure
- * of section 3 is tried on its own; a page that did not start says so on every section's button.
+ * of section 3 is tried on its own; a page that did not start says so on every section's button. And (its
+ * owner's walk, fix2): the long run keeps its record in localStorage under its open's key, with a Web Lock
+ * while it runs, so that a run cut short (the Home Screen app closed or reloaded by the system) is said at
+ * the next open; section 7 says when there are results not yet copied; the top's Measure and Copy results
+ * stay on the first screen.
  *
  * Part of the Hourglass project. License: GPL-3.0-or-later. Real sand's solver derives from Smoosh
  * (MIT) and EA's PB-MPM (BSD-3-Clause): see ../../realsand/LICENSES.md.
@@ -58,6 +62,8 @@ import { CELLS_AT_Q1, SET } from '../../realsand/app-sand.mjs';
 
 /** The engine build this page was written for (realsand/build.mjs). */
 const BUILD_EXPECTED = '11';
+/** The page build this file is of (measure.mjs PAGE_BUILD): a browser can cache it apart from the others (filesSay). */
+const PAGE_BUILD = '5';
 const Q = new URLSearchParams(location.search);
 const QUICK = Q.get('quick') === '1', OFFSCREEN = Q.get('offscreen') === '1';
 /** ?sandlight=0: the grains drawn unlit (the sand lab's look); else sunlit, as the app draws them by default. */
@@ -70,6 +76,8 @@ const SAND_LIT = Q.get('sandlight') !== '0';
 const QUICK_SCALE = 0.1;
 const $ = id => document.getElementById(id);
 const P = globalThis.HourglassPhysics;       // glass/shapes.js: makeGeometry, profile, SHAPES, SHAPE_ORDER
+// (without it the page cannot run: index.html says "The page did not load", as for a module that did not load)
+if (!P) throw new Error('a file of the page did not load: glass/shapes.js');
 const Pose = globalThis.HourglassLight.pose; // engine/pose.js: poseFor
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const nowMs = () => performance.now();
@@ -99,13 +107,22 @@ const EDGE = [0xec / 255, 0xe9 / 255, 0xe2 / 255];     // the light look's --edg
 const TONES = HW.toneTable(palette('coarse'));
 /** The quality the live frames run at (the governor's input, plan B.2 setQuality): step 2's optics in f32. */
 const LIVE_QUALITY = Object.freeze({ optics: 'step2', precision: 'f32' });
-const STORE = 'hourglass-light-test', RUN = 'hourglass-light-run', PREFS = 'hourglass-light-prefs';
-/** The results kept for the next open (one record: this build's stamp, when this open began, when they were saved, Copy results' text). */
-const RESULTS = 'hourglass-light-results';
+const STORE = 'hourglass-light-test', PREFS = 'hourglass-light-prefs';
+/**
+ * The results kept for later opens: one record an open, under a key of its own (measure.mjs KEPT_PREFIX and this open's start:
+ * { stamp, opened, saved, text, copiedAt }), three opens' at most, so that no open's saves overwrite another's.
+ */
+const KEPT = M.KEPT_PREFIX;
+/**
+ * localStorage, or sessionStorage (session: true). Each area is reached inside its try: where site data is blocked, WebKit's
+ * getter itself throws ("The operation is insecure."), and the page then keeps nothing but works.
+ */
 const store = {
-  get(k, area = localStorage) { try { const v = area.getItem(k); return v === null ? null : JSON.parse(v); } catch (e) { return null; } },
-  set(k, v, area = localStorage) { try { area.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } },
-  del(k, area = localStorage) { try { area.removeItem(k); } catch (e) { /* (private mode) */ } }
+  get(k, session) { try { const v = (session ? sessionStorage : localStorage).getItem(k); return v === null ? null : JSON.parse(v); } catch (e) { return null; } },
+  set(k, v, session) { try { (session ? sessionStorage : localStorage).setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } },
+  del(k, session) { try { (session ? sessionStorage : localStorage).removeItem(k); } catch (e) { /* (private mode) */ } },
+  /** The keys of localStorage that begin with prefix. */
+  keys(prefix) { try { const out = []; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.startsWith(prefix)) out.push(k); } return out; } catch (e) { return []; } }
 };
 
 /* ---------------------------------------------------------------------------------------- *
@@ -131,21 +148,43 @@ let pipeGroup = 'start';
 /** Whose pipeline: the light's are labelled light/..., the page's own light-test/...; the rest, while starting, Real sand's. */
 const groupOf = desc => { const l = desc && desc.label || ''; return /^light\//.test(l) ? 'light' : /^light-test\//.test(l) ? 'page' : pipeGroup === 'start' ? 'sand' : pipeGroup; };
 const prefs = Object.assign({ shape: 'classic', grain: 'classic' }, store.get(PREFS) || {});
+/** The page runs from the Home Screen (a web app on its own): it has no reload button, so the page says "close the app and open it again". */
+const HOME = (() => { try { return navigator.standalone === true || matchMedia('(display-mode: standalone)').matches; } catch (e) { return false; } })();
 /** An iPhone or iPad (an iPad may say Macintosh). */
 const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
-/** The device lost by itself (not by section 0's button): { at, during, reason, message, says }; null while it works. */
+/** The device lost by itself (not by section 0's button): { at, atSays, during, reason, message, dropped }; null while it works. */
 let gone = null;
-/** The page did not start (no WebGPU, no device, an error), or the graphics did not come back: what the section buttons say; null. */
+/** The page did not start (no WebGPU, no device, an error: 'start'), or the graphics did not come back ('rebuild'); null. */
 let blocked = null;
 /** What is being measured now, for a loss's report ('Costs'); null at rest. */
 let section = null;
+/**
+ * The measure under way ({ what, failed }), for a loss's report: when the graphics stop by themselves it is dropped at once
+ * (failed(DROPPED): 'n/a: the graphics stopped during it'), never kept as a number made on the lost device.
+ */
+let inFlight = null;
+const DROPPED = M.DROPPED;
+let goneResolve = null;
+/** Settles when the device is lost by itself: what awaits the GPU races it (a lost device's promises may never settle). */
+const whenGone = new Promise(r => { goneResolve = r; });
+const untilGone = p => Promise.race([p, whenGone]);
+/**
+ * How long a loss can take to be told after the GPU's other promises have settled on the lost device (device.lost comes a
+ * moment after them: a burst's last submits are "done" at once, a readback rejects first).
+ */
+const LOSS_TELL_MS = 100;
+/** After a measure: a moment for a loss to be told; true when the device is gone (the measure is then dropped). */
+async function lostNow() {
+  if (!gone && device) await Promise.race([device.lost, whenGone, sleep(LOSS_TELL_MS)]);
+  return !!gone;
+}
 /** This build's stamp (the page's, the light's and Real sand's builds): the kept results are this build's. */
 let stamp = null;
-/** The results an earlier open of this build kept, offered at the top: { says, text }; null. */
-let offer = null;
-const NOT_STARTED = 'The page did not start: tap Copy results and send it.';
+/** The results earlier opens of this build kept, offered at the top: [{ key, says, text, copied (a Date once its Copy worked) }]. */
+let offers = [];
 
-function log(s) { R.log.push(`${Math.round(nowMs())} ${s}`); if (R.log.length > 300) R.log.splice(1, 1); }
+/** The page's log: 300 lines at most, the start's first ones always kept (Copy results carries them: measure.mjs logKept). */
+function log(s) { R.log.push(`${Math.round(nowMs())} ${s}`); if (R.log.length > 300) R.log.splice(M.LOG_HEAD, 1); }
 function fail(s) { R.errors.push(s); log('error: ' + s); }
 /**
  * The GPU's errors that no error scope catches (a pass drawn into an invalid target, a validation error of
@@ -169,10 +208,27 @@ function listenErrors(dev) {
 }
 /** Keep the results for the next open (localStorage: a reload, a tab iOS put away, or the page's own advice to open it again, loses nothing). */
 let keepRefused = false;
+/** This open's key among the kept records. */
+const ownKey = () => KEPT + R.meta.when;
+/** The kept records: [{ key, rec }]. */
+function keptList() { return store.keys(KEPT).map(key => ({ key, rec: store.get(key) })); }
+/**
+ * Keep this open's results for later opens, under its own key: an earlier open's record, or another tab's, is never written
+ * over; at most three opens' are kept (measure.mjs keptToDrop). A record copied and not changed since keeps its mark.
+ */
 function saveResults(text = M.resultsText(R)) {
+  if (copyShown !== null && text !== copyShown) newSinceCopy();
   if (!stamp) return;
-  const ok = store.set(RESULTS, { stamp, opened: R.meta.when, saved: new Date().toISOString(), text });
-  if (!ok && !keepRefused) { keepRefused = true; log('the results could not be kept for the next open (localStorage refused them)'); }
+  const key = ownKey(), was = store.get(key);
+  const rec = { stamp, opened: R.meta.when, saved: new Date().toISOString(), text };
+  if (was && was.copiedAt && was.text === text) rec.copiedAt = was.copiedAt;
+  if (!store.set(key, rec)) { if (!keepRefused) { keepRefused = true; log('the results could not be kept for the next open (this browser refused them)'); } return; }
+  for (const k of M.keptToDrop(keptList(), key, stamp)) store.del(k);
+}
+/** A kept record whose text was copied whole is marked so: no later open offers it again. */
+function markCopied(key, text) {
+  const rec = store.get(key);
+  if (rec && rec.text === text) { rec.copiedAt = new Date().toISOString(); store.set(key, rec); }
 }
 function say(id, text) { const e = $(id); if (e) e.textContent = text; }
 const n = M.n;
@@ -216,9 +272,12 @@ async function useGlass(shape, grain) {
   await light.setGlass(glass.geo, P.profile);
   live.theta = 0; live.flip = null; live.kfHold = 1;
 }
+/** Real sand's points onto the GPU (counted: ?quick=1's hook tells the smoke the sand was put back after section 3). */
+let sandUploads = 0;
+function uploadSand(data, k) { sandUploads++; solver.upload(data, k); }
 function fill() {
   const pts = makeFill(glass.g, 'top', { points: glass.points });
-  solver.upload(packParticles(pts, MATERIAL), pts.length / 2);
+  uploadSand(packParticles(pts, MATERIAL), pts.length / 2);
   live.simTime = 0; live.gateUntil = GATE_S; live.acc = 0;
   live.freshL = live.freshC = true;                       // (new beds: the sunlit sand's relief keeps nothing of before)
 }
@@ -402,7 +461,8 @@ function frame(now, visible) {
     if (!live.firstDone) { live.firstDone = true; firstFrame(ms); }
     paceDone(pace, seq, steps, ms, T);
   }, () => { paceDone(pace, seq, 0, 0, T); });
-  if (p) p.then(t => { if (t) live.tally = t; }, e => { if (!live.readbackErr) { live.readbackErr = String(e && e.message || e); fail('a readback failed: ' + live.readbackErr); } });
+  // (a lost device's readback rejects a moment before the loss is told: that is the loss, said as such, not a failed readback)
+  if (p) p.then(t => { if (t) live.tally = t; }, e => lostNow().then(lost => { if (!lost && !live.readbackErr) { live.readbackErr = String(e && e.message || e); fail('a readback failed: ' + live.readbackErr); } }));
 }
 /** The sections need the page started: else they say so instead of failing on what is missing. */
 function need() { if (!live.started) throw new Error('the page did not start' + (R.errors.length ? ': ' + R.errors[R.errors.length - 1] : '')); }
@@ -425,29 +485,57 @@ function resumeLive() { busy = false; live.lastNow = 0; live.lastDrawn = 0; pace
  *  0 and 1: the start, this device
  * ---------------------------------------------------------------------------------------- */
 function staticFacts() {
-  const ua = navigator.userAgent, standalone = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+  const ua = navigator.userAgent, standalone = HOME;
   Object.assign(R.meta, { light: LIGHT_BUILD, lightKind: LIGHT_KIND, sand: BUILD, sandExpected: BUILD_EXPECTED, sandLight: sandLightSays(), ua, standalone, where: M.whereOpened({ standalone, ua, ios: IOS }),
     quick: QUICK, when: new Date().toISOString() });
   Object.assign(R.device, { gpu: !!navigator.gpu, hdrMedia: matchMedia('(dynamic-range: high)').matches, p3: matchMedia('(color-gamut: p3)').matches,
     dpr: window.devicePixelRatio || 1, screen: { w: screen.width, h: screen.height }, viewport: { w: window.innerWidth, h: window.innerHeight } });
-  const last = store.get(RUN, sessionStorage);
-  R.crash.lastRun = last && last.minute !== undefined ? { minute: last.minute, phase: last.phase, segment: last.segment } : 'none';
+  R.crash.lastRun = null;            // (judged at the start: judgeLastRun)
   R.crash.lost = 'none';
   // are the page's files of one build? (index.html's stamp and test.css's against the scripts': a reload soon after a new version can mix them)
   let html = '', css = '';
   try { html = (document.querySelector('meta[name="light-test-build"]') || {}).content || ''; css = getComputedStyle(document.documentElement).getPropertyValue('--page-build').trim().replace(/^["']|["']$/g, ''); } catch (e) { /* (said below) */ }
-  const files = M.filesSay({ html, css, page: M.PAGE_BUILD, light: LIGHT_BUILD, sand: BUILD, sandExpected: BUILD_EXPECTED });
+  const files = M.filesSay({ html, css, page: M.PAGE_BUILD, scripts: { 'test.mjs': PAGE_BUILD, 'test-gpu.mjs': G.PAGE_BUILD, 'host-web.mjs': HW.PAGE_BUILD }, light: LIGHT_BUILD, sand: BUILD, sandExpected: BUILD_EXPECTED, home: HOME });
   R.meta.files = files.one ? 'one build' : `a mix of old and new files (${files.detail})`;
   say('mix', files.one ? '' : files.says);
 }
 /** Every section's button says why it cannot measure (the page did not start, or the graphics stopped), and taking it goes to Copy results. */
 function blockSections(says) {
   document.body.classList.add('blocked');
-  for (const id of SECTION_BUTTONS) { const b = $(id); if (b) { b.textContent = says; b.classList.add('quiet'); } }
+  for (const id of SECTION_BUTTONS) { const b = $(id); if (b) { b.textContent = says; b.classList.add('quiet'); b.disabled = false; } }
+}
+/**
+ * The buttons say "Starting..." and cannot be tapped until the page's scripts run (index.html); Copy results then can (a page
+ * that does not start is copied), the sections' buttons once the glass shows (start: true), as their labels say.
+ */
+function buttonsReady(start) {
+  for (const id of start ? SECTION_BUTTONS : ['b-copy-top', 'b-copy']) {
+    const b = $(id);
+    if (b && b.dataset.label && !cannot()) { b.textContent = b.dataset.label; b.disabled = false; }
+  }
 }
 const SECTION_BUTTONS = ['b-quick', 'b-loss', 'b-rhythm', 'b-costs', 'b-long', 'b-probe'];
-/** Why the sections cannot measure now, or null. */
-function cannot() { return gone ? gone.says : blocked; }
+/**
+ * Why the sections cannot measure now, in the page's words, or null: the graphics stopped, the page did not start, or the
+ * graphics did not come back; an earlier open's results shown and not yet copied are to be sent first; from the Home Screen
+ * the page is closed and opened again (it has no reload).
+ */
+function cannot() {
+  const o = { offer: offers.some(x => !x.copied), home: HOME };
+  return gone ? M.stoppedSays({ at: gone.atSays, ...o }) : blocked === 'rebuild' ? M.notBackSays(o) : blocked ? M.notStartedSays(o) : null;
+}
+/** The page cannot measure: every section's button, and (the graphics stopped, or did not come back) #status and the bar, say so as it now stands. */
+function sayCannot() {
+  const says = cannot();
+  if (!says) return;
+  blockSections(says);
+  if (gone || blocked === 'rebuild') say('status', says);
+  if (gone) {
+    say('busy-text', says);
+    document.body.classList.add('stopped');
+    document.documentElement.style.setProperty('--bar-h', Math.ceil($('busy').getBoundingClientRect().height + 10) + 'px');
+  }
+}
 function noGPU(e, why) {
   const nt = $('notice');
   nt.innerHTML = '';
@@ -470,18 +558,22 @@ async function boot() {
   stamp = M.stampOf(M.PAGE_BUILD, LIGHT_BUILD, BUILD);
   const sk = M.startKind(store.get(STORE), stamp);
   Object.assign(R.start, { kind: sk.kind, opens: sk.opens });
-  // what an earlier open of this build measured and kept: offered at the top, apart from this open's numbers
-  offer = M.lastOpen(store.get(RESULTS), stamp, R.meta.when);
-  if (offer) { say('last-says', offer.says); $('last').hidden = false; log('results kept from the last open are offered: ' + offer.says); }
+  // what earlier opens of this build measured and kept: offered at the top, each with its time, apart from this open's numbers
+  offers = M.offersOf(keptList(), stamp, R.meta.when).map(o => ({ ...o, copied: null }));
+  showOffers();
+  if (offers.length) log('results kept from earlier opens are offered: ' + offers.map(o => o.says).join(' '));
+  // (a long run of an earlier open that did not end: said once, and this open keeps the line, so the next open offers it)
+  runJudged = judgeLastRun().catch(e => { R.crash.lastRun = 'none'; fail('the last run\'s record: ' + String(e && e.message || e)); });
+  listenTabs();
   showBuild();
   const checks = [{ code: 'nogpu', ok: !!navigator.gpu }];
   if (!navigator.gpu) {
     realWhy(checks);
     for (const k of Object.keys(R.device)) if (R.device[k] === null) R.device[k] = 'n/a: no WebGPU';
     noGPU(new Error('navigator.gpu is missing'), 'No WebGPU');
-    blocked = NOT_STARTED; blockSections(blocked);
+    blocked = 'start'; sayCannot();
     render();
-    readyResolve(snapshot());
+    runJudged.then(() => { render(); readyResolve(snapshot()); });
     return;
   }
   try {
@@ -492,7 +584,7 @@ async function boot() {
     realWhy(checks);
     R.device.deviceError = e && e.deviceError || String(e && e.message || e);
     noGPU(e, code === 'noadapter' ? 'No adapter' : 'No device');
-    blocked = NOT_STARTED; blockSections(blocked);
+    blocked = 'start'; sayCannot();
     render();
     readyReject(e);
     return;
@@ -552,39 +644,101 @@ async function boot() {
     log(`started: Real sand's pipelines ${n(tSand, 0)} ms, the light's ${n(tLight, 0)} ms; the bake ${n(R.start.bakeMs, 2)} ms; ${glass.points} points`);
     showMode('light');
     live.on = true; live.started = true;
-    if (!gone) say('status', '');               // (a tap before the start was told to wait: it is over)
+    buttonsReady(true);
     HW.frames(frame);
   } catch (e) {
     console.error(e);
     realWhy(checks);
     fail('could not start: ' + String(e && e.message || e));
     say('status', 'Could not start: ' + String(e && e.message || e) + ' (Copy results has the details)');
-    blocked = NOT_STARTED; blockSections(blocked);
+    blocked = 'start'; sayCannot();
     render();
     readyReject(e);
   }
 }
 function firstFrame(gpuMs) {
-  R.start.firstFrameMs = nowMs();
-  log(`the first frame done ${n(R.start.firstFrameMs, 0)} ms after the page began (${n(gpuMs, 1)} ms on the GPU)`);
-  const next = M.withStart(M.startKind(store.get(STORE), M.stampOf(M.PAGE_BUILD, LIGHT_BUILD, BUILD)).next, R.start.kind, R.start.firstFrameMs, new Date().toISOString());
-  next.opens = R.start.opens;
-  store.set(STORE, next);
-  R.start.history = next.history;
+  const at = nowMs();
+  // (set at once: a measure begun now waits for it; a lost device's frame is "done" at once, so the loss is waited for a moment)
+  afterFirst = (async () => {
+    if (await lostNow()) { R.start.firstFrameMs = DROPPED; render(); return; }
+    R.start.firstFrameMs = at;
+    log(`the first frame done ${n(R.start.firstFrameMs, 0)} ms after the page began (${n(gpuMs, 1)} ms on the GPU)`);
+    const next = M.withStart(M.startKind(store.get(STORE), M.stampOf(M.PAGE_BUILD, LIGHT_BUILD, BUILD)).next, R.start.kind, R.start.firstFrameMs, new Date().toISOString());
+    next.opens = R.start.opens;
+    store.set(STORE, next);
+    R.start.history = next.history;
+    render();
+    // the rest of the live optics, the env and the caustics, made now (B.2, "Start"); their pipelines join the start's, marked so
+    const n0 = pipeLog.length, t0 = nowMs();
+    try {
+      await light.setQuality(LIVE_QUALITY);
+      R.start.pipelines.push(...pipeLog.slice(n0).filter(x => x.group === 'light').map(x => ({ label: x.label, kind: x.kind, ms: x.ms, group: x.group, after: 'the first frame' })));
+      log(`the live optics' env and caustics made in ${n(nowMs() - t0, 0)} ms after the first frame`);
+    } catch (e) { fail('the live optics after the first frame: ' + String(e && e.message || e)); }
+  })();
+  Promise.all([afterFirst, runJudged]).then(() => { render(); readyResolve(snapshot()); });
+}
+/* ---- the long run's record: a run cut short is said at the next open ---- */
+/** This open's long run record's key (localStorage), and the name of the Web Lock its run holds while it is under way. */
+const runKey = () => M.RUN_PREFIX + R.meta.when;
+/** Settles once the last run's record has been judged (judgeLastRun): ready waits for it. */
+let runJudged = Promise.resolve();
+/** The names of the Web Locks held now in this site's pages (a run under way holds one named as its record), or none known. */
+async function locksHeld() {
+  try { return new Set(((await navigator.locks.query()).held || []).map(l => l.name)); } catch (e) { return new Set(); }
+}
+/** A lock still seen held a moment after its page went (closed, or reloaded): a record whose lock is held is asked again after this. */
+const RUN_LOCK_GRACE_MS = 1500;
+/**
+ * The last long run that did not end, from an earlier open (its record kept, its page gone: the app closed, or reloaded by the
+ * system, during the run): R.crash.lastRun, its line at the top, and R7. Its record is removed (the line is said once: this open
+ * keeps it in its results, which the next open offers). Another tab's run under way holds its lock and is left alone.
+ */
+async function judgeLastRun() {
+  const list = store.keys(M.RUN_PREFIX).map(key => ({ key, rec: store.get(key) }));
+  let held = list.length ? await locksHeld() : new Set();
+  if (list.some(x => held.has(x.key))) { await sleep(RUN_LOCK_GRACE_MS); held = await locksHeld(); }
+  const { cut, last } = M.runsCut(list, held, runKey());
+  for (const k of cut) store.del(k);
+  R.crash.lastRun = last;
+  if (last !== 'none') { log(`the last run did not end: it stopped at minute ${last.minute} (${last.phase}, ${last.segment})`); saveResults(); }
   render();
-  // the rest of the live optics, the env and the caustics, made now (B.2, "Start"); their pipelines join the start's, marked so
-  const n0 = pipeLog.length, t0 = nowMs();
-  afterFirst = light.setQuality(LIVE_QUALITY).then(() => {
-    R.start.pipelines.push(...pipeLog.slice(n0).filter(x => x.group === 'light').map(x => ({ label: x.label, kind: x.kind, ms: x.ms, group: x.group, after: 'the first frame' })));
-    log(`the live optics' env and caustics made in ${n(nowMs() - t0, 0)} ms after the first frame`);
-  }, e => fail('the live optics after the first frame: ' + String(e && e.message || e)));
-  afterFirst.then(() => { render(); readyResolve(snapshot()); });
+}
+/** The run's record, whole (where it is now), under this open's key. */
+function writeRun(run) {
+  store.set(runKey(), { minute: runMinute(run), phase: run.phase, segment: run.seg ? run.seg.kind : null, startedAt: run.startedAt });
+}
+/**
+ * A second tab of this page open at the same time (a BroadcastChannel): each says so, since their measures would share the GPU
+ * (their results are kept apart). A tab that goes says so too.
+ */
+function listenTabs() {
+  let bc = null;
+  try { bc = new BroadcastChannel('hourglass-light'); } catch (e) { return; }
+  const me = R.meta.when + ' ' + Math.random().toString(36).slice(2, 8), others = new Set();
+  const show = () => say('tabs', others.size ? 'This page is also open in another tab: close one.' : '');
+  bc.onmessage = e => {
+    const m = e.data || {};
+    if (!m.id || m.id === me) return;
+    if (m.kind === 'bye') others.delete(m.id);
+    else {
+      if (!others.has(m.id)) log('another tab of this page is open');
+      others.add(m.id);
+      if (m.kind === 'hello') bc.postMessage({ kind: 'here', id: me });
+    }
+    show();
+  };
+  const hello = () => { try { bc.postMessage({ kind: 'hello', id: me }); } catch (e) { /* (closed) */ } };
+  hello();
+  addEventListener('pagehide', () => { try { bc.postMessage({ kind: 'bye', id: me }); } catch (e) { /* (closed) */ } });
+  addEventListener('pageshow', e => { if (e.persisted) { others.clear(); show(); hello(); } });
 }
 function showBuild() {
   const same = BUILD === BUILD_EXPECTED;
   say('build', `Real sand build ${BUILD}` + (same ? '' : ` (this page was written for build ${BUILD_EXPECTED})`) +
     `; the light: the ${LIGHT_KIND} (${LIGHT_BUILD}); page ${M.PAGE_BUILD}` + (QUICK ? '; quick' : ''));
   say('where', M.whereSays({ where: R.meta.where, ios: IOS }));
+  say('guide', M.guideSays({ where: R.meta.where, ios: IOS }));
   const c = R.crash.lastRun;
   say('crash', c && c !== 'none' ? `The last run stopped at minute ${c.minute} (${c.phase}, ${c.segment}): it did not end by itself or by Stop.` : '');
 }
@@ -599,29 +753,43 @@ function onLost(info) {
   // never settle.
   if (gone) return;
   const run = longRun, at = run ? `at minute ${runMinute(run)}` : section ? `during ${section}` : '';
+  // the measure under way is dropped: in the long run its segment and minute (and a burst), else the one in flight
+  const dropped = run ? runDropped(run) : inFlight ? inFlight.what : 'none';
   gone = { at: new Date().toISOString(), during: run ? `in the long run, ${at} (${run.phase === 'heaviest' ? 'the heaviest glass' : 'your glass'})` : section ? at : 'at rest',
-    reason: String(info.reason || 'unknown'), message: String(info.message || '').replace(/\s+/g, ' ').slice(0, 160),
-    says: `The graphics stopped${at ? ' ' + at : ''}. Your results so far are kept: tap Copy results, then reload.` };
-  R.crash.lost = { at: gone.at, during: gone.during, reason: gone.reason, message: gone.message };
+    reason: String(info.reason || 'unknown'), message: String(info.message || '').replace(/\s+/g, ' ').slice(0, 160), dropped, atSays: at ? ' ' + at : '' };
+  R.crash.lost = { at: gone.at, during: gone.during, reason: gone.reason, message: gone.message, dropped };
+  if (!run && inFlight) inFlight.failed(DROPPED);
   fail('the device was lost by itself: ' + gone.reason + (gone.message ? ': ' + gone.message : ''));
   stopNow = true;
   if (run) runLost(run);
+  goneResolve();
   if (keptResolve) keptResolve('n/a: the graphics stopped by themselves first');
   quickOn = false;
   measuring(false);                 // the sections back (Copy results), the bar kept with what happened and what to do
-  say('status', gone.says);
-  blockSections(gone.says);
+  sayCannot();
+  toTop();
   render();
 }
+/**
+ * The top section in view: the buttons the page's words name when it cannot measure (Copy results, and an earlier open's Copy)
+ * are there, on the first screen, whichever section was in view.
+ */
+function toTop() { const s = $('s-top'); if (s) s.scrollIntoView(); }
 
 /* ---- 0: lose the device ---- */
 let lossRun = null;
+/** The rebuild after Lose the device ended by the new device lost by itself (its loss is said as any other). */
+const LOST_TOO = new Error('the new device was lost too');
 async function runLoss(o = {}) {
   need();
-  if (busy) return;
-  await pauseLive();
-  lossRun = { armed: true };
+  if (busy || lossRun) return;
+  // the bar from the tap to the new device's first frame, with the sections hidden: nothing else starts meanwhile, and Copy
+  // results waits for the rebuild's times (no Stop: the device goes on purpose and the page brings it back by itself)
   section = 'Lose the device';
+  measuring(true, 'Lose the device: the graphics stop on purpose.', { stop: false });
+  await untilGone(pauseLive());
+  if (gone) return;
+  lossRun = { armed: true };
   const lost = new Promise(r => { lossRun.resolve = r; });
   const t0 = nowMs();
   device.destroy();
@@ -631,39 +799,47 @@ async function runLoss(o = {}) {
   R.loss.probe = probeCanvasKept();
   const answer = o.answer || await askKept();
   R.loss.kept = answer;
+  say('busy-text', 'Lose the device: starting everything again.');
   const parts = {};
   const tr = nowMs();
+  // the rebuild is a measure: the new device lost by itself during it drops it (never "rebuilt in" a time it did not take)
+  const drop = t => { R.loss.rebuildMs = t; R.loss.parts = t; };
+  const mine = inFlight = { what: 'the rebuild after Lose the device', failed: drop };
+  const step = async p => { const v = await untilGone(p); if (gone) throw LOST_TOO; return v; };
   try {
     let t = nowMs();
-    gpu = await G.openDevice(); device = gpu.device; parts.device = nowMs() - t;
+    gpu = await step(G.openDevice()); device = gpu.device; parts.device = nowMs() - t;
     device.lost.then(info => onLost(info));
     listenErrors(device);
     G.timePipelines(device, pipeLog, desc => groupOf(desc));
     t = nowMs();
     pipeGroup = 'rebuild';
-    solver = await Solver.create(device, lib);
+    solver = await step(Solver.create(device, lib));
     makeCanvases();
     grainsC = OFFSCREEN ? new GrainRenderer(device, sandCv, { offscreen: true }) : new GrainRenderer(device, sandCv);
     grainsL = new GrainRenderer(device, sandCanvas, { offscreen: true });
-    await grainsC.init(solver.shaders);
+    await step(grainsC.init(solver.shaders));
     parts.sand = nowMs() - t;
     t = nowMs();
-    await light.rebuild(device);
+    await step(light.rebuild(device));
     grainsL.tex = null;
     grainsL.format = light.sandTarget().format;
-    await grainsL.init(solver.shaders);
+    await step(grainsL.init(solver.shaders));
     parts.light = nowMs() - t;
     t = nowMs();
-    await useGlass(glass.shape, glass.grain);
+    await step(useGlass(glass.shape, glass.grain));
     layout();
     live.firstDone = true;
     live.slices = Infinity;
+    if (gone) throw LOST_TOO;
     resumeLive();
     showMode('light');
     live.on = true;
-    await new Promise(r => { const was = live.sink; live.sink = row => { if (!row.skipped) { live.sink = was; r(); } }; });
-    await device.queue.onSubmittedWorkDone();
+    await step(new Promise(r => { const was = live.sink; live.sink = row => { if (!row.skipped) { live.sink = was; r(); } }; }));
+    await step(device.queue.onSubmittedWorkDone());
+    if (await lostNow()) throw LOST_TOO;      // (a lost device's frame is "done" at once: the loss is told a moment after)
     parts.firstFrame = nowMs() - t;
+    if (inFlight === mine) inFlight = null;
     R.loss.rebuildMs = nowMs() - tr;
     R.loss.parts = parts;
     log(`lost the device on purpose and rebuilt in ${n(R.loss.rebuildMs, 0)} ms (${Object.entries(parts).map(([k, v]) => k + ' ' + n(v, 0)).join(', ')}); ${n(tr - t0, 0)} ms waiting for the answer`);
@@ -671,12 +847,20 @@ async function runLoss(o = {}) {
     if (hdr) { hdr.on = false; hdr = null; }
     if (s5Shown) startHDR();
   } catch (e) {
-    fail('the rebuild failed: ' + String(e && e.message || e));
-    if (!gone) { blocked = 'The graphics did not come back: tap Copy results, then reload.'; blockSections(blocked); say('status', blocked); }
+    if (inFlight === mine) inFlight = null;
+    if (e === LOST_TOO || gone) { drop(DROPPED); log('the new device was lost too, during the rebuild'); }
+    else {
+      // (its fields say so: section 0's row, the summary and section 7 say the rebuild failed, and why, never "rebuilt in - ms")
+      const why = String(e && e.message || e).replace(/\s+/g, ' ').slice(0, 120);
+      drop('n/a: the rebuild failed: ' + why);
+      fail('the rebuild failed: ' + why);
+      blocked = 'rebuild'; sayCannot();
+    }
   }
   lossRun = null;
   section = null;
-  saveResults();
+  measuring(false);
+  if (blocked === 'rebuild') toTop();
   render();
 }
 function probeCanvasKept() {
@@ -690,20 +874,24 @@ function probeCanvasKept() {
   } catch (e) { return 'n/a: ' + String(e && e.message || e).slice(0, 60); }
 }
 let keptResolve = null;
+/** The question over the hidden sections (the bar out of its way meanwhile); Lose the device's bar comes back with the answer. */
 function askKept() {
-  document.body.classList.add('measuring');
+  $('busy').hidden = true;
   $('question').hidden = false;
-  return new Promise(r => { keptResolve = v => { $('question').hidden = true; document.body.classList.remove('measuring'); keptResolve = null; r(v); }; });
+  return new Promise(r => { keptResolve = v => { $('question').hidden = true; $('busy').hidden = false; keptResolve = null; r(v); }; });
 }
 
 /* ---------------------------------------------------------------------------------------- *
  *  2: the rhythm
  * ---------------------------------------------------------------------------------------- */
 async function runRhythm(seconds = QUICK ? 1 : 10) {
+  if (cannot()) return;
   const held = live.started && !gone;          // (the display's frames need no GPU; the live loop is held while they are counted)
-  if (held) await pauseLive();
+  if (held) await untilGone(pauseLive());
   section = 'Rhythm';
   measuring(true, `Rhythm: ${seconds} s at rest`);
+  const drop = t => { for (const k of Object.keys(R.rhythm)) R.rhythm[k] = t; };
+  const mine = inFlight = { what: 'the rhythm', failed: drop };
   await sleep(300);
   const stamps = [];
   await new Promise(r => {
@@ -712,8 +900,10 @@ async function runRhythm(seconds = QUICK ? 1 : 10) {
     requestAnimationFrame(tick);
   });
   const c = M.cadence(M.intervalsOf(stamps.slice(5)));
-  Object.assign(R.rhythm, c);
-  log(`rhythm at rest: ${n(c.median, 2)} ms (p95 ${n(c.p95, 2)}), ${c.kind}`);
+  // (the graphics stopped by themselves during it: the frames' rhythm then is dropped, never kept)
+  if (await lostNow()) drop(DROPPED);
+  else { Object.assign(R.rhythm, c); log(`rhythm at rest: ${n(c.median, 2)} ms (p95 ${n(c.p95, 2)}), ${c.kind}`); }
+  if (inFlight === mine) inFlight = null;
   section = null;
   measuring(false);
   if (held && !gone) resumeLive();
@@ -728,23 +918,37 @@ async function runRhythm(seconds = QUICK ? 1 : 10) {
 const STOPPED = new Error('stopped');
 async function runCosts() {
   need();
-  await pauseLive();
+  await untilGone(pauseLive());
+  if (gone) return;
   section = 'Costs';
   measuring(true, 'Costs: put the phone down; about a minute');
   const B = QUICK ? { small: 1, big: 3, rounds: 2 } : M.BURST;
   const pose = poseNow(), f16 = gpu.granted.includes('shader-f16'), ts = gpu.granted.includes('timestamp-query');
   const was = LIVE_QUALITY, mpx = t => t.w * t.h / 1e6;
   let targets = null, snap = null;
-  // each measure on its own: one that fails says so in its place ('n/a: ...') and the rest go on (WebKit's first run of
-  // the f16 composite, a timestamp readback); Stop, or the device lost by itself, ends them all
-  const attempt = async (what, fn, failed) => {
+  /**
+   * Each measure on its own: run() gives its value and put(value) writes it; one that fails says so in its place (failed:
+   * 'n/a: ...') and the rest go on (WebKit's first run of the f16 composite, a timestamp readback). One under way when the
+   * graphics stop by themselves is dropped (DROPPED in its place), never a number made on the lost device: a lost device's
+   * last submits are "done" at once, so the loss is waited for a moment after each measure. Stop, or the graphics stopped,
+   * end them all (STOPPED). measure: false for a step that is not one (nothing of it is dropped).
+   */
+  const attempt = async (what, run, put, failed, measure = true) => {
     if (stopNow || gone) throw STOPPED;
-    try { await fn(); } catch (e) {
-      if (e === STOPPED || stopNow || gone) throw STOPPED;
-      const t = 'n/a: ' + String(e && e.message || e).replace(/\s+/g, ' ').slice(0, 120);
+    const mine = measure ? (inFlight = { what, failed }) : null;
+    let v, err = null;
+    try { v = await untilGone(run()); } catch (e) { err = e; }
+    const lost = await lostNow();
+    if (mine && inFlight === mine) inFlight = null;
+    if (lost) { failed(DROPPED); throw STOPPED; }
+    if (err === STOPPED) throw STOPPED;
+    if (err) {
+      const t = 'n/a: ' + String(err && err.message || err).replace(/\s+/g, ' ').slice(0, 120);
       fail(`costs, ${what}: ${t.slice(5)}`);
       failed(t);
+      return;
     }
+    put(v);
   };
   const one = async (label, job, target, opts = {}) => {
     const r = await G.burst(device, B, (enc, i) => light.bench(enc, target, job, { pose, uniforms: i === 0, k: i, ...opts }), 'light-test/' + label);
@@ -753,23 +957,22 @@ async function runCosts() {
   try {
     // the targets at 3x and 2x of the window, within the device's largest texture (used: the scale each has)
     targets = { 3: burstTarget(3, 'light-test/3x'), 2: burstTarget(2, 'light-test/2x') };
-    // the composite at 3x and 2x, f32 and f16, step 2's and step 3's optics
+    // the composite at 3x and 2x, f32 and f16, step 2's and step 3's optics (a row is added when it is measured: a Stop before
+    // it leaves none, never one without its number)
     const rows = R.costs.composite = [];
     for (const scale of [3, 2]) for (const precision of f16 ? ['f32', 'f16'] : ['f32']) for (const optics of ['step2', 'step3']) {
+      if (stopNow || gone) throw STOPPED;
       const tg = targets[scale], row = { scale, used: tg.used, precision, optics, ms: null, mpx: mpx(tg) };
       rows.push(row);
-      await attempt(`the composite at ${scale}x, ${precision}, ${optics}`, async () => {
-        say('busy-text', `Costs: the composite at ${scale}x, ${precision}, ${optics}`);
-        await light.setQuality({ optics, precision });
-        const b = await one('composite', 'composite', tg.tex);
-        Object.assign(row, { ms: b.ms, fixed: b.fixed });
-      }, t => { row.ms = t; });
+      say('busy-text', `Costs: the composite at ${scale}x, ${precision}, ${optics}`);
+      await attempt(`the composite at ${scale}x, ${precision}, ${optics}`, async () => { await light.setQuality({ optics, precision }); return one('composite', 'composite', tg.tex); },
+        b => Object.assign(row, { ms: b.ms, fixed: b.fixed }), t => { row.ms = t; delete row.fixed; });
     }
     if (!f16) rows.push({ scale: 3, used: targets[3].used, precision: 'f16', optics: 'step2', ms: 'n/a: no shader-f16', mpx: mpx(targets[3]) });
-    await attempt('the live optics again', () => light.setQuality(was), () => {});
+    await attempt('the live optics again', () => light.setQuality(was), () => {}, () => {}, false);
     say('busy-text', 'Costs: a bake slice, a caustic slice, the shadow map');
     for (const [key, job] of [['bakeSlice', 'bake-slice'], ['causticSlice', 'caustic-slice'], ['shadow', 'shadow']]) {
-      await attempt(job, async () => { const b = await one(job, job, targets[3].tex); R.costs[key] = { ms: b.ms, fixed: b.fixed }; }, t => { R.costs[key] = { ms: t }; });
+      await attempt(job, () => one(job, job, targets[3].tex), b => { R.costs[key] = { ms: b.ms, fixed: b.fixed }; }, t => { R.costs[key] = { ms: t }; });
     }
     // Real sand's substep on this glass, as the sand lab times it (the sand put back after)
     say('busy-text', 'Costs: Real sand\'s substep');
@@ -782,49 +985,55 @@ async function runCosts() {
       const a = [], b = [];
       for (let r = 0; r < SB.rounds; r++) { a.push(await timeRun(SB.small)); b.push(await timeRun(SB.big)); }
       const sub = M.burstOf(a, b, SB.small, SB.big);
-      R.costs.substep = { ms: sub.ms, fixed: sub.fixed, small: SB.small, big: SB.big, points: snap.n };
-    }, t => { R.costs.substep = t; });
+      return { ms: sub.ms, fixed: sub.fixed, small: SB.small, big: SB.big, points: snap.n };
+    }, v => { R.costs.substep = v; }, t => { R.costs.substep = t; });
     let look = null;
     await attempt('Real sand\'s grains', async () => {
       look = lookLight(syncSand(), pose, f.gravity);
       const gr = await G.burst(device, B, enc => grainsL.encode(enc, solver.count, look), 'light-test/grains');
-      R.costs.grains = { ms: M.burstOf(gr.smallMs, gr.bigMs, B.small, B.big).ms };
-    }, t => { R.costs.grains = { ms: t }; });
+      return { ms: M.burstOf(gr.smallMs, gr.bigMs, B.small, B.big).ms };
+    }, v => { R.costs.grains = v; }, t => { R.costs.grains = { ms: t }; });
     // one submit a frame against two (R9): a frame of 8 substeps, the grains and the composite
     say('busy-text', 'Costs: one submit a frame against two');
-    await attempt('one submit a frame against two', async () => {
-      const lk = look || lookLight(syncSand(), pose, f.gravity), tg = targets[3].tex;
-      const frameOne = () => solver.run(8, set, () => f, enc => { grainsL.encode(enc, solver.count, lk); light.bench(enc, tg, 'composite', { pose }); }, null);
-      const frameTwo = () => {
-        solver.run(8, set, () => f, enc => grainsL.encode(enc, solver.count, lk), null);
-        const e2 = device.createCommandEncoder({ label: 'light-test/light frame' });
-        light.bench(e2, tg, 'composite', { pose });
-        device.queue.submit([e2.finish()]);
-      };
-      const frames = async (fn, k2) => { const t0 = nowMs(); for (let i = 0; i < k2; i++) fn(); await device.queue.onSubmittedWorkDone(); return nowMs() - t0; };
-      const o8 = [], o32 = [], t8 = [], t32 = [];
-      await frames(frameOne, B.small); await frames(frameTwo, B.small);
-      for (let r = 0; r < B.rounds; r++) { o8.push(await frames(frameOne, B.small)); o32.push(await frames(frameOne, B.big)); t8.push(await frames(frameTwo, B.small)); t32.push(await frames(frameTwo, B.big)); }
-      for (let i = 0; i < 50 && solver.readbacks.some(r => r.pending); i++) await sleep(5);
-      const one1 = M.burstOf(o8, o32, B.small, B.big).ms, two1 = M.burstOf(t8, t32, B.small, B.big).ms;
-      R.costs.submits = { one: one1, two: two1, extraPct: 100 * (two1 - one1) / one1 };
-    }, t => { R.costs.submits = t; });
-    if (snap) { const sn = snap; snap = null; await attempt('the sand put back', async () => solver.upload(sn.data, sn.n), () => {}); }
+    try {
+      await attempt('one submit a frame against two', async () => {
+        const lk = look || lookLight(syncSand(), pose, f.gravity), tg = targets[3].tex;
+        const frameOne = () => solver.run(8, set, () => f, enc => { grainsL.encode(enc, solver.count, lk); light.bench(enc, tg, 'composite', { pose }); }, null);
+        const frameTwo = () => {
+          solver.run(8, set, () => f, enc => grainsL.encode(enc, solver.count, lk), null);
+          const e2 = device.createCommandEncoder({ label: 'light-test/light frame' });
+          light.bench(e2, tg, 'composite', { pose });
+          device.queue.submit([e2.finish()]);
+        };
+        const frames = async (fn, k2) => { const t0 = nowMs(); for (let i = 0; i < k2; i++) fn(); await device.queue.onSubmittedWorkDone(); return nowMs() - t0; };
+        const o8 = [], o32 = [], t8 = [], t32 = [];
+        await frames(frameOne, B.small); await frames(frameTwo, B.small);
+        for (let r = 0; r < B.rounds; r++) { o8.push(await frames(frameOne, B.small)); o32.push(await frames(frameOne, B.big)); t8.push(await frames(frameTwo, B.small)); t32.push(await frames(frameTwo, B.big)); }
+        for (let i = 0; i < 50 && solver.readbacks.some(r => r.pending); i++) await sleep(5);
+        const one1 = M.burstOf(o8, o32, B.small, B.big).ms, two1 = M.burstOf(t8, t32, B.small, B.big).ms;
+        return { one: one1, two: two1, extraPct: 100 * (two1 - one1) / one1 };
+      }, v => { R.costs.submits = v; }, t => { R.costs.submits = t; });
+    } finally {
+      // the sand put back as it was before its substep was timed, whether the measures go on or Stop ended them here (a
+      // lost device's sand needs nothing)
+      if (snap && !gone) { const sn = snap; snap = null; try { uploadSand(sn.data, sn.n); } catch (e) { fail('costs, the sand put back: ' + String(e && e.message || e)); } }
+    }
     // the synthetic sweep
     say('busy-text', 'Costs: the synthetic sweep');
     let sw = null;
-    await attempt('the synthetic sweep', async () => { sw = await G.makeSweep(device, format); }, t => { R.costs.sweep = t; R.costs.sweepSays = t; });
+    await attempt('the synthetic sweep', () => G.makeSweep(device, format), v => { sw = v; }, t => { R.costs.sweep = t; R.costs.sweepSays = t; });
     if (sw) {
       const srows = [], SW = QUICK ? B : M.SWEEP_BURST;
       try {
         for (const scale of [3, 2]) for (const it of [0, 32, 128, 512]) {
+          if (stopNow || gone) throw STOPPED;
           const tg = targets[scale], row = { scale, used: tg.used, iterations: it, ms: null, mpx: mpx(tg) };
           srows.push(row);
           await attempt(`the sweep at ${scale}x, ${it} iterations`, async () => {
             sw.set(it, tg.w, tg.h);
             const r = await G.burst(device, SW, enc => sw.encode(enc, tg.tex), 'light-test/sweep');
-            row.ms = M.burstOf(r.smallMs, r.bigMs, SW.small, SW.big).ms;
-          }, t => { row.ms = t; });
+            return M.burstOf(r.smallMs, r.bigMs, SW.small, SW.big).ms;
+          }, v => { row.ms = v; }, t => { row.ms = t; });
         }
       } finally { R.costs.sweep = srows; R.costs.sweepSays = M.sweepSays(srows).says; sw.destroy(); }
     }
@@ -841,15 +1050,15 @@ async function runCosts() {
         await device.queue.onSubmittedWorkDone();
         const passes = await pt.read(), by = {};
         for (const p of passes) (by[p.label] = by[p.label] || []).push(p.ms);
-        R.costs.timestamps = { offered: true, passes: Object.entries(by).map(([label, ms]) => ({ label, ms: M.median(ms), n: ms.length })) };
+        return { offered: true, passes: Object.entries(by).map(([label, ms]) => ({ label, ms: M.median(ms), n: ms.length })) };
       } finally { pt.destroy(); }
-    }, t => { R.costs.timestamps = t; });
+    }, v => { R.costs.timestamps = v; }, t => { R.costs.timestamps = t; });
     // the app's panel with its backdrop blur over the live canvas, against none (R10)
-    await attempt('the panel\'s blur', () => blurTest(), t => { R.costs.blur = t; });
+    await attempt('the panel\'s blur', () => blurTest(), v => { R.costs.blur = v; }, t => { R.costs.blur = t; });
   } catch (e) {
     if (e === STOPPED) log('costs: stopped' + (gone ? ' (the graphics stopped by themselves)' : '')); else fail('costs: ' + String(e && e.message || e));
   } finally {
-    if (snap && !gone) try { solver.upload(snap.data, snap.n); } catch (e) { /* (said above) */ }
+    if (snap && !gone) try { uploadSand(snap.data, snap.n); } catch (e) { /* (said above) */ }
     if (targets) for (const t of Object.values(targets)) try { t.tex.destroy(); } catch (e) { /* (a lost device's) */ }
     if (!gone) await light.setQuality(was).catch(() => {});
     section = null;
@@ -872,7 +1081,8 @@ async function blurTest() {
       acc[on ? 'with' : 'without'].push(await liveStats(segMs));
     }
   } finally { panel.hidden = true; }
-  await pauseLive();
+  await untilGone(pauseLive());
+  if (gone) throw STOPPED;
   const sum = list => {
     const rows = list.flat(), raf = [];
     for (const part of list) for (let i = 1; i < part.length; i++) raf.push(part[i].t - part[i - 1].t);
@@ -882,7 +1092,7 @@ async function blurTest() {
   };
   const w = sum(acc.with), o = sum(acc.without);
   const breaks = w.rafMedian > 1.25 * o.rafMedian || (w.skipped / Math.max(1, w.frames)) > (o.skipped / Math.max(1, o.frames)) + 0.05;
-  R.costs.blur = { with: w, without: o, costMs: w.gpuMs - o.gpuMs, breaks, note: 'estimated: frames\' time from submit to done with the panel over the live canvas, less without' };
+  return { with: w, without: o, costMs: w.gpuMs - o.gpuMs, breaks, note: 'estimated: frames\' time from submit to done with the panel over the live canvas, less without' };
 }
 /** The live loop's frames over ms, and on until one of them is drawn (a slow GPU's frame can outlast ms; 30 s more at most): [rows]. */
 function liveStats(ms) {
@@ -911,10 +1121,11 @@ function addTo(a, row) {
   if (a.lastT !== null) a.raf.push(row.t - a.lastT);
   a.lastT = row.t;
 }
+/** A segment's or a minute's summary (at least 2 frames: keep()); a GPU time where no frame was drawn says so, not NaN. */
 function accOut(a, extra) {
   const gpu = (a.gpuRows || []).map(r => r.gpuMs).filter(Number.isFinite);
   return { ...extra, s: a.real, frames: a.frames, drawn: a.drawn, skipped: a.skipped, drawnPerS: a.real > 0 ? a.drawn / a.real : NaN, substepsPerS: a.real > 0 ? a.steps / a.real : NaN, simReal: a.real > 0 ? a.sim / a.real : NaN,
-    heldShare: a.real > 0 ? a.held / a.real : NaN, rafMedian: M.median(a.raf), rafP95: M.percentile(a.raf, 95), gpuMs: M.median(gpu), guardTrips: a.guardTrips };
+    heldShare: a.real > 0 ? a.held / a.real : NaN, rafMedian: M.median(a.raf), rafP95: M.percentile(a.raf, 95), gpuMs: gpu.length ? M.median(gpu) : 'n/a: no frame drawn', guardTrips: a.guardTrips };
 }
 let longRun = null;
 /** The long run's schedule on this open. */
@@ -925,52 +1136,62 @@ async function runLong() {
   need();
   if (longRun) return;
   const L = LONG;
-  stopNow = false;
-  R.long.wakeLock = await wakeLock();
-  const owner = { shape: prefs.shape, grain: prefs.grain }, heavy = { shape: heaviestShape() };
-  Object.assign(R.long, { owner, heaviest: heavy, segments: [], minutes: [], bursts: [], ended: 'running' });
+  // the bar at once (a second tap cannot start a second run); the wake lock is asked inside the tap, and its answer can take a
+  // moment: should the graphics stop meanwhile, the run does not begin (the loss has said what to do)
   section = 'the long run';
-  measuring(true, 'The long run.' + (R.long.wakeLock === 'held' ? '' : ' ' + M.SCREEN_MAY_LOCK));
+  measuring(true, 'The long run: starting.');
+  stopNow = false;
+  const wl = await wakeLock();
+  if (cannot()) { section = null; const w = wake; wake = null; try { if (w) w.release().catch(() => {}); } catch (e) { /* (gone) */ } return; }
+  if (stopNow) { section = null; const w = wake; wake = null; try { if (w) w.release().catch(() => {}); } catch (e) { /* (not held) */ } measuring(false); return; }
+  R.long.wakeLock = wl;
+  const owner = { shape: prefs.shape, grain: prefs.grain }, heavy = { shape: heaviestShape() };
+  Object.assign(R.long, { owner, heaviest: heavy, segments: [], minutes: [], bursts: [], ended: 'running', hidden: { times: 0, s: 0 } });
+  say('busy-text', 'The long run.' + (R.long.wakeLock === 'held' ? '' : ' ' + M.SCREEN_MAY_LOCK));
   // over: the run has ended (done, stopped, or the device lost by itself: runLost ends it at once, and this function,
   // should a lost device's promise ever settle, then changes nothing); wait: ends the wait for a phase's frames
-  const run = longRun = { phase: null, t: 0, seg: null, segAcc: null, minAcc: null, minute: 0, guard: M.newGuard(), window: [], pendingBurst: false, kept: [], over: false, wait: null };
+  const run = longRun = { phase: null, t: 0, seg: null, segAcc: null, minAcc: null, minute: 0, guard: M.newGuard(), window: [], pendingBurst: false, burstAt: null, kept: [], over: false, wait: null,
+    startedAt: new Date().toISOString(), unlock: null, hiddenAt: null };
+  // while the run is under way its page holds a Web Lock named as its record (localStorage, writeRun): a later open tells a run
+  // cut short (its page gone, and the lock with it) from another tab's run under way (judgeLastRun)
+  try { navigator.locks.request(runKey(), () => (run.over ? undefined : new Promise(r => { run.unlock = r; }))).catch(() => {}); } catch (e) { /* (no Web Locks: a later open counts a run left as cut short) */ }
   let stopped = false;
   try {
     for (const ph of L.phases) {
-      if (stopNow) { stopped = true; break; }
-      await pauseLive();
-      if (run.over) return;
-      await useGlass(ph.id === 'owner' ? owner.shape : heavy.shape, ph.id === 'owner' ? owner.grain : 'classic');
-      if (run.over) return;
+      if (stopNow || gone) { stopped = true; break; }
+      await untilGone(pauseLive());
+      if (run.over || gone) return;
+      await untilGone(useGlass(ph.id === 'owner' ? owner.shape : heavy.shape, ph.id === 'owner' ? owner.grain : 'classic'));
+      if (run.over || gone) return;
       Object.assign(run, { phase: ph.id, t: 0, seg: M.segmentAt(0, L), segAcc: newAcc(), minAcc: newAcc(), minute: 0, guard: M.newGuard(), window: [] });
       live.mode = run.seg.kind; showMode(live.lightOn ? live.mode : 'sand');
-      store.set(RUN, { minute: 0, phase: ph.id, segment: run.seg.kind, startedAt: new Date().toISOString() }, sessionStorage);
+      writeRun(run);
+      saveResults();                               // (kept now too: a run cut short in its first segment says it was under way)
       // the run's first burst (t = 0), then the frames
       await longBurst(run, 0);
-      if (run.over) return;
+      if (run.over || gone) return;
       resumeLive();
       live.slices = Infinity;
       await new Promise(done => {
-        run.wait = () => { live.onFrame = null; run.wait = null; done(); };
+        // (the phase's end: the frame that crosses it is drawn after this, and goes into no segment and no minute)
+        run.wait = () => { live.onFrame = null; live.sink = null; run.wait = null; done(); };
         const tick = (now, dt) => {
-          if (stopNow) { run.wait(); return; }
-          const t0 = run.t, t1 = t0 + dt;
-          run.t = t1;
-          for (const e of M.eventsIn(t0, t1, L, ph.s)) {
+          if (stopNow || gone) { run.wait(); return; }
+          // the run's clock (measure.mjs phaseTick): the phase's end first, then the Flips and bursts due, the segment, the minute
+          const st = M.phaseTick(run, dt, L, ph.s);
+          if (st.end) { run.wait(); return; }
+          for (const e of st.events) {
             if (e.kind === 'flip' && !live.flip) live.flip = { t: 0, from: live.theta, to: live.theta + Math.PI };
             if (e.kind === 'burst') run.pendingBurst = e.t;
           }
-          const sg = M.segmentAt(Math.min(t1, ph.s - 1e-9), L);
-          if (sg.index !== run.seg.index) { closeSegment(run, sg); saveResults(); }
-          const mi = Math.floor(t1 / 60);
-          if (mi !== run.minute) {
+          if (st.seg) { closeSegment(run, st.seg); saveResults(); }
+          if (st.minute !== null) {
             keep(run, R.long.minutes, run.minAcc, { phase: ph.id, minute: run.minute });
-            run.minAcc = newAcc(); run.minute = mi;
-            store.set(RUN, { ...(store.get(RUN, sessionStorage) || {}), minute: mi, phase: ph.id, segment: run.seg.kind }, sessionStorage);
+            run.minAcc = newAcc(); run.minute = st.minute;
+            writeRun(run);
             renderLong();
             saveResults();
           }
-          if (t1 >= ph.s) { run.wait(); return; }
           if (run.pendingBurst !== false) {
             // (the burst stops the loop: busy at once, so this frame draws nothing; the run's clock waits)
             const at = run.pendingBurst; run.pendingBurst = false;
@@ -983,14 +1204,20 @@ async function runLong() {
           addTo(run.segAcc, row); addTo(run.minAcc, row);
           run.window.push(row); while (run.window.length && row.t - run.window[0].t > 1000) run.window.shift();
           const real = run.window.reduce((a, r) => a + r.dt, 0), sim = run.window.reduce((a, r) => a + (r.sim || 0), 0);
-          if (M.guardStep(run.guard, row.t, real >= 0.5 ? sim / real : NaN)) { run.segAcc.guardTrips++; run.minAcc.guardTrips++; log(`heat guard trip (${run.phase}, ${run.seg.kind})`); }
+          // (each trip counted in the segment's and the minute's rows, and in the summary; one log line a segment, at its first: a
+          // phone whose sand falls behind would otherwise fill Copy results' log with them. Its words are short: a full run's Copy
+          // results stays under 40,000 characters)
+          if (M.guardStep(run.guard, row.t, real >= 0.5 ? sim / real : NaN)) {
+            run.segAcc.guardTrips++; run.minAcc.guardTrips++;
+            if (run.segAcc.guardTrips === 1) log(`heat guard trip (${run.phase}, ${run.seg.kind})`);
+          }
           say('busy-text', M.runSays(run, L, R.long.wakeLock));
         };
       });
       if (run.over) return;
       live.sink = null;
-      if (run.segAcc.frames) keep(run, R.long.segments, run.segAcc, { phase: ph.id, index: run.seg.index, kind: run.seg.kind });
-      if (run.minAcc.frames) keep(run, R.long.minutes, run.minAcc, { phase: ph.id, minute: run.minute });
+      keep(run, R.long.segments, run.segAcc, { phase: ph.id, index: run.seg.index, kind: run.seg.kind });
+      keep(run, R.long.minutes, run.minAcc, { phase: ph.id, minute: run.minute });
       run.segAcc = run.minAcc = null;              // (kept: a loss between the phases keeps them once)
     }
   } catch (e) { if (run.over) return; fail('the long run: ' + String(e && e.message || e)); stopped = true; }
@@ -1010,46 +1237,74 @@ async function runLong() {
 }
 /** The run's end, done, stopped or lost: its summaries made again, its crash flag and wake lock let go (nothing here waits on the GPU). */
 function endRun(run, ended) {
+  hiddenInRun(false);                              // (ended while hidden: its hidden time counted up to now)
   run.over = true;
   live.onFrame = null; live.sink = null;
   for (const k of run.kept) k.list[k.i] = accOut(k.acc, k.extra);
   R.long.totals = totals(R.long.segments);
   R.long.ended = ended;
-  store.del(RUN, sessionStorage);
+  store.del(runKey());
+  if (run.unlock) run.unlock();
   const w = wake; wake = null;
   try { if (w) w.release().catch(() => {}); } catch (e) { /* (gone) */ }
   if (longRun === run) longRun = null;
 }
-/** The device lost by itself during the run: it ends now, with what it measured (the segment and the minute under way, as far as they went). */
+/**
+ * The long run's hidden time (R.long.hidden: how many times the page was hidden while the run was under way, and for how many
+ * seconds in all; the run's clock stops meanwhile): hidden, the page now is.
+ */
+function hiddenInRun(hidden) {
+  const run = longRun, h = R.long.hidden;
+  if (!run || run.over || !h || typeof h !== 'object') return;
+  if (hidden && run.hiddenAt === null) { h.times++; run.hiddenAt = nowMs(); }
+  else if (!hidden && run.hiddenAt !== null) { h.s += (nowMs() - run.hiddenAt) / 1000; run.hiddenAt = null; }
+}
+/** What of the run is under way, dropped when the graphics stop by themselves: 'none', or its words for the summary. */
+function runDropped(run) {
+  const parts = [];
+  if (run.burstAt !== null) parts.push(`burst at minute ${runMinute({ phase: run.phase, t: run.burstAt })}`);
+  if (run.segAcc && run.segAcc.frames) parts.push('segment and minute under way');
+  return parts.length ? 'the long run\'s ' + parts.join(', and its ') : 'none';
+}
+/**
+ * The device lost by itself during the run: it ends now, with what it measured before. The segment and the minute under
+ * way, and a burst, are dropped: rows that say so ({ ..., dropped: DROPPED }), never numbers made on the lost device.
+ */
 function runLost(run) {
   if (run.over) return;
-  if (run.segAcc && run.segAcc.frames) keep(run, R.long.segments, run.segAcc, { phase: run.phase, index: run.seg.index, kind: run.seg.kind, cut: 'the graphics stopped' });
-  if (run.minAcc && run.minAcc.frames) keep(run, R.long.minutes, run.minAcc, { phase: run.phase, minute: run.minute, cut: 'the graphics stopped' });
+  if (run.segAcc && run.segAcc.frames) R.long.segments.push({ phase: run.phase, index: run.seg.index, kind: run.seg.kind, dropped: DROPPED });
+  if (run.minAcc && run.minAcc.frames) R.long.minutes.push({ phase: run.phase, minute: run.minute, dropped: DROPPED });
+  if (run.burstAt !== null) R.long.bursts.push({ phase: run.phase, t: run.burstAt, dropped: DROPPED });
   endRun(run, `the graphics stopped at minute ${runMinute(run)} (${run.phase || 'before it began'})`);
   section = null;
   if (run.wait) run.wait();
 }
-/** A segment's or a minute's summary into list, kept with what it is made of (made again at the run's end). */
-function keep(run, list, acc, extra) { run.kept.push({ list, i: list.push(accOut(acc, extra)) - 1, acc, extra }); }
+/**
+ * A segment's or a minute's summary into list, kept with what it is made of (made again at the run's end); one of fewer than
+ * 2 frames is not kept (it says nothing of a rhythm: the frame at an edge of the run's clock).
+ */
+function keep(run, list, acc, extra) { if (acc && acc.frames >= 2) run.kept.push({ list, i: list.push(accOut(acc, extra)) - 1, acc, extra }); }
 function closeSegment(run, next) {
   keep(run, R.long.segments, run.segAcc, { phase: run.phase, index: run.seg.index, kind: run.seg.kind });
   run.segAcc = newAcc(); run.seg = next;
   live.mode = next.kind; showMode(live.lightOn ? live.mode : 'sand');
-  const cur = store.get(RUN, sessionStorage) || {};
-  store.set(RUN, { ...cur, segment: next.kind }, sessionStorage);
+  writeRun(run);
 }
 /** Every 5 minutes: the composite's cost by a burst at 3x (as section 3; used, the scale its target has), the run's clock stopped meanwhile. */
 async function longBurst(run, at) {
   busy = true;
+  run.burstAt = at;                                // (under way: dropped should the graphics stop by themselves)
   try {
-    await pauseLive();
-    if (run.over) return;
+    await untilGone(pauseLive());
+    if (run.over || gone) return;
     const B = QUICK ? { small: 1, big: 3, rounds: 2 } : M.BURST, t = burstTarget(3, 'light-test/long 3x'), pose = poseNow();
     try {
-      const r = await G.burst(device, B, (enc, i) => light.bench(enc, t.tex, 'composite', { pose, uniforms: i === 0 }), 'light-test/long burst');
-      if (!run.over) R.long.bursts.push({ phase: run.phase, t: at, used: t.used, ms: M.burstOf(r.smallMs, r.bigMs, B.small, B.big).ms });
+      const r = await untilGone(G.burst(device, B, (enc, i) => light.bench(enc, t.tex, 'composite', { pose, uniforms: i === 0 }), 'light-test/long burst'));
+      if (run.over || await lostNow()) return;         // (a lost device's burst: runLost dropped it)
+      R.long.bursts.push({ phase: run.phase, t: at, used: t.used, ms: M.burstOf(r.smallMs, r.bigMs, B.small, B.big).ms });
     } finally { t.tex.destroy(); }
-  } catch (e) { if (!run.over) fail('a burst in the long run: ' + String(e && e.message || e)); }
+  } catch (e) { if (!run.over && !gone) fail('a burst in the long run: ' + String(e && e.message || e)); }
+  finally { run.burstAt = null; }
 }
 /**
  * A burst's target at scale (3 or 2) of the window (?quick=1: of a tenth of it), within the device's largest texture: a
@@ -1117,18 +1372,22 @@ function answerHDR(v) { R.hdr.answer = v; log('brighter than white: ' + v); save
  * ---------------------------------------------------------------------------------------- */
 async function runProbe() {
   need();
-  await pauseLive();
+  await untilGone(pauseLive());
+  if (gone) return;
   section = 'Same picture';
   measuring(true, 'Same picture: the probe scene');
   const PR = M.PROBE;
+  const drop = t => { for (const k of Object.keys(R.probe)) R.probe[k] = t; };
+  const mine = inFlight = { what: 'the probe scene', failed: drop };
   let tg = null;
   try {
     const geo = P.makeGeometry(PR.q);
     const bore = new Float32Array(geo.HB + 2);
     for (let y = 0; y < bore.length; y++) bore[y] = y >= geo.HB ? 0 : P.profile(y / geo.HB, geo);
     light.setLights(SUN, null, 0);
-    await light.setGlass(geo, P.profile);
-    await light.setSize({ w: PR.w, h: PR.h, dpr: 1, cellPx: PR.s });
+    await untilGone(light.setGlass(geo, P.profile));
+    await untilGone(light.setSize({ w: PR.w, h: PR.h, dpr: 1, cellPx: PR.s }));
+    if (gone) throw STOPPED;
     const st = light.sandTarget();
     const at = y => { const a = Math.abs(y), i = Math.floor(a); return i >= bore.length - 1 ? 0 : bore[i] + (bore[i + 1] - bore[i]) * (a - i); };
     device.queue.writeTexture({ texture: st.texture }, G.probeSand(st, geo.HB, at), { bytesPerRow: st.w * 4 }, [st.w, st.h]);
@@ -1139,23 +1398,29 @@ async function runProbe() {
       light.encode(enc, tg, pose, { now, sandMoved: false, slices: Infinity });
       device.queue.submit([enc.finish()]);
     }
-    const px = await G.readTexture(device, tg);
-    R.probe.w = PR.w; R.probe.h = PR.h;
-    R.probe.regions = M.regionMeans(px.bytes, px.w, px.h, px.bpr, /^bgra/.test(format)).map(r => ({ name: r.name, r: +r.r.toFixed(2), g: +r.g.toFixed(2), b: +r.b.toFixed(2), n: r.n }));
-    log('the probe scene: ' + R.probe.regions.map(r => `${r.name} ${n(r.r, 0)},${n(r.g, 0)},${n(r.b, 0)}`).join('; '));
+    const px = await untilGone(G.readTexture(device, tg));
+    if (await lostNow()) throw STOPPED;
+    const regions = M.regionMeans(px.bytes, px.w, px.h, px.bpr, /^bgra/.test(format)).map(r => ({ name: r.name, r: +r.r.toFixed(2), g: +r.g.toFixed(2), b: +r.b.toFixed(2), n: r.n }));
     // beside SwiftShader's, when its numbers for this light are kept here (tools/test/light-page-smoke.test.js --rebase)
     let base = null;
     try { const res = await fetch(new URL('./probe-baseline.json', import.meta.url), { cache: 'no-store' }); base = res.ok ? await res.json() : null; } catch (e) { base = null; }
-    const vs = base && base.light === LIGHT_BUILD ? M.probeAgainst(R.probe.regions, base.regions) : null;
-    R.probe.vs = vs ? { against: `${base.adapter} (light ${base.light})`, ...vs } : base ? `n/a: SwiftShader's numbers here are of light ${base.light}, not ${LIGHT_BUILD}` : 'n/a: no numbers of SwiftShader\'s here';
-  } catch (e) { if (!gone) fail('the probe: ' + String(e && e.message || e)); }
-  section = null;
-  if (gone) { measuring(false); render(); return; }        // (a lost device: nothing to put back)
+    const vs = base && base.light === LIGHT_BUILD ? M.probeAgainst(regions, base.regions) : null;
+    if (gone) throw STOPPED;
+    // (kept only now, the graphics there all through: a loss before this drops it)
+    Object.assign(R.probe, { w: PR.w, h: PR.h, regions, vs: vs ? { against: `${base.adapter} (light ${base.light})`, ...vs } : base ? `n/a: SwiftShader's numbers here are of light ${base.light}, not ${LIGHT_BUILD}` : 'n/a: no numbers of SwiftShader\'s here' });
+    log('the probe scene: ' + regions.map(r => `${r.name} ${n(r.r, 0)},${n(r.g, 0)},${n(r.b, 0)}`).join('; '));
+  } catch (e) {
+    // (a lost device's readback rejects a moment before the loss is told: that is the loss, not the probe's failure)
+    if (e !== STOPPED && !(await lostNow())) fail('the probe: ' + String(e && e.message || e));
+  }
+  if (inFlight === mine) inFlight = null;
+  if (gone) { drop(DROPPED); section = null; measuring(false); render(); return; }        // (a lost device: nothing to put back)
   tg?.destroy();
   light.setLights(SUN, MOON, 0);
   await light.setGlass(glass.geo, P.profile);
   await light.setSize(sizeNow());
   live.slices = Infinity;
+  section = null;
   measuring(false);
   resumeLive();
   render();
@@ -1165,24 +1430,84 @@ async function runProbe() {
  *  7: the results
  * ---------------------------------------------------------------------------------------- */
 function snapshot() { return JSON.parse(JSON.stringify({ ...R, verdicts: M.verdicts(R) }, (k, v) => (typeof v === 'number' && !Number.isFinite(v) ? String(v) : v))); }
-/** Copy results: this open's text, kept for the next open too, to the clipboard (and into the box below the button). */
-function copyResults() {
-  const text = M.resultsText(R);
-  saveResults(text);
-  return copyText(text, 'results-text', 'copy-note');
+/** What a Copy results tapped before the page has started adds (its results are nearly empty). */
+const EARLY_SAYS = 'The page had not started yet: copy again once the glass shows.';
+/** The text Copy results last put in section 7's box (copied or not), while it is still this open's results; else null. */
+let copyShown = null;
+/**
+ * There are results Copy results has not copied yet (a measure begun, or new results kept, since the last Copy): the old note
+ * and the old text below it go, and section 7 says to copy again.
+ */
+function newSinceCopy() {
+  copyShown = null;
+  const ta = $('results-text');
+  if (ta) { ta.value = ''; ta.hidden = true; }
+  say('copy-note', M.NEW_SINCE_COPY);
 }
-/** text to the clipboard, and into the box taId; noteId says whether it was copied. */
-function copyText(text, taId, noteId) {
+/**
+ * Copy results: this open's text, kept for later opens too, to the clipboard (and into the box below the button); once copied,
+ * this open's kept record is marked so, and no later open offers it again (unless this open measures more).
+ */
+function copyResults() {
+  const early = !live.started && !cannot();
+  const text = (early ? EARLY_SAYS + '\n' : '') + M.resultsText(R), key = ownKey();
+  copyShown = text;
+  saveResults(text);
+  return copyText(text, 'results-text', 'copy-note', () => {
+    markCopied(key, text);
+    if (early) say('copy-note', 'Copied, but the page had not started yet: copy again once the glass shows.');
+  });
+}
+/** The offers at the top (#last): each earlier open's results with its time and its own Copy. */
+function showOffers() {
+  const box = $('last');
+  box.innerHTML = '';
+  offers.forEach((o, i) => {
+    // one line: the time it was kept, and its own Copy beside it; the text box below shows only when that Copy failed
+    const row = document.createElement('div'); row.className = 'offer';
+    const p = document.createElement('p'); p.id = 'last-says-' + i; p.textContent = o.says;
+    const b = document.createElement('button'); b.id = 'b-copy-last-' + i; b.className = 'quiet'; b.textContent = 'Copy';
+    b.addEventListener('click', () => copyOffer(i));
+    row.append(p, b);
+    const note = document.createElement('p'); note.id = 'last-note-' + i; note.className = 'small';
+    const ta = document.createElement('textarea'); ta.id = 'last-text-' + i; ta.readOnly = true; ta.hidden = true;
+    box.append(row, note, ta);
+  });
+  box.hidden = !offers.length;
+}
+/**
+ * An offer's Copy: once it worked, its record is marked copied (no later open offers it) and its line says when; its text box
+ * shows only when the Copy failed (to copy by hand), so the top's buttons stay where they were.
+ */
+function copyOffer(i) {
+  const o = offers[i];
+  copyText(o.text, 'last-text-' + i, 'last-note-' + i, () => {
+    markCopied(o.key, o.text);
+    o.copied = new Date();
+    say('last-says-' + i, M.copiedSays(o.says, o.copied));
+    sayCannot();                      // (a loss's or a failed start's words no longer ask for it first)
+  }, { boxOnlyIfFailed: true });
+}
+/**
+ * text to the clipboard, and into the box taId; noteId says whether it was copied; onCopied once it was. boxOnlyIfFailed: the
+ * box shows only when the copy failed (the person then copies it by hand), and a copy that worked says nothing more.
+ */
+function copyText(text, taId, noteId, onCopied = () => {}, { boxOnlyIfFailed = false } = {}) {
   const ta = $(taId);
-  ta.value = text; ta.hidden = false;
-  const byHand = () => { say(noteId, 'Not copied: select the text below and copy it.'); try { ta.focus(); ta.setSelectionRange(0, text.length); } catch (e) { /* (optional) */ } };
-  const copied = () => say(noteId, 'Copied to the clipboard. The text is below too.');
+  ta.value = text; ta.hidden = boxOnlyIfFailed;
+  const byHand = () => { ta.hidden = false; say(noteId, 'Not copied: select the text below and copy it.'); try { ta.focus(); ta.setSelectionRange(0, text.length); } catch (e) { /* (optional) */ } };
+  const copied = () => {
+    if (boxOnlyIfFailed) { ta.hidden = true; say(noteId, ''); } else say(noteId, 'Copied to the clipboard. The text is below too.');
+    onCopied();
+  };
+  // (the older way selects the text in its box: the box is shown for it)
+  const fallback = () => { ta.hidden = false; return fallbackCopy(ta); };
   // the write must start inside the tap (iOS); success is said only once it has happened (lab/sand/main.mjs)
   let started = false;
   try {
-    if (navigator.clipboard?.writeText) { navigator.clipboard.writeText(text).then(copied, () => fallbackCopy(ta) ? copied() : byHand()); started = true; }
+    if (navigator.clipboard?.writeText) { navigator.clipboard.writeText(text).then(copied, () => fallback() ? copied() : byHand()); started = true; }
   } catch (e) { started = false; }
-  if (!started) { if (fallbackCopy(ta)) copied(); else byHand(); }
+  if (!started) { if (fallback()) copied(); else byHand(); }
   return text;
 }
 function fallbackCopy(ta) {
@@ -1210,18 +1535,20 @@ let quickOn = false;
  * with Stop. At its end the results are kept for the next open, the bar goes (unless the device was lost by itself: then
  * it stays, saying what happened and what to do) and the sections come back.
  */
-function measuring(on, text = '') {
+function measuring(on, text = '', { stop = true } = {}) {
   if (on) {
     document.body.classList.add('measuring');
-    if (!quickOn) stopNow = false;
-    $('busy').hidden = false; say('busy-text', text);
+    if (copyShown !== null) newSinceCopy();          // (what Copy results copied before this measure is not all there is now)
+    if (!quickOn && !gone) stopNow = false;          // (the graphics stopped: their Stop stays, whatever begins)
+    $('busy').hidden = false; $('b-stop').hidden = !stop; say('busy-text', text);
     return;
   }
   saveResults();
   if (quickOn && !stopNow && !gone) { say('busy-text', ''); return; }
   document.body.classList.remove('measuring');
-  $('busy').hidden = !gone;
-  say('busy-text', gone ? gone.says : '');
+  // (the graphics stopped: the bar stays with what happened and what to do, and no Stop: there is nothing left to stop)
+  $('busy').hidden = !gone; $('b-stop').hidden = !!gone;
+  say('busy-text', gone ? cannot() : '');
 }
 /** Measure the quick ones: the rhythm, the costs, the probe scene, about 2 minutes on a phone; Stop ends them all. */
 async function runQuick() {
@@ -1231,15 +1558,20 @@ async function runQuick() {
   try {
     for (const part of [runRhythm, runCosts, runProbe]) { if (stopNow || gone) break; await part(); }
   } finally { quickOn = false; measuring(false); render(); }
-  if (!stopNow && !gone) $('s7').scrollIntoView();
+  if (!stopNow && !gone) {
+    $('s7').scrollIntoView();
+    // (a window too large for 3x: the bar says what to do, until the next measure)
+    if (M.notFit(R)) { $('busy').hidden = false; $('b-stop').hidden = true; say('busy-text', FIT_SAYS); }
+  }
 }
 function bindUI() {
+  buttonsReady(false);
   const on = (id, f) => { const e = $(id); if (e) e.addEventListener('click', f); };
   // a section's button measures, begun inside the tap (the long run asks for the wake lock there); when the page cannot (it
   // did not start, or the graphics stopped) the button says so, and goes to Copy results
   const measure = (id, f) => on(id, () => {
     if (cannot()) { $('s7').scrollIntoView(); return; }
-    if (!live.started) { say('status', 'The page is still starting: wait for the glass, then tap again.'); return; }
+    if (!live.started) { say(id, 'Still starting: wait for the glass, then tap again.'); return; }
     let p;
     try { p = f(); } catch (e) { p = Promise.reject(e); }
     Promise.resolve(p).catch(e => { console.error(e); fail(`${id}: ` + String(e && e.message || e)); render(); });
@@ -1254,7 +1586,6 @@ function bindUI() {
   measure('b-probe', () => runProbe());
   on('b-copy', () => copyResults());
   on('b-copy-top', () => { copyResults(); $('s7').scrollIntoView(); });
-  on('b-copy-last', () => { if (offer) copyText(offer.text, 'last-text', 'last-note'); });
   measure('b-quick', () => runQuick());
   for (const v of ['yes', 'no', 'not sure']) on('b-hdr-' + v.replace(' ', '-'), () => { if (!cannot()) answerHDR(v); });
   on('b-limit', () => {
@@ -1287,6 +1618,7 @@ function bindUI() {
   window.addEventListener('resize', () => layout());
   document.addEventListener('visibilitychange', async () => {
     log(document.hidden ? 'hidden' : 'shown');
+    hiddenInRun(document.hidden);
     if (!document.hidden && longRun && R.long.wakeLock === 'held') { try { wake = await navigator.wakeLock.request('screen'); } catch (e) { /* (not now) */ } }
   });
 }
@@ -1298,7 +1630,7 @@ function render() {
     ['to the adapter', n(s.adapterMs, 0) + ' ms'], ['to the device', n(s.deviceMs, 0) + ' ms'],
     ['Real sand\'s pipelines', n(s.sandPipelinesMs, 0) + ' ms'], ['the light\'s start set', n(s.lightPipelinesMs, 0) + ' ms'],
     ['the smooth bake', n(s.bakeMs, 2) + ' ms'], ['the first frame', n(s.firstFrameMs, 0) + ' ms after the page began'],
-    ['lose the device', lo.rebuildMs ? `kept: ${lo.kept}; probe: ${lo.probe}; rebuilt in ${n(lo.rebuildMs, 0)} ms` : 'not tried']]);
+    ['lose the device', M.isNa(lo.rebuildMs) ? `kept: ${lo.kept}; probe: ${lo.probe}; the rebuild: ${lo.rebuildMs}` : lo.rebuildMs ? `kept: ${lo.kept}; probe: ${lo.probe}; rebuilt in ${n(lo.rebuildMs, 0)} ms` : 'not tried']]);
   const f = d.features && typeof d.features === 'object' ? d.features : {};
   rowsInto('r-device', [['WebGPU', d.gpu ? 'yes' : 'no'], ['adapter', d.adapter && typeof d.adapter === 'object' ? [d.adapter.vendor, d.adapter.architecture, d.adapter.device, d.adapter.description].filter(Boolean).join(' ') || '(no name)' : String(d.adapter)],
     ['a fallback adapter', String(d.fallback)], ['shader-f16', String(f['shader-f16'])], ['timestamp-query', String(f['timestamp-query'])],
@@ -1306,34 +1638,32 @@ function render() {
     ['canvas format', String(d.format)], ['requestDevice', String(d.deviceError)], ['HDR display', String(d.hdrMedia)], ['P3', String(d.p3)],
     ['pixels a CSS px', n(d.dpr, 2)], ['screen', d.screen && d.screen.w ? d.screen.w + ' x ' + d.screen.h : '-'], ['viewport', d.viewport && d.viewport.w ? d.viewport.w + ' x ' + d.viewport.h : '-'],
     ['Real sand here', d.realWhy ? d.realWhy.says : '-']]);
-  rowsInto('r-rhythm', rh.kind ? [['median', n(rh.median, 2) + ' ms'], ['p95', n(rh.p95, 2) + ' ms'], ['so', rh.kind === 'other' ? n(rh.hz, 0) + ' a second' : rh.kind + ' a second' + (rh.lowPower ? ' (Low Power Mode?)' : '')]] : [['not measured', '']]);
-  // (a measure that failed shows what stands in its place: 'n/a: ...')
-  const ms = (v, d = 3) => (typeof v === 'number' ? n(v, d) + ' ms' : String(v)), msOf = o => (o && typeof o === 'object' ? ms(o.ms) : String(o));
-  const cr = [];
-  for (const x of c.composite || []) cr.push([`composite ${x.scale}x${typeof x.used === 'number' && x.used < x.scale ? ` (at ${n(x.used, 2)}x)` : ''} ${x.precision} ${x.optics}`, ms(x.ms)]);
-  if ((c.composite || []).some(x => typeof x.used === 'number' && x.used < x.scale)) cr.push(['3x', 'the window is too large for 3x here: make it smaller and measure again']);
-  if (c.bakeSlice) cr.push(['a bake slice', msOf(c.bakeSlice)], ['a caustic slice', msOf(c.causticSlice)], ['the shadow map', msOf(c.shadow)]);
-  if (c.substep) cr.push(['Real sand\'s substep', typeof c.substep === 'object' ? `${ms(c.substep.ms)} (${c.substep.points} points)` : String(c.substep)], ['its grains drawn', msOf(c.grains)]);
-  if (c.submits) cr.push(['one submit a frame / two', typeof c.submits === 'object' ? `${ms(c.submits.one)} / ${ms(c.submits.two)}: ${n(c.submits.extraPct, 1)} % more` : String(c.submits)]);
-  if (c.blur) cr.push(['the panel\'s blur (estimated)', typeof c.blur === 'object' ? `${n(c.blur.costMs, 2)} ms a frame${c.blur.breaks ? ', breaks the rhythm' : ''}` : String(c.blur)]);
-  if (c.sweepSays) cr.push(['the sweep says', c.sweepSays]);
-  if (c.timestamps) cr.push(['timestamp-query', typeof c.timestamps !== 'object' ? String(c.timestamps) : c.timestamps.offered ? c.timestamps.passes.map(p => `${p.label} ${n(p.ms, 3)}`).join(', ') : 'not offered']);
-  rowsInto('r-costs', cr.length ? cr : [['not measured', '']]);
+  rowsInto('r-rhythm', M.isNa(rh.kind) ? [['not measured', rh.kind]] : rh.kind ? [['median', n(rh.median, 2) + ' ms'], ['p95', n(rh.p95, 2) + ' ms'], ['so', rh.kind === 'other' ? n(rh.hz, 0) + ' a second' : rh.kind + ' a second' + (rh.lowPower ? ' (Low Power Mode?)' : '')]] : [['not measured', '']]);
+  // section 3's rows (measure.mjs costRows): a measure that failed shows what stands in its place ('n/a: ...'), one not reached
+  // (Stop, or a loss, before it) says so, never "null"
+  rowsInto('r-costs', M.costRows(c, 'the window is too large for 3x here: make it smaller and measure again'));
   for (const b of document.querySelectorAll('#shapes button')) b.classList.toggle('on', b.dataset.val === prefs.shape);
   for (const b of document.querySelectorAll('#grains button')) b.classList.toggle('on', b.dataset.val === prefs.grain);
   renderLong();
   const h = R.hdr;
   rowsInto('r-hdr', [['your answer', h.answer || (cannot() ? 'not asked: ' + cannot() : '-')], ['the canvas says', typeof h.echo === 'object' && h.echo ? JSON.stringify(h.echo) : String(h.echo)], ['HDR display (media query)', String(h.media)]]);
   const pv = R.probe.vs;
-  rowsInto('r-probe', R.probe.regions ? R.probe.regions.map(r => [r.name, `${n(r.r, 0)}, ${n(r.g, 0)}, ${n(r.b, 0)}`])
+  rowsInto('r-probe', M.isNa(R.probe.regions) ? [['not rendered', R.probe.regions]] : Array.isArray(R.probe.regions) ? R.probe.regions.map(r => [r.name, `${n(r.r, 0)}, ${n(r.g, 0)}, ${n(r.b, 0)}`])
     .concat([['against SwiftShader', pv && typeof pv === 'object' ? `largest ${n(pv.worst.d, 1)} at ${pv.worst.name}, mean ${n(pv.mean, 1)}` : String(pv)]]) : [['not rendered', '']]);
-  say('r-left', M.leftSays(M.missing(R)));
+  say('r-left', leftNow());
   showBuild();
 }
+/**
+ * Section 7's line: the sections still to do (with where the owner does those that are not for here), the measures that failed,
+ * and, when a window too large for 3x had its bursts measured smaller, what to do.
+ */
+function leftNow() { return M.leftSays(M.missing(R), { where: R.meta.where, ios: IOS, run: R.long.ended, failed: M.failedOf(R), extra: M.notFit(R) ? FIT_SAYS : '' }); }
+/** What to do when the window is too large for 3x (section 7's line, and the bar at the end of the quick ones). */
+const FIT_SAYS = '3x did not fit this window: make the window smaller, then tap Measure the quick ones again.';
 function renderLong() {
   const lg = R.long, rows = [['glass', `${P.SHAPES[prefs.shape] ? P.SHAPES[prefs.shape].name : prefs.shape}, Grain ${prefs.grain}` + (lg.heaviest ? `; then the heaviest: ${lg.heaviest.shape}` : '')]];
   if (lg.ended) rows.push(['state', lg.ended], ['screen wake lock', String(lg.wakeLock)]);
-  for (const m of (lg.minutes || []).slice(-6)) rows.push([`${m.phase} minute ${m.minute}`, `${n(m.substepsPerS, 0)} substeps/s, sim/real ${n(m.simReal, 2)}, skipped ${m.skipped}, rhythm ${n(m.rafMedian, 1)} ms`]);
+  for (const m of (lg.minutes || []).slice(-6)) rows.push([`${m.phase} minute ${m.minute}`, m.dropped ? m.dropped : `${n(m.substepsPerS, 0)} substeps/s, sim/real ${n(m.simReal, 2)}, skipped ${m.skipped}, rhythm ${n(m.rafMedian, 1)} ms`]);
   if (lg.totals) for (const k of ['sand', 'light']) if (lg.totals[k]) { const t = lg.totals[k]; rows.push([k === 'sand' ? 'sand only' : 'sand + light', `sim/real ${n(t.simReal, 3)}, held ${n(100 * t.heldShare, 1)} %, heat guard ${t.guardTrips}`]); }
   rowsInto('r-long', rows);
 }
@@ -1402,13 +1732,20 @@ window.__light = {
 if (QUICK) Object.assign(window.__light, {
   /** The device lost as a phone can lose it (not by section 0's button): what runs ends, and what was measured is kept. */
   loseByItself() { device.destroy(); },
+  /** How many times Real sand's points were put onto the GPU (a fill, or the sand put back after section 3's sand measures). */
+  sandUploads() { return sandUploads; },
   /** A GPU error no error scope catches (a texture larger than the device allows): the results must say it. */
   gpuError() { const m = device.limits.maxTextureDimension2D; device.createTexture({ label: 'light-test/too large (a test)', size: [m + 1, 1], format: 'rgba8unorm', usage: GPUTextureUsage.TEXTURE_BINDING }); },
   /** The light's next bench of job throws, once (a measure of section 3 that fails, as WebKit's first f16 composite might): the rest go on. */
   failOnce(job) {
     const l = light, bench = l.bench;
     l.bench = function (enc, target, j, opts) { if (j === job) { l.bench = bench; throw new Error(`test: the ${job} failed`); } return bench.call(l, enc, target, j, opts); };
+  },
+  /** Stop, as the bar's Stop sets it, once the light's next bench of job begins: that measure ends, and the next is not begun. */
+  stopAt(job) {
+    const l = light, bench = l.bench;
+    l.bench = function (enc, target, j, opts) { if (j === job) { l.bench = bench; stopNow = true; } return bench.call(l, enc, target, j, opts); };
   }
 });
 
-boot().catch(e => { console.error(e); fail('boot: ' + String(e && e.message || e)); if (!live.started) { blocked = NOT_STARTED; blockSections(blocked); } render(); readyReject(e); });
+boot().catch(e => { console.error(e); fail('boot: ' + String(e && e.message || e)); if (!live.started) { blocked = 'start'; sayCannot(); } render(); readyReject(e); });
