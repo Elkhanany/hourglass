@@ -18,13 +18,15 @@
  *             there otherwise; the sand layer seen through the glass
  * The optics (A2b):
  *   bend      the surface's bend: Snell both ways, Schlick's R the same both ways, total internal
- *             reflection past the critical angle
+ *             reflection past the critical angle; a thin slab's sideways shift
  *   trace     traceGlass under REFRACT against an f64 tracer through the same tables: the card's
  *             point, the way out behind the glass, what the walls let through
  *   caustics  the photons' atlas and counters under four sets of optics: straight light cancels, every
- *             photon accounted for, the reflections followed, nothing taken back past the light
+ *             photon accounted for, the reflections followed, nothing taken back past the light, the
+ *             resolve, the same sums from more slices
  *   optframe  whole frames with every optic (sun, moon, half way): no NaN, the edge exact; the optics
  *             change the glass, not the wall far from it
+ *   depth     a post in front of the glass hides it, one behind it is seen through it
  *   still     the still renderer end to end: a still drawn in its Worker, its PNG, mask and metrics
  * Each check has its control, which must fail.
  *
@@ -543,8 +545,14 @@ T.bend = async (incidentSide) => {
     base = base.replace('let m = 1.0 - select(ci, ct, n1 > n2);', 'let m = 1.0 - ci;');
     if (base === was) throw new Error('bend: the control found no Schlick line to change');
   }
+  // a thin slab (n 1.5, thickness a.z) met at an angle: the way out and its sideways shift (perpendicular to the way)
+  code += ['', '@compute @workgroup_size(64) fn kSlab(@builtin(global_invocation_id) id: vec3u) {', '  let i = id.x;',
+    '  if (i >= arrayLength(&kin)) { return; }', '  let a = kin[i];', '  let d0 = vec3f(a.x, 0.0, -a.y);', '  let n = vec3f(0.0, 0.0, 1.0);',
+    '  let b1 = bend(d0, n, 1.0, a.w);', '  let p1 = (a.z / -b1.d.z) * b1.d;', '  let b2 = bend(b1.d, n, a.w, 1.0);',
+    '  let along = dot(p1, d0);', '  let off = p1 - along * d0;', '  kout[i] = vec4f(b2.d.x, b2.d.z, length(off), 0.0);', '}'].join('\n');
   const d = device, m = d.createShaderModule({ code: base + code });
   const pipe = await d.createComputePipelineAsync({ layout: 'auto', compute: { module: m, entryPoint: 'kBend' } });
+  const slab = await d.createComputePipelineAsync({ layout: 'auto', compute: { module: m, entryPoint: 'kSlab' } });
   // A: air into glass at th; B: glass to air at the angle A goes on at (f64); C: glass to air on a grid (past the critical angle too)
   const N = 512, kin = new Float32Array(N * 3 * 4), th = [], tt = [];
   for (let i = 0; i < N; i++) {
@@ -569,7 +577,19 @@ T.bend = async (incidentSide) => {
     if (tir !== (th[i] > crit) && Math.abs(th[i] - crit) > 1e-4) tirWrong++;
     if (tir && (Math.abs(res[c + 2] - 1) > 1e-6 || Math.abs(res[c] - Math.sin(th[i])) > 1e-5 || Math.abs(res[c + 1] - Math.cos(th[i])) > 1e-5)) mirrorOff++;
   }
-  return { snell, back, recip, schlickOff, tirWrong, mirrorOff, nTir, r0: res[2], n: N };
+  // the slab: out parallel to the way in, shifted by t sin(th - tt) / cos(tt) (f64); at n 1.45 (the control) by another
+  const M = 128, ks = new Float32Array(M * 4), thick = 6;
+  for (let i = 0; i < M; i++) { const t = (i + 0.5) / M * 1.4; ks.set([Math.sin(t), Math.cos(t), thick, 1.5], 4 * i); }
+  const rs = await run(slab, null, ks, M, Math.ceil(M / 64));
+  let shiftOff = 0, shift145 = 0, parallel = 0, maxShift = 0;
+  for (let i = 0; i < M; i++) {
+    const t = (i + 0.5) / M * 1.4, want = nG => { const tt = Math.asin(Math.sin(t) / nG); return thick * Math.sin(t - tt) / Math.cos(tt); };
+    shiftOff = Math.max(shiftOff, Math.abs(rs[4 * i + 2] - want(1.5)));
+    shift145 = Math.max(shift145, Math.abs(rs[4 * i + 2] - want(1.45)));
+    parallel = Math.max(parallel, Math.hypot(rs[4 * i] - Math.sin(t), rs[4 * i + 1] + Math.cos(t)));
+    maxShift = Math.max(maxShift, rs[4 * i + 2]);
+  }
+  return { snell, back, recip, schlickOff, tirWrong, mirrorOff, nTir, r0: res[2], n: N, slab: { shiftOff, shift145, parallel, maxShift, thick } };
 };
 
 /** f64: the normal of a mirrored table at a point (out of the solid), as the engine's lathe gives it. */
@@ -686,8 +706,8 @@ function halfToFloat(h) {
  * and the engine's resolve done again here (the light's disc seen past the glass, Vogel's 16 taps), to
  * hold the resolved texture against.
  */
-async function causticRun(optics) {
-  const t = await opticsLight(optics | C.OPTICS.CAUSTICS);
+async function causticRun(optics, extra = {}) {
+  const t = await opticsLight(optics | C.OPTICS.CAUSTICS, extra);
   const ins = t.light.inspect(), N = ins.causticTex, d = device;
   const rb = d.createBuffer({ size: (3 * N * N + 8) * 4, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
   const enc = d.createCommandEncoder();
@@ -757,17 +777,28 @@ async function causticRun(optics) {
   const misplaced = (sumPos + sumNeg) / Math.max(cnt.landed + cnt.takenBack, 1);
   const out = { maxShare, minShare, blockMin, blockMax, sumPos, sumNeg, misplaced, outside, counters: cnt, made: t.light.stats().caustics[0].made, rounds: t.rounds, errors: t.errors, S: jb.S,
     atlas: { W, H, tau, h: jb.h, blurred }, resolve: errOf(res), resolveNoNL: errOf(resFlat) };
+  Object.defineProperty(out, 'sums', { value: all, enumerable: false });
   t.light.destroy();
   return out;
 }
 T.caustics = async () => {
-  const O = C.OPTICS;
-  return {
+  const O = C.OPTICS, all = O.REFRACT | O.OUTER | O.INNER | O.TIR;
+  const out = {
     straight: await causticRun(0),
     bent: await causticRun(O.REFRACT),
-    followed: await causticRun(O.REFRACT | O.OUTER | O.INNER | O.TIR),
+    followed: await causticRun(all),
     dropped: await causticRun(O.REFRACT | O.TIR)
   };
+  // the same photons in four times as many slices: the same sums (integer atomics: to the bit) and counters
+  const fine = await causticRun(all, { photonsPerSlice: 4096 });
+  const a = out.followed.sums, b = fine.sums;
+  let differ = 0, worst = 0;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) { differ++; worst = Math.max(worst, Math.abs(a[i] - b[i])); }
+  // control: the bent run's sums are not the followed run's
+  let ctl = 0;
+  for (let i = 0; i < a.length; i++) if (a[i] !== out.bent.sums[i]) ctl++;
+  out.slices = { S: [out.followed.S, fine.S], differ, worst, n: a.length, controlDiffer: ctl, inFine: fine.counters['in'] };
+  return out;
 };
 
 /** Whole frames with every optic: no NaN or infinity, the edge exact; the optics change the glass, not the room. */
@@ -818,6 +849,70 @@ T.optframe = async () => {
   const r = { glass: diff(70, 126, 120, 180), rim: diff(20, 40, 300, 340), wall: diff(2, 12, 150, 200) };
   out.all.sun.f = null; out.core.sun.f = null;
   return { out, diff: r };
+};
+
+/**
+ * A post in front of the glass and one behind it (two lathe parts set by hand, 30 cells either side of the axis,
+ * |y| 60 to 130, 12 cells beyond the glass's widest), every optic: the mask (DEBUG 1) has the front post first
+ * and the glass first over the back one; the back post is seen through the glass (its pixels change when it
+ * goes), the front one's do not.
+ */
+T.depth = async () => {
+  const d = await dev(), errors = [];
+  const light = await E.createLight({ device: d, format: 'rgba8unorm', onError: s => errors.push(s) });
+  const scene = S.defaultScene(), geo = P.makeGeometry(1.08);
+  scene.frame = 'none';
+  light.setScene(scene);
+  await light.setQuality({ optics: 'all', causticSpacing: 2 });
+  const zF = geo.R + geo.wall + 12, N = 32;
+  const rows = new Float32Array(N).map((_, i) => (i === 0 || i === N - 1 ? 0 : 3));
+  const post = (id, x, z) => ({ id, axis: [x, z], y0: 60, y1: 130, n: N, rows, pyr: Pr.pyramid(Array.from(rows)), rMax: 3, material: 'finish', mirror: true, base: 0, room: false });
+  const recOf = parts => { const r = Pr.glassRecord(geo, P.profile, { frame: 'none', tableY: Po.tableY(geo, 'none') }); r.parts = parts; return r; };
+  const W = 200, H = 420, s = 0.8;
+  await light.setSize({ w: W, h: H, dpr: 1, cellPx: s });
+  light.setLights(S.sunState(scene), null, 0);
+  light.setInputs({ edge: '#ece9e2', sandColor: [0.62, 0.42, 0.2] });
+  const pose = { camera: { cx: W / 2, cy: H / 2, s, roll: 0 }, glass: { x: 0, y: 0, theta: 0, k: 1 } };
+  const target = d.createTexture({ size: [W, 64], format: 'rgba8unorm', usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC });
+  let now = 0;
+  async function draw() {
+    let rounds = 0;
+    do {
+      const enc = d.createCommandEncoder();
+      light.encode(enc, { view: target.createView(), width: W, height: 1 }, pose, { now, sandMoved: rounds === 0, slices: rounds === 0 ? 0 : 8, tile: { x: 0, y: 0, w: W, h: H } });
+      d.queue.submit([enc.finish()]); await d.queue.onSubmittedWorkDone();
+      now += 250; rounds++;
+    } while (light.stats().slicesPending > 0 && rounds < 400);
+    now += 1000;
+    const px = new Uint8Array(W * H * 4), bpr = Math.ceil(W * 4 / 256) * 256;
+    for (let y0 = 0; y0 < H; y0 += 64) {
+      const enc = d.createCommandEncoder();
+      light.encode(enc, { view: target.createView(), width: W, height: 64 }, pose, { now, slices: 0, tile: { x: 0, y: y0, w: W, h: H } });
+      const rb = d.createBuffer({ size: bpr * 64, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+      enc.copyTextureToBuffer({ texture: target }, { buffer: rb, bytesPerRow: bpr }, [W, 64]);
+      d.queue.submit([enc.finish()]);
+      await rb.mapAsync(GPUMapMode.READ);
+      const raw = new Uint8Array(rb.getMappedRange().slice(0));
+      for (let y = 0; y < 64 && y0 + y < H; y++) px.set(raw.subarray(y * bpr, y * bpr + W * 4), (y0 + y) * W * 4);
+      rb.unmap(); rb.destroy();
+    }
+    return px;
+  }
+  // a point of the room (cells) on the screen: (x, y - k z), y up
+  const k = scene.camera.k, at = (x, y, z) => [Math.round(W / 2 + x * s), Math.round(H / 2 - (y - k * z) * s)];
+  const spots = { front: [at(-30, 95, zF), at(-30, -95, zF)], back: [at(30, 95, -zF), at(30, -95, -zF)], glass: [at(0, 95, 0), at(0, -95, 0)] };
+  const read = (px, [x, y]) => { const i = 4 * (y * W + x); return [px[i], px[i + 1], px[i + 2]]; };
+  await light.setGlass(recOf([post('post-front', -30, zF), post('post-back', 30, -zF)]));
+  const both = await draw();
+  await light.setQuality({ debug: 1 });
+  const mask = await draw();
+  await light.setQuality({ debug: 0 });
+  await light.setGlass(recOf([post('post-front', -30, zF)]));
+  const front = await draw();
+  const out = { errors, spots: {} };
+  for (const [kName, ps] of Object.entries(spots)) out.spots[kName] = ps.map(p => ({ at: p, mask: read(mask, p), both: read(both, p), frontOnly: read(front, p) }));
+  light.destroy();
+  return out;
 };
 
 /** The still renderer end to end: a still drawn in its Worker, its PNG, its mask and metrics (and the edge's rows measured again here, against the still's edge and another). */
@@ -944,6 +1039,10 @@ window.__ready = true;
         'bend: Snell\'s law into the glass (worst ' + bd.snell.toExponential(1) + ') and back out (' + bd.back.toExponential(1) + '); R Schlick\'s at the air side (' + bd.schlickOff.toExponential(1) +
         '), the same both ways through the surface (' + bd.recip.toExponential(1) + '), 0.04 head on; past the critical angle mirrored whole (' + bd.nTir + ' of ' + bd.n + ', none wrong)', JSON.stringify(bd));
       check(bdc.recip > 0.1, 'control: R taken at the incident side\'s angle is not the same both ways (' + bdc.recip.toFixed(3) + ')');
+      var sb = bd.slab;
+      check(sb.shiftOff < 2e-5 && sb.parallel < 2e-6 && sb.maxShift > 2, 'bend: a slab ' + sb.thick + ' cells thick lets the light out parallel to its way in (' + sb.parallel.toExponential(1) +
+        '), shifted sideways by t sin(th - tt) / cos tt (to ' + sb.shiftOff.toExponential(1) + ' cells; up to ' + sb.maxShift.toFixed(2) + ')');
+      check(sb.shift145 > 0.05, 'control: the shift at n 1.45 is not the engine\'s (' + sb.shift145.toFixed(3) + ' cells off)');
     }
 
     var tr = wanted('trace') && await run('trace');
@@ -986,6 +1085,10 @@ window.__ready = true;
         runs.map(function (k) { return ca[k].resolve.p99.toExponential(1); }).join(', ') + '; worst ' + runs.map(function (k) { return ca[k].resolve.worst.toFixed(3); }).join(', ') + '; ' +
         ca.bent.atlas.blurred + ' of ' + (ca.bent.atlas.W * ca.bent.atlas.H) + ' texels blurred)', JSON.stringify(rs.map(function (k) { return [k, ca[k].resolve]; })));
       check(ca.bent.resolveNoNL.p99 > 10 * Math.max(ca.bent.resolve.p99, 1e-3), 'control: worked out without the plane\'s N.L it is not (' + ca.bent.resolveNoNL.p99.toFixed(3) + ')');
+      var sl2 = ca.slices;
+      check(sl2.differ === 0 && sl2.S[1] > sl2.S[0] && Math.abs(sl2.inFine - fl['in']) < 1e-6,
+        'caustics: the same photons summed from ' + sl2.S[1] + ' slices give the same sums as from ' + sl2.S[0] + ', to the bit (' + sl2.differ + ' of ' + sl2.n + ' words differ), and the same counters');
+      check(sl2.controlDiffer > 1000, 'control: another set of optics\' sums differ (' + sl2.controlDiffer + ' words)');
       var nb = (dl.landed + dl.escaped + dl.absorbed - dl['in']) / dl['in'];
       check(Math.abs(nb) > 0.01, 'control: without the lost share the dropped run does not balance (' + (100 * nb).toFixed(1) + ' %)');
       console.log('       caustics ' + JSON.stringify(runs.map(function (k) { return [k, ca[k].counters, ca[k].atlas, ca[k].S, ca[k].rounds]; })));
@@ -997,6 +1100,20 @@ window.__ready = true;
       ['all', 'core'].forEach(function (v) { Object.keys(of.out[v]).forEach(function (ln) { var x = of.out[v][ln]; if (x.nan || x.edgeOff) bad2.push(v + ' ' + ln + ' ' + JSON.stringify(x)); }); });
       check(bad2.length === 0, 'optframe: every optic, and the core\'s, under the sun, the moon and half way: no NaN or infinity, the outermost rows exactly the edge', bad2.join('; '));
       check(of.diff.glass > 0.02 && of.diff.wall < 2 / 255, 'optframe: the optics change the glass (its middle by ' + of.diff.glass.toFixed(3) + '), not the wall far from it (' + of.diff.wall.toFixed(4) + '; the rim ' + of.diff.rim.toFixed(3) + ')', JSON.stringify(of.diff));
+    }
+
+    var dp = wanted('depth') && await run('depth');
+    if (dp) {
+      var sp = dp.spots, dd = function (a, b) { return Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]); };
+      var frontFirst = sp.front.every(function (x) { return x.mask[1] > 0 && x.mask[0] === 0; });
+      var glassOverBack = sp.back.every(function (x) { return x.mask[0] === 255 && x.mask[1] === 0; }) && sp.glass.every(function (x) { return x.mask[0] === 255; });
+      var seen = sp.back.every(function (x) { return dd(x.both, x.frontOnly) > 30; }), still = sp.front.every(function (x) { return dd(x.both, x.frontOnly) <= 3; });
+      check(frontFirst && glassOverBack && seen && still && dp.errors.length === 0,
+        'depth: a post 12 cells in front of the glass hides it (the mask has the post first), one behind it is under the glass (the glass first) and seen through it (its pixels change by ' +
+        sp.back.map(function (x) { return dd(x.both, x.frontOnly); }).join(', ') + ' when it goes; the front post\'s by ' + sp.front.map(function (x) { return dd(x.both, x.frontOnly); }).join(', ') + ')',
+        JSON.stringify(sp) + dp.errors.join('; '));
+      check(sp.back.every(function (x) { return !(x.mask[1] > 0 && x.mask[0] === 0); }) && sp.front.every(function (x) { return x.mask[0] !== 255; }),
+        'control: the mask tells the two apart (the back post is not drawn first, the front one is not under the glass)');
     }
 
     var sl = wanted('still') && await run('still');
