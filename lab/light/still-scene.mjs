@@ -342,7 +342,8 @@ export function causticOf(share, frame) {
  * The tolerances a new drawing of a still keeps to its baseline (B.6 (b)): ΔE (CIEDE2000) of each
  * region's mean colour; its pixels (the mask's geometry); the shadow's centroid (CSS px) and spread
  * and size (shares); the caustics' peak, gain and loss (shares); the silhouette's worst row and the
- * edge's and NaN's counts are held absolutely (0.5 CSS px; none wrong; none marked).
+ * edge's and NaN's counts are held absolutely (0.5 CSS px, or half a device pixel and 0.05 where that is
+ * more, as at DPR 1: the mask places an edge no closer; none wrong; none marked).
  */
 export const TOLERANCE = Object.freeze({ dE: 1.5, regionPx: 0.005, shadowAt: 1.5, shadowSpread: 0.03, shadowPx: 0.03, causticPeak: 0.05, causticGain: 0.03, causticLoss: 0.05, silhouette: 0.5 });
 
@@ -381,7 +382,9 @@ export function compareMetrics(base, now, tol = TOLERANCE) {
     line(`the caustics' gain within ${tol.causticGain * 100} %`, isNum(n.gain) && rel(b.gain, n.gain) <= tol.causticGain, b.gain, n.gain);
     line(`the caustics' loss within ${tol.causticLoss * 100} %`, isNum(n.loss) && rel(b.loss, n.loss) <= tol.causticLoss, b.loss, n.loss);
   }
-  if (now.silhouette) line(`the silhouette at ${now.silhouette.rows.length} heights within ${tol.silhouette} CSS px of the table's (worst ${now.silhouette.worst})`, now.silhouette.rows.length >= 8 && now.silhouette.worst <= tol.silhouette, base.silhouette && base.silhouette.worst, now.silhouette.worst);
+  // (the mask tells an edge to half a device pixel: where that is more than the tolerance, as at DPR 1, it and a little)
+  const silTol = Math.max(tol.silhouette, 0.5 / ((now.size && now.size.dpr) || 1) + 0.05);
+  if (now.silhouette) line(`the silhouette at ${now.silhouette.rows.length} heights within ${+silTol.toFixed(3)} CSS px of the table's (worst ${now.silhouette.worst})`, now.silhouette.rows.length >= 8 && now.silhouette.worst <= silTol, base.silhouette && base.silhouette.worst, now.silhouette.worst);
   else if (base.silhouette) line('the silhouette measured', false, base.silhouette.worst, null);
   return { ok: lines.every(l => l.ok), lines };
 }

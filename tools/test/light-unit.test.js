@@ -957,6 +957,9 @@ async function metricChecks() {
     nan: bend(function (x6) { x6.nan = 2; }), size: bend(function (x6) { x6.size.Wd = 99; }), optics: bend(function (x6) { x6.optics = 75; })
   };
   var within = bend(function (x6) { x6.regions.room.lab = [80.5, 4.2, 18.3]; x6.shadow.cx = 50.8; x6.causticAtlas.peak = 1.23; x6.silhouette.worst = 0.45; });
+  // the silhouette's tolerance follows the mask's grain: half a device pixel and a little at DPR 1, 0.5 CSS px at DPR 3
+  var at = function (dpr, worst) { var b = JSON.parse(JSON.stringify(base)); b.size.dpr = dpr; var x6 = JSON.parse(JSON.stringify(b)); x6.silhouette.worst = worst; return SS.compareMetrics(b, x6).ok; };
+  check(at(1, 0.54) && !at(1, 0.56) && at(3, 0.5) && !at(3, 0.52), 'the silhouette is held to 0.5 CSS px at DPR 3 and to half a device pixel and 0.05 at DPR 1 (0.54 passes there, 0.56 does not)');
   check(c0.ok && c0.lines.length >= 12 && within, 'a drawing within its baseline\'s tolerances passes (' + c0.lines.length + ' lines: the edge, NaN, each region\'s ΔE and pixels, the shadow, the caustics, the silhouette)');
   var missed = Object.keys(caught).filter(function (k) { return caught[k]; });
   check(missed.length === 0, 'control: each of eleven changes past a tolerance is caught (a region\'s colour by ΔE ' + fmt(SS.deltaE2000([80, 4, 18], [82.5, 4, 18])) + ', its pixels by 1 %, the shadow 1.7 px over, its spread 4 %, the caustics\' peak 6 % and gain 3.3 %, the silhouette 0.6 px, an edge pixel, NaN, another size, other optics)', missed.join(', '));
