@@ -733,6 +733,7 @@ function showBuild() {
   say('build', `Real sand build ${BUILD}` + (same ? '' : ` (this page was written for build ${BUILD_EXPECTED})`) +
     `; the light: the ${LIGHT_KIND} (${LIGHT_BUILD}); page ${M.PAGE_BUILD}` + (QUICK ? '; quick' : ''));
   say('where', M.whereSays({ where: R.meta.where, ios: IOS }));
+  say('guide', M.guideSays({ where: R.meta.where, ios: IOS }));
   const c = R.crash.lastRun;
   say('crash', c && c !== 'none' ? `The last run stopped at minute ${c.minute} (${c.phase}, ${c.segment}): it did not end by itself or by Stop.` : '');
 }

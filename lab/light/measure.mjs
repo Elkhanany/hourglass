@@ -452,6 +452,19 @@ export function leftSays(paths, o = {}) {
   return line + (o.extra ? ' ' + o.extra : '');
 }
 
+/**
+ * The top's guide: what follows the quick ones where the page is open, by leftSays's rule (the thirty minutes are run from the
+ * Home Screen; Lose the device is done on the iPhone). where: whereOpened's; ios: an iPhone or iPad.
+ */
+export function guideSays({ where, ios }) {
+  const home = where === 'Home Screen', then = ['section 5 (your answer)'];
+  if (ios) then.push('section 0 (Lose the device)');
+  if (home) then.push('section 4 (30 minutes on the charger)');
+  const list = then.length < 3 ? then.join(' and ') : `${then.slice(0, -1).join(', ')}, and ${then[then.length - 1]}`;
+  const elsewhere = !ios && !home ? ' Sections 0 and 4 are for the iPhone.' : !ios ? ' Section 0 is for the iPhone.' : !home ? ' Section 4 (30 minutes) is for the Home Screen.' : '';
+  return `The quick ones take about 2 minutes. Then ${list}.${elsewhere} Each section below is one screen: scroll down.`;
+}
+
 /* ---- the results kept for later opens (test.mjs saves them after each section and each minute of the long run) ---- */
 /**
  * Each open keeps its results under a key of its own (this prefix and its start's time), so that no open's saves overwrite

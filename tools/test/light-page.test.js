@@ -536,7 +536,7 @@ function sample(M) {
   // this round's 5: the stamps cannot drift. A hash of the page's own files is kept here beside PAGE_BUILD: when any of them
   // changes, PAGE_BUILD is raised (and with it the meta, test.css's and each module's: the check above), and this record
   // written again (the reviewer's run 3: four of the page's files changed, no stamp raised, a silent mix of old and new)
-  var PAGE_FILES = { build: '5', sha256: '7d04c0ecde18bcbe0e5e4b437c673ea833256b32544c478a8883e93a826cd3af' };
+  var PAGE_FILES = { build: '5', sha256: 'ef056365e3255ddc15566107ec29712f9386c57df1254c34719aae4a6b301e7f' };
   var PAGE_LIST = ['index.html', 'test.css', 'test.mjs', 'measure.mjs', 'test-gpu.mjs', 'host-web.mjs'], crypto = require('crypto');
   var filesHash = function (read) { var h = crypto.createHash('sha256'); PAGE_LIST.forEach(function (f) { h.update(f + '\n' + read(f) + '\n'); }); return h.digest('hex'); };
   var buildRule = function (read, kept) {
@@ -751,6 +751,25 @@ function sample(M) {
   check(/everything was rebuilt in - ms\./.test(M.summaryText(asAt710)) && /^Still to do: 0 Lose the device/.test(M.leftSays(M.missing(asAt710), { where: 'Safari tab', ios: true })) &&
         !backWiring(TEST.replace("      drop('n/a: the rebuild failed: ' + why);\n", '')),
     'control: the fields left empty, as ecac710 left them, give "everything was rebuilt in - ms." and "Still to do: 0 Lose the device" (the walk\'s C7); test.mjs without the fill is caught');
+  // (fix3, finding 6) the top's guide says what follows the quick ones where the page is open, as section 7 says where each
+  // section is done (leftSays): its "Then ..." names no section that section 7 says is for elsewhere
+  var gPC = M.guideSays({ where: 'browser tab', ios: false }), gSafari = M.guideSays({ where: 'Safari tab', ios: true }), gHome = M.guideSays({ where: 'Home Screen', ios: true });
+  var placePC = { where: 'browser tab', ios: false }, placeSafari = { where: 'Safari tab', ios: true }, placeHome = { where: 'Home Screen', ios: true };
+  var thenOf = function (line) { return (/Then ([^.]*)\./.exec(line) || [])[1] || ''; };
+  var clash = function (line, o) {
+    var left = M.leftSays(pathsQ, o), out = [];
+    if (/section 4/.test(thenOf(line)) && /4 Thirty minutes \(on the iPhone/.test(left)) out.push('4');
+    if (/section 0/.test(thenOf(line)) && /0 Lose the device \(on the iPhone\)/.test(left)) out.push('0');
+    return out.join();
+  };
+  check(gHome === 'The quick ones take about 2 minutes. Then section 5 (your answer), section 0 (Lose the device), and section 4 (30 minutes on the charger). Each section below is one screen: scroll down.' &&
+        gSafari === 'The quick ones take about 2 minutes. Then section 5 (your answer) and section 0 (Lose the device). Section 4 (30 minutes) is for the Home Screen. Each section below is one screen: scroll down.' &&
+        gPC === 'The quick ones take about 2 minutes. Then section 5 (your answer). Sections 0 and 4 are for the iPhone. Each section below is one screen: scroll down.' &&
+        clash(gPC, placePC) === '' && clash(gSafari, placeSafari) === '' && clash(gHome, placeHome) === '' && /say\('guide', M\.guideSays\(\{ where: R\.meta\.where, ios: IOS \}\)\);/.test(TEST),
+    'the top\'s guide by where the page is open: on a computer "' + thenOf(gPC) + '" (0 and 4 are for the iPhone), in a Safari tab "' + thenOf(gSafari) + '" (4 is for the Home Screen), from the Home Screen all three; none sends the owner where section 7 says not to; test.mjs says it', gPC);
+  var line710 = 'The quick ones take about 2 minutes. Then section 5 (your answer), section 0 (Lose the device), and section 4 (30 minutes on the charger). Each section below is one screen: scroll down.';
+  check(clash(line710, placePC) === '4,0' && clash(line710, placeSafari) === '4' && clash(line710, placeHome) === '',
+    'control: ecac710\'s one line for every place sends the PC to sections 4 and 0 and the Safari tab to section 4, against section 7 (the walk\'s D and A)', clash(line710, placePC) + ' | ' + clash(line710, placeSafari));
   // (this round's finding 1) a measure under way when the graphics stopped by themselves is dropped: its field says so, no rule is
   // judged on it, and the summary says which it was
   var D = M.DROPPED, lostAt = { at: '2026-12-01T15:00:00Z', during: 'during Costs', reason: 'destroyed', message: 'Device was destroyed.', dropped: 'the composite at 3x, f32, step2' };
@@ -792,14 +811,14 @@ function sample(M) {
   // 8, 10, 15: the page's words: section 4 is thirty minutes with its rows named, the quick ones say how long and what they leave, section 0 says a new open keeps the results
   var pageWords = function (html) {
     var want = ['<h2>4 Thirty minutes (20 + 10)</h2>', '<span class="label">Shape</span><div id="shapes"', '<span class="label">Grain</span><div id="grains"', 'Measure the quick ones (about 2 minutes)',
-      'Then section 5 (your answer), section 0 (Lose the device), and section 4 (30 minutes on the charger).', 'Opening the page again keeps your results: it offers them at the top.'];
+      '<p id="guide" class="small"></p>', 'Opening the page again keeps your results: it offers them at the top.'];
     return want.filter(function (w) { return html.indexOf(w) < 0; });
   };
   var HTML0 = HTML.replace('<h2>4 Thirty minutes (20 + 10)</h2>', '<h2>4 Twenty minutes</h2>').replace('<span class="label">Shape</span>', '').replace('<span class="label">Grain</span>', '')
     .replace('Measure the quick ones (about 2 minutes)', 'Measure the quick ones (rhythm, costs, picture)').replace('Opening the page again keeps your results: it offers them at the top.', 'Open it again for a warm one.')
-    .replace('Then section 5 (your answer), section 0 (Lose the device), and section 4 (30 minutes on the charger).', 'Twenty minutes (section 4) runs on its own.');
+    .replace('<p id="guide" class="small"></p>', '<p class="small">Twenty minutes (section 4) runs on its own.</p>');
   check(pageWords(HTML).length === 0 && pageWords(HTML0).length === 6,
-    'the page\'s words: "4 Thirty minutes (20 + 10)" with its rows named Shape and Grain; the quick ones say about 2 minutes and what is left after them; section 0 says opening again keeps the results (control: 262bd20\'s words are caught, ' + pageWords(HTML0).length + ' of them)', pageWords(HTML).join(' | '));
+    'the page\'s words: "4 Thirty minutes (20 + 10)" with its rows named Shape and Grain; the quick ones say about 2 minutes, and the guide what is left after them (its words by where it is open: guideSays, below); section 0 says opening again keeps the results (control: 262bd20\'s words are caught, ' + pageWords(HTML0).length + ' of them)', pageWords(HTML).join(' | '));
   var secHeight = function (css) { var m = /#sections > section \{([^}]*)\}/.exec(css); return m ? ((/min-height:\s*([^;]+);/.exec(m[1]) || [])[1] || '').trim() : ''; };
   check(secHeight(CSS) === '100%' && secHeight(CSS.replace('min-height: 100%;', 'min-height: 100svh;')) === '100svh',
     'a section is as tall as #sections, the window (100%), not a viewport unit, which measured 56 px over the window in this iPhone\'s Home Screen app (control: 262bd20\'s 100svh is told apart)', secHeight(CSS));
