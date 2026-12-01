@@ -59,7 +59,7 @@ import { CELLS_AT_Q1, SET } from '../../realsand/app-sand.mjs';
 /** The engine build this page was written for (realsand/build.mjs). */
 const BUILD_EXPECTED = '11';
 /** The page build this file is of (measure.mjs PAGE_BUILD): a browser can cache it apart from the others (filesSay). */
-const PAGE_BUILD = '4';
+const PAGE_BUILD = '5';
 const Q = new URLSearchParams(location.search);
 const QUICK = Q.get('quick') === '1', OFFSCREEN = Q.get('offscreen') === '1';
 /** ?sandlight=0: the grains drawn unlit (the sand lab's look); else sunlit, as the app draws them by default. */

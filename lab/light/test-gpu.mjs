@@ -8,7 +8,7 @@
  */
 
 /** The page build this file is of (measure.mjs PAGE_BUILD): a browser can cache it apart from the others (filesSay). */
-export const PAGE_BUILD = '4';
+export const PAGE_BUILD = '5';
 
 /** The adapter's features the page reports (plan B.8 Brief B 1). */
 export const FEATURES = ['shader-f16', 'timestamp-query', 'float32-filterable', 'rg11b10ufloat-renderable'];

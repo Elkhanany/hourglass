@@ -9,7 +9,7 @@
   --ink: #ece7df; --ink-2: rgba(236, 231, 223, 0.66); --card: rgba(14, 15, 18, 0.8); --line: rgba(255, 255, 255, 0.1);
   --accent: #e7b86b; --warn: #f0a07a;
   color-scheme: dark;
-  --page-build: 4;   /* the page's build (measure.mjs PAGE_BUILD): a style of another build is a mix of old and new files */
+  --page-build: 5;   /* the page's build (measure.mjs PAGE_BUILD): a style of another build is a mix of old and new files */
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; background: #0b0c0e; color: var(--ink); }
