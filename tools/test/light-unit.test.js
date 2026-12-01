@@ -417,6 +417,7 @@ check(diffs.length === 0, 'the eight other shapes: profile.js gives gl.js shapeT
 
     /* ---- the WGSL as a software adapter compiles it: every call inlined ---- */
     inlineChecks(E);
+    reservedChecks(E);
 
     /* ---- the still renderer's pure parts: a still's scene, its metrics, the PNGs ---- */
     await stillChecks(S);
@@ -753,6 +754,33 @@ function inlineChecks(E) {
   var three = E.wgslFor('composite').replace('let e = shadeSet(r, s, fp);', 'let e = shadeSet(r, s, fp) + shadeSet(r, 1u, fp) + shadeSet(r, 0u, fp);');
   var big = inlinedSize(three, 'fsComposite');
   check(three !== E.wgslFor('composite') && big > BUDGET, 'control: a composite that calls shadeSet in three places, as it once did, is over it (' + big + ')');
+}
+
+/* ---- WGSL's reserved words (a browser refuses a module that names one; Node finds it first) ------- */
+var WGSL_RESERVED = ('NULL Self abstract active alignas alignof as asm asm_fragment async attribute auto await become binding_array cast catch ' +
+  'class co_await co_return co_yield coherent column_major common compile compile_fragment concept const_cast consteval constexpr constinit ' +
+  'crate debugger decltype delete demote demote_to_helper do dynamic_cast enum explicit export extends extern external fallthrough filter ' +
+  'final finally friend from fxgroup get goto groupshared highp impl implements import inline instanceof interface layout lowp macro ' +
+  'macro_rules match mediump meta mod module move mut mutable namespace new nil noexcept noinline nointerpolation noperspective null nullptr ' +
+  'of operator package packoffset partition pass patch pixelfragment precise precision premerge priv protected pub public readonly ref ' +
+  'regardless register reinterpret_cast require resource restrict self set shared sizeof smooth snorm static static_assert static_cast std ' +
+  'subroutine super target template this thread_local throw trait try type typedef typeid typename typeof union unless unorm unsafe unsized ' +
+  'use using varying virtual volatile wgsl where with writeonly yield').split(' ');
+function reservedIn(code) {
+  var src = code.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, ''), set = {}, found = {}, m, re = /[A-Za-z_][A-Za-z0-9_]*/g;
+  WGSL_RESERVED.forEach(function (w) { set[w] = true; });
+  while ((m = re.exec(src))) if (set[m[0]] === true) found[m[0]] = (found[m[0]] || 0) + 1;
+  return found;
+}
+function reservedChecks(E) {
+  var hits = [];
+  E.PIPELINE_KINDS.forEach(function (k) { var f = reservedIn(E.wgslFor(k)); if (Object.keys(f).length) hits.push(k + ' ' + JSON.stringify(f)); });
+  var f16 = reservedIn(E.wgslFor('composite', true));
+  if (Object.keys(f16).length) hits.push('composite f16 ' + JSON.stringify(f16));
+  check(hits.length === 0, 'no pipeline\'s WGSL names one of WGSL\'s reserved words (' + E.PIPELINE_KINDS.length + ' pipelines and the f16 composite; comments aside)', hits.join('; '));
+  var named = E.wgslFor('shadowRaw').replace('L.mirror = c.y > 0.5;', 'L.mirror = c.y > 0.5; let smooth = 1.0;');
+  var caught = reservedIn(named);
+  check(named !== E.wgslFor('shadowRaw') && caught.smooth === 1, 'control: a field named smooth (a browser refused it once) is caught', JSON.stringify(caught));
 }
 
 /* ---- the still renderer's pure parts ---------------------------------------------------------- */
