@@ -844,7 +844,10 @@ async function runLoss(o = {}) {
     if (inFlight === mine) inFlight = null;
     if (e === LOST_TOO || gone) { drop(DROPPED); log('the new device was lost too, during the rebuild'); }
     else {
-      fail('the rebuild failed: ' + String(e && e.message || e));
+      // (its fields say so: section 0's row, the summary and section 7 say the rebuild failed, and why, never "rebuilt in - ms")
+      const why = String(e && e.message || e).replace(/\s+/g, ' ').slice(0, 120);
+      drop('n/a: the rebuild failed: ' + why);
+      fail('the rebuild failed: ' + why);
       blocked = 'rebuild'; sayCannot();
     }
   }

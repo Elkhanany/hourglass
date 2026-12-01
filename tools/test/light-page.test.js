@@ -536,7 +536,7 @@ function sample(M) {
   // this round's 5: the stamps cannot drift. A hash of the page's own files is kept here beside PAGE_BUILD: when any of them
   // changes, PAGE_BUILD is raised (and with it the meta, test.css's and each module's: the check above), and this record
   // written again (the reviewer's run 3: four of the page's files changed, no stamp raised, a silent mix of old and new)
-  var PAGE_FILES = { build: '5', sha256: '9b82778c973f3f3fc74a84d60c06edefa388c49aa106bff618567ed4c625905e' };
+  var PAGE_FILES = { build: '5', sha256: '7d04c0ecde18bcbe0e5e4b437c673ea833256b32544c478a8883e93a826cd3af' };
   var PAGE_LIST = ['index.html', 'test.css', 'test.mjs', 'measure.mjs', 'test-gpu.mjs', 'host-web.mjs'], crypto = require('crypto');
   var filesHash = function (read) { var h = crypto.createHash('sha256'); PAGE_LIST.forEach(function (f) { h.update(f + '\n' + read(f) + '\n'); }); return h.digest('hex'); };
   var buildRule = function (read, kept) {
@@ -738,6 +738,19 @@ function sample(M) {
     'the top\'s Measure and Copy results come right after the title, its warnings and the earlier opens\' lines (each one line with its Copy), before its other lines; an earlier open\'s text box shows only when its Copy failed; a loss brings the top into view', topOrder(HTML).concat(offerWiring(TEST)).join('; '));
   check(topOrder(top710).length >= 5 && boxAlways !== TEST && offerWiring(boxAlways).join() === 'an offer\'s Copy shows its box' && noTop !== TEST && offerWiring(noTop).join() === 'a loss leaves the top out of view',
     'control: ecac710\'s top (the buttons after every line), an offer\'s Copy that shows its box, and a loss that leaves the top out of view are each caught', topOrder(top710).join('; '));
+  // (fix3, finding 5) a rebuild that failed after Lose the device (the graphics did not come back): its fields say so, never
+  // "rebuilt in - ms" in Copy results nor "not tried" in section 0, and section 7 does not ask for Lose the device again
+  var notBack = sample(M), why5 = 'n/a: the rebuild failed: No WebGPU adapter';
+  Object.assign(notBack.loss, { kept: 'yes', probe: 'kept', rebuildMs: why5, parts: why5 });
+  var asAt710 = sample(M); Object.assign(asAt710.loss, { kept: 'yes', probe: 'kept', rebuildMs: null, parts: null });
+  var sBack = M.summaryText(notBack), lBack = M.leftSays(M.missing(notBack), { where: 'Safari tab', ios: true, failed: M.failedOf(notBack) }), f5 = M.failedOf(notBack);
+  var backWiring = function (src) { return /const why = String\(e && e\.message \|\| e\)\.replace\(\/\\s\+\/g, ' '\)\.slice\(0, 120\);\n      drop\('n\/a: the rebuild failed: ' \+ why\);/.test(src); };
+  check(/Losing the device: the last frame stayed on screen \(the owner; the page's probe: kept\); the rebuild: n\/a: the rebuild failed: No WebGPU adapter\./.test(sBack) && !/rebuilt in/.test(sBack) &&
+        f5.length === 1 && f5[0].section === '0 Lose the device' && f5[0].what === 'the rebuild' && !/Still to do/.test(lBack) && /1 measure failed: see 0 Lose the device\./.test(lBack) && backWiring(TEST),
+    'a rebuild that failed: its fields say "' + why5 + '": the summary says so (not "rebuilt in - ms"), section 7 names it as failed (not "Still to do: 0 Lose the device"); test.mjs fills them so', lBack);
+  check(/everything was rebuilt in - ms\./.test(M.summaryText(asAt710)) && /^Still to do: 0 Lose the device/.test(M.leftSays(M.missing(asAt710), { where: 'Safari tab', ios: true })) &&
+        !backWiring(TEST.replace("      drop('n/a: the rebuild failed: ' + why);\n", '')),
+    'control: the fields left empty, as ecac710 left them, give "everything was rebuilt in - ms." and "Still to do: 0 Lose the device" (the walk\'s C7); test.mjs without the fill is caught');
   // (this round's finding 1) a measure under way when the graphics stopped by themselves is dropped: its field says so, no rule is
   // judged on it, and the summary says which it was
   var D = M.DROPPED, lostAt = { at: '2026-12-01T15:00:00Z', during: 'during Costs', reason: 'destroyed', message: 'Device was destroyed.', dropped: 'the composite at 3x, f32, step2' };
