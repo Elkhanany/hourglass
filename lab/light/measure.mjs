@@ -444,8 +444,9 @@ export function leftSays(paths, o = {}) {
     if (here && s.key === 'loss' && !o.ios) return name + ' (on the iPhone)';
     return name;
   });
+  // (a measure that failed, or was dropped, is in the results as such: nothing to do but go on with the steps)
   const fsecs = [...new Set(failed.map(f => f.section))];
-  const fails = failed.length ? `${failed.length} measure${failed.length === 1 ? '' : 's'} failed: see ${fsecs.join(', ')}.` : '';
+  const fails = failed.length ? `${failed.length} measure${failed.length === 1 ? '' : 's'} failed: see ${fsecs.join(', ')}. ${failed.length === 1 ? 'It is' : 'They are'} in the results: carry on.` : '';
   const line = secs.length ? `Still to do: ${secs.join(', ')}.` + (fails ? ' ' + fails : '')
     : paths && paths.length ? `Not filled: ${paths.join(', ')}.` + (fails ? ' ' + fails : '')
     : fails ? `Every field is filled; ${fails}` : 'Every field is filled.';

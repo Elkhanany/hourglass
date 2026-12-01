@@ -446,7 +446,7 @@ function sample(M) {
   var noF16 = sample(M); noF16.costs.composite[1].ms = 'n/a: no shader-f16'; noF16.device.features['shader-f16'] = false;
   var f1 = M.failedOf(oneFail), f3 = M.failedOf(threeFail), v3 = M.verdicts(threeFail), v1 = M.verdicts(oneFail);
   var l1 = M.leftSays(M.missing(oneFail), { failed: f1 }), l3 = M.leftSays(M.missing(threeFail), { failed: f3 }), lNo = M.leftSays(M.missing(noF16), { failed: M.failedOf(noF16) });
-  check(l1 === 'Every field is filled; 1 measure failed: see 3 Costs.' && l3 === 'Every field is filled; 3 measures failed: see 3 Costs.' && lNo === 'Every field is filled.' &&
+  check(l1 === 'Every field is filled; 1 measure failed: see 3 Costs. It is in the results: carry on.' && l3 === 'Every field is filled; 3 measures failed: see 3 Costs. They are in the results: carry on.' && lNo === 'Every field is filled.' &&
         v1.R2.ok === null && v1.R2.says === 'n/a: the f16 composite at 3x failed: light/composite f16: 12:3 error' && v3.R9.says === 'n/a: one submit against two failed: mapAsync failed' &&
         v3.R10.says === 'n/a: the panel\'s blur was dropped: the graphics stopped during it' && M.verdicts(noF16).R2.says === 'n/a: no shader-f16 here' && M.failedOf(sample(M)).length === 0,
     'a measure that failed: section 7 says so ("' + l1 + '"), and R2, R9 and R10 say n/a and why, as R1 does; no shader-f16 is not a failure (it does not apply)', [l1, l3, v1.R2.says, v3.R9.says].join(' | '));
@@ -536,7 +536,7 @@ function sample(M) {
   // this round's 5: the stamps cannot drift. A hash of the page's own files is kept here beside PAGE_BUILD: when any of them
   // changes, PAGE_BUILD is raised (and with it the meta, test.css's and each module's: the check above), and this record
   // written again (the reviewer's run 3: four of the page's files changed, no stamp raised, a silent mix of old and new)
-  var PAGE_FILES = { build: '5', sha256: 'ef056365e3255ddc15566107ec29712f9386c57df1254c34719aae4a6b301e7f' };
+  var PAGE_FILES = { build: '5', sha256: '0f06afcb22b938a98d8edf00fc1a75b8b5b4be2e40f0620d30635821d5529eaf' };
   var PAGE_LIST = ['index.html', 'test.css', 'test.mjs', 'measure.mjs', 'test-gpu.mjs', 'host-web.mjs'], crypto = require('crypto');
   var filesHash = function (read) { var h = crypto.createHash('sha256'); PAGE_LIST.forEach(function (f) { h.update(f + '\n' + read(f) + '\n'); }); return h.digest('hex'); };
   var buildRule = function (read, kept) {
@@ -770,6 +770,15 @@ function sample(M) {
   var line710 = 'The quick ones take about 2 minutes. Then section 5 (your answer), section 0 (Lose the device), and section 4 (30 minutes on the charger). Each section below is one screen: scroll down.';
   check(clash(line710, placePC) === '4,0' && clash(line710, placeSafari) === '4' && clash(line710, placeHome) === '',
     'control: ecac710\'s one line for every place sends the PC to sections 4 and 0 and the Safari tab to section 4, against section 7 (the walk\'s D and A)', clash(line710, placePC) + ' | ' + clash(line710, placeSafari));
+  // (fix3, finding 7) the line on measures that failed says what to do: they are in the results, carry on (a second try of Costs
+  // replaces all of it, and the owner measures the quick ones in three places anyway)
+  var failedQ = M.leftSays(pathsQ, { where: 'Safari tab', ios: true, failed: f1 }), failedPC = M.leftSays(pathsQ, { where: 'browser tab', ios: false, failed: f3 });
+  var saysWhatToDo = function (line) { return /failed: see [^.]+\. (It is|They are) in the results: carry on\./.test(line); };
+  check(failedQ === 'Still to do: 0 Lose the device, 4 Thirty minutes (on the iPhone, from the Home Screen), 5 Brighter than white. 1 measure failed: see 3 Costs. It is in the results: carry on.' &&
+        saysWhatToDo(failedPC) && saysWhatToDo(l1) && saysWhatToDo(lBack),
+    'a measure that failed (or was dropped): section 7 says what to do: "' + failedQ.split('. ').slice(-2).join('. ') + '"', failedPC);
+  check(!saysWhatToDo('Still to do: 0 Lose the device, 4 Thirty minutes (on the iPhone, from the Home Screen), 5 Brighter than white. 1 measure failed: see 3 Costs.'),
+    'control: ecac710\'s line (the walk\'s C2: "1 measure failed: see 3 Costs.", no action named) is caught');
   // (this round's finding 1) a measure under way when the graphics stopped by themselves is dropped: its field says so, no rule is
   // judged on it, and the summary says which it was
   var D = M.DROPPED, lostAt = { at: '2026-12-01T15:00:00Z', during: 'during Costs', reason: 'destroyed', message: 'Device was destroyed.', dropped: 'the composite at 3x, f32, step2' };
