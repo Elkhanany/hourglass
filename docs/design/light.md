@@ -52,15 +52,22 @@ angle, as `pose.js` turns the room into the glass (light-unit holds it at seven 
 
 ## 3. Choices made in step 1 (for the plan)
 
-- **The front walls are applied in linear light.** B.2 [M6] asks for the front walls to be applied
-  "as today's front glass layer is", the browser's "over" in sRGB-encoded space. The composite
-  (`frontWalls`) multiplies what they let through and adds their own light in the display's linear
-  light: an encoded add makes a haze of any faint reflection (a reflection of 0.02 is 0.15 encoded),
-  and the multiply goes with it. The sand seen through the walls is a little lighter than today's:
-  an encoded 0.50 through 0.92 gives 0.481 where today's front layer gives 0.460, about 5 levels
-  (light-gpu's tone case measures it). The other way, multiplying in encoded space and adding only
-  the reflections in linear light, would change every still's glass and need every baseline drawn
-  again: a decision for step 2.
+- **The front walls are applied in linear light**, and stay so: the two sheets the owner is judging
+  were drawn so. B.2 [M6] asks for the front walls to be applied "as today's front glass layer is",
+  the browser's "over" in sRGB-encoded space. The composite (`frontWalls`) multiplies what they let
+  through and adds their own light in the display's linear light: an encoded add makes a haze of any
+  faint reflection (a reflection of 0.02 is 0.15 encoded), and the multiply goes with it. So the sand
+  seen through the walls is lighter than today's, the more so the less the walls let through. Through
+  the middle of the glass, where the walls are met head on and let through about 0.92, about 5 levels:
+  an encoded 0.50 gives 0.481 where today's front layer gives 0.460 (10 levels at the brightest sand,
+  0.90: 0.867 against 0.828). Toward the glass's sides the walls are seen obliquely and let through
+  less (Schlick's reflection is about 0.16 a surface at 70 degrees); through 0.6, up to about 45
+  levels: an encoded 0.90 gives 0.717 where today's gives 0.540. Measured by light-gpu's tone case
+  (its front walls' 15 cases: encoded 0.1 to 0.9 through 0.6, 0.85 and 0.92; the engine within
+  0.00004 level of the rule; its control prints the worst against today's, 45.1 levels), three runs
+  at 262bd20 on SwiftShader, the same each time. The other way, multiplying in encoded space and
+  adding only the reflections in linear light, would change every still's glass and need every
+  baseline and both sheets drawn again.
 - **Step 2's caustics follow the outer reflections.** At step 2's optics (`OPTICS_LEVELS.step2`) the
   photons follow the glass's outer reflections too (`wgsl/caustics.mjs`), where B.7 puts reflection
   caustics in step 3. To decide before step 2's exit, which is held to baselines drawn so.
@@ -84,8 +91,11 @@ out); they are kept in the light work's private folder, `light/s1/sand/`, with A
 (`light/s1/a1-tools/`) and its key-hold patch (`light/s1/a1-patch/`). That folder can be cleared:
 where a durable private copy lives is open. `lab/light/sand.json` holds each layer's sha256 and size; `tools/light-stills.js render`
 refuses a layer that is not byte for byte that one (`--any-sand` draws it all the same, for a trial),
-and each still's metrics and baseline name the layer's sha256, so `check` tells a changed input from a
-changed engine.
+and each still's metrics name the layer's sha256, as does each of the 50 baselines of a still drawn
+from a layer (light-unit holds them to `sand.json`), so `check` tells a changed input from a changed
+engine: a drawing from another layer is out of its baseline, even where its picture is the same (one
+drawn from `sahara-light.png` written again with a comment added, the same pixels: out on that line
+alone), and so is one whose baseline names no layer.
 
 **Making the layers again** (only if they are lost; a layer made again is not byte for byte the same,
 so the stills' baselines must be drawn again with it, and `sand.json` written anew):
@@ -120,7 +130,11 @@ each region's colour (CIEDE2000), pixels, the shadow, the caustics' atlas, the s
 rows and NaN; where the baseline has them, the dark gradient (B.9: the median 16 px block's spread of
 luma at least 0.3 level, so the dither is there, and no run of one colour longer than 24 device px
 down a column of the room, so no band; held for the moonlit stills 2, 4, 6 and 7 at both levels and in
-step 2's DPR 3 baselines, and in any baseline drawn again from now on) and the sand layer.
+step 2's DPR 3 baselines, and in any baseline drawn again from now on); and the sand layer, where the
+drawing names one (A3's drawings, made before the tool named layers, and the probes' synthetic sand
+name none and are held without it). The 38 baselines A3 wrote before then were given their layer's
+name, sha256 and size from `sand.json` afterwards, with no redraw: those are the layers they were drawn
+from (`light/s1/sand/`, made on 30 November and unchanged since; A3 drew from it on 1 December).
 
 ## 5. The checks
 
@@ -133,4 +147,10 @@ step 2's DPR 3 baselines, and in any baseline drawn again from now on) and the s
 | light-stills check | Node, on drawn stills | the 23 stills against their baselines |
 
 Each check has a control: a copy that breaks its rule must fail it. Several of light-unit's are copies
-of `light.mjs` broken one way (`brokenEngine`).
+of `light.mjs` broken one way (`brokenEngine`); each runs on its own, so one whose edit no longer
+applies to `light.mjs` (the line it breaks was changed) is one failed check that names it, and the
+rest of the suite still runs. light-unit's no-DOM lint reads code only (comments, strings, regular
+expressions and a template literal's text are not code; its `${ }` is) and in the classic pieces
+`pose.js` and `profile.js` holds their `root`, `arguments[0]`, `this` and their wrapper as the global
+object too, but `root.HourglassLight`. light-gpu's tone case holds the dither at its full strength:
+its dark ramp's runs of one value average 2.2 px (2.5 allowed; at half strength 4.3, its control).

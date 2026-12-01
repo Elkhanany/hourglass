@@ -45,7 +45,9 @@
  *               band); a drawing held to its baseline (compareMetrics) within TOLERANCE
  *   the tool    tools/light-stills.js: the 23 stills and the two sheets as B.8 lists them, each still
  *               a scene that passes, still 22 between the controls, the sheets kept out of the tree;
- *               the sand layers (outside the tree) held to lab/light/sand.json's sha256 and size
+ *               the sand layers (outside the tree) held to lab/light/sand.json's sha256 and size, and
+ *               every baseline of a still drawn from one naming it so (a drawing that names its layer
+ *               is out of a baseline that names none)
  * Each check has its control: a copy that breaks the rule must fail it.
  *
  *   node tools/test/light-unit.test.js
