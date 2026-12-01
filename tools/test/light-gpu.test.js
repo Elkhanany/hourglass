@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /*
- * The light engine's core on WebGPU in software (SwiftShader; light plan B.6, "light-gpu", its
- * core's cases). By hand, one browser at a time; run-all runs it only when its filter names it
+ * The light engine on WebGPU in software (SwiftShader; light plan B.6, "light-gpu": the core's
+ * cases and the optics'). By hand, one browser at a time; run-all runs it only when its filter names it
  * ("light-gpu"), as lab-sand and realsand-gpu. Minutes, not hours.
  *   compile   every pipeline's WGSL compiles (f32); createLight comes up with no error
  *   lathe     WGSL kernels calling the engine's latheHit: rays against a cylinder, a double cone
@@ -16,9 +16,19 @@
  *   frame     whole frames: no NaN or infinity anywhere (an rgba32float target), the outermost rows
  *             exactly the edge colour, also with the camera pulled back to 0.47 and rolled, the room
  *             there otherwise; the sand layer seen through the glass
+ * The optics (A2b):
+ *   bend      the surface's bend: Snell both ways, Schlick's R the same both ways, total internal
+ *             reflection past the critical angle
+ *   trace     traceGlass under REFRACT against an f64 tracer through the same tables: the card's
+ *             point, the way out behind the glass, what the walls let through
+ *   caustics  the photons' atlas and counters under four sets of optics: straight light cancels, every
+ *             photon accounted for, the reflections followed, nothing taken back past the light
+ *   optframe  whole frames with every optic (sun, moon, half way): no NaN, the edge exact; the optics
+ *             change the glass, not the wall far from it
+ *   still     the still renderer end to end: a still drawn in its Worker, its PNG, mask and metrics
  * Each check has its control, which must fail.
  *
- *   node tools/test/light-gpu.test.js [--port <n>]
+ *   node tools/test/light-gpu.test.js [--port <n>] [--only <case,case>]
  */
 'use strict';
 var playwright = require('playwright');
@@ -26,7 +36,12 @@ var staticServer = require('./lib/static-server.js');
 var paths = require('./lib/paths.js');
 var ROOT = paths.ROOT;
 var argv = process.argv.slice(2), PORT = +(process.env.PORT || 9850);
-for (var i = 0; i < argv.length; i++) if (argv[i] === '--port') PORT = +argv[++i];
+var ONLY = null;
+for (var i = 0; i < argv.length; i++) {
+  if (argv[i] === '--port') PORT = +argv[++i];
+  else if (argv[i] === '--only') ONLY = argv[++i].split(',');
+}
+function wanted(name) { return !ONLY || ONLY.indexOf(name) >= 0; }
 
 var count = 0, failures = 0;
 function check(ok, what, detail) {
@@ -96,7 +111,7 @@ const KIO = '@group(2) @binding(0) var<storage, read> kin: array<vec4f>;\n@group
 /* ---- compile ---- */
 T.compile = async () => {
   const d = await dev(), out = {};
-  for (const k of ['composite', 'shadowRaw', 'shadowMip', 'shadowSoft', 'bake', 'occupancy']) {
+  for (const k of E.PIPELINE_KINDS) {
     const m = d.createShaderModule({ code: E.wgslFor(k) });
     const info = await m.getCompilationInfo();
     out[k] = info.messages.filter(x => x.type === 'error').map(x => x.lineNum + ':' + x.linePos + ' ' + x.message);
@@ -456,6 +471,374 @@ T.frame = async () => {
   return out;
 };
 
+/* ---- the optics (A2b) ---- */
+/** A kernel run per pixel of a fragment pass on the composite's own layout (its groups: the light's), each pixel one input, out to storage. */
+async function fragKernel(light, code, entry, constants, kin, nOut) {
+  const d = await dev(), st = light.st, c = light.cur;
+  const m = d.createShaderModule({ code: E.wgslFor('composite') + KIO + code });
+  const info = await m.getCompilationInfo();
+  const errs = info.messages.filter(x => x.type === 'error');
+  if (errs.length) throw new Error('kernel: ' + errs.map(x => x.lineNum + ':' + x.message).join('; '));
+  const kioL = d.createBindGroupLayout({ entries: [{ binding: 0, visibility: GPUShaderStage.FRAGMENT, buffer: { type: 'read-only-storage' } },
+    { binding: 1, visibility: GPUShaderStage.FRAGMENT, buffer: { type: 'storage' } }] });
+  const pipe = await d.createRenderPipelineAsync({ layout: d.createPipelineLayout({ bindGroupLayouts: [st.g0, st.gComp, kioL] }),
+    vertex: { module: m, entryPoint: 'vsFull' }, fragment: { module: m, entryPoint: entry, targets: [{ format: 'rgba8unorm' }], constants },
+    primitive: { topology: 'triangle-list' } });
+  const n = kin.length / 4, wide = 64, rows = Math.ceil(n / wide);
+  const out = d.createBuffer({ size: nOut * 16, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
+  const target = d.createTexture({ size: [wide, rows], format: 'rgba8unorm', usage: GPUTextureUsage.RENDER_ATTACHMENT });
+  const enc = d.createCommandEncoder();
+  const p = enc.beginRenderPass({ colorAttachments: [{ view: target.createView(), loadOp: 'clear', storeOp: 'store', clearValue: { r: 0, g: 0, b: 0, a: 0 } }] });
+  p.setPipeline(pipe); p.setBindGroup(0, c.group0); p.setBindGroup(1, c.compGroups[0]);
+  p.setBindGroup(2, d.createBindGroup({ layout: kioL, entries: [{ binding: 0, resource: { buffer: buf(kin, GPUBufferUsage.STORAGE) } }, { binding: 1, resource: { buffer: out } }] }));
+  p.draw(3); p.end();
+  d.queue.submit([enc.finish()]);
+  return readBuf(out, nOut * 4);
+}
+/** A light with the classic glass at home, its uniforms written for the pose (a one-pixel frame), the work due done in rounds. */
+async function opticsLight(optics, extra = {}, format = 'rgba8unorm') {
+  const d = await dev(), errors = [];
+  const light = await E.createLight({ device: d, format, onError: s => errors.push(s) });
+  const scene = S.defaultScene(), geo = P.makeGeometry(1.08);
+  light.setScene(scene);
+  await light.setQuality(Object.assign({ optics, causticSpacing: 1 }, extra));
+  await light.setGlass(geo, P.profile);
+  const W = 393, H = 852, scale = 1.49;
+  await light.setSize({ w: W, h: H, dpr: 1, cellPx: scale });
+  light.setLights(S.sunState(scene), null, 0);
+  const st = light.sandTarget(), c2 = st.cellToTexel, px = new Uint8Array(st.w * st.h * 4);
+  for (let v = 0; v < st.h; v++) for (let u = 0; u < st.w; u++) {
+    const x = (u + 0.5 - c2.x0) / c2.scaleX, y = (c2.y0 - (v + 0.5)) / c2.scaleY, rr = P.profile(Math.min(Math.abs(y) / geo.HB, 1), geo);
+    if (Math.abs(x) < rr - 1 && y < -0.55 * geo.HB) { const i = 4 * (v * st.w + u); px[i] = 214; px[i + 1] = 176; px[i + 2] = 120; px[i + 3] = 255; }
+  }
+  d.queue.writeTexture({ texture: st.texture }, px, { bytesPerRow: st.w * 4 }, [st.w, st.h]);
+  light.setInputs({ edge: '#ece9e2', sandColor: [0.62, 0.42, 0.2] });
+  const pose = { camera: { cx: W / 2, cy: H / 2, s: scale, roll: 0 }, glass: { x: 0, y: 0, theta: 0, k: 1 } };
+  const one = d.createTexture({ size: [1, 1], format, usage: GPUTextureUsage.RENDER_ATTACHMENT }), oneView = one.createView();
+  let now = 0, rounds = 0;
+  do {
+    const enc = d.createCommandEncoder();
+    light.encode(enc, { view: oneView, width: 1, height: 1 }, pose, { now, sandMoved: rounds === 0, slices: rounds === 0 ? 0 : 6, tile: { x: 0, y: 0, w: W, h: H } });
+    d.queue.submit([enc.finish()]);
+    await d.queue.onSubmittedWorkDone();
+    now += 250; rounds++;
+  } while (light.stats().slicesPending > 0 && rounds < 400);
+  return { light, geo, scene, pose, errors, rounds, W, H, now };
+}
+
+/**
+ * bend: Snell's law; R Schlick's at the air side's angle, so the same both ways through a surface (the
+ * way back from inside at the transmitted angle, f64, is given exactly); past the critical angle
+ * mirrored whole (R 1). incidentSide (the control): Schlick at the incident side's angle, as a slip
+ * would have it.
+ */
+T.bend = async (incidentSide) => {
+  await dev();
+  let code = KIO + ['', '@compute @workgroup_size(64) fn kBend(@builtin(global_invocation_id) id: vec3u) {', '  let i = id.x;',
+    '  if (i >= arrayLength(&kin)) { return; }', '  let a = kin[i];', '  let b = bend(vec3f(a.x, 0.0, -a.y), vec3f(0.0, 0.0, 1.0), a.z, a.w);',
+    '  kout[i] = vec4f(b.d.x, b.d.z, b.R, select(0.0, 1.0, b.tir));', '}'].join('\n');
+  let base = E.wgslFor('composite');
+  if (incidentSide) {
+    const was = base;
+    base = base.replace('let m = 1.0 - select(ci, ct, n1 > n2);', 'let m = 1.0 - ci;');
+    if (base === was) throw new Error('bend: the control found no Schlick line to change');
+  }
+  const d = device, m = d.createShaderModule({ code: base + code });
+  const pipe = await d.createComputePipelineAsync({ layout: 'auto', compute: { module: m, entryPoint: 'kBend' } });
+  // A: air into glass at th; B: glass to air at the angle A goes on at (f64); C: glass to air on a grid (past the critical angle too)
+  const N = 512, kin = new Float32Array(N * 3 * 4), th = [], tt = [];
+  for (let i = 0; i < N; i++) {
+    const t = (i + 0.5) / N * (Math.PI / 2) * 0.999, t2 = Math.asin(Math.sin(t) / 1.5);
+    th.push(t); tt.push(t2);
+    kin.set([Math.sin(t), Math.cos(t), 1, 1.5], 4 * i);
+    kin.set([Math.sin(t2), Math.cos(t2), 1.5, 1], 4 * (N + i));
+    kin.set([Math.sin(t), Math.cos(t), 1.5, 1], 4 * (2 * N + i));
+  }
+  const res = await run(pipe, null, kin, 3 * N, Math.ceil(3 * N / 64));
+  const schlick = c => 0.04 + 0.96 * Math.pow(1 - c, 5);
+  let snell = 0, back = 0, recip = 0, schlickOff = 0, tirWrong = 0, mirrorOff = 0, nTir = 0;
+  const crit = Math.asin(1 / 1.5);
+  for (let i = 0; i < N; i++) {
+    const a = 4 * i, b = 4 * (N + i), c = 4 * (2 * N + i);
+    snell = Math.max(snell, Math.abs(Math.sin(th[i]) - 1.5 * Math.abs(res[a])));
+    back = Math.max(back, Math.abs(Math.abs(res[b]) - Math.sin(th[i])));
+    recip = Math.max(recip, Math.abs(res[a + 2] - res[b + 2]));
+    schlickOff = Math.max(schlickOff, Math.abs(res[a + 2] - schlick(Math.cos(th[i]))));
+    const tir = res[c + 3] > 0.5;
+    if (tir) nTir++;
+    if (tir !== (th[i] > crit) && Math.abs(th[i] - crit) > 1e-4) tirWrong++;
+    if (tir && (Math.abs(res[c + 2] - 1) > 1e-6 || Math.abs(res[c] - Math.sin(th[i])) > 1e-5 || Math.abs(res[c + 1] - Math.cos(th[i])) > 1e-5)) mirrorOff++;
+  }
+  return { snell, back, recip, schlickOff, tirWrong, mirrorOff, nTir, r0: res[2], n: N };
+};
+
+/** f64: the normal of a mirrored table at a point (out of the solid), as the engine's lathe gives it. */
+function jsNormal(rows, y1, p) {
+  const n = rows.length, dh = y1 / (n - 1), h = Math.abs(p[1]), sg = p[1] < 0 ? -1 : 1, s = Math.min(Math.floor(h / dh), n - 1);
+  const slope = ((s + 1 < n ? rows[s + 1] : 0) - rows[s]) / dh, rho = Math.max(Math.hypot(p[0], p[2]), 1e-9);
+  const v = [p[0] / rho, -slope * sg, p[2] / rho], l = Math.hypot(...v);
+  return v.map(x => x / l);
+}
+function jsBend(d, nIn, n1, n2) {
+  let n = nIn, ci = -(d[0] * n[0] + d[1] * n[1] + d[2] * n[2]);
+  if (ci < 0) { n = n.map(x => -x); ci = -ci; }
+  ci = Math.min(ci, 1);
+  const eta = n1 / n2, k = 1 - eta * eta * (1 - ci * ci);
+  if (k <= 0) return { tir: true, k };
+  const ct = Math.sqrt(k), v = [0, 1, 2].map(a => eta * d[a] + (eta * ci - ct) * n[a]), l = Math.hypot(...v);
+  const r0 = ((n1 - n2) / (n1 + n2)) ** 2, mm = 1 - (n1 > n2 ? ct : ci);
+  return { tir: false, d: v.map(x => x / l), R: r0 + (1 - r0) * mm ** 5, k, ci };
+}
+/** f64: the camera ray's own way through the glass (REFRACT only), as traceGlass follows it. */
+function jsTrace(rec, o, d0, nG) {
+  let p = o, d = d0, med = 0, T = [1, 1, 1], front = true, card = null, tCard = null, first = true, near = false;
+  for (let ev = 0; ev < 40; ev++) {
+    let best = Infinity, which = -1;
+    if (med !== 0) { const t = jsHit(rec.bore, rec.boreY, p, d, 1e-3); if (t < best) { best = t; which = 0; } }
+    if (med !== 2) { const t = jsHit(rec.outer, rec.outerY, p, d, 1e-3); if (t < best) { best = t; which = 1; } }
+    if (first) { first = false; if (!Number.isFinite(best)) return { cov: 0 }; }
+    if (med === 2 && front && Math.abs(d[2]) > 1e-6) {
+      const tc = -p[2] / d[2];
+      if (tc > 1e-4 && tc < best) {
+        card = [p[0] + tc * d[0], p[1] + tc * d[1]]; tCard = T.slice(); T = [1, 1, 1]; front = false;
+        if (Math.abs(tc - best) < 0.05) near = true;
+      }
+    }
+    if (!Number.isFinite(best)) return med === 0 ? { cov: 1, card, tCard, bP: p, bD: d, tBehind: T, near } : { cov: 1, lost: true, near: true };
+    const q = [p[0] + best * d[0], p[1] + best * d[1], p[2] + best * d[2]];
+    if (med === 1) T = T.map((x, c) => x * Math.exp(-rec.absorb[c] * best));
+    const nn = which === 0 ? jsNormal(rec.bore, rec.boreY, q) : jsNormal(rec.outer, rec.outerY, q);
+    const inG = med === 1, b = jsBend(d, nn, inG ? nG : 1, inG ? 1 : nG);
+    if (b.tir || b.k < 0.02 || b.ci < 0.02) return { cov: 1, card, tCard, tBehind: [0, 0, 0], tir: true, near: true };
+    T = T.map(x => x * (1 - b.R));
+    d = b.d; p = q; med = inG ? (which === 0 ? 2 : 0) : 1;
+  }
+  return { cov: 1, lost: true, near: true };
+}
+/** traceGlass under REFRACT against an f64 tracer through the same tables: the card's point, the way out behind, what it lets through. */
+T.trace = async () => {
+  const t = await opticsLight(C.OPTICS.REFRACT);
+  const rec = t.light.glassRec, k = t.scene.camera.k, dl = Math.hypot(0, k, 1), d0 = [0, -k / dl, -1 / dl];
+  const rays = [];
+  for (const y of [-0.8, -0.5, -0.2, 0.3, 0.6, 0.85].map(f => f * t.geo.HB)) {
+    const r = P.profile(Math.abs(y) / t.geo.HB, t.geo) + t.geo.wall;
+    for (let i = 0; i < 96; i++) { const f = i < 48 ? -1 + i / 48 * 0.8 : 0.8 + (i - 48) / 48 * 0.22; rays.push([f * r, y]); rays.push([-f * r, y]); }
+  }
+  const kin = new Float32Array(rays.length * 4);
+  rays.forEach(([x, y], i) => kin.set([x - 400 * d0[0], y - 400 * d0[1], -400 * d0[2], 0], 4 * i));
+  const code = ['', '@fragment fn fsTrace(@builtin(position) fc: vec4f) -> @location(0) vec4f {', '  let i = u32(fc.y) * 64u + u32(fc.x);',
+    '  if (i >= arrayLength(&kin)) { return vec4f(0.0); }', '  pxCells = 0.25;', '  let k = U.cam2.x;', '  let d = normalize(vec3f(0.0, -k, -1.0));',
+    '  let gs = traceGlass(kin[i].xyz, d, 0.0, 0u);', '  kout[4u * i] = vec4f(gs.cov, gs.card, gs.cardP);', '  kout[4u * i + 1u] = vec4f(gs.bP, (gs.tBehind.x + gs.tBehind.y + gs.tBehind.z) / 3.0);',
+    '  kout[4u * i + 2u] = vec4f(gs.bD, (gs.tCard.x + gs.tCard.y + gs.tCard.z) / 3.0);', '  kout[4u * i + 3u] = vec4f(gs.tIn, 0.0, 0.0, 0.0);', '  return vec4f(0.0);', '}'].join('\n');
+  const res = await fragKernel(t.light, code, 'fsTrace', { OPTICS: C.OPTICS.REFRACT }, kin, rays.length * 4);
+  // per term, every ray's difference (the f64 tracer's tables are the engine's, so the two meet but at f32's rounding and
+  // where a ray falls on a row between two segments: a few rays, so the 99th percentile and the worst are both told)
+  function compare(nG) {
+    const e = { card: [], bP: [], bD: [], tB: [], tC: [] }, w = { cov: 0, n: 0, cards: 0, skipped: 0 };
+    rays.forEach((ry, i) => {
+      const o = [kin[4 * i], kin[4 * i + 1], kin[4 * i + 2]], js = jsTrace(rec, o, d0, nG), g = res.subarray(16 * i, 16 * i + 16);
+      if ((g[0] > 0.5) !== (js.cov === 1)) { w.cov++; return; }
+      if (!js.cov) return;
+      if (js.near || js.lost) { w.skipped++; return; }
+      w.n++;
+      if (js.card) {
+        if (g[1] < 0.5) { w.cov++; return; }
+        w.cards++;
+        e.card.push(Math.hypot(g[2] - js.card[0], g[3] - js.card[1]));
+        e.tC.push(Math.abs(g[11] - js.tCard.reduce((a, b) => a + b) / 3));
+      }
+      if (js.tir) return;
+      e.bP.push(Math.hypot(g[4] - js.bP[0], g[5] - js.bP[1], g[6] - js.bP[2]));
+      e.bD.push(Math.hypot(g[8] - js.bD[0], g[9] - js.bD[1], g[10] - js.bD[2]));
+      e.tB.push(Math.abs(g[7] - js.tBehind.reduce((a, b) => a + b) / 3));
+    });
+    for (const k of Object.keys(e)) {
+      const a = e[k].sort((x, y) => x - y);
+      w[k] = { worst: a.length ? a[a.length - 1] : 0, p99: a.length ? a[Math.floor(0.99 * (a.length - 1))] : 0, median: a.length ? a[a.length >> 1] : 0, n: a.length };
+    }
+    return w;
+  }
+  const out = { at15: compare(1.5), at145: compare(1.45), rays: rays.length, errors: t.errors };
+  t.light.destroy();
+  return out;
+};
+
+/** An rgba16float texture read back whole (N x N), as halves. */
+async function readHalfTex(tex, N) {
+  const d = device, bpr = N * 8, b = d.createBuffer({ size: bpr * N, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+  const e = d.createCommandEncoder();
+  e.copyTextureToBuffer({ texture: tex }, { buffer: b, bytesPerRow: bpr }, [N, N]);
+  d.queue.submit([e.finish()]);
+  await b.mapAsync(GPUMapMode.READ);
+  const u = new Uint16Array(b.getMappedRange().slice(0));
+  b.unmap(); b.destroy();
+  return u;
+}
+function halfToFloat(h) {
+  const s = h & 0x8000 ? -1 : 1, e = (h >> 10) & 31, f = h & 1023;
+  if (e === 0) return s * f * Math.pow(2, -24);
+  if (e === 31) return f ? NaN : s * Infinity;
+  return s * (1 + f / 1024) * Math.pow(2, e - 15);
+}
+/**
+ * The caustics' sums, counters and resolved texture for a set of optics (the work done in rounds), the
+ * glass at home in the sun; the share of the direct light per texel worked out here from the sums (f64)
+ * and the engine's resolve done again here (the light's disc seen past the glass, Vogel's 16 taps), to
+ * hold the resolved texture against.
+ */
+async function causticRun(optics) {
+  const t = await opticsLight(optics | C.OPTICS.CAUSTICS);
+  const ins = t.light.inspect(), N = ins.causticTex, d = device;
+  const rb = d.createBuffer({ size: (3 * N * N + 8) * 4, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+  const enc = d.createCommandEncoder();
+  enc.copyBufferToBuffer(ins.causticSums, 0, rb, 0, (3 * N * N + 8) * 4);
+  d.queue.submit([enc.finish()]);
+  await rb.mapAsync(GPUMapMode.READ);
+  const all = new Int32Array(rb.getMappedRange().slice(0));
+  rb.unmap();
+  const fr = t.light.stats().caustics[0].frame, jb = t.light._causticJob(0, t.pose), J = jb.data, h2 = J[24], tau = fr.tau;
+  const L = [J[12], J[13], J[14]], G = [J[28], J[29], J[30]], tanA = J[31];
+  const W = fr.W, H = fr.H, Rt = fr.Rt;
+  const cOf = j => (j < Rt ? L[1] : L[2]);
+  const share = new Float64Array(W * H), flat = new Float64Array(W * H);
+  let maxShare = 0, minShare = 0, sumPos = 0, sumNeg = 0, outside = 0;
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    const at = 3 * (j * N + i), v = (all[at] + all[at + 1] + all[at + 2]) / 3 / ins.splatScale;
+    if (i >= W || j >= H) { if (v !== 0) outside++; continue; }
+    const sh = v * h2 / (tau * tau * Math.max(cOf(j), 1e-3));
+    share[j * W + i] = sh; flat[j * W + i] = v * h2 / (tau * tau);
+    maxShare = Math.max(maxShare, sh); minShare = Math.min(minShare, sh);
+    if (v > 0) sumPos += v; else sumNeg -= v;
+  }
+  // the share over blocks of 8 x 8 texels (some 100 photons each: the grid's own noise averaged out)
+  let blockMin = 0, blockMax = 0;
+  for (let j0 = 0; j0 + 8 <= H; j0 += 8) for (let i0 = 0; i0 + 8 <= W; i0 += 8) {
+    let sb = 0;
+    for (let j = j0; j < j0 + 8; j++) for (let i = i0; i < i0 + 8; i++) sb += share[j * W + i];
+    blockMin = Math.min(blockMin, sb / 64); blockMax = Math.max(blockMax, sb / 64);
+  }
+  // the resolve again (f64): the texel's room point, the disc's radius in texels past the glass, the taps
+  const vogel = (i, n) => { const r = Math.sqrt((i + 0.5) / n), th = i * 2.39996323; return [r * Math.cos(th), r * Math.sin(th)]; };
+  const resolveJs = src => {
+    const out = new Float64Array(W * H);
+    for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+      const x = J[16] + (i + 0.5) * tau;
+      const X = j < Rt ? [x, J[22], J[20] - (j + 0.5) * tau] : [x, J[22] + (j - Rt + 0.5) * tau, fr.zw];
+      const dist = Math.max(0, (G[0] - X[0]) * L[0] + (G[1] - X[1]) * L[1] + (G[2] - X[2]) * L[2]);
+      const r = Math.min(Math.max(dist * tanA / tau, 0), 6);
+      if (r < 0.5) { out[j * W + i] = src[j * W + i]; continue; }
+      let sum = 0, n = 0;
+      for (let k = 0; k < 16; k++) {
+        const v = vogel(k, 16), qi = Math.round(i + r * v[0]), qj = Math.round(j + r * v[1]);
+        if (qi < 0 || qj < 0 || qi >= W || qj >= H) continue;
+        sum += src[qj * W + qi]; n++;
+      }
+      out[j * W + i] = sum / Math.max(n, 1);
+    }
+    return out;
+  };
+  const front = t.light.per[0].caus.front, tex = ins.causticTextures[0][front];
+  const raw = await readHalfTex(tex, N), gpu = new Float64Array(W * H);
+  let blurred = 0;
+  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const o = 4 * (j * N + i); gpu[j * W + i] = (halfToFloat(raw[o]) + halfToFloat(raw[o + 1]) + halfToFloat(raw[o + 2])) / 3; }
+  const errOf = ref => {
+    const e = [];
+    for (let k = 0; k < W * H; k++) if (ref[k] !== 0 || gpu[k] !== 0) e.push(Math.abs(gpu[k] - ref[k]) / (1 + Math.abs(ref[k])));
+    e.sort((x, y) => x - y);
+    return { n: e.length, p99: e.length ? e[Math.floor(0.99 * (e.length - 1))] : 0, worst: e.length ? e[e.length - 1] : 0 };
+  };
+  const res = resolveJs(share), resFlat = resolveJs(flat);
+  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+    const x = J[16] + (i + 0.5) * tau, X = j < Rt ? [x, J[22], J[20] - (j + 0.5) * tau] : [x, J[22] + (j - Rt + 0.5) * tau, fr.zw];
+    if (Math.max(0, (G[0] - X[0]) * L[0] + (G[1] - X[1]) * L[1] + (G[2] - X[2]) * L[2]) * tanA / tau >= 0.5) blurred++;
+  }
+  const cnt = {};
+  ins.counters.forEach((k, i) => { cnt[k] = all[3 * N * N + i] / ins.countScale; });
+  const misplaced = (sumPos + sumNeg) / Math.max(cnt.landed + cnt.takenBack, 1);
+  const out = { maxShare, minShare, blockMin, blockMax, sumPos, sumNeg, misplaced, outside, counters: cnt, made: t.light.stats().caustics[0].made, rounds: t.rounds, errors: t.errors, S: jb.S,
+    atlas: { W, H, tau, h: jb.h, blurred }, resolve: errOf(res), resolveNoNL: errOf(resFlat) };
+  t.light.destroy();
+  return out;
+}
+T.caustics = async () => {
+  const O = C.OPTICS;
+  return {
+    straight: await causticRun(0),
+    bent: await causticRun(O.REFRACT),
+    followed: await causticRun(O.REFRACT | O.OUTER | O.INNER | O.TIR),
+    dropped: await causticRun(O.REFRACT | O.TIR)
+  };
+};
+
+/** Whole frames with every optic: no NaN or infinity, the edge exact; the optics change the glass, not the room. */
+T.optframe = async () => {
+  const d = await dev(), out = {};
+  for (const [name, optics] of [['all', 'all'], ['core', 'core']]) {
+    const t = await opticsLight(optics, { raw: true }, 'rgba32float');
+    const W = 196, H = 426;
+    await t.light.setSize({ w: W, h: H, dpr: 1, cellPx: 0.745 });
+    const pose = { camera: { cx: W / 2, cy: H / 2, s: 0.745, roll: 0 }, glass: { x: 0, y: 0, theta: 0, k: 1 } };
+    const target = d.createTexture({ size: [W, 32], format: 'rgba32float', usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC });
+    const res = {};
+    for (const [ln, lights, edge] of [['sun', [S.sunState(t.scene), null, 0], '#ece9e2'], ['moon', [S.moonState(t.scene), null, 0], '#090a0c'], ['half way', [S.sunState(t.scene), S.moonState(t.scene), 0.5], '#7a7977']]) {
+      t.light.setLights(...lights);
+      await t.light.setInputs({ edge });
+      let now = t.now + 1000, rounds = 0;
+      do {
+        const enc = d.createCommandEncoder();
+        t.light.encode(enc, { view: target.createView(), width: W, height: 1 }, pose, { now, slices: 8, tile: { x: 0, y: 0, w: W, h: H } });
+        d.queue.submit([enc.finish()]); await d.queue.onSubmittedWorkDone();
+        now += 250; rounds++;
+      } while (t.light.stats().slicesPending > 0 && rounds < 400);
+      now += 1000;
+      const f = new Float32Array(W * H * 4), bpr = Math.ceil(W * 16 / 256) * 256;
+      for (let y0 = 0; y0 < H; y0 += 32) {
+        const enc = d.createCommandEncoder();
+        t.light.encode(enc, { view: target.createView(), width: W, height: 32 }, pose, { now, slices: 0, tile: { x: 0, y: y0, w: W, h: H } });
+        const rb = d.createBuffer({ size: bpr * 32, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+        enc.copyTextureToBuffer({ texture: target }, { buffer: rb, bytesPerRow: bpr }, [W, 32]);
+        d.queue.submit([enc.finish()]);
+        await rb.mapAsync(GPUMapMode.READ);
+        const raw = new Float32Array(rb.getMappedRange().slice(0));
+        for (let y = 0; y < 32 && y0 + y < H; y++) f.set(raw.subarray(y * bpr / 4, y * bpr / 4 + W * 4), (y0 + y) * W * 4);
+        rb.unmap(); rb.destroy();
+      }
+      let nan = 0, edgeOff = 0;
+      for (let i = 0; i < f.length; i++) if (!Number.isFinite(f[i]) || f[i] < -100) nan++;
+      const want = [1, 3, 5].map(i => parseInt(edge.slice(i, i + 2), 16));
+      for (const y of [0, H - 1]) for (let x = 0; x < W; x++) for (let k = 0; k < 3; k++) if (Math.round(f[4 * (y * W + x) + k] * 255) !== want[k]) edgeOff++;
+      res[ln] = { nan, edgeOff, f: ln === 'sun' ? Array.from(f) : null };
+    }
+    out[name] = res;
+    t.light.destroy();
+  }
+  // where the optics change the picture: the glass (its middle third across, the upper bulb) and the wall's corner (none)
+  const a = out.all.sun.f, b = out.core.sun.f, W = 196, H = 426;
+  const diff = (x0, x1, y0, y1) => { let s = 0, n = 0; for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) for (let k = 0; k < 3; k++) { s += Math.abs(a[4 * (y * W + x) + k] - b[4 * (y * W + x) + k]); n++; } return s / n; };
+  const r = { glass: diff(70, 126, 120, 180), rim: diff(20, 40, 300, 340), wall: diff(2, 12, 150, 200) };
+  out.all.sun.f = null; out.core.sun.f = null;
+  return { out, diff: r };
+};
+
+/** The still renderer end to end: a still drawn in its Worker, its PNG, its mask and metrics (and the edge's rows measured again here, against the still's edge and another). */
+T.still = async () => {
+  const w = new Worker('/lab/light/stills.mjs', { type: 'module' });
+  const still = { v: 1, name: 'light-gpu', about: 'a small probe still', size: { w: 180, h: 390, dpr: 1 }, light: { kind: 'sun' }, edge: '#ece9e2',
+    sand: { synthetic: true }, pose: { scale: 0.68 }, quality: { optics: 'all', causticSpacing: 1.5 }, render: { band: 64, slices: 8 } };
+  const r = await new Promise((resolve, reject) => {
+    w.onmessage = ev => { if (ev.data.progress) return; resolve(ev.data); };
+    w.onerror = e => reject(new Error(e.message || 'worker'));
+    w.postMessage({ id: 1, still, sand: null });
+  });
+  w.terminate();
+  if (!r.ok) return { ok: false, error: r.error, errors: r.errors };
+  const PNG = await import('/lab/light/png.mjs'), SS = await import('/lab/light/still-scene.mjs');
+  const img = await PNG.decodePNG(r.png), mask = await PNG.decodePNG(r.mask);
+  const again = SS.stillMetrics(img.rgba, img.w, img.h, { edge: '#ece9e2', dpr: 1, mask: mask.rgba });
+  const other = SS.stillMetrics(img.rgba, img.w, img.h, { edge: '#000000', dpr: 1, mask: mask.rgba });
+  return { ok: true, w: img.w, h: img.h, mw: mask.w, mh: mask.h, metrics: r.metrics, again: { edge: again.edge, regions: again.regions }, other: { edge: other.edge } };
+};
+
 window.__case = async (name, arg) => {
   T.uncaptured = [];
   try { const r = await T[name](arg); if (device) await device.queue.onSubmittedWorkDone(); return { ok: true, r, uncaptured: T.uncaptured }; }
@@ -481,15 +864,15 @@ window.__ready = true;
       return r.r;
     }
 
-    var c = await run('compile');
+    var c = wanted('compile') && await run('compile');
     if (c) {
       var bad = Object.keys(c.out).filter(function (k) { return c.out[k].length; });
-      check(bad.length === 0 && c.errors.length === 0, 'compile: every pipeline\'s WGSL compiles (composite, shadow raw, mip, soft, bake, occupancy); createLight comes up clean (' + c.build + ')',
+      check(bad.length === 0 && c.errors.length === 0, 'compile: every pipeline\'s WGSL compiles (' + Object.keys(c.out).join(', ') + '); createLight comes up clean (' + c.build + ')',
         bad.map(function (k) { return k + ': ' + c.out[k].slice(0, 2).join(' | '); }).join('; ') + c.errors.join('; '));
       check(c.control > 0, 'control: a composite whose blendOver is renamed does not compile');
     }
 
-    var l = await run('lathe', false), lp = await run('lathe', true);
+    var l = wanted('lathe') && await run('lathe', false), lp = l && await run('lathe', true);
     if (l && lp) {
       var faults = [], ctl = [];
       Object.keys(l).forEach(function (k) {
@@ -502,13 +885,13 @@ window.__ready = true;
       check(ctl.length === 0, 'control: the same tables 0.01 cell wider are off by more than 2e-3', 'not off: ' + ctl.join(', '));
     }
 
-    var b = await run('blend');
+    var b = wanted('blend') && await run('blend');
     if (b) {
       check(b.worst <= 1 && b.partial > 1000, 'blend: blendOver is the browser\'s "over" in sRGB-encoded space, within 1/255 (' + b.worst + '), ' + b.partial + ' partial alphas and rgb > a among them');
       check(b.worstLinear > 1, 'control: an "over" in linear light differs by ' + b.worstLinear + '/255 at partial alpha');
     }
 
-    var w = await run('window');
+    var w = wanted('window') && await run('window');
     if (w) {
       var wf = Object.keys(w).filter(function (k) { return !(w[k].worst < 0.06 && w[k].mean < 0.01 && w[k].lit > 20 && w[k].lit < w[k].n - 20); });
       check(wf.length === 0, 'window: windowLight is the light\'s disc seen through the opening and between the bars (quadrature, 48 x 48 a disc): ' +
@@ -517,7 +900,7 @@ window.__ready = true;
         Object.keys(w).map(function (k) { return w[k].worstShift.toFixed(2); }).join(', ') + ')');
     }
 
-    var s = await run('shadow');
+    var s = wanted('shadow') && await run('shadow');
     if (s) {
       Object.keys(s).forEach(function (k) {
         var x = s[k], e = x.engine, a = x.analytic, tx = x.texel;
@@ -531,7 +914,7 @@ window.__ready = true;
         'control: the sharp and the veiled shadow each fit their own light, not the other\'s (widths ' + sh.engine.w.toFixed(1) + ' and ' + ve.engine.w.toFixed(1) + ' cells)');
     }
 
-    var f = await run('frame');
+    var f = wanted('frame') && await run('frame');
     if (f) {
       var ff = [];
       Object.keys(f).forEach(function (k) {
@@ -552,6 +935,79 @@ window.__ready = true;
       check(dist(ip.noGlass.bed, ip.noGlass.wall) <= 40 && dist(ip.noGlass.bed, ip.rest.bed) > 40,
         'alpha.glass 0: the assembly is gone, the room shows where the bed was (' + ip.noGlass.bed.join(',') + ', the wall beside ' + ip.noGlass.wall.join(',') + ')');
       console.log('       stats ' + JSON.stringify(f.stats));
+    }
+
+    /* ---- the optics (A2b) ---- */
+    var bd = wanted('bend') && await run('bend', false), bdc = bd && await run('bend', true);
+    if (bd && bdc) {
+      check(bd.snell < 2e-6 && bd.back < 2e-5 && bd.recip < 1e-3 && bd.schlickOff < 2e-6 && bd.tirWrong === 0 && bd.mirrorOff === 0 && bd.nTir > 100 && Math.abs(bd.r0 - 0.04) < 1e-4,
+        'bend: Snell\'s law into the glass (worst ' + bd.snell.toExponential(1) + ') and back out (' + bd.back.toExponential(1) + '); R Schlick\'s at the air side (' + bd.schlickOff.toExponential(1) +
+        '), the same both ways through the surface (' + bd.recip.toExponential(1) + '), 0.04 head on; past the critical angle mirrored whole (' + bd.nTir + ' of ' + bd.n + ', none wrong)', JSON.stringify(bd));
+      check(bdc.recip > 0.1, 'control: R taken at the incident side\'s angle is not the same both ways (' + bdc.recip.toFixed(3) + ')');
+    }
+
+    var tr = wanted('trace') && await run('trace');
+    if (tr) {
+      var a15 = tr.at15, a145 = tr.at145, okT = a15.cov <= 2 && a15.n > 600 && a15.cards > 200 &&
+        a15.card.p99 < 5e-4 && a15.bD.p99 < 2e-5 && a15.bP.p99 < 2e-3 && a15.tB.p99 < 2e-5 && a15.tC.p99 < 2e-5 &&
+        a15.card.worst < 5e-3 && a15.bD.worst < 2e-4 && a15.bP.worst < 0.01;
+      check(okT && tr.errors.length === 0, 'trace: traceGlass under REFRACT against an f64 tracer through the same tables (' + a15.n + ' rays, ' + a15.cards + ' to the sand\'s card; 99th percentile, worst): card ' +
+        a15.card.p99.toExponential(1) + ', ' + a15.card.worst.toExponential(1) + ' cells; way out ' + a15.bP.p99.toExponential(1) + ' cells, ' + a15.bD.p99.toExponential(1) + ' rad; let through ' +
+        a15.tB.p99.toExponential(1) + ' / ' + a15.tC.p99.toExponential(1) + '; coverage differs on ' + a15.cov, JSON.stringify(a15) + tr.errors.join('; '));
+      check(a145.card.p99 > 20 * Math.max(a15.card.p99, 1e-3) && a145.bD.p99 > 20 * Math.max(a15.bD.p99, 1e-5),
+        'control: the f64 tracer at n 1.45 is off the engine\'s (card ' + a145.card.p99.toFixed(2) + ' cells, way out ' + a145.bD.p99.toFixed(3) + ' rad at the 99th percentile)');
+    }
+
+    var ca = wanted('caustics') && await run('caustics');
+    if (ca) {
+      var bal = function (x) { var c = x.counters; return (c.landed + c.escaped + c.absorbed + c.lost - c['in']) / Math.max(c['in'], 1); };
+      var sg = function (x) { return ((x.sumPos - x.sumNeg) - (x.counters.landed - x.counters.takenBack)) / Math.max(x.counters['in'], 1); };
+      var runs = ['straight', 'bent', 'followed', 'dropped'], made = runs.every(function (k) { return ca[k].made && ca[k].counters['in'] > 1000 && ca[k].errors.length === 0 && ca[k].outside === 0; });
+      check(made, 'caustics: made under four sets of optics, each with its photons in the glass (' + runs.map(function (k) { return k + ' ' + Math.round(ca[k].counters['in']); }).join(', ') + '), nothing outside the atlas',
+        JSON.stringify(runs.map(function (k) { return [k, ca[k].made, ca[k].outside, ca[k].errors]; })));
+      var st = ca.straight;
+      check(st.misplaced < 1e-3 && Math.abs(st.counters.landed - st.counters.takenBack) < 1e-3 * st.counters['in'],
+        'caustics: where the glass bends nothing (no REFRACT) the photons\'s light and the straight light the shadow map has cancel: ' + (100 * st.misplaced).toFixed(3) +
+        ' % of it not where the other is (one texel at most ' + Math.max(st.maxShare, -st.minShare).toFixed(2) + ' of the light: a photon\'s sand or part met a hair apart), landed ' +
+        Math.round(st.counters.landed) + ' against taken back ' + Math.round(st.counters.takenBack), JSON.stringify(st));
+      check(ca.bent.misplaced > 0.05, 'control: bent by Snell they do not: ' + (100 * ca.bent.misplaced).toFixed(1) + ' % moved (a texel from ' + ca.bent.minShare.toFixed(2) + ' to ' + ca.bent.maxShare.toFixed(2) + ' of the light)');
+      check(runs.every(function (k) { return Math.abs(bal(ca[k])) < 0.005 && Math.abs(sg(ca[k])) < 0.001; }),
+        'caustics: every photon in the glass is accounted for (landed, escaped, absorbed or lost: ' + runs.map(function (k) { return (100 * bal(ca[k])).toFixed(3) + ' %'; }).join(', ') +
+        '); the atlas holds what landed less what was taken back (' + runs.map(function (k) { return (100 * sg(ca[k])).toFixed(3) + ' %'; }).join(', ') + ')', JSON.stringify(runs.map(function (k) { return ca[k].counters; })));
+      var dl = ca.dropped.counters, fl = ca.followed.counters;
+      check(fl.lost < 0.5 * dl.lost && fl.landed + fl.escaped > dl.landed + dl.escaped + 0.5 * (dl.lost - fl.lost),
+        'caustics: the reflections are followed (OUTER, INNER): lost ' + (100 * fl.lost / fl['in']).toFixed(1) + ' % of the light in the glass against ' + (100 * dl.lost / dl['in']).toFixed(1) +
+        ' % when dropped; what they carry lands or leaves (' + Math.round(fl.landed + fl.escaped) + ' against ' + Math.round(dl.landed + dl.escaped) + ')');
+      check(runs.every(function (k) { return ca[k].blockMin > -1.1; }) && ca.bent.blockMin < -0.3,
+        'caustics: no 8 x 8 block of the atlas takes back more than the light brings (the least ' + runs.map(function (k) { return ca[k].blockMin.toFixed(2); }).join(', ') +
+        '; the most ' + runs.map(function (k) { return ca[k].blockMax.toFixed(2); }).join(', ') + '), and the glass\'s light is taken back where it no longer falls (bent ' + ca.bent.blockMin.toFixed(2) + ')');
+      var rs = runs.filter(function (k) { return !(ca[k].resolve.p99 < 3e-3 && ca[k].resolve.worst < 0.05 && ca[k].resolve.n > 1000); });
+      check(rs.length === 0, 'caustics: the resolved texture is the sums\' share of the direct light, blurred by the light\'s disc past the glass, as worked out here (99th percentile ' +
+        runs.map(function (k) { return ca[k].resolve.p99.toExponential(1); }).join(', ') + '; worst ' + runs.map(function (k) { return ca[k].resolve.worst.toFixed(3); }).join(', ') + '; ' +
+        ca.bent.atlas.blurred + ' of ' + (ca.bent.atlas.W * ca.bent.atlas.H) + ' texels blurred)', JSON.stringify(rs.map(function (k) { return [k, ca[k].resolve]; })));
+      check(ca.bent.resolveNoNL.p99 > 10 * Math.max(ca.bent.resolve.p99, 1e-3), 'control: worked out without the plane\'s N.L it is not (' + ca.bent.resolveNoNL.p99.toFixed(3) + ')');
+      var nb = (dl.landed + dl.escaped + dl.absorbed - dl['in']) / dl['in'];
+      check(Math.abs(nb) > 0.01, 'control: without the lost share the dropped run does not balance (' + (100 * nb).toFixed(1) + ' %)');
+      console.log('       caustics ' + JSON.stringify(runs.map(function (k) { return [k, ca[k].counters, ca[k].atlas, ca[k].S, ca[k].rounds]; })));
+    }
+
+    var of = wanted('optframe') && await run('optframe');
+    if (of) {
+      var bad2 = [];
+      ['all', 'core'].forEach(function (v) { Object.keys(of.out[v]).forEach(function (ln) { var x = of.out[v][ln]; if (x.nan || x.edgeOff) bad2.push(v + ' ' + ln + ' ' + JSON.stringify(x)); }); });
+      check(bad2.length === 0, 'optframe: every optic, and the core\'s, under the sun, the moon and half way: no NaN or infinity, the outermost rows exactly the edge', bad2.join('; '));
+      check(of.diff.glass > 0.02 && of.diff.wall < 2 / 255, 'optframe: the optics change the glass (its middle by ' + of.diff.glass.toFixed(3) + '), not the wall far from it (' + of.diff.wall.toFixed(4) + '; the rim ' + of.diff.rim.toFixed(3) + ')', JSON.stringify(of.diff));
+    }
+
+    var sl = wanted('still') && await run('still');
+    if (sl) {
+      var m = sl.metrics || {}, rg = sl.again && sl.again.regions;
+      check(sl.ok && sl.w === 180 && sl.h === 390 && sl.mw === 180 && sl.mh === 390 && m.edge && m.edge.wrong === 0 && sl.again.edge.wrong === 0 && sl.again.edge.px === 2 * 180 &&
+        m.engine && m.engine.errors === 0 && m.errors.length === 0 && rg && rg.glass && rg.glass.px > 1000 && rg.card && rg.card.px > 500 && rg.room && rg.room.px > 1000,
+        'still: drawn in its Worker (' + (m.ms ? m.ms.total + ' ms' : '?') + '): a ' + sl.w + ' x ' + sl.h + ' PNG and its mask; the edge rule\'s rows exact, measured there and here; the mask\'s regions (glass ' +
+        (rg && rg.glass ? rg.glass.px : '?') + ', card ' + (rg && rg.card ? rg.card.px : '?') + ', room ' + (rg && rg.room ? rg.room.px : '?') + ' pixels)',
+        sl.ok ? JSON.stringify({ edge: m.edge, errors: m.errors, engine: m.engine, regions: rg }) : sl.error + ' ' + JSON.stringify(sl.errors || []));
+      if (sl.ok) check(sl.other.edge.wrong === 2 * 180, 'control: the same rows against another edge colour are all counted off (' + sl.other.edge.wrong + ')');
     }
   } catch (e) {
     check(false, 'the suite ran to its end', e && e.stack || e);
