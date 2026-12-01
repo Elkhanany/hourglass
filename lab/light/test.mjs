@@ -724,12 +724,15 @@ async function blurTest() {
   const breaks = w.rafMedian > 1.25 * o.rafMedian || (w.skipped / Math.max(1, w.frames)) > (o.skipped / Math.max(1, o.frames)) + 0.05;
   R.costs.blur = { with: w, without: o, costMs: w.gpuMs - o.gpuMs, breaks, note: 'estimated: frames\' time from submit to done with the panel over the live canvas, less without' };
 }
-/** The live loop's frames over ms: [rows]. */
+/** The live loop's frames over ms, and on until one of them is drawn (a slow GPU's frame can outlast ms; 30 s more at most): [rows]. */
 function liveStats(ms) {
   return new Promise(r => {
     const rows = [], was = live.sink, t0 = nowMs();
-    live.sink = row => { rows.push(row); if (was) was(row); };
-    setTimeout(async () => { live.sink = was; await device.queue.onSubmittedWorkDone(); await sleep(50); r(rows); }, ms);
+    let drawn = 0, over = false;
+    const end = async () => { if (over) return; over = true; live.sink = was; await device.queue.onSubmittedWorkDone(); await sleep(50); r(rows); };
+    live.sink = row => { rows.push(row); if (!row.skipped) drawn++; if (was) was(row); if (drawn && nowMs() - t0 >= ms) end(); };
+    setTimeout(() => { if (drawn) end(); }, ms);
+    setTimeout(end, ms + 30000);
   });
 }
 
@@ -763,7 +766,7 @@ async function runLong() {
   const owner = { shape: prefs.shape, grain: prefs.grain }, heavy = { shape: heaviestShape() };
   Object.assign(R.long, { owner, heaviest: heavy, segments: [], minutes: [], bursts: [], ended: 'running' });
   measuring(true, 'The long run');
-  const run = longRun = { phase: null, t: 0, seg: null, segAcc: null, minAcc: null, minute: 0, guard: M.newGuard(), window: [], pendingBurst: false };
+  const run = longRun = { phase: null, t: 0, seg: null, segAcc: null, minAcc: null, minute: 0, guard: M.newGuard(), window: [], pendingBurst: false, kept: [] };
   let stopped = false;
   try {
     for (const ph of L.phases) {
@@ -790,7 +793,7 @@ async function runLong() {
           if (sg.index !== run.seg.index) closeSegment(run, sg);
           const mi = Math.floor(t1 / 60);
           if (mi !== run.minute) {
-            R.long.minutes.push(accOut(run.minAcc, { phase: ph.id, minute: run.minute }));
+            keep(run, R.long.minutes, run.minAcc, { phase: ph.id, minute: run.minute });
             run.minAcc = newAcc(); run.minute = mi;
             store.set(RUN, { ...(store.get(RUN, sessionStorage) || {}), minute: mi, phase: ph.id, segment: run.seg.kind }, sessionStorage);
             renderLong();
@@ -813,26 +816,30 @@ async function runLong() {
         };
       });
       live.sink = null;
-      if (run.segAcc.frames) R.long.segments.push(accOut(run.segAcc, { phase: ph.id, index: run.seg.index, kind: run.seg.kind }));
-      if (run.minAcc.frames) R.long.minutes.push(accOut(run.minAcc, { phase: ph.id, minute: run.minute }));
+      if (run.segAcc.frames) keep(run, R.long.segments, run.segAcc, { phase: ph.id, index: run.seg.index, kind: run.seg.kind });
+      if (run.minAcc.frames) keep(run, R.long.minutes, run.minAcc, { phase: ph.id, minute: run.minute });
     }
   } catch (e) { fail('the long run: ' + String(e && e.message || e)); stopped = true; }
   live.onFrame = null; live.sink = null;
   if (stopNow) stopped = true;
   R.long.ended = stopped ? `stopped at minute ${Math.floor(run.t / 60)} (${run.phase})` : 'done';
-  R.long.totals = totals(R.long.segments);
   store.del(RUN, sessionStorage);
   try { if (wake) await wake.release(); } catch (e) { /* (gone) */ }
   wake = null; longRun = null;
   live.mode = 'light'; showMode(live.lightOn ? 'light' : 'sand');
   await pauseLive();
+  // (the run's last frames are done now: each summary made again with every frame's GPU time, which comes after the frame)
+  for (const k of run.kept) k.list[k.i] = accOut(k.acc, k.extra);
+  R.long.totals = totals(R.long.segments);
   await useGlass(prefs.shape, prefs.grain);
   resumeLive();
   measuring(false);
   render();
 }
+/** A segment's or a minute's summary into list, kept with what it is made of (made again at the run's end). */
+function keep(run, list, acc, extra) { run.kept.push({ list, i: list.push(accOut(acc, extra)) - 1, acc, extra }); }
 function closeSegment(run, next) {
-  R.long.segments.push(accOut(run.segAcc, { phase: run.phase, index: run.seg.index, kind: run.seg.kind }));
+  keep(run, R.long.segments, run.segAcc, { phase: run.phase, index: run.seg.index, kind: run.seg.kind });
   run.segAcc = newAcc(); run.seg = next;
   live.mode = next.kind; showMode(live.lightOn ? live.mode : 'sand');
   const cur = store.get(RUN, sessionStorage) || {};

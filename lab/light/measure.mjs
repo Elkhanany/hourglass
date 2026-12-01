@@ -139,8 +139,8 @@ export function guardStep(g, now, ratio) {
  *  while a burst runs or the page is hidden).
  * ---------------------------------------------------------------------------------------- */
 export const LONG_RUN = Object.freeze({ seg: 30, flipAt: 15, burst: 300, phases: Object.freeze([Object.freeze({ id: 'owner', s: 1200 }), Object.freeze({ id: 'heaviest', s: 600 })]) });
-/** ?quick=1: the same schedule in seconds. */
-export const LONG_QUICK = Object.freeze({ seg: 2, flipAt: 1, burst: 4, phases: Object.freeze([Object.freeze({ id: 'owner', s: 4 }), Object.freeze({ id: 'heaviest', s: 4 })]) });
+/** ?quick=1: the same schedule in seconds (segments of 4 s: a software adapter's frame with the light can take one or two). */
+export const LONG_QUICK = Object.freeze({ seg: 4, flipAt: 2, burst: 8, phases: Object.freeze([Object.freeze({ id: 'owner', s: 8 }), Object.freeze({ id: 'heaviest', s: 8 })]) });
 /** The segment at t s into a phase: { index, kind: 'sand' | 'light', minute }. */
 export function segmentAt(t, L) {
   const index = Math.max(0, Math.floor(t / L.seg));
