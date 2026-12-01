@@ -783,7 +783,7 @@ async function stillChecks(S) {
   for (var p2 = 0; p2 < W * H; p2++) img[4 * p2 + 3] = 255;
   for (var y = 10; y < 20; y++) for (var x = 10; x < 30; x++) { mask[4 * (y * W + x)] = 255; if (x >= 20) mask[4 * (y * W + x) + 2] = 255; img[4 * (y * W + x)] = 100; }
   var mt = SS.stillMetrics(img, W, H, { edge: '#ece9e2', dpr: 2, mask: mask, band: 2 });
-  check(JSON.stringify(rows3) === '[0,1,2,2553,2554,2555]' && /fromEdge < dpr\.y/.test(comp) && mt.edge.wrong === 0 && mt.edge.rows === 4 &&
+  check(JSON.stringify(rows3) === '[0,1,2,2553,2554,2555]' && /fromEdge < dpr\.y/.test(comp) && mt.edge.wrong === 0 && mt.edge.px === 4 * W &&
     mt.regions.glass.px === 200 && mt.regions.card.px === 100 && mt.regions.glass.mean[0] === 100 && mt.regions.room.px === W * H - 200,
     'a still\'s metrics: the edge rule\'s exact rows as the composite has them (3 each end at dpr 3), the pixels there that are not the edge, the regions by the mask (glass, card, part, room) with their means');
   img[0] = 0;
