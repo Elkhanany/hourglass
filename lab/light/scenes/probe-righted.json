@@ -1,0 +1,12 @@
+{
+  "v": 1,
+  "name": "probe-righted",
+  "about": "The probe with the room righted by a half turn (C1c's alternative: roll pi, the table at the screen's top); the synthetic sand, every optic. A test scene: the edge rows and the metrics under roll.",
+  "size": { "w": 393, "h": 852, "dpr": 3 },
+  "glass": { "shape": "classic", "q": 1.08 },
+  "light": { "kind": "sun" },
+  "edge": "#ece9e2",
+  "sand": { "synthetic": true },
+  "pose": { "scale": 1.4922, "roll": 3.141592653589793 },
+  "quality": { "optics": "all" }
+}

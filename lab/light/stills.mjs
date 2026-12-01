@@ -8,9 +8,17 @@
  *                                    still.sand names one (A1's snapshots: premultiplied, the glass
  *                                    frame, written into the engine's sand layer as they are)
  *   out:  { id, progress }           a line on what it is doing
- *         { id, ok: true, png, mask, metrics }   png: the still (RGBA8 PNG bytes); mask: the
- *                                    composite's DEBUG 1 picture (r the glass, g a part, b the card)
+ *         { id, ok: true, png, mask, terms, metrics }   png: the still (RGBA8 PNG bytes); mask: the
+ *                                    composite's DEBUG 1 picture (r the glass, g a part, b the card);
+ *                                    terms: its DEBUG 2 (r the shadow's mean, g the caustics', b the
+ *                                    room's plane; at DPR 1 at most): each when the still's render
+ *                                    asks for it
  *         { id, ok: false, error }
+ * The composite is drawn raw (RAW_OUT: the same bytes, but a pixel that met a NaN comes out with
+ * alpha 0, which the metrics count). The metrics (still-scene.mjs) add the renderer's own: the
+ * caustics' atlas (its peak and the light it moves, off the resolved texture) and the silhouette's
+ * rows (an upright glass's outer surface at ten heights, worked out from its table, against the
+ * mask's).
  *
  * The work is cut into submits each awaited (a software adapter's long submit loses the device): the
  * work due (occupancy, shadow maps, the bakes, the env, the caustics' slices) in rounds into a
@@ -22,10 +30,10 @@ import '../../glass/shapes.js';
 import './engine/profile.js';
 import './engine/pose.js';
 import { createLight, LIGHT_BUILD, OPTICS } from './engine/light.mjs';
-import { resolveStill, meanSandColor, stillMetrics } from './still-scene.mjs';
+import { resolveStill, meanSandColor, stillMetrics, silhouetteRows, silhouetteMeasured, causticOf } from './still-scene.mjs';
 import { encodePNG, decodePNG } from './png.mjs';
 
-export const STILLS_BUILD = 'stills-1';
+export const STILLS_BUILD = 'stills-2';
 
 let device = null, light = null, lost = null;
 const errors = [];
@@ -79,6 +87,33 @@ async function bands(pose, now, Wd, Hd, band) {
   return px;
 }
 
+/** A half float's value. */
+function halfToFloat(h) {
+  const s = h & 0x8000 ? -1 : 1, e = (h >> 10) & 0x1f, f = h & 0x3ff;
+  if (e === 0) return s * f * Math.pow(2, -24);
+  if (e === 31) return f ? NaN : s * Infinity;
+  return s * (1 + f / 1024) * Math.pow(2, e - 15);
+}
+/** The light set A's resolved caustics (the newer texture), the texels in use: their mean of rgb. */
+async function causticShare() {
+  const ins = light.inspect(), cs = light.per && light.per[0] && light.per[0].caus, fr = cs && cs.frame;
+  if (!ins.causticTextures || !cs || !cs.made || !fr) return null;
+  const N = ins.causticTex, tex = ins.causticTextures[0][cs.front], bpr = N * 8;
+  const rb = device.createBuffer({ size: bpr * N, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+  const enc = device.createCommandEncoder();
+  enc.copyTextureToBuffer({ texture: tex }, { buffer: rb, bytesPerRow: bpr }, [N, N]);
+  device.queue.submit([enc.finish()]);
+  await rb.mapAsync(GPUMapMode.READ);
+  const raw = new Uint16Array(rb.getMappedRange().slice(0));
+  rb.unmap(); rb.destroy();
+  const share = new Float64Array(fr.W * fr.H);
+  for (let j = 0; j < fr.H; j++) for (let i = 0; i < fr.W; i++) {
+    const o = 4 * (j * N + i);
+    share[j * fr.W + i] = (halfToFloat(raw[o]) + halfToFloat(raw[o + 1]) + halfToFloat(raw[o + 2])) / 3;
+  }
+  return { share, frame: fr };
+}
+
 async function counters() {
   const ins = light.inspect();
   if (!ins.causticSums) return null;
@@ -104,7 +139,7 @@ export async function renderStill(stillIn, sandPng, progress = () => {}) {
   const geo = P.makeGeometry(s.glass.q, s.glass.shape);
   t = performance.now();
   await light.setScene(s.scene);
-  await light.setQuality({ ...s.quality, debug: 0, raw: false });
+  await light.setQuality({ ...s.quality, debug: 0, raw: true });
   lap('quality', t);
   progress(`quality ${ms.quality} ms`);
   await light.setGlass(geo, P.profile);
@@ -154,20 +189,36 @@ export async function renderStill(stillIn, sandPng, progress = () => {}) {
   const px = await bands(pose, now, Wd, Hd, s.render.band);
   lap('composite', t);
   progress(`composite ${ms.composite} ms`);
-  let mask = null;
+  let mask = null, terms = null;
   if (s.render.mask) {
     t = performance.now();
-    await light.setQuality({ debug: 1 });
+    await light.setQuality({ debug: 1, raw: false });
     mask = await bands(pose, now, Wd, Hd, s.render.band);
-    await light.setQuality({ debug: 0 });
     lap('mask', t);
   }
+  if (s.render.terms) {
+    // (at DPR 1 at most: a shadow's centroid and spread need no finer pixels, and the pass costs as the mask)
+    t = performance.now();
+    const td = Math.min(dpr, 1), Wt = Math.round(w * td), Ht = Math.round(h * td);
+    await light.setQuality({ debug: 2, raw: false });
+    terms = { rgba: await bands(pose, now, Wt, Ht, s.render.band), w: Wt, h: Ht, dpr: Wt / w };
+    lap('terms', t);
+  }
+  await light.setQuality({ debug: 0, raw: false });
   const stats = light.stats();
+  const cau = await causticShare();
+  // the silhouette: an upright glass's outer surface (its table, as the engine traces it) at ten heights
+  const rec = light.glassRec, Pr = self.HourglassLight.profile;
+  // (the composite's own DPR each way: a frame's size in device px is rounded)
+  const dpr2 = { x: Wd / w, y: Hd / h };
+  const want = rec ? silhouetteRows(y => Pr.at(rec.outer, 0, rec.outerY, y), rec.outerY, s.scene.camera.k, pose, dpr2) : null;
   const metrics = {
     still: s.name, about: s.about, build: LIGHT_BUILD, stills: STILLS_BUILD, size: { w, h, dpr, Wd, Hd },
     optics: stats.quality.optics, opticsNames: Object.keys(OPTICS).filter(k => stats.quality.optics & OPTICS[k]),
     pose, sandColor, sand: s.sand,
-    ...stillMetrics(px, Wd, Hd, { edge: s.edge, dpr, mask }),
+    ...stillMetrics(px, Wd, Hd, { edge: s.edge, dpr, mask, terms }),
+    silhouette: mask && want ? silhouetteMeasured(mask, Wd, Hd, dpr2, want) : null,
+    causticAtlas: cau ? causticOf(cau.share, cau.frame) : null,
     caustics: { counters: counts, made: stats.caustics.map(c => c.made), frame: stats.caustics[0].frame },
     engine: { bytes: Math.round(stats.bytes), errors: stats.errors, frames: stats.frames, rounds },
     errors: errors.slice(0, 20)
@@ -175,10 +226,11 @@ export async function renderStill(stillIn, sandPng, progress = () => {}) {
   t = performance.now();
   const png = await encodePNG(Wd, Hd, px, { Software: `hourglass light ${LIGHT_BUILD} ${STILLS_BUILD}`, Still: s.name });
   const maskPng = mask ? await encodePNG(Wd, Hd, mask, { Still: `${s.name} mask` }) : null;
+  const termsPng = terms ? await encodePNG(terms.w, terms.h, terms.rgba, { Still: `${s.name} terms` }) : null;
   lap('png', t);
   ms.total = Math.round(performance.now() - T0);
   metrics.ms = ms;
-  return { png, mask: maskPng, metrics };
+  return { png, mask: maskPng, terms: termsPng, metrics };
 }
 
 self.onmessage = async (ev) => {
@@ -186,8 +238,8 @@ self.onmessage = async (ev) => {
   const progress = m => self.postMessage({ id, progress: m });
   try {
     const out = await renderStill(still, sand ? new Uint8Array(sand) : null, progress);
-    const transfer = [out.png.buffer].concat(out.mask ? [out.mask.buffer] : []);
-    self.postMessage({ id, ok: true, png: out.png, mask: out.mask, metrics: out.metrics }, transfer);
+    const transfer = [out.png.buffer].concat(out.mask ? [out.mask.buffer] : [], out.terms ? [out.terms.buffer] : []);
+    self.postMessage({ id, ok: true, png: out.png, mask: out.mask, terms: out.terms, metrics: out.metrics }, transfer);
   } catch (e) {
     self.postMessage({ id, ok: false, error: String((e && e.stack) || e), errors: errors.slice(0, 20) });
   }

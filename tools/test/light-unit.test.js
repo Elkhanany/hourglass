@@ -26,6 +26,12 @@
  *               draw), stays under a budget
  *   stills      the still renderer's pure parts: the stills in lab/light/scenes/, a still's metrics (the
  *               edge rule's rows, regions by the mask), the sand's mean colour, png.mjs both ways
+ *   metrics     (A3/A4, B.6 (b)) CIEDE2000 against Sharma, Wu and Dalal's pairs; a region's CIELAB;
+ *               the NaN marks (black pixels); the shadow off the room's terms; the silhouette worked
+ *               out for an upright glass against a sphere's own, and measured off a mask; the
+ *               caustics' atlas; a drawing held to its baseline (compareMetrics) within TOLERANCE
+ *   the tool    tools/light-stills.js: the 23 stills and the two sheets as B.8 lists them, each still
+ *               a scene that passes, still 22 between the controls, the sheets kept out of the tree
  * Each check has its control: a copy that breaks the rule must fail it.
  *
  *   node tools/test/light-unit.test.js
@@ -421,6 +427,10 @@ check(diffs.length === 0, 'the eight other shapes: profile.js gives gl.js shapeT
 
     /* ---- the still renderer's pure parts: a still's scene, its metrics, the PNGs ---- */
     await stillChecks(S);
+
+    /* ---- A3/A4: the stills' metrics (B.6 (b)), how a drawing is held to its baseline, the stills' tool ---- */
+    await metricChecks();
+    stillsToolChecks();
   } catch (e) {
     check(false, 'the suite ran to its end', e && e.stack || e);
   }
@@ -858,4 +868,114 @@ async function stillChecks(S) {
   var refused = false;
   try { await PNG.decodePNG(hurt); } catch (e) { refused = /CRC/.test(e.message); }
   check(refused, 'control: a PNG with one bit changed is refused by its CRC');
+}
+
+/* ---- A3/A4: the stills' metrics, their comparison, the stills' tool --------------------------- */
+async function metricChecks() {
+  var SS = await import(require('url').pathToFileURL(path.join(ROOT, 'lab', 'light', 'still-scene.mjs')).href);
+  // CIEDE2000: Sharma, Wu and Dalal (2005), table 1, pairs 1, 2, 7, 17, 25, 26, 27, 34
+  var pairs = [[[50, 2.6772, -79.7751], [50, 0, -82.7485], 2.0425], [[50, 3.1571, -77.2803], [50, 0, -82.7485], 2.8615],
+    [[50, 0, 0], [50, -1, 2], 2.3669], [[50, 2.5, 0], [73, 25, -18], 27.1492], [[60.2574, -34.0099, 36.2677], [60.4626, -34.1751, 39.4387], 1.2644],
+    [[63.0109, -31.0961, -5.8663], [62.8187, -29.7946, -4.0864], 1.2630], [[61.2901, 3.7196, -5.3901], [61.4292, 2.2480, -4.9620], 1.8731],
+    [[2.0776, 0.0795, -1.1350], [0.9033, -0.0636, -0.5514], 0.9082]];
+  var off = pairs.filter(function (q) { return Math.abs(SS.deltaE2000(q[0], q[1]) - q[2]) > 5e-5 || Math.abs(SS.deltaE2000(q[1], q[0]) - q[2]) > 5e-5; });
+  check(off.length === 0, 'CIEDE2000 gives Sharma, Wu and Dalal\'s values for eight of their pairs to 4 decimals, both ways round', JSON.stringify(off));
+  var e76 = function (a, b) { return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]); };
+  check(Math.abs(e76(pairs[0][0], pairs[0][1]) - pairs[0][2]) > 1, 'control: the plain distance in CIELAB (ΔE 1976) misses pair 1 by ' + fmt(e76(pairs[0][0], pairs[0][1]) - pairs[0][2]));
+  var white = SS.linearToLab([1, 1, 1]), grey = SS.linearToLab([0.18, 0.18, 0.18]), red = SS.linearToLab([1, 0, 0]);
+  check(Math.abs(white[0] - 100) < 1e-4 && Math.hypot(white[1], white[2]) < 1e-3 && Math.abs(grey[0] - 49.496) < 0.01 && Math.hypot(grey[1], grey[2]) < 1e-3 &&
+    Math.abs(red[0] - 53.24) < 0.01 && Math.abs(red[1] - 80.09) < 0.02 && Math.abs(red[2] - 67.20) < 0.02,
+    'CIELAB of linear sRGB (D65): white (100, 0, 0), 18 % grey L 49.50 and neutral, the red primary (53.24, 80.09, 67.20)', JSON.stringify([white, grey, red].map(function (v) { return v.map(fmt); })));
+  // a still's pixels: the NaN marks (black, but not in the edge rows), the regions' CIELAB, the shadow off the terms
+  var W = 40, H = 30, dpr = 2, img = new Uint8Array(W * H * 4).fill(200), mask = new Uint8Array(W * H * 4), terms = new Uint8Array(W * H * 4);
+  for (var p = 0; p < W * H; p++) { img[4 * p + 3] = 255; terms[4 * p] = 255; terms[4 * p + 2] = 64; }
+  SS.edgeRows(H, dpr).forEach(function (y) { for (var x = 0; x < W; x++) img.set([0, 0, 0, 255], 4 * (y * W + x)); });
+  img.set([0, 0, 0, 0], 4 * (2 * W + 7));
+  for (var y = 10; y < 14; y++) for (var x = 20; x < 26; x++) terms[4 * (y * W + x)] = 40;
+  for (var y2 = 0; y2 < 3; y2++) for (var x2 = 0; x2 < W; x2++) terms.set([255, 0, 255, 255], 4 * ((27 + y2) * W + x2));
+  var m = SS.stillMetrics(img, W, H, { edge: '#000000', dpr: dpr, mask: mask, terms: { rgba: terms, w: W, h: H, dpr: dpr }, band: 2 });
+  var grey200 = SS.linearToLab([0, 0, 0].map(function () { var c = 200 / 255; return Math.pow((c + 0.055) / 1.055, 2.4); }));
+  check(m.nan === 1 && m.edge.wrong === 0 && m.shadow.px === 24 && m.shadow.cx === 11.5 && m.shadow.cy === 6 && Math.abs(m.shadow.sx - Math.sqrt(35 / 12) / 2) < 1e-3 &&
+    Math.abs(m.shadow.sy - Math.sqrt(1.25) / 2) < 1e-3 && SS.deltaE2000(m.regions.roomMiddle.lab, grey200) < 1e-3,
+    'a still\'s metrics: a pixel the raw composite marked (alpha 0: a NaN met) counted, the black edge rows not; the shadow (the terms\' r below one half, past the room left out): 24 px, centroid (11.5, 6) and spread, CSS px; a region\'s CIELAB', JSON.stringify({ nan: m.nan, shadow: m.shadow }));
+  var t2 = terms.slice(); for (var y3 = 10; y3 < 14; y3++) for (var x3 = 20; x3 < 26; x3++) { t2[4 * (y3 * W + x3)] = 255; t2[4 * (y3 * W + x3 + 0)] = 255; }
+  for (var y4 = 10; y4 < 14; y4++) for (var x4 = 23; x4 < 29; x4++) t2[4 * (y4 * W + x4)] = 40;
+  var m2 = SS.stillMetrics(img, W, H, { edge: '#000000', dpr: dpr, mask: mask, terms: { rgba: t2, w: W, h: H, dpr: dpr }, band: 2 });
+  check(m2.shadow.px === 24 && Math.abs(m2.shadow.cx - 13) < 1e-9, 'control: the shadow moved 3 device px moves its centroid 1.5 CSS px', JSON.stringify(m2.shadow));
+  // the silhouette: a sphere's table seen by the oblique camera reaches sqrt(rho^2 - v^2 / (1 + k^2)) at a height v
+  var rho = 95, N = 1024, rows = new Float32Array(N), kObl = 0.15;
+  for (var i = 0; i < N; i++) { var yy = i / (N - 1) * rho; rows[i] = Math.sqrt(Math.max(0, rho * rho - yy * yy)); }
+  var outerAt = function (v) { return Pr.at(rows, 0, rho, v); };
+  var pose = { camera: { cx: 196.5, cy: 426, s: 1.4922, roll: 0 }, glass: { x: 0, y: 0, theta: 0, k: 1 } };
+  var want = SS.silhouetteRows(outerAt, rho, kObl, pose, 3);
+  var worstS = 0, worstNaive = 0;
+  want.forEach(function (r) {
+    var v = (pose.camera.cy - (r.y + 0.5) / 3) / pose.camera.s, x = Math.sqrt(rho * rho - v * v / (1 + kObl * kObl)), xn = Math.sqrt(rho * rho - v * v);
+    worstS = Math.max(worstS, Math.abs(r.right - (pose.camera.cx + pose.camera.s * x)), Math.abs(r.left - (pose.camera.cx - pose.camera.s * x)));
+    worstNaive = Math.max(worstNaive, Math.abs(r.right - (pose.camera.cx + pose.camera.s * xn)));
+  });
+  check(want.length === 10 && worstS < 0.01, 'the silhouette worked out at ten heights: a sphere\'s table, seen by the oblique camera, reaches the sphere\'s own outline within ' + fmt(worstS) + ' CSS px (its table\'s rows, 1024)');
+  check(worstNaive > 0.5, 'control: the outline without the camera\'s obliqueness (sqrt(rho^2 - v^2)) is off by ' + fmt(worstNaive) + ' CSS px');
+  check(SS.silhouetteRows(outerAt, rho, kObl, { camera: { cx: 0, cy: 0, s: 1, roll: 0.5 }, glass: { x: 0, y: 0, theta: 0, k: 1 } }, 3) === null &&
+    SS.silhouetteRows(outerAt, rho, kObl, { camera: { cx: 0, cy: 0, s: 1, roll: 0 }, glass: { x: 0, y: 0, theta: 1, k: 1 } }, 3) === null,
+    'the silhouette is worked out for an upright glass only (no roll, no turn): none for the others');
+  // measured off a mask: pixels whose centres lie inside the outline
+  var MW = 1179, MH = 2556, mk = new Uint8Array(MW * MH * 4);
+  want.forEach(function (r) { for (var x5 = 0; x5 < MW; x5++) { var cx = (x5 + 0.5) / 3; if (cx > r.left && cx < r.right) mk[4 * (r.y * MW + x5)] = 255; } });
+  var meas = SS.silhouetteMeasured(mk, MW, MH, 3, want);
+  var shifted = new Uint8Array(mk.length); shifted.set(mk.subarray(0, mk.length - 8), 8);
+  var meas2 = SS.silhouetteMeasured(shifted, MW, MH, 3, want);
+  check(meas.rows.length === 10 && meas.worst <= 0.5 / 3 + 1e-9, 'the silhouette measured off a mask that covers the pixels inside the outline: within half a device pixel (' + meas.worst + ' CSS px)');
+  check(meas2.worst > 0.5, 'control: the mask 2 device px to the right is caught (' + meas2.worst + ' CSS px, over the 0.5 allowed)');
+  // a frame whose width in device px is not the CSS width times the DPR (393 CSS px at DPR 0.5 drawn 197 px wide, as Math.round
+  // makes it; here 205, to show it plainly): the composite's own ratio across is the one to measure at
+  var dX = 205 / 393, dY = 0.5, want5 = SS.silhouetteRows(outerAt, rho, kObl, pose, { x: dX, y: dY }), mk5 = new Uint8Array(205 * 426 * 4);
+  want5.forEach(function (r) { for (var x7 = 0; x7 < 205; x7++) { var cx7 = (x7 + 0.5) / dX; if (cx7 > r.left && cx7 < r.right) mk5[4 * (r.y * 205 + x7)] = 255; } });
+  var own = SS.silhouetteMeasured(mk5, 205, 426, { x: dX, y: dY }, want5), nominal = SS.silhouetteMeasured(mk5, 205, 426, 0.5, want5);
+  check(own.worst <= 0.5 / dX + 1e-9, 'the silhouette of a frame not drawn at its nominal DPR across is measured at the composite\'s own ratio (' + own.worst + ' CSS px)');
+  check(nominal.worst > 2, 'control: measured at the nominal DPR it is off by ' + nominal.worst + ' CSS px');
+  // the caustics' atlas
+  var fr = { W: 4, H: 3, tau: 2, x0: -4, Rt: 2, zf: 100, yt: -50 }, share = new Float64Array([0, 0.5, -0.25, 0, 0, 0, 0, 0, 0, 1.5, -0.5, 0.25]);
+  var co = SS.causticOf(share, fr);
+  check(co.peak === 1.5 && co.at.on === 'wall' && co.at.x === -1 && co.at.y === -49 && co.gain === 9 && co.loss === 3,
+    'the caustics\' atlas: its peak (1.5) and where (the wall, x -1, y -49 cells), the light it adds (9 cells^2) and takes back (3)', JSON.stringify(co));
+  // a drawing held to its baseline
+  var base = { still: 'a.all', optics: 191, size: { Wd: 100, Hd: 200 }, edge: { wrong: 0 }, nan: 0,
+    regions: { glass: { px: 5000, lab: [70, 5, 20] }, room: { px: 9000, lab: [80, 4, 18] } }, shadow: { px: 900, cx: 50, cy: 120, sx: 10, sy: 6 },
+    causticAtlas: { peak: 1.2, gain: 300, loss: 200 }, silhouette: { rows: new Array(10).fill({}), worst: 0.2 } };
+  var same = JSON.parse(JSON.stringify(base));
+  var c0 = SS.compareMetrics(base, same);
+  var bend = function (f) { var x6 = JSON.parse(JSON.stringify(base)); f(x6); return SS.compareMetrics(base, x6).ok; };
+  var caught = {
+    colour: bend(function (x6) { x6.regions.room.lab = [82.5, 4, 18]; }), px: bend(function (x6) { x6.regions.glass.px = 5050; }),
+    shadow: bend(function (x6) { x6.shadow.cx = 51.7; }), spread: bend(function (x6) { x6.shadow.sx = 10.4; }), peak: bend(function (x6) { x6.causticAtlas.peak = 1.27; }),
+    gain: bend(function (x6) { x6.causticAtlas.gain = 310; }), silhouette: bend(function (x6) { x6.silhouette.worst = 0.6; }), edge: bend(function (x6) { x6.edge.wrong = 1; }),
+    nan: bend(function (x6) { x6.nan = 2; }), size: bend(function (x6) { x6.size.Wd = 99; }), optics: bend(function (x6) { x6.optics = 75; })
+  };
+  var within = bend(function (x6) { x6.regions.room.lab = [80.5, 4.2, 18.3]; x6.shadow.cx = 50.8; x6.causticAtlas.peak = 1.23; x6.silhouette.worst = 0.45; });
+  check(c0.ok && c0.lines.length >= 12 && within, 'a drawing within its baseline\'s tolerances passes (' + c0.lines.length + ' lines: the edge, NaN, each region\'s ΔE and pixels, the shadow, the caustics, the silhouette)');
+  var missed = Object.keys(caught).filter(function (k) { return caught[k]; });
+  check(missed.length === 0, 'control: each of eleven changes past a tolerance is caught (a region\'s colour by ΔE ' + fmt(SS.deltaE2000([80, 4, 18], [82.5, 4, 18])) + ', its pixels by 1 %, the shadow 1.7 px over, its spread 4 %, the caustics\' peak 6 % and gain 3.3 %, the silhouette 0.6 px, an edge pixel, NaN, another size, other optics)', missed.join(', '));
+}
+
+function stillsToolChecks() {
+  var T = require(path.join(ROOT, 'tools', 'light-stills.js'));
+  var nums = T.STILLS.map(function (s) { return s.n; });
+  var scenes = T.STILLS.filter(function (s) { return !fs.existsSync(path.join(ROOT, 'lab', 'light', 'scenes', s.scene + '.json')); });
+  var cellsOf = function (sh) { return [].concat.apply([], T.SHEETS[sh].rows.map(function (r) { return r.cells; })).filter(function (c) { return typeof c === 'number'; }); };
+  var look = cellsOf('look'), ch = cellsOf('choices'), pairs = T.SHEETS.choices.rows.map(function (r) { return r.cells.join('+'); });
+  var refs = [].concat.apply([], T.SHEETS.look.rows.map(function (r) { return r.cells; })).filter(function (c) { return c && c.ref; }).map(function (c) { return c.ref; });
+  var plan = ['8+9', '10+11', '12+13', '5+14', '15+16', '1+17', '18+19', '2+7', '20+21'];
+  check(JSON.stringify(nums) === JSON.stringify(Array.from({ length: 23 }, function (_, i) { return i + 1; })) && scenes.length === 0 &&
+    JSON.stringify(look.slice().sort(function (a, b) { return a - b; })) === '[1,2,3,4,5,6,7]' && JSON.stringify(refs) === '[1,2,3]' &&
+    plan.every(function (q) { return pairs.indexOf(q) >= 0; }) && ch.indexOf(22) >= 0 && ch.indexOf(23) >= 0,
+    'tools/light-stills.js: the 23 stills, each a scene in lab/light/scenes/; the look sheet: the owner\'s three panels beside 1-6, and 7; the choices: the pairs of B.8 (C1a 8+9 ... C8 2+7), then 20-23', scenes.map(function (s) { return s.scene; }).join(', ') + ' ' + pairs.join(' '));
+  var sc = function (n) { return JSON.parse(fs.readFileSync(path.join(ROOT, 'lab', 'light', 'scenes', T.STILLS[n - 1].scene + '.json'), 'utf8')); };
+  var s10 = sc(10), s11 = sc(11), s12 = sc(12), s13 = sc(13), s22 = sc(22), s23 = sc(23), s9 = sc(9), s17 = sc(17), s7 = sc(7);
+  check(s10.pose.mode === 'a' && s11.pose.mode === 'b' && Math.abs(s10.pose.angle - Math.PI / 2) < 1e-9 && s10.pose.omega > 3 && s12.sand.turned === true && s13.sand.turned === true &&
+    Math.abs(s13.pose.roll - Math.PI) < 1e-9 && T.STILLS[11].turn && T.STILLS[12].turn && s22.pose.zkNow < 1 && s22.pose.home && T.STILLS[21].bars &&
+    s23.size.w === 1280 && s23.size.h === 800 && Math.abs(s9.pose.roll + Math.PI / 6) < 1e-9 && s17.light.veil === 1 && s7.light.tint === 'cool',
+    'the stills\' scenes as B.8 has them: 10 and 11 mid-Flip at 90 degrees (mode a, b; the hold), 12 and 13 the swapped sand (13 righted, roll pi; both shown turned), 22 between the controls (the bars laid over), 23 1280 x 800, 9 rolled -30 degrees, 17 veiled, 7 the cool moon');
+  var inside = T.sheetsDirProblem(path.join(ROOT, 'lab', 'x')) !== null && T.sheetsDirProblem(ROOT) !== null && T.sheetsDirProblem(os.tmpdir()) === null;
+  check(inside, 'the sheets (they carry the owner\'s picture) are refused a folder inside the tree; one outside it is taken');
 }

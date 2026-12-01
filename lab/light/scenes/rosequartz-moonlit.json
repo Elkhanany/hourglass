@@ -1,0 +1,12 @@
+{
+  "v": 1,
+  "name": "rosequartz-moonlit",
+  "about": "Rose Quartz with layers in the dark look (A1's rosequartz-layers-dark), the neutral moon (still 6).",
+  "size": { "w": 393, "h": 852, "dpr": 3 },
+  "glass": { "shape": "classic", "q": 1.08 },
+  "light": { "kind": "moon", "tint": "neutral" },
+  "edge": "#090a0c",
+  "sand": { "name": "rosequartz-layers-dark" },
+  "pose": { "scale": 1.4922 },
+  "quality": { "optics": "all" }
+}

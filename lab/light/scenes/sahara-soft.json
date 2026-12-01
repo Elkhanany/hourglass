@@ -1,0 +1,12 @@
+{
+  "v": 1,
+  "name": "sahara-soft",
+  "about": "C6, recommended (still 17, beside still 1): Soft as the same room under a veiled sun (a thin curtain over the window): soft shadows, no glints, the sand evenly lit (A1's sahara-soft).",
+  "size": { "w": 393, "h": 852, "dpr": 3 },
+  "glass": { "shape": "classic", "q": 1.08 },
+  "light": { "kind": "sun", "veil": 1 },
+  "edge": "#ece9e2",
+  "sand": { "name": "sahara-soft" },
+  "pose": { "scale": 1.4922 },
+  "quality": { "optics": "all" }
+}

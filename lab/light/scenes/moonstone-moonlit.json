@@ -1,0 +1,12 @@
+{
+  "v": 1,
+  "name": "moonstone-moonlit",
+  "about": "Moonstone in the dark look (A1's moonstone-dark snapshot), the neutral moon, every optic, walnut, at rest (still 4).",
+  "size": { "w": 393, "h": 852, "dpr": 3 },
+  "glass": { "shape": "classic", "q": 1.08 },
+  "light": { "kind": "moon", "tint": "neutral" },
+  "edge": "#090a0c",
+  "sand": { "name": "moonstone-dark" },
+  "pose": { "scale": 1.4922 },
+  "quality": { "optics": "all" }
+}

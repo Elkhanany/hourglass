@@ -1,0 +1,12 @@
+{
+  "v": 1,
+  "name": "probe-flip90",
+  "about": "The probe mid-Flip: turned 90 degrees at 6 rad/s, the camera pulled back about the glass (C1b (a), kf 0.47 under the hold); the synthetic sand, every optic. A test scene: the edge rows and the metrics with the camera pulled back.",
+  "size": { "w": 393, "h": 852, "dpr": 3 },
+  "glass": { "shape": "classic", "q": 1.08 },
+  "light": { "kind": "sun" },
+  "edge": "#ece9e2",
+  "sand": { "synthetic": true },
+  "pose": { "scale": 1.4922, "mode": "a", "angle": 1.5707963267948966, "base": 0, "omega": 6 },
+  "quality": { "optics": "all" }
+}
