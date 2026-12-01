@@ -73,7 +73,8 @@ function sample(M) {
               light: { minutes: 15, drawnPerS: 58, substepsPerS: 470, simReal: 0.98, skipped: 9, rafMedian: 16.7, heldShare: 0.02, guardTrips: 0 } } });
   Object.assign(r.hdr, { answer: 'no', echo: { toneMapping: { mode: 'extended' } }, media: true, limitTried: true });
   Object.assign(r.probe, { w: 360, h: 780, regions: [{ name: 'sand', r: 200, g: 170, b: 120, n: 100 }], vs: { against: 'swiftshader (light optics-1)', worst: { name: 'sand', d: 1.5 }, mean: 0.7, n: 13 } });
-  r.crash.lastRun = 'none';
+  r.meta.files = 'one build';
+  r.crash.lastRun = 'none'; r.crash.lost = 'none';
   return r;
 }
 
@@ -365,6 +366,107 @@ function sample(M) {
   check(M.whereOpened({ standalone: true, ua: 'x', ios: true }) === 'Home Screen' && M.whereOpened({ standalone: false, ua: full.meta.ua, ios: true }) === 'Safari tab' &&
         M.whereOpened({ standalone: false, ua: full.meta.ua.replace('Version/26.1', 'CriOS/140.0'), ios: true }) === 'browser tab' && M.whereOpened({ standalone: false, ua: 'Mozilla/5.0 (X11; Linux) Chrome/140 Safari/537.36', ios: false }) === 'browser tab',
     'where it was opened: the Home Screen, a Safari tab, another browser on the iPhone or a computer (control: Chrome on iOS is not Safari)');
+
+  /* ---- what the page says (the served page's review, findings 6-17) ---- */
+  // 17: the Home Screen sentence only on an iPhone or iPad, by iOS 26's way to it
+  var wPC = M.whereSays({ where: 'browser tab', ios: false }), wIOS = M.whereSays({ where: 'Safari tab', ios: true });
+  check(wPC === 'You are in: browser tab.' && /from the Home Screen \(•••, Share, Add to Home Screen\) and in a Safari tab/.test(wIOS) && /Home Screen/.test(M.whereSays({ where: 'browser tab', ios: true })),
+    'where it is open: a computer is not told of a Home Screen; an iPhone is told both ways, by •••, Share, Add to Home Screen (control: the same tab on an iOS device is)', wPC + ' | ' + wIOS);
+  // 11: the browser named, Safari's own version (iOS 26 freezes the OS in the agent at 18.x)
+  var uaIOS = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.1 Mobile/15E148 Safari/604.1';
+  var bIOS = M.browserOf(uaIOS), bCri = M.browserOf(uaIOS.replace('Version/26.1', 'CriOS/140.0.7339.122')), bPC = M.browserOf('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36 Edg/141.0.3537.57');
+  var bWeb = M.browserOf(uaIOS.replace(' Version/26.1', '').replace(' Safari/604.1', '')), bChrome = M.browserOf('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36');
+  var sIOS = M.summaryText(Object.assign(sample(M), { meta: Object.assign(sample(M).meta, { ua: uaIOS }) }));
+  check(/^Safari 26\.1 \(iOS 26\.1; .*18\.x, frozen/.test(bIOS) && /^Chrome 140\.0\.7339\.122 on iOS/.test(bCri) && /^Edge 141/.test(bPC) && /^Chrome 141/.test(bChrome) && /not in the agent/.test(bWeb) && !/Safari 2/.test(bWeb) &&
+        /Browser: Safari 26\.1 \(iOS 26\.1; iOS 26 and later give the OS in the agent as 18\.x, frozen, not the real version\)\. Agent: Mozilla/.test(sIOS),
+    'the browser in plain words: Safari 26.1 on an iPhone, with iOS 26\'s frozen 18.x in the agent said; Chrome on iOS is not Safari, Edge is not Chrome (control: an agent without Version/ gets no Safari version)', [bIOS, bCri, bPC, bWeb].join(' | '));
+  // 10: section 7 names the sections still to do
+  var quickDone = sample(M); quickDone.loss = M.newResults().loss; quickDone.long = M.newResults().long; quickDone.hdr = M.newResults().hdr;
+  var lq = M.leftSays(M.missing(quickDone)), l0 = M.leftSays(M.missing(M.newResults())), lAll = M.leftSays(M.missing(sample(M)));
+  var noSec = sample(M); noSec.meta.ua = null;
+  check(lq === 'Still to do: 0 Lose the device, 4 Thirty minutes, 5 Brighter than white.' && lAll === 'Every field is filled.' &&
+        ['0 Start', '0 Lose the device', '1 This device', '2 Rhythm', '3 Costs', '4 Thirty minutes', '5 Brighter than white', '6 Same picture'].every(function (x) { return l0.indexOf(x) >= 0; }) &&
+        M.leftSays(M.missing(noSec)) === 'Not filled: meta.ua.' && /Not filled: \d+ \(sections 0 Lose the device, 4 Thirty minutes, 5 Brighter than white; /.test(M.summaryText(quickDone)),
+    'section 7 names what is still to do after the quick ones (' + lq + '), every section on a fresh open, none when all is filled; a field of no section is named as a field (control); the summary names them too');
+  // 9: a burst's target within the device's largest texture, its scale recorded
+  var tP = M.burstTarget(393, 852, 3, 1, 8192), tW = M.burstTarget(2800, 1000, 3, 1, 8192), tW2 = M.burstTarget(2800, 1000, 2, 1, 8192), t4k = M.burstTarget(3840, 2160, 3, 1, 8192), tQ = M.burstTarget(390, 844, 3, 0.1, 8192);
+  var asItWas = function (w, h) { return [w * 3, h * 3]; };              // (262bd20: view.w * 3 x view.h * 3)
+  check(tP.used === 3 && tP.w === 1179 && tP.h === 2556 && tQ.used === 3 && tQ.w === 117 && tQ.h === 253 &&
+        tW.w === 8192 && tW.h <= 8192 && near(tW.used, 8192 / 2800, 1e-12) && tW2.used === 2 && tW2.w === 5600 && t4k.w <= 8192 && t4k.h <= 8192 && near(t4k.used, 8192 / 3840, 1e-12) &&
+        [tP, tW, tW2, t4k, tQ].every(function (t) { return t.w <= 8192 && t.h <= 8192 && t.w >= 1 && t.h >= 1; }),
+    'a burst\'s target: an iPhone\'s 393 x 852 at 3x is 1179 x 2556, as before; a window of 2800 CSS px gets the largest that fits (' + tW.w + ' x ' + tW.h + ', at ' + tW.used.toFixed(3) + 'x), its 2x untouched; 4K at ' + t4k.used.toFixed(3) + 'x');
+  check(asItWas(2800, 1000)[0] > 8192 && asItWas(3840, 2160)[0] > 8192,
+    'control: the target as it was (the window times 3) is over the largest texture for both, so their bursts measured nothing (' + asItWas(2800, 1000)[0] + ' px wide)');
+  var big = sample(M); big.costs.composite = big.costs.composite.map(function (x) { return Object.assign({}, x, { used: 2.93 }); });
+  var r1big = M.verdicts(big).R1, r1ok = M.verdicts(Object.assign(sample(M), { costs: Object.assign(sample(M).costs, { composite: sample(M).costs.composite.map(function (x) { return Object.assign({}, x, { used: 3 }); }) }) })).R1;
+  check(r1big.ok === null && /^n\/a: too large for 3x here \(the composite measured at 2\.93x: 1\.50 ms\)/.test(r1big.says) && r1ok.ok === true && /3x \(at 2\.93x: too large for 3x here\) f32 step2 1\.500/.test(M.summaryText(big)),
+    'R1 is not judged on a composite measured below 3x (it says so, with the scale), and is at 3x (control); the summary gives the scale', r1big.says);
+  // 13: Copy results compact: a full run (30 minutes, 60 segments, 6 bursts, the log full) under 40,000 characters
+  var fullRun = function () {
+    var r = sample(M), f = function (i, a, b) { return a + b / (i + 3); };                // (numbers with all their digits, as a phone's)
+    r.long.minutes = []; r.long.segments = []; r.long.bursts = [];
+    for (var i = 0; i < 30; i++) r.long.minutes.push({ phase: i < 20 ? 'owner' : 'heaviest', minute: i % 20, s: f(i, 60, 0.7), frames: 3600 + i, drawn: 3550 - i, skipped: 50 + i, drawnPerS: f(i, 59, 0.3), substepsPerS: f(i, 470, 7), simReal: f(i, 0.98, 0.01), heldShare: f(i, 0.01, 0.003), rafMedian: f(i, 16.6, 0.1), rafP95: f(i, 17.4, 0.2), gpuMs: f(i, 9.4, 0.7), guardTrips: 0 });
+    for (var j = 0; j < 60; j++) r.long.segments.push({ phase: j < 40 ? 'owner' : 'heaviest', index: j % 40, kind: j % 2 ? 'light' : 'sand', s: f(j, 30, 0.3), frames: 1800 + j, drawn: 1780 - j, skipped: 20 + j, drawnPerS: f(j, 59, 0.3), substepsPerS: f(j, 470, 7), simReal: f(j, 0.98, 0.01), heldShare: f(j, 0.01, 0.003), rafMedian: f(j, 16.6, 0.1), rafP95: f(j, 17.4, 0.2), gpuMs: f(j, 9.4, 0.7), guardTrips: 0 });
+    for (var k = 0; k < 6; k++) r.long.bursts.push({ phase: k < 4 ? 'owner' : 'heaviest', t: 300 * (k % 4), used: 3, ms: f(k, 1.4, 0.07) });
+    r.start.pipelines = []; for (var q = 0; q < 34; q++) r.start.pipelines.push({ label: 'lab g2p2g ' + q, kind: 'compute', ms: f(q, 40, 9), group: q < 24 ? 'sand' : 'light' });
+    r.log = []; for (var m = 0; m < 300; m++) r.log.push((100000 + m * 997) + ' heat guard trip (owner, light)');
+    return r;
+  };
+  var run30 = fullRun(), text30 = M.resultsText(run30), json30 = JSON.parse(text30.slice(text30.indexOf('\n\n{') + 2));
+  var digits = function (v) { return String(v).replace(/e.*$/, '').replace(/^-?0\.0*|\./g, '').length; }, longest = 0;
+  JSON.stringify(json30, function (k, v) { if (typeof v === 'number' && !Number.isInteger(v)) longest = Math.max(longest, digits(v)); return v; });
+  var asWas = M.summaryText(run30) + '\n\n' + JSON.stringify(Object.assign({}, run30, { verdicts: M.verdicts(run30) }), function (k, v) { return typeof v === 'number' && !isFinite(v) ? String(v) : v; }, 1);
+  check(text30.length < 40000 && text30.split('\n').length === M.summaryText(run30).split('\n').length + 2 && json30.log.length === 50 && json30.log[49] === run30.log[299] &&
+        longest <= 6 && json30.long.segments[59].substepsPerS === +run30.long.segments[59].substepsPerS.toPrecision(6) && json30.long.minutes[0].guardTrips === 0,
+    'Copy results of a full run (30 minutes, 60 segments, 6 bursts, the log full): ' + text30.length + ' characters, under 40,000: the JSON on one line, numbers to 6 significant digits (the longest ' + longest + '), the log\'s last 50 lines');
+  check(asWas.length > 40000 && M.jsonNumber(16.699999999982538) === 16.7 && M.jsonNumber(0.023959131971065827) === 0.0239591 && M.jsonNumber(33000) === 33000 && M.jsonNumber(NaN) === 'NaN',
+    'control: the same results as Copy results wrote them before (indented, the whole log) are ' + asWas.length + ' characters, past where some chat apps cut a message; 16.699999999982538 is kept as 16.7, 33000 whole, NaN as text');
+  // 14: the page's files of one build: index.html's stamp, test.css's and the scripts' agree
+  var HTML = fs.readFileSync(path.join(ROOT, 'lab', 'light', 'index.html'), 'utf8'), CSS = fs.readFileSync(path.join(ROOT, 'lab', 'light', 'test.css'), 'utf8');
+  var TEST = fs.readFileSync(path.join(ROOT, 'lab', 'light', 'test.mjs'), 'utf8'), SANDB = fs.readFileSync(path.join(ROOT, 'realsand', 'build.mjs'), 'utf8');
+  var stampHtml = (/<meta name="light-test-build" content="([^"]*)">/.exec(HTML) || [])[1] || '', stampCss = ((/--page-build:\s*([^;]+);/.exec(CSS) || [])[1] || '').trim();
+  var lightB = (/export const LIGHT_BUILD = '([^']+)'/.exec(LIGHT) || [])[1], sandB = (/export const BUILD = '([^']+)'/.exec(SANDB) || [])[1], sandE = (/const BUILD_EXPECTED = '([^']+)'/.exec(TEST) || [])[1];
+  var files = { html: stampHtml, css: stampCss, page: M.PAGE_BUILD, light: lightB, sand: sandB, sandExpected: sandE }, one = M.filesSay(files);
+  var oldPage = M.filesSay(Object.assign({}, files, { html: '' })), oldCss = M.filesSay(Object.assign({}, files, { css: '2' })), oldSand = M.filesSay(Object.assign({}, files, { sand: '10' })), newLight = M.filesSay(Object.assign({}, files, { light: 'optics-2' }));
+  check(one.one === true && one.says === 'one build' && stampHtml === 'page ' + M.PAGE_BUILD + ' light ' + lightB && stampCss === M.PAGE_BUILD,
+    'the page\'s files say one build: index.html\'s stamp (' + stampHtml + '), test.css\'s (' + stampCss + '), measure.mjs\'s page ' + M.PAGE_BUILD + ', light.mjs\'s ' + lightB + ', Real sand ' + sandB + ' as test.mjs expects', JSON.stringify(one));
+  check([oldPage, oldCss, oldSand, newLight].every(function (x) { return x.one === false && x.says === 'A mix of old and new files: wait 10 minutes, then reload.'; }) && /without its stamp/.test(oldPage.detail) && /style is page 2/.test(oldCss.detail),
+    'control: a page without the stamp (262bd20\'s), an older style, another Real sand build or a light build index.html does not name are each a mix, and the page says to wait 10 minutes and reload', oldPage.detail);
+  // 8: the results kept for the next open, offered for this build only and from another open
+  var now = new Date(2026, 11, 1, 15, 10), at = new Date(2026, 11, 1, 14, 35).toISOString(), stampA = M.stampOf('3', 'optics-1', '11');
+  var kept = { stamp: stampA, opened: '2026-12-01T13:00:00.000Z', saved: at, text: 'Light test (page 3) ...' };
+  var o1 = M.lastOpen(kept, stampA, '2026-12-01T15:09:00.000Z', now), oDay = M.lastOpen(Object.assign({}, kept, { saved: new Date(2026, 10, 30, 21, 5).toISOString() }), stampA, 'x', now);
+  check(o1 && o1.says === 'Results from your last open, 14:35:' && o1.text === kept.text && oDay && oDay.says === 'Results from your last open, 30 Nov, 21:05:',
+    'the results of the last open are offered by the time they were kept (' + (o1 && o1.says) + '; another day with its date)');
+  check(M.lastOpen(kept, M.stampOf('3', 'optics-1', '12'), 'x', now) === null && M.lastOpen(kept, stampA, kept.opened, now) === null && M.lastOpen(Object.assign({}, kept, { text: '' }), stampA, 'x', now) === null &&
+        M.lastOpen(null, stampA, 'x', now) === null && M.lastOpen('garbage', stampA, 'x', now) === null && M.lastOpen(Object.assign({}, kept, { saved: 'never' }), stampA, 'x', now) === null,
+    'control: another build\'s results, this open\'s own, an empty text, nothing kept, a broken record and one without its time are not offered');
+  // 6, 11: a device lost by itself, and a measure that failed, are said in the summary and the rules
+  var lostRun = sample(M); lostRun.crash.lost = { at: '2026-12-01T15:00:00Z', during: 'in the long run, at minute 12 (your glass)', reason: 'unknown', message: 'GPU process ended' }; lostRun.long.ended = 'the graphics stopped at minute 12 (owner)';
+  var lostRest = sample(M); lostRest.crash.lost = { at: '2026-12-01T15:00:00Z', during: 'at rest', reason: 'unknown', message: 'x' };
+  var naRun = sample(M); naRun.costs.bakeSlice = { ms: 'n/a: mapAsync failed' }; naRun.costs.submits = 'n/a: the device was lost'; naRun.costs.composite[1].ms = 'n/a: WGSL error 12:3';
+  var sLost = M.summaryText(lostRun), sNa = M.summaryText(naRun), v7 = M.verdicts(lostRun).R7, v7r = M.verdicts(lostRest).R7;
+  check(/The graphics stopped by themselves in the long run, at minute 12 \(your glass\) \(unknown: GPU process ended\): what was measured before it is kept here\./.test(sLost) && /The long run \(the graphics stopped at minute 12 \(owner\)\)/.test(sLost) &&
+        v7.ok === false && /stopped by themselves in the long run, at minute 12 \(your glass\): repeat the run with the light off/.test(v7.says) && v7r.ok === true && /stopped by themselves at rest/.test(v7r.says) &&
+        !/stopped by themselves/.test(M.summaryText(sample(M))),
+    'a device lost by itself is in the summary and in R7 (a run that ended unexpectedly: repeat it with the light off); at rest it is said, not judged; without one, nothing (control)', v7.says);
+  check(/a bake slice n\/a: mapAsync failed, a caustic slice 0\.400/.test(sNa) && /one submit a frame against two: n\/a: the device was lost/.test(sNa) && /3x f16 step2 n\/a: WGSL error 12:3/.test(sNa) && M.missing(naRun).length === 0 && M.n('n/a: mapAsync failed', 3) === '-',
+    'a measure that failed says so in its place in the summary (n/a and why), a filled field; written as a number it would read "-" (control)');
+  // 7, 16: the page's styles: an element the page hides keeps hidden whatever its display; a section is the window's height, not a viewport unit's
+  var hiddenRule = function (css, html) {
+    var out = [];
+    (html.match(/<[a-z]+ id="[^"]+"[^>]*\shidden[\s>]/g) || []).forEach(function (tag) {
+      var id = /id="([^"]+)"/.exec(tag)[1], plain = new RegExp('#' + id + '\\s*\\{[^}]*\\bdisplay\\s*:'), guard = new RegExp('#' + id + '\\[hidden\\]\\s*\\{[^}]*display\\s*:\\s*none');
+      if (plain.test(css) && !guard.test(css)) out.push(id);
+    });
+    return out;
+  };
+  var CSS0 = CSS.replace('#busy[hidden] { display: none; }', '');
+  check(hiddenRule(CSS, HTML).length === 0 && hiddenRule(CSS0, HTML).join() === 'busy',
+    'every element the page hides by its hidden attribute stays hidden where test.css gives it a display (the busy bar did not: the style without #busy[hidden], as 262bd20\'s, is caught: control)', hiddenRule(CSS, HTML).join(', '));
+  var secHeight = function (css) { var m = /#sections > section \{([^}]*)\}/.exec(css); return m ? ((/min-height:\s*([^;]+);/.exec(m[1]) || [])[1] || '').trim() : ''; };
+  check(secHeight(CSS) === '100%' && secHeight(CSS.replace('min-height: 100%;', 'min-height: 100svh;')) === '100svh',
+    'a section is as tall as #sections, the window (100%), not a viewport unit, which measured 56 px over the window in this iPhone\'s Home Screen app (control: 262bd20\'s 100svh is told apart)', secHeight(CSS));
 
   console.log('light-page: ' + (count - failures) + '/' + count + ' passed');
   if (failures) process.exitCode = 1;

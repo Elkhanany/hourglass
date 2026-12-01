@@ -11,7 +11,11 @@
  *  - what the page gives the engine's pose.js for its turning glass, the Flip, the sand's field in
  *    a turning glass, and where the grains are drawn;
  *  - the probe scene's region means;
- *  - the results: every field, the rules' verdicts (plan B.7 R1-R10), the plain-words summary.
+ *  - a burst's target within the device's largest texture;
+ *  - what the page says: where it is open, whether its files are of one build, the sections still
+ *    to do, the results kept from the last open;
+ *  - the results: every field, the rules' verdicts (plan B.7 R1-R10), the plain-words summary, and
+ *    Copy results' text (compact: some chat apps cut a message near 64,000 characters).
  *
  * Part of the Hourglass project. License: GPL-3.0-or-later.
  */
@@ -19,8 +23,12 @@ import { median, burstCost } from '../sand/timer.mjs';
 import { MODES } from '../../realsand/modes.mjs';
 export { median, burstCost };
 
-/** The page's own stamp: with the light's and Real sand's, it tells the first open of a build. */
-export const PAGE_BUILD = '2';
+/**
+ * The page's own stamp: with the light's and Real sand's, it tells the first open of a build. index.html
+ * (its light-test-build meta) and test.css (--page-build) carry it too, so that a mix of old and new files
+ * is told (filesSay).
+ */
+export const PAGE_BUILD = '3';
 
 /* ---------------------------------------------------------------------------------------- *
  *  Numbers
@@ -80,6 +88,16 @@ export const SUBSTEP_BURST = Object.freeze({ small: 24, big: 96, rounds: 10 });
 export function burstOf(smallMs, bigMs, small, big) {
   const ms = burstCost(smallMs, bigMs, small, big), sm = median(smallMs), bm = median(bigMs);
   return { ms, fixed: sm - small * ms, smallMs: sm, bigMs: bm, small, big, rounds: Math.min(smallMs.length, bigMs.length) };
+}
+/**
+ * A burst's target: the window (cssW x cssH CSS px) at scale device pixels a CSS px, times k (?quick=1's
+ * share), within the device's largest texture (max, its maxTextureDimension2D): { w, h, asked, used }, used
+ * being the scale the target has, the asked one or less when the window is too large for it. A texture over
+ * max is invalid, and a burst drawn into it measures nothing (about 0 ms) and says nothing.
+ */
+export function burstTarget(cssW, cssH, scale, k, max) {
+  const fit = Math.min(max / Math.max(1e-9, cssW * k), max / Math.max(1e-9, cssH * k)), used = fit < scale ? fit : scale;
+  return { w: Math.max(1, Math.min(max, Math.round(cssW * k * used))), h: Math.max(1, Math.min(max, Math.round(cssH * k * used))), asked: scale, used };
 }
 /**
  * What the synthetic sweep says. rows: [{ scale, iterations, ms, mpx }] (a full-screen pass of
@@ -298,6 +316,73 @@ export function whereOpened({ standalone, ua, ios }) {
   if (standalone) return 'Home Screen';
   return ios && /Safari\//.test(ua) && !/CriOS|FxiOS|EdgiOS|OPiOS/.test(ua) ? 'Safari tab' : 'browser tab';
 }
+/** The page's line on where it is open; on an iPhone or iPad only, the two ways the owner opens it (a computer has no Home Screen). */
+export function whereSays({ where, ios }) {
+  return `You are in: ${where}.` + (ios ? ' Open this page both ways: from the Home Screen (•••, Share, Add to Home Screen) and in a Safari tab.' : '');
+}
+/**
+ * The browser in plain words, from its user agent: Safari's own version (Version/x: on an iPhone it is the
+ * iOS version too, and iOS 26 gives its OS in the agent as 18.x, frozen), Edge's, Chrome's, Firefox's.
+ */
+export function browserOf(ua) {
+  const s = String(ua || ''), ios = /iPhone|iPad|iPod/.test(s), v = re => (re.exec(s) || [])[1];
+  if (v(/EdgiOS\/([\d.]+)/) || v(/CriOS\/([\d.]+)/) || v(/FxiOS\/([\d.]+)/)) {
+    const [name, ver] = v(/EdgiOS\/([\d.]+)/) ? ['Edge', v(/EdgiOS\/([\d.]+)/)] : v(/CriOS\/([\d.]+)/) ? ['Chrome', v(/CriOS\/([\d.]+)/)] : ['Firefox', v(/FxiOS\/([\d.]+)/)];
+    return `${name} ${ver} on iOS (Safari's engine)`;
+  }
+  if (v(/Edg\/([\d.]+)/)) return 'Edge ' + v(/Edg\/([\d.]+)/);
+  if (v(/Firefox\/([\d.]+)/)) return 'Firefox ' + v(/Firefox\/([\d.]+)/);
+  if (v(/Chrome\/([\d.]+)/)) return 'Chrome ' + v(/Chrome\/([\d.]+)/);
+  const safari = v(/Version\/([\d.]+)[^]*Safari\//);
+  const frozen = ios ? '; iOS 26 and later give the OS in the agent as 18.x, frozen, not the real version' : '';
+  if (safari) return `Safari ${safari}` + (ios ? ` (iOS ${safari}${frozen})` : '');
+  return ios ? `Safari's engine, its version not in the agent (a web app from the Home Screen?${frozen})` : 'a browser the page does not know';
+}
+
+/**
+ * Whether the page's files are of one build. html: the stamp index.html carries (its light-test-build meta,
+ * 'page P light L'); css: test.css's --page-build; page and light: what the scripts say (PAGE_BUILD,
+ * LIGHT_BUILD); sand and sandExpected: Real sand's build and the one the page was written for. On GitHub
+ * Pages a reload within 10 minutes of a new version can run the old scripts under the new page (its files
+ * are cached that long): { one: true, says: 'one build' } or { one: false, says (what to do), detail }.
+ */
+export function filesSay({ html, css, page, light, sand, sandExpected }) {
+  const odd = [];
+  if (html !== `page ${page} light ${light}`) odd.push(`the page is ${html ? '"' + html + '"' : 'without its stamp'}, its scripts page ${page} light ${light}`);
+  if (css !== page) odd.push(`its style is ${css ? 'page ' + css : 'without its stamp'}`);
+  if (sand !== sandExpected) odd.push(`Real sand is build ${sand}, the page was written for ${sandExpected}`);
+  return odd.length ? { one: false, says: 'A mix of old and new files: wait 10 minutes, then reload.', detail: odd.join('; ') } : { one: true, says: 'one build', detail: '' };
+}
+
+/** The page's sections in its order, by the results they fill (the start's own times come with the page). */
+export const SECTIONS = Object.freeze([['0', 'Start', 'start'], ['0', 'Lose the device', 'loss'], ['1', 'This device', 'device'], ['2', 'Rhythm', 'rhythm'],
+  ['3', 'Costs', 'costs'], ['4', 'Thirty minutes', 'long'], ['5', 'Brighter than white', 'hdr'], ['6', 'Same picture', 'probe']].map(([n, name, key]) => Object.freeze({ n, name, key })));
+/** The sections still to do, from missing()'s paths: their names in the page's order ('4 Thirty minutes'); paths of no section are left out. */
+export function sectionsLeft(paths) {
+  const keys = new Set((paths || []).map(p => String(p).split(/[.\s]/)[0]));
+  return SECTIONS.filter(s => keys.has(s.key)).map(s => `${s.n} ${s.name}`);
+}
+/** The line in section 7: the sections still to do, or that every field is filled. */
+export function leftSays(paths) {
+  if (!paths || !paths.length) return 'Every field is filled.';
+  const s = sectionsLeft(paths);
+  return s.length ? `Still to do: ${s.join(', ')}.` : `Not filled: ${paths.join(', ')}.`;
+}
+
+/**
+ * The results an earlier open kept (test.mjs saves them after each section and each minute of the long
+ * run): what the page offers, or null. saved: what localStorage held ({ stamp, opened, saved, text });
+ * stamp: this build's; opened: this open's start (ISO); now: a Date. Offered only for this build, from
+ * another open: { says: 'Results from your last open, 14:35:', text }.
+ */
+export function lastOpen(saved, stamp, opened, now = new Date()) {
+  if (!saved || typeof saved !== 'object' || saved.stamp !== stamp || saved.opened === opened || typeof saved.text !== 'string' || !saved.text) return null;
+  const t = new Date(saved.saved);
+  if (!Number.isFinite(t.getTime())) return null;
+  const hm = `${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`;
+  const day = t.toDateString() === now.toDateString() ? '' : `${t.getDate()} ${'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ')[t.getMonth()]}, `;
+  return { says: `Results from your last open, ${day}${hm}:`, text: saved.text };
+}
 
 /* ---------------------------------------------------------------------------------------- *
  *  The results
@@ -309,7 +394,7 @@ export function whereOpened({ standalone, ua, ios }) {
  */
 export function newResults() {
   return {
-    meta: { page: PAGE_BUILD, light: null, lightKind: null, sand: null, sandExpected: null, sandLight: null, ua: null, where: null, standalone: null, quick: null, when: null, amount: null },
+    meta: { page: PAGE_BUILD, light: null, lightKind: null, sand: null, sandExpected: null, files: null, sandLight: null, ua: null, where: null, standalone: null, quick: null, when: null, amount: null },
     start: { kind: null, opens: null, adapterMs: null, deviceMs: null, sandPipelinesMs: null, lightPipelinesMs: null, pipelines: null, bakeMs: null, firstFrameMs: null, history: null },
     loss: { kept: null, probe: null, rebuildMs: null, parts: null },
     device: { gpu: null, adapter: null, fallback: null, features: null, limits: null, format: null, deviceError: null, hdrMedia: null, p3: null, dpr: null, screen: null, viewport: null, realWhy: null },
@@ -318,7 +403,7 @@ export function newResults() {
     long: { owner: null, heaviest: null, segments: null, minutes: null, bursts: null, wakeLock: null, ended: null, totals: null },
     hdr: { answer: null, echo: null, media: null, limitTried: null },
     probe: { w: null, h: null, regions: null, vs: null },
-    crash: { lastRun: null },
+    crash: { lastRun: null, lost: null },
     errors: [], log: []
   };
 }
@@ -355,7 +440,10 @@ export function verdicts(r) {
   const v = {};
   const row = (scale, precision, optics) => (r.costs.composite || []).find(x => x.scale === scale && x.precision === precision && x.optics === optics);
   const c3 = row(3, 'f32', 'step2'), h3 = row(3, 'f16', 'step2');
-  v.R1 = c3 && fin(c3.ms) ? { ok: c3.ms <= 1.7, says: `the composite at 3x (step 2's optics) ${c3.ms.toFixed(2)} ms: ` + (c3.ms <= 1.7 ? 'at most 1.7 ms, so traced each frame' : 'over 1.7 ms: cache the glass sample per pose if that is cheaper, else render scale 0.8') } : { ok: null, says: 'not measured' };
+  // (a window too large for 3x is measured at the scale that fits, recorded as used: not 3x, so not judged)
+  v.R1 = c3 && fin(c3.ms) && fin(c3.used) && c3.used < 3 ? { ok: null, says: `n/a: too large for 3x here (the composite measured at ${c3.used.toFixed(2)}x: ${c3.ms.toFixed(2)} ms); measured again in a smaller browser, it is judged` }
+    : c3 && fin(c3.ms) ? { ok: c3.ms <= 1.7, says: `the composite at 3x (step 2's optics) ${c3.ms.toFixed(2)} ms: ` + (c3.ms <= 1.7 ? 'at most 1.7 ms, so traced each frame' : 'over 1.7 ms: cache the glass sample per pose if that is cheaper, else render scale 0.8') }
+    : { ok: null, says: c3 && typeof c3.ms === 'string' ? c3.ms : 'not measured' };
   v.R2 = c3 && h3 && fin(c3.ms) && fin(h3.ms) ? { ok: (c3.ms - h3.ms) / c3.ms >= 0.15, says: `f16 ${(100 * (c3.ms - h3.ms) / c3.ms).toFixed(0)} % faster than f32: ` + ((c3.ms - h3.ms) / c3.ms >= 0.15 ? 'f16 for colours and light sums' : 'f32 throughout') }
     : { ok: null, says: r.device && r.device.features && r.device.features['shader-f16'] === false ? 'n/a: no shader-f16 here' : 'not measured' };
   const lr = r.long && r.long.totals;
@@ -369,8 +457,9 @@ export function verdicts(r) {
   v.R5 = k ? { ok: true, says: k === '120' || m120 ? '120 a second seen: the 60 fps drawing cap applies' : `${k === 'other' ? 'another rhythm' : k + ' a second'} at rest` + (r.rhythm.lowPower ? ' (Low Power Mode suspected)' : '') } : { ok: null, says: 'not measured' };
   const rw = r.device && r.device.realWhy;
   v.R6 = rw ? { ok: !rw.stops, says: rw.stops ? `Real sand would stop here: ${rw.says}` : 'Real sand would run here' } : { ok: null, says: 'not checked' };
-  const lr2 = r.crash && r.crash.lastRun;
-  v.R7 = lr2 ? { ok: lr2 === 'none', says: lr2 === 'none' ? 'no run ended unexpectedly' : `the last run stopped at minute ${lr2.minute} (${lr2.phase}, ${lr2.segment}): repeat it with the light off` } : { ok: null, says: 'not checked' };
+  const lr2 = r.crash && r.crash.lastRun, lost = r.crash && r.crash.lost && r.crash.lost !== 'none' ? r.crash.lost : null;
+  v.R7 = lost && /long run/.test(lost.during || '') ? { ok: false, says: `the graphics stopped by themselves ${lost.during}: repeat the run with the light off` }
+    : lr2 ? { ok: lr2 === 'none', says: (lr2 === 'none' ? 'no run ended unexpectedly' : `the last run stopped at minute ${lr2.minute} (${lr2.phase}, ${lr2.segment}): repeat it with the light off`) + (lost ? `; the graphics stopped by themselves ${lost.during}` : '') } : { ok: null, says: 'not checked' };
   const st = r.start || {};
   if (fin(st.firstFrameMs)) {
     const lim = st.kind === 'cold' ? 3000 : 1000, hist = (st.history || []).filter(x => x && fin(x.firstFrameMs));
@@ -407,17 +496,25 @@ const moreLess = (pct, d = 1) => (pct >= 0 ? `${n(pct, d)} % more` : `${n(-pct, 
 
 /** A number for the summary: d decimals, or '-' when it is not one. */
 export function n(v, d = 1) { return fin(v) ? v.toFixed(d) : '-'; }
+/** A measure for the summary: a number at d decimals, or what stands in its place ('n/a: ...': it failed, or does not apply here). */
+const said = (v, d = 3) => (fin(v) ? v.toFixed(d) : v === null || v === undefined ? '-' : String(v));
+/** A measure kept as { ms } or as the text that stands in its place. */
+const msOf = (o, d = 3) => (o && typeof o === 'object' ? said(o.ms, d) : said(o, d));
+/** A burst's scale: '3x', or '3x (at 2.84x: too large for 3x here)' where its target had to be smaller (the window too large for the device's largest texture). */
+const scaleOf = x => `${x.scale}x` + (fin(x.used) && x.used < x.scale ? ` (at ${x.used.toFixed(2)}x: too large for ${x.scale}x here)` : '');
 
 /** The plain-words summary (plan B.8 Brief B 7), before the JSON. */
 export function summaryText(r) {
   const L = [], m = r.meta || {};
   L.push(`Light test (page ${m.page}), light ${m.light || '-'}` + (m.lightKind ? ` (the ${m.lightKind})` : '') +
     `, Real sand build ${m.sand || '-'}` + (m.sand && m.sandExpected && m.sand !== m.sandExpected ? ` (this page was written for build ${m.sandExpected}: a mix of old and new files)` : '') + (m.quick ? '. A quick run (?quick=1): its numbers mean nothing.' : '.'));
+  if (m.files && m.files !== 'one build') L.push(`Its files: ${m.files}.`);
   L.push(`Opened ${m.where === 'Home Screen' ? 'from the Home Screen (a web app on its own)' : m.where === 'Safari tab' ? 'in a Safari tab' : 'in a browser tab'}; the owner is asked for both. ${m.when || ''}`.trim());
-  L.push(`Browser: ${m.ua || '-'}`);
+  L.push(`Browser: ${browserOf(m.ua)}. Agent: ${m.ua || '-'}`);
   if (m.sandLight) L.push(`The sand: ${m.sandLight}.`);
-  const c = r.crash && r.crash.lastRun;
+  const c = r.crash && r.crash.lastRun, gone = r.crash && r.crash.lost;
   if (c && c !== 'none') L.push(`The last run stopped at minute ${c.minute} (${c.phase}, ${c.segment}): it did not end by itself or by Stop.`);
+  if (gone && gone !== 'none') L.push(`The graphics stopped by themselves ${gone.during} (${gone.reason}: ${gone.message}): what was measured before it is kept here.`);
   // 1 this device
   const d = r.device || {};
   if (d.gpu === false) L.push('This device: no WebGPU.');
@@ -441,13 +538,13 @@ export function summaryText(r) {
   const co = r.costs || {};
   if (co.composite) {
     L.push('Costs (bursts of 8 and 32 in one command buffer, 10 rounds, the median difference; ms each):');
-    L.push('  composite: ' + co.composite.map(x => `${x.scale}x ${x.precision} ${x.optics} ${fin(x.ms) ? n(x.ms, 3) : x.ms}`).join(', '));
-    L.push(`  a bake slice ${n(co.bakeSlice && co.bakeSlice.ms, 3)}, a caustic slice ${n(co.causticSlice && co.causticSlice.ms, 3)}, the shadow map ${n(co.shadow && co.shadow.ms, 3)}`);
-    if (co.substep) L.push(`  Real sand: ${n(co.substep.ms, 3)} ms a substep on ${co.substep.points} points (${co.substep.small} against ${co.substep.big} substeps), its grains drawn ${n(co.grains && co.grains.ms, 3)} ms`);
-    if (co.submits) L.push(`  a frame (8 substeps, grains, composite) in one submit ${n(co.submits.one, 3)}, in two ${n(co.submits.two, 3)}: ${moreLess(co.submits.extraPct)}`);
-    if (co.blur) L.push(`  the panel's blur over the live canvas: frames done ${n(co.blur.with && co.blur.with.gpuMs, 2)} ms after submit with it, ${n(co.blur.without && co.blur.without.gpuMs, 2)} without; rhythm ${n(co.blur.with && co.blur.with.rafMedian, 2)} against ${n(co.blur.without && co.blur.without.rafMedian, 2)} ms`);
-    if (co.sweep) L.push('  synthetic sweep: ' + co.sweep.map(x => `${x.scale}x ${x.iterations} ${n(x.ms, 3)}`).join(', ') + (co.sweepSays ? '; ' + co.sweepSays : ''));
-    if (co.timestamps) L.push(co.timestamps.offered ? '  timestamp-query (the GPU\'s own times): ' + (co.timestamps.passes || []).map(p => `${p.label} ${n(p.ms, 3)}`).join(', ') : '  timestamp-query: not offered here');
+    L.push('  composite: ' + co.composite.map(x => `${scaleOf(x)} ${x.precision} ${x.optics} ${said(x.ms)}`).join(', '));
+    L.push(`  a bake slice ${msOf(co.bakeSlice)}, a caustic slice ${msOf(co.causticSlice)}, the shadow map ${msOf(co.shadow)}`);
+    if (co.substep) L.push(typeof co.substep === 'object' ? `  Real sand: ${said(co.substep.ms)} ms a substep on ${co.substep.points} points (${co.substep.small} against ${co.substep.big} substeps), its grains drawn ${msOf(co.grains)} ms` : `  Real sand's substep: ${co.substep}; its grains drawn ${msOf(co.grains)}`);
+    if (co.submits) L.push(typeof co.submits === 'object' ? `  a frame (8 substeps, grains, composite) in one submit ${said(co.submits.one)}, in two ${said(co.submits.two)}: ${moreLess(co.submits.extraPct)}` : `  one submit a frame against two: ${co.submits}`);
+    if (co.blur) L.push(typeof co.blur === 'object' ? `  the panel's blur over the live canvas: frames done ${n(co.blur.with && co.blur.with.gpuMs, 2)} ms after submit with it, ${n(co.blur.without && co.blur.without.gpuMs, 2)} without; rhythm ${n(co.blur.with && co.blur.with.rafMedian, 2)} against ${n(co.blur.without && co.blur.without.rafMedian, 2)} ms` : `  the panel's blur: ${co.blur}`);
+    if (co.sweep) L.push(Array.isArray(co.sweep) ? '  synthetic sweep: ' + co.sweep.map(x => `${scaleOf(x)} ${x.iterations} ${said(x.ms)}`).join(', ') + (co.sweepSays ? '; ' + co.sweepSays : '') : `  synthetic sweep: ${co.sweep}`);
+    if (co.timestamps) L.push(typeof co.timestamps !== 'object' ? `  timestamp-query: ${co.timestamps}` : co.timestamps.offered ? '  timestamp-query (the GPU\'s own times): ' + (co.timestamps.passes || []).map(p => `${p.label} ${n(p.ms, 3)}`).join(', ') : '  timestamp-query: not offered here');
   }
   // 4 the long run
   const lg = r.long || {};
@@ -457,7 +554,7 @@ export function summaryText(r) {
       const t = lg.totals[k];
       if (t) L.push(`  ${k === 'sand' ? 'sand only' : 'sand + light'}: ${n(t.minutes, 1)} min, ${n(t.substepsPerS, 0)} substeps a second, simulated/real ${n(t.simReal, 3)}, frames skipped ${t.skipped}, rhythm ${n(t.rafMedian, 2)} ms, held below real time ${n(100 * t.heldShare, 1)} %, heat guard trips ${t.guardTrips}`);
     }
-    if (lg.bursts && lg.bursts.length) L.push('  the composite\'s burst every 5 minutes: ' + lg.bursts.map(b => `${b.phase} ${n(b.t / 60, 0)} min ${n(b.ms, 3)} ms`).join(', '));
+    if (lg.bursts && lg.bursts.length) L.push('  the composite\'s burst every 5 minutes: ' + lg.bursts.map(b => `${b.phase} ${n(b.t / 60, 0)} min ${said(b.ms)} ms` + (fin(b.used) && b.used < 3 ? ` (at ${b.used.toFixed(2)}x)` : '')).join(', '));
     const ge = gpuEstimate(r);
     L.push(!ge ? '  the light\'s share of the GPU: run section 3 too for an estimate'
       : ge.full ? '  the light\'s share of the GPU: no estimate, the sand fell behind real time (the GPU was full either way)'
@@ -474,12 +571,17 @@ export function summaryText(r) {
   const v = verdicts(r);
   L.push('The plan\'s rules (B.7):');
   for (const key of ['R1', 'R2', 'R3', 'R4', 'R5', 'R6', 'R7', 'R8', 'R9', 'R10']) if (v[key]) L.push(`  ${key}: ${v[key].says}`);
-  const left = missing(r);
-  L.push(left.length ? `Not filled: ${left.length} (${left.slice(0, 8).join(', ')}${left.length > 8 ? ', ...' : ''})` : 'Every field is filled.');
+  const left = missing(r), secs = sectionsLeft(left);
+  L.push(left.length ? `Not filled: ${left.length} (${secs.length ? 'sections ' + secs.join(', ') + '; ' : ''}${left.slice(0, 8).join(', ')}${left.length > 8 ? ', ...' : ''})` : 'Every field is filled.');
   if (r.errors && r.errors.length) L.push('Errors: ' + r.errors.slice(0, 6).join(' | '));
   return L.join('\n');
 }
-/** Copy results: the summary, then the JSON. */
+/** The log lines Copy results carries: the last ones (the page keeps more; a full run's text stays under 40,000 characters). */
+export const LOG_LINES = 50;
+/** A number in Copy results' JSON: 6 significant digits (the measures' noise is far above that), whole numbers as they are, one that is not finite as text. */
+export function jsonNumber(v) { return typeof v !== 'number' ? v : !Number.isFinite(v) ? String(v) : Number.isInteger(v) ? v : +v.toPrecision(6); }
+/** Copy results: the summary, then the JSON on one line (with the verdicts, the log's last LOG_LINES lines). */
 export function resultsText(r) {
-  return summaryText(r) + '\n\n' + JSON.stringify({ ...r, verdicts: verdicts(r) }, (k, v) => (typeof v === 'number' && !Number.isFinite(v) ? String(v) : v), 1);
+  const log = Array.isArray(r.log) ? r.log.slice(-LOG_LINES) : r.log;
+  return summaryText(r) + '\n\n' + JSON.stringify({ ...r, log, verdicts: verdicts(r) }, (k, v) => jsonNumber(v));
 }
