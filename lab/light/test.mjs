@@ -179,7 +179,8 @@ let stamp = null;
 /** The results earlier opens of this build kept, offered at the top: [{ key, says, text, copied (a Date once its Copy worked) }]. */
 let offers = [];
 
-function log(s) { R.log.push(`${Math.round(nowMs())} ${s}`); if (R.log.length > 300) R.log.splice(1, 1); }
+/** The page's log: 300 lines at most, the start's first ones always kept (Copy results carries them: measure.mjs logKept). */
+function log(s) { R.log.push(`${Math.round(nowMs())} ${s}`); if (R.log.length > 300) R.log.splice(M.LOG_HEAD, 1); }
 function fail(s) { R.errors.push(s); log('error: ' + s); }
 /**
  * The GPU's errors that no error scope catches (a pass drawn into an invalid target, a validation error of
@@ -1141,12 +1142,12 @@ async function runLong() {
   if (stopNow) { section = null; const w = wake; wake = null; try { if (w) w.release().catch(() => {}); } catch (e) { /* (not held) */ } measuring(false); return; }
   R.long.wakeLock = wl;
   const owner = { shape: prefs.shape, grain: prefs.grain }, heavy = { shape: heaviestShape() };
-  Object.assign(R.long, { owner, heaviest: heavy, segments: [], minutes: [], bursts: [], ended: 'running' });
+  Object.assign(R.long, { owner, heaviest: heavy, segments: [], minutes: [], bursts: [], ended: 'running', hidden: { times: 0, s: 0 } });
   say('busy-text', 'The long run.' + (R.long.wakeLock === 'held' ? '' : ' ' + M.SCREEN_MAY_LOCK));
   // over: the run has ended (done, stopped, or the device lost by itself: runLost ends it at once, and this function,
   // should a lost device's promise ever settle, then changes nothing); wait: ends the wait for a phase's frames
   const run = longRun = { phase: null, t: 0, seg: null, segAcc: null, minAcc: null, minute: 0, guard: M.newGuard(), window: [], pendingBurst: false, burstAt: null, kept: [], over: false, wait: null,
-    startedAt: new Date().toISOString(), unlock: null };
+    startedAt: new Date().toISOString(), unlock: null, hiddenAt: null };
   // while the run is under way its page holds a Web Lock named as its record (localStorage, writeRun): a later open tells a run
   // cut short (its page gone, and the lock with it) from another tab's run under way (judgeLastRun)
   try { navigator.locks.request(runKey(), () => (run.over ? undefined : new Promise(r => { run.unlock = r; }))).catch(() => {}); } catch (e) { /* (no Web Locks: a later open counts a run left as cut short) */ }
@@ -1199,7 +1200,12 @@ async function runLong() {
           addTo(run.segAcc, row); addTo(run.minAcc, row);
           run.window.push(row); while (run.window.length && row.t - run.window[0].t > 1000) run.window.shift();
           const real = run.window.reduce((a, r) => a + r.dt, 0), sim = run.window.reduce((a, r) => a + (r.sim || 0), 0);
-          if (M.guardStep(run.guard, row.t, real >= 0.5 ? sim / real : NaN)) { run.segAcc.guardTrips++; run.minAcc.guardTrips++; log(`heat guard trip (${run.phase}, ${run.seg.kind})`); }
+          // (each trip counted in the segment's and the minute's rows; one log line a segment, at its first: a phone whose sand falls
+          // behind would otherwise fill Copy results' log with them)
+          if (M.guardStep(run.guard, row.t, real >= 0.5 ? sim / real : NaN)) {
+            run.segAcc.guardTrips++; run.minAcc.guardTrips++;
+            if (run.segAcc.guardTrips === 1) log(`heat guard trip (${run.phase}, ${run.seg.kind}): this segment's next ones are counted, not logged`);
+          }
           say('busy-text', M.runSays(run, L, R.long.wakeLock));
         };
       });
@@ -1226,6 +1232,7 @@ async function runLong() {
 }
 /** The run's end, done, stopped or lost: its summaries made again, its crash flag and wake lock let go (nothing here waits on the GPU). */
 function endRun(run, ended) {
+  hiddenInRun(false);                              // (ended while hidden: its hidden time counted up to now)
   run.over = true;
   live.onFrame = null; live.sink = null;
   for (const k of run.kept) k.list[k.i] = accOut(k.acc, k.extra);
@@ -1236,6 +1243,16 @@ function endRun(run, ended) {
   const w = wake; wake = null;
   try { if (w) w.release().catch(() => {}); } catch (e) { /* (gone) */ }
   if (longRun === run) longRun = null;
+}
+/**
+ * The long run's hidden time (R.long.hidden: how many times the page was hidden while the run was under way, and for how many
+ * seconds in all; the run's clock stops meanwhile): hidden, the page now is.
+ */
+function hiddenInRun(hidden) {
+  const run = longRun, h = R.long.hidden;
+  if (!run || run.over || !h || typeof h !== 'object') return;
+  if (hidden && run.hiddenAt === null) { h.times++; run.hiddenAt = nowMs(); }
+  else if (!hidden && run.hiddenAt !== null) { h.s += (nowMs() - run.hiddenAt) / 1000; run.hiddenAt = null; }
 }
 /** What of the run is under way, dropped when the graphics stop by themselves: 'none', or its words for the summary. */
 function runDropped(run) {
@@ -1596,6 +1613,7 @@ function bindUI() {
   window.addEventListener('resize', () => layout());
   document.addEventListener('visibilitychange', async () => {
     log(document.hidden ? 'hidden' : 'shown');
+    hiddenInRun(document.hidden);
     if (!document.hidden && longRun && R.long.wakeLock === 'held') { try { wake = await navigator.wakeLock.request('screen'); } catch (e) { /* (not now) */ } }
   });
 }

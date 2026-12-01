@@ -570,7 +570,7 @@ export function newResults() {
     device: { gpu: null, adapter: null, fallback: null, features: null, limits: null, format: null, deviceError: null, hdrMedia: null, p3: null, dpr: null, screen: null, viewport: null, realWhy: null },
     rhythm: { n: null, median: null, p95: null, hz: null, kind: null, lowPower: null },
     costs: { composite: null, bakeSlice: null, causticSlice: null, shadow: null, substep: null, grains: null, submits: null, blur: null, sweep: null, sweepSays: null, timestamps: null },
-    long: { owner: null, heaviest: null, segments: null, minutes: null, bursts: null, wakeLock: null, ended: null, totals: null },
+    long: { owner: null, heaviest: null, segments: null, minutes: null, bursts: null, wakeLock: null, ended: null, totals: null, hidden: null },
     hdr: { answer: null, echo: null, media: null, limitTried: null },
     probe: { w: null, h: null, regions: null, vs: null },
     crash: { lastRun: null, lost: null },
@@ -749,8 +749,10 @@ export function summaryText(r) {
     if (co.sweep) L.push(Array.isArray(co.sweep) ? '  synthetic sweep: ' + co.sweep.map(x => `${scaleOf(x)} ${x.iterations} ${said(x.ms)}`).join(', ') + (co.sweepSays ? '; ' + co.sweepSays : '') : `  synthetic sweep: ${co.sweep}`);
     if (co.timestamps) L.push(typeof co.timestamps !== 'object' ? `  timestamp-query: ${co.timestamps}` : co.timestamps.offered ? '  timestamp-query (the GPU\'s own times): ' + (co.timestamps.passes || []).map(p => `${p.label} ${n(p.ms, 3)}`).join(', ') : '  timestamp-query: not offered here');
   }
-  // 4 the long run (kept while it ran: where it was then; its totals come at its end)
-  const lg = r.long || {}, runOf = `at ${lg.owner ? lg.owner.shape + ', Grain ' + lg.owner.grain : '-'}, then the heaviest (${lg.heaviest ? lg.heaviest.shape : '-'}); screen wake lock ${lg.wakeLock}`;
+  // 4 the long run (kept while it ran: where it was then; its totals come at its end), and how long the page was hidden during it
+  const lg = r.long || {}, hid = lg.hidden && typeof lg.hidden === 'object' ? lg.hidden : null;
+  const runOf = `at ${lg.owner ? lg.owner.shape + ', Grain ' + lg.owner.grain : '-'}, then the heaviest (${lg.heaviest ? lg.heaviest.shape : '-'}); screen wake lock ${lg.wakeLock}` +
+    (hid ? (hid.times ? `; the page was hidden ${hid.times} time${hid.times === 1 ? '' : 's'}, ${n(hid.s, 0)} s in all` : '; the page was never hidden') : '');
   if (lg.ended === 'running') L.push(`The long run was under way at minute ${(lg.minutes || []).filter(x => !x.dropped).length} when these results were kept: ${runOf}.`);
   if (lg.totals) {
     L.push(`The long run (${lg.ended}): ${runOf}.`);
@@ -781,12 +783,20 @@ export function summaryText(r) {
   if (r.errors && r.errors.length) L.push('Errors: ' + r.errors.slice(0, 6).join(' | '));
   return L.join('\n');
 }
-/** The log lines Copy results carries: the last ones (the page keeps more; a full run's text stays under 40,000 characters). */
-export const LOG_LINES = 50;
+/**
+ * The log lines Copy results carries, LOG_LINES at most: the first LOG_HEAD (the start's: the device, the pipelines, the first
+ * frame), then how many were left out, then the last ones (the page keeps more; a full run's text stays under 40,000 characters).
+ */
+export const LOG_LINES = 50, LOG_HEAD = 10;
+/** The log as Copy results carries it. */
+export function logKept(log) {
+  if (!Array.isArray(log) || log.length <= LOG_LINES) return log;
+  return [...log.slice(0, LOG_HEAD), `(${log.length - LOG_LINES + 1} lines left out)`, ...log.slice(log.length - (LOG_LINES - LOG_HEAD - 1))];
+}
 /** A number in Copy results' JSON: 6 significant digits (the measures' noise is far above that), whole numbers as they are, one that is not finite as text. */
 export function jsonNumber(v) { return typeof v !== 'number' ? v : !Number.isFinite(v) ? String(v) : Number.isInteger(v) ? v : +v.toPrecision(6); }
-/** Copy results: the summary, then the JSON on one line (with the verdicts, the log's last LOG_LINES lines). */
+/** Copy results: the summary, then the JSON on one line (with the verdicts, the log as logKept keeps it). */
 export function resultsText(r) {
-  const log = Array.isArray(r.log) ? r.log.slice(-LOG_LINES) : r.log;
+  const log = logKept(r.log);
   return summaryText(r) + '\n\n' + JSON.stringify({ ...r, log, verdicts: verdicts(r) }, (k, v) => jsonNumber(v));
 }

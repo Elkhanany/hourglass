@@ -68,7 +68,7 @@ function sample(M) {
     timestamps: { offered: false, passes: [] } });
   Object.assign(r.long, { owner: { shape: 'classic', grain: 'classic' }, heaviest: { shape: 'onion' },
     segments: [{ phase: 'owner', index: 0, kind: 'sand', s: 30 }], minutes: [{ phase: 'owner', minute: 0, rafMedian: 16.7 }], bursts: [{ phase: 'owner', t: 0, ms: 1.5 }],
-    wakeLock: 'held', ended: 'done',
+    wakeLock: 'held', ended: 'done', hidden: { times: 0, s: 0 },
     totals: { sand: { minutes: 15, drawnPerS: 60, substepsPerS: 478, simReal: 0.99, skipped: 3, rafMedian: 16.7, heldShare: 0.01, guardTrips: 0 },
               light: { minutes: 15, drawnPerS: 58, substepsPerS: 470, simReal: 0.98, skipped: 9, rafMedian: 16.7, heldShare: 0.02, guardTrips: 0 } } });
   Object.assign(r.hdr, { answer: 'no', echo: { toneMapping: { mode: 'extended' } }, media: true, limitTried: true });
@@ -507,7 +507,7 @@ function sample(M) {
   var asWas = M.summaryText(run30) + '\n\n' + JSON.stringify(Object.assign({}, run30, { verdicts: M.verdicts(run30) }), function (k, v) { return typeof v === 'number' && !isFinite(v) ? String(v) : v; }, 1);
   check(text30.length < 40000 && text30.split('\n').length === M.summaryText(run30).split('\n').length + 2 && json30.log.length === 50 && json30.log[49] === run30.log[299] &&
         longest <= 6 && json30.long.segments[59].substepsPerS === +run30.long.segments[59].substepsPerS.toPrecision(6) && json30.long.minutes[0].guardTrips === 0,
-    'Copy results of a full run (30 minutes, 60 segments, 6 bursts, the log full): ' + text30.length + ' characters, under 40,000: the JSON on one line, numbers to 6 significant digits (the longest ' + longest + '), the log\'s last 50 lines');
+    'Copy results of a full run (30 minutes, 60 segments, 6 bursts, the log full): ' + text30.length + ' characters, under 40,000: the JSON on one line, numbers to 6 significant digits (the longest ' + longest + '), 50 log lines (the start\'s first, then the last: logKept)');
   check(asWas.length > 40000 && M.jsonNumber(16.699999999982538) === 16.7 && M.jsonNumber(0.023959131971065827) === 0.0239591 && M.jsonNumber(33000) === 33000 && M.jsonNumber(NaN) === 'NaN',
     'control: the same results as Copy results wrote them before (indented, the whole log) are ' + asWas.length + ' characters, past where some chat apps cut a message; 16.699999999982538 is kept as 16.7, 33000 whole, NaN as text');
   // 14: the page's files of one build: index.html's stamp, test.css's and the scripts' agree (this round's 5: each page module
@@ -536,7 +536,7 @@ function sample(M) {
   // this round's 5: the stamps cannot drift. A hash of the page's own files is kept here beside PAGE_BUILD: when any of them
   // changes, PAGE_BUILD is raised (and with it the meta, test.css's and each module's: the check above), and this record
   // written again (the reviewer's run 3: four of the page's files changed, no stamp raised, a silent mix of old and new)
-  var PAGE_FILES = { build: '5', sha256: '0f06afcb22b938a98d8edf00fc1a75b8b5b4be2e40f0620d30635821d5529eaf' };
+  var PAGE_FILES = { build: '5', sha256: 'aa02ec27962e77d3223d0905f23c7e281137f75973d438c0468ad6dfa5c62d94' };
   var PAGE_LIST = ['index.html', 'test.css', 'test.mjs', 'measure.mjs', 'test-gpu.mjs', 'host-web.mjs'], crypto = require('crypto');
   var filesHash = function (read) { var h = crypto.createHash('sha256'); PAGE_LIST.forEach(function (f) { h.update(f + '\n' + read(f) + '\n'); }); return h.digest('hex'); };
   var buildRule = function (read, kept) {
@@ -627,7 +627,7 @@ function sample(M) {
   // what a record kept while the run was under way says (the walk's C5: no line on the run, R3 "not run")
   var midRun = sample(M); Object.assign(midRun.long, { ended: 'running', totals: null, segments: midRun.long.segments.slice(), minutes: [0, 1, 2].map(function (k) { return { phase: 'owner', minute: k, rafMedian: 16.7 }; }) });
   var sMid = M.summaryText(midRun), vMid = M.verdicts(midRun).R3;
-  check(sMid.indexOf('\nThe long run was under way at minute 3 when these results were kept: at classic, Grain classic, then the heaviest (onion); screen wake lock held.') >= 0 && vMid.ok === null &&
+  check(sMid.indexOf('\nThe long run was under way at minute 3 when these results were kept: at classic, Grain classic, then the heaviest (onion); screen wake lock held; the page was never hidden.') >= 0 && vMid.ok === null &&
         vMid.says === 'not yet: the run was under way when these results were kept' && !/under way/.test(M.summaryText(sample(M))) && M.verdicts(Object.assign(sample(M), { long: M.newResults().long })).R3.says === 'not run',
     'a record kept while the run was under way says so in its summary, and at which minute (3); R3 says it was under way, not "not run"; a run done, or none, says neither (control)', sMid.split('\n').filter(function (l) { return /long run/.test(l); }).join(' | '));
   // test.mjs keeps the run's record so and judges it at the start (the smoke closes a page during a run and opens another)
@@ -779,6 +779,36 @@ function sample(M) {
     'a measure that failed (or was dropped): section 7 says what to do: "' + failedQ.split('. ').slice(-2).join('. ') + '"', failedPC);
   check(!saysWhatToDo('Still to do: 0 Lose the device, 4 Thirty minutes (on the iPhone, from the Home Screen), 5 Brighter than white. 1 measure failed: see 3 Costs.'),
     'control: ecac710\'s line (the walk\'s C2: "1 measure failed: see 3 Costs.", no action named) is caught');
+  // (fix3, finding 8) the long run's hidden time is a field the summary states; the heat guard logs one line a segment (each trip
+  // counted in the rows); Copy results' log keeps the start's lines however many come after
+  var hid2 = sample(M); hid2.long.hidden = { times: 2, s: 41.3 };
+  var hid1 = sample(M); hid1.long.hidden = { times: 1, s: 0.6 };
+  var hidNull = sample(M); hidNull.long.hidden = null;
+  check(/The long run \(done\): at classic, Grain classic, then the heaviest \(onion\); screen wake lock held; the page was hidden 2 times, 41 s in all\./.test(M.summaryText(hid2)) &&
+        /; the page was hidden 1 time, 1 s in all\./.test(M.summaryText(hid1)) && /; screen wake lock held; the page was never hidden\./.test(M.summaryText(sample(M))) &&
+        M.missing(hidNull).join() === 'long.hidden' && M.newResults().long.hidden === null,
+    'the long run\'s hidden time is a field (long.hidden: how many times, and seconds in all), and the summary states it: "the page was hidden 2 times, 41 s in all", or that it never was; a run without it is not filled (control)', M.summaryText(hid2).split('\n').filter(function (l) { return /^The long run/.test(l); })[0]);
+  var startLines = ['10 device: 3 ms to the adapter, 40 to the device', '900 started: Real sand\'s pipelines 400 ms, the light\'s 120 ms', '1800 the first frame done 1800 ms after the page began', '2500 the live optics\' env and caustics made in 700 ms after the first frame'];
+  var flooded = sample(M); flooded.log = startLines.concat(Array.from({ length: 296 }, function (_, i) { return (3000 + i * 997) + ' heat guard trip (owner, light)'; }));
+  var keptLog = JSON.parse(M.resultsText(flooded).split('\n\n').slice(1).join('\n\n')).log, at710 = flooded.log.slice(-50);
+  check(keptLog.length === M.LOG_LINES && startLines.every(function (l, i) { return keptLog[i] === l; }) && keptLog[M.LOG_HEAD] === '(251 lines left out)' && keptLog[49] === flooded.log[299] &&
+        (function () { var short = ['1 a', '2 b']; return M.logKept(short) === short; })(),
+    'Copy results\' log keeps the start\'s lines (the device, the pipelines, the first frame), says how many were left out, then the last ones: ' + M.LOG_LINES + ' lines in all; a short log whole', keptLog.slice(3, 6).join(' | '));
+  check(startLines.every(function (l) { return at710.indexOf(l) < 0; }),
+    'control: ecac710\'s last 50 lines of the same log keep none of the start\'s lines (the walk\'s run L: 48 of 50 were heat guard trips)');
+  var guardWiring = function (src) {
+    var out = [];
+    if (!/run\.segAcc\.guardTrips\+\+; run\.minAcc\.guardTrips\+\+;\n            if \(run\.segAcc\.guardTrips === 1\) log\(/.test(src) || (src.match(/heat guard trip/g) || []).length !== 1) out.push('the heat guard logs more than one line a segment');
+    if (!/function log\(s\) \{ R\.log\.push\(`\$\{Math\.round\(nowMs\(\)\)\} \$\{s\}`\); if \(R\.log\.length > 300\) R\.log\.splice\(M\.LOG_HEAD, 1\); \}/.test(src)) out.push('the page\'s log drops its start');
+    if (!/hidden: \{ times: 0, s: 0 \} \}\);/.test(src) || !/log\(document\.hidden \? 'hidden' : 'shown'\);\n    hiddenInRun\(document\.hidden\);/.test(src) || !/function endRun\(run, ended\) \{\n  hiddenInRun\(false\);/.test(src) ||
+        !/if \(hidden && run\.hiddenAt === null\) \{ h\.times\+\+; run\.hiddenAt = nowMs\(\); \}\n  else if \(!hidden && run\.hiddenAt !== null\) \{ h\.s \+= \(nowMs\(\) - run\.hiddenAt\) \/ 1000; run\.hiddenAt = null; \}/.test(src)) out.push('the run\'s hidden time is not counted');
+    return out;
+  };
+  var guard710 = TEST.replace("            if (run.segAcc.guardTrips === 1) log(`heat guard trip (${run.phase}, ${run.seg.kind}): this segment's next ones are counted, not logged`);", '            log(`heat guard trip (${run.phase}, ${run.seg.kind})`);');
+  check(guardWiring(TEST).length === 0,
+    'test.mjs: the heat guard logs its first trip of a segment only (each trip counted); the page\'s own log keeps its start; the run\'s hidden time is counted when the page is hidden and shown, and at the run\'s end', guardWiring(TEST).join('; '));
+  check(guard710 !== TEST && guardWiring(guard710).join() === 'the heat guard logs more than one line a segment',
+    'control: the line at every trip, as ecac710 logged it, is caught');
   // (this round's finding 1) a measure under way when the graphics stopped by themselves is dropped: its field says so, no rule is
   // judged on it, and the summary says which it was
   var D = M.DROPPED, lostAt = { at: '2026-12-01T15:00:00Z', during: 'during Costs', reason: 'destroyed', message: 'Device was destroyed.', dropped: 'the composite at 3x, f32, step2' };
