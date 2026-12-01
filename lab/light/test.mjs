@@ -428,7 +428,8 @@ function frame(now, visible) {
     if (!live.firstDone) { live.firstDone = true; firstFrame(ms); }
     paceDone(pace, seq, steps, ms, T);
   }, () => { paceDone(pace, seq, 0, 0, T); });
-  if (p) p.then(t => { if (t) live.tally = t; }, e => { if (!live.readbackErr) { live.readbackErr = String(e && e.message || e); fail('a readback failed: ' + live.readbackErr); } });
+  // (a lost device's readback rejects a moment before the loss is told: that is the loss, said as such, not a failed readback)
+  if (p) p.then(t => { if (t) live.tally = t; }, e => lostNow().then(lost => { if (!lost && !live.readbackErr) { live.readbackErr = String(e && e.message || e); fail('a readback failed: ' + live.readbackErr); } }));
 }
 /** The sections need the page started: else they say so instead of failing on what is missing. */
 function need() { if (!live.started) throw new Error('the page did not start' + (R.errors.length ? ': ' + R.errors[R.errors.length - 1] : '')); }
@@ -648,12 +649,18 @@ function onLost(info) {
 
 /* ---- 0: lose the device ---- */
 let lossRun = null;
+/** The rebuild after Lose the device ended by the new device lost by itself (its loss is said as any other). */
+const LOST_TOO = new Error('the new device was lost too');
 async function runLoss(o = {}) {
   need();
-  if (busy) return;
-  await pauseLive();
-  lossRun = { armed: true };
+  if (busy || lossRun) return;
+  // the bar from the tap to the new device's first frame, with the sections hidden: nothing else starts meanwhile, and Copy
+  // results waits for the rebuild's times (no Stop: the device goes on purpose and the page brings it back by itself)
   section = 'Lose the device';
+  measuring(true, 'Lose the device: the graphics stop on purpose.', { stop: false });
+  await untilGone(pauseLive());
+  if (gone) return;
+  lossRun = { armed: true };
   const lost = new Promise(r => { lossRun.resolve = r; });
   const t0 = nowMs();
   device.destroy();
@@ -663,39 +670,47 @@ async function runLoss(o = {}) {
   R.loss.probe = probeCanvasKept();
   const answer = o.answer || await askKept();
   R.loss.kept = answer;
+  say('busy-text', 'Lose the device: starting everything again.');
   const parts = {};
   const tr = nowMs();
+  // the rebuild is a measure: the new device lost by itself during it drops it (never "rebuilt in" a time it did not take)
+  const drop = t => { R.loss.rebuildMs = t; R.loss.parts = t; };
+  const mine = inFlight = { what: 'the rebuild after Lose the device', failed: drop };
+  const step = async p => { const v = await untilGone(p); if (gone) throw LOST_TOO; return v; };
   try {
     let t = nowMs();
-    gpu = await G.openDevice(); device = gpu.device; parts.device = nowMs() - t;
+    gpu = await step(G.openDevice()); device = gpu.device; parts.device = nowMs() - t;
     device.lost.then(info => onLost(info));
     listenErrors(device);
     G.timePipelines(device, pipeLog, desc => groupOf(desc));
     t = nowMs();
     pipeGroup = 'rebuild';
-    solver = await Solver.create(device, lib);
+    solver = await step(Solver.create(device, lib));
     makeCanvases();
     grainsC = OFFSCREEN ? new GrainRenderer(device, sandCv, { offscreen: true }) : new GrainRenderer(device, sandCv);
     grainsL = new GrainRenderer(device, sandCanvas, { offscreen: true });
-    await grainsC.init(solver.shaders);
+    await step(grainsC.init(solver.shaders));
     parts.sand = nowMs() - t;
     t = nowMs();
-    await light.rebuild(device);
+    await step(light.rebuild(device));
     grainsL.tex = null;
     grainsL.format = light.sandTarget().format;
-    await grainsL.init(solver.shaders);
+    await step(grainsL.init(solver.shaders));
     parts.light = nowMs() - t;
     t = nowMs();
-    await useGlass(glass.shape, glass.grain);
+    await step(useGlass(glass.shape, glass.grain));
     layout();
     live.firstDone = true;
     live.slices = Infinity;
+    if (gone) throw LOST_TOO;
     resumeLive();
     showMode('light');
     live.on = true;
-    await new Promise(r => { const was = live.sink; live.sink = row => { if (!row.skipped) { live.sink = was; r(); } }; });
-    await device.queue.onSubmittedWorkDone();
+    await step(new Promise(r => { const was = live.sink; live.sink = row => { if (!row.skipped) { live.sink = was; r(); } }; }));
+    await step(device.queue.onSubmittedWorkDone());
+    if (await lostNow()) throw LOST_TOO;      // (a lost device's frame is "done" at once: the loss is told a moment after)
     parts.firstFrame = nowMs() - t;
+    if (inFlight === mine) inFlight = null;
     R.loss.rebuildMs = nowMs() - tr;
     R.loss.parts = parts;
     log(`lost the device on purpose and rebuilt in ${n(R.loss.rebuildMs, 0)} ms (${Object.entries(parts).map(([k, v]) => k + ' ' + n(v, 0)).join(', ')}); ${n(tr - t0, 0)} ms waiting for the answer`);
@@ -703,12 +718,16 @@ async function runLoss(o = {}) {
     if (hdr) { hdr.on = false; hdr = null; }
     if (s5Shown) startHDR();
   } catch (e) {
-    fail('the rebuild failed: ' + String(e && e.message || e));
-    if (!gone) { blocked = 'The graphics did not come back: tap Copy results, then reload.'; blockSections(blocked); say('status', blocked); }
+    if (inFlight === mine) inFlight = null;
+    if (e === LOST_TOO || gone) { drop(DROPPED); log('the new device was lost too, during the rebuild'); }
+    else {
+      fail('the rebuild failed: ' + String(e && e.message || e));
+      blocked = 'The graphics did not come back: tap Copy results, then reload.'; blockSections(blocked); say('status', blocked);
+    }
   }
   lossRun = null;
   section = null;
-  saveResults();
+  measuring(false);
   render();
 }
 function probeCanvasKept() {
@@ -722,10 +741,11 @@ function probeCanvasKept() {
   } catch (e) { return 'n/a: ' + String(e && e.message || e).slice(0, 60); }
 }
 let keptResolve = null;
+/** The question over the hidden sections (the bar out of its way meanwhile); Lose the device's bar comes back with the answer. */
 function askKept() {
-  document.body.classList.add('measuring');
+  $('busy').hidden = true;
   $('question').hidden = false;
-  return new Promise(r => { keptResolve = v => { $('question').hidden = true; document.body.classList.remove('measuring'); keptResolve = null; r(v); }; });
+  return new Promise(r => { keptResolve = v => { $('question').hidden = true; $('busy').hidden = false; keptResolve = null; r(v); }; });
 }
 
 /* ---------------------------------------------------------------------------------------- *
@@ -983,29 +1003,35 @@ async function runLong() {
   need();
   if (longRun) return;
   const L = LONG;
+  // the bar at once (a second tap cannot start a second run); the wake lock is asked inside the tap, and its answer can take a
+  // moment: should the graphics stop meanwhile, the run does not begin (the loss has said what to do)
+  section = 'the long run';
+  measuring(true, 'The long run: starting.');
   stopNow = false;
-  R.long.wakeLock = await wakeLock();
+  const wl = await wakeLock();
+  if (cannot()) { section = null; const w = wake; wake = null; try { if (w) w.release().catch(() => {}); } catch (e) { /* (gone) */ } return; }
+  if (stopNow) { section = null; const w = wake; wake = null; try { if (w) w.release().catch(() => {}); } catch (e) { /* (not held) */ } measuring(false); return; }
+  R.long.wakeLock = wl;
   const owner = { shape: prefs.shape, grain: prefs.grain }, heavy = { shape: heaviestShape() };
   Object.assign(R.long, { owner, heaviest: heavy, segments: [], minutes: [], bursts: [], ended: 'running' });
-  section = 'the long run';
-  measuring(true, 'The long run.' + (R.long.wakeLock === 'held' ? '' : ' ' + M.SCREEN_MAY_LOCK));
+  say('busy-text', 'The long run.' + (R.long.wakeLock === 'held' ? '' : ' ' + M.SCREEN_MAY_LOCK));
   // over: the run has ended (done, stopped, or the device lost by itself: runLost ends it at once, and this function,
   // should a lost device's promise ever settle, then changes nothing); wait: ends the wait for a phase's frames
   const run = longRun = { phase: null, t: 0, seg: null, segAcc: null, minAcc: null, minute: 0, guard: M.newGuard(), window: [], pendingBurst: false, burstAt: null, kept: [], over: false, wait: null };
   let stopped = false;
   try {
     for (const ph of L.phases) {
-      if (stopNow) { stopped = true; break; }
-      await pauseLive();
-      if (run.over) return;
-      await useGlass(ph.id === 'owner' ? owner.shape : heavy.shape, ph.id === 'owner' ? owner.grain : 'classic');
-      if (run.over) return;
+      if (stopNow || gone) { stopped = true; break; }
+      await untilGone(pauseLive());
+      if (run.over || gone) return;
+      await untilGone(useGlass(ph.id === 'owner' ? owner.shape : heavy.shape, ph.id === 'owner' ? owner.grain : 'classic'));
+      if (run.over || gone) return;
       Object.assign(run, { phase: ph.id, t: 0, seg: M.segmentAt(0, L), segAcc: newAcc(), minAcc: newAcc(), minute: 0, guard: M.newGuard(), window: [] });
       live.mode = run.seg.kind; showMode(live.lightOn ? live.mode : 'sand');
       store.set(RUN, { minute: runMinute(run), phase: ph.id, segment: run.seg.kind, startedAt: new Date().toISOString() }, true);
       // the run's first burst (t = 0), then the frames
       await longBurst(run, 0);
-      if (run.over) return;
+      if (run.over || gone) return;
       resumeLive();
       live.slices = Infinity;
       await new Promise(done => {
