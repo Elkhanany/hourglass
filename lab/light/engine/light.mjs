@@ -1,20 +1,25 @@
 /*
- * Hourglass light engine — the engine's core (light plan B.2, B.3; step 1, A2a). One sun (the light
+ * Hourglass light engine (light plan B.2, B.3; step 1: A2a's core, A2b's optics). One sun (the light
  * look) or moon (the dark look) lighting a small room, the glass and its frame, drawn with the sand
- * layer into the host's target in one composite; the smooth bake and the shadow map behind it.
+ * layer into the host's target in one composite; the smooth bake and the shadow map behind it; by
+ * OPTICS bit the glass's optics (bends, reflections, bands, dispersion), the caustics (photons in
+ * slices once the glass rests), the reflection environment, the sand's tinted shadow.
  *
  *   createLight({ device, format, features, onError }) -> Promise<light>   the start set compiled
  *   light.setScene(scene)            the room, the window, the sun path, the frame, the finish (scene.mjs)
  *   light.setGlass(record)           a glass record (profile.js glassRecord), or (geo, profile)
  *   light.setLights(a, b, mix)       two light states and the second's share (the look fade)
- *   light.setQuality(q) -> Promise   { optics (bits or a level), precision 'f32'|'f16', shadowSize, ... }
+ *   light.setQuality(q) -> Promise   { optics (bits or a level), precision 'f32'|'f16', shadowSize, causticSpacing,
+ *                                    causticTexel, photonsPerSlice, excessGain, hdr, ... }
  *   light.setSize({ w, h, dpr, cellPx, sand }) -> Promise   CSS size, DPR; the sand layer is made aside
  *   light.setInputs({ cracks, spill, sandTurned, edge, alpha: { glass, sand, spill, shadow }, sandColor, glow })
  *   light.sandTarget() -> { texture, view, w, h, cellToTexel: { scale, scaleX, scaleY, x0, y0 }, format }
  *   light.sandLight(pose) -> { key, half, A, K, X, wrap, C, kw, kd, wd, tint, soft }
- *   light.encode(enc, target, pose, { now, sandMoved, slices })   due work and the composite; records only
+ *   light.encode(enc, target, pose, { now, sandMoved, slices, tile })   due work and the composite; records only
+ *                                    (tile { x, y, w, h }: the target is a band of a w x h frame at x, y: stills)
  *   light.bench(enc, target, job, opts)   the test page's bursts ('composite', 'bake', 'bake-slice', 'shadow', 'caustic-slice')
- *   light.stats() -> { passes, slicesPending, bytes, errors, ... };  light.rebuild(device);  light.destroy()
+ *   light.stats() -> { passes, slicesPending, bytes, errors, caustics, env, ... };  light.inspect() (tests: the
+ *                                    caustics' sums and textures);  light.rebuild(device);  light.destroy()
  * pose = { camera: { cx, cy, s, roll }, glass: { x, y, theta, k } }, from pose.js.
  *
  * Inside: no page, no window, no navigator, no fetch, no frames, no DPR of its own, no timers or
