@@ -58,6 +58,8 @@ import { CELLS_AT_Q1, SET } from '../../realsand/app-sand.mjs';
 
 /** The engine build this page was written for (realsand/build.mjs). */
 const BUILD_EXPECTED = '11';
+/** The page build this file is of (measure.mjs PAGE_BUILD): a browser can cache it apart from the others (filesSay). */
+const PAGE_BUILD = '4';
 const Q = new URLSearchParams(location.search);
 const QUICK = Q.get('quick') === '1', OFFSCREEN = Q.get('offscreen') === '1';
 /** ?sandlight=0: the grains drawn unlit (the sand lab's look); else sunlit, as the app draws them by default. */
@@ -486,7 +488,7 @@ function staticFacts() {
   // are the page's files of one build? (index.html's stamp and test.css's against the scripts': a reload soon after a new version can mix them)
   let html = '', css = '';
   try { html = (document.querySelector('meta[name="light-test-build"]') || {}).content || ''; css = getComputedStyle(document.documentElement).getPropertyValue('--page-build').trim().replace(/^["']|["']$/g, ''); } catch (e) { /* (said below) */ }
-  const files = M.filesSay({ html, css, page: M.PAGE_BUILD, light: LIGHT_BUILD, sand: BUILD, sandExpected: BUILD_EXPECTED, home: HOME });
+  const files = M.filesSay({ html, css, page: M.PAGE_BUILD, scripts: { 'test.mjs': PAGE_BUILD, 'test-gpu.mjs': G.PAGE_BUILD, 'host-web.mjs': HW.PAGE_BUILD }, light: LIGHT_BUILD, sand: BUILD, sandExpected: BUILD_EXPECTED, home: HOME });
   R.meta.files = files.one ? 'one build' : `a mix of old and new files (${files.detail})`;
   say('mix', files.one ? '' : files.says);
 }

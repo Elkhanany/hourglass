@@ -19,6 +19,12 @@
  * Part of the Hourglass project. License: GPL-3.0-or-later.
  */
 
+/**
+ * The test page's build this file is of (measure.mjs PAGE_BUILD): a browser can cache it apart from the page's other files,
+ * and the page tells a mix (filesSay). Step 2's app adapter, which starts from this file, will carry the app's own stamp.
+ */
+export const PAGE_BUILD = '4';
+
 /** The window's CSS size and its device pixels a CSS px, at most 3 (as Real sand's canvas). */
 export function viewOf(win) {
   return { w: win.innerWidth, h: win.innerHeight, dpr: Math.min(win.devicePixelRatio || 1, 3) };

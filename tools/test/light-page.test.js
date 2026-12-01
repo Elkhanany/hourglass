@@ -500,17 +500,49 @@ function sample(M) {
     'Copy results of a full run (30 minutes, 60 segments, 6 bursts, the log full): ' + text30.length + ' characters, under 40,000: the JSON on one line, numbers to 6 significant digits (the longest ' + longest + '), the log\'s last 50 lines');
   check(asWas.length > 40000 && M.jsonNumber(16.699999999982538) === 16.7 && M.jsonNumber(0.023959131971065827) === 0.0239591 && M.jsonNumber(33000) === 33000 && M.jsonNumber(NaN) === 'NaN',
     'control: the same results as Copy results wrote them before (indented, the whole log) are ' + asWas.length + ' characters, past where some chat apps cut a message; 16.699999999982538 is kept as 16.7, 33000 whole, NaN as text');
-  // 14: the page's files of one build: index.html's stamp, test.css's and the scripts' agree
+  // 14: the page's files of one build: index.html's stamp, test.css's and the scripts' agree (this round's 5: each page module
+  // that a browser can cache apart carries the stamp, and the page compares them all)
   var HTML = fs.readFileSync(path.join(ROOT, 'lab', 'light', 'index.html'), 'utf8'), CSS = fs.readFileSync(path.join(ROOT, 'lab', 'light', 'test.css'), 'utf8');
   var SANDB = fs.readFileSync(path.join(ROOT, 'realsand', 'build.mjs'), 'utf8');
-  var stampHtml = (/<meta name="light-test-build" content="([^"]*)">/.exec(HTML) || [])[1] || '', stampCss = ((/--page-build:\s*([^;]+);/.exec(CSS) || [])[1] || '').trim();
+  var readPage = function (f) { return fs.readFileSync(path.join(ROOT, 'lab', 'light', f), 'utf8'); };
+  /** Each file's stamp, read from its text. */
+  var stampsOf = function (read) {
+    var m = function (re, t) { return ((re.exec(t) || [])[1] || '').trim(); };
+    return { html: m(/<meta name="light-test-build" content="page ([^ "]*) light [^"]*">/, read('index.html')), css: m(/--page-build:\s*([^;]+);/, read('test.css')),
+      measure: m(/^export const PAGE_BUILD = '([^']*)';/m, read('measure.mjs')), test: m(/^const PAGE_BUILD = '([^']*)';/m, read('test.mjs')),
+      gpu: m(/^export const PAGE_BUILD = '([^']*)';/m, read('test-gpu.mjs')), host: m(/^export const PAGE_BUILD = '([^']*)';/m, read('host-web.mjs')) };
+  };
+  var stampHtml = (/<meta name="light-test-build" content="([^"]*)">/.exec(HTML) || [])[1] || '', stampCss = ((/--page-build:\s*([^;]+);/.exec(CSS) || [])[1] || '').trim(), st0 = stampsOf(readPage);
   var lightB = (/export const LIGHT_BUILD = '([^']+)'/.exec(LIGHT) || [])[1], sandB = (/export const BUILD = '([^']+)'/.exec(SANDB) || [])[1], sandE = (/const BUILD_EXPECTED = '([^']+)'/.exec(TEST) || [])[1];
-  var files = { html: stampHtml, css: stampCss, page: M.PAGE_BUILD, light: lightB, sand: sandB, sandExpected: sandE }, one = M.filesSay(files);
+  var files = { html: stampHtml, css: stampCss, page: M.PAGE_BUILD, scripts: { 'test.mjs': st0.test, 'test-gpu.mjs': st0.gpu, 'host-web.mjs': st0.host }, light: lightB, sand: sandB, sandExpected: sandE }, one = M.filesSay(files);
   var oldPage = M.filesSay(Object.assign({}, files, { html: '' })), oldCss = M.filesSay(Object.assign({}, files, { css: '2' })), oldSand = M.filesSay(Object.assign({}, files, { sand: '10' })), newLight = M.filesSay(Object.assign({}, files, { light: 'optics-2' }));
-  check(one.one === true && one.says === 'one build' && stampHtml === 'page ' + M.PAGE_BUILD + ' light ' + lightB && stampCss === M.PAGE_BUILD,
-    'the page\'s files say one build: index.html\'s stamp (' + stampHtml + '), test.css\'s (' + stampCss + '), measure.mjs\'s page ' + M.PAGE_BUILD + ', light.mjs\'s ' + lightB + ', Real sand ' + sandB + ' as test.mjs expects', JSON.stringify(one));
-  check([oldPage, oldCss, oldSand, newLight].every(function (x) { return x.one === false && x.says === 'A mix of old and new files: wait 10 minutes, then reload.'; }) && /without its stamp/.test(oldPage.detail) && /style is page 2/.test(oldCss.detail),
-    'control: a page without the stamp (262bd20\'s), an older style, another Real sand build or a light build index.html does not name are each a mix, and the page says to wait 10 minutes and reload', oldPage.detail);
+  var oldHost = M.filesSay(Object.assign({}, files, { scripts: Object.assign({}, files.scripts, { 'host-web.mjs': undefined }) })), oldGpu = M.filesSay(Object.assign({}, files, { scripts: Object.assign({}, files.scripts, { 'test-gpu.mjs': '3' }) }));
+  check(one.one === true && one.says === 'one build' && stampHtml === 'page ' + M.PAGE_BUILD + ' light ' + lightB && stampCss === M.PAGE_BUILD && st0.test === M.PAGE_BUILD && st0.gpu === M.PAGE_BUILD && st0.host === M.PAGE_BUILD &&
+        /\{ 'test\.mjs': PAGE_BUILD, 'test-gpu\.mjs': G\.PAGE_BUILD, 'host-web\.mjs': HW\.PAGE_BUILD \}/.test(TEST),
+    'the page\'s files say one build: index.html\'s stamp (' + stampHtml + '), test.css\'s (' + stampCss + '), measure.mjs\'s page ' + M.PAGE_BUILD + ', test.mjs\'s, test-gpu.mjs\'s and host-web.mjs\'s (each cached apart: the page compares them all), light.mjs\'s ' + lightB + ', Real sand ' + sandB + ' as test.mjs expects', JSON.stringify(st0));
+  check([oldPage, oldCss, oldSand, newLight, oldHost, oldGpu].every(function (x) { return x.one === false && x.says === 'A mix of old and new files: wait 10 minutes, then reload.'; }) && /without its stamp/.test(oldPage.detail) && /style is page 2/.test(oldCss.detail) &&
+        /host-web\.mjs is without its stamp/.test(oldHost.detail) && /test-gpu\.mjs is page 3/.test(oldGpu.detail),
+    'control: a page without the stamp (262bd20\'s), an older style, another Real sand build, a light build index.html does not name, a host-web.mjs without its stamp (f2e4293\'s) or a test-gpu.mjs of page 3 are each a mix, and the page says to wait 10 minutes and reload', oldHost.detail);
+  // this round's 5: the stamps cannot drift. A hash of the page's own files is kept here beside PAGE_BUILD: when any of them
+  // changes, PAGE_BUILD is raised (and with it the meta, test.css's and each module's: the check above), and this record
+  // written again (the reviewer's run 3: four of the page's files changed, no stamp raised, a silent mix of old and new)
+  var PAGE_FILES = { build: '4', sha256: '7bde0d1b25403eef6b23e73fd5083ae4b4594cf2ecefb91e5fbd334af66446ba' };
+  var PAGE_LIST = ['index.html', 'test.css', 'test.mjs', 'measure.mjs', 'test-gpu.mjs', 'host-web.mjs'], crypto = require('crypto');
+  var filesHash = function (read) { var h = crypto.createHash('sha256'); PAGE_LIST.forEach(function (f) { h.update(f + '\n' + read(f) + '\n'); }); return h.digest('hex'); };
+  var buildRule = function (read, kept) {
+    var st = stampsOf(read), hash = filesHash(read), out = [];
+    if (['html', 'css', 'test', 'gpu', 'host'].some(function (k) { return st[k] !== st.measure; })) out.push('the stamps differ: ' + JSON.stringify(st));
+    if (st.measure === kept.build && hash !== kept.sha256) out.push('the page\'s files changed but PAGE_BUILD (' + st.measure + ') did not: raise it to ' + (+st.measure + 1) + ' in measure.mjs, index.html\'s meta, test.css and each page module, then write PAGE_FILES here again');
+    else if (st.measure !== kept.build) out.push('PAGE_BUILD is ' + st.measure + ': write PAGE_FILES here again: { build: \'' + st.measure + '\', sha256: \'' + hash + '\' }');
+    return { out: out, hash: hash };
+  };
+  var ruleNow = buildRule(readPage, PAGE_FILES);
+  check(ruleNow.out.length === 0, 'the page\'s files are those of page ' + PAGE_FILES.build + ' (their hash, kept here beside PAGE_BUILD): a change to any of them raises PAGE_BUILD (docs/design/light.md, "The stamps")', ruleNow.out.join('; ') + ' (now ' + ruleNow.hash + ')');
+  var run3 = function (f) { var t = readPage(f); return f === 'index.html' ? t.replace('<h1>Light test</h1>', '<h1>Light test (new)</h1>') : f === 'test.css' ? t.replace('--accent: #e7b86b;', '--accent: #e7b86b; --new: 1;') : t; };
+  var raised = function (f) { var t = run3(f), b = M.PAGE_BUILD, nb = String(+b + 1); return t.replace("content=\"page " + b + " light", "content=\"page " + nb + " light").replace('--page-build: ' + b + ';', '--page-build: ' + nb + ';').replace("PAGE_BUILD = '" + b + "';", "PAGE_BUILD = '" + nb + "';"); };
+  var rule3 = buildRule(run3, PAGE_FILES), ruleR = buildRule(raised, PAGE_FILES), ruleMix = buildRule(function (f) { return f === 'test.css' ? raised(f) : run3(f); }, PAGE_FILES);
+  check(rule3.out.length === 1 && /files changed but PAGE_BUILD \(\d+\) did not/.test(rule3.out[0]) && ruleR.out.length === 1 && /write PAGE_FILES here again/.test(ruleR.out[0]) && /the stamps differ/.test(ruleMix.out.join()),
+    'control: the reviewer\'s run 3 (index.html\'s h1 and a test.css variable changed, no stamp raised) fails, so does PAGE_BUILD raised without its record written again, and a stamp raised in one file alone', rule3.out.concat(ruleR.out).join(' | '));
   // 8 (and this round's 4, 11, 17): the results kept for later opens: one record an open, offered for this build only, from
   // another open, until copied, each with its time
   var now = new Date(2026, 11, 1, 15, 10), at = new Date(2026, 11, 1, 14, 35).toISOString(), stampA = M.stampOf('3', 'optics-1', '11');

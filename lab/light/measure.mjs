@@ -25,11 +25,12 @@ import { MODES } from '../../realsand/modes.mjs';
 export { median, burstCost };
 
 /**
- * The page's own stamp: with the light's and Real sand's, it tells the first open of a build. index.html
- * (its light-test-build meta) and test.css (--page-build) carry it too, so that a mix of old and new files
- * is told (filesSay).
+ * The page's own stamp: with the light's and Real sand's, it tells the first open of a build. Each of the page's files
+ * that a browser can cache apart carries it too (index.html's light-test-build meta, test.css's --page-build, test.mjs,
+ * test-gpu.mjs and host-web.mjs), so that a mix of old and new files is told (filesSay). Raised whenever any of them
+ * changes: light-page keeps a hash of them beside it and fails when they change and it does not (docs/design/light.md).
  */
-export const PAGE_BUILD = '3';
+export const PAGE_BUILD = '4';
 
 /* ---------------------------------------------------------------------------------------- *
  *  Numbers
@@ -383,14 +384,16 @@ export function browserOf(ua) {
 /**
  * Whether the page's files are of one build. html: the stamp index.html carries (its light-test-build meta,
  * 'page P light L'); css: test.css's --page-build; page and light: what the scripts say (PAGE_BUILD,
- * LIGHT_BUILD); sand and sandExpected: Real sand's build and the one the page was written for. On GitHub
+ * LIGHT_BUILD); scripts: each other page module's own stamp ({ 'test-gpu.mjs': '4', ... }: one without it is of
+ * an older build); sand and sandExpected: Real sand's build and the one the page was written for. On GitHub
  * Pages a reload within 10 minutes of a new version can run the old scripts under the new page (its files
  * are cached that long): { one: true, says: 'one build' } or { one: false, says (what to do), detail }.
  */
-export function filesSay({ html, css, page, light, sand, sandExpected, home = false }) {
+export function filesSay({ html, css, page, scripts = {}, light, sand, sandExpected, home = false }) {
   const odd = [];
   if (html !== `page ${page} light ${light}`) odd.push(`the page is ${html ? '"' + html + '"' : 'without its stamp'}, its scripts page ${page} light ${light}`);
   if (css !== page) odd.push(`its style is ${css ? 'page ' + css : 'without its stamp'}`);
+  for (const [file, b] of Object.entries(scripts)) if (b !== page) odd.push(`${file} is ${b ? 'page ' + b : 'without its stamp'}`);
   if (sand !== sandExpected) odd.push(`Real sand is build ${sand}, the page was written for ${sandExpected}`);
   return odd.length ? { one: false, says: `A mix of old and new files: wait 10 minutes, then ${reopenSays(home)}.`, detail: odd.join('; ') } : { one: true, says: 'one build', detail: '' };
 }

@@ -154,3 +154,27 @@ expressions and a template literal's text are not code; its `${ }` is) and in th
 `pose.js` and `profile.js` holds their `root`, `arguments[0]`, `this` and their wrapper as the global
 object too, but `root.HourglassLight`. light-gpu's tone case holds the dither at its full strength:
 its dark ramp's runs of one value average 2.2 px (2.5 allowed; at half strength 4.3, its control).
+
+## 6. The stamps
+
+Three stamps tell which code a phone ran, and the test page says when its files are not of one build:
+
+| Stamp | Where | Raised |
+|---|---|---|
+| Real sand's build | `realsand/build.mjs` `BUILD` | whenever the engine's code changes (docs/testing.md); `test.mjs` names the build it was written for (`BUILD_EXPECTED`) |
+| the light's build | `lab/light/engine/light.mjs` `LIGHT_BUILD` | with the engine's optics; the probe's baseline (`probe-baseline.json`) is one light build's |
+| the page's build | `lab/light/measure.mjs` `PAGE_BUILD` | whenever any of the page's own files changes (below) |
+
+**The page's build.** The page is six files a browser can cache apart: `index.html`, `test.css`,
+`test.mjs`, `measure.mjs`, `test-gpu.mjs` and `host-web.mjs` (GitHub Pages serves each with 10
+minutes of cache, so a reload soon after a new version can run old files under new ones). Each
+carries the stamp: `index.html`'s `light-test-build` meta (with the light's), `test.css`'s
+`--page-build`, `measure.mjs`'s `PAGE_BUILD`, and the `PAGE_BUILD` that `test.mjs`, `test-gpu.mjs`
+and `host-web.mjs` each have. The page compares them all and, should one differ, says "A mix of old
+and new files: wait 10 minutes, then reload." (from the Home Screen, "close the app and open it
+again"), and its results say which. So whenever any of the six changes, even a word or a comment,
+`PAGE_BUILD` is raised by one in all of them at once. light-page keeps a hash of the six files beside
+the build (`PAGE_FILES`) and fails when they change and the build does not; once the build is raised,
+it prints the new hash to write there. The results kept for later opens are offered only to the same
+build, and the first open of a new build is cold. When a new page build goes live, the owner waits 10
+minutes before opening it.
