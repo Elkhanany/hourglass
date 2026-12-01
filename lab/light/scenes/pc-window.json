@@ -1,0 +1,12 @@
+{
+  "v": 1,
+  "name": "pc-window",
+  "about": "Check 23: a 1280 x 800 PC window at DPR 1, the glass fitted to it, Sahara in the sun.",
+  "size": { "w": 1280, "h": 800, "dpr": 1 },
+  "glass": { "shape": "classic", "q": 1.08 },
+  "light": { "kind": "sun" },
+  "edge": "#ece9e2",
+  "sand": { "name": "sahara-light" },
+  "pose": {  },
+  "quality": { "optics": "all" }
+}

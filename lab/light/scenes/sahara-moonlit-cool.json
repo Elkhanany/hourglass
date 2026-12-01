@@ -1,0 +1,12 @@
+{
+  "v": 1,
+  "name": "sahara-moonlit-cool",
+  "about": "Sahara Quartz in the dark look under the cool moon, the other moon colour (still 7; C8 with still 2).",
+  "size": { "w": 393, "h": 852, "dpr": 3 },
+  "glass": { "shape": "classic", "q": 1.08 },
+  "light": { "kind": "moon", "tint": "cool" },
+  "edge": "#090a0c",
+  "sand": { "name": "sahara-dark" },
+  "pose": { "scale": 1.4922 },
+  "quality": { "optics": "all" }
+}

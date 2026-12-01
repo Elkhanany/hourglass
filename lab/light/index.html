@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Light test">
+<meta name="theme-color" content="#0b0c0e">
+<meta name="robots" content="noindex">
+<!-- the page's build (measure.mjs PAGE_BUILD) and the light's (engine/light.mjs LIGHT_BUILD), as its scripts must say them: else a mix of old and new files
+     (raise PAGE_BUILD here, in test.css and in each page module whenever any of them changes: docs/design/light.md, "The stamps") -->
+<meta name="light-test-build" content="page 5 light optics-1">
+<title>Light test</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="test.css">
+</head>
+<body>
+<!--
+  Hourglass light test page: the light's scene full screen with Real sand's glass running in it,
+  and what a phone can say about running both. It is not the app and changes nothing in it.
+  Part of the Hourglass project (GPL-3.0-or-later); Real sand's solver derives from Smoosh (MIT)
+  and EA's PB-MPM (BSD-3-Clause): see ../../realsand/LICENSES.md.
+-->
+<div id="stage"></div>
+
+<!-- the app's bottom panel, as styles.css draws it (.panel), for the blur's cost (R10) -->
+<div id="panel-probe" hidden><div class="app-panel"><div class="pill"></div><div class="pill"></div><div class="pill"></div></div></div>
+
+<div id="question" hidden>
+  <p>The page stopped its graphics on purpose. Is the last picture of the glass still on the screen?</p>
+  <div class="row"><button id="b-kept-yes">Yes, still there</button><button id="b-kept-no">No, it went</button></div>
+</div>
+
+<div id="busy" hidden><span id="busy-text"></span><button id="b-stop">Stop</button></div>
+
+<main id="sections">
+  <section id="s-top">
+    <h1>Light test</h1>
+    <p id="mix" class="warn"></p>
+    <p id="tabs" class="warn"></p>
+    <p id="crash" class="warn"></p>
+    <!-- the results earlier opens kept, each a line with its time and its own Copy (test.mjs showOffers) -->
+    <div id="last" hidden></div>
+    <!-- (Measure and Copy results come before the page's other lines: on the first screen whatever is said above them) -->
+    <div class="col">
+      <button id="b-quick" disabled data-label="Measure the quick ones (about 2 minutes)">Starting...</button>
+      <button id="b-copy-top" disabled data-label="Copy results">Starting...</button>
+    </div>
+    <p id="status" class="warn"></p>
+    <div id="notice" hidden></div>
+    <p class="lead">A test page for the light engine, not the app. It runs Real sand's glass in the light's room and measures what this phone can do.</p>
+    <p id="where"></p>
+    <!-- what follows the quick ones, where the page is open (measure.mjs guideSays) -->
+    <p id="guide" class="small"></p>
+    <p id="build" class="small"></p>
+  </section>
+
+  <section id="s0">
+    <h2>0 Start</h2>
+    <p class="small">Times from opening the page to the first frame. The first open of this build is cold, the next ones warm. Opening the page again keeps your results: it offers them at the top.</p>
+    <div id="r-start" class="kvs"></div>
+    <div class="col"><button id="b-loss" disabled data-label="Lose the device">Starting...</button></div>
+    <p class="small">The page stops its graphics on purpose, asks whether the last picture stays on screen, then starts everything again and times it.</p>
+  </section>
+
+  <section id="s1">
+    <h2>1 This device</h2>
+    <div id="r-device" class="kvs"></div>
+  </section>
+
+  <section id="s2">
+    <h2>2 Rhythm</h2>
+    <p class="small">Ten seconds at rest: the time between the screen's frames says 60, 120, or 30 a second (Low Power Mode).</p>
+    <div class="col"><button id="b-rhythm" disabled data-label="Measure (10 s)">Starting...</button></div>
+    <div id="r-rhythm" class="kvs"></div>
+  </section>
+
+  <section id="s3">
+    <h2>3 Costs</h2>
+    <p class="small">About a minute. Put the phone down and do not touch it. Bursts of 8 and 32 of each job, ten rounds; then the app's panel over the live glass, and without it.</p>
+    <div class="col"><button id="b-costs" disabled data-label="Measure (about a minute)">Starting...</button></div>
+    <div id="r-costs" class="kvs"></div>
+  </section>
+
+  <section id="s4">
+    <h2>4 Thirty minutes (20 + 10)</h2>
+    <p class="small">Twenty minutes at your glass, then ten at the heaviest: the hour's sand running, a Flip every 30 s, sand alone and sand with the light by turns. Keep the phone on its charger, the screen on. Pick the glass you use in the app (this page cannot read the app's settings):</p>
+    <div class="pick"><span class="label">Shape</span><div id="shapes" class="seg"></div></div>
+    <div class="pick"><span class="label">Grain</span><div id="grains" class="seg"></div></div>
+    <div class="col"><button id="b-long" disabled data-label="Start (30 minutes)">Starting...</button></div>
+    <div id="r-long" class="kvs"></div>
+  </section>
+
+  <section id="s5">
+    <h2>5 Brighter than white</h2>
+    <p class="small">Left: the screen's normal range. Right: the same patches, asking for up to 4 times white.</p>
+    <div class="pair"><canvas id="c-sdr"></canvas><canvas id="c-hdr"></canvas></div>
+    <p id="hdr-q">Do the patches on the right glow brighter than white, brighter than those on the left?</p>
+    <div class="row"><button id="b-hdr-yes">Yes</button><button id="b-hdr-no">No</button><button id="b-hdr-not-sure">Not sure</button></div>
+    <div class="col"><button id="b-limit" class="quiet">Limit to standard range</button></div>
+    <div id="r-hdr" class="kvs"></div>
+  </section>
+
+  <section id="s6">
+    <h2>6 Same picture</h2>
+    <p class="small">The light renders a fixed scene with a made-up sand layer; its colours are set beside a computer's.</p>
+    <div class="col"><button id="b-probe" disabled data-label="Render">Starting...</button></div>
+    <div id="r-probe" class="kvs"></div>
+  </section>
+
+  <section id="s7">
+    <h2>7 Results</h2>
+    <p id="r-left" class="small"></p>
+    <div class="col"><button id="b-copy" disabled data-label="Copy results">Starting...</button></div>
+    <p id="copy-note" class="small"></p>
+    <textarea id="results-text" readonly hidden></textarea>
+  </section>
+</main>
+
+<!-- (if the page's scripts do not run, it says so: a file that did not load, or nothing of the page 10 s after it loaded) -->
+<script>
+(function () {
+  var home = false, done = false;
+  try { home = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches; } catch (e) { /* (an old browser) */ }
+  var says = 'The page did not load: ' + (home ? 'close the app and open it again.' : 'reload it.');
+  window.lightDidNotLoad = function (why) {
+    if (done || window.__light) return;
+    done = true;
+    var $ = function (id) { return document.getElementById(id); }, text = says + '\nWhy: ' + why + '\nAgent: ' + navigator.userAgent;
+    $('status').textContent = says;
+    ['b-quick', 'b-loss', 'b-rhythm', 'b-costs', 'b-long', 'b-probe'].forEach(function (id) { $(id).textContent = says; });
+    // Copy results copies what happened and the browser's agent
+    ['b-copy-top', 'b-copy'].forEach(function (id) {
+      var b = $(id);
+      b.disabled = false; b.textContent = 'Copy results';
+      b.onclick = function () {
+        var ta = $('results-text'), note = $('copy-note');
+        ta.value = text; ta.hidden = false;
+        var ok = function () { note.textContent = 'Copied to the clipboard. The text is below too.'; };
+        var byHand = function () { try { ta.focus(); ta.setSelectionRange(0, text.length); if (document.execCommand('copy')) { ok(); return; } } catch (e) { /* (below) */ } note.textContent = 'Not copied: select the text below and copy it.'; };
+        try { if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(ok, byHand); else byHand(); } catch (e) { byHand(); }
+        if (id === 'b-copy-top') $('s7').scrollIntoView();
+      };
+    });
+  };
+  addEventListener('load', function () { setTimeout(function () { if (!window.__light) window.lightDidNotLoad('nothing of the page ran 10 s after it loaded'); }, 10000); });
+})();
+</script>
+<script src="../../glass/shapes.js" onerror="lightDidNotLoad('a file of the page did not load (glass/shapes.js)')"></script>
+<script type="module" src="test.mjs" onerror="lightDidNotLoad('a file of the page did not load')"></script>
+</body>
+</html>

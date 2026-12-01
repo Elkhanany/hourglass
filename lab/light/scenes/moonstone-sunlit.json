@@ -1,0 +1,12 @@
+{
+  "v": 1,
+  "name": "moonstone-sunlit",
+  "about": "Moonstone in the light look (A1's moonstone-light snapshot), the sun at home, every optic, walnut, at rest (the look sheet's still 3).",
+  "size": { "w": 393, "h": 852, "dpr": 3 },
+  "glass": { "shape": "classic", "q": 1.08 },
+  "light": { "kind": "sun" },
+  "edge": "#ece9e2",
+  "sand": { "name": "moonstone-light" },
+  "pose": { "scale": 1.4922 },
+  "quality": { "optics": "all" }
+}
