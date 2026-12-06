@@ -1293,11 +1293,15 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   straight vertical edge in that band over 6 blocks (36 px, 18 pt:
   neighbouring blocks differing by over 0.2 in the same direction, block
   under block); 2aba504's, on the very
-  same grains in the very same frames, has both (the control: its bars and
-  blocks: steps of 0.89 to 1.39 and edges of 18 blocks, the whole band,
-  against a bound of 0.24, where the engine's steps are 0.08 to 0.16 and its
-  edges 2 or 3 blocks). And the settled bed keeps LIT's margin, lit from the
-  screen's left (1.2 : 1 and over, in both looks). RELIEF takes about 13
+  same grains in the very same frames, goes over the bound in every one of
+  them, on one measure or both (the check is a step over it or an edge over
+  6 blocks: the control, its bars and blocks). In three runs with a real
+  slosh its steps were about 0.33 to 1.46 and its edges 6 to 18 blocks (18
+  the whole band; one shake went over by its step alone, 0.33 with an edge
+  of 6), against a bound of 0.219 to 0.243, where the engine's steps were
+  0.07 to 0.14 and its edges up to 4 blocks. And the settled bed keeps
+  LIT's margin, lit from the screen's left (1.2 : 1 and over, in both
+  looks). RELIEF takes about 13
   minutes with the engine's start (`--only relief`); with `--shots` it saves each canvas of each frame
   it measures, and sand poured in and a flip under way besides
   (`HOURGLASS_RELIEF_SANDS=rosequartz,sahara` for more sands). TURNED: a bed

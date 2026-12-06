@@ -88,8 +88,9 @@
  *          for half a second and back, by W.hold: the glass is seen to lean between 33 and 44 degrees, 37.6
  *          by its 240 ms ease) and shaken (1.5 g from side to side, 5 Hz), in both looks, the engine's light
  *          has no step over the bound and no straight vertical edge over 6 blocks (36 px), while RELIEF_BASE's,
- *          on the same grains in the same frames, has (the control: its bars and blocks); and the settled
- *          bed is lit from the screen's left by LIT's margin. About 13 minutes with the engine's start.
+ *          on the same grains in the same frames, goes over on one measure or both (the control: its bars and
+ *          blocks); and the settled bed is lit from the screen's left by LIT's margin. About 13 minutes with
+ *          the engine's start.
  *          With --shots: each canvas of each frame measured (relief-<sand>-<look>-<moment>-<eng|old|soft>.png),
  *          sand poured in and a flip under way besides; HOURGLASS_RELIEF_SANDS=rosequartz,sahara for more sands;
  *  TURNED  the sunlit sand's relief with gravity not down the grid: a glass held turned past the level (by
@@ -1528,7 +1529,7 @@ async function installRelief(a) {
       'RELIEF: sloshed (leaned 43 degrees and back) and shaken (1.5 g from side to side), in both looks, the light varies smoothly across the bed: no step between neighbouring columns over ' + f3(STEP) + ', no straight vertical edge over ' + RUN + ' blocks',
       dist.map(function (c) { return c.tag + ' ' + f3(c.eng.step) + ' / ' + c.eng.run; }).join(', '));
     check(held && dist.every(function (c) { return c.old.step > STEP || c.old.run > RUN; }),
-      'RELIEF: ... while the sunlit sand of ' + RELIEF_BASE + ' (its beds\' tops the highest point), drawing the very same grains in the very same frames, makes bars and blocks in every one of them (control)',
+      'RELIEF: ... while the sunlit sand of ' + RELIEF_BASE + ' (its beds\' tops the highest point), drawing the very same grains in the very same frames, makes bars or blocks in every one of them: a step over the bound, an edge over ' + RUN + ' blocks, or both (control)',
       dist.map(function (c) { return c.tag + ' ' + f3(c.old.step) + ' / ' + c.old.run; }).join(', '));
     check(held && RL.every(function (lk) { var f = R[r0 + '-' + lk + '-rest'].flanks; return f.ratio >= SUN_LIT && f.rel >= SUN_LIT; }),
       'RELIEF: ... and the settled bed is still lit from the screen\'s left as LIT holds it: its flank ratio, and that over the soft picture\'s, at least ' + SUN_LIT + ' : 1 in both looks',
