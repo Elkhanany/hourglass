@@ -50,7 +50,8 @@
  *          tilt swap with a pour; the phone held clear of flat, turned over, by W.hold): the time after each
  *          pour remAt(topAt(rem) + made) to 1e-6, every point poured on the GPU, the time after
  *          the swap remAt(total - nTop) (with no swap the check says how far the glass leaned and
- *          what the motion said), and no readback with fewer points above than the target;
+ *          what the motion said), and no readback with fewer points above than the target; then the
+ *          hold let go: none left, the motion object's flat and heading plain fields again, flat true;
  *  HIDDEN  30 s hidden (the glass ends meanwhile), then shown: one transfer moves what is owed,
  *          the audit passes, and the glass empties;
  *  LOSS    the device destroyed mid-run and reported lost: the CPU sand takes over in the same
@@ -1205,6 +1206,16 @@ async function installRelief(a) {
     check(po.fails.length === 0 && pp.audit && pp.audit.ok, 'POUR: no readback had fewer points above than the clock\'s target; the audit agrees',
           JSON.stringify(po.fails).slice(0, 300));
     await page.evaluate(function () { var H = window.Hourglass; window.__watch.hold(null); H.grav.on = false; H.grav.target = 0; });
+    // the hold let go: no hold left, and the motion object's flat and heading plain data fields again, as motion.js keeps
+    // them (flat true: the motion object, never started and with no reading, counts as flat), not the hold's getters
+    var mb = await page.evaluate(function () {
+      var mo = window.Hourglass.motion, f = Object.getOwnPropertyDescriptor(mo, 'flat'), h = Object.getOwnPropertyDescriptor(mo, 'heading');
+      var plain = function (d) { return !!d && 'value' in d && d.writable === true && !d.get && !d.set; };
+      return { held: window.__watch.holdWas !== null, flatPlain: plain(f), headingPlain: plain(h), flat: mo.flat, heading: String(mo.heading) };
+    });
+    check(!mb.held && mb.flatPlain && mb.headingPlain && mb.flat === true,
+          'POUR: afterwards the hold is let go: none left, and the motion object\'s flat and heading are plain fields again, flat true',
+          JSON.stringify(mb));
     }
 
     /* ---- HIDDEN ---------------------------------------------------------- */

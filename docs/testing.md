@@ -1237,7 +1237,9 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   `flat` false only in the reading that sets `seenOrient` true; with
   `grav.target` alone, the drive this case used, which turned the glass
   only until 1.22.1, the glass stood; with no swap the check on its time
-  says how far the glass leaned and what the motion said); 30 s hidden and
+  says how far the glass leaned and what the motion said; afterwards the
+  hold is let go, the motion object's `flat` and heading plain fields
+  again, `flat` true); 30 s hidden and
   caught up by one transfer; and the chip lost mid-run (the CPU sand at the
   same counts in the same frame, the clock untouched, then back). LIT is
   the sunlit sand (Tune's Light), measured on the engine's own canvas:
