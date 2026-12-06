@@ -28,7 +28,12 @@
  *          flick feeds nothing (control). Shaken sideways at
  *          1.5 g and 5 Hz: no thump (as the classic), agitation and slides within a factor of 2
  *          of the classic sand's. Leaned 30 degrees: sound only as far as the sand moved (this
- *          small bed does not: silence). At rest again: nothing, and the glass sleeps;
+ *          small bed does not: silence), and the glass is seen to reach the 30 degrees, within 1
+ *          degree, as the classic Sim does. At rest again: nothing, and the glass sleeps. (Each move
+ *          stands in for the motion's flat, false, beside its heading and seenOrient, true: the glass
+ *          eases over 100 ms, as for a phone really held. From 1.22.1 a flat phone leaves the glass
+ *          standing, and the page's motion object, never started and with no reading, counts as flat:
+ *          motion.js starts it so; with the heading alone the glass stood);
  *  RUN     a 10 s glass to its end: the last point crosses within one frame after 00:00.0 (by
  *          the GPU's own record of its substep), no catch-up or residue transfer, the count 0
  *          within 3 frames of the end and never 0 while a point is above, every readback's
@@ -42,9 +47,11 @@
  *          count never goes back while the readback after the turn comes, which agrees with the
  *          ledger;
  *  POUR    0.5 s of + Sand, then real motion turning the glass over while sand is poured (a
- *          tilt swap with a pour): the time after each pour remAt(topAt(rem) + made) to 1e-6,
- *          every point poured on the GPU, the time after the swap remAt(total - nTop), and no
- *          readback with fewer points above than the target;
+ *          tilt swap with a pour; the phone held clear of flat, turned over, by W.hold): the time after each
+ *          pour remAt(topAt(rem) + made) to 1e-6, every point poured on the GPU, the time after
+ *          the swap remAt(total - nTop) (with no swap the check says how far the glass leaned and
+ *          what the motion said), and no readback with fewer points above than the target; then the
+ *          hold let go: none left, the motion object's flat and heading plain fields again, flat true;
  *  HIDDEN  30 s hidden (the glass ends meanwhile), then shown: one transfer moves what is owed,
  *          the audit passes, and the glass empties;
  *  LOSS    the device destroyed mid-run and reported lost: the CPU sand takes over in the same
@@ -78,11 +85,13 @@
  *          sunlit grain renderer of RELIEF_BASE (release 1.21.0, the beds' tops their highest points). On
  *          each canvas the light's own share, in 6 x 6 px blocks the log of the luminance over the soft
  *          picture's: settled, in both looks, its largest step between neighbouring columns across the
- *          bed's top 50 pt gives the bound (twice it); sloshed (the glass leaned 43 degrees for half a
- *          second and back) and shaken (1.5 g from side to side, 5 Hz), in both looks, the engine's light
+ *          bed's top 50 pt gives the bound (twice it); sloshed (the phone held clear of flat at 43 degrees
+ *          for half a second and back, by W.hold: the glass is seen to lean between 33 and 44 degrees, 37.6
+ *          by its 240 ms ease) and shaken (1.5 g from side to side, 5 Hz), in both looks, the engine's light
  *          has no step over the bound and no straight vertical edge over 6 blocks (36 px), while RELIEF_BASE's,
- *          on the same grains in the same frames, has (the control: its bars and blocks); and the settled
- *          bed is lit from the screen's left by LIT's margin. About 13 minutes with the engine's start.
+ *          on the same grains in the same frames, goes over on one measure or both (the control: its bars and
+ *          blocks); and the settled bed is lit from the screen's left by LIT's margin. About 13 minutes with
+ *          the engine's start.
  *          With --shots: each canvas of each frame measured (relief-<sand>-<look>-<moment>-<eng|old|soft>.png),
  *          sand poured in and a flip under way besides; HOURGLASS_RELIEF_SANDS=rosequartz,sahara for more sands;
  *  TURNED  the sunlit sand's relief with gravity not down the grid: a glass held turned past the level (by
@@ -146,6 +155,12 @@ var RELIEF_BASE = process.env.HOURGLASS_RELIEF_BASE || '2aba504';
 var TURN_BASE = process.env.HOURGLASS_TURN_BASE || 'bc25789';
 // LIT, RELIEF: the sunlit sand's side toward the screen's left is the brighter by at least this much
 var SUN_LIT = 1.2;
+// SOUND, RELIEF: the glass leaned by motion (a phone held clear of flat) reaches the lean asked, so that what is checked
+// after it is not met by a glass that stood. SOUND's lean of 30 degrees, held a second: within this many degrees of it
+// (30.00 measured, as the classic Sim's). RELIEF's slosh, 43 degrees for half a second: within these degrees (the ease
+// of 240 ms gives 37.6 by then; measured 37.6 and 37.9; with grav.target alone, the drive these cases used, which
+// leaned the glass only until 1.22.1, 0: the glass stood).
+var LEAN_SOUND = 1, LEAN_SLOSH = [33, 44];
 var ONLY = null;
 if (onlyArg !== null) {
   ONLY = onlyArg.split(',').map(function (s) { return s.trim().toUpperCase(); }).filter(Boolean);
@@ -247,12 +262,30 @@ function virtualClock() {
 /**
  * In the page, once Real sand is live: the watch over every frame and every readback.
  * W.cross: the wall time of the last crossing (its substep within its run's span); W.audit: the
- * audits that failed; W.pours, W.swaps: the pour and swap sites; W.frames: each frame's count.
+ * audits that failed; W.pours, W.swaps: the pour and swap sites; W.frames: each frame's count;
+ * W.lean: the glass's largest lean in the room since a case set it to 0; W.hold(): the phone held.
  */
 function installWatch() {
   var H = window.Hourglass, rs = H.realSand, T = H.timer, V = window.__vt;
-  var W = window.__watch = { cross: null, audits: 0, audit: [], pours: [], swaps: [], frames: [], keep: false };
+  var W = window.__watch = { cross: null, audits: 0, audit: [], pours: [], swaps: [], frames: [], keep: false, lean: 0, holdWas: null };
   rs._chooseRate = function () { this.rate.hz = 480; };       // the design's virtual clock: auto Hz held at 480
+  /**
+   * The phone held clear of flat at `heading` (radians on the screen, 0 down it): the motion object's flat set false and
+   * its heading set so, which app.js's gravTarget leans the glass to in each frame. seenOrient is left false, so the glass
+   * eases over 240 ms (app.js stepGravity), as POUR's turn and RELIEF's slosh did before 1.22.1; a phone really held eases
+   * over 100 ms, since motion.js sets flat false only in the reading that sets seenOrient true. (From 1.22.1 a flat phone
+   * leaves the glass standing whatever grav.target was set to, and the page's motion object, never started and with no
+   * reading, counts as flat: motion.js starts it so.) null: the motion object's own flat and heading back as they were.
+   */
+  W.hold = function (heading) {
+    var mo = H.motion;
+    if (W.holdWas) ['flat', 'heading'].forEach(function (k) { if (W.holdWas[k]) Object.defineProperty(mo, k, W.holdWas[k]); else delete mo[k]; });
+    W.holdWas = null;
+    if (heading === null) return;
+    W.holdWas = { flat: Object.getOwnPropertyDescriptor(mo, 'flat') || null, heading: Object.getOwnPropertyDescriptor(mo, 'heading') || null };
+    Object.defineProperty(mo, 'flat', { configurable: true, get: function () { return false; } });
+    Object.defineProperty(mo, 'heading', { configurable: true, get: function () { return heading; } });
+  };
   var onTally = rs._onTally;
   rs._onTally = function (w, t, tSim, parity) {
     onTally.call(this, w, t, tSim, parity);
@@ -311,7 +344,10 @@ function installWatch() {
     var s = W.swaps[W.swaps.length - 1];
     if (s && s.rem === undefined && s.at === V.frames) { s.rem = T.rem; s.want = H.remAt(s.total - s.top); }
     var t = rs._tally;
-    var fr = H.sim.frame;
+    var fr = H.sim.frame, lean = H.sim.tilt - H.grav.base;
+    // (the phone's roll as app.js reads it, sim.tilt - grav.base: a swap turns both by pi)
+    lean = Math.abs(Math.atan2(Math.sin(lean), Math.cos(lean)));
+    if (lean > W.lean) W.lean = lean;
     if (W.keep) W.frames.push({ f: V.frames, now: Date.now(), rem: T.rem, state: T.state, nTop: H.sim.nTop, above: t ? t.above : -1,
       th: fr.thump[0] + fr.thump[2] + fr.slam[0], agit: H.sim.agitation() });
   };
@@ -799,12 +835,13 @@ async function installRelief(a) {
       sim.setMotion(0, 0, 0, 0, 0, 0); sim.reset(grains);
       sim.gateOpen = false; sim.targetTop = sim.nTop; sim.quality = 2;
       for (k = 0; k < 600; k++) { sim.beginFrame(); sim.step(); }
-      var out = { thumps: 0, thumpE: 0, slams: 0, agit: 0, slides: 0, rate: 0 }, S = 0, n = Math.round(move.ms * 60 / 1000);
+      var out = { thumps: 0, thumpE: 0, slams: 0, agit: 0, slides: 0, rate: 0, lean: 0 }, S = 0, n = Math.round(move.ms * 60 / 1000);
       for (var fr = 0; fr < n; fr++) {
         var want = move.heading ? move.heading(fr * FRAME) : 0, aw = Math.abs(want);
         if (aw < 0.03) want = 0; else if (aw < 0.09) want = (want < 0 ? -1.5 : 1.5) * (aw - 0.03);
         var d = want - sim.tilt;
         if (Math.abs(d) > 0.0008) { sim.tilt += d * (1 - Math.exp(-FRAME / 100)); sim.wakeAll(); } else if (d !== 0) { sim.tilt = want; sim.wakeAll(); }
+        out.lean = Math.max(out.lean, Math.abs(sim.tilt));
         sim.beginFrame();
         for (k = 0; k < 2; k++) {
           var a = move.at(fr * FRAME + (k + 1) * FRAME / 2);
@@ -825,7 +862,7 @@ async function installRelief(a) {
     function setMove(name) {
       return page.evaluate(function (a) {
         var H = window.Hourglass, mo = H.motion, V = window.__vt, W = window.__watch;
-        var keys = ['seenMotion', 'seenOrient', 'live', 'armed', 'heading', 'sample', 'takeSwings'];
+        var keys = ['seenMotion', 'seenOrient', 'live', 'armed', 'flat', 'heading', 'sample', 'takeSwings'];
         // (its own members back as they were: motion.js keeps heading, live and the rest as plain fields)
         if (W.moWas) keys.forEach(function (k) { if (W.moWas[k]) Object.defineProperty(mo, k, W.moWas[k]); else delete mo[k]; });
         W.moWas = null;
@@ -837,10 +874,14 @@ async function installRelief(a) {
         var at = new Function('u', 'return (' + a.at + ')(u);'), heading = a.heading ? new Function('u', 'return (' + a.heading + ')(u);') : null, t0 = V.now;
         ['seenMotion', 'seenOrient', 'live'].forEach(function (k) { Object.defineProperty(mo, k, { configurable: true, get: function () { return true; } }); });
         Object.defineProperty(mo, 'armed', { configurable: true, get: function () { return false; } });
+        // held clear of flat (from 1.22.1 a flat phone leaves the glass standing, and the motion object, never started and
+        // with no reading, counts as flat); with seenOrient true above the glass eases over 100 ms, as for a phone really held
+        Object.defineProperty(mo, 'flat', { configurable: true, get: function () { return false; } });
         Object.defineProperty(mo, 'heading', { configurable: true, get: function () { return heading ? heading(V.now - t0) : 0; } });
         mo.takeSwings = function () { return 0; };
         mo.sample = function (tMs, o) { o = o || {}; var q = at(tMs - t0); o.x = q[0]; o.y = q[1]; o.z = 0; o.w = 0; o.wf = 0; o.rms = 0; o.armed = false; o.live = true; return o; };
         H.grav.on = true;
+        W.lean = 0;
         // the record: each frame's feeds as app.js reads them, and each readback's upper bed
         W.snd = { f0: V.frames, frames: [], beds: [] };
       }, { name: name, at: name ? String(MOVES[name].at) : null, heading: name && MOVES[name].heading ? String(MOVES[name].heading) : null });
@@ -899,6 +940,7 @@ async function installRelief(a) {
           S2 += (x - S2) * (10 / 60);
           if (S2 > o.within) o.within = S2;
         });
+        o.lean = W.lean;                                  // (the glass's largest lean, radians)
         return o;
       });
       await setMove(null);
@@ -986,8 +1028,14 @@ async function installRelief(a) {
     check(gL.thumps.length === 0 && gL.slams === 0 && cL.thumps === 0 && (movedL ? gL.rate <= 2 * cL.rate && gL.agit < 0.3 : gL.slides === 0 && gL.agit === 0),
           'SOUND: leaned 30 degrees: no landing, and sound only as far as the sand moved (a bed that does not move makes none; one that does, no more than twice the classic sand\'s slides)',
           JSON.stringify({ bedMoved: movedL, slides: gL.slides, perSecond: Math.round(gL.rate), agit: +gL.agit.toFixed(3), classicPerSecond: Math.round(cL.rate) }));
+    // ... and the glass did lean, so that the check above is not met by a glass that stood (with the heading alone, as the
+    // move had it, the glass stood from 1.22.1: the motion object, never started and with no reading, counts as flat)
+    var leanL = gL.lean * 180 / Math.PI, leanC = cL.lean * 180 / Math.PI;
+    check(Math.abs(leanL - 30) <= LEAN_SOUND && Math.abs(leanL - leanC) <= LEAN_SOUND,
+          'SOUND: ... and leaned it was: the glass reached the 30 degrees the phone was held at, within ' + LEAN_SOUND + (LEAN_SOUND === 1 ? ' degree' : ' degrees') + ', as the classic Sim did on the same motion',
+          'the glass ' + leanL.toFixed(2) + ' degrees, the classic Sim ' + leanC.toFixed(2));
     var bs = await fresh();
-    var moBack = await page.evaluate(function () { var mo = window.Hourglass.motion; return typeof mo.heading === 'number' && mo.seenMotion === false && typeof mo.sample === 'function' && !Object.prototype.hasOwnProperty.call(mo, 'sample'); });
+    var moBack = await page.evaluate(function () { var mo = window.Hourglass.motion; return typeof mo.heading === 'number' && mo.seenMotion === false && mo.flat === true && typeof mo.sample === 'function' && !Object.prototype.hasOwnProperty.call(mo, 'sample'); });
     check(!!bs.audit && bs.audit.ok && bs.tally.points === bs.pts && bs.tally.nan === 0 && bs.tally.outside === 0 && bs.state === 'idle' && bs.nTop === bs.total && moBack,
           'SOUND: afterwards the glass is as it was: idle, all its sand above, every point in the glass, the audit passes, and the app\'s motion object is its own again',
           JSON.stringify({ audit: bs.audit, state: bs.state, nTop: bs.nTop, motionRestored: moBack }));
@@ -1124,10 +1172,15 @@ async function installRelief(a) {
     await frames(30);
     await page.evaluate(function () { document.getElementById('btn-sand').dispatchEvent(new KeyboardEvent('keyup', { key: ' ' })); });
     await frames(10);
-    // real motion turns the glass over (as a phone turned over would): the swap comes while sand is poured
+    // real motion turns the glass over (as a phone turned over would): the swap comes while sand is poured. The phone
+    // held clear of flat, turned over (W.hold: the motion's flat false, its heading 0.999 pi, seenOrient left false, so the
+    // glass eases over 240 ms as this turn did before 1.22.1). With grav.target alone, the drive this case used, which
+    // turned the glass only until 1.22.1, the glass stood: the motion object, never started and with no reading, counts
+    // as flat, and a flat phone leaves the glass standing
     await page.evaluate(function () {
-      var H = window.Hourglass;
-      H.grav.on = true; H.grav.target = Math.PI * 0.999;
+      var H = window.Hourglass, W = window.__watch;
+      W.hold(Math.PI * 0.999); W.lean = 0;
+      H.grav.on = true;
       document.getElementById('btn-sand').dispatchEvent(new KeyboardEvent('keydown', { key: ' ' }));
     });
     await frames(240, 'W.swaps.length > 0');
@@ -1138,16 +1191,31 @@ async function installRelief(a) {
     var po = await page.evaluate(function () {
       var W = window.__watch, rs = window.Hourglass.realSand, made = 0;
       W.pours.forEach(function (p) { made += p.made; });
+      var H = window.Hourglass, mo = H.motion;
       return { pours: W.pours.length, made: made, bad: W.pours.filter(function (p) { return !p.ok; }).slice(0, 3), swap: W.swaps[0],
-        points: rs.points, count: rs.solver.count + rs._xferPourPts, fails: W.audit.slice() };
+        points: rs.points, count: rs.solver.count + rs._xferPourPts, fails: W.audit.slice(),
+        lean: W.lean * 180 / Math.PI, swaps: W.swaps.length, motion: 'flat ' + mo.flat + ', heading ' + mo.heading + ', grav.target ' + H.grav.target };
     });
     check(po.pours > 10 && po.bad.length === 0, 'POUR: after every pour the time is remAt(topAt(rem) + made) to 1e-6', po.pours + ' pours, ' + po.made + ' grains; ' + JSON.stringify(po.bad));
     check(po.count === po.points && pp.tally && pp.tally.points === pp.points, 'POUR: every point poured is on the GPU (its count is the ledger\'s)',
           JSON.stringify({ gpu: po.count, ledger: po.points, tally: pp.tally && pp.tally.points }));
-    check(!!po.swap && po.swap.rem !== undefined && Math.abs(po.swap.rem - po.swap.want) < 1e-6, 'POUR: the tilt swap with sand pouring: the time after it is remAt(total - nTop)', JSON.stringify(po.swap));
+    // (no swap: say why, how far the glass leaned and what the motion said, so that a turn that never came is not read as a wrong time)
+    check(!!po.swap && po.swap.rem !== undefined && Math.abs(po.swap.rem - po.swap.want) < 1e-6, 'POUR: the tilt swap with sand pouring: the time after it is remAt(total - nTop)',
+          po.swap ? JSON.stringify(po.swap) + '; ' + po.swaps + ' swap(s), the glass leaned up to ' + po.lean.toFixed(1) + ' degrees'
+                  : 'no swap came: the glass leaned at most ' + po.lean.toFixed(1) + ' degrees (a tilt swap needs over 100, held 0.2 s); the motion: ' + po.motion);
     check(po.fails.length === 0 && pp.audit && pp.audit.ok, 'POUR: no readback had fewer points above than the clock\'s target; the audit agrees',
           JSON.stringify(po.fails).slice(0, 300));
-    await page.evaluate(function () { var H = window.Hourglass; H.grav.on = false; H.grav.target = 0; });
+    await page.evaluate(function () { var H = window.Hourglass; window.__watch.hold(null); H.grav.on = false; H.grav.target = 0; });
+    // the hold let go: no hold left, and the motion object's flat and heading plain data fields again, as motion.js keeps
+    // them (flat true: the motion object, never started and with no reading, counts as flat), not the hold's getters
+    var mb = await page.evaluate(function () {
+      var mo = window.Hourglass.motion, f = Object.getOwnPropertyDescriptor(mo, 'flat'), h = Object.getOwnPropertyDescriptor(mo, 'heading');
+      var plain = function (d) { return !!d && 'value' in d && d.writable === true && !d.get && !d.set; };
+      return { held: window.__watch.holdWas !== null, flatPlain: plain(f), headingPlain: plain(h), flat: mo.flat, heading: String(mo.heading) };
+    });
+    check(!mb.held && mb.flatPlain && mb.headingPlain && mb.flat === true,
+          'POUR: afterwards the hold is let go: none left, and the motion object\'s flat and heading are plain fields again, flat true',
+          JSON.stringify(mb));
     }
 
     /* ---- HIDDEN ---------------------------------------------------------- */
@@ -1401,14 +1469,22 @@ async function installRelief(a) {
       }, on);
     }
     var rest = 'rs.stats().mode === "asleep" && rs.stats().inflight === 0';
-    /** Sloshed: the glass leaned 43 degrees for half a second (gravity turned in the glass), and back; 10 frames on. */
+    /**
+     * Sloshed: the glass leaned 43 degrees for half a second (gravity turned in the glass), and back; 10 frames on. The
+     * phone held clear of flat at a heading of 0.75 rad, then upright (W.hold: seenOrient left false, the 240 ms ease of
+     * before 1.22.1. With grav.target alone, the drive this case used, which leaned the glass only until 1.22.1, the
+     * glass stood: the motion object, never started and with no reading, counts as flat). c.lean: the largest lean the
+     * glass reached, in radians.
+     */
     async function rSlosh(tag) {
-      await page.evaluate(function () { var H = window.Hourglass; H.grav.on = true; H.grav.target = 0.75; });
+      await page.evaluate(function () { var H = window.Hourglass, W = window.__watch; W.hold(0.75); W.lean = 0; H.grav.on = true; });
       await frames(30);
-      await page.evaluate(function () { window.Hourglass.grav.target = 0; });
+      var lean = await page.evaluate(function () { var W = window.__watch; W.hold(0); return W.lean; });
       await frames(10);
       var c = await rCap(tag);
-      await page.evaluate(function () { var H = window.Hourglass; H.grav.on = false; H.grav.target = 0; });
+      await page.evaluate(function () { var H = window.Hourglass; window.__watch.hold(null); H.grav.on = false; H.grav.target = 0; });
+      c.lean = lean;
+      console.log('  relief ' + tag + ': the glass leaned up to ' + (lean * 180 / Math.PI).toFixed(1) + ' degrees (' + lean.toFixed(4) + ' rad)');
       return c;
     }
     /** Shaken from side to side at 1.5 g, 5 Hz, for 0.4 s. */
@@ -1456,11 +1532,15 @@ async function installRelief(a) {
       'RELIEF: a settled bed (a full 60-minute glass, layered ' + r0 + '), Sunlit over Soft on the same grains, column by column across the bed\'s top 50 pt: its largest step between neighbouring columns, ' +
       f3(R[r0 + '-dark-rest'].eng.step) + ' dark and ' + f3(R[r0 + '-light-rest'].eng.step) + ' light (log of the ratio), gives the bound for a bed thrown about, twice the larger (' + f3(STEP) + '); and no straight vertical edge (6 px blocks differing by over ' + EDGE + ' across a column, block under block) longer than ' + RUN + ' blocks (36 px, 18 pt)',
       'runs ' + R[r0 + '-dark-rest'].eng.run + ', ' + R[r0 + '-light-rest'].eng.run + (held ? '' : ' (a frame not held by all three canvases, or the glass not upright)'));
+    var sloshed = RL.map(function (lk) { return R[r0 + '-' + lk + '-slosh']; }), deg = function (c) { return c.lean * 180 / Math.PI; };
+    check(sloshed.every(function (c) { return deg(c) >= LEAN_SLOSH[0] && deg(c) <= LEAN_SLOSH[1]; }),
+      'RELIEF: sloshed it was: the phone held clear of flat at 43 degrees for half a second, the glass leaned to between ' + LEAN_SLOSH[0] + ' and ' + LEAN_SLOSH[1] + ' degrees in both looks (so that what follows is not met by a glass that stood)',
+      sloshed.map(function (c) { return c.tag + ' ' + deg(c).toFixed(2) + ' degrees'; }).join(', '));
     check(held && dist.every(function (c) { return c.eng.step <= STEP && c.eng.run <= RUN; }),
       'RELIEF: sloshed (leaned 43 degrees and back) and shaken (1.5 g from side to side), in both looks, the light varies smoothly across the bed: no step between neighbouring columns over ' + f3(STEP) + ', no straight vertical edge over ' + RUN + ' blocks',
       dist.map(function (c) { return c.tag + ' ' + f3(c.eng.step) + ' / ' + c.eng.run; }).join(', '));
     check(held && dist.every(function (c) { return c.old.step > STEP || c.old.run > RUN; }),
-      'RELIEF: ... while the sunlit sand of ' + RELIEF_BASE + ' (its beds\' tops the highest point), drawing the very same grains in the very same frames, makes bars and blocks in every one of them (control)',
+      'RELIEF: ... while the sunlit sand of ' + RELIEF_BASE + ' (its beds\' tops the highest point), drawing the very same grains in the very same frames, makes bars or blocks in every one of them: a step over the bound, an edge over ' + RUN + ' blocks, or both (control)',
       dist.map(function (c) { return c.tag + ' ' + f3(c.old.step) + ' / ' + c.old.run; }).join(', '));
     check(held && RL.every(function (lk) { var f = R[r0 + '-' + lk + '-rest'].flanks; return f.ratio >= SUN_LIT && f.rel >= SUN_LIT; }),
       'RELIEF: ... and the settled bed is still lit from the screen\'s left as LIT holds it: its flank ratio, and that over the soft picture\'s, at least ' + SUN_LIT + ' : 1 in both looks',

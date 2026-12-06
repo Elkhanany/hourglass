@@ -1211,7 +1211,14 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   heard as sliding: the slides fed are well under its motion within itself,
   which was fed in full before; shaken sideways, no thump
   and the agitation and slides within a factor of 2 of the classic's;
-  leaned, sound only as far as the sand moved; at a slow pace, a run every
+  leaned, sound only as far as the sand moved, and the glass seen to reach
+  the 30 degrees, within 1 degree, as the classic Sim does (each move sets
+  the motion object's `flat` false beside its heading and `seenOrient`
+  true, so the glass eases over 100 ms as for a phone really held; from
+  1.22.1 a flat phone leaves the glass standing, and the page's motion
+  object, never started and with no reading, counts as flat, as
+  `motion.js` starts it: with the heading alone the glass stood); at a
+  slow pace, a run every
   3 frames of at least 20 substeps (24, the cap), in force from the flick's
   first frame, the same flick lands one or two thumps in the upper bulb, no
   slam, within 1.5 dB of the thump at a run a frame, from build 8; the same
@@ -1223,12 +1230,22 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   (taken for one, the same readbacks' plug is heard as a bed: the
   control); Reset;
   a Flip at 4 s; a pour, then real motion turning the glass over while sand
-  is poured; 30 s hidden and caught up by one transfer; and the chip lost
-  mid-run (the CPU sand at the same counts in the same frame, the clock
-  untouched, then back). LIT is the sunlit sand (Tune's Light), measured on
-  the engine's own canvas: under Sunlit the sand's side toward the screen's
-  left is the brighter by at least 1.2 to 1 in relative luminance, upright
-  and at rest, in both looks; and the control, on the very same grains:
+  is poured (the phone held clear of flat, turned over: the test sets the
+  motion object's `flat` false and its heading, and leaves `seenOrient`
+  false, so the glass eases over 240 ms as this turn did before 1.22.1,
+  where a phone really held eases over 100 ms, since `motion.js` sets
+  `flat` false only in the reading that sets `seenOrient` true; with
+  `grav.target` alone, the drive this case used, which turned the glass
+  only until 1.22.1, the glass stood; with no swap the check on its time
+  says how far the glass leaned and what the motion said; afterwards the
+  hold is let go, the motion object's `flat` and heading plain fields
+  again, `flat` true); 30 s hidden and
+  caught up by one transfer; and the chip lost mid-run (the CPU sand at the
+  same counts in the same frame, the clock untouched, then back). LIT is
+  the sunlit sand (Tune's Light), measured on the engine's own canvas:
+  under Sunlit the sand's side toward the screen's left is the brighter by
+  at least 1.2 to 1 in relative luminance, upright and at rest, in both
+  looks; and the control, on the very same grains:
   each frame's ratio of the two sides over that of the base's canvas (below)
   in the same frame and the same pixels, a picture of the same grains with
   no light of the engine's, so that the bed's own shape and layers cancel,
@@ -1268,16 +1285,25 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   blocks. The settled bed, in both looks, gives the bound: twice its largest
   step between neighbouring columns across the bed's top 50 pt (the columns
   at the bed's sides left out, where the contact shade at the glass is the
-  light's own edge). Sloshed (the glass leaned 43 degrees for half a second
-  and back) and shaken (1.5 g from side to side at 5 Hz), in both looks, the
-  engine's light has no step over that bound and no straight vertical edge
-  in that band over 6 blocks (36 px, 18 pt: neighbouring blocks differing by
-  over 0.2 in the same direction, block under block); 2aba504's, on the very
-  same grains in the very same frames, has both (the control: its bars and
-  blocks: steps of 0.89 to 1.39 and edges of 18 blocks, the whole band,
-  against a bound of 0.24, where the engine's steps are 0.08 to 0.16 and its
-  edges 2 or 3 blocks). And the settled bed keeps LIT's margin, lit from the
-  screen's left (1.2 : 1 and over, in both looks). RELIEF takes about 13
+  light's own edge). Sloshed (the phone held clear of flat at 43 degrees
+  for half a second and back, held as POUR's turn is, `seenOrient` left
+  false: the glass is seen to lean between 33 and 44 degrees, 37.6 by its
+  240 ms ease; with `grav.target` alone, the drive this case used, which
+  leaned the glass only until 1.22.1, the glass stood, and the light's
+  checks passed all the same) and shaken (1.5 g from side to side at 5 Hz),
+  in both looks, the engine's light has no step over that bound and no
+  straight vertical edge in that band over 6 blocks (36 px, 18 pt:
+  neighbouring blocks differing by over 0.2 in the same direction, block
+  under block); 2aba504's, on the very
+  same grains in the very same frames, goes over the bound in every one of
+  them, on one measure or both (the check is a step over it or an edge over
+  6 blocks: the control, its bars and blocks). In three runs with a real
+  slosh its steps were about 0.33 to 1.46 and its edges 6 to 18 blocks (18
+  the whole band; one shake went over by its step alone, 0.33 with an edge
+  of 6), against a bound of 0.219 to 0.243, where the engine's steps were
+  0.07 to 0.14 and its edges up to 4 blocks. And the settled bed keeps
+  LIT's margin, lit from the screen's left (1.2 : 1 and over, in both
+  looks). RELIEF takes about 13
   minutes with the engine's start (`--only relief`); with `--shots` it saves each canvas of each frame
   it measures, and sand poured in and a flip under way besides
   (`HOURGLASS_RELIEF_SANDS=rosequartz,sahara` for more sands). TURNED: a bed
