@@ -146,6 +146,11 @@ var RELIEF_BASE = process.env.HOURGLASS_RELIEF_BASE || '2aba504';
 var TURN_BASE = process.env.HOURGLASS_TURN_BASE || 'bc25789';
 // LIT, RELIEF: the sunlit sand's side toward the screen's left is the brighter by at least this much
 var SUN_LIT = 1.2;
+// SOUND, RELIEF: the glass leaned by motion (a phone held clear of flat) reaches the lean asked, so that what is checked
+// after it is not met by a glass that stood. SOUND's lean of 30 degrees, held a second: within this many degrees of it
+// (30.00 measured, as the classic Sim's). RELIEF's slosh, 43 degrees for half a second: within these degrees (the ease
+// of 240 ms gives 37.6 by then; measured 37.6 and 37.9; with grav.target alone, as until 1.22.1, 0).
+var LEAN_SOUND = 1, LEAN_SLOSH = [33, 44];
 var ONLY = null;
 if (onlyArg !== null) {
   ONLY = onlyArg.split(',').map(function (s) { return s.trim().toUpperCase(); }).filter(Boolean);
@@ -818,12 +823,13 @@ async function installRelief(a) {
       sim.setMotion(0, 0, 0, 0, 0, 0); sim.reset(grains);
       sim.gateOpen = false; sim.targetTop = sim.nTop; sim.quality = 2;
       for (k = 0; k < 600; k++) { sim.beginFrame(); sim.step(); }
-      var out = { thumps: 0, thumpE: 0, slams: 0, agit: 0, slides: 0, rate: 0 }, S = 0, n = Math.round(move.ms * 60 / 1000);
+      var out = { thumps: 0, thumpE: 0, slams: 0, agit: 0, slides: 0, rate: 0, lean: 0 }, S = 0, n = Math.round(move.ms * 60 / 1000);
       for (var fr = 0; fr < n; fr++) {
         var want = move.heading ? move.heading(fr * FRAME) : 0, aw = Math.abs(want);
         if (aw < 0.03) want = 0; else if (aw < 0.09) want = (want < 0 ? -1.5 : 1.5) * (aw - 0.03);
         var d = want - sim.tilt;
         if (Math.abs(d) > 0.0008) { sim.tilt += d * (1 - Math.exp(-FRAME / 100)); sim.wakeAll(); } else if (d !== 0) { sim.tilt = want; sim.wakeAll(); }
+        out.lean = Math.max(out.lean, Math.abs(sim.tilt));
         sim.beginFrame();
         for (k = 0; k < 2; k++) {
           var a = move.at(fr * FRAME + (k + 1) * FRAME / 2);
@@ -921,6 +927,7 @@ async function installRelief(a) {
           S2 += (x - S2) * (10 / 60);
           if (S2 > o.within) o.within = S2;
         });
+        o.lean = W.lean;                                  // (the glass's largest lean, radians)
         return o;
       });
       await setMove(null);
@@ -1008,8 +1015,14 @@ async function installRelief(a) {
     check(gL.thumps.length === 0 && gL.slams === 0 && cL.thumps === 0 && (movedL ? gL.rate <= 2 * cL.rate && gL.agit < 0.3 : gL.slides === 0 && gL.agit === 0),
           'SOUND: leaned 30 degrees: no landing, and sound only as far as the sand moved (a bed that does not move makes none; one that does, no more than twice the classic sand\'s slides)',
           JSON.stringify({ bedMoved: movedL, slides: gL.slides, perSecond: Math.round(gL.rate), agit: +gL.agit.toFixed(3), classicPerSecond: Math.round(cL.rate) }));
+    // ... and the glass did lean, so that the check above is not met by a glass that stood (from 1.22.1 until the move
+    // held the phone clear of flat, the heading leaned nothing: the page's motion lay flat). LEAN_SOUND: degrees
+    var leanL = gL.lean * 180 / Math.PI, leanC = cL.lean * 180 / Math.PI;
+    check(Math.abs(leanL - 30) <= LEAN_SOUND && Math.abs(leanL - leanC) <= LEAN_SOUND,
+          'SOUND: ... and leaned it was: the glass reached the 30 degrees the phone was held at, within ' + LEAN_SOUND + ' degrees, as the classic Sim did on the same motion',
+          'the glass ' + leanL.toFixed(2) + ' degrees, the classic Sim ' + leanC.toFixed(2));
     var bs = await fresh();
-    var moBack = await page.evaluate(function () { var mo = window.Hourglass.motion; return typeof mo.heading === 'number' && mo.seenMotion === false && typeof mo.sample === 'function' && !Object.prototype.hasOwnProperty.call(mo, 'sample'); });
+    var moBack = await page.evaluate(function () { var mo = window.Hourglass.motion; return typeof mo.heading === 'number' && mo.seenMotion === false && mo.flat === true && typeof mo.sample === 'function' && !Object.prototype.hasOwnProperty.call(mo, 'sample'); });
     check(!!bs.audit && bs.audit.ok && bs.tally.points === bs.pts && bs.tally.nan === 0 && bs.tally.outside === 0 && bs.state === 'idle' && bs.nTop === bs.total && moBack,
           'SOUND: afterwards the glass is as it was: idle, all its sand above, every point in the glass, the audit passes, and the app\'s motion object is its own again',
           JSON.stringify({ audit: bs.audit, state: bs.state, nTop: bs.nTop, motionRestored: moBack }));
@@ -1492,6 +1505,10 @@ async function installRelief(a) {
       'RELIEF: a settled bed (a full 60-minute glass, layered ' + r0 + '), Sunlit over Soft on the same grains, column by column across the bed\'s top 50 pt: its largest step between neighbouring columns, ' +
       f3(R[r0 + '-dark-rest'].eng.step) + ' dark and ' + f3(R[r0 + '-light-rest'].eng.step) + ' light (log of the ratio), gives the bound for a bed thrown about, twice the larger (' + f3(STEP) + '); and no straight vertical edge (6 px blocks differing by over ' + EDGE + ' across a column, block under block) longer than ' + RUN + ' blocks (36 px, 18 pt)',
       'runs ' + R[r0 + '-dark-rest'].eng.run + ', ' + R[r0 + '-light-rest'].eng.run + (held ? '' : ' (a frame not held by all three canvases, or the glass not upright)'));
+    var sloshed = RL.map(function (lk) { return R[r0 + '-' + lk + '-slosh']; }), deg = function (c) { return c.lean * 180 / Math.PI; };
+    check(sloshed.every(function (c) { return deg(c) >= LEAN_SLOSH[0] && deg(c) <= LEAN_SLOSH[1]; }),
+      'RELIEF: sloshed it was: the phone held clear of flat at 43 degrees for half a second, the glass leaned to between ' + LEAN_SLOSH[0] + ' and ' + LEAN_SLOSH[1] + ' degrees in both looks (so that what follows is not met by a glass that stood)',
+      sloshed.map(function (c) { return c.tag + ' ' + deg(c).toFixed(2) + ' degrees'; }).join(', '));
     check(held && dist.every(function (c) { return c.eng.step <= STEP && c.eng.run <= RUN; }),
       'RELIEF: sloshed (leaned 43 degrees and back) and shaken (1.5 g from side to side), in both looks, the light varies smoothly across the bed: no step between neighbouring columns over ' + f3(STEP) + ', no straight vertical edge over ' + RUN + ' blocks',
       dist.map(function (c) { return c.tag + ' ' + f3(c.eng.step) + ' / ' + c.eng.run; }).join(', '));
