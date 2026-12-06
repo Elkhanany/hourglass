@@ -1211,7 +1211,11 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   heard as sliding: the slides fed are well under its motion within itself,
   which was fed in full before; shaken sideways, no thump
   and the agitation and slides within a factor of 2 of the classic's;
-  leaned, sound only as far as the sand moved; at a slow pace, a run every
+  leaned, sound only as far as the sand moved, and the glass seen to reach
+  the 30 degrees, within 1, as the classic Sim does (each move holds the
+  phone clear of flat, as `motion.js` reports a phone held: from 1.22.1 a
+  phone lying flat, as the test page's is, leaves the glass standing, and
+  `grav.target` alone leans nothing); at a slow pace, a run every
   3 frames of at least 20 substeps (24, the cap), in force from the flick's
   first frame, the same flick lands one or two thumps in the upper bulb, no
   slam, within 1.5 dB of the thump at a run a frame, from build 8; the same
@@ -1223,7 +1227,9 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   (taken for one, the same readbacks' plug is heard as a bed: the
   control); Reset;
   a Flip at 4 s; a pour, then real motion turning the glass over while sand
-  is poured; 30 s hidden and caught up by one transfer; and the chip lost
+  is poured (the phone held clear of flat, turned over; with no swap the
+  check on its time says how far the glass leaned and what the motion
+  said); 30 s hidden and caught up by one transfer; and the chip lost
   mid-run (the CPU sand at the same counts in the same frame, the clock
   untouched, then back). LIT is the sunlit sand (Tune's Light), measured on
   the engine's own canvas: under Sunlit the sand's side toward the screen's
@@ -1268,11 +1274,14 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   blocks. The settled bed, in both looks, gives the bound: twice its largest
   step between neighbouring columns across the bed's top 50 pt (the columns
   at the bed's sides left out, where the contact shade at the glass is the
-  light's own edge). Sloshed (the glass leaned 43 degrees for half a second
-  and back) and shaken (1.5 g from side to side at 5 Hz), in both looks, the
-  engine's light has no step over that bound and no straight vertical edge
-  in that band over 6 blocks (36 px, 18 pt: neighbouring blocks differing by
-  over 0.2 in the same direction, block under block); 2aba504's, on the very
+  light's own edge). Sloshed (the phone held clear of flat at 43 degrees
+  for half a second and back: the glass is seen to lean between 33 and 44
+  degrees, 37.6 by its 240 ms ease; with `grav.target` alone, as until
+  1.22.1, the glass stood, and the light's checks passed all the same) and
+  shaken (1.5 g from side to side at 5 Hz), in both looks, the engine's
+  light has no step over that bound and no straight vertical edge in that
+  band over 6 blocks (36 px, 18 pt: neighbouring blocks differing by over
+  0.2 in the same direction, block under block); 2aba504's, on the very
   same grains in the very same frames, has both (the control: its bars and
   blocks: steps of 0.89 to 1.39 and edges of 18 blocks, the whole band,
   against a bound of 0.24, where the engine's steps are 0.08 to 0.16 and its

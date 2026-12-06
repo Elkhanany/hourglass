@@ -28,7 +28,10 @@
  *          flick feeds nothing (control). Shaken sideways at
  *          1.5 g and 5 Hz: no thump (as the classic), agitation and slides within a factor of 2
  *          of the classic sand's. Leaned 30 degrees: sound only as far as the sand moved (this
- *          small bed does not: silence). At rest again: nothing, and the glass sleeps;
+ *          small bed does not: silence), and the glass is seen to reach the 30 degrees, within 1,
+ *          as the classic Sim does. At rest again: nothing, and the glass sleeps. (Each move holds
+ *          the phone clear of flat, as motion.js reports a phone held: from 1.22.1 a phone lying
+ *          flat, as this page's is, leaves the glass standing, and grav.target alone leans nothing);
  *  RUN     a 10 s glass to its end: the last point crosses within one frame after 00:00.0 (by
  *          the GPU's own record of its substep), no catch-up or residue transfer, the count 0
  *          within 3 frames of the end and never 0 while a point is above, every readback's
@@ -42,9 +45,10 @@
  *          count never goes back while the readback after the turn comes, which agrees with the
  *          ledger;
  *  POUR    0.5 s of + Sand, then real motion turning the glass over while sand is poured (a
- *          tilt swap with a pour): the time after each pour remAt(topAt(rem) + made) to 1e-6,
- *          every point poured on the GPU, the time after the swap remAt(total - nTop), and no
- *          readback with fewer points above than the target;
+ *          tilt swap with a pour; the phone held clear of flat, turned over): the time after each
+ *          pour remAt(topAt(rem) + made) to 1e-6, every point poured on the GPU, the time after
+ *          the swap remAt(total - nTop) (with no swap the check says how far the glass leaned and
+ *          what the motion said), and no readback with fewer points above than the target;
  *  HIDDEN  30 s hidden (the glass ends meanwhile), then shown: one transfer moves what is owed,
  *          the audit passes, and the glass empties;
  *  LOSS    the device destroyed mid-run and reported lost: the CPU sand takes over in the same
@@ -78,8 +82,9 @@
  *          sunlit grain renderer of RELIEF_BASE (release 1.21.0, the beds' tops their highest points). On
  *          each canvas the light's own share, in 6 x 6 px blocks the log of the luminance over the soft
  *          picture's: settled, in both looks, its largest step between neighbouring columns across the
- *          bed's top 50 pt gives the bound (twice it); sloshed (the glass leaned 43 degrees for half a
- *          second and back) and shaken (1.5 g from side to side, 5 Hz), in both looks, the engine's light
+ *          bed's top 50 pt gives the bound (twice it); sloshed (the phone held clear of flat at 43 degrees
+ *          for half a second and back: the glass is seen to lean between 33 and 44 degrees, 37.6 by its
+ *          ease) and shaken (1.5 g from side to side, 5 Hz), in both looks, the engine's light
  *          has no step over the bound and no straight vertical edge over 6 blocks (36 px), while RELIEF_BASE's,
  *          on the same grains in the same frames, has (the control: its bars and blocks); and the settled
  *          bed is lit from the screen's left by LIT's margin. About 13 minutes with the engine's start.
