@@ -157,7 +157,11 @@
       valid: function (v) { return v === 'soft'; } },
     // Headphones: Spatial (Tune's Sound tab): the sound engine's stage, the glass heard in front of the
     // listener on headphones. Off as the app comes and for a save from before it; the app never turns it on.
-    { id: 'spatial', default: false }
+    { id: 'spatial', default: false },
+    // The long break (Custom's "Long break"; from 1.25.0): ms, 0 off, else whole minutes from 1 to 60. It takes
+    // the last rest's place, so it is kept only with a rest and two rounds or more (repair).
+    { id: 'longMs', default: 0,
+      valid: function (v) { return v % 60000 === 0 && v >= 60000 && v <= 3600000; } }
   ];
 
   /**
@@ -190,16 +194,17 @@
 
   /**
    * The repairs that read two keys: "?t=300" ends a saved sequence; a rest out of range is no
-   * rest; without a rest there is one round. The custom sand without a colour is the material's
+   * rest; without a rest there is one round; without a rest and two rounds, no long break. The custom sand without a colour is the material's
    * sand. (The material, `theme`, is kept as it was saved: app.js sets it with the sand while
    * that is one of the six.)
    */
   function repair(values, search, reg) {
     var p = preset(search);
-    if (p) { values.durationMs = p.durationMs; values.restMs = 0; }
+    if (p) { values.durationMs = p.durationMs; values.restMs = 0; values.longMs = 0; }
     values.durationMs = Math.max(10000, Math.min(5999000, values.durationMs));
     if (!(values.restMs >= 10000 && values.restMs <= 3600000)) values.restMs = 0;
     values.rounds = values.restMs ? Math.max(1, Math.min(12, values.rounds | 0)) : 1;
+    if (!(values.restMs > 0) || values.rounds < 2) values.longMs = 0;   // (a long break only with a rest and two rounds or more)
     if (values.sand === 'custom' && !colorOf(values.sandColor)) values.sand = reg && reg.sands && has.call(reg.sands, values.theme) ? values.theme : 'sahara';
   }
 

@@ -873,8 +873,8 @@ function timeProblems(store) {
   store.RECORDS.forEach(function (r) { dflt[r.id] = r.default; });
   var at = keys.indexOf('quick');
   // (they were the last two until the background came after them, in 1.19.0: section 4e; then the sand's light, section 4f; and Headphones: Spatial after it, section 4g)
-  if (at < 0 || keys[at + 1] !== 'endsAt' || at !== keys.indexOf('silentRing') + 1 || keys.indexOf('silentRing') !== keys.indexOf('shape') + 5 || keys[at + 2] !== 'background' || keys[at + 3] !== 'sandLight' || keys[at + 4] !== 'spatial' || at + 5 !== keys.length)
-    out.push('the two records are not quick then endsAt, right after the shape and the Sound tab\'s five (silentRing), and then only the background, the sand\'s light and Headphones: Spatial: ' + keys.slice(-9).join(', '));
+  if (at < 0 || keys[at + 1] !== 'endsAt' || at !== keys.indexOf('silentRing') + 1 || keys.indexOf('silentRing') !== keys.indexOf('shape') + 5 || keys[at + 2] !== 'background' || keys[at + 3] !== 'sandLight' || keys[at + 4] !== 'spatial' || keys[at + 5] !== 'longMs' || at + 6 !== keys.length)
+    out.push('the two records are not quick then endsAt, right after the shape and the Sound tab\'s five (silentRing), and then only the background, the sand\'s light, Headphones: Spatial and the long break: ' + keys.slice(-9).join(', '));
   if (dflt.quick !== QUICK_DEFAULT) out.push('quick\'s default is ' + show(dflt.quick));
   if (dflt.endsAt !== false) out.push('endsAt\'s default is ' + show(dflt.endsAt));
   // a save from before them: both defaults, every other setting as it gives it
@@ -922,14 +922,14 @@ check(tpAny.length >= QUICK_BAD.length - 8 && tpPart.length >= 3 && tpOrder.leng
   [tpAny.length, tpPart.length, tpOrder.length, tpOff.length, tpBefore.length].join(', ') + ' problems');
 
 /* ---- 4g. Headphones: Spatial --------------------------------------------------------------- */
-// The last record (the 46th), after the sand's light: `spatial`, false by default (the sound as it always was; the app
+// The 46th record, after the sand's light (only the long break after it, section 4h): `spatial`, false by default (the sound as it always was; the app
 // never turns it on). A save from before it comes up false, every other setting as it gives it;
 // true and false are kept; anything else (a word, a number, null) is false, and saved so.
 var SPL_BAD = [['true', 'a word'], ['on', 'another word'], [1, 'a number'], [0, 'a nought'], [null, 'null'], [[true], 'an array'], [{ on: true }, 'an object']];
 function spatialProblems(store) {
   var out = [], keys = store.KEYS, dflt = {};
   store.RECORDS.forEach(function (r) { dflt[r.id] = r.default; });
-  if (keys[keys.length - 1] !== 'spatial' || keys[keys.length - 2] !== 'sandLight') out.push('spatial is not the last record, right after the sand\'s light: ' + keys.slice(-4).join(', '));
+  if (keys[keys.length - 2] !== 'spatial' || keys[keys.length - 3] !== 'sandLight' || keys[keys.length - 1] !== 'longMs') out.push('spatial is not the 46th record, right after the sand\'s light and before only the long break: ' + keys.slice(-4).join(', '));
   if (dflt.spatial !== false) out.push('its default is ' + show(dflt.spatial));
   [[SAVE_1_13, 'a save of 1.13.0'], [SAVE_1_10, 'a save of 1.10.0'], [Object.assign({}, SAVE_1_13, { shape: 'delta', sand: 'garnet', quick: '25,5,50,10,90,3', endsAt: true, background: 'light', silentRing: false }), 'a save of 1.20.0'],
     [Object.assign({}, SAVE_1_13, { v: 3, shape: 'delta', sand: 'garnet', quick: '25,5,50,10,90,3', endsAt: true, background: 'light', silentRing: false, sandLight: 'soft' }), 'a save of 1.22.1']].forEach(function (c) {
@@ -951,7 +951,7 @@ function spatialProblems(store) {
 }
 var splp = spatialProblems(S);
 check(splp.length === 0,
-  'Headphones: Spatial: the 46th and last record, after the sand\'s light, off by default; a save of 1.13.0, 1.10.0, 1.20.0 and 1.22.1 comes up with it off, every other setting as it gives it; on and off are kept; ' +
+  'Headphones: Spatial: the 46th record, after the sand\'s light (only the long break after it), off by default; a save of 1.13.0, 1.10.0, 1.20.0 and 1.22.1 comes up with it off, every other setting as it gives it; on and off are kept; ' +
   SPL_BAD.length + ' other values (a word, a number, null, an array, an object) are off, and saved so',
   splp.slice(0, 4).join('; ') + (splp.length > 4 ? ' (' + splp.length + ' in all)' : ''));
 var splOn = spatialProblems(variant(function (o) { o.records[recAt(o, 'spatial')].default = true; }));
@@ -974,9 +974,9 @@ var BG_BAD = [['Light', 'another case'], ['auto', 'another word'], ['night', 'an
 function bgProblems(store) {
   var out = [], keys = store.KEYS, dflt = {};
   store.RECORDS.forEach(function (r) { dflt[r.id] = r.default; });
-  // (it was the last until the sand's light came after it: section 4f; and Headphones: Spatial after that, section 4g)
-  if (keys.length !== 46 || keys[43] !== 'background' || keys[42] !== 'endsAt' || keys[44] !== 'sandLight' || keys[45] !== 'spatial')
-    out.push('the background is not the 44th record, right after endsAt and before only the sand\'s light and Headphones: Spatial: ' + keys.length + ' records, ' + keys.slice(-3).join(', '));
+  // (it was the last until the sand's light came after it: section 4f; Headphones: Spatial after that, section 4g; and the long break, 4h)
+  if (keys.length !== 47 || keys[43] !== 'background' || keys[42] !== 'endsAt' || keys[44] !== 'sandLight' || keys[45] !== 'spatial' || keys[46] !== 'longMs')
+    out.push('the background is not the 44th record, right after endsAt and before only the sand\'s light, Headphones: Spatial and the long break: ' + keys.length + ' records, ' + keys.slice(-3).join(', '));
   if (dflt.background !== 'dark') out.push('the background\'s default is ' + show(dflt.background));
   [[SAVE_1_13, 'a save of 1.13.0'], [SAVE_1_10, 'a save of 1.10.0'], [Object.assign({}, SAVE_1_13, { shape: 'delta', sand: 'garnet', finish: 'copper', quick: '25,5,50,10,90,3', endsAt: true }), 'a save of 1.18.0']].forEach(function (c) {
     var old = quickLoad(store, c[0]), withBg = quickLoad(store, Object.assign({}, c[0], { background: 'hours' }));
@@ -1000,7 +1000,7 @@ function bgProblems(store) {
 }
 var bgp = bgProblems(S);
 check(bgp.length === 0,
-  'the background: the 44th record, after endsAt (only the sand\'s light and Headphones: Spatial after it), \'dark\' by default; a save of 1.13.0, 1.10.0 and 1.18.0 comes up dark, every other setting as it gives it; ' + BG_GOOD.join(', ') +
+  'the background: the 44th record, after endsAt (only the sand\'s light, Headphones: Spatial and the long break after it), \'dark\' by default; a save of 1.13.0, 1.10.0 and 1.18.0 comes up dark, every other setting as it gives it; ' + BG_GOOD.join(', ') +
   ' kept as they are; ' + BG_BAD.length + ' other values (another case or word, empty, a name every object has, not a string) are dark, and saved so',
   bgp.slice(0, 4).join('; ') + (bgp.length > 4 ? ' (' + bgp.length + ' in all)' : ''));
 var bgAny = bgProblems(withValid('background', undefined));
@@ -1049,6 +1049,63 @@ var slFirst = slProblems(variant(function (o) { var r = o.records.splice(recAt(o
 check(slAny.length >= 3 && slSoft.length >= 3 && slFirst.length >= 1,
   '... and a store that keeps any value, one that is soft by default, and one with the sand\'s light before the background are each found out (control)',
   [slAny.length, slSoft.length, slFirst.length].join(', ') + ' problems');
+
+/* ---- 4h. the long break ------------------------------------------------------------------- */
+// The 47th and last record (from 1.25.0), after Headphones: Spatial: `longMs`, Custom's "Long break", 0 (off) by
+// default, else whole minutes from 1 to 60 in ms. It takes a sequence's last rest's place, so it is kept only
+// with a rest and two rounds or more (the repair), and a preset (?t=) ends the sequence and it with it. A save
+// from before it comes up off, every other setting as it gives it; anything else is off, and saved so.
+var LB_GOOD = [60000, 900000, 3600000];
+var LB_BAD = [[30000, 'half a minute'], [90000, 'a minute and a half'], [3660000, '61 minutes'], [-60000, 'below nought'], ['900000', 'a word'],
+  [true, 'a boolean'], [null, 'null'], [[900000], 'an array'], [Infinity, 'no end']];
+var LB_SEQ = { restMs: 300000, rounds: 4 };
+function lbProblems(store) {
+  var out = [], keys = store.KEYS, dflt = {};
+  store.RECORDS.forEach(function (r) { dflt[r.id] = r.default; });
+  if (keys.length !== 47 || keys[46] !== 'longMs' || keys[45] !== 'spatial') out.push('the long break is not the 47th and last record, right after Headphones: Spatial: ' + keys.length + ' records, ' + keys.slice(-3).join(', '));
+  if (dflt.longMs !== 0) out.push('its default is ' + show(dflt.longMs));
+  [[SAVE_1_13, 'a save of 1.13.0'], [SAVE_1_10, 'a save of 1.10.0'],
+    [Object.assign({}, SAVE_1_13, { v: 3, shape: 'delta', sand: 'garnet', quick: '25,5,50,10,90,3', endsAt: true, background: 'light', silentRing: false, sandLight: 'soft', spatial: true }), 'a save of 1.23.0']].forEach(function (c) {
+    var base = Object.assign({}, c[0], LB_SEQ), old = quickLoad(store, base), withIt = quickLoad(store, Object.assign({}, base, { longMs: 900000 }));
+    if (old.longMs !== 0) out.push(c[1] + ' came up with the long break ' + show(old.longMs));
+    if (withIt.longMs !== 900000) out.push(c[1] + ' with a long break of 15 minutes came up with ' + show(withIt.longMs));
+    keys.forEach(function (k) {
+      if (k !== 'longMs' && !Object.is(old[k], withIt[k])) out.push(c[1] + ': ' + k + ' ' + show(old[k]) + ' without it, ' + show(withIt[k]) + ' with it');
+    });
+  });
+  LB_GOOD.forEach(function (g) {
+    var v = quickLoad(store, Object.assign({ v: 2, longMs: g }, LB_SEQ));
+    if (v.longMs !== g) out.push(show(g) + ' came up as ' + show(v.longMs));
+  });
+  LB_BAD.forEach(function (c) {
+    var st = Storage(JSON.stringify(Object.assign({ v: 2, longMs: c[0], volume: 0.3 }, LB_SEQ)), 'ok'), v = store.load(st.reach, '', REG_ALL);
+    store.save(v);
+    if (v.longMs !== 0 || JSON.parse(st.data[KEY]).longMs !== 0) out.push(c[1] + ' (' + JSON.stringify(c[0]) + ') came up as ' + show(v.longMs));
+    if (v.volume !== 0.3 || v.rounds !== 4) out.push(c[1] + ': the other settings of that save were not kept');
+  });
+  // kept only with a rest and two rounds or more; a preset ends it
+  [[{ restMs: 0, rounds: 1 }, 'no rest'], [{ restMs: 300000, rounds: 1 }, 'one round'], [{ restMs: 5000, rounds: 4 }, 'a rest too short to keep']].forEach(function (c) {
+    var v = quickLoad(store, Object.assign({ v: 2, longMs: 900000 }, c[0]));
+    if (v.longMs !== 0) out.push('with ' + c[1] + ' the long break came up as ' + show(v.longMs));
+  });
+  var pre = store.load(Storage(JSON.stringify(Object.assign({ v: 2, longMs: 900000 }, LB_SEQ)), 'ok').reach, '?t=5', REG_ALL);
+  if (pre.longMs !== 0 || pre.restMs !== 0) out.push('a preset kept the long break ' + show(pre.longMs) + ' (rest ' + show(pre.restMs) + ')');
+  var two = quickLoad(store, { v: 2, longMs: 600000, restMs: 300000, rounds: 2 });
+  if (two.longMs !== 600000) out.push('with a rest and two rounds the long break came up as ' + show(two.longMs));
+  return out;
+}
+var lbp = lbProblems(S);
+check(lbp.length === 0,
+  'the long break: the 47th and last record, after Headphones: Spatial, 0 (off) by default; a save of 1.13.0, 1.10.0 and 1.23.0 comes up off, every other setting as it gives it; ' + LB_GOOD.length +
+  ' whole-minute values from 1 to 60 kept; ' + LB_BAD.length + ' other values (not whole minutes, over 60, below nought, not a number) are off, and saved so; off with no rest, one round or a rest too short, and after a preset; kept with a rest and two rounds',
+  lbp.slice(0, 4).join('; ') + (lbp.length > 4 ? ' (' + lbp.length + ' in all)' : ''));
+var lbAny = lbProblems(withValid('longMs', undefined));
+var lbOn = lbProblems(variant(function (o) { o.records[recAt(o, 'longMs')].default = 900000; }));
+var lbFirst = lbProblems(variant(function (o) { var r = o.records.splice(recAt(o, 'longMs'), 1); o.records.splice.apply(o.records, [recAt(o, 'spatial'), 0].concat(r)); }));
+var lbNoRepair = lbProblems(variant(function (o) { var rp = o.repair; o.repair = function (values, search, reg) { var keep = values.longMs; rp(values, search, reg); values.longMs = keep; }; }));
+check(lbAny.length >= 4 && lbOn.length >= 3 && lbFirst.length >= 1 && lbNoRepair.length >= 3,
+  '... and a store that keeps any long break (the four numbers that are not whole minutes from 1 to 60), one with a long break by default, one with it before Headphones: Spatial, and one whose repair leaves it alone are each found out (control)',
+  [lbAny.length, lbOn.length, lbFirst.length, lbNoRepair.length].join(', ') + ' problems');
 
 /* ---- 5. save, a blocked storage, bindSwitch, loading ------------------------------------ */
 var st1 = Storage('{"v":2,"realSand":false,"theme":"lapis"}', 'ok'), v1 = S.load(st1.reach, '', REG);
