@@ -45,6 +45,10 @@
  *     fe2447a (--root) fails the Reset, the minute and face down (0 s run); a62b75d the tip to a
  *     side; by hand, a copy whose flat phone always stands the glass upright fails the one laid
  *     turned, and a motion.js that judges flat by the pitch alone the one on its side.
+ *     The sound's stage is told the same (Headphones: Spatial, 1.23.0): audio.update's `flat` is
+ *     motion.js's flat, held at 50 degrees, laid on the table and lifted to 40 degrees from flat
+ *     (false, true, false). Control: a copy of app.js that does not tell it (the stage then
+ *     judges by the pose alone, and keeps the glass lying at 40 degrees).
  *
  *   node tools/test/e2e-motion.test.js [--root <dir>] [--port <n>] [--only e2|e3|e15|e16]
  *
@@ -546,8 +550,8 @@ function poseShow(r) {
   return glassShow(r) + ' swaps ' + r.flips + ', base ' + r.base.toFixed(3) + ', target ' + r.target.toFixed(3) + ', tilt ' + r.tilt.toFixed(3) + ', flat ' + r.flat;
 }
 /** A page with Real motion on, the phone held upright, after Reset; the swaps counted from here. */
-async function flatPage(env) {
-  var t = await env.open({});
+async function flatPage(env, routes) {
+  var t = await env.open(routes ? { routes: routes } : {});
   await realMotionOn(t);
   await t.eval(function () { window.__beta = 90; window.__gamma = 0; window.__drive({ profile: 'calm', conv: 'ios', beta: 90, gamma: 0 }); });
   await sleep(1200);
@@ -662,8 +666,47 @@ async function e16turned(s, env) {
     await flatEnd(s, t, 'E16 laid turned');
   } finally { await t.close(); }
 }
+/* the sound's stage is told whether the phone lies flat, as the app has it (Headphones: Spatial, 1.23.0) */
+async function e16told(env, routes) {
+  var t = await flatPage(env, routes), m = {};
+  try {
+    await t.eval(function () {
+      var a = window.Hourglass.audio, up = a.update;
+      a.update = function (st) { window.__told = { flat: st.flat, n: (window.__told ? window.__told.n : 0) + 1 }; return up.apply(this, arguments); };
+    });
+    var now = function () { return t.eval(function () { return { told: window.__told ? window.__told.flat : 'never', n: window.__told ? window.__told.n : 0, flat: window.Hourglass.motion.flat }; }); };
+    await holdAt(t, 50, 0, 800); await sleep(800);
+    m.held = await now();
+    await holdAt(t, 0.5, 0, 800); await sleep(800);
+    m.laid = await now();
+    await holdAt(t, 40, 0, 600); await sleep(800);
+    m.lifted = await now();
+    await holdAt(t, 90, 0, 600); await sleep(600);
+    await t.eval(function () { window.__driveStop(); });
+  } finally { await t.close(); }
+  return m;
+}
+function e16toldOk(m) {
+  return m.held.told === false && m.held.flat === false && m.laid.told === true && m.laid.flat === true && m.lifted.told === false && m.lifted.flat === false &&
+         m.lifted.n > m.laid.n && m.laid.n > m.held.n;
+}
+function e16toldShow(m) {
+  return ['held at 50', 'laid', 'lifted to 40'].map(function (w, i) { var x = m[['held', 'laid', 'lifted'][i]]; return w + ': told ' + x.told + ' (motion.js flat ' + x.flat + ', ' + x.n + ' updates)'; }).join('; ');
+}
+async function e16heard(s, env) {
+  var m = await e16told(env);
+  s.check('E16: the sound\'s stage (Headphones: Spatial) is told whether the phone lies flat as the app has it: held at 50 degrees no, laid on the table yes, lifted to 40 degrees from flat no again (audio.update\'s flat is motion.js\'s flat)',
+          e16toldOk(m), e16toldShow(m));
+  var src = require('fs').readFileSync(require('path').join(env.root, 'app.js'), 'utf8');
+  var line = /\n    AU\.flat = [^\n]*\n/, out = src.replace(line, '\n');
+  if (out === src) { s.check('E16: CONTROL: the line that tells the stage is in app.js', false, 'not found'); return; }
+  var origin = env.url.replace(/\/$/, '');
+  var c = await e16told(env, [{ url: function (u) { return u.origin === origin && u.pathname === '/app.js'; },
+                                handler: function (route) { route.fulfill({ status: 200, contentType: 'text/javascript; charset=utf-8', body: out }); } }]);
+  s.check('E16: CONTROL: a copy of app.js that does not tell the stage fails that', !e16toldOk(c), e16toldShow(c));
+}
 async function e16flat(s, env) {
-  var parts = [e16reset, e16face, e16side, e16turned];
+  var parts = [e16reset, e16face, e16side, e16turned, e16heard];
   for (var i = 0; i < parts.length; i++) {
     try { await parts[i](s, env); } catch (e) {
       s.check('E16 ' + parts[i].name + ': no exception', false, e && e.stack ? e.stack.split('\n').slice(0, 3).join(' | ') : String(e));

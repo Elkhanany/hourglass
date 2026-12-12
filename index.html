@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
   <title>Hourglass</title>
   <!-- this page's release: sw.js's VERSION names the same (check-release); Tune's last line shows it -->
-  <meta name="hourglass-version" content="1.22.1">
+  <meta name="hourglass-version" content="1.23.0">
   <meta name="description" content="A hyper-realistic sand hourglass timer. Every grain is simulated; every sound is synthesised live.">
   <meta name="theme-color" content="#0b0c0e">
   <meta name="color-scheme" content="dark">
@@ -363,6 +363,11 @@
           <label class="row" for="opt-silent">
             <span><b>Sound in silent mode</b><small id="silent-note">On: plays with the ringer off. Off: follows the ringer switch, and other music plays on.</small></span>
             <input id="opt-silent" class="switch" type="checkbox" role="switch" checked>
+          </label>
+          <!-- the glass heard in front of the listener (the sound engine's stage); off as the app comes -->
+          <label class="row" for="opt-spatial">
+            <span><b>Headphones: Spatial</b><small>The glass in front of you, for headphones and earbuds with both in. With AirPods, set Spatial Audio to Off for this app in Control Centre.</small></span>
+            <input id="opt-spatial" class="switch" type="checkbox" role="switch">
           </label>
         </div>
       </div>

@@ -1998,6 +1998,12 @@
     this.sandLevel = 1;
     this.bowlLevel = 1;
     this.silentRing = true;
+    // the stage (headphones, spatial): asked for; carrying the sound; what it is made of; and what it
+    // has still to do, each at its time. Off as the app comes.
+    this._spatialWant = false;
+    this._spatial = false;
+    this._stage = null;
+    this._stageJobs = [];
     this._bowls = [];         // the completion bowls still ringing: { out, end } (stopChime fades them)
     this._last = {};          // last scheduled value per parameter
     this._cushion = 0;
@@ -2008,6 +2014,7 @@
     // Only the chosen ambience holds any sound (and the one before it, while it fades):
     this._ambRaw = {};        // synthesised, by id: [L, R] per layer…
     this._ambBuf = {};        // …wrapped into AudioBuffers once there is a context
+    this._ambBake = {};       // …and, while the stage is on, rendered placed for it (as many again)
     this._ambJobs = {};       // being synthesised, by id
     this._amb = null;         // the one playing
     this._ambPreview = 0;     // audition until this context time
@@ -2286,6 +2293,7 @@
         beds[i].gain.setValueAtTime(0, t);
       }
       this._last = {};                 // force every parameter to re-sync
+      this._spatialAgain();            // (a stage that was wanted and could not be built: once more)
     } else if (ctx.state !== 'closed') {
       this._hushStopped();             // 'interrupted' / 'suspended'
       if (!document.hidden) this._recover();
@@ -2498,7 +2506,7 @@
     this.ambEnd = G(1);
     this.ambBus.connect(this.ambEnd);
     this.ambEnd.connect(this.comp);
-    var aW = G(0.12); this.ambEnd.connect(aW); aW.connect(this.conv);
+    var aW = this._ambWet = G(0.12); this.ambEnd.connect(aW); aW.connect(this.conv);
 
     this.ready = true;
     for (var key in BEDS) if (raw[key]) this._bedReady(key);
@@ -2508,6 +2516,789 @@
     if (this.ambience !== 'none') this._loadAmbience(this.ambience);
     this._applyCharacter(0.01);
     this._applyMaster();
+    // (the stage, if it is wanted: nothing it does may keep the rest of the unlock from being set up)
+    if (this._spatialWant) { try { this.setSpatial(true); } catch (e) {} }
+  };
+
+  /* ----------------------------------------------------------------------
+   *  The stage: the glass heard in front of you, on headphones
+   *
+   *  Off (as the app comes), nothing of this is made and the graph is the
+   *  one above, sample for sample. On (setSpatial(true)), the sand's stereo
+   *  faders become four bars, each a line across the glass whose two ends
+   *  are its left and right channels, and every end is placed between ten
+   *  still virtual loudspeakers round the glass: PannerNodes with the
+   *  browser's own head-related filters (HRTF), never moved. A lean, a turn
+   *  or the phone laid flat changes only the gains into them. A correction
+   *  EQ and a trim keep the level and the tone as they were, and a room
+   *  computed here (image sources and a noise tail, each image through the
+   *  same filters) replaces the desk's small room for the sand. The bowl
+   *  rings out in that room, front right, with a small room of its own, and
+   *  the water is wide in front and behind: its loops are rendered once
+   *  through four more directions and played as they always were.
+   *
+   *  Frames. The glass's own: x across it (−1 … 1, + its right), y along it
+   *  (−1 the far end of the lower bulb, 0 the neck, +1 the top). Seen: the
+   *  glass turned by `turn` (its angle with gravity, clockwise as drawn), x
+   *  to the listener's right, y up. The speakers: azimuth + to the right,
+   *  elevation + up; every elevation on one of the database's 15° rows (it
+   *  rounds anything else down to one), and no speaker dead ahead (both
+   *  ears the same: inside the head), so the neck is a phantom between two.
+   *
+   *  The switch never clicks. The sand's ways are never connected or taken
+   *  away while they carry sound (the water's room send moves in one step as
+   *  the crossover starts: about 20 dB under the water, noise-like, no click;
+   *  the foley's ways into the bars join as their sounds start, and go two
+   *  seconds after they stop): the stage is built beside the graph, silent; when its room
+   *  is made (which also loads the HRTF's data) and its speakers sound, the
+   *  sand crosses over in STAGE.xf seconds (the Sand level's gain falls to
+   *  nothing as the stage's rises, both at equal power), and only then,
+   *  silent, the faders let go of the old way. Off, the same backwards, and
+   *  every node of the stage is let go. One step at a time: a switch thrown
+   *  during a crossing is done when the crossing is over.
+   * ---------------------------------------------------------------------- */
+  var STAGE = {
+    //       round the ring from the top, clockwise as seen: [azimuth, elevation]
+    ring: [[0, 15], [28, 15], [40, 0], [28, -15], [0, -15], [-28, -15], [-40, 0], [-28, 15]],
+    inner: [[-10, 0], [10, 0]],
+    gw: 0.8,                      // the glass's half-width, seen, against its half-height
+    // the bars: [y along the glass, half-width]; the land's and the rush's y follow the sand. (The
+    // pour of a new glass has no bar of its own: it is heard in the neck's.)
+    bars: { neck: [-0.25, 0.34], land: [-0.7, 1.0], glass: [0, 0.7], rush: [-0.55, 0.8] },
+    // the filters' own colour averaged over the ten speakers, and the low end that two speakers'
+    // crosstalk adds to a stereo bus heard by both ears: [type, Hz, Q, dB]
+    eq: [['lowshelf', 1800, 0.7, -8], ['peaking', 170, 0.7, -6], ['peaking', 1250, 1.2, 1.5],
+         ['peaking', 2400, 1.0, -2.5], ['peaking', 9000, 1.6, 8.5]],
+    trim: 1.15,                   // the level, against the sand without the stage
+    // and each character's own: how much of it is in which bar, and how alike its two channels
+    // are, colours it differently. [trim dB, then six octave bands from 250 Hz to 8 kHz, dB],
+    // measured against the same character without the stage (tools/test/audio-spatial.test.js)
+    tone: { asmr: [-1.6, -1.5, -0.4, 3.4, 1.1, 1.6, 2.1], warm: [0.6, -4.6, -0.8, 3.3, 1, -0.9, 2.9],
+            pure: [-1.4, -2.7, -1.2, 2.2, 0.1, 3.9, 2.5], chime: [0.2, -6.2, -1.9, 2.3, 0, -0.8, 0.4],
+            bamboo: [0.4, -1.1, -0.4, 5.7, 3.5, -3.9, -0.9], dune: [-0.9, -3.8, -0.9, 5.1, -0.1, -1.1, 6.1] },
+    toneHz: [250, 500, 1000, 2000, 4000, 8000],
+    wide: 1.3,                    // the scene, seen, widened across: the generic head hears little of a small angle
+    bal: 0.5,                     // dB, + the left ear louder: the filters' own left/right difference
+    tau: 0.03,                    // s: how fast a gain glides to a new place
+    xf: 0.33,                     // s: the switch's crossfade, either way
+    // The bowl, out in the room, front right: its two speakers, how far it stands (m), its level
+    // against the bowl without the stage, and its own room: its share, how long it rings (s) and
+    // how much of it is tail. One steady signal into both speakers: its place never beats.
+    bowl: { at: [[40, -15], [60, -15]], far: 0.8, trim: 0.5, wet: 0.45, rt: 0.36, tail: 1.8 },
+    // The water: wide in front, and behind, where it is later (s, left and right), quieter, darker
+    // (a low-pass, Hz) and turned by two all-pass sections a side (Hz), so that no two of the four
+    // directions say the same. And its tone, against the water without the stage: [type, Hz, Q, dB].
+    water: { front: [[-50, 0], [50, 0]], rear: [[-130, 0], [130, 0]], back: 0.6, late: [0.013, 0.019], dark: 6000,
+             turn: [[500, 2100], [700, 2900]], lead: 0.1,
+             eq: [['peaking', 170, 0.7, -6], ['peaking', 450, 1, -2], ['peaking', 4000, 1.2, -1.5], ['highshelf', 8000, 0.7, 8]] }
+  };
+  var STAGE_D = Math.PI / 180;
+
+  /** A unit vector (listener facing −z, +x right, +y up) for azimuth and elevation in degrees. */
+  function stageDir(az, el) {
+    return [Math.sin(az * STAGE_D) * Math.cos(el * STAGE_D), Math.sin(el * STAGE_D), -Math.cos(az * STAGE_D) * Math.cos(el * STAGE_D)];
+  }
+  /** One still loudspeaker: mono in (a stereo input would be filtered left by left, right by right), distance ours. */
+  function stagePanner(ctx, az, el) {
+    var p = ctx.createPanner(), v = stageDir(az, el);
+    p.panningModel = 'HRTF';
+    p.distanceModel = 'inverse'; p.refDistance = 1; p.rolloffFactor = 0;
+    p.channelCount = 1; p.channelCountMode = 'explicit';
+    if (p.positionX) { p.positionX.value = v[0]; p.positionY.value = v[1]; p.positionZ.value = v[2]; }
+    else p.setPosition(v[0], v[1], v[2]);
+    return p;
+  }
+  /**
+   * The gains of the speakers (the ring's, then the inner pair's) for a point (sx, sy) seen
+   * (|(sx, sy)| ≤ 1, beyond it on the ring): constant power between the two ring speakers either
+   * side of its angle, between the inner pair by its side, and between the inner pair and the ring
+   * by its distance from the neck. Their squares add up to 1; at most four are not 0.
+   */
+  function stageGains(sx, sy, out) {
+    var n = STAGE.ring.length, step = 360 / n, r = Math.sqrt(sx * sx + sy * sy);
+    if (r > 1) { sx /= r; sy /= r; r = 1; }
+    var phi = Math.atan2(sx, sy) / STAGE_D;
+    if (phi < 0) phi += 360;
+    var k = Math.floor(phi / step) % n, t = (phi - step * k) / step;
+    var ring = Math.sin(r * Math.PI / 2), inner = Math.cos(r * Math.PI / 2);
+    var q = sx / 0.5;
+    q = q < -1 ? -1 : (q > 1 ? 1 : q);
+    for (var i = 0; i < n + 2; i++) out[i] = 0;
+    out[k] = ring * Math.cos(t * Math.PI / 2);
+    out[(k + 1) % n] = ring * Math.sin(t * Math.PI / 2);
+    out[n] = inner * Math.cos((q + 1) * Math.PI / 4);
+    out[n + 1] = inner * Math.sin((q + 1) * Math.PI / 4);
+    return out;
+  }
+  /**
+   * A filter's taps at the rate `from`, as the same filter at the rate `to`: a windowed sinc, with
+   * nothing above half the lower of the two rates. (A loop of water is rendered at its own rate.)
+   */
+  function stageResample(h, from, to) {
+    if (from === to) return h;
+    var fc = to < from ? to / from : 1, n = Math.ceil(h.length * to / from), out = new Float32Array(n), half = 16 / fc;
+    for (var i = 0; i < n; i++) {
+      var x = i * from / to, k0 = Math.ceil(x - half), k1 = Math.floor(x + half), s = 0;
+      if (k0 < 0) k0 = 0;
+      if (k1 > h.length - 1) k1 = h.length - 1;
+      for (var k = k0; k <= k1; k++) {
+        var u = x - k, a = Math.PI * fc * u;
+        s += h[k] * (u ? Math.sin(a) / a : 1) * (0.5 + 0.5 * Math.cos(Math.PI * u / half));
+      }
+      out[i] = s * fc * from / to;
+    }
+    return out;
+  }
+
+  /**
+   * What the stage needs of the HRTF, computed once for a sample rate, in one offline render:
+   *
+   *   room   the sand's: a furnished shoebox (3.6 × 2.6 × 4.4 m, the head off centre so the walls
+   *          differ), the glass 0.4 m ahead and a little under the eyes, a desk under it. Every
+   *          image source up to the second bounce and the desk's, each delayed, scaled and
+   *          darkened by its walls and rendered through the HRTF from where it arrives; then a
+   *          noise tail whose two ears agree below ~500 Hz and not above, darkening as it dies.
+   *          Each ear is then brought to unit energy and its end faded, as makeRoomIR's, so a
+   *          character's room level means what it meant.
+   *   bowl   the same room heard from where the bowl stands (STAGE.bowl), with more tail.
+   *   ears   what each of the water's four directions does to an impulse, at either ear.
+   *
+   * Rendering it also loads the HRTF's data (an offline context waits for it). Resolves to
+   * { room: [L, R], bowl: [L, R], ears: [[L, R] × 4] } (Float32Arrays), or to null where there is
+   * no offline context; kept per rate.
+   */
+  var stageRooms = {};
+  function stageRoom(sr) {
+    if (stageRooms[sr]) return stageRooms[sr];
+    var OAC = root.OfflineAudioContext || root.webkitOfflineAudioContext;
+    if (!OAC) return Promise.resolve(null);
+    var W = STAGE.water, Bo = STAGE.bowl, ears = W.front.concat(W.rear);
+    var len = Math.floor(sr * 0.42), gap = Math.floor(sr * 0.5), each = Math.ceil(sr * 0.02), tap = Math.ceil(sr * 0.016), off;
+    try { off = new OAC(2, 2 * gap + ears.length * each, sr); } catch (e) { return Promise.resolve(null); }
+    var L = [3.6, 2.6, 4.4], lis = [1.45, 1.2, 1.7], desk = 0.74, c = 343, B = [[0.78, 0.78], [0.55, 0.8], [0.72, 0.72]];
+    var imp = off.createBuffer(1, 1, sr);
+    imp.getChannelData(0)[0] = 1;
+    /** An impulse at `at` s from (az, el), scaled by g, through a low-pass at `lp` Hz (0: none). */
+    var fire = function (at, az, el, g, lp) {
+      var s = off.createBufferSource(), gg = off.createGain(), pn = stagePanner(off, az, el < -45 ? -45 : el);
+      s.buffer = imp;
+      gg.gain.value = g;
+      if (lp) {
+        var f = off.createBiquadFilter();
+        f.type = 'lowpass'; f.frequency.value = lp; f.Q.value = 0.5;
+        s.connect(f); f.connect(gg);
+      } else s.connect(gg);
+      gg.connect(pn); pn.connect(off.destination);
+      s.start(at);
+    };
+    /** Every image of a source at `src`, d0 m from the head, up to the second bounce, and the desk's; from t0 s on. */
+    var images = function (src, d0, t0) {
+      var add = function (p, g, bounces) {
+        var dx = p[0] - lis[0], dy = p[1] - lis[1], dz = p[2] - lis[2], d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        fire(t0 + (d - d0) / c, Math.atan2(dx, -dz) / STAGE_D, Math.atan2(dy, Math.sqrt(dx * dx + dz * dz)) / STAGE_D, g * d0 / d, bounces > 1 ? 4500 : 7500);
+      };
+      for (var nx = -1; nx <= 1; nx++) for (var mx = 0; mx <= 1; mx++)
+      for (var ny = -1; ny <= 1; ny++) for (var my = 0; my <= 1; my++)
+      for (var nz = -1; nz <= 1; nz++) for (var mz = 0; mz <= 1; mz++) {
+        var n = [nx, ny, nz], m = [mx, my, mz], p = [], g = 1, bounces = 0;
+        for (var ax = 0; ax < 3; ax++) {
+          p.push((1 - 2 * m[ax]) * src[ax] + 2 * n[ax] * L[ax]);
+          var lo = Math.abs(n[ax] - m[ax]), hi = Math.abs(n[ax]);      // bounces off the wall at 0 and the one at L
+          g *= Math.pow(B[ax][0], lo) * Math.pow(B[ax][1], hi);
+          bounces += lo + hi;
+        }
+        if (bounces > 0 && bounces <= 2) add(p, g, bounces);
+      }
+      add([src[0], 2 * desk - src[1], src[2]], 0.85, 1);                 // the desk under it
+    };
+    images([lis[0], lis[1] - 0.05, lis[2] - 0.4], Math.sqrt(0.05 * 0.05 + 0.4 * 0.4), 0);
+    var bd = stageDir((Bo.at[0][0] + Bo.at[1][0]) / 2, Bo.at[0][1]);
+    images([lis[0] + Bo.far * bd[0], lis[1] + Bo.far * bd[1], lis[2] + Bo.far * bd[2]], Bo.far, gap / sr);
+    ears.forEach(function (a, i) { fire((2 * gap + i * each) / sr, a[0], a[1], 1, 0); });
+    var done = new Promise(function (res) {
+      off.oncomplete = function (e) { res(e.renderedBuffer); };    // (an older WebKit's offline context has no promise)
+      var r = off.startRendering();
+      if (r && r.then) r.then(res, function () { res(null); });
+    });
+    /**
+     * The images from frame `from` on, and their tail: `share` of their energy, ringing `rt` s. Each
+     * ear brought to unit energy; or, `side`, the two together (a source off to one side keeps the
+     * louder ear its room gives it).
+     */
+    var tailed = function (buf, from, seed, rt, share, side) {
+      var r = mulberry32(seed), onset = 0.018, kc = 1 - Math.exp(-TAU * 500 / sr);
+      var lc = 0, hl = [0, 0], tl = [0, 0], early = 0, et = 0, i, ch, out = [], tail = [new Float32Array(len), new Float32Array(len)];
+      for (ch = 0; ch < 2; ch++) {
+        var e0 = buf.getChannelData(ch).subarray(from, from + len);
+        out.push(new Float32Array(e0));
+        for (i = 0; i < len; i++) early += e0[i] * e0[i];
+      }
+      for (i = 0; i < len; i++) {
+        var t = i / sr, env = t < onset ? 0 : Math.exp(-6.9 * (t - onset) / rt) * Math.min(1, (t - onset) / 0.015);
+        var k = 1 - Math.exp(-TAU * (1800 + 7000 * Math.exp(-t / 0.08)) / sr);
+        lc += kc * ((r() * 2 - 1) - lc);
+        for (ch = 0; ch < 2; ch++) {
+          var w = r() * 2 - 1;
+          hl[ch] += kc * (w - hl[ch]);                        // each ear's own lows, thrown away
+          tl[ch] += k * ((w - hl[ch]) + 1.2 * lc - tl[ch]);   // its own highs and the shared lows
+          tail[ch][i] = tl[ch] * env;
+          et += tail[ch][i] * tail[ch][i];
+        }
+      }
+      var tg = Math.sqrt(share * early / et), en = [0, 0];
+      for (ch = 0; ch < 2; ch++) {
+        for (i = 0; i < len; i++) { out[ch][i] += tail[ch][i] * tg; en[ch] += out[ch][i] * out[ch][i]; }
+      }
+      if (side) en[0] = en[1] = (en[0] + en[1]) / 2;
+      for (ch = 0; ch < 2; ch++) {
+        var dd = out[ch], k1 = 1 / Math.sqrt(en[ch]);
+        for (i = 0; i < len; i++) dd[i] *= k1;
+        for (i = len - 256; i < len; i++) dd[i] *= (len - i) / 256;
+      }
+      return out;
+    };
+    // (a render that gave nothing, or failed, is not kept: the next try renders anew)
+    var forget = function () { if (stageRooms[sr] === kept) delete stageRooms[sr]; return null; };
+    var kept = stageRooms[sr] = done.then(function (buf) {
+      if (!buf) return forget();
+      return {
+        room: tailed(buf, 0, 0x51ab1e, 0.3, 1.4),
+        bowl: tailed(buf, gap, 0xb0771e, Bo.rt, Bo.tail, true),
+        ears: ears.map(function (a, i) {
+          var at = 2 * gap + i * each;
+          return [new Float32Array(buf.getChannelData(0).subarray(at, at + tap)), new Float32Array(buf.getChannelData(1).subarray(at, at + tap))];
+        })
+      };
+    }).then(null, forget);
+    return kept;
+  }
+
+  /**
+   * A live context's HRTF speakers are silent until the browser has loaded its filters. Resolves
+   * true once one is heard to sound (at once for a context rendered offline, which waits for
+   * them by itself), false if none has within 5 s of the context running, or the context has
+   * stood still for a minute.
+   */
+  function stageHears(ctx) {
+    if (typeof ctx.startRendering === 'function' || !ctx.createAnalyser || !ctx.createOscillator) return Promise.resolve(true);
+    return new Promise(function (res) {
+      var o = ctx.createOscillator(), p = stagePanner(ctx, 30, 0), an = ctx.createAnalyser(), z = ctx.createGain(), n = 0, idle = 0, buf;
+      an.fftSize = 256;
+      buf = an.getFloatTimeDomainData ? new Float32Array(256) : new Uint8Array(256);
+      z.gain.value = 0;
+      o.frequency.value = 1000;
+      o.connect(p); p.connect(an); an.connect(z); z.connect(ctx.destination);   // (through a shut gain: nothing of it is heard)
+      o.start();
+      (function look() {
+        var heard = false, i;
+        if (ctx.state === 'running') {
+          n++;
+          if (an.getFloatTimeDomainData) { an.getFloatTimeDomainData(buf); for (i = 0; i < 256; i++) if (buf[i] !== 0) heard = true; }
+          else { an.getByteTimeDomainData(buf); for (i = 0; i < 256; i++) if (buf[i] !== 128) heard = true; }
+        }
+        else idle++;
+        if (!heard && n < 100 && idle < 240 && ctx.state !== 'closed') { setTimeout(look, ctx.state === 'running' ? 50 : 250); return; }
+        try { o.stop(); } catch (e) {}
+        try { o.disconnect(); p.disconnect(); an.disconnect(); z.disconnect(); } catch (e2) {}
+        res(heard);
+      })();
+    });
+  }
+
+  /**
+   * One loop of water (an AudioBuffer, at its own rate), placed: its left and right from the two
+   * directions in front, and again from the two behind, later, quieter, darker and turned
+   * (STAGE.water), each through what that direction does at either ear (`ears`, taken at the
+   * context's rate and brought to the loop's). Rendered offline, away from the page's thread,
+   * going round: the render starts W.lead s before the loop's end, so what is kept
+   * begins with everything the end leaves ringing, and the loop closes on itself as it did. Then
+   * it is brought to the level it had (its power over both ears and the whole loop). `cb` gets the
+   * new AudioBuffer, as long as the old one, or null where it cannot be made.
+   */
+  function stageWater(ears, buf, ctx, cb) {
+    var OAC = root.OfflineAudioContext || root.webkitOfflineAudioContext, W = STAGE.water;
+    var R = buf.sampleRate, N = buf.length, pre = Math.ceil(R * W.lead), oc, i, once = false;
+    try {
+      oc = new OAC(2, N + pre, R);
+      var src = oc.createBufferSource(), sp = oc.createChannelSplitter(2), mix = oc.createGain(), last = mix;
+      src.buffer = buf; src.loop = true;
+      src.connect(sp);
+      W.eq.forEach(function (e) {
+        if (e[1] > 0.45 * R) return;                         // (nothing of the loop is up there)
+        var b = oc.createBiquadFilter();
+        b.type = e[0]; b.frequency.value = e[1]; b.Q.value = e[2]; b.gain.value = e[3];
+        last.connect(b); last = b;
+      });
+      last.connect(oc.destination);
+      var ear = function (k) {
+        var cv = oc.createConvolver(), l = stageResample(ears[k][0], ctx.sampleRate, R), r = stageResample(ears[k][1], ctx.sampleRate, R);
+        var b = oc.createBuffer(2, l.length, R);
+        b.getChannelData(0).set(l); b.getChannelData(1).set(r);
+        cv.normalize = false; cv.channelCount = 1; cv.channelCountMode = 'explicit';
+        cv.buffer = b;
+        cv.connect(mix);
+        return cv;
+      };
+      for (i = 0; i < 2; i++) {
+        sp.connect(ear(i), i);
+        var at = oc.createDelay(0.1), g = oc.createGain();
+        at.delayTime.value = W.late[i];
+        g.gain.value = W.back;
+        sp.connect(at, i);
+        [['lowpass', W.dark]].concat(W.turn[i].map(function (f) { return ['allpass', f]; })).forEach(function (f) {
+          if (f[1] > 0.45 * R) return;
+          var b = oc.createBiquadFilter();
+          b.type = f[0]; b.frequency.value = f[1]; b.Q.value = 0.7;
+          at.connect(b); at = b;
+        });
+        at.connect(g); g.connect(ear(2 + i));
+      }
+      src.start(0, (N - pre) % N / R);
+    } catch (e) { cb(null); return; }
+    var got = function (rb) {
+      if (once) return;
+      once = true;
+      if (!rb) { cb(null); return; }
+      // (the page's thread again: a stretch for the two powers, a stretch for the copy)
+      setTimeout(function () {
+        var pr = 0, pb = 0, c, n, out, a, b;
+        try { out = ctx.createBuffer(2, N, R); } catch (e) { cb(null); return; }
+        for (c = 0; c < 2; c++) {
+          a = buf.getChannelData(c < buf.numberOfChannels ? c : 0); b = rb.getChannelData(c);
+          for (n = 0; n < N; n++) { pr += a[n] * a[n]; pb += b[pre + n] * b[pre + n]; }
+        }
+        var k = pb > 0 ? Math.sqrt(pr / pb) : 1;
+        setTimeout(function () {
+          for (c = 0; c < 2; c++) {
+            a = out.getChannelData(c); b = rb.getChannelData(c);
+            for (n = 0; n < N; n++) a[n] = k * b[pre + n];
+          }
+          cb(out);
+        }, 0);
+      }, 0);
+    };
+    oc.oncomplete = function (e) { got(e.renderedBuffer); };
+    try {
+      var p = oc.startRendering();
+      if (p && p.then) p.then(got, function () { got(null); });
+    } catch (e2) { got(null); }
+  }
+
+  // (for the tests: the stage's numbers, its gains, its room, and the water's rendering)
+  HourglassAudio._stage = { STAGE: STAGE, gains: stageGains, room: stageRoom, water: stageWater, resample: stageResample, hears: stageHears };
+
+  /**
+   * Headphones, spatial (the stage, above): on, the sand is heard as an object in front of the
+   * listener, the bowl out in the room and the water all round; off, the graph is the one it
+   * always was. May be called before there is a context (the stage is then built with the
+   * graph), and at any time: a crossing under way is finished first. Resolves once the stage has
+   * begun to carry the sound (true: its room is made, its speakers sound, the crossfade is set),
+   * or false: switched off, nothing to build yet, or a browser that cannot do it (the sound then
+   * stays as it was).
+   */
+  /**
+   * The stage is wanted but not there (its build failed or was given up: no HRTF heard, the room's
+   * render gave nothing or never ended): try once more. Called as the context comes to running and
+   * as a glass starts, one try for each; one under way, or none wanted, and nothing is done.
+   */
+  HourglassAudio.prototype._spatialAgain = function () {
+    if (!this._spatialWant || this._stage || !this.ready) return;
+    try { this.setSpatial(true); } catch (e) {}
+  };
+
+  HourglassAudio.prototype.setSpatial = function (on) {
+    on = !!on;
+    this._spatialWant = on;
+    var S = this._stage, ctx = this.ctx;
+    if (!this.ready) return Promise.resolve(false);
+    // (an older browser's audio, without what the stage is made of, keeps the sound as it is)
+    if (on && !S && !(ctx.createStereoPanner && ctx.createPanner && ctx.createConvolver && ctx.createChannelSplitter &&
+                      (root.OfflineAudioContext || root.webkitOfflineAudioContext))) return Promise.resolve(false);
+    if (on) return (S || this._stageBuild()).ready;       // (one that is leaving comes back once it has left)
+    if (S && S.x === 0) this._stageDown(S);
+    else if (S && S.x === 2) this._stageOut(S);
+    return Promise.resolve(false);
+  };
+
+  /**
+   * Build the stage beside the graph, silent and fed by nothing (x: 0); when its room is made,
+   * the chosen water rendered and its speakers heard, cross over to it (_stageIn).
+   */
+  HourglassAudio.prototype._stageBuild = function () {
+    var ctx = this.ctx, self = this, i, n = STAGE.ring.length + 2;
+    var G = function (v) { var g = ctx.createGain(); g.gain.value = v; return g; };
+    // x: 0 built, 1 crossing in, 2 on, 3 crossing out, 4 gone
+    var S = this._stage = { x: 0, xEnd: 0, s: 1, p: 0, th: NaN, flat: 0, flatAt: 0, at: null, conv: null, ir: null, baking: null,
+                            nodes: [], src: [], tmp: new Float32Array(n) };
+    var keep = function (nd) { S.nodes.push(nd); return nd; };
+    // The still speakers into their correction (the first of its filters sums them); each ear's own
+    // gain (the level, the character's trim and the balance); then one gain that is the crossfade and,
+    // while the stage is on, the Sand level; then the output chain, and from there its own send to its
+    // room. (The bus, and the desk's room after it, keep what they had: the Sand level's old gain, shut,
+    // and a bowl that was ringing when the switch was thrown.) As few nodes as will do, and none in the
+    // mix that has nothing to say: every node that is reached costs, silent or not. So a speaker joins
+    // its correction with the first link into it, and a link is made at both ends only while it carries.
+    var chain = [], last = null;
+    STAGE.eq.forEach(function (e) {
+      var b = keep(ctx.createBiquadFilter());
+      b.type = e[0]; b.frequency.value = e[1]; b.Q.value = e[2]; b.gain.value = e[3];
+      chain.push(b);
+    });
+    S.tone = STAGE.toneHz.map(function (f) {
+      var b = keep(ctx.createBiquadFilter());
+      b.type = 'peaking'; b.frequency.value = f; b.Q.value = 1.41; b.gain.value = 0;
+      chain.push(b);
+      return b;
+    });
+    for (i = 1; i < chain.length; i++) chain[i - 1].connect(chain[i]);
+    last = chain[chain.length - 1];
+    S.spk = []; S.used = []; S.to = chain[0];
+    for (i = 0; i < n; i++) {
+      var a = i < n - 2 ? STAGE.ring[i] : STAGE.inner[i - n + 2];
+      S.spk.push(keep(stagePanner(ctx, a[0], a[1]))); S.used.push(0);
+    }
+    var sp = keep(ctx.createChannelSplitter(2)), mg = keep(ctx.createChannelMerger(2));
+    S.ear = [keep(G(1)), keep(G(1))];
+    S.lvl = keep(G(0)); S.wet = keep(G(0));
+    last.connect(sp); sp.connect(S.ear[0], 0); sp.connect(S.ear[1], 1);
+    S.ear[0].connect(mg, 0, 0); S.ear[1].connect(mg, 0, 1); mg.connect(S.lvl); S.lvl.connect(this.rumble); S.lvl.connect(S.wet);
+    this._stageTone(0);
+    // one end of a bar: one channel of its splitter, with a gain for each speaker, linked (to both) only while it reaches it
+    var end = function () {
+      var e = { g: [], on: [], zero: [] };
+      for (var j = 0; j < n; j++) { e.g.push(keep(G(0))); e.on.push(false); e.zero.push(0); }
+      return e;
+    };
+    // (a bar takes its faders as they are, left and right: every one of them is a stereo bus)
+    var bar = function (def) { return { y: def[0], w: def[1], inp: keep(ctx.createChannelSplitter(2)), L: end(), R: end() }; };
+    var B = S.bars = {};
+    S.order = [];
+    for (var key in STAGE.bars) { B[key] = bar(STAGE.bars[key]); S.order.push(key); }
+    // What feeds them, joined on only as the stage comes in (_stageIn), and nothing taken from where
+    // it goes: the hush to the neck, the grains and the crackle to the landings, the glass's ring,
+    // its body and the foley to the glass. The foley fader also carries the pour, the slide and the
+    // air, which have places of their own (the neck, the rush's bar): they are taken out of the
+    // glass's bar again by adding them once more, turned over, at the foley's own gain. (Those three
+    // are silent most of the time: their ways in are joined on only while one of them sounds, S.loud.)
+    var fol = this.gFoley.gain.value, neg = keep(G(-fol)), rush = keep(G(fol)), pour = keep(G(fol));
+    [neg, rush, pour].forEach(function (x) { x.channelCount = 2; x.channelCountMode = 'explicit'; });
+    var feed = function (from, to) { S.src.push([from, to]); };
+    feed(this.gWhisper, B.neck.inp);
+    feed(this.pEnv, pour);
+    feed(this.gTicks, B.land.inp); feed(this.gBeds, B.land.inp);
+    feed(this.gModal, B.glass.inp); feed(this.gBody, B.glass.inp); feed(this.gFoley, B.glass.inp);
+    feed(this.pEnv, neg); feed(this.rPan, neg); feed(this.aPan, neg);
+    feed(this.rPan, rush); feed(this.aPan, rush); rush.connect(B.rush.inp);
+    S.loud = false; S.loudAt = -1e9;
+    S.fol = [[neg, B.glass.inp], [pour, (B.pour || B.neck).inp]];
+    // the bowl's place: the left of its beating pairs (each ear of the bowl beats as the whole does),
+    // one signal into both its speakers and into its own room; joined to the output chain (past the
+    // bus: the desk's room has no part in it) only while a bowl rings
+    var Bo = STAGE.bowl, bw = S.bowl = { inp: G(1), out: G(1), conv: null, on: false, end: 0, gone: false, nodes: [] };
+    var bsp = ctx.createChannelSplitter(2), one = G(Bo.trim);
+    bw.send = G(Bo.wet);
+    bw.inp.channelCount = 2; bw.inp.channelCountMode = 'explicit';
+    one.channelCount = 1; one.channelCountMode = 'explicit';
+    bw.inp.connect(bsp); bsp.connect(one, 0); one.connect(bw.send);
+    bw.nodes.push(bw.inp, bw.out, bsp, one, bw.send);
+    Bo.at.forEach(function (d) { var bp = stagePanner(ctx, d[0], d[1]); one.connect(bp); bp.connect(bw.out); bw.nodes.push(bp); });
+    var room = function (pair) {
+      var buf = ctx.createBuffer(2, pair[0].length, ctx.sampleRate), cv = ctx.createConvolver();
+      buf.getChannelData(0).set(pair[0]); buf.getChannelData(1).set(pair[1]);
+      cv.normalize = false; cv.channelCount = 1; cv.channelCountMode = 'explicit';
+      cv.buffer = buf;
+      return cv;
+    };
+    S.ready = new Promise(function (res) {
+      var settled = false;
+      var settle = function (ok) {
+        if (settled) return;
+        settled = true;
+        if (self._stage !== S || S.x !== 0) { res(false); return; }
+        if (!ok || !self._spatialWant) { self._stageDown(S); res(false); return; }
+        self._stageIn(S);
+        res(true);
+      };
+      // (its speakers first: by the time they sound the browser has the HRTF's data, and the room's
+      // render need not wait for it: a render that has to has been seen never to end)
+      stageHears(ctx).then(function (ok) {
+        if (!ok || self._stage !== S) return null;
+        // (a browser whose render never ends all the same: after 8 s the sound stays as it is, and the next try renders anew)
+        if (typeof ctx.startRendering !== 'function') setTimeout(function () { if (!settled) { delete stageRooms[ctx.sampleRate]; settle(false); } }, 8000);
+        return stageRoom(ctx.sampleRate);
+      }).then(function (ir) {
+        if (!ir || self._stage !== S) return false;
+        S.ir = ir;
+        S.conv = keep(room(ir.room)); S.wet.connect(S.conv); S.conv.connect(self.rumble);
+        bw.conv = room(ir.bowl); bw.send.connect(bw.conv); bw.nodes.push(bw.conv);
+        var id = self.ambience;
+        if (id === 'none' || !(self._ambBuf[id] || self._ambRaw[id])) return true;
+        return new Promise(function (r2) { self._stageBake(id, function () { r2(true); }); });
+      }).then(settle, function () { settle(false); });
+    });
+    return S;
+  };
+
+  /** The character's own correction (STAGE.tone) and its room level, gliding over tau s (0: at once). */
+  HourglassAudio.prototype._stageTone = function (tau) {
+    var S = this._stage, c = STAGE.tone[this.character] || [0, 0, 0, 0, 0, 0, 0], t = this.ctx.currentTime;
+    var v = STAGE.trim * Math.pow(10, c[0] / 20), room = (CHARACTERS[this.character] || CHARACTERS.asmr).room;
+    for (var ch = 0; ch < 2; ch++) {
+      var ve = v * Math.pow(10, (ch ? -STAGE.bal : STAGE.bal) / 40);
+      if (tau) S.ear[ch].gain.setTargetAtTime(ve, t, tau); else S.ear[ch].gain.value = ve;
+    }
+    if (tau) S.wet.gain.setTargetAtTime(room, t, tau); else S.wet.gain.value = room;
+    for (var i = 0; i < S.tone.length; i++) {
+      if (tau) S.tone[i].gain.setTargetAtTime(c[i + 1], t, tau); else S.tone[i].gain.value = c[i + 1];
+    }
+  };
+
+  /** The six faders that go to the Sand level, in the order _build joined them. */
+  HourglassAudio.prototype._stageFaders = function () {
+    return [this.gWhisper, this.gTicks, this.gBeds, this.gModal, this.gBody, this.gFoley];
+  };
+
+  /** Cross over to the stage (x: 1): its feeds joined on, the Sand level's gain down as the stage's comes up, the rooms' sends and the water with them. */
+  HourglassAudio.prototype._stageIn = function (S) {
+    var self = this, ctx = this.ctx, t = ctx.currentTime + 0.01, d = STAGE.xf, g = this.gSand.gain, v = g.value, i;
+    for (i = 0; i < S.src.length; i++) S.src[i][0].connect(S.src[i][1]);
+    this._spatial = true;
+    this._stageAt(0, this._fill, 0, -1, 0, 0, false);
+    try { g.cancelScheduledValues(t); } catch (e) {}
+    xfade(g, t, d, v, true);
+    xfade(S.lvl.gain, t, d, this._sandGain(), false);
+    // the water's send goes to the computed room (the desk's rings out by itself)
+    this._ambWet.disconnect(this.conv); this._ambWet.connect(S.conv);
+    this._ambSwap(true, t, d);
+    S.x = 1; S.xEnd = t + d;
+    this._stageLater(S.xEnd + 0.02, function () { self._stageCrossed(S); });
+    this._stageWater();
+  };
+
+  /** Cross back (x: 3): the faders join the Sand level's gain again while it is shut, and it comes up as the stage's goes down. */
+  HourglassAudio.prototype._stageOut = function (S) {
+    var self = this, ctx = this.ctx, t = ctx.currentTime + 0.01, d = STAGE.xf, f = this._stageFaders(), i;
+    for (i = 0; i < f.length; i++) f[i].connect(this.gSand);
+    this._spatial = false;
+    var lv = S.lvl.gain;
+    xfade(this.gSand.gain, t, d, this._sandGain(), false);
+    try { lv.cancelScheduledValues(t); } catch (e) {}
+    xfade(lv, t, d, lv.value, true);
+    this._ambWet.disconnect(S.conv); this._ambWet.connect(this.conv);
+    this._ambSwap(false, t, d);
+    S.x = 3; S.xEnd = t + d;
+    this._stageLater(S.xEnd + 0.02, function () { self._stageCrossed(S); });
+  };
+
+  /** A crossing is over: in, the faders let go of the Sand level's gain (shut by now); out, the stage is taken down. Then whatever was asked for meanwhile. */
+  HourglassAudio.prototype._stageCrossed = function (S) {
+    if (this._stage !== S) return;
+    if (S.x === 1) {
+      var f = this._stageFaders();
+      for (var i = 0; i < f.length; i++) f[i].disconnect(this.gSand);
+      S.x = 2;
+      // (the Sand level, if it was set while it crossed: only then, a gain with nothing scheduled is the cheaper)
+      if (Math.abs(S.lvl.gain.value - this._sandGain()) > 1e-4) S.lvl.gain.setTargetAtTime(this._sandGain(), this.ctx.currentTime, 0.05);
+      if (!this._spatialWant) this._stageOut(S);
+    } else if (S.x === 3) {
+      this._stageDown(S);
+      if (this._spatialWant) this._stageBuild();
+    }
+  };
+
+  /** Take the stage down: silent by now (never built up, or crossed out of), every node of it let go; a bowl still ringing in it rings out first. */
+  HourglassAudio.prototype._stageDown = function (S) {
+    var t = this.ctx.currentTime, was = S.x, B = S.bowl, i;
+    if (was === 4) return;
+    S.x = 4;
+    if (was) for (i = 0; i < S.src.length; i++) { try { S.src[i][0].disconnect(S.src[i][1]); } catch (e) {} }
+    S.nodes.forEach(function (n) { try { n.disconnect(); } catch (e) {} });
+    B.gone = true;
+    if (!B.on) { B.nodes.forEach(function (n) { try { n.disconnect(); } catch (e) {} }); B.nodes = []; }
+    // (and let go of them: a render that never ends may hold on to this stage, not to its nodes and buffers)
+    S.nodes = []; S.src = []; S.spk = []; S.ear = []; S.tone = []; S.fol = []; S.bars = {}; S.order = [];
+    S.conv = S.lvl = S.wet = S.to = S.ir = null;
+    if (this._stage === S) { this._stage = null; this._spatial = false; }
+    this._ambBake = {};
+    // (the Sand level may have been set while the stage crossed out)
+    if (was && Math.abs(this.gSand.gain.value - this._sandGain()) > 1e-4) this.gSand.gain.setTargetAtTime(this._sandGain(), t, 0.05);
+  };
+
+  /**
+   * Do `fn` once the context's time has passed T. Every update() and hold() looks (_stageStep);
+   * so does a timer of its own, for a hidden page that runs neither (not for a context rendered
+   * offline, whose time is not the clock's).
+   */
+  HourglassAudio.prototype._stageLater = function (T, fn) {
+    var self = this, ctx = this.ctx, job = [T, fn];
+    this._stageJobs.push(job);
+    if (typeof ctx.startRendering === 'function') return;
+    setTimeout(function again() {
+      self._stageStep();
+      // (not yet: the context stood still meanwhile. Once more while it runs; else the next update() sees to it)
+      if (self._stageJobs.indexOf(job) >= 0 && ctx.state === 'running') setTimeout(again, Math.max(50, (T - ctx.currentTime) * 1000 + 30));
+    }, Math.max(0, (T - ctx.currentTime) * 1000) + 30);
+  };
+  HourglassAudio.prototype._stageStep = function (t) {
+    var jobs = this._stageJobs, i = 0;
+    if (t === undefined) t = this.ctx.currentTime;
+    while (i < jobs.length) {
+      if (jobs[i][0] <= t) jobs.splice(i, 1)[0][1]();
+      else i++;
+    }
+  };
+
+  /** A bowl rings until `end`: the stage's place for it joins the mix (if it has not), and leaves it a second after the last one has rung out. Returns where the bowl goes in. */
+  HourglassAudio.prototype._stageBowl = function (end) {
+    var self = this, B = this._stage.bowl;
+    if (!B.on) { B.out.connect(this.rumble); B.conv.connect(this.rumble); B.on = true; }
+    if (end > B.end) B.end = end;
+    this._stageLater(end + 1, function () {
+      if (!B.on || self.ctx.currentTime < B.end + 1) return;       // (rung again since: that one's turn)
+      B.on = false;
+      try { B.out.disconnect(); B.conv.disconnect(); } catch (e) {}
+      if (B.gone) B.nodes.forEach(function (n) { try { n.disconnect(); } catch (e) {} });
+    });
+    return B.inp;
+  };
+
+  /**
+   * Render the loops of the ambience `id` placed (stageWater, a layer at a time), then `done`:
+   * once, when they are made, when they cannot be, or after 3 s (the water then plays on as it
+   * is, and crosses over when they are made after all).
+   */
+  HourglassAudio.prototype._stageBake = function (id, done) {
+    var self = this, S = this._stage, bufs = S && S.ir && !this._ambBake[id] ? this._ambWrap(id) : null;
+    if (!bufs) { if (done) done(); return; }
+    var job = S.baking;
+    if (job && job.id === id) { job.wait.push(done); return; }
+    job = S.baking = { id: id, wait: [done], late: false };
+    var out = [], i = 0;
+    var tell = function () { var w = job.wait; job.wait = []; for (var k = 0; k < w.length; k++) if (w[k]) w[k](); };
+    var finish = function (ok) {
+      if (S.baking === job) S.baking = null;
+      if (ok) { out.seed = bufs.seed; self._ambBake[id] = out; }
+      tell();
+      if (ok && job.late) self._stageWater();
+    };
+    if (typeof this.ctx.startRendering !== 'function') setTimeout(function () { job.late = true; tell(); }, 3000);
+    (function next() {
+      if (self._stage !== S || S.x === 4 || self.ambience !== id) { finish(false); return; }
+      if (i === bufs.length) { finish(true); return; }
+      stageWater(S.ir.ears, bufs[i], self.ctx, function (b) {
+        if (!b) { finish(false); return; }
+        out.push(b); i++;
+        setTimeout(next, 0);
+      });
+    })();
+  };
+
+  /** The water that plays, placed (the stage is in): rendered if it is not yet, then crossed over to. */
+  HourglassAudio.prototype._stageWater = function () {
+    var self = this, a = this._amb;
+    if (!this._spatial || !a || a.baked) return;
+    this._stageBake(a.id, function () {
+      if (self._spatial) self._ambSwap(true, self.ctx.currentTime + 0.01, STAGE.xf);
+    });
+  };
+
+  /**
+   * Place the bars for a glass turned by `th` (rad, its angle with gravity, clockwise as
+   * drawn), its lower bulb `fill` full and its upper `fillTop`, its sliding sand in the bulb
+   * `slide` (+1 the upper, −1 the lower, between while it crosses), `flat` 0 or 1 (the phone
+   * laid on its back), gliding over `tau` s (0: at once). The bars stay in the glass: across it
+   * from −w to w, at their place along it. Where sand falls (the stream's hush, the landings) is
+   * the bulb below in the room, so those bars cross through the neck as the glass passes level.
+   */
+  HourglassAudio.prototype._stageAt = function (th, fill, fillTop, slide, flat, tau, loud) {
+    var S = this._stage, B = S.bars, c = Math.cos(th), sn = Math.sin(th), GW = STAGE.gw, n = S.spk.length;
+    var lv = 2 * c;
+    lv = lv < -1 ? -1 : (lv > 1 ? 1 : lv);                    // +1: the lower bulb below; −1: above; between: crossing
+    var y = { neck: B.neck.y * lv, glass: B.glass.y, rush: -B.rush.y * slide,
+              land: -lv * (0.95 - 0.6 * (lv >= 0 ? fill : fillTop)) };
+    if (B.pour) y.pour = B.pour.y * lv;
+    var now = this.ctx.currentTime, g = S.tmp, s = S.s, k;
+    // the pour, the slide and the air sound, or have just: their ways into the bars are there (else not)
+    if (loud !== S.loud) {
+      S.loud = loud;
+      for (k = 0; k < S.fol.length; k++) { if (loud) S.fol[k][0].connect(S.fol[k][1]); else S.fol[k][0].disconnect(S.fol[k][1]); }
+    }
+    for (var b = 0; b < S.order.length; b++) {
+      var key = S.order[b], br = B[key], mute = key === 'rush' && !loud;
+      for (var side = 0; side < 2; side++) {
+        // the channel's end of the bar, in the glass (s: −1 while the glass's ends are swapped since the stage was built)
+        var gx = (side ? br.w : -br.w) * s, gy = y[key];
+        var sx = (GW * gx * c + gy * sn) * STAGE.wide, sy = -GW * gx * sn + gy * c;
+        if (flat) sy = (1 - flat) * sy + flat * (-0.6 + 0.3 * sy);   // laid on the desk: lower, flatter
+        stageGains(sx, sy, g);
+        var e = side ? br.R : br.L;
+        for (var j = 0; j < n; j++) {
+          var gj = g[j] > 1e-3 && !mute ? g[j] : 0, lk = e.g[j];      // (60 dB down is none: no link kept for it)
+          if (gj > 0 && !e.on[j]) {
+            lk.gain.value = 0;
+            if (!S.used[j]++) S.spk[j].connect(S.to);
+            lk.connect(S.spk[j]); br.inp.connect(lk, side);
+            e.on[j] = true;
+          }
+          if (!e.on[j]) continue;
+          if (tau) lk.gain.setTargetAtTime(gj, now, tau);
+          else { lk.gain.cancelScheduledValues(now); lk.gain.value = gj; }
+          if (gj > 0) e.zero[j] = 0;
+          else if (!e.zero[j]) e.zero[j] = now + 10 * (tau || 0.01);
+          else if (now > e.zero[j]) {
+            br.inp.disconnect(lk, side); lk.disconnect();
+            if (!--S.used[j]) S.spk[j].disconnect();
+            e.on[j] = false; e.zero[j] = 0;
+          }
+        }
+      }
+    }
+    S.at = [th + S.p * Math.PI, fill, fillTop, slide, flat, loud];
+    // (a link shut but not yet let go: looked at once more when its time is up, moved or not)
+    S.due = 0;
+    for (b = 0; b < S.order.length; b++) for (side = 0; side < 2; side++) {
+      e = side ? B[S.order[b]].R : B[S.order[b]].L;
+      for (j = 0; j < n; j++) if (e.zero[j] && (!S.due || e.zero[j] < S.due)) S.due = e.zero[j];
+    }
+  };
+
+  /**
+   * update()'s share of the stage: what the app tells it of the glass (st.turn, st.fill,
+   * st.fillTop, st.slide, st.flat or st.pose), and the bars placed again only when that has changed enough
+   * to hear: a still glass schedules nothing. The end of a turn snaps the angle back by half a
+   * turn as the glass's ends swap; the stage swaps its own with it (s), so nothing jumps.
+   */
+  HourglassAudio.prototype._stagePlace = function (st, t) {
+    var S = this._stage, th = typeof st.turn === 'number' && st.turn === st.turn ? st.turn : (st.angle || 0), d;
+    if (S.th === S.th) {
+      d = th - S.th;
+      d -= TAU * Math.round(d / TAU);
+      if (d > 2.2 || d < -2.2) { S.s = -S.s; S.p ^= 1; }
+    }
+    S.th = th;
+    var fill = st.fill > 0 ? (st.fill < 1 ? st.fill : 1) : 0;
+    var top = st.fillTop > 0 ? (st.fillTop < 1 ? st.fillTop : 1) : 0;
+    var slide = st.slide >= -1 && st.slide <= 1 ? st.slide : -1;
+    // the phone lying flat for a second, on its back or its face: the glass lies on the desk. Flat as
+    // the app has it (st.flat: motion.js's rule, by which a flat phone leaves the glass standing), so
+    // the glass is heard on the desk exactly while it is seen standing there; without it, by the pose
+    var pz = st.pose > 0 ? st.pose : -(st.pose || 0);
+    var want = typeof st.flat === 'boolean' ? (st.flat ? 1 : 0) : (pz >= 0.85 ? 1 : (pz <= 0.6 ? 0 : S.flat));
+    if (want !== S.flat) { if (!S.flatAt) S.flatAt = t; if (t - S.flatAt >= 1) { S.flat = want; S.flatAt = 0; } }
+    else S.flatAt = 0;
+    // the pour, the slide or the air sounds (update() has just set them), or did within the last two seconds
+    if (this._last.rush > 2e-4 || this._last.air > 2e-4 || this._last.pour) S.loudAt = t;
+    var loud = t - S.loudAt < 2;
+    var a = S.at;
+    d = th + S.p * Math.PI - a[0];
+    d -= TAU * Math.round(d / TAU);
+    if (d < STAGE_D && d > -STAGE_D && Math.abs(fill - a[1]) < 0.02 && Math.abs(top - a[2]) < 0.02 &&
+        Math.abs(slide - a[3]) < 0.05 && S.flat === a[4] && loud === a[5] && !(S.due && t > S.due)) return;
+    this._stageAt(th, fill, top, slide, S.flat, STAGE.tau, loud);
+  };
+  /** A one-shot's place for the stage: `gx`, across the glass in its own frame, if the app gave it, else `pan`. */
+  HourglassAudio.prototype._stageX = function (pan, gx) {
+    return typeof gx === 'number' && gx === gx ? gx * this._stage.s : pan;
   };
 
   /** Material is made: wrap it for playing and hand it on (a bed to its shufflers, the pink noise to the air). */
@@ -2579,6 +3370,7 @@
     this._grain = c.grain || 1;
     this._shake = c.shake && c.beds ? c.shake / c.beds : 1;
     this._bedRate = c.bed || 1;
+    if (this._stage) this._stageTone(tau);
   };
 
   /**
@@ -2621,7 +3413,12 @@
   HourglassAudio.prototype._sandGain = function () { return Math.pow(this.sandLevel, 1.5); };
   HourglassAudio.prototype.setSandLevel = function (v) {
     this.sandLevel = Math.max(0, Math.min(1, +v || 0));
-    if (this.ready) this.gSand.gain.setTargetAtTime(this._sandGain(), this.ctx.currentTime, 0.05);
+    if (!this.ready) return;
+    // (while the stage has the sand, its own gain is the Sand level: the other is shut, and gets its level
+    // back with the sand. During a crossing both gains are on their curves: the level is given when it is over.)
+    var S = this._stage;
+    if (!S || !S.x) this.gSand.gain.setTargetAtTime(this._sandGain(), this.ctx.currentTime, 0.05);
+    else if (S.x === 2) S.lvl.gain.setTargetAtTime(this._sandGain(), this.ctx.currentTime, 0.05);
   };
   /** The completion bowl's level, 0..2 (Tune's Bowl 0..100 over 50): 1 is the bowl as it always was, 2 is 6 dB more. */
   HourglassAudio.prototype.setBowlLevel = function (v) {
@@ -2681,10 +3478,30 @@
     }
     setTimeout(next, 30);                                // never inside the tap that asked for it
   };
-  /** Synthesise if need be, then play — if it is still the one wanted. `audition`: it was chosen to be heard. */
+  /**
+   * Synthesise if need be, then play — if it is still the one wanted. `audition`: it was chosen
+   * to be heard. (While the stage has the sound, its loops are first rendered placed for it.)
+   */
   HourglassAudio.prototype._loadAmbience = function (id, audition) {
     var self = this;
-    this._synthAmbience(id, function () { if (self.ambience === id) self._startAmbience(id, audition); });
+    var play = function () { if (self.ambience === id) self._startAmbience(id, audition); };
+    this._synthAmbience(id, function () {
+      if (self.ambience !== id) return;
+      if (self._spatial && !self._ambBake[id]) self._stageBake(id, play);
+      else play();
+    });
+  };
+  /** The loops of an ambience that is made, as AudioBuffers: wrapped once, letting the arrays go layer by layer. */
+  HourglassAudio.prototype._ambWrap = function (id) {
+    var bufs = this._ambBuf[id], raw = this._ambRaw[id], d = AMBIENCES[id], i;
+    if (!bufs) {
+      if (!raw) return null;
+      bufs = this._ambBuf[id] = [];
+      bufs.seed = raw.seed;
+      for (i = 0; i < raw.length; i++) { bufs.push(toBuffer(this.ctx, raw[i], d.layers[i].sr)); raw[i] = null; }
+      delete this._ambRaw[id];
+    }
+    return bufs;
   };
   HourglassAudio.prototype._startAmbience = function (id, audition) {
     if (!this.ready) return;
@@ -2698,29 +3515,27 @@
       }
     }
     this._stopAmbience();                                // cross-fade out of the previous one
-    var bufs = this._ambBuf[id], raw = this._ambRaw[id];
-    if (!bufs) {
-      if (!raw) return;
-      bufs = this._ambBuf[id] = [];                      // wrap once, letting the arrays go layer by layer
-      bufs.seed = raw.seed;
-      for (i = 0; i < raw.length; i++) { bufs.push(toBuffer(ctx, raw[i], d.layers[i].sr)); raw[i] = null; }
-      delete this._ambRaw[id];
-    }
+    var bufs = this._ambWrap(id);
+    if (!bufs) return;
+    // (the stage: the same loops, rendered placed for it, where they are made)
+    var placed = this._spatial ? this._ambBake[id] : null, from = [];
     var g = ctx.createGain(), srcs = [];
     g.gain.value = 0;
     g.connect(this.ambBus);
     for (i = 0; i < bufs.length; i++) {                  // the layers loop independently
       var src = ctx.createBufferSource(), L = d.layers[i];
-      src.buffer = bufs[i];
+      src.buffer = (placed || bufs)[i];
       src.loop = true;
       src.connect(g);
       // from a whole sample of the layer's own rate: the same sound whatever rate its buffer got
       var at = audition && L.cue ? L.cue(L.seconds, bufs.seed) : rnd() * bufs[i].duration;
-      src.start(0, Math.round(at * L.sr) % Math.floor(L.sr * L.seconds) / L.sr);
-      srcs.push(src);
+      at = Math.round(at * L.sr) % Math.floor(L.sr * L.seconds) / L.sr;
+      src.start(0, at);
+      srcs.push(src); from.push(at);
     }
     g.gain.setTargetAtTime(1, t, 0.4);
-    this._amb = { id: id, srcs: srcs, g: g };
+    // (t0, at: when each loop began and where in it, for a change of buffers in mid-flow: _ambSwap)
+    this._amb = { id: id, srcs: srcs, g: g, baked: !!placed, t0: t, at: from };
     if (audition) this._ambPreview = t + (d.audition || 5);   // counted from now: making it took a while
   };
   /** Fade out the ambience that is playing, then let it go. */
@@ -2729,7 +3544,14 @@
     if (!old) return;
     this._amb = null;
     this._ambRelease();
-    old.g.gain.setTargetAtTime(0, this.ctx.currentTime, 0.3);
+    var g = old.g.gain, now = this.ctx.currentTime;
+    // (in the middle of the stage's crossover (_ambSwap) its lines up to full are still ahead: cut
+    // them off where they have got to, else they would bring it back up under the fade)
+    if (old.swapEnd && now < old.swapEnd + 0.02) {
+      if (g.cancelAndHoldAtTime) g.cancelAndHoldAtTime(now);
+      else { var v = g.value; g.cancelScheduledValues(now); g.setValueAtTime(v, now); }
+    }
+    g.setTargetAtTime(0, now, 0.3);
     setTimeout(function () {
       for (var i = 0; i < old.srcs.length; i++) { try { old.srcs[i].stop(); } catch (e) {} try { old.srcs[i].disconnect(); } catch (e2) {} }
       try { old.g.disconnect(); } catch (e) {}
@@ -2737,13 +3559,50 @@
     }, 1800);
   };
   /**
+   * The ambience that plays goes on from other buffers of the same loops, with no break: the ones
+   * rendered for the stage (`placed`), or the loops as they were made. New sources start at t
+   * where the playing ones will be, and the two cross over d s; then the old ones are let go.
+   */
+  HourglassAudio.prototype._ambSwap = function (placed, t, d) {
+    var old = this._amb, ctx = this.ctx, bufs, i;
+    if (!old || old.baked === !!placed) return;
+    bufs = placed ? this._ambBake[old.id] : this._ambBuf[old.id];
+    if (!bufs) return;
+    var g = ctx.createGain(), srcs = [], from = [], og = old.g.gain;
+    g.gain.value = 0;
+    g.connect(this.ambBus);
+    for (i = 0; i < bufs.length; i++) {
+      var src = ctx.createBufferSource(), at = (old.at[i] + (t - old.t0)) % bufs[i].duration;
+      src.buffer = bufs[i];
+      src.loop = true;
+      src.connect(g);
+      src.start(t, at);
+      srcs.push(src); from.push(at);
+      try { old.srcs[i].stop(t + d + 0.05); } catch (e) {}
+    }
+    // (two straight lines each, through 0.71 half way: near enough to equal power. Not curves: a
+    // change of ambience during the crossing may still fade these by its own rule)
+    var v0 = og.value;
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.707, t + d / 2); g.gain.linearRampToValueAtTime(1, t + d);
+    try { og.cancelScheduledValues(t); } catch (e2) {}
+    og.setValueAtTime(v0, t); og.linearRampToValueAtTime(0.707 * v0, t + d / 2); og.linearRampToValueAtTime(0, t + d);
+    this._amb = { id: old.id, srcs: srcs, g: g, baked: !!placed, t0: t, at: from, swapEnd: t + d };
+    this._stageLater(t + d + 0.1, function () {
+      for (var k = 0; k < old.srcs.length; k++) { try { old.srcs[k].disconnect(); } catch (e) {} }
+      try { old.g.disconnect(); } catch (e3) {}
+      old.srcs = [];
+    });
+  };
+  /**
    * Let go of every ambience's sound but the chosen one's: its buffers (those
    * of the one still playing stay until it has faded), its arrays, and the
-   * work on it if it was still being made. Up to 8 MB each.
+   * work on it if it was still being made. Up to 8 MB each (and as much again
+   * for the loops rendered for the stage, while it is on).
    */
   HourglassAudio.prototype._ambRelease = function () {
     var keep = this.ambience, live = this._amb ? this._amb.id : keep, k;
     for (k in this._ambBuf) if (k !== keep && k !== live) delete this._ambBuf[k];
+    for (k in this._ambBake) if (k !== keep && k !== live) delete this._ambBake[k];
     for (k in this._ambRaw) if (k !== keep) delete this._ambRaw[k];
     for (k in this._ambJobs) if (k !== keep) delete this._ambJobs[k];
   };
@@ -2835,6 +3694,7 @@
    */
   HourglassAudio.prototype.begin = function (seconds, resumed) {
     var most = (seconds > 0 ? seconds : 0) * IN.riseOf, s = this._sandIn, r = this._rise;
+    this._spatialAgain();
     if (resumed) {
       this._sandIn = { x: s ? s.x : 0, len: s ? s.len : 0, bx: 0, blen: Math.min(IN.sandBack, most) };
       if (!r || !r.start) this._rise = { len: Math.max(IN.step, Math.min(IN.back, most)), x: 0, at: -1, start: false };
@@ -2952,6 +3812,19 @@
    *    slam      Float32Array(2) [E, x]: sand slamming the far end, or null
    *    leak      grains / s escaping through a chip;  leakPan  −1 … 1
    *    spillPats grains / s landing on the desk below
+   *
+   *    — for the stage (setSpatial), read only while it is on; the values above stay as they
+   *      are, places as heard, and the stage reads these instead, in the glass's own frame —
+   *    turn      the glass's angle with gravity (sim.angle + sim.tilt), clockwise as drawn
+   *    fillTop   0 … 1 how full the upper bulb is
+   *    slide     −1 … 1 the bulb the sliding sand is in: +1 the upper, −1 the lower
+   *    evG       Float32Array: this frame's single landings across the glass (sim.evX before
+   *              they are turned to the ears)
+   *    thumpG, slamG, leakG, rushPanG   thump, slam, leakPan and rushPan, in the glass
+   *    flat      true while the app has the phone lying flat (motion.js's flat: the rule by
+   *              which the app leaves the glass standing, from 1.22.1), false while it is held
+   *    pose      the phone's down along its screen's normal (motion.pose()): about 0 held
+   *              up, ±1 lying on its back or on its face (read only where flat is not given)
    *  }
    * ---------------------------------------------------------------- */
 
@@ -3036,6 +3909,8 @@
     // A slow glass is heard grain by grain; a fast one keeps fewer of them,
     // each a little softer, and lets the hush carry the rest.
     var sim = st.sim, n = sim && sim.nev ? sim.nev : 0;
+    // (the stage: places in the glass's own frame, its ends as the stage has them; 0 without it)
+    var sg = this._spatial ? this._stage.s : 0, evG = sg ? st.evG : null;
     this._evRate += (n / dt - this._evRate) * Math.min(1, dt * 3);
     // where they land wanders slowly (a random walk, 4 s memory, σ 0.06 of the pan)
     var kd = dt / 4;
@@ -3046,7 +3921,7 @@
       for (var k = 0; k < take; k++) {
         if (rnd() > keep) continue;
         var e = n <= 16 ? k : (rnd() * n) | 0;
-        var kind = sim.evK[e], v = sim.evV[e], x = sim.evX[e];
+        var kind = sim.evK[e], v = sim.evV[e], x = evG ? evG[e] * sg : sim.evX[e];
         var top = (kind & 2) !== 0;
         var glass = !top && ((kind & 1) === 0 || rnd() < Math.pow(1 - cushion, 1.5));
         var ln = softTop(0.55 * gauss(rnd), 0.55, 0.5);   // every grain its own size: log-normal
@@ -3060,15 +3935,15 @@
     }
 
     // ---- Layer 5: shaken, the bed lands and slams the far end -----------
-    var th = st.thump;
+    var th = st.thump, thx = sg && st.thumpG ? st.thumpG : null;
     if (th) {
-      if (th[0] > 0) this.thump(th[0], th[1], 0);
-      if (th[2] > 0) this.thump(th[2], th[3], 1);
+      if (th[0] > 0) this.thump(th[0], thx ? thx[1] * sg : th[1], 0);
+      if (th[2] > 0) this.thump(th[2], thx ? thx[3] * sg : th[3], 1);
     }
     var slm = st.slam;
-    if (slm && slm[0] > 0) this.clack(slm[0], slm[1]);
+    if (slm && slm[0] > 0) this.clack(slm[0], sg && st.slamG ? st.slamG[1] * sg : slm[1]);
     // ---- Layer 5: grains trickling out of a chip, and landing on the desk ---
-    var lp = st.leakPan;
+    var lp = sg && st.leakG >= -1 ? st.leakG * sg : st.leakPan;
     this._leakPan = lp > -1 ? (lp < 1 ? lp : 1) : (lp <= -1 ? -1 : 0);
     this._stream(this._leakS, st.leak > 0 ? (st.leak < 40 ? st.leak : 40) : 0, t + 0.004, dt);
     this._stream(this._spillS, st.spillPats > 0 ? (st.spillPats < 20 ? st.spillPats : 20) : 0, t + 0.004, dt);
@@ -3130,6 +4005,9 @@
       // the slosh moves between the ears with the sand it is made of
       panTo = st.rushPan < -0.65 ? -0.65 : (st.rushPan > 0.65 ? 0.65 : st.rushPan);
     }
+    // (the stage: the slide is placed by its bar, in the bulb it runs in; across that bulb, where
+    // its field pulls it in the glass, and in the middle while the glass turns)
+    if (sg) panTo = st.flipping || !(st.rushPanG > -2 && st.rushPanG < 2) ? 0 : (st.rushPanG < -0.65 ? -0.65 : (st.rushPanG > 0.65 ? 0.65 : st.rushPanG)) * sg;
     this._set('rush', this.rEnv.gain, rush * 0.5, rush > (this._last.rush || 0) ? 0.06 : 0.22);
     this._tg.R = rush > 0.002 ? 1 : 0; this._td.R = 1.4;
     this._pump(t, 1.0, RUSH_KEYS);
@@ -3140,12 +4018,14 @@
     this._set('air', this.aEnv.gain, air * sweep * 0.16, 0.035);
     if (air > 0.01) {
       this._set('airf', this.aBP.frequency, 360 + 1100 * air, 0.08);
-      if (this.aPan.pan) this._set('airp', this.aPan.pan, Math.sin(ang) * 0.4, 0.05);
+      if (this.aPan.pan) this._set('airp', this.aPan.pan, sg ? 0 : Math.sin(ang) * 0.4, 0.05);
     }
     if (rush > 0.01) {
       this._set('rbp', this.rBP.frequency, 1100 + 2300 * rush, 0.12);
       if (this.rPan.pan) this._set('rpan', this.rPan.pan, panTo, 0.12);
     }
+    if (sg) this._stagePlace(st, t);
+    if (this._stageJobs.length) this._stageStep(t);
   };
 
   var BED_KEYS = ['S', 'G'], POUR_KEYS = ['P'], RUSH_KEYS = ['R'];
@@ -3224,6 +4104,7 @@
     this._pump(t, 0, POUR_KEYS);
     this._pump(t, 0, RUSH_KEYS);
     this._quietHand();                 // the textures above already left out the agitation
+    if (this._stageJobs.length) this._stageStep(t);
   };
 
   /** Glide every sand layer, and the ambience, to silence (pause, reset…). */
@@ -3309,7 +4190,8 @@
     if (ctx.createStereoPanner) {
       var pn = ctx.createStereoPanner();
       pn.pan.value = p;
-      g.connect(pn); pn.connect(this.itdBus[p < -0.12 ? 0 : (p > 0.12 ? 2 : 1)]);
+      // (the stage: one lane, no delay between the ears; it is the speakers' to make)
+      g.connect(pn); pn.connect(this.itdBus[this._spatial ? 1 : (p < -0.12 ? 0 : (p > 0.12 ? 2 : 1))]);
     } else g.connect(this.itdBus[1]);
     s.start(when);
   };
@@ -3433,8 +4315,9 @@
    * dimensionless energy (≈ 0.1 normal, 0.3 vigorous, 1 violent), pan −1 … 1,
    * bulb 0 upper, 1 lower: at most one per bulb every 60 ms.
    */
-  HourglassAudio.prototype.thump = function (E, pan, bulb) {
+  HourglassAudio.prototype.thump = function (E, pan, bulb, gx) {
     if (!this._live()) return;
+    if (this._spatial) pan = this._stageX(pan, gx);
     var s = E > 0 ? 1.3 * Math.sqrt(E) : 0;
     if (s > 1) s = 1;
     if (s < 0.05) return;
@@ -3467,8 +4350,9 @@
    * Sand slamming the far end of the glass: glassier than a landing, a
    * cluster of tinks and a hard ring of the vessel. ≤ 12 a second, ≥ 70 ms apart.
    */
-  HourglassAudio.prototype.clack = function (E, pan) {
+  HourglassAudio.prototype.clack = function (E, pan, gx) {
     if (!this._live()) return;
+    if (this._spatial) pan = this._stageX(pan, gx);
     var s = E > 0 ? 1.3 * Math.sqrt(E) : 0;
     if (s > 1) s = 1;
     if (s < 0.05) return;
@@ -3492,8 +4376,9 @@
    * are meant to be heard: about as loud as a grain on glass, louder and
    * higher with each level (3.2, 4, 5 and 6.3 kHz). One call per 300 ms.
    */
-  HourglassAudio.prototype.creak = function (level, pan) {
+  HourglassAudio.prototype.creak = function (level, pan, gx) {
     if (!this._live() || !this._spaced('creak', 0.3)) return;
+    if (this._spatial) pan = this._stageX(pan, gx);
     var n = level | 0;
     n = n < 1 ? 1 : (n > 4 ? 4 : n);
     var when = this.ctx.currentTime + 0.004;
@@ -3513,8 +4398,9 @@
    * of its body, then the small ticks of the glass settling round the new
    * crack. Surprising, never alarming: well below the bowl.
    */
-  HourglassAudio.prototype.crack = function (pan) {
+  HourglassAudio.prototype.crack = function (pan, gx) {
     if (!this._live() || !this._spaced('crack', 0.25)) return;
+    if (this._spatial) pan = this._stageX(pan, gx);
     var t = this.ctx.currentTime + 0.004;
     pan = (pan === pan && pan ? pan : 0) * 0.6;
     this._click(t, 0.003, 2000, LEVEL.snap, pan, 0, 0.05);          // the snap: it tops the creaks before it
@@ -3529,8 +4415,9 @@
   };
 
   /** The crack grows: 2–5 tiny clicks in 40 ms, like ice settling. ≤ 4 a second. */
-  HourglassAudio.prototype.crackGrow = function (pan) {
+  HourglassAudio.prototype.crackGrow = function (pan, gx) {
     if (!this._live()) return;
+    if (this._spatial) pan = this._stageX(pan, gx);
     var t = this.ctx.currentTime;
     if (t - this._growT[this._growHead] < 1) return;
     this._growT[this._growHead] = t;
@@ -3542,8 +4429,9 @@
   };
 
   /** A chip breaks out (a breach, or one that widens): a tink and a little rattle. */
-  HourglassAudio.prototype.chip = function (pan) {
+  HourglassAudio.prototype.chip = function (pan, gx) {
     if (!this._live() || !this._spaced('chip', 0.08)) return;
+    if (this._spatial) pan = this._stageX(pan, gx);
     var t = this.ctx.currentTime + 0.004;
     pan = pan === pan && pan ? pan : 0;
     this._tick(t, true, 0.6, pan);
@@ -3635,7 +4523,7 @@
                  [8.05, 0.045, 0.30, 0.03]];
     var out = ctx.createGain(), end = t0 + 8.5 * decay;
     out.gain.value = level;
-    out.connect(this.gChime);
+    out.connect(this._spatial ? this._stageBowl(end) : this.gChime);   // (the stage: out in the room, front right)
     for (var i = 0; i < parts.length; i++) {
       var p = parts[i];
       for (var side = -1; side <= 1; side += 2) {

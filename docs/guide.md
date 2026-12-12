@@ -200,7 +200,7 @@ one chosen; the arrow keys, `Home` and `End` choose another in it.
   after a fresh launch a small tilt icon waits in the top bar: tap it and
   allow, or leave it and the glass stands still that time.
 - At the foot (the last two lines of the Sand tab), how many grains there
-  are, and the version: "Version 1.22.1" when the copy installed for offline use is that same release. "Offline
+  are, and the version: "Version 1.23.0" when the copy installed for offline use is that same release. "Offline
   copy not installed yet" after it means the app does not yet work offline
   (open it once more with a connection); "update ... ready: close and
   reopen" means a newer release has arrived, and the next launch runs it;
@@ -310,6 +310,9 @@ one chosen; the arrow keys, `Home` and `End` choose another in it.
   ringer switched off, as a timer should. Off, it follows the ringer switch,
   and music playing in another app plays on under it. Where the browser does
   not let a page choose, the row says so: the phone decides by itself.
+- **Headphones: Spatial**: off as the app comes. On, the glass is heard in
+  front of you on headphones or earbuds with both in (see *Headphones:
+  Spatial* below, and its line for AirPods).
 
 **Time**
 
@@ -358,9 +361,10 @@ one chosen; the arrow keys, `Home` and `End` choose another in it.
 - **Put the look and sound back as they came**: tap it, then tap again
   within three seconds ("Tap again to put them back"). The sand (Sahara
   Quartz; a colour of your own is kept for its swatch), the frame and its
-  finish (walnut), layered sand, the background (Dark), the volume, the sand sound and the Sand level
-  (100), the ambience, its level and its fade before the end (off), and the
-  completion bowl, its Rings (Once) and the Bowl level (50) go back to how the
+  finish (walnut), layered sand, the sand's light (Sunlit), the background (Dark), the volume, the sand sound and the Sand level
+  (100), the ambience, its level and its fade before the end (off), the
+  completion bowl, its Rings (Once) and the Bowl level (50), and Headphones:
+  Spatial (off) go back to how the
   app came; everything else stays as you set it (the grain, the
   glass's shape, the durations and the six quick durations, *Show when it
   ends*, work and rest, breathing, Zen, the screen, haptics, Real motion,
@@ -720,6 +724,47 @@ copy one (from 1.22.1; until then, after a failure, the line at the foot of
 the Sand tab ended with **Copy a report**). For the
 battery: run a 30-minute glass at a fixed brightness (Auto-Brightness off),
 not charging, and note the battery before and after.
+
+## Headphones: Spatial
+
+Tune's Sound tab ends with a switch, **Headphones: Spatial**. It is off as
+the app comes, the app never turns it on by itself, and *Put the look and
+sound back as they came* turns it off again.
+
+Switched on, with headphones or earbuds, the glass is heard in front of you
+instead of between your ears: the sand lands low in the glass, the neck
+hushes above it, the glass rings across its whole width, and when you lean
+the phone or turn the glass the sounds move with what you see. A clockwise
+turn of a glass whose sand is below is heard on the left, where its sand
+slides; an anticlockwise one on the right. Laid flat on a table, the phone
+puts the glass on the table in front of you, a little lower, a second later
+(when the glass stands still on the screen, Real motion on); picked up again,
+it stands up again. The completion bowl rings out in
+the room, to the front right and a little further away than the glass. The
+water ambience is wide in front of you, and also behind you, where it is a
+little later and darker.
+
+- **To switch it on**: Tune, Sound, the last row. A moment after the tap
+  (the browser first loads what it needs; the first time takes about a
+  second) the sound crosses over in a third of a second. Switching it off
+  crosses back. Nothing clicks either way, and a bowl that is ringing rings on
+  where it began.
+- Everything else works as it does without it: the volume, the Sand, Bowl
+  and Ambience levels, the sand's sound, the ambience and its fade before
+  the end, the Rings, Sound in silent mode, the mute button, and the sound
+  that carries on while the app is in the background.
+- It is for headphones and earbuds, **both in**. On a speaker, or with one
+  earbud, the sound keeps its level but is coloured and narrower: switch it
+  off there.
+- **With AirPods**: set Spatial Audio to **Off** for the app in Control
+  Centre while this is on (touch and hold the volume control there while the
+  app sounds). Otherwise iOS may place the sound a second time and it turns
+  boomy and smeared. Whether iOS does this for a home-screen app has still to
+  be tried on an iPhone. On Windows the same goes for Windows Sonic or Dolby
+  Atmos for Headphones.
+- It takes a little more of the processor for sound, about 1.35 times the
+  sound's own work on a PC; on an iPhone it has not been measured yet. A
+  browser that cannot do it leaves the sound as it is.
 
 ## Browser notes
 
