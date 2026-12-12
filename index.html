@@ -370,6 +370,18 @@
             <input id="opt-spatial" class="switch" type="checkbox" role="switch">
           </label>
         </div>
+        <!-- the sound while the glass stands for a rest (work and rest): a group of its own, after the end's -->
+        <div class="rows" id="rest-sound-rows">
+          <div class="row" id="row-rest-sound">
+            <span><b id="rest-sound-name">At rest</b><small>How the sound changes while the glass stands for a rest</small></span>
+          </div>
+          <div class="sub">
+            <div id="rest-sound" class="segmented two" role="radiogroup" aria-labelledby="rest-sound-name">
+              <button type="button" role="radio" data-rest-sound="soft" aria-checked="true">Softer</button>
+              <button type="button" role="radio" data-rest-sound="birds" aria-checked="false">Birds</button>
+            </div>
+          </div>
+        </div>
       </div>
 
       <!-- Time: the screen, the breath, Zen, the buttons' tick, and the way back -->

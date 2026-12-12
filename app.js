@@ -149,6 +149,7 @@
   audio.sandLevel = settings.sandLevel;               // (Tune's Sound tab: the sand's level, the bowl's, and the ringer switch)
   audio.bowlLevel = settings.bowlLevel;
   audio.silentRing = settings.silentRing;
+  audio.setRestSound(settings.restSound);              // how a rest sounds (Tune's At rest): the mode only, nothing is made at launch
   if (!settings.silentRing) audio.setSilentRing(false);   // the audio session follows the ringer switch from the launch on
   if (settings.spatial) audio.setSpatial(true);           // Headphones: Spatial, as it was left (the stage is built with the sound, at the first tap)
   // The phone's own motion: what it feels, how it turns, where down is.
@@ -387,7 +388,10 @@
    * having run (given sand after it ran out, or found paused at a launch) starts.
    */
   var sounded = false;               // the glass has run since it was made new or ran out
-  function soundBegins(resumed) { audio.begin(T.rem / 1000, resumed); }
+  function soundBegins(resumed) {
+    audio.begin(T.rem / 1000, resumed);
+    if (seq.rest) audio.prepareRest(true);              // (a sequence set running: its birds, with Birds chosen)
+  }
 
   var pendingStart = false;
   function start() {
@@ -688,6 +692,7 @@
     // the long break (settings.longMs, set before this by Custom's Set) only with a rest and two rounds or more
     seq.long = settings.longMs = seq.rest && seq.rounds >= 2 ? settings.longMs : 0;
     save();
+    audio.prepareRest(seq.rest > 0);                    // (Birds: made now for a glass with a rest, let go for one without)
     syncPills();
     reset(T.state === 'running');
   }
@@ -762,6 +767,27 @@
     setState(T.state);               // (the state line: "Rest · 1 of 4"; it is written only by setState and a turn)
     restToast();
     saveSession();
+  }
+  /**
+   * The sound of a rest (sound/audio.js setRest): from the moment the glass stands, through the
+   * bowl at its end and the settle, until the turn back to work begins (a turn by hand: at once).
+   * Paused, it stays (the ambience is silent then anyway).
+   */
+  function restSounding() {
+    if (!seq.rest || !(T.state === 'running' || T.state === 'paused')) return false;
+    if (resting()) return !flip.active;
+    return !!seq.gap && (seq.phase & 1) === 1 && Date.now() - seq.gap < SEQ_SETTLE;
+  }
+  /** Seconds until the clock alone turns the sound of a rest on or off (a hidden page: no frame to say so), or -1. */
+  function nextRestChangeS() {
+    if (!seq.rest || T.state !== 'running' || seq.gap) return -1;
+    if (resting()) return T.rem / 1000;                 // (hidden, a rest's end has no settle: the next work begins at once)
+    if (!(seq.phase & 1) && seq.phase < 2 * seq.rounds) return T.rem / 1000;   // a work, and a rest after it
+    return -1;
+  }
+  /** Birds: made before they are wanted, once a rest is under a minute away (also in a rest found at a launch). */
+  function restSoon() {
+    if (seq.rest && T.state === 'running' && (resting() || (!(seq.phase & 1) && !seq.gap && T.rem < 60000))) audio.prepareRest(true);
   }
   /** Once in a page load, at the first rest: how to go on before it ends. */
   function restToast() {
@@ -2045,6 +2071,8 @@
     AU.running = running;
     AU.ambient = T.state === 'running';  // a running glass keeps its ambience while being turned
     AU.ambFade = ambFadeShare();
+    AU.rest = restSounding();          // the glass stands for a rest: the ambience softer (or the birds)
+    restSoon();
     AU.flipping = flip.active;
     AU.spin = Math.abs(body.w);
     AU.angle = sim.angle;
@@ -3856,6 +3884,22 @@
     settings.keepAwake = e.target.checked; save();
     syncWakeLock();
   });
+  // At rest (the Sound tab): how the sound changes while the glass stands for a rest, Softer or Birds
+  var restSoundEl = $('rest-sound');
+  function showRestSound() {
+    if (!restSoundEl) return;
+    var b = restSoundEl.querySelectorAll('button');
+    for (var i = 0; i < b.length; i++) b[i].setAttribute('aria-checked', b[i].dataset.restSound === settings.restSound ? 'true' : 'false');
+  }
+  if (restSoundEl) restSoundEl.addEventListener('click', function (e) {
+    var b = e.target.closest('button');
+    if (!b) return;
+    settings.restSound = b.dataset.restSound === 'birds' ? 'birds' : 'soft'; save();
+    audio.setRestSound(settings.restSound);
+    audio.prepareRest(seq.rest > 0);                  // (Birds chosen for a glass with a rest: made now)
+    showRestSound();
+    buzz(8);
+  });
   function swapFrame() {
     softSwap('frame', function () {
       renderer.setFrame(settings.frame);
@@ -4104,7 +4148,8 @@
     var was = {
       theme: settings.theme, sand: settings.sand, finish: settings.finish, frame: settings.frame, layers: settings.layers, background: settings.background, volume: settings.volume, sandLight: settings.sandLight,
       character: settings.character, ambience: settings.ambience, ambienceLevel: settings.ambienceLevel, chime: settings.chime,
-      sandLevel: settings.sandLevel, bowlLevel: settings.bowlLevel, bowlRings: settings.bowlRings, ambFade: settings.ambFade, spatial: settings.spatial
+      sandLevel: settings.sandLevel, bowlLevel: settings.bowlLevel, bowlRings: settings.bowlRings, ambFade: settings.ambFade, spatial: settings.spatial,
+      restSound: settings.restSound
     };
     // (each by its name: the settings store's check follows every settings.<name> in this file)
     settings.theme = settingDefault('theme'); settings.sand = settingDefault('sand'); settings.finish = settingDefault('finish');
@@ -4117,6 +4162,7 @@
     settings.sandLevel = settingDefault('sandLevel'); settings.bowlLevel = settingDefault('bowlLevel');
     settings.bowlRings = settingDefault('bowlRings'); settings.ambFade = settingDefault('ambFade');
     settings.spatial = settingDefault('spatial');
+    settings.restSound = settingDefault('restSound');
     // (Sound in silent mode is kept: it is how the phone treats the app, and putting it back on could ring in a quiet room)
     save();
     // the look, behind one cross-fade
@@ -4139,6 +4185,7 @@
     showBowl();
     if (was.ambFade !== settings.ambFade) showAmbFade();
     if (was.spatial !== settings.spatial) { audio.setSpatial(settings.spatial); showSpatial(); }
+    if (was.restSound !== settings.restSound) { audio.setRestSound(settings.restSound); showRestSound(); }
   }
   if (tuneReset && resetText) {
     tuneReset.addEventListener('click', function () {
@@ -4412,6 +4459,9 @@
     } else {
       audio.hold(0, 0);                // sand silent; the ambience finishes its own course
     }
+    // the sound of a rest, now, and its change when the clock alone brings it (no frame will say so)
+    audio.setRest(restSounding(), nextRestChangeS());
+    restSoon();
   }
   /*
    * Coming back to a glass that runs: the lock screen, a call or another app stopped the sound
@@ -5102,6 +5152,7 @@
   showBowl();
   showSilent();
   showSpatial();
+  showRestSound();
   showBreath();
   showTab(settings.tuneTab);                           // Tune will open on the tab last used
   breathLayer(settings.breath);
