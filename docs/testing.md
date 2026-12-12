@@ -619,6 +619,25 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   only those groups (off, level, place, turn, image, still, water, bowl,
   switch, hidden, pose, start, cost); `HOURGLASS_SPATIAL_AUDIO=<file>` holds
   another copy of `sound/audio.js` to the suite (a merge being tried).
+- `audio-rest`: the sound of a rest (`setRest`, `setRestSound`,
+  `prepareRest`; Tune's *At rest*), offline renders at 48 kHz fed every
+  50 ms as `app.js` feeds the engine. SOFT: outside a rest the ambience is
+  9426982's (no rest: the same samples; after one, within 80 dB once 8τ
+  have passed), in a rest the dry water glides to -10 dB and a copy
+  low-passed at 900 Hz comes in at -10 dB (τ 1.5 s in, 0.8 s back), set
+  again at once when the context runs again, the same with no
+  `cancelAndHoldAtTime`, Birds chosen mid-rest heard at once, a change said
+  ahead (a hidden page) at its time, ten calls what one makes. BIRDS: under
+  8 MB, never on the stage with Headphones: Spatial on, fades τ 1.0 s in and
+  0.5 s out then exactly 0, Pause closes their course, the Ambience slider
+  moves them, eleven phrases all different. BIRD-GATE: in 450 s never two
+  phrases at once, starts 6, 9 or 12 s apart, nothing the same again before
+  429 s, two renders the same samples. BIRD-LVL: the birds' 50 ms peak 12 ±
+  2 dB under the waters' median long-term level, centroid 1.5 to 6 kHz,
+  nothing above 7 kHz within 30 dB of the peak, the phrases made at
+  22.05 kHz and at 44.1 kHz alike within 1 dB below 7 kHz (nothing folded).
+  Every check has a control, a copy of the engine with one change that must
+  fail (`--measure` prints the levels only).
 - `app-*`: the app's own acceptance tests (permission, gestures, motion,
   re-timing, session, the existing flow), on the app as it ships
   (`app-motion` also has the classic sand heard before the start: nothing at
@@ -740,7 +759,11 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   drain, no grain counted, the turn after it), POUR, FLIPREST (Flip and a
   hand in a rest, the readout's roll, a turn past half and back in a paused
   rest), SIDE, LONG, CUSTOM-H, AWAY (hidden through a work's end, a rest's
-  end, and both), LEGACY (sessions saved before 1.25.0), TOASTS and RM.
+  end, and both), LEGACY (sessions saved before 1.25.0), TOASTS and RM,
+  and the sound of a rest in the app: SOFT (the frame says the rest), HIDDEN
+  (a hidden page, no frames: the change set ahead for the clock's own ends,
+  the settle not waited for; paused in the rest it stays) and BIRDS (Tune's
+  *At rest*, nothing made at a launch, made at a Start, let go with Softer).
   Every check there has a control that must fail: 9426982's `app.js`
   served in place of the tree's, or a fault put into it (`--nocontrol`
   skips them). `app-realsand`'s REAL-REST checks the GPU sand's view of the

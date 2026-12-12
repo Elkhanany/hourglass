@@ -26,17 +26,25 @@
  *  LEGACY    sessions saved by 1.23.0, (a) to (h) (spec 7.6).
  *  TOASTS    "Resting. Flip to start the next round" once a page load, again after a reload.
  *  RM        Reduce Motion: no fade at a work's end, the fade at a rest's end as before.
+ *  SOFT      the sound of a rest in the app (Softer): the ambience's soft path follows the glass
+ *            standing for its rest, and is exactly as it was again once the next work has begun.
+ *  HIDDEN    hidden a second before a work's end (no frames): the softening is scheduled for that
+ *            end and the return for the rest's end (no settle); the interval's calls add nothing;
+ *            shown again and paused in the rest, the sound stays at the rest's level.
+ *  BIRDS     Tune's "At rest": Softer | Birds, saved and told; the birds are never made at a launch,
+ *            made at the Start of a sequence with Birds chosen, and let go with Softer.
  *
  * Every check has a control, run in the suite and reported as "control failed as expected": 9426982's
  * app.js served in place of app.js (the app before the standing rest), or a copy of app.js with one
  * change that undoes the part checked (a fault), under which the same check must fail.
  *
- *   node tools/test/app-patterns.test.js [--root <dir>] [--port <n>] [--only stand|pour|fliprest|side|long|customh|away|legacy|toasts|rm] [--nocontrol]
+ *   node tools/test/app-patterns.test.js [--root <dir>] [--port <n>] [--only stand|pour|fliprest|side|long|customh|away|legacy|toasts|rm|soft|hidden|birds] [--nocontrol]
  */
 'use strict';
 var fs = require('fs'), path = require('path');
 var H = require('./stubs/harness.js');
 var base = require('./lib/base.js');
+var tune = require('./lib/tune.js');
 var sleep = H.sleep;
 
 var OLD = '9426982';
@@ -44,8 +52,11 @@ var BOWL = 750, SETTLE = 1200, TURN = 2600, GAP = SETTLE + TURN;      // app.js:
 var SKEY = 'hourglass.session.v1', KEY = 'hourglass.settings.v1';
 var REST_SAY = 'Resting. Flip to start the next round', POUR_SAY = 'Resting until the next round';
 
-/** Before the page's scripts: Date.now() can be moved on (__jump, also across a reload: __skewNext), the page hidden (__hide); every toast is noted (__toasts). */
-function pageInit() {
+/**
+ * Before the page's scripts: Date.now() can be moved on (__jump, also across a reload: __skewNext), the page hidden (__hide); every toast is noted (__toasts).
+ * With { freeze: true } a hidden page has no frames either, as a real hidden tab: what the page's frames ask for meanwhile waits until it is shown.
+ */
+function pageInit(o) {
   var real = Date.now;
   var skew = (+sessionStorage.getItem('__skew') || 0) + (+sessionStorage.getItem('__skewNext') || 0);
   sessionStorage.removeItem('__skewNext');
@@ -54,7 +65,12 @@ function pageInit() {
   window.__jump = function (ms) { skew += ms; sessionStorage.setItem('__skew', String(skew)); };
   window.__hidden = false;
   Object.defineProperty(document, 'hidden', { configurable: true, get: function () { return window.__hidden; } });
-  window.__hide = function (on) { window.__hidden = !!on; document.dispatchEvent(new Event('visibilitychange')); };
+  var held = [], raf = window.requestAnimationFrame.bind(window);
+  if (o && o.freeze) window.requestAnimationFrame = function (cb) { if (window.__hidden) { held.push(cb); return 0; } return raf(cb); };
+  window.__hide = function (on) {
+    window.__hidden = !!on; document.dispatchEvent(new Event('visibilitychange'));
+    if (!on) held.splice(0).forEach(function (cb) { raf(cb); });
+  };
   window.__toasts = [];
   document.addEventListener('DOMContentLoaded', function () {
     var el = document.getElementById('toast');
@@ -674,6 +690,133 @@ async function rm(env, routes) {
   return out;
 }
 
+
+/* ---------------------------------------------------------------------- */
+/* The sound of a rest (sound/audio.js setRest; app.js restSounding, nextRestChangeS, restSoon) */
+var D_REST = Math.pow(10, -10 / 20) - 1;          // restDuck in a rest of Softer: the dry water at −10 dB
+function gains(t) {
+  return t.eval(function () {
+    var a = window.Hourglass.audio;
+    return { duck: a.restDuck ? a.restDuck.gain.value : null, soft: a.restSoft ? a.restSoft.gain.value : null, running: a.isRunning(), phase: window.Hourglass.seq.phase,
+             flip: window.Hourglass.flip.active, ctx: a.ctx ? a.ctx.currentTime : null };
+  });
+}
+async function softApp(env, routes) {
+  var st = {}; st[KEY] = { ambience: 'brook' };
+  var t = await env.open({ init: pageInit, routes: routes, storage: st });
+  var out = [];
+  try {
+    await t.eval(function () { window.Hourglass.setDuration(10000, 10000, 2); });
+    await sleep(1400);
+    await t.eval(function () { window.Hourglass.audio.unlock(); window.Hourglass.start(); });   // (as a first touch would: the sound engine made)
+    await sleep(800);
+    var w = await gains(t);
+    await jumpTo(t, 1500);
+    await until(t, function () { return window.Hourglass.seq.phase === 1; }, 9000);
+    await sleep(3000);
+    var r = await gains(t);
+    await jumpTo(t, 1500);
+    await until(t, function () { var H = window.Hourglass; return H.seq.phase === 2 && !H.seq.gap && !H.flip.active; }, 15000);
+    await sleep(7000);
+    var b = await gains(t);
+    out.push(result('work', 'in a work the soft path is shut: restDuck and restSoft exactly 0', w.running && w.duck === 0 && w.soft === 0, JSON.stringify(w)));
+    out.push(result('rest', 'the glass standing for its rest: the dry water going down to −10 dB (restDuck past 60 % of the way to ' + D_REST.toFixed(3) + ' 3 s in) and the soft copy up',
+      r.phase === 1 && r.duck < 0.6 * D_REST && r.soft > 0.6 * (1 + D_REST), JSON.stringify(r)));
+    out.push(result('back', 'in the next work, 8τ after its turn began: both exactly 0 again', b.phase === 2 && b.duck === 0 && b.soft === 0, JSON.stringify(b)));
+  } finally { await t.close(); }
+  return out;
+}
+
+async function hiddenRest(env, routes) {
+  var st = {}; st[KEY] = { ambience: 'brook' };
+  var WORK = 10000, REST = 10000;
+  var t = await env.open({ init: pageInit, initArg: { freeze: true }, routes: routes, storage: st });
+  var out = [];
+  try {
+    await t.eval(function (a) { window.Hourglass.setDuration(a[0], a[1], 2); }, [WORK, REST]);
+    await sleep(1400);
+    await t.eval(function () { window.Hourglass.audio.unlock(); window.Hourglass.start(); });   // (as a first touch would: the sound engine made)
+    await sleep(800);
+    // every automation of restDuck's gain from now on, with the context's time as it was asked
+    var h = await t.eval(function () {
+      var a = window.Hourglass.audio, p = a.restDuck.gain, ev = window.__restEv = [];
+      ['setValueAtTime', 'setTargetAtTime', 'linearRampToValueAtTime', 'cancelScheduledValues', 'cancelAndHoldAtTime'].forEach(function (m) {
+        var f = p[m];
+        if (f) p[m] = function () { ev.push([m, a.ctx.currentTime].concat([].slice.call(arguments))); return f.apply(p, arguments); };
+      });
+      var H = window.Hourglass;
+      window.__jump(H.timer.rem - 1000);
+      window.__hide(true);                                 // (the hidden handler ticks the clock: 1 s of the work is left)
+      return { now: a.ctx.currentTime, rem: H.timer.rem, phase: H.seq.phase, running: a.isRunning() };
+    });
+    await sleep(1600);                                      // through the work's end, hidden
+    var e1 = await t.eval(function () { return { ev: window.__restEv.slice(), phase: window.Hourglass.seq.phase, rem: window.Hourglass.timer.rem }; });
+    await sleep(4000);                                      // ten calls of the 400 ms interval
+    var e2 = await t.eval(function () { return window.__restEv.length; });
+    var end = h.now + h.rem / 1000, back = end + REST / 1000;
+    var targets = e1.ev.filter(function (q) { return q[0] === 'setTargetAtTime'; });
+    var down = targets.filter(function (q) { return Math.abs(q[2] - D_REST) < 1e-3 && Math.abs(q[4] - 1.5) < 1e-6; });
+    var up = targets.filter(function (q) { return q[2] === 0 && Math.abs(q[4] - 0.8) < 1e-6; });
+    out.push(result('ahead', 'hidden a second before a work\'s end, no frames: the softening is set for that end (within 0.15 s) and the return for the rest\'s end, the settle not waited for (within 0.15 s)',
+      h.running && e1.phase === 1 && down.length >= 1 && Math.abs(down[0][3] - end) < 0.15 && up.length >= 1 && Math.abs(up[up.length - 1][3] - back) < 0.15,
+      JSON.stringify({ hidden: h, workEnd: +end.toFixed(3), restEnd: +back.toFixed(3), down: down.map(function (q) { return +q[3].toFixed(3); }), up: up.map(function (q) { return +q[3].toFixed(3); }), all: e1.ev.length })));
+    out.push(result('quiet', 'ten more calls of the hidden interval add nothing', e2 === e1.ev.length && e1.ev.length > 0, e1.ev.length + ' then ' + e2));
+    // shown again and paused in the rest: the scheduled return is taken back, the sound stays at the rest's level past it
+    await t.eval(function () { window.__hide(false); });
+    await sleep(500);
+    await t.eval(function () { window.Hourglass.pause(); });
+    var waitS = Math.max(0, (back + 1.2) - (await gains(t)).ctx);
+    await sleep(Math.round(waitS * 1000));
+    var p = await gains(t);
+    var st2 = await t.eval(function () { return window.Hourglass.timer.state; });
+    out.push(result('held', 'shown, then paused in the rest: 1.2 s after the return that had been set the dry water is still at the rest\'s −10 dB (within 0.02)',
+      st2 === 'paused' && p.phase === 1 && p.ctx > back + 1 && Math.abs(p.duck - D_REST) < 0.02, JSON.stringify({ state: st2, gains: p, setFor: +back.toFixed(3) })));
+  } finally { await t.close(); }
+  return out;
+}
+
+async function birdsApp(env, routes) {
+  var out = [];
+  // a launch with Birds and a sequence stored: nothing made
+  var st = {}; st[KEY] = { ambience: 'brook', restSound: 'birds', durationMs: 1500000, restMs: 300000, rounds: 4 };
+  var t = await env.open({ init: pageInit, routes: routes, storage: st });
+  try {
+    await sleep(2500);
+    var a = await t.eval(function () { var A = window.Hourglass.audio; return { mode: A.restSound, birds: A._birds, rest: window.Hourglass.seq.rest }; });
+    out.push(result('boot', 'a launch with Birds and a sequence stored makes no birds (the mode only)', a.mode === 'birds' && a.rest === 300000 && a.birds === null, JSON.stringify(a)));
+    await t.eval(function () { window.Hourglass.audio.unlock(); window.Hourglass.start(); });   // (as a first touch would: the sound engine made)
+    var made = await until(t, function () { var b = window.Hourglass.audio._birds; return !!(b && b.srcs); }, 6000);
+    var b = await t.eval(function () { var B = window.Hourglass.audio._birds; return { made: !!(B && B.srcs), rem: window.Hourglass.timer.rem, phase: window.Hourglass.seq.phase }; });
+    out.push(result('start', 'the Start of a sequence of 25 minutes with Birds: the birds made and playing (silent) within 6 s, its rest still 25 minutes away', made && b.phase === 0 && b.rem > 1400000, JSON.stringify(b)));
+  } finally { await t.close(); }
+  // the row
+  t = await env.open({ init: pageInit, routes: routes, storage: (function () { var q = {}; q[KEY] = { durationMs: 1500000, restMs: 300000, rounds: 4 }; return q; })() });
+  try {
+    await sleep(1200);
+    var row = function () {
+      return t.eval(function (key) {
+        var g = document.getElementById('rest-sound'), on = g ? [].slice.call(g.querySelectorAll('[role="radio"]')).filter(function (x) { return x.getAttribute('aria-checked') === 'true'; }) : [];
+        var A = window.Hourglass.audio, B = A._birds;
+        return { words: g ? [].slice.call(g.querySelectorAll('button')).map(function (x) { return x.textContent.trim(); }).join('|') : null, on: on.map(function (x) { return x.dataset.restSound; }).join(),
+                 saved: (JSON.parse(localStorage.getItem(key) || '{}')).restSound, mode: A.restSound, birds: !!B, made: !!(B && (B.srcs || B.job || B.raw)) };
+      }, KEY);
+    };
+    var r0 = await row();
+    await tune.tap(t, '[data-rest-sound="birds"]');
+    await sleep(300);
+    var made = await until(t, function () { var b = window.Hourglass.audio._birds; return !!(b && b.srcs); }, 6000);
+    var r1 = await row();
+    await tune.tap(t, '[data-rest-sound="soft"]');
+    await sleep(300);
+    var r2 = await row();
+    out.push(result('row', 'Tune\'s "At rest": Softer | Birds, Softer as the app comes; Birds checked alone, saved, told, and with a rest set made; Softer again saved, told, and the birds let go',
+      r0.words === 'Softer|Birds' && r0.on === 'soft' && r0.mode === 'soft' && !r0.birds && r1.on === 'birds' && r1.saved === 'birds' && r1.mode === 'birds' && made &&
+      r2.on === 'soft' && r2.saved === 'soft' && r2.mode === 'soft' && !r2.birds,
+      JSON.stringify({ before: r0, birds: r1, soft: r2 })));
+  } finally { await t.close(); }
+  return out;
+}
+
 /* ---------------------------------------------------------------------- */
 
 (async function main() {
@@ -703,7 +846,15 @@ async function rm(env, routes) {
       { name: OLD_APP.name, route: OLD_APP.route, checks: ['a', 'b', 'c', 'd', 'f', 'e'] },
       { name: 'a fault: the rule for a work\'s end read for a rest\'s end too', route: fault([['if (seq.rest && !(ph & 1) && ph < 2 * seq.rounds - 1 && rem <= 0', 'if (seq.rest && ph < 2 * seq.rounds - 1 && rem <= 0']]), checks: ['g', 'h'] }]],
     ['toasts', 'TOASTS', toasts, [OLD_APP]],
-    ['rm', 'RM', rm, [OLD_APP]]
+    ['rm', 'RM', rm, [OLD_APP]],
+    ['soft', 'SOFT', softApp, [{ name: 'a fault: the frame never says the glass stands for a rest', route: fault([['AU.rest = restSounding();', 'AU.rest = false;']]), checks: ['rest'] }]],
+    ['hidden', 'HIDDEN', hiddenRest, [
+      { name: 'a fault: nothing set for a hidden page', route: fault([['audio.setRest(restSounding(), nextRestChangeS());', '']]), checks: ['ahead', 'quiet'] },
+      { name: 'a fault: paused, the rest no longer sounds', route: fault([["if (!seq.rest || !(T.state === 'running' || T.state === 'paused')) return false;", "if (!seq.rest || T.state !== 'running') return false;"]]), checks: ['held'] }]],
+    ['birds', 'BIRDS', birdsApp, [
+      { name: 'a fault: the birds made at the launch', route: fault([['audio.setRestSound(settings.restSound);              //', 'audio.setRestSound(settings.restSound); audio.prepareRest(true); //']]), checks: ['boot'] },
+      { name: 'a fault: nothing made at a Start', route: fault([['if (seq.rest) audio.prepareRest(true);              //', '//']]), checks: ['start'] },
+      { name: OLD_APP.name, route: OLD_APP.route, checks: ['row'] }]]
   ];
   for (var i = 0; i < cases.length; i++) {
     var c = cases[i];
