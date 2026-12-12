@@ -544,7 +544,11 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
     water down as without the stage, within 0.5 dB (the control: water sent
     round its bus); another ambience chosen with the stage on is rendered
     and played placed, within 1 dB, and the one before lets its rendered
-    loops go.
+    loops go; the water chosen away (None) in the middle of the stage's
+    crossover to its placed loops fades as it does once the crossover is
+    over, 25 dB down a second later and 45 dB two seconds later (the
+    control: the engine as at 2c9b67a, whose crossover brought it back up
+    under the fade, then cut it with a click).
   - BOWL: within 1 dB of the bowl without the stage at Bowl 50 and 100, and
     rung again 8 s later; heard to the right and steady, its fundamental's
     place moving by no more than 100 µs and 1 dB from second to second and

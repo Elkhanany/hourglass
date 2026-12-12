@@ -32,8 +32,10 @@
  *         without it, wide, with nothing more in the graph; what a loop's left channel holds
  *         is heard in front on the left and again, later, quieter and darker, from behind; a
  *         rendered loop closes without a click; the fade before the end, the Ambience level and
- *         a change of ambience work as without the stage. Controls: rendered without the
- *         directions behind; rendered from its start, not going round; water sent round its bus.
+ *         a change of ambience work as without the stage; the water chosen away in the middle of
+ *         the crossover fades as it does after it. Controls: rendered without the directions
+ *         behind; rendered from its start, not going round; water sent round its bus; for the
+ *         fade, the engine as at 2c9b67a (HOURGLASS_SPATIAL_AUDIO, HOURGLASS_SPATIAL_ONLY=water).
  *   BOWL  within 1 dB of the bowl without the stage at Bowl 50 and 100 and rung again (Rings);
  *         to the right and steady, second by second and by the quarter second; its place in
  *         the mix only while it rings; stopped by a tap; the switch thrown while it rings
@@ -689,6 +691,25 @@ async function main() {
     report(ways.on.placed && ways.on.kept === 'rain' && Math.abs(ways.on.chg - ways.off.chg) <= 1,
            'WATER: another ambience chosen with the stage on is rendered for it and played placed, within 1 dB of the same change without the stage; the one before lets its rendered loops go',
            'the rain ' + ways.on.chg + ' dBFS (without the stage ' + ways.off.chg + '); loops rendered for the stage kept: ' + ways.on.kept);
+
+    var stop = await job('water stop', async function () {
+      // the water chosen away (None) while the stage's crossover to its placed loops is under way, and once it is over
+      var L = window.__level, run = { running: true, ambient: true }, at = {};
+      var sc = function (tStop) {
+        return window.__scene({ dur: 6, rate: 0, flow: 0, seed: 7, ambience: 'brook', frame: function () { return run; }, each: function (a, t) {
+          if (window.__at(t, 2)) return window.__on(a);
+          // (crossing: the stage coming in, its water handed over to the placed loops until xEnd)
+          if (window.__at(t, tStop)) { at[tStop] = !!(a._stage && a._stage.x === 1 && a.ctx.currentTime < a._stage.xEnd); a.setAmbience('none'); }
+        } });
+      };
+      var mid = await sc(2 + 1 / 60), after = await sc(2.6);
+      return { mid: { before: L(mid, 1.4, 1.95), one: L(mid, 3.0, 3.4), two: L(mid, 4.0, 4.4) }, after: { before: L(after, 1.4, 1.95), one: L(after, 3.6, 4.0), two: L(after, 4.6, 5.0) },
+               inSwap: at[2 + 1 / 60] === true };
+    });
+    var dd = function (w, k) { return Math.round((w[k] - w.before) * 10) / 10; };
+    report(stop.inSwap && dd(stop.mid, 'one') < -25 && dd(stop.mid, 'two') < -45 && dd(stop.after, 'one') < -25,
+           'WATER: the water chosen away (None) in the middle of the stage\'s crossover to its placed loops fades out as it does once the crossover is over: 25 dB down a second later, 45 dB two seconds later',
+           'in the crossover: ' + dd(stop.mid, 'one') + ' dB a second later, ' + dd(stop.mid, 'two') + ' dB two seconds later (chosen while it crossed: ' + stop.inSwap + '); after it: ' + dd(stop.after, 'one') + ', ' + dd(stop.after, 'two') + ' dB');
 
     }
     if (want('bowl')) {

@@ -3544,7 +3544,14 @@
     if (!old) return;
     this._amb = null;
     this._ambRelease();
-    old.g.gain.setTargetAtTime(0, this.ctx.currentTime, 0.3);
+    var g = old.g.gain, now = this.ctx.currentTime;
+    // (in the middle of the stage's crossover (_ambSwap) its lines up to full are still ahead: cut
+    // them off where they have got to, else they would bring it back up under the fade)
+    if (old.swapEnd && now < old.swapEnd + 0.02) {
+      if (g.cancelAndHoldAtTime) g.cancelAndHoldAtTime(now);
+      else { var v = g.value; g.cancelScheduledValues(now); g.setValueAtTime(v, now); }
+    }
+    g.setTargetAtTime(0, now, 0.3);
     setTimeout(function () {
       for (var i = 0; i < old.srcs.length; i++) { try { old.srcs[i].stop(); } catch (e) {} try { old.srcs[i].disconnect(); } catch (e2) {} }
       try { old.g.disconnect(); } catch (e) {}
@@ -3579,7 +3586,7 @@
     g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.707, t + d / 2); g.gain.linearRampToValueAtTime(1, t + d);
     try { og.cancelScheduledValues(t); } catch (e2) {}
     og.setValueAtTime(v0, t); og.linearRampToValueAtTime(0.707 * v0, t + d / 2); og.linearRampToValueAtTime(0, t + d);
-    this._amb = { id: old.id, srcs: srcs, g: g, baked: !!placed, t0: t, at: from };
+    this._amb = { id: old.id, srcs: srcs, g: g, baked: !!placed, t0: t, at: from, swapEnd: t + d };
     this._stageLater(t + d + 0.1, function () {
       for (var k = 0; k < old.srcs.length; k++) { try { old.srcs[k].disconnect(); } catch (e) {} }
       try { old.g.disconnect(); } catch (e3) {}
