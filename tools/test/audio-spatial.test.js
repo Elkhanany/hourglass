@@ -44,6 +44,10 @@
  *         old gain; a correction that stays the first character's; a session left alone.
  *   HIDDEN hold() and no update() for seven seconds keeps the glass sounding with the stage on,
  *         and the switch thrown under the hold does no harm. Control: no hold().
+ *   FAIL  a room render that fails is not kept (switched on again, the stage is built); a stage
+ *         wanted but not built is tried again once as a glass starts and once as the context
+ *         comes to running, and never by itself. Control: the engine as at 2c9b67a fails all three
+ *         (HOURGLASS_SPATIAL_AUDIO, HOURGLASS_SPATIAL_ONLY=fail).
  *   POSE  the phone laid flat for over a second lowers the glass. Control: half way down. Where the
  *         app says whether it lies flat (1.22.1's rule, by which it leaves the glass standing), that
  *         decides: lifted 40 degrees, held by the app's rule, the glass stands again. Control: by the
@@ -64,7 +68,7 @@
  *
  *   node tools/test/audio-spatial.test.js [port]      (argv[2], else $PORT, else 8811)
  *   HOURGLASS_SPATIAL_PRINT=1 prints every measure; HOURGLASS_SPATIAL_ONLY=<regexp> runs only
- *   those groups (off, level, place, turn, image, still, water, bowl, switch, hidden, pose, start,
+ *   those groups (off, level, place, turn, image, still, water, bowl, switch, hidden, fail, pose, start,
  *   cost); HOURGLASS_SPATIAL_AUDIO=<file> holds another copy of sound/audio.js to them
  */
 'use strict';
@@ -907,6 +911,69 @@ async function main() {
            'HIDDEN: the switch thrown under the hold does no harm: switched on, the held glass sounds as one that was on (within 1.5 dB), switched off as one that was off',
            'on: ' + hid.tOn + ' dB, off: ' + hid.tOff + ' dB; the ears correlate ' + hid.corr.join(', ') + ' (off, on, switched on, switched off)');
 
+    }
+    if (want('fail')) {
+    /* ---- FAIL: a room render that fails is not kept, and a stage wanted but not built is tried again, once an event -- */
+    var fl = await job('fail', async function () {
+      var O = OfflineAudioContext.prototype, real = O.startRendering, mode = 'reject', n = 0, rates = {};
+      var roomLen = function (sr) { return 2 * Math.floor(sr * 0.5) + 4 * Math.ceil(sr * 0.02); };   // (the room's render: stageRoom)
+      O.startRendering = function () {
+        if (rates[this.sampleRate] && this.length === roomLen(this.sampleRate)) { n++; if (mode === 'reject') return Promise.reject(new Error('the render failed')); }
+        return real.apply(this, arguments);
+      };
+      // an engine of its own on a context of a rate nothing here has rendered a room for
+      var engine = function (sr) {
+        rates[sr] = true;
+        var ctx = new OfflineAudioContext(2, sr * 2, sr), a = new window.HourglassAudio();
+        Object.defineProperty(ctx, 'state', { get: function () { return 'running'; } });
+        a.ctx = ctx;
+        if (a._finishPrep) a._finishPrep();
+        a._build();
+        return a;
+      };
+      var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+      var built = async function (a) { return a._stage ? await a._stage.ready : false; };
+      var out = {};
+      try {
+        // the room's render fails once; then the browser is fine again: switched on afresh, the stage is built
+        var a = engine(44100);
+        out.first = await a.setSpatial(true);
+        mode = 'ok';
+        out.again = await engine(44100).setSpatial(true);
+        out.cacheRenders = n;
+        // a stage wanted but not built is tried again as a glass starts, and as the context comes to running; once each
+        n = 0; mode = 'reject';
+        var b = engine(32000);
+        out.bFirst = await b.setSpatial(true);
+        mode = 'ok';
+        b.begin(60);
+        out.bBegin = await built(b);
+        b.begin(60); b._onState();
+        await sleep(300);
+        out.bRenders = n;
+        // ... and never more than once for each: renders that always fail are tried once a start, once a resume
+        n = 0; mode = 'reject';
+        var c = engine(24000);
+        await c.setSpatial(true);
+        c.begin(60); await built(c); await sleep(400);
+        out.cAfterBegin = n;
+        c._onState(); await built(c); await sleep(400);
+        out.cAfterState = n;
+        await sleep(600);
+        out.cLater = n;
+        out.cWant = c._spatialWant;
+      } finally { O.startRendering = real; }
+      return out;
+    });
+    report(fl.first === false && fl.again === true && fl.cacheRenders === 2,
+           'FAIL: a room render that fails is not kept: switched on again once the browser is fine, the stage is built (its room rendered anew)',
+           'first ' + fl.first + ', again ' + fl.again + ', ' + fl.cacheRenders + ' renders of the room');
+    report(fl.bFirst === false && fl.bBegin === true && fl.bRenders === 2,
+           'FAIL: a stage wanted but not built is tried again as the next glass starts, and is built; once built, a start or a resume tries nothing more',
+           'first ' + fl.bFirst + ', at the start ' + fl.bBegin + ', ' + fl.bRenders + ' renders of the room');
+    report(fl.cAfterBegin === 2 && fl.cAfterState === 3 && fl.cLater === 3 && fl.cWant === true,
+           'FAIL: a room that never renders is tried once as a glass starts and once as the context comes to running, and not again by itself (the switch stays on)',
+           'renders: ' + fl.cAfterBegin + ' after the switch and a start, ' + fl.cAfterState + ' after a resume, ' + fl.cLater + ' a second later');
     }
     if (want('pose')) {
     /* ---- POSE: the phone laid flat ------------------------------------------------------- */

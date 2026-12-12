@@ -572,6 +572,14 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
     glass sounding with the stage on, within 1.5 dB of the same hold without
     it (the control: no `hold()`, silence), and the switch thrown under the
     hold, either way, sounds as a held glass that was on, or off.
+  - FAIL: on a context of its own rate, a room render that fails is not
+    kept: switched on again once the browser is fine, the stage is built,
+    its room rendered anew; a stage wanted but not built is tried again
+    once as the next glass starts (`begin()`) and once as the context comes
+    to running, and never by itself (renders that always fail: one more for
+    the start, one more for the resume, none a second later). The control:
+    the engine as at 2c9b67a (`HOURGLASS_SPATIAL_AUDIO`,
+    `HOURGLASS_SPATIAL_ONLY=fail`) fails all three.
   - START (only where the engine has `begin()`, the sound coming in gently
     at a start): the water's rise and the sand's are the same with the stage
     on, within 1 dB and 1.5 dB at four moments each, and the switch thrown in

@@ -2293,6 +2293,7 @@
         beds[i].gain.setValueAtTime(0, t);
       }
       this._last = {};                 // force every parameter to re-sync
+      this._spatialAgain();            // (a stage that was wanted and could not be built: once more)
     } else if (ctx.state !== 'closed') {
       this._hushStopped();             // 'interrupted' / 'suspended'
       if (!document.hidden) this._recover();
@@ -2515,7 +2516,8 @@
     if (this.ambience !== 'none') this._loadAmbience(this.ambience);
     this._applyCharacter(0.01);
     this._applyMaster();
-    if (this._spatialWant) this.setSpatial(true);
+    // (the stage, if it is wanted: nothing it does may keep the rest of the unlock from being set up)
+    if (this._spatialWant) { try { this.setSpatial(true); } catch (e) {} }
   };
 
   /* ----------------------------------------------------------------------
@@ -2752,8 +2754,10 @@
       }
       return out;
     };
-    stageRooms[sr] = done.then(function (buf) {
-      if (!buf) return null;
+    // (a render that gave nothing, or failed, is not kept: the next try renders anew)
+    var forget = function () { if (stageRooms[sr] === kept) delete stageRooms[sr]; return null; };
+    var kept = stageRooms[sr] = done.then(function (buf) {
+      if (!buf) return forget();
       return {
         room: tailed(buf, 0, 0x51ab1e, 0.3, 1.4),
         bowl: tailed(buf, gap, 0xb0771e, Bo.rt, Bo.tail, true),
@@ -2762,8 +2766,8 @@
           return [new Float32Array(buf.getChannelData(0).subarray(at, at + tap)), new Float32Array(buf.getChannelData(1).subarray(at, at + tap))];
         })
       };
-    });
-    return stageRooms[sr];
+    }).then(null, forget);
+    return kept;
   }
 
   /**
@@ -2889,6 +2893,16 @@
    * or false: switched off, nothing to build yet, or a browser that cannot do it (the sound then
    * stays as it was).
    */
+  /**
+   * The stage is wanted but not there (its build failed or was given up: no HRTF heard, the room's
+   * render gave nothing or never ended): try once more. Called as the context comes to running and
+   * as a glass starts, one try for each; one under way, or none wanted, and nothing is done.
+   */
+  HourglassAudio.prototype._spatialAgain = function () {
+    if (!this._spatialWant || this._stage || !this.ready) return;
+    try { this.setSpatial(true); } catch (e) {}
+  };
+
   HourglassAudio.prototype.setSpatial = function (on) {
     on = !!on;
     this._spatialWant = on;
@@ -3667,6 +3681,7 @@
    */
   HourglassAudio.prototype.begin = function (seconds, resumed) {
     var most = (seconds > 0 ? seconds : 0) * IN.riseOf, s = this._sandIn, r = this._rise;
+    this._spatialAgain();
     if (resumed) {
       this._sandIn = { x: s ? s.x : 0, len: s ? s.len : 0, bx: 0, blen: Math.min(IN.sandBack, most) };
       if (!r || !r.start) this._rise = { len: Math.max(IN.step, Math.min(IN.back, most)), x: 0, at: -1, start: false };
