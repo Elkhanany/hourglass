@@ -5,8 +5,10 @@
  * as audio-levels does. Every check has a control that must fail.
  *
  *   OFF   the switch untouched, and switched on then off before anything plays: the sand mix at
- *         Sand level 100 is the base engine's to the last bit (HOURGLASS_SPATIAL_BASE, default
- *         83273ab, release 1.22.1). Control: the stage left on is not.
+ *         Sand level 100 differs from the base engine's (HOURGLASS_SPATIAL_BASE, default 83273ab,
+ *         release 1.22.1) by no more than a render here differs from itself, plus 3 dB, and by
+ *         less than -80 dB. (Bit for bit is audio-identity's: it renders the switch off against
+ *         the base sample for sample.) Control: the stage left on is not.
  *   LEVEL each of the registry's characters at 60 and at 300 grains a second: the power over both
  *         ears within 1 dB of the same render without the stage, each octave from 250 Hz to
  *         8 kHz within 2.5 dB, and at full volume what goes into the soft clipper stays under
@@ -374,7 +376,7 @@ async function main() {
     var chars = await page.evaluate(function () { return Object.keys(window.HourglassAudio.CHARACTERS); });
 
     if (want('off')) {
-    /* ---- OFF: the switch off is today, to the last bit ---------------------------------- */
+    /* ---- OFF: the switch off is today, within what a render differs from itself ---------- */
     var off = await job('off', async function () {
       var mix = function (E, sp, flat, cross) {
         return window.__scene({ E: E, dur: 5, rate: 190, flow: 290, spatial: sp, seed: 5, flat: flat, frame: function (t) {

@@ -497,7 +497,8 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
     anything plays, the sand mix at Sand level 100 is the base engine's
     (`HOURGLASS_SPATIAL_BASE`, default 83273ab, release 1.22.1) to within what a render here
     differs from itself (two renders of the same engine differ by about
-    -92 dB); and switched on while it plays, then off, the mix is the base
+    -92 dB; the check allows that plus 3 dB, and at most -80 dB: bit for bit
+    is `audio-identity`'s); and switched on while it plays, then off, the mix is the base
     engine's again a second and a half later (the controls: a gain of 0.99,
     and the stage left on).
   - LEVEL, MONO, CLIP: every character of the registry at 60 and 300 grains
