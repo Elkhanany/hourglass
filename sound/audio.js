@@ -3111,7 +3111,10 @@
     if (was) for (i = 0; i < S.src.length; i++) { try { S.src[i][0].disconnect(S.src[i][1]); } catch (e) {} }
     S.nodes.forEach(function (n) { try { n.disconnect(); } catch (e) {} });
     B.gone = true;
-    if (!B.on) B.nodes.forEach(function (n) { try { n.disconnect(); } catch (e) {} });
+    if (!B.on) { B.nodes.forEach(function (n) { try { n.disconnect(); } catch (e) {} }); B.nodes = []; }
+    // (and let go of them: a render that never ends may hold on to this stage, not to its nodes and buffers)
+    S.nodes = []; S.src = []; S.spk = []; S.ear = []; S.tone = []; S.fol = []; S.bars = {}; S.order = [];
+    S.conv = S.lvl = S.wet = S.to = S.ir = null;
     if (this._stage === S) { this._stage = null; this._spatial = false; }
     this._ambBake = {};
     // (the Sand level may have been set while the stage crossed out)
