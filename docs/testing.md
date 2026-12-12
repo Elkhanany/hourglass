@@ -255,7 +255,9 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   full save and in the saved settings (the version 3 step); in the Tune
   trace the entry "Real sand: on" gone, and its last save with `realSand`
   false (the harness's seed) and `tuneTab` 'time' (the walk ends at the
-  reset link); no other entry changed. A traced page is at
+  reset link); no other entry changed. The boot trace was made again for
+  release 1.23.0, Headphones: Spatial: the key `spatial` (false) at the end
+  of every full save (twelve of them), and nothing else. A traced page is at
   noon (the recorder sets the hour of `new Date()`), so Daytime traces the
   same at any hour of the run.
   The two traces use three ports: the suite's own and the next two.
