@@ -257,7 +257,12 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   false (the harness's seed) and `tuneTab` 'time' (the walk ends at the
   reset link); no other entry changed. The boot trace was made again for
   release 1.23.0, Headphones: Spatial: the key `spatial` (false) at the end
-  of every full save (twelve of them), and nothing else. A traced page is at
+  of every full save (twelve of them), and nothing else. The Tune trace was
+  made again for it too: two new entries (Headphones: Spatial on and off,
+  each saving `spatial` and telling the sound engine `setSpatial`), after
+  the Bowl level's, and `spatial` in the last save; the reset link's second
+  tap saves only what it changes, and the switch is off by then, so its
+  entry is as it was. No other entry changed. A traced page is at
   noon (the recorder sets the hour of `new Date()`), so Daytime traces the
   same at any hour of the run.
   The two traces use three ports: the suite's own and the next two.
