@@ -44,6 +44,9 @@ button:disabled { opacity: 0.45; }
 .wrap { max-width: 640px; margin: 0 auto; }
 h1 { font-size: 24px; margin: 0 0 12px; }
 #verdict { font-size: 34px; font-weight: 700; margin: 4px 0 8px; }
+#low { font-size: 20px; font-weight: 600; color: var(--mid); margin: 0 0 8px; }
+#low[hidden], button[hidden] { display: none; }
+#verdict.stopped { font-size: 28px; color: var(--fg); }
 #verdict.fits { color: var(--good); } #verdict.tight { color: var(--mid); } #verdict.nofit { color: var(--bad); }
 #plain { font-size: 20px; margin: 0 0 16px; }
 .rows { display: grid; gap: 10px; margin: 0 0 16px; }
@@ -68,6 +71,7 @@ h1 { font-size: 24px; margin: 0 0 12px; }
 <div id="result" hidden>
   <div class="wrap">
     <h1>Flat sand or 3D sand</h1>
+    <p id="low" hidden></p>
     <p id="verdict"></p>
     <p id="plain"></p>
     <div id="rows" class="rows"></div>
