@@ -146,31 +146,38 @@ fn sbBox(li: u32, R: i32) {
     workgroupBarrier();
   }
   let Hs = sbH[li];
-  // the revolved body's profile: even about the axis (the mean of the column and its mirror, or the one with sand)
+  // thread 0: the bed's slope (a least-squares line through the columns with sand, k s: a bed leaning across the
+  // gravity frame, as Real sand leaves it soon after a lean), the highest surface
+  if (li == 0u) {
+    var n = 0.0;
+    var sx = 0.0;
+    var sy = 0.0;
+    var sxy = 0.0;
+    var sxx = 0.0;
+    var hi = -1e4;
+    for (var i = 0u; i < N; i++) {
+      if (sbV[i] < 0.5) { continue; }
+      let si = h1.x + (f32(i) + 0.5) * h1.y;
+      n += 1.0; sx += si; sy += sbH[i]; sxy += si * sbH[i]; sxx += si * si;
+      hi = max(hi, sbH[i]);
+    }
+    let den = sxx - sx * sx / max(n, 1.0);
+    occOut[base + 2u + b] = vec4f(hi, f32(steps), select(0.0, (sxy - sx * sy / max(n, 1.0)) / den, n > 8.0 && den > 1.0), 0.0);
+  }
+  workgroupBarrier();
+  storageBarrier();
+  // the revolved body's profile: the bed less its slope, even about the axis (the mean of the column and its
+  // mirror, or the one with sand); revolved, plus the slope again (a leaning bed stays a plane, not a bulge)
+  let kb = occOut[base + 2u + b].z;
   let mi = N - 1u - min(li, N - 1u);
   let vm = sbV[mi] > 0.5;
   let vs = sbV[li] > 0.5;
+  let sm = h1.x + (f32(mi) + 0.5) * h1.y;
+  let Dl = Hs - kb * s;
+  let Dm = sbH[mi] - kb * sm;
   var Hsym = -1e4;
-  if (vs && vm) { Hsym = 0.5 * (Hs + sbH[mi]); } else if (vs) { Hsym = Hs; } else if (vm) { Hsym = sbH[mi]; }
+  if (vs && vm) { Hsym = 0.5 * (Dl + Dm); } else if (vs) { Hsym = Dl; } else if (vm) { Hsym = Dm; }
   sbE[li] = select(0.0, 1.0, vs || vm);
-  workgroupBarrier();
-  // thread 0: the odd part's slope (a least-squares fit, k s: what of a tilt the gravity frame left), the volume's
-  // correction (the bell moves sand between radii: one height added to keep sum |s| (H - floor) of the opened
-  // surface, the revolved body's volume), the highest surface
-  if (li == 0u) {
-    var sxy = 0.0;
-    var sxx = 0.0;
-    var d = 0.0;
-    var w = 0.0;
-    var hi = -1e4;
-    for (var i = 0u; i < N; i++) {
-      let si = h1.x + (f32(i) + 0.5) * h1.y;
-      let m = N - 1u - i;
-      if (i < m && sbV[i] > 0.5 && sbV[m] > 0.5) { sxy += 0.5 * (sbH[i] - sbH[m]) * si; sxx += si * si; }
-      if (sbV[i] > 0.5) { hi = max(hi, sbH[i]); }
-    }
-    occOut[base + 2u + b] = vec4f(hi, f32(steps), select(0.0, sxy / sxx, sxx > 1.0), 0.0);
-  }
   workgroupBarrier();
   // (the volume: each column's share of sum |s| (smoothed - opened), summed by thread 0 through sbH)
   let dv = select(0.0, abs(s) * (Hs - opened), vs);
@@ -469,8 +476,17 @@ fn sbGrainColour(F: SbFrame, b: u32, g: SbGrain, side: f32) -> vec3f {
   if (cs.y > 0.5) { p2 -= max(dot(p2, F.up) - (cs.x - 1.6 - 1.4 * j.z), 0.0) * F.up; }
   let dims = vec2f(textureDimensions(sandTex));
   var px = vec4f(0.0);
-  for (var k = 0; k < 3; k++) {
-    let pk = p2 - 1.1 * f32(k) * F.up;
+  // (a gap a little deeper; then, where the slice has no sand that far from the glass (a leaning bed), the
+  // grain's own place across the gravity, as extruded, and the axis)
+  let sgr = dot(g.c.xy, F.e);
+  let ugr = dot(g.c.xy, F.up);
+  for (var k = 0; k < 4; k++) {
+    var pk = p2 - 1.1 * f32(k) * F.up;
+    if (k >= 2) {
+      let s3 = select(sgr, 0.0, k == 3);
+      let c3 = sbCol(F, b, s3);
+      pk = s3 * F.e + select(ugr, min(ugr, c3.x - 1.6 - 1.4 * j.z), c3.y > 0.5) * F.up;
+    }
     let tx = U.sandMap.z + pk.x * U.sandMap.x;
     let ty = U.sandMap.w - pk.y * U.sandMap.y;
     if (tx >= 0.0 && ty >= 0.0 && tx < dims.x && ty < dims.y) { px = textureLoad(sandTex, vec2i(i32(tx), i32(ty)), 0); }
