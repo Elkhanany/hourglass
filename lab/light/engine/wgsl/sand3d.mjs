@@ -327,25 +327,33 @@ fn sbColour(F: SbFrame, q: vec3f, side: f32) -> vec3f {
   var sg: f32;
   if (F.wRev >= 0.5) {
     rr = length(vec2f(s, q.z));
-    arc = rr * atan2(q.z, s);
+    // (the arc at a radius fixed per ring of W cells: the arc at the point's own radius would shear the grains
+    // wherever the radius changes with the height, as on the bulb's sloping wall)
+    let rq = (floor(rr / W) + 0.5) * W;
+    arc = rq * atan2(q.z, s);
     sg = select(1.0, -1.0, side < 0.0);
     if (sbCol(F, b, sg * rr).y < 0.5) { sg = -sg; }
+    rr = rq;
   } else {
-    rr = abs(s);
+    rr = (floor(abs(s) / W) + 0.5) * W;
     arc = q.z;
     sg = select(-1.0, 1.0, s >= 0.0);
   }
   let ja = i32(floor(arc / W));
   let ju = i32(floor(u / W));
   let o = arc - f32(ja) * W;
-  let st = sg * max(rr - W * (0.5 + sbHash(ja, ju, 3u)) + o, 0.0);
-  let ut = sbUnder(F, b, st, u + W * 0.8 * (sbHash(ja, ju, 5u) - 0.5));
+  let st = sg * max(rr - W * (1.0 + sbHash(ja, ju, 3u)) + o, 0.0);
+  // the same depth under the surface in the tile's column as the point has under the body's surface
+  let hh = sbHeight(F, b, s, q.z);
+  let cs = sbCol(F, b, st);
+  var ut = u + W * 0.8 * (sbHash(ja, ju, 5u) - 0.5);
+  if (cs.y > 0.5 && hh.y > 0.5) { ut = min(ut + min(0.0, cs.x - hh.x), cs.x - 0.3); }
   var px = vec4f(0.0);
   for (var k = 0; k < 3; k++) {
     px = sbTex(F, st, ut - f32(k) * 1.4);
     if (px.a > 0.6) { break; }
   }
-  let b0 = sbBand(F, b, sg * rr, u);
+  let b0 = sbBand(F, b, sg * length(vec2f(s, select(0.0, q.z, F.wRev >= 0.5))), u);
   let b1 = sbBand(F, b, st, ut);
   if (px.a < 0.3) {
     if (b0.a > 0.5) { return clamp(b0.rgb / b0.a, vec3f(0.0), vec3f(1.0)); }
