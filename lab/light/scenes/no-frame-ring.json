@@ -1,0 +1,13 @@
+{
+  "v": 1,
+  "name": "no-frame-ring",
+  "about": "C7, the alternative (still 19): without the frame the glass rests in a small turned ring in the frame's finish (walnut).",
+  "size": { "w": 393, "h": 852, "dpr": 3 },
+  "glass": { "shape": "classic", "q": 1.08 },
+  "scene": { "frame": "ring" },
+  "light": { "kind": "sun" },
+  "edge": "#ece9e2",
+  "sand": { "name": "sahara-light" },
+  "pose": { "scale": 1.4922 },
+  "quality": { "optics": "all" }
+}

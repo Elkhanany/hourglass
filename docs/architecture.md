@@ -23,7 +23,7 @@ sand/                       the classic sand (pieces of HourglassPhysics, below)
 sound/audio.js              the procedural sound engine
 motion/motion.js            the phone's motion sensors
 sw.js  manifest.json        offline cache and install metadata
-realsand/                   the GPU sand engine: the sand lab's, and the app's with Real sand on
+realsand/                   the GPU sand engine: the sand lab's, and the app's sand
   boot.mjs  app-sand.mjs    what the app loads, and RealSand, the GPU sand as the app's sim
   valve.mjs                 the ledger of the sand above the neck, and the neck's meter
   solver.mjs  shaders/      the solver on WebGPU and its WGSL
@@ -104,24 +104,31 @@ The look, light or dark ("Light and dark" in `app.js`). The setting
 `background` gives it: 'dark' and 'light' as they are, 'system' by the media
 query `prefers-color-scheme: light` (followed by its change event), 'hours'
 light from 7:00 to 19:00 by `new Date().getHours()`, looked at again by a
-timer set for the next 7:00 or 19:00 and whenever the page comes back to the
-front (`visibilitychange`, `pageshow`, `focus`: a phone's timers sleep in the
-background). The page is in the light look while `html` carries
+timer set for the next 7:00 or 19:00, every 10 s while the page is open
+(`lookClock`: a clock set by hand or a new time zone moves the hour, and a
+timer counts the time gone by, not the clock) and whenever the page comes back
+to the front (`visibilitychange`, `pageshow`, `focus`: a phone's timers sleep
+in the background). The note under Tune's row says the hours in the device's
+own clock (`Intl.DateTimeFormat`, as the state line's end). The page is in the light look while `html` carries
 `data-look="light"`; the dark look is the page with nothing set, so it is
 pixel for pixel what it was. index.html applies the saved choice by the same
 rule in a small script in its head, before the stylesheet and the first paint
 (and sets the `theme-color`, `color-scheme` and the iPhone's status-bar
-metas), so a launch never shows the other look first; app.js keeps it from
+metas), so the page never shows the other look first (the launch screen
+before it, icons/splash and the manifest's colours, is dark in either look: it
+cannot read a saved choice); app.js keeps it from
 then on (`showLook`), with the metas and the moon button (`#btn-look`,
 `aria-pressed`). In styles.css the light look is its own tokens
 (`html[data-look="light"]`: paper `--bg` #f3f0ea, the inks, panels and sheet,
 `--accent-text`, the sand's accent deepened where it is text or a thin line)
 and the few rules that differ, below the dark ones, untouched. The glass is
 told by `renderer.setPaper(on)`: the rendered glass is lit by a white room
-with dark cards behind it and dark flags at its sides (`glass/gl.js`, a second
-program per glass, made when first asked for, the dark one's text unchanged),
-the drawn glass is outlined in a deep ink, the cracks get a dark line under
-their bright one, and the bore is greyed a little so a pale sand shows. The
+with dark cards behind it and dark flags at its sides and laid over the paper
+as clear glass, with no film and no veil over the bore (`glass/gl.js`, a second
+program per glass, made when first asked for, the dark one's text unchanged;
+see docs/engines.md), the drawn glass is outlined in a deep ink and its bore
+greyed a little so a pale sand shows, and the cracks get a dark line under
+their bright one. The
 sand and Real sand keep their colours (Real sand draws premultiplied over
 whatever lies behind it: nothing of `realsand/` changes). Nothing is built
 again: a running glass runs on.
@@ -160,8 +167,11 @@ glass), and the next phase from the end of that turn. Unwatched (the page
 hidden, or back from a sleep), it walks the wall clock through the phases and
 turns that have passed, 3.8 s for each turn, lays the sand in the upper bulb
 again with the glass's cracks turned as often, and goes on from there. The
-session stores the sequence and its phase; a reload walks the clock the same
-way.
+session stores the sequence, its phase and whether the glass stands between
+two phases (from 1.22.1: a glass paused before a grain fell and then turned
+over also stands paused at 00:00 with its sand below, and is not; a session
+saved before, which cannot say, is taken to be between them, as it was); a
+reload walks the clock the same way.
 
 Breathing pace is more of the ambient light on a layer of its own (`#breath`,
 inside `#ambient`, tinted through `--glow` like the rest; it exists only while
@@ -241,7 +251,11 @@ pointer down or key and the rest of its gesture (its lift, the click, the
 touch and mouse events, the key's lift): it stops the bowl and goes no
 further. The ambience's fade before the end is worked out by `app.js` from
 the time left (`ambFadeShare`) and handed to the sound engine with every
-frame, which glides a gain after the ambience's bus (`ambEnd`) to it. Sound in
+frame, which glides a gain after the ambience's bus (`ambEnd`) to it. How
+the sound comes in when a glass is set running (the sand first, the
+ambience slowly after it) is the engine's too: `app.js` only says when
+(`soundBegins` calls `begin(seconds, resumed)` at a start and at a resume;
+docs/engines.md, "Coming in"). Sound in
 silent mode is the page's audio session, which `sound/audio.js` sets when the
 sound is first unlocked and at once when the switch moves; with it off the
 app sets it at the launch too. Headphones: Spatial (the setting `spatial`,
@@ -322,18 +336,21 @@ sounding the same: `sandLevel` (0 to 1, Tune's Sand over 100, default 1),
 'three' or 'tap'), `ambFade` (0 for off, or 60000, 300000 or 600000 ms) and
 `silentRing` (true). A level out of its range, or a choice that is none of
 its record's, is the default. Then come the Time tab's two: `quick`
-("1,5,10,15,30,60") and `endsAt` (false). The last, the 44th (1.19.0), is
+("1,5,10,15,30,60") and `endsAt` (false). The 44th (1.19.0) is
 `background`: 'dark' (the default, the app as it has always looked), 'light',
 'system' or 'hours'; any other value is 'dark', and a save from before it comes
-up dark. The reset link of Tune puts it back to 'dark' with the look. After
-it comes `spatial` (false): Headphones: Spatial, the sound engine's stage.
-A save from before it comes up with it off, the app never sets it by itself,
-and the reset link turns it off.
+up dark. The reset link of Tune puts it back to 'dark' with the look. The
+45th (1.21.0) is `sandLight`: 'sunlit' (the default: the sand lit
+by one key light) or 'soft' (the even light of before); any other value, and
+a save from before it, is 'sunlit', and the reset link puts it back to that.
+The last, the 46th (1.23.0), is `spatial` (false): Headphones: Spatial, the
+sound engine's stage. A save from before it comes up with it off, the app
+never sets it by itself, and the reset link turns it off.
 
 `HourglassSettings.load(storage, search, reg)` gives the values: the
 defaults; over them the saved values of the right type; the version step
-(the settings carry `v`; a save of no version, or of version 1, comes up with
-Real sand on, once, and the values then say version 2); the checks; and the
+(the settings carry `v`; a save of no version, or of version 1 or 2, comes up
+with Real sand on, once, and the values then say version 3); the checks; and the
 repairs that read two keys (`?t=300` sets the duration and ends a saved
 sequence; once it has been applied, `app.js` takes `t=` out of the address
 with `history.replaceState`, every other item kept (`unpreset(search)`), so
@@ -476,7 +493,10 @@ page that meets an engine of another build says so, with both stamps.
 `tools/icons.html` regenerates all of them in the browser from one SVG
 template; it is not part of the installed app. `icons/splash/` holds dark
 launch screens for current iPhone sizes, so an app opened from the home screen
-never flashes white before its first frame.
+never flashes white before its first frame. They are dark in the light look
+too, as are the manifest's `background_color` and `theme_color` (a PC
+window's splash): a launch screen cannot follow a saved choice, so a light
+look's launch shows the dark screen and then the page in paper.
 
 ## Running locally
 
@@ -531,10 +551,11 @@ the tests, the lab) needs none of this. For every change to a shipped file:
    version line shows its version with nothing after the number. Before it, an
    update interrupted on its way could leave the installed copy unable to
    start offline until one launch with a connection.
-5. **The check group, the suites the change touches, and every `app-*` and
-   `e2e-*` suite run**, `app-upgrade` among them (see [Tests](testing.md)).
-   Timing checks are judged on a quiet machine: a failure under load is run
-   again alone before it counts.
+5. **The check group, the suites the change touches, and `app-upgrade`
+   run** (see [Tests](testing.md)). Every suite, every `app-*` and `e2e-*`
+   among them, runs once a week on `main` instead of before each release (the
+   owner's decision of 2026-12-01). Timing checks are judged on a quiet
+   machine: a failure under load is run again alone before it counts.
 6. **After the merge, on a phone with the app installed:** open it once
    with a connection, close it, and open it again; Tune's version line shows
    the new version and nothing after it. Then, in airplane mode, it opens
@@ -554,8 +575,8 @@ These hold until a change says otherwise, with its reason.
   syntax error stops a whole file, and an old parser rejects a file that
   holds `import()`, so
   `app.js` stays classic and appends `realsand/boot.mjs`, the only module
-  the app loads, and only with the Real sand switch on where `navigator.gpu`
-  exists. `check-shell` checks every classic script for module syntax,
+  the app loads, and only where `navigator.gpu` exists (and the hidden
+  setting `realSand`, which only the tests turn off, is on). `check-shell` checks every classic script for module syntax,
   `import()` and the kinds of syntax newer than ES5 that it lists
   ([Tests](testing.md)). The
   Node suites load the pieces, joined, as one classic script into isolated
@@ -591,13 +612,28 @@ These hold until a change says otherwise, with its reason.
   leaves nothing behind, and a hole is filled only from the same release.
   The cost: a change shipped without a new `VERSION` never reaches a phone,
   which is why `check-release` runs on every pull request.
-- **Real sand is the default, and its switch is the person's alone** (1.10.0,
-  [settings design 5](design/settings.md)): the app never writes it off. A
-  browser that cannot have it is remembered by its user agent and tried
-  again after seven days, an iOS update that changes the user agent, a new
-  engine build or a tap; the classic sand
-  is always there to run instead. The test harness seeds every page with
-  Real sand off (`tools/test/lib/seed.js`) unless the test asks for it.
+- **Real sand is the only sand** (the default from 1.10.0, [settings design
+  5](design/settings.md); from 1.22.0 Tune has no switch for it): the app
+  never writes it off, and the classic sand is the fallback, always there to
+  run instead, and nothing on the page says why (from 1.22.1; until then a
+  quiet line at the foot of Tune's Sand tab did; the report of `?debug=sand`
+  keeps the state and its reason): which sand runs shows only in the Sand
+  tab's colophon, "on the graphics chip" while Real sand runs, and in a
+  takeover's toast. A browser that cannot have it is remembered by its user agent and
+  tried again after seven days, an iOS update that changes the user agent or
+  a new engine build. The setting `realSand` stays as a hidden switch: the
+  settings' version 3 turned it on once for everyone (a save of 1.21.1 could
+  hold the old switch's off), and the test harness seeds every page with a
+  version-3 save with it off (`tools/test/lib/seed.js`), the classic sand,
+  unless the test asks for Real sand.
+- **One place decides which way the glass leans** (from 1.22.1):
+  `gravTarget(m, held, base)` in `app.js`, from the phone's motion
+  (`motion.heading`, `motion.flat`) and the clock's turn (`grav.base`, set
+  by `tiltSwap()`): lying flat the glass stands as the clock has it, held it
+  follows the heading. The replays run that function from `app.js` itself
+  (`tools/test/lib/replay-offline.js`), and whatever comes to read the
+  glass's pose (tilt physics, a light that stays in the room) reads it
+  there, not the sensors.
 - **What an iPhone allows a web app** decides a good deal: motion
   permission is forgotten when the app is closed, so it is asked for by a
   tap at each launch; there is no vibration API, so a tap is felt through a

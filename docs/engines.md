@@ -55,9 +55,11 @@ the pieces fit together).
 - **Sleep map.** Only rows near something that changed are swept, so a settled
   pile costs almost nothing during long timers.
 - **Sand rendering.** Each grain is a lit 2×2 bead with a persistent colour
-  seed, depth-based ambient occlusion, a rim-lit surface, glossy facets and
-  mica glints, written straight into an `ImageData` buffer. A half-resolution
-  bloom layer adds the light scattered around the brightest grains.
+  seed, written straight into an `ImageData` buffer. Under Tune's Light: Soft
+  (the sand as it was drawn up to 1.20) it has depth-based ambient occlusion,
+  a rim-lit surface, glossy facets and mica glints; under Sunlit (as the app
+  comes) it is lit by one key light, below. A half-resolution bloom layer adds
+  the light scattered around the brightest grains.
 - **Glass rendering.** The vessel is a surface of revolution, so every pixel
   has an exact 3-D normal. A WebGL fragment shader lights it like a renderer
   would: Fresnel reflection of a small studio (softbox, strip, kickers, a
@@ -68,6 +70,27 @@ the pieces fit together).
   mirror-like at a glance, so the sand darkens softly where it meets the
   glass. The room stays put while the glass turns, so highlights slide across
   it. Without WebGL the app falls back to a drawn glass on 2-D canvas.
+  In the light look a second program lights it in a white room (dark cards
+  behind it, dark flags at its sides) and lays it over the paper as clear
+  glass: each layer is premultiplied colour at the strength the glass gives,
+  never a film. The near wall covers what lies behind it only by what its outer
+  face mirrors and its glass takes, and gives back at least the page's light its
+  face takes (the shade where the sand meets the glass is the sand's own); the
+  wall behind the sand gives back at least all the page's light it takes; the
+  white room is
+  mirrored at about the paper's own white (an exposure of 1.15). So an empty
+  bulb is the paper seen through glass, a sand behind it keeps its colour, the
+  room's highlights lie over both, and the wall seen edge-on, which bends the
+  dark cards and flags round into the eye, draws the outline as a dark line all
+  round. On top of that, as light added over the page, the key's window and
+  the small lamp mirrored in each wall (the near wall's at up to 16 times its
+  Fresnel reflectance, the far wall's at less than half that): the only
+  things on white that are brighter than the page, and what makes the glass
+  read as a curved vessel. Toward the grazing side the near wall greys the
+  page by up to 5 %, inside its dark outline, for the wall's thickness. There
+  is no veil over the bore in the rendered glass (the drawn glass of a device
+  without WebGL keeps its light veil of before). The dark look's program is
+  the text it always was.
   The classic teardrop is drawn by the shader's own formula; every other
   shape is drawn by a second program that reads its inner and outer surface
   from a small table made from the shape's curve when the glass is built (a
@@ -75,6 +98,276 @@ the pieces fit together).
 - **Sand stays inside the glass.** The lattice only knows whole cells, so
   grains, motion streaks and the glow are all clipped at half-cell resolution
   to the same smooth inner surface the glass is drawn with.
+
+### The sunlit sand
+
+Tune's **Light: Sunlit** (`settings.sandLight`, `renderer.setSandLight`)
+lights the classic sand with one key light; Soft is `drawSand` as it was,
+byte for byte in the dark look (in the light look it draws the falling
+grains and a pale sand's tops as below, *The light look's falling grains*). The key is `HourglassPhysics.KEY_LIGHT` (`sand/sands.js`), a
+unit vector in the screen's axes (x right, y up, z toward the eye) from the
+upper left and in front, the quarter of the glass's key softbox in
+`glass/gl.js`'s room, so the glass's highlight and the sand's lit flank
+agree; Real sand reads the same constant. The light stays in the room: it is
+turned back by the glass's angle against the room in the frame being drawn
+(`drawSand(rot)`, which the app gives `sim.angle + sim.tilt`; the sand is
+drawn before the glass, and in the frame of a swap the angle the glass was
+last drawn at is the other way up), so it stays upper left on screen when
+the glass leans, is turned over, and in the frame it swaps its ends.
+
+- **The body** of sand pressed against the front glass is a surface of
+  revolution like the bore: across a row its normal is (s, 0, √(1 − s²)) with
+  s = (x − cx) / r(y), r from the shape's own `profile`, so all nine shapes
+  are lit by their own walls. Its light is ambient plus the key through the
+  glass (Fresnel transmission at both surfaces, falling toward the grazing
+  side), a wrapped Lambert term (sand is rough and a little translucent, so
+  its terminator is soft), a thin crescent just past the terminator (light
+  that runs inside the wall), all times a contact shade where the sand
+  meets the glass.
+- **The free surface** (heap, crater): each column's height in each bed is
+  the first resting grain the bead writer met in the frame before, smoothed
+  over five columns each side (weights exp(−o²/8); a column with no bed
+  counts for nothing), so that the lattice's stairs light no stripes. The
+  slope of the smoothed heights two columns each side gives the normal, and a
+  horizon test toward the light over them (at 1, 2, 4, 8, 16 and 24 columns)
+  a soft shadow where the bed hides the light from itself. A grain's light
+  goes from the surface's to the body's by its distance under the smoothed
+  surface (in quarter cells, e^(−d/1.5), gone by 6 cells), with a gentle
+  darkening below. Where the surface faces the key (n·L from 0.45 to 0.75)
+  its top grain is up to 6 levels brighter, half that one grain down: the
+  crest.
+- **Colour.** A 48-level table per seed, as Soft's, but a shadow gains
+  chroma as it darkens (light bounced among coloured grains) and a lit grain
+  gains chroma as it gains light (`sat`); past white its hue is kept (the
+  three channels scaled together, what is over spilling toward the key's warm
+  tint), and it rolls toward the tint only above 1.15 of its light. So the
+  lit flank is more luminous and more coloured, not paler.
+- **Glints.** Each seed has a fixed facet tilt; a grain glints when its facet
+  faces the key's mirror direction, so a still bed glints in the same places
+  every frame and a tumbling grain (a moving cell) flashes. A glint is the
+  whole bead: its facet's pixel the glint's colour, the rest half way to it.
+  Only a share of the seeds can glint at all, set per sand. A resting glint
+  feeds the bloom 0.12, a tumbling one 0.7, so steady glints make no haze.
+- **Grains in flight** are small beads lit by half the key, a facet now and
+  then catching it; in the light look, as below.
+
+The two looks have their own constants (`HourglassPhysics.SUNLIT.dark` and
+`.paper`: ambient, key, exposure, wrap, crescent, contact, depth, shadow
+chroma, the surface's reach, the roll toward the tint). The white room
+lights the sand from everywhere, so it has the larger ambient and the larger
+key; the dark look's exposure is set so that the mean of its two flanks is
+Soft's (it is no dimmer on the whole). Across a symmetric heap the lit flank
+is about 2.6 times the shaded one in relative luminance in either look
+(render-unit holds both at 2.2 or more), and in the light look Sahara's lit
+flank has 1.27 times Soft's chroma (OKLab C; render-unit holds 1.2). While
+the looks fade (`_paperMix`) every constant is mixed by the same share, the
+look's tables made for the share in sixteenths (about 16 builds in a fade);
+at rest each look's constants are exactly its own. The app puts the renderer
+at the fade's start look before the fade's first frame (`showLook`), so the
+sand is never drawn for a frame in the end look's light. Each sand's
+`sun` record says how it takes the light: `key` (the key's gain), `paper`
+(the key's gain on paper, and its square on the roll toward white: a pale
+sand gets less, or its lit side is lost in the page), `lift` (ambient added
+so that a dark sand's shaded flank is not black), `glints` (the share of
+seeds that can glint) and `mica` (how near the mirror direction a mica facet
+must face: higher is fewer). `customSand` works them out from the colour as
+it does the rest of the light (the paper key from the colour's mean
+brightness at mid light).
+
+The work is in tables: per shape, 16 bits a cell (the body normal's angle and
+the distance to the glass in half cells), made once; per look and sand, the
+constants, the colour table and the per-seed glint thresholds; per light (the
+glass turned by 0.01 rad or more, the same rule as the glass's redraw), the
+body's light and glint by angle and band, and each seed's facet term (3 ×
+256 entries and 16 × 256); per frame, the columns. A grain then costs a few
+lookups and multiply-adds; nothing is allocated per frame. Measured in Node
+on a filled phone-size glass (207 × 453 cells, 24,165 grains), `drawSand`
+takes 0.94 ms under Soft and 1.18 ms under Sunlit (median, a desktop JIT at
+a load of 2; an earlier, more loaded measure saw +1 to +12 %), and a frame
+that builds the look's tables (once per sixteenth of a fade) about 2.3 ms.
+It has not been measured on a phone. The timer, the physics and the sound read nothing
+of it: the light only reads the bed. The shape's and the look's tables (some
+8 ms in a browser) are made as the app boots (`renderer.prepareSun()`, after
+the look and the sand are set), so the first frames only draw; the dark
+opening that lifts at once ("Use this shape") is not held by them.
+
+#### The light look's falling grains
+
+On the paper a pale grain in the air is white on white, and the clear glass
+gives it no veil to stand against. So in the light look, under either light,
+`renderer._paperTones()` makes per seed a dark side (its colour at the
+falling grain's level taken to × 0.45 of its light, at most 0.20 of white, a
+quarter more chroma) and a half tone between, mixed in by the light look's
+share while the looks fade. A grain in the air is then a 2 × 2 bead whose
+pixel toward the key (the room's, turned back by the glass) is its own
+colour, the far one the dark side and the other two the half tone; its
+streak is the half tone. A pale sand (mean light at that level over 0.6 of
+white: Moonstone, Sea Glass, Rose Quartz, a pale colour of one's own) is
+drawn up to 5 levels deeper (Moonstone 4) where it lies against the page:
+its beds' top three grains and the grains against the glass. In the dark look
+none of this is made (`_paperTones` gives null), so Soft is the picture of
+before there, byte for byte; render-unit holds that, the light look's beds of
+a sand that is not pale byte for byte, and the falling grains' contrast
+against the page (at least 2.5 : 1 for the pale sands, about 4 here, where
+19c84db drew 2.0 to 2.2). Real sand does the same in its shader (below).
+
+#### Real sand under the same light
+
+Real sand is lit by the same key, with the same constants and the same
+colours, so that in either sand the heap is lit from the same side
+with the same strength (measured in pictures of the app on the same
+half-run glass, the upper bed's side toward the light over its other side,
+relative luminance, Real sand to the classic sand: Sahara 1.57 to 1.50 in
+the light look and 1.29 to 1.21 in the dark; Moonstone 1.29 to 1.33 and 1.48
+to 1.33. Volcanic differs more, 1.38 to 1.23, as it does under Soft: the
+classic sand has a glow over its dark sands, Real sand none).
+
+- **What it is told.** `real.setLight(light, m)`: `light` 'sunlit' or 'soft',
+  `m` how much of the light look is shown (0 the dark, 1 the light, between
+  on every frame of a fade). The app calls it (`sandLightTo`) when Real sand
+  takes over, on every frame of a fade and at its end, and when the row
+  changes; an engine without the method draws on as before, and a `RealSand`
+  that was never told is soft (the lab never tells it).
+- **Nothing is copied.** The adapter reads the key from
+  `HourglassPhysics.KEY_LIGHT` and asks the app's Renderer for the look's
+  tables (`renderer.sunTables(m)`: the constants with the sand's `sun` record
+  in them, and the 48 × 256 colour table the classic sand itself draws
+  with). The table goes to the graphics chip as it is, each seed's kind
+  (plain, glossy, mica) in its alpha byte, in one array kept and filled again;
+  it is made again when the look, the sand or layered sand's tone changes, and
+  in a fade for each sixteenth of it (as the classic sand's).
+- **The key's turn.** The canvas turns with the glass, so the key is turned
+  back by the glass's angle against the room, `angle + tilt`, read from the
+  engine's own fields when the frame is drawn. At a swap the points and the
+  angle change in the same call, so the lit side never jumps. (The bead's
+  light of the soft picture is turned back by the rotor's CSS angle, which
+  the app sets after the sand is drawn: a frame behind, and left as it was
+  so that Soft stays the picture of before.)
+- **Per grain, in the vertex stage** (`realsand/shaders/grains.wgsl`): the
+  body's normal from the drawn bore's half-width at the grain's height (the
+  half-widths go to the chip beside the neck's warp, a row each), the light
+  through the glass, the contact shade, the depth's darkening; near the top
+  of its bed the free surface's light instead; a grain in flight (little sand
+  round it) the bead's mean light. That light, times the grain's own shade,
+  picks a level of the colour table; the grain carries the colours three
+  levels down and three up as well, and the fragment stage keeps its bead:
+  the side toward the key the brighter colour, the far side the darker (the
+  classic bead has a lit and a dark pixel so). A grain's facet is a tilt
+  from a hash of its index (a moving grain's tumbles); it glints, a bright
+  spot of the sand's glint colour on a bead taken half way to it, when it
+  faces the key's mirror direction,
+  mica from further off than a glossy grain, and only a share of the grains
+  can (the sand's `glints`).
+- **The free surface** (`realsand/shaders/relief.wgsl`, three small compute
+  passes encoded before the grains are drawn; from build 10). The first
+  counts, per cell of the grid, the points that lie in a bed (crowded; not
+  within a cell under the counting line, where the stream leaves the neck
+  from rest), and again those that move (over three times the displacement
+  under which a bed lies still). The second finds, per column and per bulb,
+  the bed: from the bulb's floor up, the first run of cells that hold bed
+  points (one empty cell in it is not its end) and holds at least four. Its
+  top is the column's surface: where the bed is, not its highest grain. (Up
+  to build 9 the surface was the highest bed point of the column, held 20
+  frames when none was seen: a few grains stuck high on the wall, or a shelf
+  thrown up the wall over air, set a column's surface far too high, every
+  grain under it was darkened as deep in the bed and lit as under the shelf's
+  shadow, and the next column was not: straight dark bars from the surface
+  down and blocks with hard edges, while the sand was thrown about.) Sand
+  above the run's end (on the wall, in the air) is counted as sand above the
+  bed, and the share of moving points in the bed's top six cells is kept.
+  The third makes each column's light as the classic sand's column pass
+  does, on the surface evened over seven columns (a Gaussian, sigma 1.5
+  columns), half the last frame's and half the new: the slope over three
+  spans, a horizon test toward the key at 1, 2, 3, 5, 8 and 11 columns, the
+  ambient and the key on the surface's normal. It also says how far the
+  surface is to be trusted (0 to 1): less with sand above the bed, with a
+  top layer that moves, with a surface far from its neighbours' evened one,
+  and with a surface that changes fast; evened over the same seven columns,
+  falling by at most 0.15 a frame and coming back by at most 0.04. In the
+  grains every term taken from the surface (its light, its glints, the
+  darkening with depth under it, a pale sand's deeper top, now taken inside
+  the level's floor so that it dithers where the trust fades) is weighed by
+  that trust, and a grain more than a cell above its column's surface takes
+  none of them: where the bed is thrown about the grains keep the body's
+  light, which needs no surface, and the light varies smoothly from column to
+  column. A settled bed is trusted whole and lit as before, on a surface
+  evened by the Gaussian (a crest rounded by under a cell). After a fill or a
+  swap nothing is kept from before. All three passes only read the solver's
+  points; they write buffers of their own (the last two read and written in
+  turn, so no thread reads what another writes).
+  The surface's smoothing and the crest of the classic sand are not drawn
+  here; the relief's own easing does the smoothing's work.
+  The bulb's floor is the end the field the sand feels holds it to (the
+  run's last field, in the grid's axes: gravity turned by the glass's angle
+  and tilt, and what a phone adds), once it has held the beds there a
+  quarter of a second, counted from the first frame that says so (a jolt
+  turns nothing, nor one frame after the sand has slept); a swap sets it to
+  the new lower end at once, in its own frame: with gravity up the grid (a
+  glass held past the level by a finger, or a phone that holds it so) the
+  bed is scanned from the bulb's far end, its surface is the run's lowest
+  cell, its normal points down the grid, and depth, "above", the horizon
+  test and the ambient (from the room's up) are measured from that end; the
+  grains read the same floor. The grid's columns stand for a surface only
+  while that field is near their axis: the trust is weighed by how near
+  (whole within about 45 degrees, none past 65, where a bed lies against a
+  wall) and by the field's strength against gravity's. A change of floor
+  starts the relief afresh. (Up to build 10 every bed was scanned from its
+  bulb's floor up: a glass held turned over took the bed's end against the
+  cap for its surface, trusted it and shaded it, and darkened the free face
+  as deep in the bed; a glass on its side took the bulb's roof.)
+- **The light look, in either light.** The look carries `paper`, the light
+  look's share (`view.still.y`): a grain in the air (little sand round it,
+  or the sweep's thread) is taken most of the way (0.7) to its colour under
+  a third of its light (× 0.35, at most 0.15 of white, a quarter more
+  chroma), and its side away from the key all the way: a little deeper than
+  the classic sand's falling grains, since a blurred streak lets the page
+  through (in pictures of the running app, Moonstone's most visible falling
+  pixel against the page goes from 2.5 to about 3); from build 11 at the
+  streak's head, fading along its tail with the streak's own light (below);
+  under Sunlit a pale sand's bed tops are drawn `deep` levels deeper
+  (`view.still.z`).
+- **The streak (build 11).** A grain in flight is drawn over the way it
+  went in one display frame, but no longer than one of 60 Hz (`BLUR_MS`):
+  on a 30 Hz display (Low Power Mode) the streaks were twice as long, and on
+  paper each read as a dark stick. And it is a comet: the grain whole where
+  it is now, the way it came fading to clear and a third narrower behind it
+  (a streak shorter than a grain's width stays near the disc). `realsand-gpu`'s
+  LIT case draws nine grains in free flight with the engine's look for a
+  60 Hz and a 30 Hz display: the streak is as long at both, the third
+  behind the grain has under 0.6 of the alpha of the third at it, the head
+  is as dark on the paper as before and the tail paler, while bc25789's
+  renderer, with its rule of one display frame, draws them half as long
+  again at 30 Hz and even along their length (the controls).
+- **Soft in the dark look is the picture of before, exactly.** Under Soft the
+  look given to the grains has no light, `paper` is 0 in the dark look, the
+  shader takes the lines it always took, and no relief pass is encoded.
+  `realsand-gpu`'s LIT case holds it: the grain renderer of 19c84db (release
+  1.20.0, whose grain renderer is the one before the sunlit sand) draws the
+  same points beside the engine's own, and the two pictures are equal byte for
+  byte. From build 11 the streaks are set aside there (both draw every grain
+  sharp, exposure 0), since the streak's shape is new; the checks above hold
+  it.
+- **Cost.** Counted from the shader: the vertex stage adds about 180 scalar
+  operations for each corner of a grain's quad, four corners a grain (among
+  them four `exp`, one `sqrt` and two integer hashes), and six loads from
+  buffers (two half-width rows, one relief entry, three colours); the
+  fragment stage about 45 operations a fragment on top of the soft bead's
+  15. Per frame: one dispatch over the points (six loads and at most one
+  atomic add a point; from build 10 into a cleared count of the grid's
+  cells, 165 kB), two of five workgroups over the columns (from build 10: a
+  scan of the column's cells, then about 1,300 loads a column for the evened
+  surface, its trust and its light), and a
+  49 kB table when the look or the sand changes. Measured on this project's
+  test machine, WebGPU in software (a 10 s glass, 1,952 points, the engine
+  of the commit before beside this one, each twice, alone on the machine): a
+  frame of a running glass took 279 and 336 ms before, 294 and 306 ms under
+  Soft, 291 and 293 ms under Sunlit; a frame that only draws (the glass
+  asleep) 123 and 138 ms before, 127 and 132 ms under Soft, 127 and 134 ms
+  under Sunlit. So here Sunlit over Soft is 1.00 to within the run-to-run
+  spread of 5 to 10 %: in software a frame is the physics and the copy to
+  the test's canvas, and the added shading cannot be told from the noise.
+  On a phone it has not been measured: that is the figure that counts, and
+  the engine's own report (`?debug=sand`) is where to read it.
 
 Grain counts depend on the duration: on phones from about 10,000 (one minute)
 to 21,000 (45 minutes), up to 24,000 after adding sand; roughly 45 % more on
@@ -427,7 +720,64 @@ crack is kept cell by cell, so there the glass comes back whole.
 
 The wall clock stays the master. Moving, shaking, catching and mending never
 stop the clock; only a turn (by hand, by a spin or by the Flip button) and
-laying the phone on its side do. A shaken neck falls behind, so while shaking
+laying the phone on its side do.
+
+No turn starts the clock (from 1.20.2; the phone's from 1.20.1): the first
+start is always Start (`Space`) or a tap on the glass. The phone turns the
+glass in one place, `tiltSwap()` in `app.js`: the glass's tilt, which follows
+the phone's heading, held past 100° for 200 ms makes the other bulb the top.
+Which way the glass leans is decided in one place, `gravTarget(m, held,
+base)` in `app.js`, asked each frame (the replays run the same function,
+read from `app.js` itself: `tools/test/lib/replay-offline.js`; what comes to
+read the glass's pose, tilt physics or a light, reads it there). The heading
+is followed only while the phone is held clear of flat (`motion.flat` false,
+below): lying flat or nearly, gravity in the screen's plane is small and its
+direction swings round at a small tip (until 1.22.1 a phone 13° back past
+flat pointed it at the top edge and turned the glass over). Flat, the glass
+stands: its heading is set to `grav.base`, upright, or turned over as the
+clock has it after `tiltSwap()`, never left on its side and never turned
+over by the settling (from 1.22.1; until then it kept the last heading
+followed: a phone rolled about its long side onto its face left a running
+glass on its side, and its clock stood still, since a glass on its side
+does not run; and a glass made new while the phone lay flat, `grav.base` 0,
+took the heading of the glass before, turned over, and was turned over as it
+was made). Held clear again, the heading is followed once it is known; a
+running glass turned by the phone runs on with its clock swapped, as ever. What the glass does after any turn is decided in `stateAfterSwap()`. After a
+turn by the phone, a finger (dragged or flicked), the Flip button or `F`, the
+glass runs only if it was running when the turn began; a paused glass stays paused, also with all
+its sand below; a glass that waits (never started since Reset, or since the
+app opened with nothing running) or has run out is `idle` afterwards,
+whichever bulb its sand is in. Only a turn that is a start runs the glass:
+Start pressed on a glass whose sand is all below (it turns the glass over on
+the screen), and a work and rest sequence's own turn between two phases.
+`idle` with the sand above is the glass as Reset leaves it. `idle` with the
+sand below is the state in between two turns: the time left is that of the sand above the neck, none
+(`T.rem` 0), but the readout shows the time the glass will run when started, as with its sand
+above (`waitingMs`: what Start runs, the time of the sand below, which it turns over first; from
+1.22.1, where it read `00:00.0`), also while such a glass turns, under the same words and Start
+button; so does a paused glass with all its sand below (paused before a grain fell, then turned
+over), where Start turns it over and runs it whole, but not one paused between two phases of a
+sequence, whose next phase Start goes on to. As any glass turns on the screen (by hand, Flip or
+F), the readout rolls from what it shows to what it will show once turned over (`turnedMs`), so it
+lands with no step (the phone's turn, `tiltSwap`, swaps the glass at once, and the readout steps
+with it); between two phases of a sequence it rolls from 00:00 to the next phase's time, and a hand
+that takes the glass past half a turn, which swaps it there (`swapEnds`), rolls on from that time,
+back towards 00:00 only as far as it turns the glass back (from 1.22.1; until then the readout
+stepped at the swap to the time of the phase that had ended, and back as the glass landed); **Sand** on a glass that waits, or is paused, with its sand below pours none and says
+*Turn the glass over to add sand* (30 ms buzz, once a hold), since sand above it would only take
+away from the time it shows; the
+neck is shut in both sands (the classic sand's gate, Real sand's valve),
+since it opens only for a running glass; nothing of an ended glass happens
+(no bowl, no rings, no ending buzz, no wake lock), and no session is saved,
+since an `idle` glass saves none. Start there turns the glass over on the
+screen and runs it, as Start on an empty upper bulb always did; another turn
+sets it back to wait with its sand above. A finished work and rest sequence,
+turned over, waits at its first glass; from its end it is timed as that
+glass (`calibrate`, in `finish()` and when a session finds it finished), so
+as it turns its readout rolls to that glass's time and lands there (until
+1.22.1 it rolled to the last phase's and stepped as it landed).
+
+A shaken neck falls behind, so while shaking
 is recent a backlog drains as a slightly thicker thread instead of a clump,
 and the page's sleep catch-up never teleports sand. In a thin stream that
 thread often makes up the backlog by itself. If the sand above the neck is
@@ -448,7 +798,20 @@ what the sand would feel: the phone's acceleration with its sign turned round
 (−a/g) in the plane of the page; the part out of that plane, which only stirs
 the sand; how fast the phone turns in its own plane (from the heading); and
 how fast it spins lying flat on a table (from the size of the rotation rate,
-which needs no axis order).
+which needs no axis order). And from each orientation reading the heading
+(the way gravity points in the screen's plane) and whether the phone lies
+flat (`flat`): from below `flatIn` (0.35 g in the plane, 20.5° from flat,
+tipped back or to a side alike) until it has been held at `flatOut` or more
+(half of g, 30°) for `flatHold` of readings (0.15 s: one reading past it, or
+a short run, as a knock on the table makes, leaves it flat), with the band
+between as hysteresis (a phone held there stays as it came, so a hand near
+the edge does not flicker it). The two were chosen from the code and from
+the phone motion the tests replay: `flatIn` is the bound the flat spin
+already used, a hand looking at a phone holds it at 30° to 70° (the replay
+streams' phone in the hand at 72°, on a palm at 35°, laid on a table at
+1.5°), and E15 of `e2e-motion` turns the glass with the phone 35° past flat;
+the 13° that turned it before is well inside flat. Until the first reading
+held clear of flat, the phone counts as flat.
 
 Browsers disagree about these sensors: WebKit reports both acceleration
 vectors negated, and a few browsers report them in g rather than m/s². So
@@ -581,6 +944,89 @@ grain:
 An optional **ambience** plays behind the sand while it runs, bypassing the
 character's tone shaping. It keeps flowing through the last grain, then
 recedes under the bowl.
+
+**Coming in** (release 1.20.1). When a glass is set running the app tells
+the engine: `begin(seconds, resumed)`, from `setState` in `app.js` whenever
+the state becomes running from another (`soundBegins`: a start from waiting
+or from finished by any way, a resume after a pause), and for a new glass
+that runs on (another duration picked while it ran). A resume is a glass
+that has run and was paused; one that stands paused without having run
+(given sand after it ran out, or found paused at a launch) starts. A turn of a running
+glass and a sequence's own turn between two phases change no state and
+tell it nothing. Coming back to a running glass is a start (from 1.22.1):
+when the engine's context runs again after it stopped (`onstate`: the lock
+screen, a call or another app stopped it after it had run) the app calls
+`begin(max(seconds, RETURN_RISE), false)`, RETURN_RISE 40 s, so the whole
+of a start's rise comes however little time is left (the sand over 1.5 s,
+the ambience silent 2 s, then rising over 8), from the silence the context
+resumes in. `_hushStopped` sets the output to nothing at the time the
+context stopped, as it stops and again just before the engine resumes it
+(for a stop that iOS tells of late), so the first blocks the audio thread
+renders once it runs again are silent: `_onState`, which handles the run,
+comes on the main thread, later still while the page catches up, and until
+1.22.1 those blocks were the sound from before the lock at its level, then
+cut off. As it runs again `_onState` sets the output, the ambience's bus and
+the sand's four beds (the hush and the crackle, on sand and on glass) to
+nothing there. Nothing opens the output while the context is stopped: the
+volume and the mute (`_applyMaster`: the mute button, `M`, the Sound slider,
+Restore defaults, also in the gesture that resumes the context) are set on
+it only while the context runs, and are kept for `_onState`'s rise, which
+goes to them as they are then (until 1.22.1 one set while it was stopped
+glided up from the time it had stopped, and the first blocks were the sand
+and the stream from before the lock again). An end cuts that rise as it cuts any. The context's first run is no
+return: the touch that makes it has started the glass, or the launch found
+the glass running and began its sound as a start. Until 1.22.1 it came
+straight back, the output gliding up in about half a second and the
+ambience with it. A page hidden while its context keeps running (a browser on a
+computer) never stopped, and hears no rise. And a glass that ran out while
+the context was stopped (its bowl asked for and unheard: `chime` plays only
+on a running context) rings that bowl once the context runs again, if it is
+still the glass that ran out (`bowlOwed`; a start or a Reset forgets it,
+and so does a tap that stops the bowl, `ringsStop(true)`, as on an iPhone
+whose context runs again only at a touch); the rings are counted from that
+bowl as from one found late (`ringsBegin` from it, Until a tap still ending
+10 minutes after the real end, `bowlEnd`), whether or not the first frame
+back has stepped them, and the wake lock is asked for again for them. The times are one record in `sound/audio.js`, `IN`, under
+the comment that states the rules:
+
+- at a start the sand's own stream (its hush, its crackle, its grains, the
+  slumps down its pile) rises from silence over 1.5 s, on a plain ease in
+  and out, and the ambience stays silent for 2 s and then rises over 8 s;
+- a short glass: the wait is at most a twentieth of the time the glass has
+  to run and no rise longer than a quarter of it (10 s: 0.5 s, then 2.5 s);
+- after a pause the sand comes back over 0.6 s and the ambience over 3 s,
+  with no wait.
+
+The ambience's rise is the rising half of a bell in decibels: at the share
+u of its length it is 54 (1 - u)² dB under its level (30 dB under a quarter
+of the way, 13.5 dB halfway, 3.4 dB at three quarters, within 1 dB from
+0.86), so it climbs fastest where nothing is heard yet, never more than
+1.5 dB in a tenth of a second on the 8 s rise, and ever more slowly as it
+arrives. It is scheduled on the audio clock when it begins, as a chain of
+short glides of the ambience's bus (one every tenth of a second, each aimed
+at the curve a step ahead), so it does not depend on the frames: a page
+hidden while it rises still arrives. The engine keeps the bus's course
+(`_ambCourse`), so it knows the bus's level at any moment, and a rise is
+entered where its curve has that level: from silence at its foot, part of
+the way up from a level the ambience still has (a stream still receding
+under the bowl when the glass is started again, a pause of a second). So
+nothing jumps. A pause stops a rise where it is and the resume goes on with
+it; a start's rise that was paused stays the start's slow rise, and the
+sand's is then the lower of the start's rise and the resume's, so a quick
+pause and resume is no shortcut to the full level. The fade before the end
+is a gain of its own after the bus (`ambEnd`), so the two never work
+against each other: where the fade begins under a rise the ambience climbs
+on until the fade's fall outweighs the rise, turns round once, from the
+level it has, and falls with the fade; it is never louder than the rise
+alone nor than the fade alone, and a resume in the last stretch comes back
+under the fade. An ambience the fade has closed has no level: its bus is
+shut behind it, and a glass started again after an end in quiet waits and
+rises as any start. An audition is heard at once and whole, and ends a
+rise. Only levels change: the same grains and the same beds play as without
+a rise (the same random numbers in the same order), and the thumps, the
+clacks, a tap, the slosh and its shimmer, a pour and the bowl are not part
+of it. Without a `begin()` the engine is what it was: a glass that only
+runs sounds as in release 1.20.0, to the last bits.
 
 - *Brook*: running water, built from the air it traps. Each bubble rings at a
   pitch set by its size (Minnaert) and dies within milliseconds: about 280 a
@@ -815,20 +1261,37 @@ room); what the stage costs on an iPhone; and how it sounds. Front against
 behind and height are weak cues with a generic head: some listeners will
 hear the glass inside the head, above, or behind.
 
-## Real sand: the switch in Tune
+## Real sand in the app
 
-**Real sand**, in Tune's Material group after Grain, is on by default from
-1.10.0 (settings design 5). With it off nothing of the GPU engine is
-requested and the app runs the classic sand, as it was. On or off, the page
-saves the session and loads again, as for another grain, so the running
-time is kept. The setting is the person's alone: the app never writes it off.
-The settings carry a version, `v: 2`, read once from the saved object: a
-save without it, or of version 1, comes up with Real sand on (every launch
-before 1.10.0 saved `realSand: false`, so such a save cannot say "turned
-off"); from version 2 on a saved `false` is kept.
+**Real sand** is the app's sand: the default from 1.10.0 (settings design
+5), and from 1.22.0 the only sand Tune speaks of. There is no switch; the
+classic sand is the fallback, wherever Real sand cannot run or did not
+start (below). From 1.22.1 the line `#fallback-line` that stood at the
+foot of Tune's Sand tab while the classic sand stood in (that the sand was
+drawn without the graphics chip on this device, and why, with **Copy a
+report** after a failure) is gone, in every state, and every fallback below
+is taken as before. What still shows which sand runs: the Sand tab's
+colophon, the sentence that counts the grains, says "each one simulated on
+the graphics chip" (`#sim-where` holds "on the graphics chip") only while
+Real sand runs, and a takeover in view brings its toast (*Real sand
+paused*, and why). The sentence is written as Tune opens and whenever the
+sand changes hands (`sandColophon`, from `handover`), so it is right also
+while Tune stays open across a takeover or a loss (from 1.22.1; until then
+only as Tune opened, and it went on saying what had run then).
+The state and the reason given with it (`showReal`) are kept for the report
+(`realReport`, its `state` and `why`). The setting `realSand` stays, as a hidden switch: with it false
+nothing of the GPU engine is requested, the app runs the classic sand and
+says nothing; only the tests set it so (`tools/test/lib/seed.js`), or an
+edit of the storage. The app never writes it off. The settings carry a
+version, `v: 3`, read once from the saved object: a save without it, or of
+version 1, comes up with Real sand on (every launch before 1.10.0 saved
+`realSand: false`, so such a save cannot say "turned off"), and so does a
+save of version 2 (1.10.0 to 1.21.1 had a switch, and a `false` saved with
+it would keep the classic sand for good with no switch to turn it back);
+from version 3 on a saved `false` is kept.
 
 `app.js` is a classic script and stays one, so it never imports the engine
-itself: with the switch on, and where `navigator.gpu` exists, it appends
+itself: with the setting on, and where `navigator.gpu` exists, it appends
 `<script type="module" src="./realsand/boot.mjs">`, which imports the
 adapter (`realsand/app-sand.mjs`, `RealSand`) and hands its class and the
 engine's build stamp to `Hourglass.attachRealSand`. A stamp other than the
@@ -856,27 +1319,26 @@ and after any gap (a lock, another app) the app's catch-up moves what is
 owed through the engine's transfer.
 
 Where it cannot run, the CPU sand stays, with the clock untouched, and the
-note under the switch says why; the row's `data-state` holds the bare state
-(`on`, `starting`, `off`, `na`, `failed`, `gaveup`, `updating`, `lost`,
-`paused`). Without `navigator.gpu` the row says *Needs WebGPU*, found at
-every launch for nothing, and nothing is stored. With it, but no adapter or
+report says why (until 1.22.1 the line at the foot of the Sand tab did): its
+state is one of `on`, `starting`, `off`, `na`, `failed`, `gaveup`,
+`updating`, `lost`, `paused`. Without `navigator.gpu` it is *Needs WebGPU*,
+found at every launch for nothing, and nothing is stored. With it, but no adapter or
 only a software one (found by loading the engine), the same, and the
 browser's user agent is kept (`realSandNa`, with the time in
 `realSandNaAt`): while it is the same, and for seven days, a launch
-says so without loading anything; after that, or once an iOS update has
+knows so without loading anything; after that, or once an iOS update has
 changed it (whether one does in a home-screen app is not known), the launch
 tries again. The same failure from a start made again in a session that saw
 the chip reset, lost or not answering (the watchdog's new engine, the retry
 of a start the reset cut short) may only be the chip on its way back: it is
-neither kept nor counted, the note says *Real sand could not restart; it
-will try again next launch*, and the classic sand runs for the session.
+neither kept nor counted, the report says *It could not restart; it will try
+again next launch*, and the classic sand runs for the session.
 Such a failure in a page that was put away since the
 start began is not believed (iOS may refuse an adapter to a page in the
-background): it is retried once in view. The switch is never disabled: in
-that state it shows off, and a tap clears what was kept and reloads. Any
-other failure at the start keeps the setting and tries again at the next
-launch, and after three launches in a row it stops trying until the switch
-is turned off and on; a start cut short by the app being put away tries
+background): it is retried once in view. Any other failure at the start
+keeps the setting and tries again at the next launch, and after three
+launches in a row it stops trying until another engine build; a start cut
+short by the app being put away tries
 again once it is in view. All of this was found with one engine build:
 `realSandBuild` keeps it, and another build forgets `realSandFails`,
 `realSandWhy` and `realSandNa`. If the graphics chip is reset while the sand
@@ -912,10 +1374,13 @@ and layered sand's second tone are the same as the classic sand's and change
 with them at once. The solver's neck is a little wider than the drawn one, so
 each grain is drawn pulled in toward the axis near the neck (by the drawn
 width over the simulated one, row by row) and the sand lies inside the glass
-the app draws. The grains are lit from the upper left of the room: the canvas
-turns with the glass, so the light is turned back by the glass's angle on
-screen. Grains in flight are drawn as their streaks, a bed moving as a whole
-sharp (the lab's rule). Reset is drawn as the classic sand draws it, in about
+the app draws. The grains are lit from the upper left of the room: under
+Tune's Sunlit by the classic sand's own key, body, free surface and glints
+(see "Real sand under the same light" above); under Soft each grain is a bead
+lit from that side and no more, the canvas's turn taken back by the glass's
+angle on screen. Grains in flight are drawn as their streaks (comets, no longer
+than a 60 Hz frame's way: "The streak" above), a bed moving as a whole sharp
+(the lab's rule). Reset is drawn as the classic sand draws it, in about
 a second: the old sand drawn into the neck (every grain's squared distance
 from the neck falling by the same amount, the sand frozen), then the new bed
 shown from the neck up under a rising heap, with the thread that pours it.
@@ -1037,12 +1502,15 @@ classic sand; every other buzz is the app's own.
 With Real sand on the glass does not crack: a blow thumps and clacks, cracks
 the glass already has stay and can be mended, and Reset makes it whole. The
 glow, rim light and depth shading of the CPU sand are not drawn. Grain is
-the classic sand's and is hidden meanwhile; the GPU sand keeps its own. With the switch
-on, the row's **Copy a report** copies the engine's figures (its power mode,
-rate, counts, the stream's first fall, the start-up times, the heat guard's
-trips, its log) for a report, also from a home-screen web app;
-`?debug=sand` shows them on screen too; `?offscreen=1` is for the tests only
-(the engine draws offscreen and accepts a software adapter).
+the classic sand's and is hidden meanwhile; the GPU sand keeps its own.
+`?debug=sand` shows the engine's figures on screen (its power mode, rate,
+counts, the stream's first fall, the start-up times, the heat guard's
+trips) and its **copy the report** copies them with its log, the state and
+its reason: from 1.22.1 the only way to a report, and one a home-screen web
+app cannot reach (its own storage, its own address; until 1.22.1 the line's
+**Copy a report** gave one there after a failure, and until 1.22.0 the
+switch's row did); `?offscreen=1` is for the tests only (the engine draws
+offscreen and accepts a software adapter).
 
 ## Real sand: the engine, the frame and the valve
 
@@ -1057,7 +1525,7 @@ imports the same files.
 | `solver.mjs`, `shaders/` | the PB-MPM solver on WebGPU and its WGSL: the neck's throttle and membrane, the tally (with each bulb's bed, for the sound), each bed's fastest fall between readbacks while a fall is possible (`spreadShift.wgsl` `csBeds`, `prepare.wgsl` `csKeep`, the `bedPeak` buffer; from build 8), the flip pass, appends, readbacks, the tone pass |
 | `glass.mjs` | the glass on the solver's grid, built from the app's own geometry (`makeGeometry`, `profile` of `glass/shapes.js`), with the neck's warp; the neck is widened for the solver only up to the bulb's widest row (from build 7), so that in every shape the bulb's far end, where the sand lies, is the glass the app draws |
 | `fill.mjs` | fills: the lattice, and `fromLattice`, the GPU bed laid where the CPU sand's grains are, each with its grain's colour seed |
-| `grains.mjs` | the grains drawn: the palette from the Renderer's colour table, the warp, the room's light, the sweep |
+| `grains.mjs`, `shaders/grains.wgsl`, `shaders/relief.wgsl` | the grains drawn: the palette from the Renderer's colour table, the warp, the room's light, the sweep; under Tune's Sunlit each grain lit by the classic sand's key and colour table, the free surface from the beds' relief (read-only passes over the points: two from build 9, three from build 10, the surface where the bed is and weighed by how far it is trusted) |
 | `layers.mjs`, `shaders/tone.wgsl` | layered sand on the GPU: the layer schedule, fresh tones as grains come to rest, the pattern after a turn |
 | `modes.mjs` | the power modes: asleep, full, calm and the heat guard |
 | `rate.mjs`, `pace.mjs` | auto Hz (480 to 1,440 substeps a second), and the GPU's pace (two frames in flight at most, the budget) |
@@ -1254,7 +1722,7 @@ A third sand engine would follow the same checklist: every member of the
 first group; the lifecycle members the app calls on the GPU engine; loaded
 behind its own switch and its own build stamp; every file it loads in the
 service worker's `SHELL`, and in a licence table if it is derived from other
-work. The app's Real sand section in `app.js` (the switch, `attachRealSand`,
+work. The app's Real sand section in `app.js` (`loadRealSand`, `attachRealSand`,
 `startReal`, `handover`, `onRealLost`) is the model, and would be made
 general then, with that engine as the test of it.
 
@@ -1479,9 +1947,12 @@ and the rest stays by hand in the controller. In order:
    tools/test/app-tune-trace.test.js --write` write them from the tree
    just run. Read the diff: the new key in each save, the new control's
    lines and each file's `from` line, and nothing else.
-7. The row count: five suites count Tune's rows (`app-regression`,
-   `e2e-calm`, `app-breath`, `app-sequence`, `app-realsand`), so a new row
-   changes those on purpose.
+7. The row count: six suites count Tune's rows (`app-regression`,
+   `e2e-calm`, `app-breath`, `app-sequence`, `app-realsand`, and `app-tune`'s
+   reset place check), 15 since Real sand's switch went in 1.22.0, and
+   `app-grain` holds that Grain follows Layered sand, so a new row changes
+   those on purpose (`check-harness` finds every suite that counts them named
+   here).
 
 `settings-unit` needs no change for a record after the old ones: it holds
 the store's first 31 records to the app before the store, and leaves newer

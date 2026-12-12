@@ -44,8 +44,9 @@ still counts.
 
 When the sand runs out while the controls are dimmed, the glass stays still
 through the last grains and the bowl, then the controls return slowly. A
-touch brings them back at once. The app itself opens by fading up from dark,
-with the glass already in its place.
+touch brings them back at once. The app itself opens by fading up from the
+page's own colour (dark, or paper in the light look), with the glass already
+in its place.
 
 ## The amount of sand
 
@@ -58,16 +59,26 @@ Each shape of glass (Tune, Glass) has its own full glass, as much as fits
 under its neck. Delta, whose low ends hold less, and Trumpet are full at an
 hour with no room to spare: there the **Sand** button reads **Full**, and a tap on it says
 that the glass is full. Any glass reads so once sand has been poured in to
-the brim.
+the brim. A glass that waits with its sand below (turned over before it was
+started, or paused before a grain fell and then turned over) takes no sand:
+a tap on **Sand** says *Turn the glass over to add sand*, and the glass keeps
+showing its whole time (from 1.22.1; before, it read `00:00.0`, and the sand
+went in above, the time rising to that sand's few seconds).
+A glass that has run out takes sand as ever.
 
 ## Light and dark
 
 The **moon button** in the top bar turns the whole app from its dark look (a
 glass lit in a dark room, as it always was) to a light one on a soft paper
 white, and back. In the light look the button shows a sun. The glass is lit
-for a white room there, so that its outline and the thickness of its wall
-show as glass does on white; the sand keeps its colours, and even the palest
-(Moonstone, a pale colour of your own) stands out of the paper; the warm glow
+for a white room there and is clear, as glass is on white: the paper and the
+sand are seen through it without a milky film, its outline is a fine dark
+line all round, a faint grey near its edges shows the wall's thickness, and
+the room's windows lie on it as soft white highlights; the sand keeps its
+colours. Sand falling through the lower bulb has a darker side, away from the
+light, so that even the palest (Moonstone, a pale colour of your own) can be
+watched as it falls, and a pale sand is drawn a shade deeper where it lies
+against the paper, at the top of each heap and along the glass; the warm glow
 behind the glass, which white cannot show, is a quiet wash of the sand's
 colour, and the breathing pace deepens it as you breathe in.
 
@@ -78,16 +89,26 @@ Tune's **Glass** tab has the same choice as a row, **Background**, with four:
   followed while the app is open.
 - **Daytime**: light from 7:00 to 19:00 by the device's clock and dark at
   night; it changes at the hour while the app is open, and when it comes back
-  to the front.
+  to the front. A clock set by hand, or a new time zone after a flight, is
+  followed within about 10 seconds. The note under the row says the hours in
+  your device's own clock (7:00 AM to 7:00 PM on a 12-hour one).
 
 A tap on the moon button always turns to the other look and makes it your
-choice (Light or Dark) from Device or Daytime too. The look is chosen before
-the app first draws, so it never opens in the wrong one, and a running glass
-runs on untouched when it changes. A change while the app is open fades the
+choice (Light or Dark) from Device or Daytime too. The page is in its look
+from its first frame, so it never opens in the wrong one; the launch screen
+the phone shows before it (and a PC window's splash) is dark in either look,
+as it cannot know your choice. A running glass runs on untouched when the
+look changes. A change while the app is open fades the
 whole picture, glass and sand and bars, from one look to the other in about a
 third of a second (at once with Reduce Motion). The phone's status bar and a PC window's
 title bar follow it. *Put the look and sound back as they came* puts it back
 to Dark.
+
+The room reaches every edge of the screen in both looks. Its top and bottom
+edges are one even shade, and so is whatever the phone shows past the page
+(from 1.20.2): an iPhone's home-screen app in the light look, whose status bar
+is not see-through, can lay the page out a little shorter than the screen,
+and the strip it leaves is the room's own edge, not a band of another colour.
 
 ## Tune
 
@@ -132,21 +153,45 @@ one chosen; the arrow keys, `Home` and `End` choose another in it.
   default, and with it off the sand is exactly as it was. Turning the glass
   over tumbles the sand, and within about four seconds it settles into a new
   pattern, drawn afresh for each bulb at every turn.
-- **Real sand** (on by default) runs the sand on the phone's graphics chip
-  (see "Real sand" below; "[Real sand: the switch in
-  Tune](engines.md#real-sand-the-switch-in-tune)" says how it works);
-  turning it on or off builds the glass afresh, keeping the running time,
-  and its note says how it is doing.
 - **Grain** is Classic, Fine (×2) or Finest (×4): how many grains the same
   glass holds. It sets the classic sand, so it shows only while the classic
-  sand is the one that runs (Real sand off, or not available this time).
+  sand stands in for Real sand (see "Real sand" below), where Real sand
+  cannot run or did not start this time.
   Another grain is another lattice, so choosing one builds the glass afresh
   behind a short fade; the running time is kept, a crack is not. Finer sand
   is more work for the phone: if the glass ever stutters on Finest, Fine has
   half as many grains for about a third of the work.
+- **Light** (from 1.21.0) is Sunlit (as the app comes) or Soft. Sunlit lights the sand with
+  one light from the upper left, the side the glass's own highlight is on: the
+  heap has a lit flank, brighter and of a deeper colour, and a shaded one that
+  keeps its colour; the crest that faces the light catches a bright edge; the
+  sand darkens softly where it touches the glass; and here and there a grain
+  that faces the light sparkles, the same grains for as long as the sand lies
+  still. The light stays where it is in the room, so it stays upper left when
+  the glass is leaned or turned over. In the dark look the sand is no brighter
+  on the whole than under Soft and keeps its calm. Soft is the even light of
+  earlier versions; in the light look it also gets the falling sand's darker
+  side and a pale sand's deeper top (above), as Sunlit does.
+  Both sands take the same light: Real sand's heap is lit from the same
+  side and as strongly as the classic sand's, where it stands in.
+  Nothing else changes with it: not the timer, the flow or the sounds. *Put
+  the look and sound back as they came* puts it back to Sunlit.
 - **In the hand: Real motion**: the sand feels what the phone feels. Lean it
   and the piles slump, lay it on its side and the flow (and the clock) stop,
-  turn it over and the other bulb becomes the top. Walk and the falling
+  turn it over and the other bulb becomes the top. A phone lying flat, or
+  nearly (tipped back or to a side by up to about 20°), shows the glass
+  standing: upright, or turned over if it had been turned over, never lying
+  on its side, and laying it down never turns it over. So a running glass
+  keeps its time on a phone laid face down on the table, and a new glass
+  (Reset, another duration) on a phone lying flat stands upright. The glass
+  is turned over only once the phone is held clearly the other way up, more
+  than 30° from flat for a moment, and between 20° and 30° from flat it keeps
+  whatever it last did (from 1.22.1; before, a phone tipped 13° back past flat
+  turned the glass, a phone rolled onto its face left a running glass on its
+  side with its clock stopped, and a glass made new on a phone lying flat could
+  come out turned over). No turn starts a glass:
+  turned over, only a glass that was running runs on (see *What starts a
+  glass*, under *Playing with the glass*). Walk and the falling
   thread sways; shake it and the sand lifts and lands; twist it and the sand
   sloshes; spin it flat on a table and the sand is pushed to both ends.
   With the classic sand, shaken hard for about three seconds, in any
@@ -154,13 +199,18 @@ one chosen; the arrow keys, `Home` and `End` choose another in it.
   An iPhone forgets its permission for this whenever the app is closed, so
   after a fresh launch a small tilt icon waits in the top bar: tap it and
   allow, or leave it and the glass stands still that time.
-- At the foot (the last line of the Sand tab), how many grains there are,
-  and the version: "Version 1.20.1" when the copy installed for offline use is that same release. "Offline
+- At the foot (the last two lines of the Sand tab), how many grains there
+  are, and the version: "Version 1.22.1" when the copy installed for offline use is that same release. "Offline
   copy not installed yet" after it means the app does not yet work offline
   (open it once more with a connection); "update ... ready: close and
   reopen" means a newer release has arrived, and the next launch runs it;
   "offline copy" with another number means the installed copy is another
-  release than the page.
+  release than the page. A tap on the version line shows, for a few seconds,
+  one small line of numbers under it: how the phone lays the page out (the
+  screen, the window, the page's height, the visible part, the safe-area
+  margins, whether it runs as a home-screen app, the status bar's style, the
+  pixel ratio and the app's own box). Nothing is kept or sent; it is there to
+  be read out when the page does not fill a screen as it should.
 
 **Glass**
 
@@ -190,6 +240,27 @@ one chosen; the arrow keys, `Home` and `End` choose another in it.
 - **Ambience**: None, Brook, Rain, Ocean, Waterfall or Drips behind the
   sand (the one you tap plays long enough to be heard), and its own level
   under the cards while one is chosen.
+  When a glass starts, the sand is heard first: its sound comes up over
+  about a second and a half. The ambience stays silent for about two
+  seconds, then comes in slowly over about eight more, so it is at its
+  level some ten seconds after the start (from 1.20.1; before, it was there
+  within a second, ahead of the first grain). A short glass takes less: a
+  twentieth of its time silent and a quarter of it rising at most (a
+  10-second glass half a second, then two and a half). After a pause both
+  come back sooner, the sand in about half a second and the ambience in
+  about three, from the level it still has; a pause in the middle of a
+  start's rise, then a resume, carries on with that rise. Coming back to a
+  running glass after the lock screen, a call or another app stopped its
+  sound, it starts again as a glass does, slowly and gently from silence:
+  the sand over a second and a half, the ambience silent for two seconds and
+  then rising over eight, even with only seconds left to run; the end of the
+  glass cuts that short as it would at a start (from 1.22.1; before, it was
+  back within half a second, and its first moment was the sound from before
+  the lock, cut off). On a computer, where a window put behind
+  others keeps its sound playing, there is nothing to come back from and
+  nothing changes. A glass turned
+  over while it runs, and the turns of work and rest, are no start: the
+  ambience goes on through them as it is.
 - **Fade out before the end** (while an ambience is chosen): the ambience
   falls away over the glass's last minute, last 5 minutes or last 10 minutes
   (turned on, it starts at 5), so the glass ends in quiet; the sand and the
@@ -223,8 +294,12 @@ one chosen; the arrow keys, `Home` and `End` choose another in it.
     can ring while the phone is locked or the app is in the background; come
     back and a ring whose time has passed is not played late, the next comes
     on its time. A glass that ran out while the phone slept rings its bowl as
-    you come back, and the rings are counted from that bowl (*Until a tap*
-    still ends 10 minutes after the glass ran out). If the phone's clock is
+    you come back, also when the phone had stopped the app's sound meanwhile
+    (from 1.22.1; before, that bowl went unheard), and the rings are counted
+    from that bowl (*Until a tap* still ends 10 minutes after the glass ran
+    out). If the phone gives the app its sound back only at your first touch
+    while the bowl is still to ring again, that touch only stops it, as the
+    first tap always does, and the late bowl is not rung. If the phone's clock is
     set back to before the end, the rings end. Between the phases of work and rest the bowl rings once, as
     before: *Rings* is for the last end. Reset, another duration, a turn or a
     new start stop it too.
@@ -286,11 +361,11 @@ one chosen; the arrow keys, `Home` and `End` choose another in it.
 - **Put the look and sound back as they came**: tap it, then tap again
   within three seconds ("Tap again to put them back"). The sand (Sahara
   Quartz; a colour of your own is kept for its swatch), the frame and its
-  finish (walnut), layered sand, the background (Dark), the volume, the sand sound and the Sand level
+  finish (walnut), layered sand, the sand's light (Sunlit), the background (Dark), the volume, the sand sound and the Sand level
   (100), the ambience, its level and its fade before the end (off), the
   completion bowl, its Rings (Once) and the Bowl level (50), and Headphones:
   Spatial (off) go back to how the
-  app came; everything else stays as you set it (Real sand and the grain, the
+  app came; everything else stays as you set it (the grain, the
   glass's shape, the durations and the six quick durations, *Show when it
   ends*, work and rest, breathing, Zen, the screen, haptics, Real motion,
   Sound in silent mode, the mute button), and the running glass carries on.
@@ -330,17 +405,28 @@ as it is, in Zen or out of it. With *Reduce Motion* the glass does
 not turn: the sand fades away below and returns above, in the same time.
 
 Pause and resume work inside a phase; paused between two phases, the turn
-waits. **Flip**, or a turn by hand, swaps the time within the phase as on any
+waits, and turned over there, by hand or by **Flip**, the glass goes on to
+the next phase (paused, as it was), its time rolling up from `00:00.0` to
+that phase's as it turns (from 1.22.1 by hand too; before, a hand's turn
+jumped at half a turn to the time of the phase that had ended, and back as
+it landed). **Flip**, or a turn by hand, swaps the time within the phase as on any
 glass and skips nothing; **Sand** adds time to the phase. **Reset** goes back
-to the start of the sequence, not started. Flipping a finished sequence starts
-it again from its first glass. A preset, or a custom time with rest Off, ends
-the sequence.
+to the start of the sequence, not started. A finished sequence turned over, by
+hand, by **Flip** or by the phone (*Real motion*), goes back to its first glass
+and waits there for Start or a tap. Turned by hand or by **Flip**, its time
+rolls up to the first glass's as it turns and lands there (from 1.22.1;
+before, it rolled to the last phase's time and jumped to the first glass's
+as the turn landed); turned by the phone, it steps to it, as before. A preset, or a
+custom time with rest Off, ends the sequence.
 
 The wall clock stays the master here too. If the page was hidden or the phone
 asleep through one or more phase ends, no turn is replayed: on return the
 glass is in the right phase with the right time left and its sand in place,
 and at most one soft bowl sounds, only if the last phase end was a few seconds
-ago. A reload restores a running or paused sequence the same way. On an iPhone
+ago. A reload restores a running or paused sequence the same way, also a
+glass paused before a grain fell and then turned over, at its whole time
+(from 1.22.1; before, a reload took it to be between two phases, and Start
+went on to the next). On an iPhone
 a locked screen stops the page, so the bowl between phases is heard only while
 the app is on screen (*Keep screen awake* is on by default while the sand is
 flowing).
@@ -368,6 +454,29 @@ keeps: carry the glass off quickly and the sand is left behind for a moment,
 the falling thread with it; stop it dead, or let it strike an edge, and the
 sand surges on, piles against the glass and runs back to its slope.
 
+What starts a glass. Only a tap on the glass or the round button (`Space` on
+a keyboard): they start it and pause it. No turn starts it (from 1.20.2).
+Turning it over, by a finger, a flick, **Flip** (`F`) or, with *Real motion*
+on, the phone itself, swaps its time: a glass that was running runs on, and a
+paused one stays paused. A glass that is waiting (after Reset, or as the app
+opens with nothing running) or that has run out (*Time · tap to begin again*)
+only waits, however often it is turned over and back. With its sand above it
+is as it is after Reset: *Tap the glass to begin*, the Start button, and the
+time it will run. With its sand below it waits the same way, and shows the
+same time, the time it will run (from 1.22.1; before, it read `00:00.0`);
+Start or a tap there turns the glass over on the screen and runs it, and
+another turn sets it back to wait with its sand above. A glass paused before
+a grain had fallen and then turned over shows that whole time too, the time
+Start runs it (from 1.22.1; before, `00:00.0`), and as any glass turns on
+the screen (by hand, **Flip** or `F`) its time rolls to the time it will show,
+so it never jumps as the turn lands; a turn of the phone swaps the glass at
+once, and its time steps with it. While it waits no sand passes the neck, no bowl rings and the
+screen is not kept awake. Start or a pause pressed while the glass turns
+holds for when the turn lands (from 1.22.0): a glass paused in the turn
+lands paused, one started lands running. If the app is put away while the
+glass turns (the phone locked), the turn is set down at once on the end it
+was heading for, and the glass's time goes on counting.
+
 What you hear. Sand that moves is heard, whether the glass is running or
 not: before it is started, while it is paused and after it has run out, as
 much as while it runs. Shake it and the bed lifts and lands with a soft
@@ -388,8 +497,8 @@ tap, the tilt icon, the glass taken and let go), and one is enough.
 
 ## Breaking it
 
-All of this is the classic sand's glass. While Real sand runs (the default
-where the phone has WebGPU) the glass does not crack: see *What it leaves out
+All of this is the classic sand's glass. While Real sand runs (wherever the
+phone has WebGPU) the glass does not crack: see *What it leaves out
 for now* under [Real sand](#real-sand).
 
 Everything that strikes the glass strikes it at some speed, and the speed
@@ -433,14 +542,21 @@ back, as any tap does).
 
 ## Real sand
 
-**Real sand**, in **Tune**'s Sand tab under the sands, runs the sand on the
-phone's graphics chip: the sand of the sand lab, every grain a point of a
-simulated continuum, in the same glass. It is on by default from version
-1.10.0, and the classic sand (the sand as it has always been) is the
-fallback. An install from before then finds it on once, whatever it had,
-since those versions saved it off at every launch; turned off after that,
-it stays off. Turning it on or off loads the page again, as another grain
-does, and the running time is kept. The app never turns it off by itself.
+**Real sand** is the sand: it runs on the phone's graphics chip, the sand
+of the sand lab, every grain a point of a simulated continuum, in the same
+glass. There is nothing to choose. The classic sand (the sand as it was
+before 1.10.0) is only the fallback, where Real sand cannot run or did not
+start. Two small things say which of the two runs: the sentence near the
+foot of **Tune**'s Sand tab that counts the grains says "each one simulated
+on the graphics chip" only while Real sand runs (also with Tune left open
+as the sand changes hands, from 1.22.1), and when the classic sand
+takes over in the middle of a glass a note says *Real sand paused* and why.
+Nothing else does (from 1.22.1; until then a line at the foot of the Sand
+tab said, while the classic sand stood in, that the sand was drawn without
+the graphics chip on this device, and why); the report says which, and why
+(below). Until 1.21.1 Tune had a switch for
+it; an install that turned it off with that switch finds it on again once,
+at its first launch of 1.22.0.
 
 What stays as it was: the clock (the last grain leaves the neck at
 `00:00.0`; in the sand lab on an iPhone it left within 5 ms of it in every
@@ -476,12 +592,12 @@ takes when it grows warm): before, such a landing could come out quieter or
 not be heard.
 
 What it needs: WebGPU, which Safari has from iOS 26, also in a web app on
-the home screen. Without it the switch shows off and says *Needs WebGPU (iOS
-26 or later). Tap to try again*, and the classic sand runs; where the only
-graphics adapter is a software one, it says the device's graphics are too
-slow. The switch is never greyed: a tap on it tries again. A browser with
-WebGPU but no usable adapter is remembered by its user agent for seven
-days, so later launches say so without loading the engine; after that, or
+the home screen. Without it the classic sand runs, and the report says *Needs
+WebGPU (iOS 26 or later)* (until 1.22.1 a line at the foot of the Sand tab
+said so); where the only graphics adapter is a software one, the report says
+its graphics are too slow. A
+browser with WebGPU but no usable adapter is remembered by its user agent for seven
+days, so later launches know without loading the engine; after that, or
 once an iOS update has changed the user agent, a launch tries again (and one
 that finds no adapter right after the graphics chip was reset or stopped
 answering is not remembered at all). So does an app update
@@ -567,47 +683,47 @@ What it leaves out for now:
 - The sand lab's known faults: a turned bed slides round the glass as a
   block before it breaks up, a bed at rest creeps, heaps stand steep.
 
-The note under the switch says how it is doing:
+Nothing is said while Real sand starts or while the classic sand stands in;
+while Real sand runs the Sand tab's sentence that counts the grains says
+"each one simulated on the graphics chip",
+and a takeover in the middle of a glass brings its note (*Real sand
+paused*, and why). The report (below) gives the state and the reason,
+`state` and `why`:
 
-| Note | What it means |
+| `state` | `why`, and what it means |
 | --- | --- |
-| *Starting…* | the graphics chip is getting ready (the classic sand meanwhile) |
-| *On: every grain simulated on the graphics chip* | Real sand runs |
-| *Off: the classic sand* | switched off: the classic sand, nothing of Real sand loaded |
-| *Needs WebGPU (iOS 26 or later). Tap to try again* | not in this browser: the switch shows off; a tap tries again, and so does a launch seven days on |
-| *Could not start this time: (why). It will try again next launch* | the classic sand until then |
-| *Did not start 3 times: (why). Turn it off and on to try again* | it stops trying |
-| *Real sand is updating; it will be back at the next launch* | old and new files of an update met; the next launch has the new ones |
-| *Real sand paused: the graphics chip was reset* | the classic sand took over at once, at the same time and with the same sand above; Real sand comes back by itself |
-| *Real sand paused: the graphics chip stopped answering* | the same, when Real sand sent nothing back for 4 s; it starts again 2 s later |
-| *Real sand paused: the graphics chip stopped answering three times; it will try again next launch* | the classic sand until the app is opened again |
-| *Paused after the graphics chip was reset twice; it will try again next launch* | the classic sand until the app is opened again |
-| *Real sand could not restart after the graphics chip was reset; it will try again next launch* | the same, when the chip could not be opened again |
-| *Real sand could not restart; it will try again next launch* | the same, when no graphics adapter was found right after the chip was reset or stopped answering: nothing is remembered or counted, and the next launch tries again |
+| `starting`, `on` | Real sand starting (the classic sand runs and shows meanwhile), or running |
+| `off` | the hidden switch is off (the tests' classic sand) |
+| `na` | *Needs WebGPU (iOS 26 or later)*: not in this browser, and a launch tries again seven days on, or after an iOS update; or *Its graphics are too slow*: the only graphics adapter is a software one |
+| `failed` | it could not start this time (why); the classic sand until the next launch, which tries again |
+| `gaveup` | it did not start 3 times (why): it stops trying, until an update brings a new engine |
+| `updating` | old and new files of an update met; the next launch has the new ones |
+| `lost` | *the graphics chip was reset*: the classic sand took over at once, at the same time and with the same sand above, and Real sand comes back by itself; or *the graphics chip stopped answering*: the same, when Real sand sent nothing back for 4 s, and it starts again 2 s later |
+| `paused` | the classic sand until the app is opened again: the chip stopped answering three times, was reset twice, could not be opened again, or no graphics adapter was found right after it was reset or stopped answering (*It could not restart; it will try again next launch*: nothing is remembered or counted) |
 
 Around a lock or a switch to another app, a reset graphics chip is
 rebuilt without a word.
 
-To report how it does: with the switch on, Tune's Sand tab has **Copy a report** under
-it. Tap it and paste the report into your message, with what you did (which
+To report how it does: open the app in Safari with `?debug=sand` after its
+address (`https://elkhanany.github.io/hourglass/?debug=sand`) and tap **copy the
+report** at the bottom left; paste the report into your message, with what you did (which
 glass, the phone still or in the hand, Real motion on or off) and what you
 saw. It holds how long the start took, the stream's first fall from the neck
 to the floor, the power mode and rate, each heat guard trip and the engine's
-log, from the app as you use it, home-screen web app included. Its `ends`
+log, and the state and its reason (above). Its `ends`
 part says, for each glass that ended, when the last grain crossed the neck
 against 00:00.0 (in ms, from the graphics chip's own record), and counts any
 run that let sand through ahead of the clock, any crossing while the neck
-was shut and any failed check of the count (all three should be 0). To watch the
-figures live, open the app in Safari with `?debug=sand` after its address
-(`https://elkhanany.github.io/hourglass/?debug=sand`): small white figures
-at the bottom left show the power mode, the rate, how fast the sand runs
-against real time, the sand above the neck, the first fall and the start,
-with the same report under **copy the report**. (A web app on the home
-screen keeps its own storage and always opens at its own address, so
-`?debug=sand` cannot reach it; those figures are Safari's.) For the battery:
-run the same 30-minute glass with Real sand on and then off, at a fixed
-brightness (Auto-Brightness off), not charging, and note the battery before
-and after each.
+was shut and any failed check of the count (all three should be 0). The
+small white figures there show the power mode, the rate, how fast the sand
+runs against real time, the sand above the neck, the first fall and the
+start, live. A web app on the home screen keeps its own storage and always
+opens at its own address, so `?debug=sand` cannot reach it: the report is
+Safari's, of Safari's own run, and the home-screen web app has no way to
+copy one (from 1.22.1; until then, after a failure, the line at the foot of
+the Sand tab ended with **Copy a report**). For the
+battery: run a 30-minute glass at a fixed brightness (Auto-Brightness off),
+not charging, and note the battery before and after.
 
 ## Headphones: Spatial
 

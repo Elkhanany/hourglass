@@ -1,0 +1,12 @@
+{
+  "v": 1,
+  "name": "sun-dawn",
+  "about": "C3 (still 15): the sun path's one end (s = -1: low, golden, the window's normal swept one way), Sahara.",
+  "size": { "w": 393, "h": 852, "dpr": 3 },
+  "glass": { "shape": "classic", "q": 1.08 },
+  "light": { "kind": "sun", "s": -1 },
+  "edge": "#ece9e2",
+  "sand": { "name": "sahara-light" },
+  "pose": { "scale": 1.4922 },
+  "quality": { "optics": "all" }
+}

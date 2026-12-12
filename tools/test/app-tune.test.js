@@ -40,8 +40,8 @@
  *             goes with it
  *   RESET     "Put the look and sound back as they came": the first tap only asks (and gives
  *             up after 3 s, when another tab is shown, when Tune is closed; a double tap is one
- *             tap); the second puts back the sixteen settings it names and no other (the sand
- *             and its finish among them, the background, the Sand and Bowl levels, the Rings, the fade before
+ *             tap); the second puts back the seventeen settings it names and no other (the sand
+ *             and its finish among them, the sand's light, the background, the Sand and Bowl levels, the Rings, the fade before
  *             the end and Headphones: Spatial; the custom sand's colour is kept, and so is Sound in silent mode), tells the
  *             engines what differed and nothing else, in order, rings no bowl, says so above the
  *             sheet, and loads nothing again; the first tap's question is said to a screen reader
@@ -58,7 +58,8 @@
  *             from its top fades its rows out under the tab row; neither edge takes a tap (a
  *             finger on the hint reaches the row under it) or is read out, and neither moves the
  *             sheet, the tab row or any row from where they were at 122a7fd; rows that appear or
- *             go (Grain with Real sand, "Copy a report") keep it right; with reduced motion they
+ *             go (Grain; from 1.22.1 no line at the Sand tab's foot comes with it, in any state)
+ *             keep it right; with reduced motion they
  *             appear and go without a fade
  *
  * Every check has its control: the same measurements on a copy of the app with that one thing
@@ -84,7 +85,7 @@ var SIZES = [[390, 844], [375, 667], [430, 932]];
 var TOP_AT = { '390 x 844': 454, '375 x 667': 365, '430 x 932': 502 };   // the design's measurements of the app
 var ASK = 'Put the look and sound back as they came', SURE = 'Tap again to put them back', DONE = 'Look and sound put back';
 // what the reset puts back: a new install's values
-var BACK = { theme: 'sahara', sand: 'sahara', finish: 'walnut', frame: true, layers: false, background: 'dark', volume: 0.8, character: 'asmr', ambience: 'none', ambienceLevel: 0.5, chime: true,
+var BACK = { theme: 'sahara', sand: 'sahara', finish: 'walnut', frame: true, layers: false, background: 'dark', sandLight: 'sunlit', volume: 0.8, character: 'asmr', ambience: 'none', ambienceLevel: 0.5, chime: true,
              sandLevel: 1, bowlLevel: 1, bowlRings: 'once', ambFade: 0, spatial: false };
 
 /* ---- a copy with something broken, for a control ---------------------------------------- */
@@ -297,6 +298,45 @@ async function spatialRow(env, o) {
   } finally { await t.close(); }
   return m;
 }
+
+/* ---- LIGHT: the sand's light, Sunlit or Soft --------------------------------------------- */
+// The Sand tab's row "Light" (after Grain): two radios, Sunlit checked as the app comes. A tap on
+// Soft saves sandLight 'soft' and the classic sand is drawn soft at once; a key (ArrowLeft) back
+// to Sunlit saves it and lights it; a reload comes up as saved; a save of 1.20.0 (none) is sunlit.
+async function lightRow(env, o) {
+  o = o || {};
+  var t = await env.open({ storage: o.storage || {}, routes: o.routes || [] }), m = {};
+  function state() {
+    return t.eval(function () {
+      var g = document.getElementById('lights'), row = document.getElementById('light-row');
+      var rs = g ? Array.prototype.map.call(g.querySelectorAll('[role="radio"]'), function (r) { return [r.dataset.light, r.textContent.trim(), r.getAttribute('aria-checked'), r.tabIndex]; }) : [];
+      var prev = row && row.previousElementSibling;
+      return { radios: rs, label: g && document.getElementById(g.getAttribute('aria-labelledby')) ? document.getElementById(g.getAttribute('aria-labelledby')).textContent : null,
+               panel: row && row.closest('[role="tabpanel"]') ? row.closest('[role="tabpanel"]').id : null,
+               afterGrain: !!prev && !!prev.querySelector('#grains'), sunlit: window.Hourglass.renderer.sunlit,
+               saved: (JSON.parse(localStorage.getItem('hourglass.settings.v1') || '{}')).sandLight };
+    });
+  }
+  try {
+    await sleep(600);
+    await tune.open(t);
+    m.boot = await state();
+    await t.page.click('#lights [data-light="soft"]');
+    await sleep(200);
+    m.soft = await state();
+    await t.page.focus('#lights [data-light="soft"]');
+    await t.page.keyboard.press('ArrowLeft');
+    await sleep(200);
+    m.key = await state();
+    await t.page.click('#lights [data-light="soft"]');
+    await sleep(200);
+    await t.reload();
+    await sleep(600);
+    m.reload = await state();
+    m.errors = t.errors.slice();
+  } finally { await t.close(); }
+  return m;
+}
 function spatialRowOk(m) {
   var b = m.boot;
   return {
@@ -311,6 +351,54 @@ function spatialRowOk(m) {
                      '; Tab from its neighbour: the focus on ' + m.tabbed.focus + '; Space: ' + JSON.stringify({ checked: m.key.checked, saved: m.key.saved, want: m.key.want, on: m.key.on }) + (m.left.stage === -1 ? ', and the stage is taken down' : ', AND THE STAGE IS STILL THERE (' + m.left.stage + ')') +
                      '; Space again and a reload: ' + JSON.stringify({ checked: m.reload.checked, saved: m.reload.saved, want: m.reload.want }) + ' ' + m.errors.slice(0, 2).join(' | ') }
   };
+}
+
+function lightRowOk(m) {
+  var two = function (st, on) { return st.radios.length === 2 && st.radios[0][0] === 'sunlit' && st.radios[0][1] === 'Sunlit' && st.radios[1][0] === 'soft' && st.radios[1][1] === 'Soft' &&
+                                       st.radios[on === 'sunlit' ? 0 : 1][2] === 'true' && st.radios[on === 'sunlit' ? 1 : 0][2] === 'false' && st.radios[on === 'sunlit' ? 0 : 1][3] === 0; };
+  return {
+    row: { ok: m.boot.panel === 'panel-sand' && m.boot.afterGrain && m.boot.label === 'Light' && two(m.boot, 'sunlit') && m.boot.sunlit === true && (m.boot.saved === undefined || m.boot.saved === 'sunlit'),
+           detail: JSON.stringify(m.boot) },
+    saved: { ok: two(m.soft, 'soft') && m.soft.saved === 'soft' && m.soft.sunlit === false && two(m.key, 'sunlit') && m.key.saved === 'sunlit' && m.key.sunlit === true &&
+                 two(m.reload, 'soft') && m.reload.saved === 'soft' && m.reload.sunlit === false && m.errors.length === 0,
+             detail: 'a tap on Soft: ' + JSON.stringify(m.soft) + '; ArrowLeft: ' + JSON.stringify(m.key) + '; Soft again and a reload: ' + JSON.stringify(m.reload) + ' ' + m.errors.slice(0, 2).join(' | ') }
+  };
+}
+
+// Through a Flip the classic sand is drawn with the glass's angle of the same frame (renderer.drawSand(rot)): the
+// sunlit sand's key stays in the room in the frame of the swap too. Each frame's sunlit drawing is watched: how far
+// the angle its key is turned back by lies from the glass's angle against the room as the frame ends.
+async function lightTurn(env, o) {
+  o = o || {};
+  var t = await env.open({ storage: { 'hourglass.settings.v1': { durationMs: 60000 } }, routes: o.routes || [] }), m = {};
+  try {
+    await sleep(600);
+    await t.eval(function () {
+      var Hg = window.Hourglass, R = Hg.renderer, draw = R._drawSunlit, W = window.__turn = { frames: 0, worst: 0, swaps: 0, atSwap: null, last: null };
+      function off(a) { a = Math.abs(a) % (2 * Math.PI); return a > Math.PI ? 2 * Math.PI - a : a; }
+      var flip = Hg.sim.completeFlip, swapped = false;
+      Hg.sim.completeFlip = function () { swapped = true; W.swaps++; return flip.apply(this, arguments); };
+      R._drawSunlit = function () {
+        var d = off(this.lightRot - (Hg.sim.angle + Hg.sim.tilt));
+        W.frames++; if (d > W.worst) W.worst = d;
+        if (swapped) { swapped = false; W.atSwap = d; }
+        return draw.apply(this, arguments);
+      };
+      Hg.start();
+    });
+    await sleep(500);
+    await t.eval(function () { window.Hourglass.flipNow(); });
+    await t.page.waitForFunction(function () { return !window.Hourglass.flip.active && window.__turn.swaps >= 1; }, null, { timeout: 15000, polling: 50 });
+    await sleep(300);
+    m = await t.eval(function () { var W = window.__turn; return { frames: W.frames, worst: W.worst, swaps: W.swaps, atSwap: W.atSwap, sunlit: window.Hourglass.renderer.sunlit }; });
+    m.errors = t.errors.slice();
+  } finally { await t.close(); }
+  return m;
+}
+function lightTurnOk(m) {
+  return { turn: { ok: m.sunlit === true && m.frames >= 30 && m.swaps === 1 && m.atSwap !== null && m.atSwap < 1e-6 && m.worst < 1e-6 && m.errors.length === 0,
+                   detail: m.frames + ' frames drawn sunlit through a Flip, the key\'s angle at most ' + m.worst.toFixed(4) + ' rad from the glass\'s, ' +
+                           (m.atSwap === null ? 'no swap seen' : m.atSwap.toFixed(4) + ' in the swap\'s frame') + ' ' + m.errors.slice(0, 2).join(' | ') } };
 }
 
 /* ---- PLACE and TOP: one phone size ------------------------------------------------------- */
@@ -827,7 +915,7 @@ function focusOk(m) {
 // mute button, the grain, a sequence, breathing, Full Zen, the screen not kept awake, what the app
 // has learned and hinted). Real motion is left off: left on, it has a life of its own at the boot.
 var CHANGED = {
-  theme: 'lapis', sand: 'garnet', sandColor: '185,0.5,0.5', finish: 'copper', frame: false, layers: true, background: 'light', volume: 0.35, character: 'bamboo', ambience: 'rain', ambienceLevel: 0.7, chime: false,
+  theme: 'lapis', sand: 'garnet', sandColor: '185,0.5,0.5', finish: 'copper', frame: false, layers: true, background: 'light', sandLight: 'soft', volume: 0.35, character: 'bamboo', ambience: 'rain', ambienceLevel: 0.7, chime: false,
   sandLevel: 0.4, bowlLevel: 1.6, bowlRings: 'tap', ambFade: 600000, silentRing: false, spatial: true,
   muted: true, grain: 1, zenFull: true, keepAwake: false, breath: true, breathPattern: 'box', durationMs: 600000, restMs: 120000, rounds: 3,
   motionSign: -1, mendNotes: 2, hintCrack: true, hintZen: 3, hintMotion: 3, tuneTab: 'time',
@@ -968,11 +1056,11 @@ function resetOk(m, save) {
   var back = {
     ok: notBack.length === 0 && defaults.length === 0 && differ.every(function (k) { return !(k in save) || was[k] === save[k]; }) && Object.keys(was).join() === Object.keys(now).join(),
     detail: notBack.length ? 'not put back: ' + notBack.map(function (k) { return k + ' ' + JSON.stringify(now[k]); }).join(', ')
-                           : differ.length + ' of the sixteen differed (' + differ.join(', ') + '), all sixteen are a new install\'s'
+                           : differ.length + ' of the seventeen differed (' + differ.join(', ') + '), all seventeen are a new install\'s'
   };
   var kept = {
     ok: lost.length === 0 && Object.keys(was).length >= 32 && m.done.alive && m.later.alive && m.done.state === m.idle.state && m.done.rem === m.idle.rem && m.later.saved === m.done.saved,
-    detail: lost.length ? 'changed besides the sixteen: ' + lost.map(function (k) { return k + ' ' + JSON.stringify(was[k]) + ' → ' + JSON.stringify(now[k]); }).join(', ')
+    detail: lost.length ? 'changed besides the seventeen: ' + lost.map(function (k) { return k + ' ' + JSON.stringify(was[k]) + ' → ' + JSON.stringify(now[k]); }).join(', ')
                         : (Object.keys(was).length - keys.length) + ' other keys as they were (muted ' + now.muted + ', grain ' + now.grain + ', breath ' + now.breath + ' ' + now.breathPattern +
                           ', zenFull ' + now.zenFull + ', keepAwake ' + now.keepAwake + ', silentRing ' + now.silentRing + ', tuneTab ' + now.tuneTab + '); the page not loaded again: ' + (m.done.alive && m.later.alive) +
                           '; the glass ' + m.done.state
@@ -1070,7 +1158,8 @@ function edges(t) {
       sheet: R(s), tabs: R(document.getElementById('tune-tabs')), body: R(b), row: row ? R(row) : null,
       top: look(top), more: look(more), mark: mark ? R(mark) : null, markEvents: mark ? getComputedStyle(mark.ownerSVGElement).pointerEvents : null,
       grain: (function () { var g = document.getElementById('grain-row'); return !!g && !g.hidden && g.getClientRects().length > 0; })(),
-      report: (function () { var a = document.getElementById('realsand-report'); return !!a && !a.hidden; })()
+      report: (function () { var a = document.getElementById('realsand-report'); return !!a && !a.hidden && a.getClientRects().length > 0; })(),
+      line: (function () { var l = document.getElementById('fallback-line'); return !!l && !l.hidden && l.getClientRects().length > 0; })()
     };
   });
 }
@@ -1108,9 +1197,8 @@ async function hint(env, o) {
         await scrollBody(t, 'end'); await sleep(400);
         m.end[TABS[k]] = await edges(t);
       }
-      // a finger where the hint is, on the Sand tab at its top: the row or sand under it answers. (The
-      // lowest point of the hint over a control that does not load the page again: Real sand's row,
-      // which does, may lie under the hint's lowest pixels.)
+      // a finger where the hint is, on the Sand tab at its top: the row or sand under it answers (the
+      // lowest point of the hint over one)
       await tapTab(t, 'sand'); await sleep(400);
       var e = await edges(t), pt = { x: (e.body[0] + e.body[2]) / 2, y: e.body[3] - 10 };
       var STATE = function (q) {
@@ -1123,7 +1211,7 @@ async function hint(env, o) {
       };
       for (var y = e.body[3] - 10; e.more && y > e.more.box[1] + 4; y -= 4) {
         var under = await t.eval(STATE, { x: pt.x, y: y });
-        if (under.host && under.host !== 'the row of #opt-realsand') { pt.y = y; break; }
+        if (under.host) { pt.y = y; break; }
       }
       m.tap = { at: pt, more: e.more ? e.more.opacity : null, before: await t.eval(STATE, pt) };
       await t.touch.tap(pt.x, pt.y, 60);
@@ -1136,12 +1224,15 @@ async function hint(env, o) {
 }
 /**
  * Rows that appear and go on the Sand tab, by the app's own paths: Real sand on, its engine held
- * back (the row "starting": Grain hidden, "Copy a report" made and shown); then the engine failing
- * to load while the tab is scrolled to its end (Grain appears under a scroll that does not move);
- * then the switch turned off and on again (the page built afresh each time). The engine is held
- * back before it is asked for: the app's script element for realsand/boot.mjs is kept out of the
- * page until release() puts it in, and the network then refuses the file. (A request held open
- * at the network would hold the page's load event too, and the page would never be opened.)
+ * back ("starting": Grain hidden, and no line at the foot); then the engine failing to load while
+ * the tab is scrolled to its end (Grain appears under a scroll that does not move; until 1.22.1 so
+ * did a line at the foot that said the sand was drawn without the graphics chip, with "Copy a
+ * report", and from 1.22.1 none does); then the next launch (the page loaded again: held back
+ * again, Grain gone), whose engine fails in its turn (Grain back). (Before 1.22.0 the third and fourth steps were Real sand's switch
+ * turned off and on again.) The engine is held back before it is asked for: the app's script
+ * element for realsand/boot.mjs is kept out of the page until release() puts it in, and the
+ * network then refuses the file. (A request held open at the network would hold the page's load
+ * event too, and the page would never be opened.)
  */
 async function hintRows(env, o) {
   o = o || {};
@@ -1170,10 +1261,8 @@ async function hintRows(env, o) {
     await scrollBody(t, 'end'); await sleep(400);
     m[name + 'End'] = await edges(t);
   }
-  async function flip() {
-    var loaded = t.page.waitForEvent('load', { timeout: 15000 });
-    await tune.tap(t, '#opt-realsand');
-    await loaded;
+  async function relaunch() {
+    await t.page.reload({ timeout: 15000 });
     await t.page.waitForFunction(function () { return window.Hourglass && window.__mon && window.__mon.hooked; }, null, { timeout: 15000 });
     await sleep(700);
   }
@@ -1184,10 +1273,12 @@ async function hintRows(env, o) {
     m.failed = await edges(t);
     await scrollBody(t, 'end'); await sleep(400);
     m.failedEnd = await edges(t);
-    await flip();                                      // off: the classic sand, Grain shown
-    await sandTab('off');
-    await flip();                                      // on again: held back again, Grain hidden
-    await sandTab('on');
+    await relaunch();                                  // the next launch tries again: held back again
+    await sandTab('next');
+    m.released += await release(); await sleep(900);   // ... and fails again: Grain and the line back
+    m.nextFailed = await edges(t);
+    await scrollBody(t, 'end'); await sleep(400);
+    m.nextFailedEnd = await edges(t);
   } finally { await t.close(); }
   return m;
 }
@@ -1225,16 +1316,18 @@ function hintOk(m) {
   };
 }
 function hintRowsOk(m) {
-  var steps = ['held', 'heldEnd', 'failed', 'failedEnd', 'off', 'offEnd', 'on', 'onEnd'];
+  var steps = ['held', 'heldEnd', 'failed', 'failedEnd', 'next', 'nextEnd', 'nextFailed', 'nextFailedEnd'];
+  // (said: Grain back after a failure, and from 1.22.1 no line at the foot, nor its link, in any state)
+  var quiet = function (e) { return !e.grain && !e.line && !e.report; }, said = function (e) { return e.grain && !e.line && !e.report; };
   var want = {
-    held: function (e) { return !e.grain && e.report && showsHint(e); }, heldEnd: function (e) { return !e.grain && noHint(e) && e.left <= 2; },
-    failed: function (e) { return m.released === 1 && e.grain && showsHint(e) && near(e.scrolled, m.heldEnd.scrolled, 1); }, failedEnd: function (e) { return e.grain && noHint(e) && e.left <= 2; },
-    off: function (e) { return e.grain && showsHint(e); }, offEnd: function (e) { return e.grain && noHint(e); },
-    on: function (e) { return !e.grain && showsHint(e); }, onEnd: function (e) { return !e.grain && noHint(e); }
+    held: function (e) { return quiet(e) && showsHint(e); }, heldEnd: function (e) { return quiet(e) && noHint(e) && e.left <= 2; },
+    failed: function (e) { return said(e) && showsHint(e) && near(e.scrolled, m.heldEnd.scrolled, 1); }, failedEnd: function (e) { return said(e) && noHint(e) && e.left <= 2; },
+    next: function (e) { return quiet(e) && showsHint(e); }, nextEnd: function (e) { return quiet(e) && noHint(e) && e.left <= 2; },
+    nextFailed: function (e) { return m.released === 2 && said(e) && showsHint(e) && near(e.scrolled, m.nextEnd.scrolled, 1); }, nextFailedEnd: function (e) { return said(e) && noHint(e) && e.left <= 2; }
   };
   var bad = steps.filter(function (k) { return !m[k] || !want[k](m[k]); });
   return { ok: bad.length === 0,
-           detail: (bad.length ? 'WRONG at ' + bad.join(', ') + ': ' : '') + steps.map(function (k) { var e = m[k]; return k + ' (Grain ' + (e && e.grain ? 'shown' : 'hidden') + ') ' + edgeSays(e); }).join('; ') + '; engine let go ' + m.released + ' time(s)' };
+           detail: (bad.length ? 'WRONG at ' + bad.join(', ') + ': ' : '') + steps.map(function (k) { var e = m[k]; return k + ' (Grain ' + (e && e.grain ? 'shown' : 'hidden') + ', the line ' + (e && e.line ? 'shown' + (e.report ? ' with the link' : '') : 'hidden') + ') ' + edgeSays(e); }).join('; ') + '; engine let go ' + m.released + ' time(s)' };
 }
 function hintReducedOk(m) {
   var s = m.at.sand || {}, g = m.at.glass || {}, mid = m.middle.sand || {};
@@ -1244,7 +1337,7 @@ function hintReducedOk(m) {
 
 /* ---- RADIOS ------------------------------------------------------------------------------ */
 // The groups whose arrow keys are tried in Tune (Grain is left out: a choice there builds the page again).
-var RADIO_TRY = ['sands', 'shapes', 'finishes', 'looks', 'ambiences', 'characters', 'rings', 'ambfades', 'breaths'];
+var RADIO_TRY = ['sands', 'lights', 'shapes', 'finishes', 'looks', 'ambiences', 'characters', 'rings', 'ambfades', 'breaths'];
 async function radios(env, o) {
   o = o || {};
   var st = {}; st[KEY] = { ambience: 'brook', ambFade: 300000, chime: true, breath: true };
@@ -1289,9 +1382,18 @@ async function radios(env, o) {
       var c = await state(id);
       await t.page.keyboard.press('End');
       await sleep(350);
-      var d = await state(id);
+      var d = await state(id), more = [];
+      // round the ends both ways, the other two arrows, and Home: from the last, ArrowRight to the first,
+      // ArrowUp to the last, ArrowDown to the first and on to the second, Home to the first
+      for (var key of ['ArrowRight', 'ArrowUp', 'ArrowDown', 'ArrowDown', 'Home']) {
+        await t.page.keyboard.press(key);
+        await sleep(350);
+        more.push(await state(id));
+      }
+      await t.page.keyboard.press('End');                 // (left on the last, as before: with no ambience, say, the fade's group would hide)
+      await sleep(350);
       var changed = Object.keys(now || {}).filter(function (k) { return JSON.stringify(now[k]) !== JSON.stringify((was || {})[k]); });
-      m.tried.push({ id: id, shown: true, a: a, b: b, c: c, d: d, changed: changed });
+      m.tried.push({ id: id, shown: true, a: a, b: b, c: c, d: d, more: more, changed: changed });
     }
     // the durations under the glass, with Tune closed
     await tune.close(t);
@@ -1313,8 +1415,10 @@ function radiosOk(m) {
   var shown = m.tried.filter(function (x) { return x.shown; });
   var badKeys = shown.filter(function (x) {
     var nx = (x.a.checked + 1) % x.a.n;
+    var want = [0, x.a.n - 1, 0, 1 % x.a.n, 0];          // (after End: ArrowRight, ArrowUp, ArrowDown, ArrowDown, Home)
     return !(x.b.focus === nx && x.b.checked === nx && x.b.zero.join() === String(nx) &&
-             x.c.focus === x.a.checked && x.c.checked === x.a.checked && x.d.focus === x.a.n - 1 && x.d.checked === x.a.n - 1);
+             x.c.focus === x.a.checked && x.c.checked === x.a.checked && x.d.focus === x.a.n - 1 && x.d.checked === x.a.n - 1 &&
+             x.more.every(function (y, k) { return y.focus === want[k] && y.checked === want[k] && y.zero.join() === String(want[k]); }));
   });
   var rings = shown.filter(function (x) { return x.id === 'rings'; })[0], sands = shown.filter(function (x) { return x.id === 'sands'; })[0];
   var p = m.pills;
@@ -1322,7 +1426,7 @@ function radiosOk(m) {
     stops: { ok: m.groups.length >= 11 && badStops.length === 0,
              detail: m.groups.length + ' radio groups; ' + (badStops.length ? 'not one stop, the checked one: ' + badStops.map(function (g) { return g.id + ' (stops ' + g.zero.join(',') + ' of ' + g.n + ', checked ' + g.checked.join(',') + ')'; }).join('; ') : 'each one Tab stop, its checked option') },
     keys: { ok: shown.length >= 8 && badKeys.length === 0 && !m.errors.length,
-            detail: shown.map(function (x) { return x.id + ' ' + x.a.checked + '->' + x.b.checked + ' (focus ' + x.b.focus + ')->' + x.c.checked + ', End ' + x.d.checked + '/' + (x.a.n - 1); }).join('; ') +
+            detail: shown.map(function (x) { return x.id + ' ' + x.a.checked + '->' + x.b.checked + ' (focus ' + x.b.focus + ')->' + x.c.checked + ', End ' + x.d.checked + '/' + (x.a.n - 1) + ', then ' + x.more.map(function (y) { return y.checked; }).join(','); }).join('; ') +
                     (badKeys.length ? '; WRONG ' + badKeys.map(function (x) { return x.id; }).join(', ') : '') + '; not shown: ' + m.tried.filter(function (x) { return !x.shown; }).map(function (x) { return x.id; }).join(', ') + (m.errors.length ? '; ' + m.errors.join(' | ') : '') },
     saves: { ok: !!rings && rings.changed.indexOf('bowlRings') >= 0 && !!sands && sands.changed.indexOf('sand') >= 0 && !!p && p.after.focus === String((+p.at + 1) % 6) && p.after.checked === 'true' && p.after.dur !== p.dur && p.after.saved === p.after.dur,
              detail: 'saved by ArrowRight: Rings ' + (rings ? rings.changed.join(',') : '?') + ', Sand ' + (sands ? sands.changed.join(',') : '?') + '; the durations under the glass: pill ' + (p && p.at) + ' -> ' + (p && p.after.focus) + ' (' + (p && p.after.checked) + '), ' + (p && p.dur) + ' -> ' + (p && p.after.dur) + ' ms, saved ' + (p && p.after.saved) }
@@ -1503,16 +1607,35 @@ function failing(v) { return Object.keys(v).filter(function (k) { return !v[k].o
       }, spatialRowOk);
     }
 
+    if (wanted('light')) {
+      var lr = lightRowOk(await lightRow(env));
+      s.check('LIGHT: the Sand tab has the row "Light" after Grain, two radios Sunlit and Soft, Sunlit checked (and lit) as the app comes from a save without it', lr.row.ok, lr.row.detail);
+      s.check('LIGHT: a tap on Soft saves it and the sand is drawn soft at once; ArrowLeft back to Sunlit saves and lights it; a reload comes up as saved', lr.saved.ok, lr.saved.detail);
+      await control('LIGHT: a copy whose row shows the choice but does not save it', 'saved', function () {
+        return lightRow(env, { routes: [broken(env, 'app.js', swap(/    settings\.sandLight = b\.dataset\.light === 'soft' \? 'soft' : 'sunlit';\n    save\(\); syncLights\(\);/,
+          "    settings.sandLight = b.dataset.light === 'soft' ? 'soft' : 'sunlit';\n    syncLights();"))] });
+      }, lightRowOk);
+      var lt = lightTurnOk(await lightTurn(env));
+      s.check('LIGHT: through a Flip the classic sand is drawn with the glass\'s angle of the same frame: the sunlit key stays in the room, in the frame of the swap too', lt.turn.ok, lt.turn.detail);
+      await control('LIGHT: a copy that draws the sand without the frame\'s angle (the key a frame old: half a turn off in the swap\'s frame)', 'turn', function () {
+        return lightTurn(env, { routes: [broken(env, 'app.js', swap(/      else renderer\.drawSand\(sim\.angle \+ sim\.tilt\);/, '      else renderer.drawSand();'))] });
+      }, lightTurnOk);
+    }
+
     if (wanted('radios')) {
       var rd = radiosOk(await radios(env));
       s.check('RADIOS: every radio group (the durations under the glass and Tune\'s) is one stop in the Tab order: its checked option', rd.stops.ok, rd.stops.detail);
-      s.check('RADIOS: in Tune\'s groups ArrowRight moves the focus to the next option and chooses it (it alone the Tab stop), ArrowLeft back, End to the last', rd.keys.ok, rd.keys.detail);
+      s.check('RADIOS: in Tune\'s groups ArrowRight moves the focus to the next option and chooses it (it alone the Tab stop), ArrowLeft back, End to the last; from the last ArrowRight round to the first, ArrowUp round to the last, ArrowDown to the first and the second, Home to the first', rd.keys.ok, rd.keys.detail);
       s.check('RADIOS: ... and a key saves what a tap saves (Rings, Sand), and the durations under the glass take the arrows too', rd.saves.ok, rd.saves.detail);
       await control('RADIOS: a copy with every option its own Tab stop (as up to 1.19.0)', 'stops', function () {
         return radios(env, { routes: [broken(env, 'app.js', swap(/  function rove\(g\) \{\n/, '  function rove(g) { return;\n'))] });
       }, radiosOk);
       await control('RADIOS: a copy without the arrow keys in a radio group (as up to 1.19.0)', 'keys', function () {
         return radios(env, { routes: [broken(env, 'app.js', swap(/if \(!r \|\| !r\.getAttribute \|\| r\.getAttribute\('role'\) !== 'radio'/, 'if (true'))] });
+      }, radiosOk);
+      await control('RADIOS: a copy whose arrows stop at the ends and that has no Home, ArrowUp or ArrowDown', 'keys', function () {
+        return radios(env, { routes: [broken(env, 'app.js', swap(/    j = e\.key === 'ArrowRight' \|\| e\.key === 'ArrowDown' \? \(i \+ 1\) % n : e\.key === 'ArrowLeft' \|\| e\.key === 'ArrowUp' \? \(i \+ n - 1\) % n :\n        e\.key === 'Home' \? 0 : e\.key === 'End' \? n - 1 : -1;/,
+          "    j = e.key === 'ArrowRight' ? Math.min(i + 1, n - 1) : e.key === 'ArrowLeft' ? Math.max(i - 1, 0) : e.key === 'End' ? n - 1 : -1;"))] });
       }, radiosOk);
     }
 
@@ -1595,7 +1718,7 @@ function failing(v) { return Object.keys(v).filter(function (k) { return !v[k].o
       var v = resetOk(m);
       s.check('RESET: the link is a button at the end of the Time tab, no row; its first tap only asks ("' + SURE + '", one buzz, nothing set or saved) and after 3 s it has given up', v.ask.ok, v.ask.detail);
       s.check('RESET: it gives up at once when another tab is shown and when Tune is closed; a double tap is one tap and still only asks', v.gives.ok, v.gives.detail);
-      s.check('RESET: the second tap puts back the sixteen it names (the sand, the material that follows it, the finish, frame, layered sand, the background, volume, sand sound and the Sand level, ambience, its level and its fade before the end, bowl, its Rings and the Bowl level, Headphones: Spatial), each to a new install\'s value', v.back.ok, v.back.detail);
+      s.check('RESET: the second tap puts back the seventeen it names (the sand, the material that follows it, the finish, frame, layered sand, the sand\'s light, the background, volume, sand sound and the Sand level, ambience, its level and its fade before the end, bowl, its Rings and the Bowl level, Headphones: Spatial), each to a new install\'s value', v.back.ok, v.back.detail);
       s.check('RESET: ... and keeps every other saved setting byte for byte (the custom sand\'s colour too, for its swatch; Sound in silent mode as it was set, off here; the six quick durations and "Show when it ends" as they were set), loads nothing again and leaves the glass as it is', v.kept.ok, v.kept.detail);
       s.check('RESET: saved once, then the sound engine told its eight in order and one buzz, inside the tap; the look (one call for sand and finish), the frame and the layers behind one cross-fade; the bowl is not rung', v.engines.ok, v.engines.detail);
       s.check('RESET: the controls and the engines show it (the mute button left as it was)', v.shown.ok, v.shown.detail);
@@ -1715,7 +1838,7 @@ function failing(v) { return Object.keys(v).filter(function (k) { return !v[k].o
       s.check('HINT: the sheet, the tab row, the rows\' box and every tab\'s first row stand where they stood at 122a7fd', hn.place.ok, hn.place.detail);
       s.check('HINT: no page or console errors', hn.errors.ok, hn.errors.detail);
       var hr = hintRowsOk(await hintRows(env));
-      s.check('HINT: rows that appear and go keep it right: Grain appearing under a tab scrolled to its end (Real sand failing to start) brings the hint back; Real sand turned off and on again, it is right at the top and at the end', hr.ok, hr.detail);
+      s.check('HINT: rows that appear and go keep it right: Grain appearing under a tab scrolled to its end (Real sand failing to start; no line at the foot comes with it, from 1.22.1) brings the hint back; at the next launch (Grain gone while it starts) and its failure, it is right at the top and at the end', hr.ok, hr.detail);
       var hd = hintReducedOk(await hint(env, { reduced: true, open: { reducedMotion: true } }));
       s.check('HINT: with reduced motion the edges appear and go at once, without a fade', hd.ok, hd.detail);
       var css = function (rule) { return function () { return hint(env, { open: { routes: [broken(env, 'styles.css', add(rule))] } }); }; };

@@ -17,14 +17,17 @@
  *     first records, in their order; a record added since comes after them, and is left out of
  *     this comparison (out of the values, and out of the saved JSON where a save was written),
  *     so a new setting needs no change here.
- *     Two differences from the old section are made on purpose (deliberate() below), and the
- *     store is held to them: a saved theme that is one of the names every object has (each own
+ *     Three differences from the old section are made on purpose (deliberate() and
+ *     versionThree() below), and the store is held to them: a saved theme that is one of the names every object has (each own
  *     name of Object.prototype: 'toString', '__proto__', 'valueOf' ...) passed the old check,
  *     and was kept and saved (in 1.13.0 it stopped the app at every launch): the store gives the default material ('sahara');
  *     and where the storage could not be read (getItem threw), the old section saved the
  *     defaults over whatever was there: the store reads again before it writes, and while
- *     that throws too, it writes nothing (the save is left as it was).
- *  3. The migrations: the version step (Real sand on, once, for a save from before version 2),
+ *     that throws too, it writes nothing (the save is left as it was); and from 1.22.0 (no
+ *     switch for Real sand) the version is 3, and a save of an older version with Real sand
+ *     off comes up with it on.
+ *  3. The migrations: the version steps (Real sand on, once, for a save from before version 2,
+ *     and again for one from before version 3),
  *     and a record's `from` (the value for a save without the key), on a made-up store; every
  *     record of the app with a `from` has its example in FROM below.
  *  4. The names: every settings.<name> in app.js is a record, every key it binds with
@@ -153,6 +156,28 @@ function deliberate(out) {
   }
   return changed;
 }
+/*
+ * The third difference made on purpose (1.22.0): the store's version is 3, and its step turns Real
+ * sand on for a save whose version is not a number of 3 or more (the old section kept a false of
+ * version 2). Made on the old launch, in its values and in the JSON it wrote; the number of
+ * launches whose Real sand it turned on.
+ */
+function versionThree(out) {
+  var n = 0, saved = null, o;
+  try { saved = JSON.parse(out.before); } catch (e) { saved = null; }
+  var keep = !!saved && typeof saved.v === 'number' && saved.v >= 3;
+  out.values.forEach(function (e) {
+    if (e[0] === 'v' && e[1] === 2) e[1] = 3;
+    if (e[0] === 'realSand' && e[1] === false && !keep) { e[1] = true; n++; }
+  });
+  if (out.json !== null && out.wrote) {
+    o = JSON.parse(out.json);
+    if (o.v === 2) o.v = 3;
+    if (n && o.realSand === false) o.realSand = true;
+    out.json = JSON.stringify(o);
+  }
+  return n;
+}
 // The keys the app had before the store (31): the old section's, which the store's first records
 // must be, in that order. A record added since comes after them.
 var OLD = runRef(null, '', 'ok').values.length;
@@ -237,12 +262,12 @@ function differ(a, b) {
  */
 function compare(run, c, handed) {
   var a = runRef(c.text, c.search, c.mode), b = run(c.text, c.search, c.mode);
-  deliberate(a);
+  deliberate(a); versionThree(a);
   if (handed) b.reached = a.reached;
   var out = differ(a, b);
   if (!out.length && a.json !== null) {
     var a2 = runRef(a.json, '', 'ok'), b2 = run(b.full, '', 'ok');
-    deliberate(a2);
+    deliberate(a2); versionThree(a2);
     if (handed) b2.reached = a2.reached;
     out = differ(a2, b2).map(function (d) { return 'second launch: ' + d; });
   }
@@ -273,10 +298,11 @@ check(S.KEY === KEY && table.length === 0 && S.KEYS.join() === ids.join() && S.R
 var bad = tableProblems([{ id: 'a', default: 1 }, { id: 'a', default: null }, { id: 'b', default: 'x', valid: 1, to: 2 }, { default: 2 }, { id: 'c', default: 1 / 0 }]);
 check(bad.length === 6, '... and a table with an id twice, a default of null, a valid that is no function, an unknown field, no id and a default that is not finite fails that (control)', bad.join('; '));
 function firstRecords(records) { return records.slice(0, OLD).map(function (r) { return r.id + '=' + show(r.default); }).join(' '); }
-var was = fresh.values.map(function (e) { return e[0] + '=' + show(e[1]); }).join(' '), now = firstRecords(S.RECORDS);
-check(was === now && OLD === 31, 'the first ' + OLD + ' records are the old settings\', ids and defaults, in the same order (theme to v)' +
+// (the version's default is the store's version: 2 then, 3 from 1.22.0)
+var was = fresh.values.map(function (e) { return e[0] + '=' + show(e[0] === 'v' ? S.VERSION : e[1]); }).join(' '), now = firstRecords(S.RECORDS);
+check(was === now && OLD === 31, 'the first ' + OLD + ' records are the old settings\', ids and defaults, in the same order (theme to v, whose default is the version)' +
   (S.RECORDS.length > OLD ? '; ' + (S.RECORDS.length - OLD) + ' added since come after them: ' + S.KEYS.slice(OLD).join(', ') : ''), was === now ? '' : now + '  for  ' + was);
-check(S.VERSION === 2 && S.STEPS.length === 1 && S.STEPS[0].v === 2, 'the settings\' version is 2, with one version step');
+check(S.VERSION === 3 && S.STEPS.length === 2 && S.STEPS[0].v === 2 && S.STEPS[1].v === 3, 'the settings\' version is 3, with two version steps (2 and 3)');
 
 /* ---- 2. the loader, differential ------------------------------------------------------- */
 /** mulberry32: the same cases at every run. */
@@ -394,12 +420,14 @@ function first(list) { return list.slice(0, 3).map(function (d) { return '#' + d
 var dFn = differing(storeRun(S, 'function')), dObj = differing(storeRun(S, 'object'), true);
 var nDeliberate = CASES.filter(function (c) { var r = runRef(c.text, c.search, c.mode); return c.mode !== 'noget' && deliberate(r); }).length;
 var nUnread = CASES.filter(function (c) { var r = runRef(c.text, c.search, c.mode); return c.mode === 'noget' && deliberate(r); }).length;
+var nThree = CASES.filter(function (c) { var r = runRef(c.text, c.search, c.mode); deliberate(r); return versionThree(r) > 0; }).length;
 var namesCovered = INHERITED.filter(function (n) { return CASES.some(function (c) { return c.text === '{"theme":' + JSON.stringify(n) + '}'; }); });
-check(dFn.length === 0 && namesCovered.length === INHERITED.length && nDeliberate >= INHERITED.length && nUnread >= 4,
+check(dFn.length === 0 && namesCovered.length === INHERITED.length && nDeliberate >= INHERITED.length && nUnread >= 4 && nThree >= 4,
   'the loader: on all 500, the store gives what the old section gave: the same settings in the same order, the same saved JSON byte for byte, ' +
-  'the same calls on storage, the same answer to "?t=", and the same again on a second launch; but for the two differences made on purpose: on the ' + nDeliberate +
+  'the same calls on storage, the same answer to "?t=", and the same again on a second launch; but for the three differences made on purpose: on the ' + nDeliberate +
   ' whose theme is a name every object has (each of the ' + INHERITED.length + ' own names of Object.prototype among them), which the old section kept, the store gives the default material, \'sahara\'; ' +
-  'on the ' + nUnread + ' whose storage cannot be read (getItem throws), where the old section saved the defaults over the save, the store reads again, and writes nothing',
+  'on the ' + nUnread + ' whose storage cannot be read (getItem throws), where the old section saved the defaults over the save, the store reads again, and writes nothing; ' +
+  'on every one, the version 3 for 2, and on the ' + nThree + ' of version 2 (or between 2 and 3) with Real sand off, which the old section kept off, the store turns it on',
   first(dFn) + (namesCovered.length === INHERITED.length ? '' : ' (not every name is a case: ' + namesCovered.join() + ')'));
 check(dObj.length === 0, '... and the same with the Storage handed over itself instead of the function that reaches it', first(dObj));
 
@@ -443,7 +471,8 @@ var dCopy = differing(storeRun(plainCopy, 'function'));
 check(dCopy.length === 0, 'a store made again from the same records, steps and repairs gives the same on all 500 (the controls below change one thing each)', first(dCopy));
 var CONTROLS = [
   ['two records in another order (volume after muted)', function (o) { var a = o.records[2]; o.records[2] = o.records[3]; o.records[3] = a; }, 500],
-  ['a version step that does nothing', function (o) { o.steps[0] = { v: 2, run: function () {} }; }, 20],
+  ['version steps that do nothing', function (o) { o.steps = o.steps.map(function (st) { return { v: st.v, run: function () {} }; }); }, 20],
+  ['no step of version 3 (Real sand as 1.21.1 left it, the version 3)', function (o) { o.steps[1] = { v: 3, run: function () {} }; }, 4],
   ['no version step at all (v is not set)', function (o) { o.steps.length = 0; }, 100],
   ['a theme checked as the old section checked it (!!reg.themes[v]: a name every object has passes)', function (o) { o.records[0].valid = function (v, reg) { return !!reg.themes[v]; }; }, INHERITED.length],
   ['a volume held between 0 and 1', function (o) { o.records[2].valid = function (v) { return v >= 0 && v <= 1; }; }, 5],
@@ -458,7 +487,7 @@ CONTROLS.forEach(function (c) {
   if (n < c[2]) weak.push(c[0] + ': ' + n + ' of 500 differ, at least ' + c[2] + ' expected');
 });
 check(weak.length === 0 && S.RECORDS[2].id === 'volume' && S.RECORDS[18].id === 'motionSign' && S.RECORDS[22].id === 'grain',
-  '... and each of ' + CONTROLS.length + ' stores that differ in one thing (the records\' order, the version step, the theme\'s check, a range, the zero\'s sign, the repairs, "?t=") is found out by the 500 (control)', weak.join('; '));
+  '... and each of ' + CONTROLS.length + ' stores that differ in one thing (the records\' order, the version steps, the theme\'s check, a range, the zero\'s sign, the repairs, "?t=") is found out by the 500 (control)', weak.join('; '));
 
 // a record added since the store: after the old ones it changes nothing here (this file needs no
 // change for a new setting); among them it is found out
@@ -468,7 +497,7 @@ var dEnd = differing(storeRun(atEnd, 'function')), dEndApp = differing(sectionRu
 var endSt = Storage('{"v":2,"frame":false}', 'ok'), endValues = atEnd.load(endSt.reach, '', REG);
 atEnd.save(endValues);
 check(dEnd.length === 0 && dEndApp.length === 0 && atEnd.KEYS.length === S.KEYS.length + 1 && firstRecords(atEnd.RECORDS) === was &&
-      endValues['x-added'] === false && /,"x-added":false\}$/.test(endSt.data[KEY]) && endSt.data[KEY].indexOf('"v":2') > 0,
+      endValues['x-added'] === false && /,"x-added":false\}$/.test(endSt.data[KEY]) && endSt.data[KEY].indexOf('"v":3') > 0,
   'a store with a record added after the old ones (a switch made from an older key) gives the same on all 500, by itself and under ' + APP_FILE +
   '\'s section: its key is left out of the comparison, and is loaded, migrated and saved last', first(dEnd.concat(dEndApp)) + ' ' + endSt.data[KEY]);
 check(dAmong.length === 500 && firstRecords(among.RECORDS) !== was, '... and the same record put among the old ones is found out, by the 500 and by the records\' order (control)',
@@ -481,17 +510,22 @@ function loadOf(store, saved, search) {
   store.save(values);
   return { values: values, json: st.data[KEY], st: st };
 }
+// version 3 (1.22.0, no switch): a save of version 2 with Real sand off (turned off with the switch of
+// 1.10.0 to 1.21.1) comes up on too; from version 3 a saved false (the tests' hidden switch) is kept
 var V = [
   [null, true, 'nothing saved'], [{ realSand: false }, true, 'a save without a version'], [{ v: 1, realSand: false }, true, 'version 1'],
-  [{ v: 2, realSand: false }, false, 'version 2, off'], [{ v: 2, realSand: true }, true, 'version 2, on'], [{ v: 3, realSand: false }, false, 'a later version, off'],
+  [{ v: 2, realSand: false }, true, 'version 2, off (a save of 1.21.1)'], [{ v: 2, realSand: true }, true, 'version 2, on'],
+  [{ v: 3, realSand: false }, false, 'version 3, off'], [{ v: 4, realSand: false }, false, 'a later version, off'],
   [{ v: '2', realSand: false }, true, 'a version that is no number']
 ];
-var vBad = V.filter(function (c) { var r = loadOf(S, c[0]); return r.values.realSand !== c[1] || r.values.v !== 2 || JSON.parse(r.json).v !== 2; }).map(function (c) { return c[2]; });
-var again = loadOf(S, loadOf(S, { v: 1, realSand: false }).json);
-again.values.realSand = false; S.save(again.values);
-var kept = loadOf(S, again.st.data[KEY]);
-check(vBad.length === 0 && kept.values.realSand === false,
-  'the version step: Real sand comes up on for a save of no version or of version 1, once; the save then says version 2, and turned off after that it stays off', vBad.join(', '));
+var vBad = V.filter(function (c) { var r = loadOf(S, c[0]); return r.values.realSand !== c[1] || r.values.v !== 3 || JSON.parse(r.json).v !== 3; }).map(function (c) { return c[2]; });
+var keptOff = [{ v: 1, realSand: false }, { v: 2, realSand: false }].map(function (first) {
+  var again = loadOf(S, loadOf(S, first).json);
+  again.values.realSand = false; S.save(again.values);
+  return loadOf(S, again.st.data[KEY]).values.realSand;
+});
+check(vBad.length === 0 && keptOff.every(function (on) { return on === false; }),
+  'the version steps: Real sand comes up on for a save of no version, of version 1 or of version 2 (a save of 1.21.1 with the switch off), once; the save then says version 3, and set off after that it stays off', vBad.join(', ') + (keptOff.join() === 'false,false' ? '' : ' kept: ' + keptOff.join()));
 // a made-up store: a record made from an older one, and one whose `from` throws
 var calls = [];
 var M = S.make([
@@ -666,7 +700,9 @@ function shapeProblems(store) {
     store.KEYS.forEach(function (k) {
       if (k === 'shape') return;
       if (!Object.is(old[k], withShape[k])) out.push(c[1] + ': ' + k + ' ' + show(old[k]) + ' without a shape, ' + show(withShape[k]) + ' with one');
-      if (Object.prototype.hasOwnProperty.call(c[0], k) && k !== 'v' && !Object.is(old[k], c[0][k]) && !(k === 'durationMs' || k === 'rounds')) out.push(c[1] + ': ' + k + ' ' + show(old[k]) + ' for the saved ' + show(c[0][k]));
+      // (both saves are of version 2: from version 3 Real sand comes up on)
+      var want = k === 'realSand' ? true : c[0][k];
+      if (Object.prototype.hasOwnProperty.call(c[0], k) && k !== 'v' && !Object.is(old[k], want) && !(k === 'durationMs' || k === 'rounds')) out.push(c[1] + ': ' + k + ' ' + show(old[k]) + ' for ' + show(want) + ' (saved ' + show(c[0][k]) + ')');
     });
   });
   Object.keys(SHAPES).forEach(function (id) {
@@ -836,9 +872,9 @@ function timeProblems(store) {
   var out = [], keys = store.KEYS, dflt = {};
   store.RECORDS.forEach(function (r) { dflt[r.id] = r.default; });
   var at = keys.indexOf('quick');
-  // (they were the last two until the background came after them, in 1.19.0: section 4e; and Headphones: Spatial after it, section 4g)
-  if (at < 0 || keys[at + 1] !== 'endsAt' || at !== keys.indexOf('silentRing') + 1 || keys.indexOf('silentRing') !== keys.indexOf('shape') + 5 || keys[at + 2] !== 'background' || keys[at + 3] !== 'spatial' || at + 4 !== keys.length)
-    out.push('the two records are not quick then endsAt, right after the shape and the Sound tab\'s five (silentRing), and then only the background and Headphones: Spatial: ' + keys.slice(-9).join(', '));
+  // (they were the last two until the background came after them, in 1.19.0: section 4e; then the sand's light, section 4f; and Headphones: Spatial after it, section 4g)
+  if (at < 0 || keys[at + 1] !== 'endsAt' || at !== keys.indexOf('silentRing') + 1 || keys.indexOf('silentRing') !== keys.indexOf('shape') + 5 || keys[at + 2] !== 'background' || keys[at + 3] !== 'sandLight' || keys[at + 4] !== 'spatial' || at + 5 !== keys.length)
+    out.push('the two records are not quick then endsAt, right after the shape and the Sound tab\'s five (silentRing), and then only the background, the sand\'s light and Headphones: Spatial: ' + keys.slice(-9).join(', '));
   if (dflt.quick !== QUICK_DEFAULT) out.push('quick\'s default is ' + show(dflt.quick));
   if (dflt.endsAt !== false) out.push('endsAt\'s default is ' + show(dflt.endsAt));
   // a save from before them: both defaults, every other setting as it gives it
@@ -886,16 +922,17 @@ check(tpAny.length >= QUICK_BAD.length - 8 && tpPart.length >= 3 && tpOrder.leng
   [tpAny.length, tpPart.length, tpOrder.length, tpOff.length, tpBefore.length].join(', ') + ' problems');
 
 /* ---- 4g. Headphones: Spatial --------------------------------------------------------------- */
-// A record after the background: `spatial`, false by default (the sound as it always was; the app
+// The last record (the 46th), after the sand's light: `spatial`, false by default (the sound as it always was; the app
 // never turns it on). A save from before it comes up false, every other setting as it gives it;
 // true and false are kept; anything else (a word, a number, null) is false, and saved so.
 var SPL_BAD = [['true', 'a word'], ['on', 'another word'], [1, 'a number'], [0, 'a nought'], [null, 'null'], [[true], 'an array'], [{ on: true }, 'an object']];
 function spatialProblems(store) {
   var out = [], keys = store.KEYS, dflt = {};
   store.RECORDS.forEach(function (r) { dflt[r.id] = r.default; });
-  if (keys.indexOf('spatial') < 0 || keys.indexOf('spatial') < keys.indexOf('background')) out.push('spatial is not a record after the background: ' + keys.slice(-4).join(', '));
+  if (keys[keys.length - 1] !== 'spatial' || keys[keys.length - 2] !== 'sandLight') out.push('spatial is not the last record, right after the sand\'s light: ' + keys.slice(-4).join(', '));
   if (dflt.spatial !== false) out.push('its default is ' + show(dflt.spatial));
-  [[SAVE_1_13, 'a save of 1.13.0'], [SAVE_1_10, 'a save of 1.10.0'], [Object.assign({}, SAVE_1_13, { shape: 'delta', sand: 'garnet', quick: '25,5,50,10,90,3', endsAt: true, background: 'light', silentRing: false }), 'a save of 1.20.0']].forEach(function (c) {
+  [[SAVE_1_13, 'a save of 1.13.0'], [SAVE_1_10, 'a save of 1.10.0'], [Object.assign({}, SAVE_1_13, { shape: 'delta', sand: 'garnet', quick: '25,5,50,10,90,3', endsAt: true, background: 'light', silentRing: false }), 'a save of 1.20.0'],
+    [Object.assign({}, SAVE_1_13, { v: 3, shape: 'delta', sand: 'garnet', quick: '25,5,50,10,90,3', endsAt: true, background: 'light', silentRing: false, sandLight: 'soft' }), 'a save of 1.22.1']].forEach(function (c) {
     var old = quickLoad(store, c[0]), withIt = quickLoad(store, Object.assign({}, c[0], { spatial: true })), without = quickLoad(store, Object.assign({}, c[0], { spatial: false }));
     if (old.spatial !== false) out.push(c[1] + ' came up with spatial ' + show(old.spatial));
     if (withIt.spatial !== true) out.push(c[1] + ' with it on came up with ' + show(withIt.spatial));
@@ -914,15 +951,16 @@ function spatialProblems(store) {
 }
 var splp = spatialProblems(S);
 check(splp.length === 0,
-  'Headphones: Spatial: a record after the background, off by default; a save of 1.13.0, 1.10.0 and 1.20.0 comes up with it off, every other setting as it gives it; on and off are kept; ' +
+  'Headphones: Spatial: the 46th and last record, after the sand\'s light, off by default; a save of 1.13.0, 1.10.0, 1.20.0 and 1.22.1 comes up with it off, every other setting as it gives it; on and off are kept; ' +
   SPL_BAD.length + ' other values (a word, a number, null, an array, an object) are off, and saved so',
   splp.slice(0, 4).join('; ') + (splp.length > 4 ? ' (' + splp.length + ' in all)' : ''));
 var splOn = spatialProblems(variant(function (o) { o.records[recAt(o, 'spatial')].default = true; }));
 var splFirst = spatialProblems(variant(function (o) { var r = o.records.splice(recAt(o, 'spatial'), 1); o.records.splice.apply(o.records, [recAt(o, 'background'), 0].concat(r)); }));
 var splNone = spatialProblems(variant(function (o) { o.records.splice(recAt(o, 'spatial'), 1); }));
-check(splOn.length >= 3 && splFirst.length >= 1 && splNone.length >= 3,
-  '... and a store with it on by default, one with it before the background, and one without the record are each found out (control)',
-  [splOn.length, splFirst.length, splNone.length].join(', ') + ' problems');
+var splBeforeLight = spatialProblems(variant(function (o) { var r = o.records.splice(recAt(o, 'spatial'), 1); o.records.splice.apply(o.records, [recAt(o, 'sandLight'), 0].concat(r)); }));
+check(splOn.length >= 3 && splFirst.length >= 1 && splBeforeLight.length >= 1 && splNone.length >= 3,
+  '... and a store with it on by default, one with it before the background, one with it before the sand\'s light, and one without the record are each found out (control)',
+  [splOn.length, splFirst.length, splBeforeLight.length, splNone.length].join(', ') + ' problems');
 
 /* ---- 4e. the background ------------------------------------------------------------------ */
 // One record after the Time tab's two, the last (the 44th): `background`, 'dark' by default (every
@@ -936,9 +974,9 @@ var BG_BAD = [['Light', 'another case'], ['auto', 'another word'], ['night', 'an
 function bgProblems(store) {
   var out = [], keys = store.KEYS, dflt = {};
   store.RECORDS.forEach(function (r) { dflt[r.id] = r.default; });
-  // (it was the last until Headphones: Spatial came after it: section 4g)
-  if (keys.length !== 45 || keys[43] !== 'background' || keys[42] !== 'endsAt' || keys[44] !== 'spatial')
-    out.push('the background is not the 44th record, right after endsAt and before only Headphones: Spatial: ' + keys.length + ' records, ' + keys.slice(-3).join(', '));
+  // (it was the last until the sand's light came after it: section 4f; and Headphones: Spatial after that, section 4g)
+  if (keys.length !== 46 || keys[43] !== 'background' || keys[42] !== 'endsAt' || keys[44] !== 'sandLight' || keys[45] !== 'spatial')
+    out.push('the background is not the 44th record, right after endsAt and before only the sand\'s light and Headphones: Spatial: ' + keys.length + ' records, ' + keys.slice(-3).join(', '));
   if (dflt.background !== 'dark') out.push('the background\'s default is ' + show(dflt.background));
   [[SAVE_1_13, 'a save of 1.13.0'], [SAVE_1_10, 'a save of 1.10.0'], [Object.assign({}, SAVE_1_13, { shape: 'delta', sand: 'garnet', finish: 'copper', quick: '25,5,50,10,90,3', endsAt: true }), 'a save of 1.18.0']].forEach(function (c) {
     var old = quickLoad(store, c[0]), withBg = quickLoad(store, Object.assign({}, c[0], { background: 'hours' }));
@@ -962,7 +1000,7 @@ function bgProblems(store) {
 }
 var bgp = bgProblems(S);
 check(bgp.length === 0,
-  'the background: the 44th record, after endsAt (only Headphones: Spatial after it), \'dark\' by default; a save of 1.13.0, 1.10.0 and 1.18.0 comes up dark, every other setting as it gives it; ' + BG_GOOD.join(', ') +
+  'the background: the 44th record, after endsAt (only the sand\'s light and Headphones: Spatial after it), \'dark\' by default; a save of 1.13.0, 1.10.0 and 1.18.0 comes up dark, every other setting as it gives it; ' + BG_GOOD.join(', ') +
   ' kept as they are; ' + BG_BAD.length + ' other values (another case or word, empty, a name every object has, not a string) are dark, and saved so',
   bgp.slice(0, 4).join('; ') + (bgp.length > 4 ? ' (' + bgp.length + ' in all)' : ''));
 var bgAny = bgProblems(withValid('background', undefined));
@@ -972,6 +1010,45 @@ var bgLoose = bgProblems(variant(function (o) { o.records[recAt(o, 'background')
 check(bgAny.length >= 5 && bgLight.length >= 3 && bgFirst.length >= 1 && bgLoose.length >= 4,
   '... and a store that keeps any background, one that is light by default, one with the background before endsAt, and one that keeps any word are each found out (control)',
   [bgAny.length, bgLight.length, bgFirst.length, bgLoose.length].join(', ') + ' problems');
+
+/* ---- 4f. the sand's light ------------------------------------------------------------------ */
+// The 45th record, right after the background (only Headphones: Spatial after it, section 4g): `sandLight`, 'sunlit' by default (the sand lit by
+// one key light, as the app comes from 1.21.0), else 'soft' (the even light of before). A save from
+// before it comes up sunlit, every other setting as it gives it; any other value is sunlit, and saved so.
+var SL_BAD = [['Soft', 'another case'], ['sun', 'another word'], ['', 'an empty string'], ['toString', 'a name every object has'],
+  [true, 'a boolean'], [0, 'a number'], [null, 'null'], [['soft'], 'an array']];
+function slProblems(store) {
+  var out = [], keys = store.KEYS, dflt = {};
+  store.RECORDS.forEach(function (r) { dflt[r.id] = r.default; });
+  if (keys.indexOf('sandLight') !== 44 || keys[keys.indexOf('sandLight') - 1] !== 'background') out.push('the sand\'s light is not the 45th record, right after the background: ' + keys.slice(-3).join(', '));
+  if (dflt.sandLight !== 'sunlit') out.push('the sand\'s light\'s default is ' + show(dflt.sandLight));
+  [[SAVE_1_13, 'a save of 1.13.0'], [SAVE_1_10, 'a save of 1.10.0'], [Object.assign({}, SAVE_1_13, { shape: 'delta', sand: 'garnet', quick: '25,5,50,10,90,3', endsAt: true, background: 'light' }), 'a save of 1.20.0']].forEach(function (c) {
+    var old = quickLoad(store, c[0]), withSl = quickLoad(store, Object.assign({}, c[0], { sandLight: 'soft' }));
+    if (old.sandLight !== 'sunlit') out.push(c[1] + ' came up with the sand\'s light ' + show(old.sandLight));
+    if (withSl.sandLight !== 'soft') out.push(c[1] + ' with the light soft came up with ' + show(withSl.sandLight));
+    keys.forEach(function (k) {
+      if (k !== 'sandLight' && !Object.is(old[k], withSl[k])) out.push(c[1] + ': ' + k + ' ' + show(old[k]) + ' without the sand\'s light, ' + show(withSl[k]) + ' with it');
+    });
+  });
+  SL_BAD.forEach(function (c) {
+    var st = Storage(JSON.stringify({ v: 2, sandLight: c[0], volume: 0.3 }), 'ok'), v = store.load(st.reach, '', REG_ALL);
+    store.save(v);
+    if (v.sandLight !== 'sunlit' || JSON.parse(st.data[KEY]).sandLight !== 'sunlit') out.push(c[1] + ' (' + JSON.stringify(c[0]) + ') came up as ' + show(v.sandLight));
+    if (v.volume !== 0.3) out.push(c[1] + ': the other settings of that save were not kept');
+  });
+  return out;
+}
+var slp = slProblems(S);
+check(slp.length === 0,
+  'the sand\'s light: the 45th record, after the background, \'sunlit\' by default; a save of 1.13.0, 1.10.0 and 1.20.0 comes up sunlit, every other setting as it gives it; soft kept as it is; ' +
+  SL_BAD.length + ' other values (another case or word, empty, a name every object has, not a string) are sunlit, and saved so',
+  slp.slice(0, 4).join('; ') + (slp.length > 4 ? ' (' + slp.length + ' in all)' : ''));
+var slAny = slProblems(withValid('sandLight', undefined));
+var slSoft = slProblems(variant(function (o) { o.records[recAt(o, 'sandLight')].default = 'soft'; }));
+var slFirst = slProblems(variant(function (o) { var r = o.records.splice(recAt(o, 'sandLight'), 1); o.records.splice.apply(o.records, [recAt(o, 'background'), 0].concat(r)); }));
+check(slAny.length >= 3 && slSoft.length >= 3 && slFirst.length >= 1,
+  '... and a store that keeps any value, one that is soft by default, and one with the sand\'s light before the background are each found out (control)',
+  [slAny.length, slSoft.length, slFirst.length].join(', ') + ' problems');
 
 /* ---- 5. save, a blocked storage, bindSwitch, loading ------------------------------------ */
 var st1 = Storage('{"v":2,"realSand":false,"theme":"lapis"}', 'ok'), v1 = S.load(st1.reach, '', REG);
@@ -1022,7 +1099,7 @@ check(heard.length === 1 && heard[0][0] === 'change' && order.join(' | ') === 'a
 // ... and it shows the loaded value from the moment it is bound, whatever the page's markup says
 /** Whether a store's bindSwitch sets the switch from the loaded value: one the markup has on for a value saved off, and the other way round. */
 function showsLoaded(store) {
-  var st = Storage('{"v":2,"realSand":false,"chime":true}', 'ok');
+  var st = Storage('{"v":3,"realSand":false,"chime":true}', 'ok');
   store.load(st.reach, '', REG);
   var off = { checked: true, addEventListener: function () {} }, on = { checked: false, addEventListener: function () {} };
   store.bindSwitch(off, 'realSand'); store.bindSwitch(on, 'chime');

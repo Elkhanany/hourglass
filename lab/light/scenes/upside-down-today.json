@@ -1,0 +1,12 @@
+{
+  "v": 1,
+  "name": "upside-down-today",
+  "about": "C1c, recommended (still 12): the phone held upside down a while after the swap; the room turns with the screen as today (the sand layer drawn turned by a half turn: the pile at the screen's top). The sheet shows it turned, as the user sees it: the glass right, the room upside down.",
+  "size": { "w": 393, "h": 852, "dpr": 3 },
+  "glass": { "shape": "classic", "q": 1.08 },
+  "light": { "kind": "sun" },
+  "edge": "#ece9e2",
+  "sand": { "name": "sahara-light", "turned": true },
+  "pose": { "scale": 1.4922, "roll": 0 },
+  "quality": { "optics": "all" }
+}

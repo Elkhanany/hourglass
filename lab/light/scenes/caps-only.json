@@ -1,0 +1,13 @@
+{
+  "v": 1,
+  "name": "caps-only",
+  "about": "Check 21: the frame's two caps without its posts, as in the owner's picture, walnut, Sahara.",
+  "size": { "w": 393, "h": 852, "dpr": 3 },
+  "glass": { "shape": "classic", "q": 1.08 },
+  "scene": { "frame": "caps" },
+  "light": { "kind": "sun" },
+  "edge": "#ece9e2",
+  "sand": { "name": "sahara-light" },
+  "pose": { "scale": 1.4922 },
+  "quality": { "optics": "all" }
+}

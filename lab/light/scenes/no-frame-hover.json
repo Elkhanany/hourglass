@@ -1,0 +1,13 @@
+{
+  "v": 1,
+  "name": "no-frame-hover",
+  "about": "C7, recommended (still 18): without the frame the glass hovers just above the table with a soft shadow.",
+  "size": { "w": 393, "h": 852, "dpr": 3 },
+  "glass": { "shape": "classic", "q": 1.08 },
+  "scene": { "frame": "none" },
+  "light": { "kind": "sun" },
+  "edge": "#ece9e2",
+  "sand": { "name": "sahara-light" },
+  "pose": { "scale": 1.4922 },
+  "quality": { "optics": "all" }
+}

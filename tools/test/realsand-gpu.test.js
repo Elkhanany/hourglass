@@ -14,8 +14,8 @@
  * test makes to the engine, on the instance.) Readbacks still come 1-3 frames late, as on the
  * phone. 10 s glasses (1,952 points), layered sand on.
  *
- *  BOOT    the switch on: the engine starts (pipelines, self-test), adopts the CPU sand and
- *          takes over: the row on (data-state), the canvas drawn, the GPU's points the ledger's, the audit
+ *  BOOT    Real sand on: the engine starts (pipelines, self-test), adopts the CPU sand and
+ *          takes over: state on (the report's, realSandReport) and no line at the Sand tab's foot (from 1.22.1 none in any state), the canvas drawn, the GPU's points the ledger's, the audit
  *          passes, the start-up times logged, the tone pass there;
  *  SOUND   before the start, the glass asleep: nothing of the bed is fed. Flicked along the glass
  *          (the classic Sim stepped in Node on the same motion beside it): it wakes, the bed
@@ -28,7 +28,12 @@
  *          flick feeds nothing (control). Shaken sideways at
  *          1.5 g and 5 Hz: no thump (as the classic), agitation and slides within a factor of 2
  *          of the classic sand's. Leaned 30 degrees: sound only as far as the sand moved (this
- *          small bed does not: silence). At rest again: nothing, and the glass sleeps;
+ *          small bed does not: silence), and the glass is seen to reach the 30 degrees, within 1
+ *          degree, as the classic Sim does. At rest again: nothing, and the glass sleeps. (Each move
+ *          stands in for the motion's flat, false, beside its heading and seenOrient, true: the glass
+ *          eases over 100 ms, as for a phone really held. From 1.22.1 a flat phone leaves the glass
+ *          standing, and the page's motion object, never started and with no reading, counts as flat:
+ *          motion.js starts it so; with the heading alone the glass stood);
  *  RUN     a 10 s glass to its end: the last point crosses within one frame after 00:00.0 (by
  *          the GPU's own record of its substep), no catch-up or residue transfer, the count 0
  *          within 3 frames of the end and never 0 while a point is above, every readback's
@@ -42,14 +47,62 @@
  *          count never goes back while the readback after the turn comes, which agrees with the
  *          ledger;
  *  POUR    0.5 s of + Sand, then real motion turning the glass over while sand is poured (a
- *          tilt swap with a pour): the time after each pour remAt(topAt(rem) + made) to 1e-6,
- *          every point poured on the GPU, the time after the swap remAt(total - nTop), and no
- *          readback with fewer points above than the target;
+ *          tilt swap with a pour; the phone held clear of flat, turned over, by W.hold): the time after each
+ *          pour remAt(topAt(rem) + made) to 1e-6, every point poured on the GPU, the time after
+ *          the swap remAt(total - nTop) (with no swap the check says how far the glass leaned and
+ *          what the motion said), and no readback with fewer points above than the target; then the
+ *          hold let go: none left, the motion object's flat and heading plain fields again, flat true;
  *  HIDDEN  30 s hidden (the glass ends meanwhile), then shown: one transfer moves what is owed,
  *          the audit passes, and the glass empties;
  *  LOSS    the device destroyed mid-run and reported lost: the CPU sand takes over in the same
  *          frame with the ledger's counts, the clock untouched, its canvas shown; Real sand is
  *          rebuilt and takes the sand back;
+ *  LIT     the sunlit sand (Tune's Light), on the engine's own canvas. Sunlit: the sand's side toward
+ *          the screen's left is the brighter by a set margin, in both looks; the control, on the
+ *          same grains: the sides' ratio over the base's canvas's (the same frame, the same pixels,
+ *          no light of the engine's: the bed's shape cancels) is 1 under Soft and at least the
+ *          margin under Sunlit. Soft is the picture of before: the grain renderer of the
+ *          base (LIT_BASE, its grains.mjs and grains.wgsl taken from git) draws the same points
+ *          with the same look in the same commands on a canvas of its own, and the two canvases
+ *          are equal byte for byte at rest, with the stream running, at every sampled frame of a
+ *          turn, and after it, the streaks set aside (from build 11 both draw every grain sharp);
+ *          under Sunlit they differ (the control). The streak (build 11): grains in free flight
+ *          drawn alone for a 60 Hz and a 30 Hz display are as long at both, a comet (the third
+ *          behind the grain under 0.6 of the alpha at it), in the light look as dark on the page at
+ *          the head and paler in the tail than TURN_BASE's, whose streak (one display frame) is
+ *          half as long again at 30 Hz and even (the controls). After that turn (the
+ *          engine's points now lie turned end for end) a new glass is lit from the screen's left
+ *          as before. Through a second full turn, under Sunlit, the key the grains are drawn with,
+ *          as the screen shows the canvas, stays the room's (KEY_LIGHT) in every frame, the
+ *          swap's too, and while the glass leans on its way over the lit side is the screen's
+ *          left; the key turned back by the rotor's CSS angle as it stood when the frame was
+ *          drawn, the rule the bead's light of before goes by, is a frame behind the turn (the
+ *          control). (Once turned over the bed lies to one side of the glass, all of it on the
+ *          lit side or the shaded one: no flanks to compare, so the new glass is.)
+ *  RELIEF  the sunlit sand's beds thrown about (release 1.21.1, engine build 10): a full 60-minute glass
+ *          of layered Rose Quartz, drawn three times in each frame from the same points: by the engine,
+ *          by the grain renderer of LIT_BASE (the soft picture: no light of the engine's) and by the
+ *          sunlit grain renderer of RELIEF_BASE (release 1.21.0, the beds' tops their highest points). On
+ *          each canvas the light's own share, in 6 x 6 px blocks the log of the luminance over the soft
+ *          picture's: settled, in both looks, its largest step between neighbouring columns across the
+ *          bed's top 50 pt gives the bound (twice it); sloshed (the phone held clear of flat at 43 degrees
+ *          for half a second and back, by W.hold: the glass is seen to lean between 33 and 44 degrees, 37.6
+ *          by its 240 ms ease) and shaken (1.5 g from side to side, 5 Hz), in both looks, the engine's light
+ *          has no step over the bound and no straight vertical edge over 6 blocks (36 px), while RELIEF_BASE's,
+ *          on the same grains in the same frames, goes over on one measure or both (the control: its bars and
+ *          blocks); and the settled bed is lit from the screen's left by LIT's margin. About 13 minutes with
+ *          the engine's start.
+ *          With --shots: each canvas of each frame measured (relief-<sand>-<look>-<moment>-<eng|old|soft>.png),
+ *          sand poured in and a flip under way besides; HOURGLASS_RELIEF_SANDS=rosequartz,sahara for more sands;
+ *  TURNED  the sunlit sand's relief with gravity not down the grid: a glass held turned past the level (by
+ *          a finger, or a phone that holds it so), or on its side. A bed of points laid in the upper bulb
+ *          and drawn by a grain renderer of this tree and one of TURN_BASE (release 1.21.1, engine build 10),
+ *          each with its own relief pass, three frames, the relief read back: upright the two agree to the
+ *          bit (the bed's surface its top, trusted); turned over (gravity up the grid, the bed against the
+ *          cap) this tree finds the bed's free face, trusted and lit as the same face upright is (it faces
+ *          the room's up), while TURN_BASE takes the bed's end against the cap for its surface and shades it
+ *          (the control); on its side (gravity across the grid) this tree trusts no column (the bed lies
+ *          against a wall: the columns stand for no surface), while TURN_BASE trusts them (the control);
  *  SHAPES  each glass shape Tune offers, the page loaded in it (release 1.15.0): a 60-minute glass
  *          filled to its cap (the clock's full glass for that shape) with exactly the ledger's
  *          points on the GPU, none outside, the GPU's glass the shape's own; then a 10 s glass
@@ -66,7 +119,7 @@
  * browsers at once.
  *
  * --only <case>[,<case>...] runs those cases alone (the names above, any letter case; they run
- * in the order the log prints them: BOOT, SOUND, RUN, RESET, FLIP, POUR, HIDDEN, LOSS, SHAPES,
+ * in the order the log prints them: BOOT, SOUND, RUN, RESET, FLIP, POUR, HIDDEN, LOSS, LIT, RELIEF, TURNED, SHAPES,
  * whatever the order named), and the last line names them, so the run is never read as the
  * whole suite; a name that is not a case is an error that lists the cases. The page is always
  * loaded and the engine started (BOOT's checks only when BOOT is named), and a case sets up
@@ -93,7 +146,21 @@ for (var i = 2; i < process.argv.length; i++) {
   else if (process.argv[i] === '--shapes') shapesArg = process.argv[++i] || '';
 }
 // the cases, in the order they run (whatever the order --only names them in)
-var CASES = ['BOOT', 'SOUND', 'RUN', 'RESET', 'FLIP', 'POUR', 'HIDDEN', 'LOSS', 'SHAPES'];
+var CASES = ['BOOT', 'SOUND', 'RUN', 'RESET', 'FLIP', 'POUR', 'HIDDEN', 'LOSS', 'LIT', 'RELIEF', 'TURNED', 'SHAPES'];
+// LIT: the commit whose grain renderer draws "the picture of before" (HOURGLASS_SOFT_BASE names another; render-unit's too)
+var LIT_BASE = process.env.HOURGLASS_SOFT_BASE || '19c84db';
+// RELIEF: the commit whose sunlit sand is "the light of before" (release 1.21.0, engine build 9: the beds' tops from the highest point)
+var RELIEF_BASE = process.env.HOURGLASS_RELIEF_BASE || '2aba504';
+// TURNED: the commit whose relief scans every bed from its bulb's floor up, whichever way gravity holds it (release 1.21.1, engine build 10)
+var TURN_BASE = process.env.HOURGLASS_TURN_BASE || 'bc25789';
+// LIT, RELIEF: the sunlit sand's side toward the screen's left is the brighter by at least this much
+var SUN_LIT = 1.2;
+// SOUND, RELIEF: the glass leaned by motion (a phone held clear of flat) reaches the lean asked, so that what is checked
+// after it is not met by a glass that stood. SOUND's lean of 30 degrees, held a second: within this many degrees of it
+// (30.00 measured, as the classic Sim's). RELIEF's slosh, 43 degrees for half a second: within these degrees (the ease
+// of 240 ms gives 37.6 by then; measured 37.6 and 37.9; with grav.target alone, the drive these cases used, which
+// leaned the glass only until 1.22.1, 0: the glass stood).
+var LEAN_SOUND = 1, LEAN_SLOSH = [33, 44];
 var ONLY = null;
 if (onlyArg !== null) {
   ONLY = onlyArg.split(',').map(function (s) { return s.trim().toUpperCase(); }).filter(Boolean);
@@ -195,12 +262,30 @@ function virtualClock() {
 /**
  * In the page, once Real sand is live: the watch over every frame and every readback.
  * W.cross: the wall time of the last crossing (its substep within its run's span); W.audit: the
- * audits that failed; W.pours, W.swaps: the pour and swap sites; W.frames: each frame's count.
+ * audits that failed; W.pours, W.swaps: the pour and swap sites; W.frames: each frame's count;
+ * W.lean: the glass's largest lean in the room since a case set it to 0; W.hold(): the phone held.
  */
 function installWatch() {
   var H = window.Hourglass, rs = H.realSand, T = H.timer, V = window.__vt;
-  var W = window.__watch = { cross: null, audits: 0, audit: [], pours: [], swaps: [], frames: [], keep: false };
+  var W = window.__watch = { cross: null, audits: 0, audit: [], pours: [], swaps: [], frames: [], keep: false, lean: 0, holdWas: null };
   rs._chooseRate = function () { this.rate.hz = 480; };       // the design's virtual clock: auto Hz held at 480
+  /**
+   * The phone held clear of flat at `heading` (radians on the screen, 0 down it): the motion object's flat set false and
+   * its heading set so, which app.js's gravTarget leans the glass to in each frame. seenOrient is left false, so the glass
+   * eases over 240 ms (app.js stepGravity), as POUR's turn and RELIEF's slosh did before 1.22.1; a phone really held eases
+   * over 100 ms, since motion.js sets flat false only in the reading that sets seenOrient true. (From 1.22.1 a flat phone
+   * leaves the glass standing whatever grav.target was set to, and the page's motion object, never started and with no
+   * reading, counts as flat: motion.js starts it so.) null: the motion object's own flat and heading back as they were.
+   */
+  W.hold = function (heading) {
+    var mo = H.motion;
+    if (W.holdWas) ['flat', 'heading'].forEach(function (k) { if (W.holdWas[k]) Object.defineProperty(mo, k, W.holdWas[k]); else delete mo[k]; });
+    W.holdWas = null;
+    if (heading === null) return;
+    W.holdWas = { flat: Object.getOwnPropertyDescriptor(mo, 'flat') || null, heading: Object.getOwnPropertyDescriptor(mo, 'heading') || null };
+    Object.defineProperty(mo, 'flat', { configurable: true, get: function () { return false; } });
+    Object.defineProperty(mo, 'heading', { configurable: true, get: function () { return heading; } });
+  };
   var onTally = rs._onTally;
   rs._onTally = function (w, t, tSim, parity) {
     onTally.call(this, w, t, tSim, parity);
@@ -259,10 +344,365 @@ function installWatch() {
     var s = W.swaps[W.swaps.length - 1];
     if (s && s.rem === undefined && s.at === V.frames) { s.rem = T.rem; s.want = H.remAt(s.total - s.top); }
     var t = rs._tally;
-    var fr = H.sim.frame;
+    var fr = H.sim.frame, lean = H.sim.tilt - H.grav.base;
+    // (the phone's roll as app.js reads it, sim.tilt - grav.base: a swap turns both by pi)
+    lean = Math.abs(Math.atan2(Math.sin(lean), Math.cos(lean)));
+    if (lean > W.lean) W.lean = lean;
     if (W.keep) W.frames.push({ f: V.frames, now: Date.now(), rem: T.rem, state: T.state, nTop: H.sim.nTop, above: t ? t.above : -1,
       th: fr.thump[0] + fr.thump[2] + fr.slam[0], agit: H.sim.agitation() });
   };
+}
+
+
+/**
+ * LIT, in the page: the base's grain renderer (its module and shader, given as text) beside the engine's own, on a
+ * canvas of its own, drawing the same points with the same look in the same commands; and what each drawn frame's
+ * key is on the screen. window.__lit: same() compares the two canvases, flanks() measures the engine's.
+ */
+async function installLit(a) {
+  var H = window.Hourglass, rs = H.realSand, g = rs.grains, V = window.__vt, K0 = window.HourglassPhysics.KEY_LIGHT;
+  var url = URL.createObjectURL(new Blob([a.mjs], { type: 'text/javascript' }));
+  var mod = await import(url);
+  var c0 = document.createElement('canvas');
+  c0.width = rs.canvas.width; c0.height = rs.canvas.height;
+  var g0 = new mod.GrainRenderer(rs.device, c0, { offscreen: true });
+  await g0.init({ module: function (device) { return Promise.resolve(device.createShaderModule({ code: a.wgsl })); } });
+  g0.bind(rs.solver.buffers.particles);
+  g0.setWarp(rs.glass.warp, rs.glass.cx, rs.glass.cy);
+  var L = window.__lit = { draws: 0, pair: 0, look: null, track: null, g0: g0 };
+  var setPal = g.setPalette.bind(g);
+  g.setPalette = function (p) { setPal(p); g0.setPalette(p); };
+  rs.setPalette();
+  var enc = g.encode.bind(g), pres = g.present.bind(g);
+  g.encode = function (e, n, look) {
+    var both = !g.copyPending && !g0.copyPending;
+    if (L.noStreak) look = Object.assign({}, look, { exposure: 0 });
+    enc(e, n, look); g0.encode(e, n, look);
+    L.draws++; L.look = look;
+    if (both) L.pair = L.draws;             // (this frame's picture reaches both canvases)
+  };
+  g.present = function () { return Promise.all([pres(), g0.present()]); };
+  /** Until both canvases hold what was last drawn. */
+  L.settle = async function () {
+    for (var k = 0; k < 400 && (g.copyPending || g0.copyPending || g.copyQueued || g0.copyQueued); k++) await V.realSleep(5);
+  };
+  /** One frame whose picture both canvases hold (asleep, the glass is drawn again for it). */
+  L.frame = async function () {
+    await L.settle();
+    var d = L.draws;
+    if (rs.stats().mode === 'asleep') rs._redraw = true;
+    await V.frame();
+    await L.settle();
+    return L.draws > d && L.pair === L.draws;
+  };
+  /** The two canvases, pixel for pixel: how many differ, of how many drawn. */
+  L.same = function () {
+    var w = rs.canvas.width, h = rs.canvas.height;
+    var p = rs.canvas.getContext('2d').getImageData(0, 0, w, h).data, q = c0.getContext('2d').getImageData(0, 0, w, h).data, n = 0, drawn = 0;
+    for (var i = 0; i < p.length; i += 4) {
+      if (p[i + 3] || q[i + 3]) drawn++;
+      if (p[i] !== q[i] || p[i + 1] !== q[i + 1] || p[i + 2] !== q[i + 2] || p[i + 3] !== q[i + 3]) n++;
+    }
+    return { differ: n, drawn: drawn };
+  };
+  /** How the screen shows the canvas: the rotor's turn, and half a turn more while it holds a picture from before a swap (rad, clockwise). */
+  L.shown = function () { return rs._rotorAngle() + (rs._cssTurned ? Math.PI : 0); };
+  function lin(c) { c /= 255; return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); }
+  /**
+   * The sand on the engine's canvas, left and right of its own middle as the screen shows it: the mean relative
+   * luminance of each side (a twentieth of the canvas's width clear of the middle), and their ratio. And the same
+   * pixels on the base's canvas, which drew the very same grains in the very same frame without any light of the
+   * engine's: their ratio there (base), and the engine's ratio over it (rel). How the bed happens to settle (more
+   * of a deeper layer on one side, a steeper flank) is in both canvases alike and cancels in rel: rel is the
+   * light's own share, 1 for a sand that no light of the engine's touches.
+   */
+  L.flanks = function () {
+    var w = rs.canvas.width, h = rs.canvas.height, d = rs.canvas.getContext('2d').getImageData(0, 0, w, h).data;
+    var e = c0.getContext('2d').getImageData(0, 0, w, h).data;
+    var th = L.shown(), c = Math.cos(th), sn = Math.sin(th), x, y, i, n = 0, mx = 0, xs;
+    for (y = 0; y < h; y += 2) for (x = 0; x < w; x += 2) { i = (y * w + x) * 4; if (d[i + 3] < 200) continue; n++; mx += (x - w / 2) * c - (y - h / 2) * sn; }
+    if (!n) return { n: 0, ratio: NaN, base: NaN, rel: NaN };
+    mx /= n;
+    var S = [0, 0, 0, 0], B = [0, 0, 0, 0], gap = w / 20;
+    for (y = 0; y < h; y += 2) for (x = 0; x < w; x += 2) {
+      i = (y * w + x) * 4;
+      if (d[i + 3] < 200) continue;
+      xs = (x - w / 2) * c - (y - h / 2) * sn - mx;
+      var k = xs < -gap ? 0 : (xs > gap ? 2 : -1);
+      if (k < 0) continue;
+      S[k] += 0.2126 * lin(d[i]) + 0.7152 * lin(d[i + 1]) + 0.0722 * lin(d[i + 2]); S[k + 1]++;
+      if (e[i + 3] < 200) continue;                         // (the base's own sums: the pixels both canvases hold)
+      B[k] += 0.2126 * lin(e[i]) + 0.7152 * lin(e[i + 1]) + 0.0722 * lin(e[i + 2]); B[k + 1]++;
+    }
+    var ratio = (S[0] / S[1]) / (S[2] / S[3]), base = (B[0] / B[1]) / (B[2] / B[3]);
+    return { n: n, left: S[0] / S[1], right: S[2] / S[3], ratio: ratio, base: base, rel: ratio / base, theta: th };
+  };
+  /**
+   * A drawn frame's key as the screen shows it (the canvas's axes turned by the shown angle): how far from the
+   * room's key (KEY_LIGHT) the key the grains were lit with lies, and the key turned back by the rotor's CSS
+   * angle as it was when the frame was drawn (look.light: the rule the bead's light of before goes by).
+   */
+  L.keyOff = function () {
+    var look = L.look, th = L.shown(), c = Math.cos(th), sn = Math.sin(th);
+    function off(kx, ky) { var sx = c * kx + sn * ky, sy = -sn * kx + c * ky; return Math.hypot(sx - K0[0], sy - K0[1]); }
+    var a = look.light, ca = Math.cos(a), sa = Math.sin(a);
+    return { lit: look.lit ? off(look.lit.key[0], look.lit.key[1]) : null, old: off(ca * K0[0] - sa * K0[1], sa * K0[0] + ca * K0[1]),
+      theta: th, parity: rs.valve.parity, fresh: !!(look.lit && look.lit.fresh) };
+  };
+}
+
+/**
+ * LIT, the streak, in the page: nine grains in free flight (no sand round them, two cells apart across the lower
+ * bulb), falling at 360 cells/s, drawn alone by a grain renderer of the tree served and by one of `a` (TURN_BASE's
+ * grains.mjs, grains.wgsl and relief.wgsl), each on a canvas of its own, with the engine's look as it is, for a display
+ * of 60 Hz and one of 30 Hz (the engine's frames that far apart: rs._rafLog). This tree takes the engine's own
+ * exposure at each; TURN_BASE takes its own rule, one display frame (exposure(1, the display's frame, hz)). Each
+ * grain's streak, in the pixel column through it: its length (alpha over 8), the mean alpha of its third at the
+ * grain (the head) and of its third behind it (the tail), and the darkest pixel of each on the page's own ground.
+ * -> { now: { 60, 30 }, old: { 60, 30 } }, each { len, head, tail, headY, tailY, n } (medians over the grains).
+ */
+async function streaks(a) {
+  var H = window.Hourglass, rs = H.realSand, dev = rs.device, gl = rs.glass, hz = rs.rate.hz;
+  var bg = getComputedStyle(document.body).backgroundColor.match(/[0-9.]+/g).map(Number);
+  var pal = null, sp = rs.grains.setPalette;
+  rs.grains.setPalette = function (p) { pal = p; sp(p); };
+  rs.setPalette();
+  rs.grains.setPalette = sp;
+  async function renderer(mjs, wgsl, relief) {
+    var mod = await import(URL.createObjectURL(new Blob([mjs], { type: 'text/javascript' })));
+    var c = document.createElement('canvas'); c.width = rs.canvas.width; c.height = rs.canvas.height;
+    var g = new mod.GrainRenderer(dev, c, { offscreen: true });
+    await g.init({ module: function (d, name) { return Promise.resolve(d.createShaderModule({ code: name === 'relief' ? relief : wgsl })); } });
+    g.setWarp(gl.warp, gl.cx, gl.cy, rs._halfRows(), gl.W);
+    if (rs._toneTable) g.setTones(rs._toneTable);
+    if (pal) g.setPalette(pal);
+    return g;
+  }
+  async function text(u) { return (await fetch(u)).text(); }
+  var now = await renderer(await text('realsand/grains.mjs'), await text('realsand/shaders/grains.wgsl'), await text('realsand/shaders/relief.wgsl'));
+  var old = await renderer(a.mjs, a.wgsl, a.relief);
+  /** The engine's look for a display whose frames come ms apart, and that display's frame as the engine reads it. */
+  function lookAt(ms) {
+    var log0 = rs._rafLog, L = [];
+    for (var i = 60; i >= 0; i--) L.push(1e6 - i * ms);
+    rs._rafLog = L;
+    var look = Object.assign({}, rs._look(hz), { sweep: null }), d = rs._displayMs();
+    rs._rafLog = log0;
+    return { look: look, display: d };
+  }
+  var N = 9, y = Math.round(gl.cy * 0.5), v = 360, pts = [], d = new Float32Array(N * 24);
+  for (var k = 0; k < N; k++) {
+    var x = Math.round(gl.cx) + 2 * (k - 4) + 0.5;
+    pts.push([x, y + 0.5]);
+    d[k * 24] = x; d[k * 24 + 1] = y + 0.5; d[k * 24 + 3] = -v / hz; d[k * 24 + 15] = 1; d[k * 24 + 20] = (k * 37) & 255; d[k * 24 + 21] = 0;
+  }
+  var buf = dev.createBuffer({ size: d.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+  dev.queue.writeBuffer(buf, 0, d);
+  function lin(c) { c /= 255; return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); }
+  function med(xs) { xs = xs.slice().sort(function (p, q) { return p - q; }); return xs.length ? xs[xs.length >> 1] : NaN; }
+  async function draw(g, look) {
+    g.bind(buf);
+    for (var f = 0; f < 2; f++) {
+      var lk = look.lit ? Object.assign({}, look, { lit: Object.assign({}, look.lit, { fresh: f === 0, frame: f }) }) : look;
+      var enc = dev.createCommandEncoder();
+      g.encode(enc, N, lk);
+      dev.queue.submit([enc.finish()]);
+      await g.present();
+    }
+    var c = g.canvas, w = c.width, h = c.height, px = c.getContext('2d').getImageData(0, 0, w, h).data, out = [];
+    function A(xx, yy) { return xx < 0 || yy < 0 || xx >= w || yy >= h ? 0 : px[(yy * w + xx) * 4 + 3]; }
+    /** The pixel on the page's ground, its relative luminance. */
+    function onPage(i) { var al = px[i + 3] / 255, s = 0, wt = [0.2126, 0.7152, 0.0722]; for (var j = 0; j < 3; j++) s += wt[j] * lin(px[i + j] * al + bg[j] * (1 - al)); return s; }
+    pts.forEach(function (p) {
+      var cx = ((look.m[0] * p[0] + look.m[1] * p[1] + look.o[0]) + 1) / 2 * w, cy = (1 - (look.m[2] * p[0] + look.m[3] * p[1] + look.o[1])) / 2 * h;
+      var best = null;
+      for (var xx = Math.round(cx) - 3; xx <= Math.round(cx) + 3; xx++) {
+        var y0 = Math.round(cy);
+        for (var dy = 0; dy <= 3 && A(xx, y0) <= 8; dy++) y0 = A(xx, Math.round(cy) - dy) > 8 ? Math.round(cy) - dy : Math.round(cy) + dy;
+        if (A(xx, y0) <= 8) continue;
+        var top = y0, bot = y0;
+        while (A(xx, top - 1) > 8) top--;
+        while (A(xx, bot + 1) > 8) bot++;
+        if (!best || bot - top > best.bot - best.top) best = { x: xx, top: top, bot: bot };
+      }
+      if (!best) return;
+      // the head is the end at the grain (where it is now), the tail the end it came from
+      var n = best.bot - best.top + 1, t3 = Math.max(1, Math.floor(n / 3)), headAtBot = Math.abs(best.bot - cy) < Math.abs(best.top - cy);
+      var hs = 0, ts = 0, hY = 1, tY = 1;
+      for (var j = 0; j < t3; j++) {
+        var yh = headAtBot ? best.bot - j : best.top + j, yt = headAtBot ? best.top + j : best.bot - j;
+        var ih = (yh * w + best.x) * 4, it = (yt * w + best.x) * 4;
+        hs += px[ih + 3]; ts += px[it + 3]; hY = Math.min(hY, onPage(ih)); tY = Math.min(tY, onPage(it));
+      }
+      out.push({ len: n, head: hs / t3 / 255, tail: ts / t3 / 255, headY: hY, tailY: tY });
+    });
+    function m(k) { return med(out.map(function (o) { return o[k]; })); }
+    return { len: m('len'), head: m('head'), tail: m('tail'), headY: m('headY'), tailY: m('tailY'), n: out.length };
+  }
+  var r = { now: {}, old: {}, page: bg, hz: hz };
+  var rates = { 60: 1000 / 60, 30: 1000 / 30 };
+  for (var key in rates) {
+    var at = lookAt(rates[key]);
+    r.display = r.display || {}; r.display[key] = at.display;
+    r.exposure = r.exposure || {}; r.exposure[key] = at.look.exposure;
+    r.now[key] = await draw(now, at.look);
+    r.old[key] = await draw(old, Object.assign({}, at.look, { exposure: at.display / 1000 * hz }));
+  }
+  buf.destroy();
+  return r;
+}
+
+/**
+ * TURNED, in the page: a bed of points (four to a cell, crowded and still) in the upper bulb, given to a grain
+ * renderer of the tree served and to one of `a` (TURN_BASE's grains.mjs, grains.wgsl and relief.wgsl), each bound
+ * to it alone and drawn three frames with the engine's own sunlit look, turned by th (the glass's angle against the
+ * room: gravity and the key turned together, as RealSand._litLook turns them); then each one's relief read back.
+ * -> { upright, turned, side: { now, old: [the upper bulb's relief, 4 floats a column] , bed }, grid } or { error }
+ */
+async function turnedRelief(a) {
+  var H = window.Hourglass, rs = H.realSand, dev = rs.device, gl = rs.glass, K0 = rs.P && rs.P.KEY_LIGHT;
+  var base = rs._look(rs.rate.hz);
+  if (!base || !base.lit || !K0 || !rs._toneTable) return { error: 'no sunlit look to start from (lit ' + !!(base && base.lit) + ', tones ' + !!rs._toneTable + ')' };
+  var W = gl.W, Rn = gl.warp.length, cl = Math.floor(gl.cy), cx = Math.round(gl.cx), Gg = rs.Gg;
+  async function renderer(mjs, wgsl, relief) {
+    var mod = await import(URL.createObjectURL(new Blob([mjs], { type: 'text/javascript' })));
+    var c = document.createElement('canvas'); c.width = rs.canvas.width; c.height = rs.canvas.height;
+    var g = new mod.GrainRenderer(dev, c, { offscreen: true });
+    await g.init({ module: function (d, name) { return Promise.resolve(d.createShaderModule({ code: name === 'relief' ? relief : wgsl })); } });
+    g.setWarp(gl.warp, gl.cx, gl.cy, rs._halfRows(), W);
+    g.setTones(rs._toneTable);
+    return g;
+  }
+  async function text(u) { return (await fetch(u)).text(); }
+  var now = await renderer(await text('realsand/grains.mjs'), await text('realsand/shaders/grains.wgsl'), await text('realsand/shaders/relief.wgsl'));
+  var old = await renderer(a.mjs, a.wgsl, a.relief);
+  /** The cells [x0, x1] x [y0, y1], four points a cell. */
+  function bed(x0, x1, y0, y1) {
+    var n = (x1 - x0 + 1) * (y1 - y0 + 1) * 4, d = new Float32Array(n * 24), k = 0;
+    for (var x = x0; x <= x1; x++) for (var y = y0; y <= y1; y++) for (var i = 0; i < 4; i++, k++) {
+      d[k * 24] = x + 0.25 + 0.5 * (i & 1); d[k * 24 + 1] = y + 0.25 + 0.5 * (i >> 1); d[k * 24 + 15] = 1; d[k * 24 + 21] = 1;
+    }
+    var b = dev.createBuffer({ size: d.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+    dev.queue.writeBuffer(b, 0, d);
+    return { buf: b, n: n, x0: x0, x1: x1, y0: y0, y1: y1 };
+  }
+  async function draw(g, b, th) {
+    var c = Math.cos(th), s = Math.sin(th), L = [c * K0[0] - s * K0[1], s * K0[0] + c * K0[1], K0[2]];
+    var hl = Math.hypot(L[0], L[1], L[2] + 1), Hh = [L[0] / hl, L[1] / hl, (L[2] + 1) / hl], down = [Gg * s, -Gg * c];
+    g.bind(b.buf);
+    for (var f = 0; f < 3; f++) {
+      var look = Object.assign({}, base, { sweep: null, lit: Object.assign({}, base.lit, { key: L, half: Hh, down: down, g: Gg, side: down[1] > 1e-6 ? -1 : 1, fresh: f === 0, frame: f }) });
+      var enc = dev.createCommandEncoder();
+      g.encode(enc, b.n, look);
+      dev.queue.submit([enc.finish()]);
+    }
+    var src = g.reliefBufs[g.reliefAt], st = dev.createBuffer({ size: src.size, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+    var e2 = dev.createCommandEncoder(); e2.copyBufferToBuffer(src, 0, st, 0, src.size); dev.queue.submit([e2.finish()]);
+    await st.mapAsync(GPUMapMode.READ);
+    var out = Array.prototype.slice.call(new Float32Array(st.getMappedRange().slice(0)), 0, 4 * W);   // (the upper bulb's columns)
+    st.unmap(); st.destroy();
+    return out;
+  }
+  var r = { grid: { W: W, rows: Rn, cl: cl, cx: cx } };
+  // upright: the bed from the bulb's floor (the neck) up 12 cells; turned over: against the cap, its free face 14 over the neck;
+  // on its side: against the right wall
+  var cases = { upright: [0, bed(cx - 8, cx + 8, cl + 1, cl + 12)], turned: [Math.PI, bed(cx - 8, cx + 8, cl + 14, Rn - 3)], side: [Math.PI / 2, bed(cx + 2, cx + 10, cl + 1, Rn - 3)] };
+  for (var k in cases) {
+    var th = cases[k][0], b = cases[k][1];
+    r[k] = { now: await draw(now, b, th), old: await draw(old, b, th), bed: { x0: b.x0, x1: b.x1, y0: b.y0, y1: b.y1 } };
+    b.buf.destroy();
+  }
+  return r;
+}
+
+/**
+ * RELIEF, in the page (after installLit): the sunlit sand of RELIEF_BASE (its grains.mjs, grains.wgsl and relief.wgsl
+ * taken from git) drawn beside the engine's own and the soft picture, on a canvas of its own, from the same points with
+ * the same look in the same commands. window.__lit.bars(which) measures a canvas's light against the soft picture's.
+ */
+async function installRelief(a) {
+  var H = window.Hourglass, rs = H.realSand, g = rs.grains, L = window.__lit, c0 = L.g0.canvas;
+  var url = URL.createObjectURL(new Blob([a.mjs], { type: 'text/javascript' }));
+  var mod = await import(url);
+  var c1 = document.createElement('canvas');
+  c1.width = rs.canvas.width; c1.height = rs.canvas.height;
+  var g1 = new mod.GrainRenderer(rs.device, c1, { offscreen: true });
+  await g1.init({ module: function (device, name) { return Promise.resolve(device.createShaderModule({ code: name === 'relief' ? a.relief : a.wgsl })); } });
+  g1.bind(rs.solver.buffers.particles);
+  g1.setWarp(rs.glass.warp, rs.glass.cx, rs.glass.cy, rs._halfRows(), rs.glass.W);
+  L.g1 = g1; L.oldPair = 0;
+  var enc = g.encode, pres = g.present, settle = L.settle, V = window.__vt;
+  g.encode = function (e, n, look) {
+    var free = !g1.copyPending;
+    if (rs._toneTable) g1.setTones(rs._toneTable);
+    enc(e, n, look); g1.encode(e, n, look);
+    if (free) L.oldPair = L.draws;
+  };
+  g.present = function () { return Promise.all([pres(), g1.present()]); };
+  L.settle = async function () {
+    await settle();
+    for (var k = 0; k < 400 && (g1.copyPending || g1.copyQueued); k++) await V.realSleep(5);
+  };
+  function lin(c) { c /= 255; return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); }
+  /**
+   * A canvas's light against the soft picture of the same grains (the base's canvas, the same frame), upright: the
+   * canvas in blocks of 6 x 6 pixels, each the log of its mean relative luminance over the soft picture's (the pixels
+   * both hold; a block whose pixels are under three fifths drawn in either is left out). Per column of blocks and per
+   * bulb (the canvas's halves), the bed's top band: the first 18 drawn blocks down from its top (108 px, about 50 pt):
+   * cols, their means. step: the largest difference between neighbouring columns (both with at least 9 blocks, and
+   * two more drawn columns beyond each); run: the longest straight vertical edge in that band, in blocks: neighbouring blocks across
+   * a column boundary differing by more than EDGE in the same direction, block under block (with two drawn blocks
+   * beyond each of the pair). (The columns at the bed's sides are left out: the contact shade at the glass is the
+   * light's own edge there, along the wall.)
+   */
+  L.bars = function (which, EDGE) {
+    var src = which === 'old' ? c1 : rs.canvas, w = src.width, h = src.height;
+    var d = src.getContext('2d').getImageData(0, 0, w, h).data, e = c0.getContext('2d').getImageData(0, 0, w, h).data;
+    var B = 6, nx = Math.floor(w / B), ny = Math.floor(h / B), r = new Float32Array(nx * ny).fill(NaN), bx, by, x, y, i;
+    for (by = 0; by < ny; by++) for (bx = 0; bx < nx; bx++) {
+      var sa = 0, sb = 0, n = 0;
+      for (y = by * B; y < by * B + B; y++) for (x = bx * B; x < bx * B + B; x++) {
+        i = (y * w + x) * 4;
+        if (d[i + 3] < 200 || e[i + 3] < 200) continue;
+        n++;
+        sa += 0.2126 * lin(d[i]) + 0.7152 * lin(d[i + 1]) + 0.0722 * lin(d[i + 2]);
+        sb += 0.2126 * lin(e[i]) + 0.7152 * lin(e[i + 1]) + 0.0722 * lin(e[i + 2]);
+      }
+      if (n >= 0.6 * B * B && sa > 0 && sb > 0) r[by * nx + bx] = Math.log(sa / sb);
+    }
+    var out = { step: 0, stepAt: null, run: 0, runAt: null, cols: [], blocks: 0 }, half = Math.floor(ny / 2);
+    [[0, half], [half, ny]].forEach(function (span, bulb) {
+      var col = [], band = [];
+      for (bx = 0; bx < nx; bx++) {
+        var s = 0, k = 0, b0 = -1, b1 = -1;
+        for (by = span[0]; by < span[1] && k < 18; by++) { var v = r[by * nx + bx]; if (v === v) { if (!k) b0 = by; s += v; k++; b1 = by; } else if (k) break; }
+        col.push(k >= 9 ? s / k : NaN);
+        band.push([b0, b1]);
+      }
+      // (the two columns at each side of the bed left out: the contact shade at the glass is the light's own edge there)
+      var inner = col.map(function (v, k) { return k >= 2 && k + 2 < col.length && col[k - 2] === col[k - 2] && col[k + 2] === col[k + 2] ? v : NaN; });
+      for (bx = 0; bx + 1 < nx; bx++) {
+        var q = Math.abs(inner[bx + 1] - inner[bx]);
+        if (q === q && q > out.step) { out.step = q; out.stepAt = [bulb, bx]; }
+      }
+      out.cols.push(col.map(function (v) { return v === v ? Math.round(v * 1000) / 1000 : null; }));
+      for (bx = 0; bx + 1 < nx; bx++) {
+        var run = 0, sign = 0, lo = Math.max(band[bx][0], band[bx + 1][0]), hi = Math.min(band[bx][1], band[bx + 1][1]);
+        for (by = lo; lo >= 0 && by <= hi; by++) {
+          var p = r[by * nx + bx], t = r[by * nx + bx + 1], dd = t - p;
+          // (inside the bed: two drawn blocks beyond each of the pair, the glass's contact shade left out)
+          if (bx < 2 || bx + 3 >= nx || !(r[by * nx + bx - 2] === r[by * nx + bx - 2]) || !(r[by * nx + bx + 3] === r[by * nx + bx + 3])) dd = NaN;
+          if (dd === dd) out.blocks++;
+          var sg = !(dd === dd) || Math.abs(dd) <= EDGE ? 0 : (dd > 0 ? 1 : -1);
+          if (sg && sg === sign) run++; else { run = sg ? 1 : 0; sign = sg; }
+          if (run > out.run) { out.run = run; out.runAt = [bulb, bx, by]; }
+        }
+      }
+    });
+    return out;
+  };
+  /** A canvas as a PNG (data URL): 'eng', 'old' or 'soft'. */
+  L.png = function (which) { return (which === 'old' ? c1 : which === 'soft' ? c0 : rs.canvas).toDataURL('image/png'); };
 }
 
 (async function main() {
@@ -320,8 +760,8 @@ function installWatch() {
             for (var k = 3; k < d.length; k += 4 * 13) if (d[k] > 0) px++;
           } catch (e) { px = -2; }
         }
-        return { live: !!rs && H.sim === rs, note: document.getElementById('realsand-note').textContent,
-          rstate: document.getElementById('realsand-row').getAttribute('data-state'), state: H.timer.state,
+        return { live: !!rs && H.sim === rs, rstate: JSON.parse(H.realSandReport()).state, state: H.timer.state,
+          line: !!(document.getElementById('fallback-line') || document.getElementById('realsand-report')) || /without the graphics chip/.test(document.getElementById('panel-sand').textContent),
           rem: H.timer.rem, nTop: H.sim.nTop, total: H.sim.total, want: H.grainsFor(H.timer.durationMs),
           pts: rs ? rs.valve.Pts(H.sim.total) : 0, points: rs ? rs.points : 0, gpuCount: rs && rs.solver ? rs.solver.count : 0,
           tally: st && st.tally, audit: a, px: px, times: st && st.times, n: st && st.n, mode: st && st.mode,
@@ -356,13 +796,13 @@ function installWatch() {
     /* ---- BOOT ------------------------------------------------------------ */
     await page.waitForFunction(function () {
       var H = window.Hourglass;
-      return !!H && ((!!H.realSand && H.sim === H.realSand) || /Could not|Needs|Did not|updating/.test(document.getElementById('realsand-note').textContent));
+      return !!H && ((!!H.realSand && H.sim === H.realSand) || /^(na|failed|gaveup|updating)$/.test(JSON.parse(H.realSandReport()).state));
     }, null, { timeout: 180000, polling: 200 });
     await page.evaluate(function () { window.__vt.freeze(); });
     await page.evaluate(installWatch);
     if (doCase('BOOT')) {
     var b = await fresh();
-    check(b.live && b.rstate === 'on' && /^On/.test(b.note) && b.real, 'BOOT: the engine starts on WebGPU, adopts the CPU sand and takes over (Hourglass.sim is it, the row on, "On")', b.rstate + ': ' + b.note);
+    check(b.live && b.rstate === 'on' && !b.line && b.real, 'BOOT: the engine starts on WebGPU, adopts the CPU sand and takes over (Hourglass.sim is it, state on, and no line at the Sand tab\'s foot)', b.rstate + (b.line ? ', a line at the Sand tab\'s foot' : ''));
     check(b.px > 100, 'BOOT: its canvas holds the drawn sand', b.px + ' sampled pixels drawn');
     check(!!b.tally && b.tally.points === b.points && b.points === b.pts && b.gpuCount === b.pts && b.tally.nan === 0 && b.tally.outside === 0 && b.total === b.want,
           'BOOT: the GPU holds exactly the ledger\'s points for the glass, none lost or outside', JSON.stringify({ tally: b.tally, points: b.points, total: b.total }));
@@ -395,12 +835,13 @@ function installWatch() {
       sim.setMotion(0, 0, 0, 0, 0, 0); sim.reset(grains);
       sim.gateOpen = false; sim.targetTop = sim.nTop; sim.quality = 2;
       for (k = 0; k < 600; k++) { sim.beginFrame(); sim.step(); }
-      var out = { thumps: 0, thumpE: 0, slams: 0, agit: 0, slides: 0, rate: 0 }, S = 0, n = Math.round(move.ms * 60 / 1000);
+      var out = { thumps: 0, thumpE: 0, slams: 0, agit: 0, slides: 0, rate: 0, lean: 0 }, S = 0, n = Math.round(move.ms * 60 / 1000);
       for (var fr = 0; fr < n; fr++) {
         var want = move.heading ? move.heading(fr * FRAME) : 0, aw = Math.abs(want);
         if (aw < 0.03) want = 0; else if (aw < 0.09) want = (want < 0 ? -1.5 : 1.5) * (aw - 0.03);
         var d = want - sim.tilt;
         if (Math.abs(d) > 0.0008) { sim.tilt += d * (1 - Math.exp(-FRAME / 100)); sim.wakeAll(); } else if (d !== 0) { sim.tilt = want; sim.wakeAll(); }
+        out.lean = Math.max(out.lean, Math.abs(sim.tilt));
         sim.beginFrame();
         for (k = 0; k < 2; k++) {
           var a = move.at(fr * FRAME + (k + 1) * FRAME / 2);
@@ -421,7 +862,7 @@ function installWatch() {
     function setMove(name) {
       return page.evaluate(function (a) {
         var H = window.Hourglass, mo = H.motion, V = window.__vt, W = window.__watch;
-        var keys = ['seenMotion', 'seenOrient', 'live', 'armed', 'heading', 'sample', 'takeSwings'];
+        var keys = ['seenMotion', 'seenOrient', 'live', 'armed', 'flat', 'heading', 'sample', 'takeSwings'];
         // (its own members back as they were: motion.js keeps heading, live and the rest as plain fields)
         if (W.moWas) keys.forEach(function (k) { if (W.moWas[k]) Object.defineProperty(mo, k, W.moWas[k]); else delete mo[k]; });
         W.moWas = null;
@@ -433,10 +874,14 @@ function installWatch() {
         var at = new Function('u', 'return (' + a.at + ')(u);'), heading = a.heading ? new Function('u', 'return (' + a.heading + ')(u);') : null, t0 = V.now;
         ['seenMotion', 'seenOrient', 'live'].forEach(function (k) { Object.defineProperty(mo, k, { configurable: true, get: function () { return true; } }); });
         Object.defineProperty(mo, 'armed', { configurable: true, get: function () { return false; } });
+        // held clear of flat (from 1.22.1 a flat phone leaves the glass standing, and the motion object, never started and
+        // with no reading, counts as flat); with seenOrient true above the glass eases over 100 ms, as for a phone really held
+        Object.defineProperty(mo, 'flat', { configurable: true, get: function () { return false; } });
         Object.defineProperty(mo, 'heading', { configurable: true, get: function () { return heading ? heading(V.now - t0) : 0; } });
         mo.takeSwings = function () { return 0; };
         mo.sample = function (tMs, o) { o = o || {}; var q = at(tMs - t0); o.x = q[0]; o.y = q[1]; o.z = 0; o.w = 0; o.wf = 0; o.rms = 0; o.armed = false; o.live = true; return o; };
         H.grav.on = true;
+        W.lean = 0;
         // the record: each frame's feeds as app.js reads them, and each readback's upper bed
         W.snd = { f0: V.frames, frames: [], beds: [] };
       }, { name: name, at: name ? String(MOVES[name].at) : null, heading: name && MOVES[name].heading ? String(MOVES[name].heading) : null });
@@ -495,6 +940,7 @@ function installWatch() {
           S2 += (x - S2) * (10 / 60);
           if (S2 > o.within) o.within = S2;
         });
+        o.lean = W.lean;                                  // (the glass's largest lean, radians)
         return o;
       });
       await setMove(null);
@@ -582,8 +1028,14 @@ function installWatch() {
     check(gL.thumps.length === 0 && gL.slams === 0 && cL.thumps === 0 && (movedL ? gL.rate <= 2 * cL.rate && gL.agit < 0.3 : gL.slides === 0 && gL.agit === 0),
           'SOUND: leaned 30 degrees: no landing, and sound only as far as the sand moved (a bed that does not move makes none; one that does, no more than twice the classic sand\'s slides)',
           JSON.stringify({ bedMoved: movedL, slides: gL.slides, perSecond: Math.round(gL.rate), agit: +gL.agit.toFixed(3), classicPerSecond: Math.round(cL.rate) }));
+    // ... and the glass did lean, so that the check above is not met by a glass that stood (with the heading alone, as the
+    // move had it, the glass stood from 1.22.1: the motion object, never started and with no reading, counts as flat)
+    var leanL = gL.lean * 180 / Math.PI, leanC = cL.lean * 180 / Math.PI;
+    check(Math.abs(leanL - 30) <= LEAN_SOUND && Math.abs(leanL - leanC) <= LEAN_SOUND,
+          'SOUND: ... and leaned it was: the glass reached the 30 degrees the phone was held at, within ' + LEAN_SOUND + (LEAN_SOUND === 1 ? ' degree' : ' degrees') + ', as the classic Sim did on the same motion',
+          'the glass ' + leanL.toFixed(2) + ' degrees, the classic Sim ' + leanC.toFixed(2));
     var bs = await fresh();
-    var moBack = await page.evaluate(function () { var mo = window.Hourglass.motion; return typeof mo.heading === 'number' && mo.seenMotion === false && typeof mo.sample === 'function' && !Object.prototype.hasOwnProperty.call(mo, 'sample'); });
+    var moBack = await page.evaluate(function () { var mo = window.Hourglass.motion; return typeof mo.heading === 'number' && mo.seenMotion === false && mo.flat === true && typeof mo.sample === 'function' && !Object.prototype.hasOwnProperty.call(mo, 'sample'); });
     check(!!bs.audit && bs.audit.ok && bs.tally.points === bs.pts && bs.tally.nan === 0 && bs.tally.outside === 0 && bs.state === 'idle' && bs.nTop === bs.total && moBack,
           'SOUND: afterwards the glass is as it was: idle, all its sand above, every point in the glass, the audit passes, and the app\'s motion object is its own again',
           JSON.stringify({ audit: bs.audit, state: bs.state, nTop: bs.nTop, motionRestored: moBack }));
@@ -641,7 +1093,7 @@ function installWatch() {
     check(plug.ctl > 20 && plug.ctl >= 0.9 * plug.few,
           'RUN: ... and with those points taken for a bed (control: the same readbacks, each bed\'s points counted a hundredfold) they are heard as one in nearly every such readback',
           JSON.stringify({ heardAsABed: plug.ctl, of: plug.few, fallsUnderWay: plug.armed, landings: plug.landings, agitation: +plug.agit.toFixed(2) }));
-    // the report says the same (stats().ends, what "Copy a report" carries for Gate B)
+    // the report says the same (stats().ends, what ?debug=sand's "copy the report" carries for Gate B)
     var ends = await page.evaluate(function () { return window.Hourglass.realSand.stats().ends; });
     var le = ends && ends.lastPointMs.length ? ends.lastPointMs[ends.lastPointMs.length - 1] : null;
     check(!!le && le.from !== null && le.from >= -le.substep - 0.5 && le.to <= FRAME + 0.5 && late === late && late >= le.from - 0.5 && late <= le.to + 0.5,
@@ -720,10 +1172,15 @@ function installWatch() {
     await frames(30);
     await page.evaluate(function () { document.getElementById('btn-sand').dispatchEvent(new KeyboardEvent('keyup', { key: ' ' })); });
     await frames(10);
-    // real motion turns the glass over (as a phone turned over would): the swap comes while sand is poured
+    // real motion turns the glass over (as a phone turned over would): the swap comes while sand is poured. The phone
+    // held clear of flat, turned over (W.hold: the motion's flat false, its heading 0.999 pi, seenOrient left false, so the
+    // glass eases over 240 ms as this turn did before 1.22.1). With grav.target alone, the drive this case used, which
+    // turned the glass only until 1.22.1, the glass stood: the motion object, never started and with no reading, counts
+    // as flat, and a flat phone leaves the glass standing
     await page.evaluate(function () {
-      var H = window.Hourglass;
-      H.grav.on = true; H.grav.target = Math.PI * 0.999;
+      var H = window.Hourglass, W = window.__watch;
+      W.hold(Math.PI * 0.999); W.lean = 0;
+      H.grav.on = true;
       document.getElementById('btn-sand').dispatchEvent(new KeyboardEvent('keydown', { key: ' ' }));
     });
     await frames(240, 'W.swaps.length > 0');
@@ -734,16 +1191,31 @@ function installWatch() {
     var po = await page.evaluate(function () {
       var W = window.__watch, rs = window.Hourglass.realSand, made = 0;
       W.pours.forEach(function (p) { made += p.made; });
+      var H = window.Hourglass, mo = H.motion;
       return { pours: W.pours.length, made: made, bad: W.pours.filter(function (p) { return !p.ok; }).slice(0, 3), swap: W.swaps[0],
-        points: rs.points, count: rs.solver.count + rs._xferPourPts, fails: W.audit.slice() };
+        points: rs.points, count: rs.solver.count + rs._xferPourPts, fails: W.audit.slice(),
+        lean: W.lean * 180 / Math.PI, swaps: W.swaps.length, motion: 'flat ' + mo.flat + ', heading ' + mo.heading + ', grav.target ' + H.grav.target };
     });
     check(po.pours > 10 && po.bad.length === 0, 'POUR: after every pour the time is remAt(topAt(rem) + made) to 1e-6', po.pours + ' pours, ' + po.made + ' grains; ' + JSON.stringify(po.bad));
     check(po.count === po.points && pp.tally && pp.tally.points === pp.points, 'POUR: every point poured is on the GPU (its count is the ledger\'s)',
           JSON.stringify({ gpu: po.count, ledger: po.points, tally: pp.tally && pp.tally.points }));
-    check(!!po.swap && po.swap.rem !== undefined && Math.abs(po.swap.rem - po.swap.want) < 1e-6, 'POUR: the tilt swap with sand pouring: the time after it is remAt(total - nTop)', JSON.stringify(po.swap));
+    // (no swap: say why, how far the glass leaned and what the motion said, so that a turn that never came is not read as a wrong time)
+    check(!!po.swap && po.swap.rem !== undefined && Math.abs(po.swap.rem - po.swap.want) < 1e-6, 'POUR: the tilt swap with sand pouring: the time after it is remAt(total - nTop)',
+          po.swap ? JSON.stringify(po.swap) + '; ' + po.swaps + ' swap(s), the glass leaned up to ' + po.lean.toFixed(1) + ' degrees'
+                  : 'no swap came: the glass leaned at most ' + po.lean.toFixed(1) + ' degrees (a tilt swap needs over 100, held 0.2 s); the motion: ' + po.motion);
     check(po.fails.length === 0 && pp.audit && pp.audit.ok, 'POUR: no readback had fewer points above than the clock\'s target; the audit agrees',
           JSON.stringify(po.fails).slice(0, 300));
-    await page.evaluate(function () { var H = window.Hourglass; H.grav.on = false; H.grav.target = 0; });
+    await page.evaluate(function () { var H = window.Hourglass; window.__watch.hold(null); H.grav.on = false; H.grav.target = 0; });
+    // the hold let go: no hold left, and the motion object's flat and heading plain data fields again, as motion.js keeps
+    // them (flat true: the motion object, never started and with no reading, counts as flat), not the hold's getters
+    var mb = await page.evaluate(function () {
+      var mo = window.Hourglass.motion, f = Object.getOwnPropertyDescriptor(mo, 'flat'), h = Object.getOwnPropertyDescriptor(mo, 'heading');
+      var plain = function (d) { return !!d && 'value' in d && d.writable === true && !d.get && !d.set; };
+      return { held: window.__watch.holdWas !== null, flatPlain: plain(f), headingPlain: plain(h), flat: mo.flat, heading: String(mo.heading) };
+    });
+    check(!mb.held && mb.flatPlain && mb.headingPlain && mb.flat === true,
+          'POUR: afterwards the hold is let go: none left, and the motion object\'s flat and heading are plain fields again, flat true',
+          JSON.stringify(mb));
     }
 
     /* ---- HIDDEN ---------------------------------------------------------- */
@@ -802,7 +1274,316 @@ function installWatch() {
       var r = JSON.parse(window.Hourglass.realSandReport()), rs = window.Hourglass.realSand;
       return JSON.stringify({ log: (r.log || []).slice(-6), lost: rs && rs._lostInfo, n: rs && rs.stats().n });
     });
-    check(lb.live && lb.real && lb.rstate === 'on', 'LOSS: Real sand is rebuilt and takes the sand back', lb.rstate + ': ' + lb.note + (why ? '; ' + why.slice(0, 900) : ''));
+    check(lb.live && lb.real && lb.rstate === 'on', 'LOSS: Real sand is rebuilt and takes the sand back', lb.rstate + (why ? '; ' + why.slice(0, 900) : ''));
+    }
+
+    /* ---- LIT ------------------------------------------------------------- */
+    if (doCase('LIT')) {
+    var baseLib = require('./lib/base.js'), baseMjs = null, baseWgsl = null;
+    try { baseMjs = baseLib.show(LIT_BASE, 'realsand/grains.mjs'); baseWgsl = baseLib.show(LIT_BASE, 'realsand/shaders/grains.wgsl'); } catch (eb) { /* (checked below) */ }
+    check(!!baseMjs && !!baseWgsl, 'LIT: the grain renderer of ' + LIT_BASE + ' (grains.mjs, grains.wgsl) is had from git', baseMjs ? '' : 'git show failed: the commit is not in this clone');
+    if (baseMjs && baseWgsl) {
+    await newGlass();
+    await frames(30);
+    await page.evaluate(installLit, { mjs: baseMjs, wgsl: baseWgsl });
+    /** Tune's Light row and the look, by their own controls; then a frame both canvases hold. */
+    async function setLit(light, look) {
+      await page.evaluate(function (a) {
+        var b = document.querySelector('#lights [data-light="' + a.light + '"]');
+        if (b.getAttribute('aria-checked') !== 'true') b.click();
+        if (a.look) { var l = document.querySelector('[data-look="' + a.look + '"]'); if (l.getAttribute('aria-checked') !== 'true') l.click(); }
+      }, { light: light, look: look || null });
+      if (look) await page.waitForTimeout(450);          // (the looks' fade runs on the page's own animation clock)
+      await frames(3);
+    }
+    /** One frame both canvases hold: the two compared, the engine's flanks, the frame's key on the screen. */
+    function litFrame() {
+      return page.evaluate(async function () {
+        var L = window.__lit, ok = await L.frame(), rs = window.Hourglass.realSand;
+        return { ok: ok, same: L.same(), flanks: L.flanks(), key: L.keyOff(), light: rs._light, relief: rs.grains.n.relief, mode: rs.stats().mode };
+      });
+    }
+    var SUN = SUN_LIT, f2 = function (v) { return v === v ? v.toFixed(2) : String(v); };
+    var look0 = await page.evaluate(function () { return document.documentElement.getAttribute('data-look') === 'light' ? 'light' : 'dark'; });
+    // upright, at rest: sunlit in the dark look and in the light, then soft
+    await setLit('sunlit', 'dark');
+    var uD = await litFrame();
+    await setLit('sunlit', 'light');
+    var uL = await litFrame();
+    // the streak (release 1.22.0, engine build 11): grains in free flight drawn alone, for a 60 Hz display and a 30 Hz
+    // one, by this tree and by TURN_BASE (its renderer and its rule: one display frame), in the light look
+    var stB = null;
+    try { stB = { mjs: baseLib.show(TURN_BASE, 'realsand/grains.mjs'), wgsl: baseLib.show(TURN_BASE, 'realsand/shaders/grains.wgsl'), relief: baseLib.show(TURN_BASE, 'realsand/shaders/relief.wgsl') }; } catch (eS) { /* (checked below) */ }
+    var st = stB ? await page.evaluate(streaks, stB) : null, sn = st && st.now, so = st && st.old;
+    var stLog = function (o) { return o ? o.len + ' px, alpha head ' + f2(o.head) + ' tail ' + f2(o.tail) + ', on the page head ' + o.headY.toFixed(3) + ' tail ' + o.tailY.toFixed(3) + ' (' + o.n + ' grains)' : '?'; };
+    if (st) console.log('  streaks (' + st.hz + ' substeps/s; display ' + f2(st.display[60]) + ' and ' + f2(st.display[30]) + ' ms): this tree 60 Hz ' + stLog(sn[60]) + '; 30 Hz ' + stLog(sn[30]) + '; ' + TURN_BASE + ' 60 Hz ' + stLog(so[60]) + '; 30 Hz ' + stLog(so[30]));
+    check(!!st && sn[60].n >= 7 && sn[30].n >= 7 && so[30].n >= 7 && Math.abs(st.display[30] - 1000 / 30) < 0.5 && sn[30].len <= sn[60].len + 1 && so[30].len >= 1.5 * so[60].len,
+      'LIT: on a display of 30 Hz (Low Power Mode) a falling grain\'s streak is no longer than on one of 60 Hz (one 60 Hz frame at most), while ' + TURN_BASE + '\'s, one display frame, is at least half as long again (control)',
+      st ? 'this tree ' + sn[60].len + ' and ' + sn[30].len + ' px, ' + TURN_BASE + ' ' + so[60].len + ' and ' + so[30].len + ' px' : 'no streaks drawn (TURN_BASE not had from git?)');
+    check(!!st && sn[60].tail <= 0.6 * sn[60].head && sn[30].tail <= 0.6 * sn[30].head && so[30].tail >= 0.85 * so[30].head && so[30].tail <= 1.15 * so[30].head,
+      'LIT: ... and a comet: the third of the streak behind the grain under 0.6 of the alpha of the third at it, at 60 Hz and 30 Hz, while ' + TURN_BASE + '\'s is even along its length (control: 0.85 to 1.15)',
+      st ? 'tail over head: this tree ' + f2(sn[60].tail / sn[60].head) + ', ' + f2(sn[30].tail / sn[30].head) + '; ' + TURN_BASE + ' ' + f2(so[30].tail / so[30].head) : '');
+    check(!!st && sn[30].headY <= so[30].headY + 0.01 && sn[30].tailY >= so[30].tailY + 0.05,
+      'LIT: ... in the light look a falling grain reads on the page at its head as it did (its darkest pixel there no lighter than ' + TURN_BASE + '\'s, + 0.01), while its tail is paler than ' + TURN_BASE + '\'s by at least 0.05 (no dark stick)',
+      st ? 'darkest at the head ' + sn[30].headY.toFixed(3) + ' against ' + so[30].headY.toFixed(3) + ', in the tail ' + sn[30].tailY.toFixed(3) + ' against ' + so[30].tailY.toFixed(3) : '');
+    // Soft is the picture of before with the streaks set aside: both renderers draw every grain sharp (exposure 0) until
+    // after the turn below (from build 11 a streak is a comet, whose shape the checks above hold)
+    await page.evaluate(function () { window.__lit.noStreak = true; });
+    await setLit('soft', 'dark');
+    var sA = await litFrame();
+    check(uD.ok && uL.ok && uD.light.on && uD.light.m === 0 && uL.light.m === 1 && uD.flanks.ratio >= SUN && uL.flanks.ratio >= SUN,
+      'LIT: sunlit, the sand\'s side toward the screen\'s left is the brighter, upright and at rest, in both looks (relative luminance, at least ' + SUN + ' : 1)',
+      'dark ' + f2(uD.flanks.ratio) + ' : 1, light ' + f2(uL.flanks.ratio) + ' : 1, ' + uD.flanks.n + ' pixels sampled');
+    // the control, on the very same grains: each frame's flank ratio over the base's of the same frame (the bed's own
+    // shape and layers cancel), 1 under Soft, and under Sunlit at least SUN in both looks
+    check(sA.ok && uD.ok && uL.ok && !sA.light.on && sA.flanks.rel > 0.9 && sA.flanks.rel < 1.1 && uD.flanks.rel >= SUN && uL.flanks.rel >= SUN,
+      'LIT: ... and under Soft the two sides are alike: the flank ratio over the light-free picture of the same grains in the same frame (the base\'s) is 1 under Soft (0.9 to 1.1), while Sunlit\'s is at least ' + SUN + ' in both looks (control)',
+      'soft ' + f2(sA.flanks.rel) + ', sunlit dark ' + f2(uD.flanks.rel) + ', light ' + f2(uL.flanks.rel) + ' (the bed itself: ' + f2(sA.flanks.base) + ', ' + f2(uD.flanks.base) + ', ' + f2(uL.flanks.base) + ' : 1)');
+    check(sA.ok && sA.same.differ === 0 && sA.same.drawn > 5000, 'LIT: Soft is the picture of ' + LIT_BASE + ', byte for byte (the streaks set aside: every grain drawn sharp in both): at rest', JSON.stringify(sA.same));
+    check(uD.same.differ > 0.2 * uD.same.drawn && uL.same.differ > 0.2 * uL.same.drawn, 'LIT: ... while Sunlit is another picture (control)',
+      'dark ' + uD.same.differ + ' of ' + uD.same.drawn + ' pixels differ, light ' + uL.same.differ + ' of ' + uL.same.drawn);
+    // the stream running, soft
+    await page.evaluate(function () { window.Hourglass.start(); });
+    await frames(60);
+    var sB = await litFrame();
+    check(sB.ok && sB.same.differ === 0 && sB.same.drawn > 5000 && sB.mode !== 'asleep', 'LIT: Soft is the picture of ' + LIT_BASE + ': with the stream running', JSON.stringify(sB.same) + ', ' + sB.mode);
+    /** A Flip to its end, every 4th frame one both canvases hold: what each of those says. */
+    async function turn() {
+      await page.evaluate(function () { window.Hourglass.flipNow(); });
+      var out = [];
+      for (var k = 0; k < 400; k++) {
+        if (k % 4 === 0) out.push(await litFrame()); else await frames(1);
+        if (!(await page.evaluate(function () { return window.Hourglass.flip.active; }))) break;
+      }
+      out.push(await litFrame());
+      return out;
+    }
+    // a full turn under Soft: the base's picture in every sampled frame, the swap's and the leaned ones among them
+    var tS = await turn(), worst = 0, held = 0, leaned = 0;
+    tS.forEach(function (r) { if (r.ok) { held++; worst = Math.max(worst, r.same.differ); if (Math.abs(Math.sin(r.key.theta)) > 0.3) leaned++; } });
+    check(held >= 8 && leaned >= 3 && worst === 0, 'LIT: Soft is the picture of ' + LIT_BASE + ': through a full turn, in every sampled frame',
+      held + ' frames compared (' + leaned + ' with the glass leaned over 17 degrees), at most ' + worst + ' pixels differ');
+    await frames(120);
+    var sD = await litFrame();
+    check(sD.ok && sD.same.differ === 0 && sD.same.drawn > 5000, 'LIT: Soft is the picture of ' + LIT_BASE + ': after the turn', JSON.stringify(sD.same));
+    await page.evaluate(function () { window.__lit.noStreak = false; });
+    // after that full turn the engine's points lie turned end for end; a new glass (a Reset: the bed even again) is lit from the screen's left as before
+    await page.evaluate(function () { window.Hourglass.reset(); });
+    await frames(150, sweeping);
+    await frames(40);
+    await setLit('sunlit', null);
+    var aT = await litFrame();
+    check(aT.ok && aT.key.parity !== sB.key.parity && aT.flanks.ratio >= SUN && aT.key.lit < 0.01,
+      'LIT: after a full turn (the engine\'s points turned end for end) a new glass is lit from the screen\'s left as before',
+      f2(aT.flanks.ratio) + ' : 1, the key ' + aT.key.lit.toFixed(3) + ' from the room\'s');
+    // a second full turn, sunlit, every frame of it: the key stays the room's; leaned on the way over, the lit side is the screen's left
+    var tK = await page.evaluate(async function () {
+      var H = window.Hourglass, L = window.__lit, V = window.__vt, rs = H.realSand, out = { n: 0, lit: 0, old: 0, swap: null, lean: [] }, p0 = rs.valve.parity;
+      H.flipNow();
+      for (var k = 0; k < 400 && H.flip.active; k++) {
+        var d = L.draws;
+        await L.settle();
+        await V.frame();
+        if (L.draws === d || !L.look.lit) continue;
+        var o = L.keyOff(), t = Math.abs(o.theta);
+        out.n++; out.lit = Math.max(out.lit, o.lit); out.old = Math.max(out.old, o.old);
+        if (out.swap === null && rs.valve.parity !== p0) out.swap = { lit: o.lit, fresh: o.fresh };
+        if (rs.valve.parity === p0 && t > 0.3 && t < 1.0 && out.lean.length < 12) { await L.settle(); if (L.pair === L.draws) out.lean.push(L.flanks().ratio); }
+      }
+      return out;
+    });
+    var leanMin = tK.lean.length ? Math.min.apply(null, tK.lean) : NaN;
+    check(tK.n >= 30 && tK.lit < 0.01 && !!tK.swap && tK.swap.lit < 0.01 && tK.swap.fresh,
+      'LIT: through a full turn the key the grains are lit with is the room\'s, as the screen shows the canvas, in every frame drawn, the swap\'s too (whose relief starts afresh)',
+      tK.n + ' frames, at most ' + tK.lit.toFixed(4) + ' from KEY_LIGHT; the swap\'s frame ' + (tK.swap ? tK.swap.lit.toFixed(4) : 'not seen'));
+    check(tK.old > 0.02, 'LIT: ... while the key turned back by the rotor\'s CSS angle as it stood when the frame was drawn (the bead\'s light of before goes by it) is a frame behind the turn (control)',
+      'up to ' + tK.old.toFixed(3) + ' from KEY_LIGHT');
+    check(tK.lean.length >= 3 && leanMin >= SUN, 'LIT: leaned (17 to 57 degrees, on the way over) the lit side is the screen\'s left',
+      tK.lean.length + ' frames, ' + tK.lean.map(f2).join(', ') + ' : 1');
+    await frames(30);
+    // as it was found: the look, the light of the app (sunlit), the engine's own renderer alone
+    await setLit('sunlit', look0);
+    }
+    }
+
+    /* ---- RELIEF ---------------------------------------------------------- */
+    if (doCase('RELIEF')) {
+    var rb = require('./lib/base.js'), rSoft = {}, rOld = {};
+    try {
+      rSoft = { mjs: rb.show(LIT_BASE, 'realsand/grains.mjs'), wgsl: rb.show(LIT_BASE, 'realsand/shaders/grains.wgsl') };
+      rOld = { mjs: rb.show(RELIEF_BASE, 'realsand/grains.mjs'), wgsl: rb.show(RELIEF_BASE, 'realsand/shaders/grains.wgsl'), relief: rb.show(RELIEF_BASE, 'realsand/shaders/relief.wgsl') };
+    } catch (eb) { /* (checked below) */ }
+    check(!!rSoft.wgsl && !!rOld.relief, 'RELIEF: the soft grain renderer of ' + LIT_BASE + ' and the sunlit one of ' + RELIEF_BASE + ' are had from git', rOld.relief ? '' : 'git show failed: a commit is not in this clone');
+    if (rSoft.wgsl && rOld.relief) {
+    // a full 60-minute glass, as a phone's is (the bed deep enough to slosh)
+    await page.evaluate(function () { window.Hourglass.setDuration(3600000); });
+    await frames(12);
+    await frames(240, sweeping);
+    await frames(30);
+    if (!(await page.evaluate(function () { return !!window.__lit; }))) await page.evaluate(installLit, rSoft);
+    await page.evaluate(installRelief, rOld);
+    var EDGE = 0.2, rShots = [];
+    async function rLit(look) {
+      await page.evaluate(function (a) {
+        var b = document.querySelector('#lights [data-light="sunlit"]');
+        if (b.getAttribute('aria-checked') !== 'true') b.click();
+        var l = document.querySelector('[data-look="' + a + '"]'); if (l.getAttribute('aria-checked') !== 'true') l.click();
+      }, look);
+      await page.waitForTimeout(450);
+      await frames(3);
+    }
+    /** One frame all three canvases hold: the engine's light and the base's, each against the soft picture. */
+    async function rCap(tag) {
+      var c = await page.evaluate(async function (a) {
+        var L = window.__lit, rs = window.Hourglass.realSand, ok = false;
+        for (var k = 0; k < 3 && !ok; k++) ok = (await L.frame()) && L.oldPair === L.draws;
+        var o = { ok: ok, theta: L.shown(), mode: rs.stats().mode, eng: L.bars('eng', a.edge), old: L.bars('old', a.edge), flanks: L.flanks() };
+        if (a.png) o.png = { eng: L.png('eng'), old: L.png('old'), soft: L.png('soft') };
+        return o;
+      }, { edge: EDGE, png: !!shots });
+      if (c.png) {
+        ['eng', 'old', 'soft'].forEach(function (k) { fs.writeFileSync(path.join(shots, 'relief-' + tag + '-' + k + '.png'), Buffer.from(c.png[k].split(',')[1], 'base64')); });
+        delete c.png;
+      }
+      c.tag = tag;
+      rShots.push(c);
+      console.log('  relief ' + tag + ': ' + c.mode + ', engine step ' + c.eng.step.toFixed(3) + ' at ' + c.eng.stepAt + ', run ' + c.eng.run + ' at ' + c.eng.runAt +
+        '; ' + RELIEF_BASE + ' step ' + c.old.step.toFixed(3) + ', run ' + c.old.run + ' (' + c.eng.blocks + ' block pairs)' + (c.ok ? '' : ' (not held)'));
+      return c;
+    }
+    async function rShake(on) {
+      await page.evaluate(function (on) {
+        var H = window.Hourglass, mo = H.motion, V = window.__vt, W = window.__watch;
+        var keys = ['seenMotion', 'live', 'armed', 'sample', 'takeSwings'];
+        if (W.rWas) keys.forEach(function (k) { if (W.rWas[k]) Object.defineProperty(mo, k, W.rWas[k]); else delete mo[k]; });
+        W.rWas = null; H.grav.on = false; H.grav.target = 0;
+        if (!on) return;
+        W.rWas = {}; keys.forEach(function (k) { W.rWas[k] = Object.getOwnPropertyDescriptor(mo, k) || null; });
+        var t0 = V.now;
+        ['seenMotion', 'live'].forEach(function (k) { Object.defineProperty(mo, k, { configurable: true, get: function () { return true; } }); });
+        Object.defineProperty(mo, 'armed', { configurable: true, get: function () { return false; } });
+        mo.takeSwings = function () { return 0; };
+        // shaken from side to side at 1.5 g, 5 Hz
+        mo.sample = function (tMs, o) { o = o || {}; o.x = 1.5 * Math.sin(2 * Math.PI * 5 * (tMs - t0) / 1000); o.y = 0; o.z = 0; o.w = 0; o.wf = 0; o.rms = 0; o.armed = false; o.live = true; return o; };
+        H.grav.on = true; H.grav.target = 0;
+      }, on);
+    }
+    var rest = 'rs.stats().mode === "asleep" && rs.stats().inflight === 0';
+    /**
+     * Sloshed: the glass leaned 43 degrees for half a second (gravity turned in the glass), and back; 10 frames on. The
+     * phone held clear of flat at a heading of 0.75 rad, then upright (W.hold: seenOrient left false, the 240 ms ease of
+     * before 1.22.1. With grav.target alone, the drive this case used, which leaned the glass only until 1.22.1, the
+     * glass stood: the motion object, never started and with no reading, counts as flat). c.lean: the largest lean the
+     * glass reached, in radians.
+     */
+    async function rSlosh(tag) {
+      await page.evaluate(function () { var H = window.Hourglass, W = window.__watch; W.hold(0.75); W.lean = 0; H.grav.on = true; });
+      await frames(30);
+      var lean = await page.evaluate(function () { var W = window.__watch; W.hold(0); return W.lean; });
+      await frames(10);
+      var c = await rCap(tag);
+      await page.evaluate(function () { var H = window.Hourglass; window.__watch.hold(null); H.grav.on = false; H.grav.target = 0; });
+      c.lean = lean;
+      console.log('  relief ' + tag + ': the glass leaned up to ' + (lean * 180 / Math.PI).toFixed(1) + ' degrees (' + lean.toFixed(4) + ' rad)');
+      return c;
+    }
+    /** Shaken from side to side at 1.5 g, 5 Hz, for 0.4 s. */
+    async function rShaken(tag) {
+      await rShake(true);
+      await frames(24);
+      var c = await rCap(tag);
+      await rShake(false);
+      return c;
+    }
+    // the sands (HOURGLASS_RELIEF_SANDS, ids, for pictures of more: Rose Quartz by default, layered, as the app comes)
+    var rSands = (process.env.HOURGLASS_RELIEF_SANDS || 'rosequartz').split(',').map(function (x) { return x.trim(); }).filter(Boolean), R = {};
+    for (var rsI = 0; rsI < rSands.length; rsI++) {
+      var sd = rSands[rsI];
+      await page.evaluate(function (id) { window.Hourglass.setSand(id); }, sd);
+      await rLit('dark');
+      await frames(60, rest);
+      R[sd + '-dark-rest'] = await rCap(sd + '-dark-rest');
+      await rLit('light');
+      R[sd + '-light-rest'] = await rCap(sd + '-light-rest');
+      R[sd + '-light-slosh'] = await rSlosh(sd + '-light-slosh');
+      R[sd + '-light-shake'] = await rShaken(sd + '-light-shake');
+      await rLit('dark');
+      R[sd + '-dark-slosh'] = await rSlosh(sd + '-dark-slosh');
+      R[sd + '-dark-shake'] = await rShaken(sd + '-dark-shake');
+      if (shots) {
+        // pictures only: sand poured in (the Sand button), and a flip under way
+        await page.evaluate(function () { document.getElementById('btn-sand').dispatchEvent(new KeyboardEvent('keydown', { key: ' ' })); });
+        await frames(30);
+        await rCap(sd + '-dark-pour');
+        await page.evaluate(function () { document.getElementById('btn-sand').dispatchEvent(new KeyboardEvent('keyup', { key: ' ' })); });
+        await page.evaluate(function () { window.Hourglass.flipNow(); });
+        await frames(30);
+        await rCap(sd + '-dark-flip');
+        await frames(300, '!H.flip.active');
+      }
+    }
+    var r0 = rSands[0], RL = ['dark', 'light'], f3 = function (v) { return v.toFixed(3); };
+    // the bound, from the settled bed's own smooth variation: twice its largest step between neighbouring columns, in either look
+    var STEP = 2 * Math.max(R[r0 + '-dark-rest'].eng.step, R[r0 + '-light-rest'].eng.step), RUN = 6;
+    var dist = [];
+    RL.forEach(function (lk) { ['slosh', 'shake'].forEach(function (m) { dist.push(R[r0 + '-' + lk + '-' + m]); }); });
+    var held = Object.keys(R).every(function (k) { return R[k].ok && Math.abs(Math.sin(R[k].theta)) < 0.01; });
+    check(held && R[r0 + '-dark-rest'].eng.run <= RUN && R[r0 + '-light-rest'].eng.run <= RUN,
+      'RELIEF: a settled bed (a full 60-minute glass, layered ' + r0 + '), Sunlit over Soft on the same grains, column by column across the bed\'s top 50 pt: its largest step between neighbouring columns, ' +
+      f3(R[r0 + '-dark-rest'].eng.step) + ' dark and ' + f3(R[r0 + '-light-rest'].eng.step) + ' light (log of the ratio), gives the bound for a bed thrown about, twice the larger (' + f3(STEP) + '); and no straight vertical edge (6 px blocks differing by over ' + EDGE + ' across a column, block under block) longer than ' + RUN + ' blocks (36 px, 18 pt)',
+      'runs ' + R[r0 + '-dark-rest'].eng.run + ', ' + R[r0 + '-light-rest'].eng.run + (held ? '' : ' (a frame not held by all three canvases, or the glass not upright)'));
+    var sloshed = RL.map(function (lk) { return R[r0 + '-' + lk + '-slosh']; }), deg = function (c) { return c.lean * 180 / Math.PI; };
+    check(sloshed.every(function (c) { return deg(c) >= LEAN_SLOSH[0] && deg(c) <= LEAN_SLOSH[1]; }),
+      'RELIEF: sloshed it was: the phone held clear of flat at 43 degrees for half a second, the glass leaned to between ' + LEAN_SLOSH[0] + ' and ' + LEAN_SLOSH[1] + ' degrees in both looks (so that what follows is not met by a glass that stood)',
+      sloshed.map(function (c) { return c.tag + ' ' + deg(c).toFixed(2) + ' degrees'; }).join(', '));
+    check(held && dist.every(function (c) { return c.eng.step <= STEP && c.eng.run <= RUN; }),
+      'RELIEF: sloshed (leaned 43 degrees and back) and shaken (1.5 g from side to side), in both looks, the light varies smoothly across the bed: no step between neighbouring columns over ' + f3(STEP) + ', no straight vertical edge over ' + RUN + ' blocks',
+      dist.map(function (c) { return c.tag + ' ' + f3(c.eng.step) + ' / ' + c.eng.run; }).join(', '));
+    check(held && dist.every(function (c) { return c.old.step > STEP || c.old.run > RUN; }),
+      'RELIEF: ... while the sunlit sand of ' + RELIEF_BASE + ' (its beds\' tops the highest point), drawing the very same grains in the very same frames, makes bars or blocks in every one of them: a step over the bound, an edge over ' + RUN + ' blocks, or both (control)',
+      dist.map(function (c) { return c.tag + ' ' + f3(c.old.step) + ' / ' + c.old.run; }).join(', '));
+    check(held && RL.every(function (lk) { var f = R[r0 + '-' + lk + '-rest'].flanks; return f.ratio >= SUN_LIT && f.rel >= SUN_LIT; }),
+      'RELIEF: ... and the settled bed is still lit from the screen\'s left as LIT holds it: its flank ratio, and that over the soft picture\'s, at least ' + SUN_LIT + ' : 1 in both looks',
+      RL.map(function (lk) { var f = R[r0 + '-' + lk + '-rest'].flanks; return lk + ' ' + f.ratio.toFixed(2) + ' (' + f.rel.toFixed(2) + ')'; }).join(', '));
+    if (shots) fs.writeFileSync(path.join(shots, 'relief.json'), JSON.stringify(rShots));
+    }
+    }
+
+    /* ---- TURNED ---------------------------------------------------------- */
+    if (doCase('TURNED')) {
+    var tOld = {};
+    try { var tb = require('./lib/base.js'); tOld = { mjs: tb.show(TURN_BASE, 'realsand/grains.mjs'), wgsl: tb.show(TURN_BASE, 'realsand/shaders/grains.wgsl'), relief: tb.show(TURN_BASE, 'realsand/shaders/relief.wgsl') }; }
+    catch (et) { /* (checked below) */ }
+    check(!!tOld.relief, 'TURNED: the grain renderer and relief of ' + TURN_BASE + ' are had from git', tOld.relief ? '' : 'git show failed: the commit is not in this clone');
+    if (tOld.relief) {
+    await page.evaluate(function () { var b = document.querySelector('#lights [data-light="sunlit"]'); if (b.getAttribute('aria-checked') !== 'true') b.click(); });
+    await frames(12);
+    var tr = await page.evaluate(turnedRelief, tOld);
+    check(!tr.error, 'TURNED: the beds were drawn', tr.error || JSON.stringify(tr.grid));
+    if (!tr.error) {
+      /** The inner columns of a case's bed (two in from each side): [x, height, light, glint, trust] for this tree (now) or the base (old). */
+      var inner = function (c, who) { var o = []; for (var x = c.bed.x0 + 2; x <= c.bed.x1 - 2; x++) o.push([x].concat(c[who].slice(4 * x, 4 * x + 4).map(function (v) { return +v.toFixed(3); }))); return o; };
+      var u = tr.upright, tu = tr.turned, sd = tr.side, uN = inner(u, 'now'), tN = inner(tu, 'now'), tO = inner(tu, 'old'), sN = inner(sd, 'now'), sO = inner(sd, 'old');
+      var same = u.now.length === u.old.length && u.now.every(function (v, i) { return v === u.old[i]; });
+      check(same && uN.every(function (c) { return Math.abs(c[1] - (u.bed.y1 + 1)) <= 1 && c[4] > 0.5; }),
+        'TURNED: upright, the relief of this tree and of ' + TURN_BASE + ' are alike to the bit: the bed\'s top (row ' + (u.bed.y1 + 1) + '), trusted',
+        JSON.stringify(uN.slice(0, 3)));
+      check(tN.every(function (c) { return Math.abs(c[1] - tu.bed.y0) <= 1 && c[4] > 0.5; }),
+        'TURNED: turned over (gravity up the grid, the bed against the cap from row ' + tu.bed.y0 + ' to ' + tu.bed.y1 + '), the surface found is the bed\'s free face, trusted',
+        JSON.stringify(tN.slice(0, 3)));
+      var lightUp = uN.reduce(function (s, c) { return s + c[2]; }, 0) / uN.length, lightTurned = tN.reduce(function (s, c) { return s + c[2]; }, 0) / tN.length;
+      check(Math.abs(lightTurned - lightUp) <= 0.02 * lightUp,
+        'TURNED: ... lit as the same face upright is: it faces the room\'s up (the light ' + lightTurned.toFixed(3) + ' against ' + lightUp.toFixed(3) + ' upright)', '');
+      var oldLight = tO.reduce(function (s, c) { return s + c[2]; }, 0) / tO.length;
+      check(tO.every(function (c) { return c[1] - tu.bed.y0 > 5; }) && tO.some(function (c) { return c[4] > 0.5; }) && oldLight < 0.9 * lightUp,
+        'TURNED: ... while ' + TURN_BASE + ' takes the bed\'s end against the cap for its surface (row ' + (tO[0] && tO[0][1]) + '), trusts it and shades it (' + oldLight.toFixed(3) + ') (control)',
+        JSON.stringify(tO.slice(0, 3)));
+      check(sd.now.every(function (v, i) { return i % 4 !== 3 || v === 0; }),
+        'TURNED: on its side (gravity across the grid, the bed against the right wall), no column is trusted: the columns stand for no surface', JSON.stringify(sN.slice(0, 3)));
+      check(sO.some(function (c) { return c[4] > 0.5; }),
+        'TURNED: ... while ' + TURN_BASE + ' trusts the bed\'s columns, their tops the bulb\'s roof (control)', JSON.stringify(sO.slice(0, 3)));
+    }
+    }
     }
 
     /* ---- SHAPES ---------------------------------------------------------- */
@@ -818,7 +1599,7 @@ function installWatch() {
       await page.reload();
       await page.waitForFunction(function () {
         var H = window.Hourglass;
-        return !!H && ((!!H.realSand && H.sim === H.realSand) || /Could not|Needs|Did not|updating/.test(document.getElementById('realsand-note').textContent));
+        return !!H && ((!!H.realSand && H.sim === H.realSand) || /^(na|failed|gaveup|updating)$/.test(JSON.parse(H.realSandReport()).state));
       }, null, { timeout: 180000, polling: 200 });
       await page.evaluate(function () { window.__vt.freeze(); });
       await page.evaluate(installWatch);

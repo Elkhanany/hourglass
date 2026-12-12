@@ -47,7 +47,13 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   browser harness refuses a tree that lacks a script the page loads, naming
   it, `run-all.js` fails when its filter matches no suite, and every suite
   that needs no browser is either in GitHub's list or in the check's own
-  list of the eight left to a run by hand.
+  list of the eight left to a run by hand; and every question a suite asks
+  a page through the harness (`t.eval`, of `stubs/harness.js` and
+  `lib/replay-iphone.js`, through `lib/ask.js`) ends after 30 s with an
+  error that names it, and an answer of more than 20,000 values is refused
+  in the page with a message that says so (a typed array is one value; one
+  question may raise the count with `t.eval(fn, arg, { max })`; a harness
+  whose `t.eval` asks as before is found out).
   `check-registry`: the sound cards of `index.html` and the
   registry of `sound/audio.js` say the same (the ids, names and icons of
   `HourglassAudio.characters()` and `.ambiences()`, in order, each card a
@@ -114,12 +120,16 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   come up with them and every other value as saved; each value of their
   range kept, 28 out of it or of the wrong type and a name every object has
   as the rings the default; seven stores with one thing wrong in them found
-  out); the version step (Real sand on, once, for a save from before version 2); a
+  out); the version steps (Real sand on, once, for a save from before version 2,
+  and once more for one from before version 3: a save of 1.21.1 with the old
+  switch off opens on Real sand; set off after that, it stays off; a store
+  without version 3's step is found out, and the 500 launches hold it as a
+  third difference made on purpose, the version 3 for 2); a
   record's `from` and the steps' order, on a made-up store, and an example
   for every `from` the app has, which must come up with something other
   than the default; the Time tab's two records (`quick` then `endsAt`,
-  the last two, right after the Sound tab's five, "1,5,10,15,30,60" and
-  false by default): saves of
+  right after the Sound tab's five, "1,5,10,15,30,60" and
+  false by default, followed only by the background, the sand's light and Headphones: Spatial): saves of
   1.13.0, 1.10.0 and 1.15.0 come up with both defaults and every other
   setting as they give them, good sets of six (two the same, all 99) are
   kept, and eighteen bad ones (five or seven counts, a nought, 100, a
@@ -127,10 +137,16 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   whole, and are saved so (a store that keeps any string, one that keeps a
   set with bad counts in it, one with the two the other way round, one
   whose switch is on by default and one with the two before the Sound tab's
-  five must fail); `spatial` (Headphones: Spatial), a record after the
-  background: off by default and for saves of 1.13.0, 1.10.0 and 1.20.0, on
-  and off kept, anything else off and saved so (a store with it on by
-  default, one with it before the background and one without it must fail);
+  five must fail); the sand's light (`sandLight`, the 45th record, right
+  after the background, 'sunlit' by default: saves of 1.13.0, 1.10.0 and
+  1.20.0 come up sunlit with every other setting as they give them, 'soft'
+  is kept, eight other values are sunlit and saved so; a store that keeps
+  any value, one that is soft by default and one with it before the
+  background must fail); `spatial` (Headphones: Spatial), the last record,
+  right after the sand's light: off by default and for saves of 1.13.0,
+  1.10.0, 1.20.0 and 1.22.1, on and off kept, anything else off and saved so
+  (a store with it on by default, one with it before the background, one
+  with it before the sand's light and one without it must fail);
   the names (every `settings.…` in `app.js` is a record,
   every record but the version is named there, none is read by a computed
   name); `bindSwitch` (the loaded value shown as it binds; then set, save
@@ -151,7 +167,16 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   switch, choice and slider of Tune's sheet must be one the trace drives
   (`DRIVE` in `tools/test/lib/trace.js`), so a control added to Tune and not
   to the driver fails instead of going untraced; a copy of the page with one
-  switch more must be found out. The two kept traces are the reviewed
+  switch more must be found out. Each control is tapped on a page at rest:
+  no fade of the glass, no sweep, swap or new grain, and no change of look
+  still fading (`html.look-fade`). A tap that finds the look before's fade
+  not yet drawn a frame (a frame very late, under load) is a change back
+  while the page still shows the look asked for: the app ends it at once,
+  the sand told its light in the tap (`setSandLight`) and the glass already
+  drawn by `setPaper`, where from rest it draws the glass at the start look
+  (`drawGlass`) and tells the sand in the fade's frames; until 1.21.1 the
+  driver did not wait for the fade, and the moon button's entry could flip
+  so. The two kept traces are the reviewed
   record of the tree named in each file's `from`, not a recording of the
   app before the store: run with `--write`, a trace suite writes its file
   from the tree just run, and that is how a setting or a control added on
@@ -216,7 +241,21 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   again for release 1.20.0, engine build 8: the stamp "8" for "7" wherever a
   boot saves it, and in the sixth boot (a save of build 7's stamp, now an
   earlier build's) one save more at its end, the new stamp; no other entry
-  changed. A traced page is at
+  changed. Both were made again for release 1.21.0, the sand's light and
+  engine build 9: the key `sandLight` ('sunlit') at the end of every full
+  save and the stamp "9" for "8"; in every boot `renderer.setSandLight`
+  after `setFrame` and `renderer.prepareSun` before `layout` (a boot in the
+  light look one `setSandLight` more after `setPaper`); in the Tune trace
+  two new entries (Light: Soft and Sunlit), and one `renderer.drawGlass`
+  more at each change of look and at the reset link's second tap (the glass
+  drawn at the fade's start); no other entry changed. Both were made again
+  for release 1.22.0, Real sand without its switch and engine build 11:
+  `v` 3 for 2 in every full save and the stamp "11" for "10"; in the four
+  boots of a version-2 save with Real sand off, `realSand` true in the first
+  full save and in the saved settings (the version 3 step); in the Tune
+  trace the entry "Real sand: on" gone, and its last save with `realSand`
+  false (the harness's seed) and `tuneTab` 'time' (the walk ends at the
+  reset link); no other entry changed. A traced page is at
   noon (the recorder sets the hour of `new Date()`), so Daytime traces the
   same at any hour of the run.
   The two traces use three ports: the suite's own and the next two.
@@ -264,7 +303,46 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   determinism, the valve, the clock and performance.
 - `render-*`: the crack paths, their redraw and the spilled sand's physics in
   Node; cracks, their glint, kintsugi and the spill in the real app; and,
-  with no cracks, the picture against f446085, pixel for pixel.
+  with no cracks, the picture against f446085, pixel for pixel (a Renderer
+  as it comes draws the sand Soft, so that comparison is Soft's).
+  `render-unit` also holds the sunlit sand (Tune's Light), in Node (and its
+  frame of a swap: in the app's own order, the sand drawn before the glass,
+  the lit flank stays on the screen's left in the frame the lattice is
+  turned end for end, when `drawSand` is given the glass's angle of that
+  frame; lit by the angle the glass was last drawn at, the control, the
+  shaded side is lit for that frame): on a
+  still, symmetric heap the left flank (toward the key) has at least 2.2
+  times the right's mean relative luminance in either look (measured 2.6), and with the glass turned over the lit flank is the one on
+  the screen's left (controls: the same heap drawn Soft, about 1 : 1, and a
+  key that does not turn back with the glass); Soft draws the sand's buffer
+  and the bloom byte for byte as 19c84db (release 1.20.0) did, three running
+  glasses (upright, turned over, leaned), in the dark look; in the light look
+  the same with no grain in the air (the beds of a sand that is not pale),
+  while the grains in the air are drawn anew and Moonstone's beds are deeper
+  in the light look only; hashed against that commit's own pieces
+  (`HOURGLASS_SOFT_BASE` names another; control: the same frames drawn
+  Sunlit differ); the tables are made once per shape, again on a change of
+  look or sand and on each frame of a fade, again for the light on a turn of
+  0.01 rad and not below, and never on a still frame (control: a look made
+  anew every frame is counted), and `prepareSun` makes the shape's and the
+  look's before the first frame, which then draws the same picture (control:
+  the first frame without it builds them); and no pixel of sand, sunlit, lies outside
+  the glass's edge on any shape, upright, turned over and leaned, in both
+  looks (control: a drawing without the edge mask is found out). Five more,
+  each against the tree as it was: in the light look the most visible pixel
+  of a grain in the air down the middle of the lower bulb, against the page
+  seen through clear glass (247, 242, 234), the least of three frames, is at
+  least 2.5 : 1 for Moonstone, Sea Glass and a pale colour (45, 0.2, 0.97)
+  under both lights, and Sahara's not below 19c84db's (control: 19c84db's
+  own grains, 2.0 to 2.2); Sahara's lit flank in the light look has at least
+  1.2 times Soft's OKLab chroma and is lighter (control: the sunlit sand as
+  first built, d7a050c, 1.13, `HOURGLASS_SUN_FIRST` names another); on a heap
+  with a staircase surface and one kind of grain, the column-to-column step
+  of the shaded flank's level 4 to 10 cells down is under 4 % (control: as
+  first built, 5.2 %); in the dark look a resting bed's brightest bloom under
+  Sunlit is within 10 % of Soft's for Volcanic and Garnet (control: as first
+  built, every glint feeding 0.7, 1.22 and 1.48); and a custom colour is lit
+  by its own `sun` record (control: a theme without it gets Sahara's).
   `render-shape` draws every glass shape as the app would, once with the
   drawn glass and once with the WebGL glass, and reads the layers back: no
   pixel of sand outside the glass, mid-run and through the Reset sweep; the
@@ -274,12 +352,27 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   teardrop's shader is still the text it always was, that another shape's
   shader reads its table at full precision, that the picture comes back
   after a lost context, and that a device which refuses that shader is
-  given the drawn glass of the same shape.
+  given the drawn glass of the same shape. On white (the light look) the
+  rendered glass of every shape is clear: its two layers read back from WebGL
+  and laid over the paper in numbers, an empty bulb within 2.0 (CIELAB) of
+  #f3f0ea at the median and 0.95 of its luminance, away from the wall and
+  the highlights; a flat patch of Sahara's colour behind the near wall
+  keeping 0.93 of its chroma and its L* within 3 %, and no more than 1.04 of
+  its L* toward the wall; the rim darker than the paper all round the outline
+  (0.40 under its luminance at the palest point, 0.84 at the median; the
+  waist, where the walls meet, left out); the room's highlights there. Its
+  control is the same glass with the film put back as it was before (the
+  alpha lifted to the sheen under the steep exposure, the grey veil over the
+  bore), which must fail in every shape.
 - `look-unit`: the sands, in Node: the nine of `SANDS` (the first six the
   sands of `THEMES`, field for field, their tables the renderer's own) and
   `customSand` over a sweep of 6336 colours against what the colour table,
   layered sand and the eye need; what `customSand.clamp` makes of a colour;
   the theme `setLook` puts together from a sand and a theme's caps; the
+  sunlit sand's `sun` record of each of the nine and of 144 custom colours, in
+  range (the paper key 0.55 to 1.4: a pale sand's dimmed, a dark one's
+  raised, a dark custom colour's over 1.2), the custom rule near every
+  preset's (a bad record is the control); the
   six finishes (each a theme's caps, named by its material, and the swatch
   Tune draws in its tones); and the page's colours and swatch of each sand
   in `styles.css`; and (release 1.20.1) every sand its own accent: no two
@@ -290,7 +383,18 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   sahara's gold), with 1.20.0's accents and custom rule as the control that
   must fail. It is in GitHub's list.
 - `motion-*` and `audio-*`: the sensor pipeline (against a model of a phone
-  being shaken, in each browser's sign convention) and its permission, and
+  being shaken, in each browser's sign convention) and its permission (and,
+  in `motion-sensors`, `flat` from 1.22.1: pitched back from upright through
+  flat, the phone is flat below 20.5° from flat, 13° past it too, held only
+  once it has been past 30° for 150 ms of readings (`flatHold`: upright at
+  the start and 31° past flat clear after 150 ms; re-pinned on purpose, as
+  one reading past 30° cleared it before), and rocked in the band between
+  it stays as it came, both ways; on a table, one reading at 31° and a
+  50 ms run at 35° leave it flat, and 200 ms at 35° clear it; tipped 13° to
+  either side it is flat, held on its side (gamma 90°, -90°) clear after
+  150 ms with onOrient's heading. On 1.22.0's `motion.js`, which has no such
+  flag, the first check fails; on fe2447a's, without the hold, all three;
+  a pitch-only rule fails the rolled one), and
   the sound engine's calls and levels, and the water ambiences: that each
   starts, switches and stops leaving nothing behind, their levels, that
   nothing clips behind the sand, their synthesis slices, and the fallback for
@@ -334,6 +438,50 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   nothing (the glass taken, moved and let go) the context runs and the same
   feeds thump, rush and shimmer, with sound at the output; the same events
   made by a script leave the context suspended (the control).
+  How the sound comes in when a glass is set running (release 1.20.1,
+  docs/engines.md "Coming in") is measured in both. `audio-levels` renders
+  the engine with its `begin()` called as the app calls it, Ocean with the
+  compressor and the clipper made plain and against the same render with
+  its bus open all along, so that the levels read are the envelope alone,
+  tenth of a second by tenth: at a start the ambience silent at 1 s (40 dB
+  under its settled level), 30.5, 13.5 and 3.5 dB under it at 4, 6 and 8 s,
+  within 1 dB from 10 s on, never more than 1.5 dB from one tenth of a
+  second to the next once above -50 dB, and nothing heard in the first
+  50 ms; the sand's stream against the same stream with no rise (the same
+  random numbers: only its level differs): from silence over 1.5 s, its
+  first grains struck softly, the same sound as without a rise from 3 s
+  on; a short glass's shorter wait and rise, over before its fade before
+  the end; a resume (3 s and 0.6 s, no wait); a pause in the middle of the
+  start's rise, then a resume (no step, not louder than before the pause,
+  never ahead of the start's own rise); the fade before the end beginning
+  under a rise (never louder than the rise alone nor than the fade alone,
+  one turn, no step); the page hidden while it rises; and what is not changed: an audition and a glass
+  that only runs (the bowl, a thump, a clack, a tap, a shake, a turn, mute
+  and unmute, the page hidden and back) are the engine of release 1.20.0
+  to the last bits (`HOURGLASS_START_BASE` names another commit than
+  0693c1f), and a thump, a clack, a tap, a shake and the bowl under a rise
+  are what they are without one. Its controls are copies of the engine
+  with one thing changed, loaded beside it: `begin()` doing nothing (the
+  sound as it was), a rise twice as long, no rule for a short glass, a
+  resume that always takes its own short rise, a fade before the end
+  written onto the rise's own gain, an audition that waits for the rise, a bus that
+  opens more slowly, and a rise put on all of the sand's sounds; each fails
+  the check it is the control of. Every render of these cases is a call of
+  its own with a watchdog: one that has not ended after 90 s is made once
+  more on a fresh page, and the suite prints how many were.
+  `node tools/test/audio-levels.test.js --only start` runs these cases
+  alone (two minutes). `audio-api` has the same in the real app, by the
+  engine's own clock (case 15; `--only start` runs it alone, about three
+  minutes): a tap on the glass tells the engine of a start once, with the
+  glass's 300 s, and Ocean's bus is still shut a second later, 10 to 18 dB
+  under its level at 6 s and within 1 dB at 10.8 s; a pause and a tap tell
+  it of a resume; the Flip button on the running glass and a sequence's own
+  turn tell it nothing, and the bus holds at its level through them;
+  another duration picked while it runs, a finished glass turned over by Start to run
+  again, and a finished glass given new sand (paused, but not run since)
+  are starts. Its controls are copies of `app.js` handed to a fresh page:
+  one that never tells the engine, one that tells it whenever the glass is
+  set running, one that takes every start from paused for a resume.
 - `audio-spatial`: the stage (`setSpatial`, Tune's *Headphones: Spatial*;
   off as the app comes), offline renders as `audio-levels` makes them, fed
   frame by frame as `app.js` feeds the engine. Every check has a control
@@ -459,12 +607,65 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   its sand, the glass upright or turned half round by a finger, the phone
   upright or upside down with the glass swapped; its controls are made by
   hand, app.js's heardSide() returning 1 and the hiss not turned by the
-  phone's roll): every
+  phone's roll; and START, `--only start`: the phone's motion never starts
+  a glass. After Reset the stub's phone is turned over and back three times
+  in a row: upright again the glass is as after Reset each time (idle, the
+  clock unchanged, the status line, the Start button, nothing saved), in
+  between it waits too with its sand below, its clock at 0 and the readout
+  showing the time it will run, its whole time (from 1.22.1, where it read
+  00:00.0: the checks that pinned 00:00.0 on purpose, `waitsBelow` in
+  START WAITING, START FINISHED and TURNS, now pin the whole time, and
+  fail on 1.22.0), also while Start turns it over, nothing of an ended
+  glass happens (no bowl, no ending buzz, no wake lock asked for, no session
+  saved) and no grain passes the neck in any step, also on its side and
+  shaken; there the Flip button turns it back to wait, Start turns it over
+  and runs it, and a tap starts a waiting glass. A 10 s glass run out and a
+  work and rest sequence run out, turned over by the phone, wait as after
+  Reset (the sequence at its first glass); the Flip button and a finger's
+  turn leave a finished glass waiting too (from 1.20.2), and Start runs it; a running glass runs on with its
+  clock swapped (in TILTSWAP); a paused one stays paused, also one paused
+  with all its sand above, which in between, its sand below, shows its
+  whole time, the time Start runs it, and frame by frame reads it as the
+  Flip button turns it over and back (re-pinned in 1.22.1: the check said
+  00:00.0 in between in a comment and looked at nothing; fe2447a reads
+  00:00.0 and its Flip button's frames roll down to it). SAND (1.22.1):
+  **Sand** on a glass that waits with its sand below pours none and says
+  "Turn the glass over to add sand" with a 30 ms buzz, once a tap and once a
+  hold, the readout staying at the whole time, and so does one paused before
+  a grain fell and turned over by the Flip button, staying paused at its
+  whole time, while a finished glass takes sand as ever (fe2447a pours;
+  f78d015 pours into the paused one, its readout falling to 00:08.0; a copy
+  that refuses sand to a finished glass too fails the last). Its controls: the tree before the rule, made
+  with `git archive e375591` and given as `--root`, fails the waiting, the
+  finished, the sequence and the last paused checks; by hand on a copy of
+  the tree, `stateAfterSwap()` without `byPhone &&` fails the Flip button's
+  and the finger's checks and Start in between, without `&& was !==
+  'running'` the running one,
+  with a paused glass sent to wait the paused one, and `seqSwapped()`
+  without `|| next === 'idle'` the sequence's). TURNS, `--only turns`
+  (1.20.2): no turn by hand starts a glass either. A finger's drag-turn, a
+  flick, the Flip button and `F`, each on a glass that waits, one that has
+  run out, one that is paused and one that runs, over and back: a waiting
+  glass waits with its sand below (showing its whole time) and then above, a finished one
+  with its sand above (its full time) and then below, a paused one stays
+  paused with its time swapped and back, a running one runs on; after one
+  more turn Start (for the Flip button and `F`) or a tap on the glass (for
+  the finger's turns) starts each of the first three. Its control is the
+  tree at f7e10b9 (`git archive`, given as `--root`), where a turned
+  finished glass runs. MIDTURN, `--only midturn` (1.22.0): while the Flip
+  button turns the glass, Space on a running glass lands it paused and it
+  stays so, Start on it turned again lands it running, Start while a
+  waiting glass turns runs it as it lands (turned over again, its sand
+  below), and the page hidden 0.4 s into a running glass's turn (its frames
+  held, as a phone's are) for 3 s sets the turn down at once, the clock
+  swapped, and counts the 3 s. Its control is `bc25789` (`git archive`,
+  `--root`), where all four fail. Every script `index.html` loads
   script `index.html` loads is served as it is, except that a suite may ask
   for the motion stub (`stubs/motion-stub.js`, driven by the test), which is
-  then served at `motion.js`'s path. Real sand is the app's default, and
+  then served at `motion.js`'s path. Real sand is the app's only sand, and
   this Chromium has `navigator.gpu` but no adapter, so every page a suite
-  opens starts from a saved `{ v: 2, realSand: false }` merged under what
+  opens starts from a saved `{ v: 3, realSand: false }` (the hidden switch,
+  in a save of the version whose step leaves it alone) merged under what
   the suite seeds itself (`lib/seed.js`, in the harness and in the suites
   that open the app on their own: `render-app`, `audio-api` and
   `lib/replay-iphone.js`): the suites measure the classic sand, as before. A
@@ -475,9 +676,11 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   5-minute glass is a new glass, after a plain launch has picked that glass
   up (the control); then, launched at `./?t=300`, a running glass is kept
   with its time through the browser's reload and the app's own for "Use this
-  shape", Grain and Real sand, and so is a duration picked after the launch
-  (the control: a copy of `app.js` that leaves `?t=` in the address loses
-  all five). `app-breath` covers breathing pace: the Tune row and what is
+  shape" and Grain, and so is a duration picked after the launch (the
+  control: a copy of `app.js` that leaves `?t=` in the address loses all
+  four; Real sand's switch, whose reload was a fifth, went in 1.22.0). The
+  crack's pixels are compared in the page, the patch before a reload kept
+  in its `sessionStorage`. `app-breath` covers breathing pace: the Tune row and what is
   saved, the toast's place just above the sheet, the three patterns against
   the wall clock, a blocked main thread, a hidden page and a long sleep,
   easing back to rest, Reduce Motion, Full Zen, the landscape halo, a damaged
@@ -485,18 +688,49 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   ever runs. `app-sequence` covers work and rest: the Custom sheet's rest and
   rounds, a watched sequence (the length and last grain of every phase, the
   bowls, the turns, Zen), pause, Flip and Reset inside a phase, the clock
-  moved on through phase ends (asleep, hidden), reloads, and Reduce Motion.
-  `app-realsand` covers the Real sand switch in this harness, which has no
-  WebGPU adapter, reading the row's state from its `data-state`: off,
-  nothing under `realsand/` is requested, and Grain and Real motion's crack
-  sentence are shown; on with the real engine, it finds no adapter, the
-  switch shows off but is not disabled ("Needs WebGPU (iOS 26 or later). Tap
-  to try again"), the setting stays on and the browser's user agent is kept;
-  with nothing saved (a first launch), the engine is loaded once, the next
-  launch loads nothing, and another user agent (an iOS update) or a tap
-  tries again, while a failure in a page that was hidden meanwhile keeps
-  nothing; a save without a version or of version 1 comes up on, once, and a
-  version-2 save that is off stays off; a new engine build forgets three
+  moved on through phase ends (asleep, hidden), reloads, and Reduce Motion;
+  and AGAIN (1.22.1): a finished sequence (20 s work, 10 s rest) turned over
+  by Start, the Flip button and a finger, and after a reload that finds it
+  finished, every frame's readout rolling up from 00:00.0 to the first
+  glass's 00:20.0 as it turns, never past it, and landing there with no
+  step (fe2447a rolls to the rest's 00:10.0 and steps as it lands). RELOAD
+  also (1.22.1) reloads a glass paused before a grain fell and turned over
+  by the Flip button: it comes back as it was, at 01:00.0, + Sand says to
+  turn it over and Start runs its work (0ef3d93 takes it to be between two
+  phases: 00:00.0, no word, Start on to the rest), and the same glass in a
+  session saved before, without the word, comes back between two phases as
+  then. GAP (1.22.1): paused between two phases, turned by a finger 200
+  degrees, past half a turn and back, and by the Flip button, every
+  frame's readout never above the next phase's time, no step from one frame
+  to the next, landing on it (or on 00:00.0 when turned back); 0ef3d93 and
+  a62b75d step 20 s and 30 s at the swaps under the hand.
+  `app-realsand` covers Real sand in this harness, which has no WebGPU
+  adapter, reading its state and the reason given with it from the report
+  (`Hourglass.realSandReport()`, what `?debug=sand` copies), since nothing
+  on the page says them: in every case nothing follows the Sand tab's
+  colophon but the version line, whatever it might be called or say
+  (`stubs/page-init.js` lists what is there, `__sandFoot`), and the old
+  line's ids and words are nowhere in the tab (until 1.22.1 the line
+  `#fallback-line` said the sand was drawn without the graphics chip while
+  the classic sand stood in, with "Copy a report" after a failure; the
+  checks that look, OFF, NOGPU, HANDOVER, LOSS, FAIL, STAMP, SLOW, WAKE,
+  LIFE, QUIET, NOREBUILD, DEFAULT-NA, DEFAULT-MOCK, MIGRATE, RESTART and
+  HANG, find nothing there and the fallback still taken, and fail on
+  1.22.0, whose page has the line; a copy that adds a quiet line of other
+  words after the version line fails OFF's two, as the checks that looked
+  only for the old ids and words did not):
+  Tune offers no choice of sand (no row, switch or note for it, 15 rows,
+  the colophon followed by the version line); the hidden switch off, nothing
+  under `realsand/` is requested, nothing is said, and Grain and Real
+  motion's crack sentence are shown; on with the real engine, it finds no
+  adapter ("na", "Needs WebGPU (iOS 26 or later)"), the setting stays on and
+  the browser's user agent is kept; with nothing saved (a first launch), the
+  engine is loaded once, the next launch loads nothing, and another user
+  agent (an iOS update) tries again, while a failure in a page that was
+  hidden meanwhile keeps nothing; a failure to start says why in the report
+  alone, and while Real sand runs nothing shows either; a save without a
+  version or of version 1 comes up on, once, so does a save of 1.21.1
+  (version 2) with Real sand off, and a version-3 save that is off stays off; a new engine build forgets three
   failed starts and a kept user agent; the dark opening waits for the GPU
   sand's first frame (not on a reload marked `hourglass.openNow`); the
   watchdog: the GPU stopping while the glass runs in view gives the CPU sand
@@ -552,7 +786,22 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   toast, rebuilt after 2 s), and a second time within 10 minutes (the CPU
   sand for the session, nothing counted), lost just after the engine adopted
   the sand or just after a rebuild handed it back (never handed to the lost
-  engine), and a rebuild that finds no device; points stuck above after a
+  engine), and a rebuild that finds no device; the Sand tab's colophon with
+  Tune left open as the sand changes hands (`colophon`, 1.22.1: through a
+  slow start's takeover, a loss and the rebuild it gives the count of the
+  sand that runs, and "on the graphics chip" only while Real sand runs; a
+  copy whose handover does not write it keeps what it said as Tune opened);
+  the phone's motion never
+  starting a glass (`waits`: on the mock chip with the motion stub, after
+  Reset the phone turned over and back three times: the glass waits each
+  time, the clock unchanged, every point the chip holds above the neck
+  again and all below in between, showing the time it will run (05:00.0;
+  re-pinned in 1.22.1 from the 00:00.0 it read until then, which fails it
+  now), the valve shut and no point across by the
+  plant's count or the adapter's; a glass run out and turned over waits the
+  same way and a tap runs it out on time; the control is `app.js` with
+  `stateAfterSwap()` as it was, where the same turns end the glass and then
+  run it); points stuck above after a
   sequence ended while hidden (moved by the residue rule); the GPU sand
   asleep drawn again after a theme, a turn of the screen and the Frame
   switch; the handover held until a Flip is over; and a glass that does not
@@ -561,8 +810,20 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   nothing, a crack from before stays, leaks nothing and mends, Reset makes
   it whole, and a theme or layered sand chosen while the GPU sand runs (the
   new colours at once; a re-tone that moves no grain); and `?debug=sand`
-  and the row's "Copy a report", whose report carries the start-up times
-  and the stream's first fall to the reports. The monitor every suite runs (`stubs/page-init.js`) follows
+  and its "copy the report", which carries the start-up times and the
+  stream's first fall to the reports (from 1.22.1 the only way to one: a
+  home-screen web app cannot open `?debug=sand`, and has none). Its LIGHT case holds that
+  Tune's Light and the look reach Real sand, with the real adapter and the
+  app's own Renderer on the mock chip: at the handover the engine is told
+  the saved light and the look shown, and its frames are drawn with that
+  look's constants and the room's key; a change of look is told on the
+  frames of the fade, with shares between the looks that never go back, and
+  ends on exactly the light look's; the row's Soft takes the light out of
+  the engine's frames and the classic sand's, Sunlit puts it back; with a
+  slow start, the look and the row changed while the engine is not ready
+  break nothing, and the engine takes over with what they are by then. Its
+  control is an app that never tells the engine, which stays soft.
+  The monitor every suite runs (`stubs/page-init.js`) follows
   `Hourglass.sim` when Real sand takes over, and checks the GPU's readbacks
   against its count (`audit()`). `app-regression`'s service worker check
   serves a new build of the engine midway: the app keeps its cached engine,
@@ -589,7 +850,10 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   release (1.10.0) with `app.js` taken out of its cache, met online by this
   tree (the page says to open it again in a moment, not "with a
   connection", and the next launch runs this tree; its control is this tree
-  with the online words taken out); a lab
+  with the online words taken out); the same for 1.18.0 (f7671de), whose
+  page loads the settings store but whose renderer has none of the light
+  look's parts (`missingParts()` names them: the same words, nothing built,
+  no error; its control, this tree without that look, throws); a lab
   page that meets another build (the app's cache stays whole); and an update
   that never finishes over a copy installed before the snapshot worker
   (13a9772's worker fetches each file it answers into its copy, so offline
@@ -612,8 +876,8 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   as that sand over its own finish, and every other setting as it was,
   online and offline (what the app keeps of its Real sand engine aside); a
   copy without the finish's migration is found out. It needs
-  `origin/main`, d6482bd (release 1.13.0), 5911e24 (release 1.10.0) and
-  13a9772 from git (`HOURGLASS_MAIN=<ref>` names another first release;
+  `origin/main`, d6482bd (release 1.13.0), 5911e24 (release 1.10.0),
+  f7671de (release 1.18.0) and 13a9772 from git (`HOURGLASS_MAIN=<ref>` names another first release;
   the old saves are always made by those two releases).
   `app-tune` (`--only spatial`) also covers the Sound tab's last row,
   Headphones: Spatial: it stands right after Sound in silent mode and is
@@ -624,6 +888,12 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   controls: a row with a plain checkbox, a switch that does not save, one
   that does not tell the engine).
   `app-tune` covers Tune's four tabs: one panel shown and remembered, the
+  Sand tab's Light row (after Grain, Sunlit checked and lit as the app comes,
+  a tap or an arrow key saves it and lights or softens the sand at once, a
+  reload as saved; control: a copy that shows the choice and does not save
+  it; and through a Flip every frame of the classic sand is drawn with the
+  glass's angle of that frame, the swap's too, where a copy that draws it
+  without is half a turn off: the control), the
   tab row in one place on every tab, the sheet's top 44 px under the neck,
   the tabs as a screen reader meets them, the haptic labels on every button
   at boot, the reset link (what it puts back, the sand and its finish among it,
@@ -646,8 +916,10 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   reaches the row under it (the lowest point of the hint over a control
   that does not load the page again); the sheet, the tab row and each tab's
   first row stand where they did before the hint (Sand's first control, a
-  sand since 1.14.0, where the first material card stood); Grain appearing or going with Real
-  sand keeps it right; and Reduce Motion shows it without a fade. The
+  sand since 1.14.0, where the first material card stood); Grain appearing
+  or going with Real sand (a start that fails, the next launch and its
+  failure) keeps it right (re-pinned in 1.22.1: no line at the Sand tab's
+  foot comes or goes with it now, where one came with Grain); and Reduce Motion shows it without a fade. The
   suites reach a control of Tune through `lib/tune.js`, which opens the
   sheet and taps the tab whose panel holds it, read from the page.
   `app-time` covers the Time tab's own rows (settings design 3.4, rows 1
@@ -722,13 +994,64 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   the pixel; LAUNCH, no fade at the launch in either look (a page that put
   its look on after the first frame and faded to it must fail); REDUCE, at
   once with Reduce Motion (an app that fades all the same must fail); TWICE,
-  two and three quick changes end exactly dark and light and never move
-  further in a frame than the fade goes in that time (an app that starts each
-  change again from the look it left must fail); PACE, a running glass keeps
+  two and three quick changes, each made in a fade held 40 % of its way, end
+  exactly dark and light, and each new fade starts from the very point the
+  page shows (an app that starts each change again from the look it left must
+  fail); PACE, a running glass keeps
   the wall clock's time over three fades and the glass is redrawn in each
   frame in under 16 ms; PILLS, the six pills and Custom whole with no scroll
   at every width from 320 to 2560 px, also with six of 99, a phone's pills as
   they were (without the bar's own measure the last pill is cut at 1280 px).
+  Release 1.20.2 added to GROUND a layout viewport shorter than the window,
+  as an iPhone's home-screen app in the light look can lay the page out: the
+  body and the app's box end 59 px short at the bottom, or begin 59 px down,
+  and the canvas (the root's colour) shows there. At 393 x 852 and 375 x 667,
+  plain, in Zen and with Tune open, in both looks, and half way through a
+  fade either way, the four columns find no step where the room meets the
+  canvas; on the ground as it was (`oldGround()`: no flat edge to the room,
+  the canvas the page's own colour, the scrim to the edges) they must find
+  one in the light look at both ends and sizes, with Tune open at the top in
+  both looks and half way through a fade. The bottom bar's own shadow was
+  taken out of the picture before the scan until 1.22.0, as the bar is out of
+  the scan: it reaches past the app's box, which cuts it at its foot, and
+  half way through a fade it read 11 there at x = W - 7 in one run and 14 in
+  the next (the computed colours the same, the browser's raster of the box a
+  level apart); without it the ground meets the canvas at 5 to 8. From
+  1.22.0 the shadow is in the picture again (the paper's from a quarter of
+  the way through a fade; the dark one half way to the paper, as before,
+  steps by up to 20 there: its control), and from 1.22.1 a case held half
+  way is scanned once its picture holds still (two screenshots 120 ms apart
+  the same): taken within a few frames of the hold, about one picture in two
+  was a level darker inside the app's box than the one the page settles on,
+  its styles the same, which put the measure at the box's foot at 13
+  against the 12 and failed GROUND about one run in two. FIRST
+  reads the canvas as the
+  room's edge (`#ece9e2` light, `#090a0c` dark) and the body as the page's
+  colour. STANDALONE (1.21.1): in a home-screen app the app's box is exactly the
+  layout viewport's, never taller, and the bar and Tune end where they do in
+  a tab, at 393 x 852, 1280 x 800 and 412 x 915 in both looks. A test browser
+  cannot be a home-screen app and its vh is its window, so the home-screen
+  app is played: every `@media (display-mode: standalone)` made true and
+  every 100vh and 100lvh 56 px more than the window shows, as on an iPhone
+  whose web view showed about 796 of its 852 pt while vh measured the whole
+  screen. The control is the stylesheet of 2aba504 (release 1.21.0, whose
+  home-screen rule, from 1.20.2, made the box as tall as the larger of the
+  window, 100vh and 100lvh) played the same way: its box and bar run past
+  the window, and the bar's foot is lost. MEASURES: a tap
+  on Tune's version line shows one small line of the page's measures under
+  it, exactly what the page reads, for 8 s, and stores nothing.
+  The screen's pixels (a screenshot, read back in the page) and the glass's
+  drawn layers are kept and measured in the page, and only the measure comes
+  to Node: a mean, a scan's result, a distance, or a picture's size, hash
+  (FNV-1a) and sum where two pages' pictures must be the same to the pixel.
+  Pixels as numbers never cross: each value of an answer costs Playwright's
+  protocol about 5 µs and 200 bytes in Node (1.63, measured), and the two
+  drawn layers are 19 million of them at 390 x 844, 100 s and over 3 GB a
+  picture. In this suite every question to a page ends after 30 s, an answer
+  of more than 20,000 values is refused in the page (`lib/ask.js`, which
+  every suite's `t.eval` has too), a case that is stopped
+  so fails by name and the next one runs, and the suite stops itself if its
+  own process passes 1 GB.
   `HOURGLASS_SHOTS=<folder>` keeps pictures of both looks. It runs alone
   (`--only CHOICES,TUNE,...` for parts).
   `app-look` covers the sand and the frame's finish chosen apart (release
@@ -745,11 +1068,15 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   of the nine and a custom sand chosen in Tune, in both looks, puts its own
   accent on the selected pill and the Start button, no two of the ten within
   10 (CIEDE2000; a style sheet with 1.20.0's gold for the black sand must
-  fail), with pictures of the bottom bar for each under `HOURGLASS_SHOTS`.
+  fail), with pictures of the bottom bar for each under `HOURGLASS_SHOTS`;
+  FADESAND: from the dark look to the light, the first frame of the fade
+  draws the sunlit sand at the dark look's share (as the page and the glass
+  are) and the last at the light (control: a copy that leaves the renderer
+  at the end look until the fade's first step draws its first frame at 1).
   Each check has a control.
   `app-layers` covers layered sand: the Tune switch, its saving, a new glass,
   pour, flip, a restored session and Reduce Motion. `app-sound` covers the
-  Sound tab's own rows (`--only layout,levels,rings,tap,twice,quiet,away,rounds,awake,asleep,back,fade,silent`):
+  Sound tab's own rows (`--only layout,levels,rings,tap,twice,two,quiet,away,rounds,awake,asleep,back,fade,silent,restored,return`):
   at 393 x 852, 375 x 667 and 320 x 568 the rows in the design's order and
   words, nothing wider than the sheet, no sideways scroll, no word cut off,
   44 px for every new control, each named for a screen reader, the bowl's
@@ -760,21 +1087,70 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   the last within 10 minutes), the first tap on the glass, the first button
   (Tune) and the first key (F) used up by stopping the bowl and the next one
   working, Start tapped twice 0.25 s apart (by a finger, by a mouse) where
-  only the first is used up, no rings and no tap taken when the bowl cannot
+  only the first is used up, two fingers landing together on the glass while
+  the bowl is due (near its top, across its middle) only stopping it, the
+  glass not turned (a copy that takes the second finger for a new gesture
+  must fail; with Rings once two fingers do nothing), no rings and no tap taken when the bowl cannot
   be heard (muted, Sound at 0, Bowl at 0) and the rings stopped when it
   becomes so, nothing rung while the page is hidden and nothing late when it is
   back (and nothing after 10 minutes away), a sequence's soft bowl once
   between phases with the next phase not held and the last end ringing as
   Rings says, the wake lock held for the rings only with Keep screen awake,
   a glass found run out 8 s late ringing its rings 8.5 s apart from the late
-  bowl and one found 11 minutes late ringing no rings, the clock set back an
+  bowl and one found 11 minutes late ringing no rings, one that ran out while
+  the engine's context was stopped (the lock screen) ringing its bowl once
+  when the context runs again (1.22.1; fe2447a rings none), with Three times
+  and Until a tap the rings counted from that bowl, the next 8.5 s after it
+  (back 0.3 s before a ring was due on the end's count: f78d015 rings it
+  0.45 s from the bowl), Until a tap's last no later than 10 minutes after
+  the end and the wake lock held for them, and with the context stopped until
+  a touch the tap that stops the bowl ringing nothing (f78d015 rings the bowl
+  after it; copies without the count, the bound, the wake lock or the tap's
+  forgetting each fail theirs), the clock set back an
   hour after the end ending the rings and letting the screen go;
   the fade's share at given times left for each length, a glass shorter
   than twice the stretch, pause, sand added and a turn (the engine's gain
   gliding, no step), the switch off as before and only a sequence's last
   phase; and with `navigator.audioSession` stubbed, 'playback' or 'ambient'
   at the launch, after the first tap and at once on the switch, and without
-  one a row that says the browser decides and nothing thrown. Each check has
+  one a row that says the browser decides and nothing thrown; a glass found
+  running at a launch coming in as at a Start (RESTORED: the start's rise
+  set, and the launch's begin the only one, counted from the launch: the
+  context's first run is no return; from 1.22.1 a return's rise is a
+  start's too, so the count is what tells them apart, and a copy that takes
+  the first run for a return fails it); and RETURN (1.22.1, re-pinned on
+  purpose from the resume's rise to the start's): a running 2-minute glass,
+  its sound at its level, the page hidden and the engine's context
+  suspended (the lock screen), then shown, its sound read as it is heard
+  (the output's gain times the hush bed's, and times the ambience's bus,
+  every 25 ms): the sand under -20 dB 0.1 s after the return, rising
+  throughout its 1.5 s (no fall of more than 3 dB: the stream breathes),
+  never above its level before the lock as it comes in, at its level after
+  it; the ambience silent about 2 s, then rising, at its level by 10.5 s,
+  never above it; one begin, a start's. Back with about a second left (a
+  20 s glass), the ambience under -20 dB 0.3 s after the return; and a
+  window whose context keeps running while it is hidden and shown (a
+  computer's): no begin, no rise. And as it is rendered (an AudioWorklet tap
+  on the output, the page busy for its first 60 ms back): every block after
+  the lock until the rise begins under -40 dB against the output's level
+  before it; and so by the other ways back (`--only rendered`, each on a page
+  of its own): muted before the lock and unmuted by M as the first gesture
+  back, and the volume set while the context is stopped, the context then
+  run from outside the engine (until 1.22.1 both brought the sound from
+  before the lock back first: 0ef3d93 fails them, up to about 0 dB); and
+  three ways each kept silent by one part of the engine alone: the context
+  run from outside the engine (the hush as it stops), the stop told late
+  and the context resumed as the page is shown (the hush in `_recover`),
+  the stop not told and the context resumed by a key (the hush in
+  `unlock`). Their controls: fe2447a fails the sand, the ambience and the
+  tail, and f78d015 the rendered blocks (27 of them the sound from before
+  the lock, at about 0 dB); copies of `app.js` without the begin, with the
+  resume's rise, and with a begin at every show, and of `audio.js` with the
+  sand's beds left where they were as the context runs again, or a stopped
+  context's output left where it was, each fail theirs; and for the other
+  ways, `audio.js` setting the output to the volume while the context is
+  stopped fails the first two, and without each one of the three hushes
+  its own way. Each check has
   a control, a copy of `app.js`, `audio.js` or the style sheet with that one
   thing undone. About 6 minutes. `app-ambience` covers the six
   ambience cards: the radio group as a screen reader meets it, two rows of
@@ -865,7 +1241,10 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   missing, without the namespace, with one that lacks values, or with a CPU
   Sim without `layerState()`; the fills from the CPU Sim's lattice (exact counts, each grain's
   colour); each place where the sand sets the clock (a start after the end,
-  the Flip's swap, a tilt swap, pours, a re-time after a starved neck, a
+  the Flip's swap, a tilt swap, a glass that waits turned over by the phone
+  and back three times (it still waits, the valve shut and no point across;
+  the copy of the app with its rule as it was is the control), pours, a
+  re-time after a starved neck, a
   sequence's next phase turned unseen, also while hidden, a session restored
   at boot, the catch-up after the page was hidden, also across the end, with
   a swap while its transfer is on the way, and with a transfer that never
@@ -915,11 +1294,29 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   at 0 as before, covers the whole frame); after a second without readbacks the
   agitation that had faded stays faded; and the same motion of the same GPU
   bed is the same sound at the phone's, a tablet's, the Fine and the Finest
-  lattice.
+  lattice. The sand's light (`setLight`): a `RealSand` is soft until told;
+  told Sunlit, the glass asleep is drawn once more with the classic sand's
+  key (`KEY_LIGHT`), the look's constants with the sand's own in them as
+  the Renderer gives them, and the Renderer's sunlit colour table, each
+  seed's kind in its alpha byte (another sand has another key: the
+  control); the grains have the drawn bore's half-width per row; the same
+  light again draws nothing, and each step of a fade is drawn once with its
+  own table and constants, a + (b - a) m; the key is turned back by the
+  glass's angle against the room, and in the first frame after a swap it is
+  upright again with the points and the relief starts afresh (a key turned
+  back by the rotor's CSS angle, a frame old, would point down and to the
+  right there: the control); Soft again leaves every other field of the
+  look as it was, and `_look()`'s text is the base's with the one field
+  added (a grain drawn a little larger is found out); with no Renderer to
+  give the tables the sand draws on soft, no error.
   `realsand-shell` checks the service worker's shell for Real sand: every
   path in it exists (one missing would fail the whole install), every module
   `realsand/boot.mjs` loads and every shader of the engine is in it, and
   `app.js`, the lab, the engine and its shaders name the same build stamp.
+  The sunlit sand's relief shader (`relief.wgsl`), which the grains load
+  beside their own, is named by them, held by the shell and named in the
+  engine's licences; its control is a shell without it, found out by the
+  check on the shaders the engine names.
   `realsand-gpu` runs only when named (`node tools/test/run-all.js
   realsand-gpu`, about 47 minutes on a shared four-core machine, every core
   busy, when Tune offered seven shapes; SHAPES takes about 5 minutes for
@@ -929,7 +1326,7 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   hundredths of real time, so once the engine has started the page's clock
   is made virtual (its time, frames and timers driven by the test, a frame
   at a time, each once the chip has done the last), and the sand runs at
-  real time in it. Nine cases, the first eight on 10 s glasses: the start and the handover;
+  real time in it. Eleven cases, the first nine on 10 s glasses: the start and the handover;
   the bed's sounds before the start (nothing while asleep; flicked along the
   glass as `motion.js` reports a flick, a thump of the energy of the bed's
   fastest fall, fed within 6 frames of that fall and as loud as the classic
@@ -939,7 +1336,14 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   heard as sliding: the slides fed are well under its motion within itself,
   which was fed in full before; shaken sideways, no thump
   and the agitation and slides within a factor of 2 of the classic's;
-  leaned, sound only as far as the sand moved; at a slow pace, a run every
+  leaned, sound only as far as the sand moved, and the glass seen to reach
+  the 30 degrees, within 1 degree, as the classic Sim does (each move sets
+  the motion object's `flat` false beside its heading and `seenOrient`
+  true, so the glass eases over 100 ms as for a phone really held; from
+  1.22.1 a flat phone leaves the glass standing, and the page's motion
+  object, never started and with no reading, counts as flat, as
+  `motion.js` starts it: with the heading alone the glass stood); at a
+  slow pace, a run every
   3 frames of at least 20 substeps (24, the cap), in force from the flick's
   first frame, the same flick lands one or two thumps in the upper bulb, no
   slam, within 1.5 dB of the thump at a run a frame, from build 8; the same
@@ -951,14 +1355,98 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   (taken for one, the same readbacks' plug is heard as a bed: the
   control); Reset;
   a Flip at 4 s; a pour, then real motion turning the glass over while sand
-  is poured; 30 s hidden and caught up by one transfer; and the chip lost
-  mid-run (the CPU sand at the same counts in the same frame, the clock
-  untouched, then back). Then each shape Tune offers, the page loaded in
+  is poured (the phone held clear of flat, turned over: the test sets the
+  motion object's `flat` false and its heading, and leaves `seenOrient`
+  false, so the glass eases over 240 ms as this turn did before 1.22.1,
+  where a phone really held eases over 100 ms, since `motion.js` sets
+  `flat` false only in the reading that sets `seenOrient` true; with
+  `grav.target` alone, the drive this case used, which turned the glass
+  only until 1.22.1, the glass stood; with no swap the check on its time
+  says how far the glass leaned and what the motion said; afterwards the
+  hold is let go, the motion object's `flat` and heading plain fields
+  again, `flat` true); 30 s hidden and
+  caught up by one transfer; and the chip lost mid-run (the CPU sand at the
+  same counts in the same frame, the clock untouched, then back). LIT is
+  the sunlit sand (Tune's Light), measured on the engine's own canvas:
+  under Sunlit the sand's side toward the screen's left is the brighter by
+  at least 1.2 to 1 in relative luminance, upright and at rest, in both
+  looks; and the control, on the very same grains:
+  each frame's ratio of the two sides over that of the base's canvas (below)
+  in the same frame and the same pixels, a picture of the same grains with
+  no light of the engine's, so that the bed's own shape and layers cancel,
+  is 1 under Soft (0.9 to 1.1) and at least 1.2 under Sunlit in both looks.
+  Soft is the picture of before: the grain renderer of the commit
+  before the sunlit sand (`19c84db`, release 1.20.0, its `grains.mjs` and `grains.wgsl`
+  taken from git; `HOURGLASS_SOFT_BASE` names another, as for `render-unit`)
+  draws the same points with the same look in the same commands on a canvas
+  of its own, and the two canvases are equal byte for byte at rest, with
+  the stream running, at every fourth frame of a full turn and after it,
+  the streaks set aside there (from build 11 both draw every grain sharp:
+  the streak's shape is new); under Sunlit nearly every pixel differs (the
+  control). The streak (1.22.0, engine build 11): nine grains in free
+  flight, drawn alone with the engine's look for a 60 Hz and a 30 Hz
+  display, by this tree and by `bc25789`'s renderer with its rule of one
+  display frame: this tree's streak is as long at 30 Hz as at 60 Hz, the
+  third behind the grain under 0.6 of the alpha of the third at it, and in
+  the light look its head as dark on the page as `bc25789`'s and its tail
+  paler by at least 0.05; `bc25789`'s is half as long again at 30 Hz and
+  even along its length (the controls). After that turn,
+  with the engine's points turned end for end, a new glass is lit from the
+  screen's left as before. Through a second full turn, under Sunlit, the key
+  each frame is drawn with, as the screen then shows the canvas, is the
+  room's (`KEY_LIGHT`) in every frame, the swap's too, and while the glass
+  leans on its way over (17 to 57 degrees) the lit side is the screen's
+  left; the key turned back by the rotor's CSS angle as it stood when the
+  frame was drawn, which the soft bead goes by, is a frame behind the turn
+  (the control). A bed that has turned over lies to one side of the glass,
+  so there the new glass is measured, not the bed. LIT takes about four
+  minutes with the engine's start (`--only boot,lit`). RELIEF (1.21.1,
+  engine build 10) throws the sunlit sand's beds about: a full 60-minute
+  glass of layered Rose Quartz, each frame drawn three times from the same
+  points, by the engine, by 19c84db's grain renderer (the soft picture, no
+  light of the engine's) and by 2aba504's sunlit one (release 1.21.0, whose
+  beds' tops were their highest points). On each canvas the light's own
+  share is the log of its luminance over the soft picture's, in 6 x 6 px
+  blocks. The settled bed, in both looks, gives the bound: twice its largest
+  step between neighbouring columns across the bed's top 50 pt (the columns
+  at the bed's sides left out, where the contact shade at the glass is the
+  light's own edge). Sloshed (the phone held clear of flat at 43 degrees
+  for half a second and back, held as POUR's turn is, `seenOrient` left
+  false: the glass is seen to lean between 33 and 44 degrees, 37.6 by its
+  240 ms ease; with `grav.target` alone, the drive this case used, which
+  leaned the glass only until 1.22.1, the glass stood, and the light's
+  checks passed all the same) and shaken (1.5 g from side to side at 5 Hz),
+  in both looks, the engine's light has no step over that bound and no
+  straight vertical edge in that band over 6 blocks (36 px, 18 pt:
+  neighbouring blocks differing by over 0.2 in the same direction, block
+  under block); 2aba504's, on the very
+  same grains in the very same frames, goes over the bound in every one of
+  them, on one measure or both (the check is a step over it or an edge over
+  6 blocks: the control, its bars and blocks). In three runs with a real
+  slosh its steps were about 0.33 to 1.46 and its edges 6 to 18 blocks (18
+  the whole band; one shake went over by its step alone, 0.33 with an edge
+  of 6), against a bound of 0.219 to 0.243, where the engine's steps were
+  0.07 to 0.14 and its edges up to 4 blocks. And the settled bed keeps
+  LIT's margin, lit from the screen's left (1.2 : 1 and over, in both
+  looks). RELIEF takes about 13
+  minutes with the engine's start (`--only relief`); with `--shots` it saves each canvas of each frame
+  it measures, and sand poured in and a flip under way besides
+  (`HOURGLASS_RELIEF_SANDS=rosequartz,sahara` for more sands). TURNED: a bed
+  of points laid in the upper bulb is drawn by a grain renderer of this tree
+  and one of bc25789 (release 1.21.1, engine build 10; `HOURGLASS_TURN_BASE`
+  names another), each with its relief pass, and the relief read back:
+  upright the two agree to the bit; with the glass turned over (gravity up
+  the grid, the bed against the cap) this tree finds the bed's free face,
+  trusted and lit as the same face upright, while the base takes the bed's
+  end against the cap, trusts it and shades it (the control); on its side
+  no column is trusted, while the base trusts the bulb's roof (the control).
+  A minute or so with the engine's start (`--only turned`). Then each shape Tune
+  offers, the page loaded in
   it: a 60-minute glass filled to its cap with exactly the ledger's points
   on the chip, and a 10 s glass whose last grain crosses within one frame
   after 00:00.0. With `--shots <dir>` it saves pictures of the app with
   Real sand on, each shape mid-run among them. `--only <case>[,<case>...]`
-  (BOOT, SOUND, RUN, RESET, FLIP, POUR, HIDDEN, LOSS, SHAPES, as its log
+  (BOOT, SOUND, RUN, RESET, FLIP, POUR, HIDDEN, LOSS, LIT, RELIEF, TURNED, SHAPES, as its log
   names them, any letter case) runs those cases alone, in that order: the
   engine is always started, a case sets up what it needs from the one
   before it, a name that is no case is an error that lists them, and the
@@ -969,13 +1457,40 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   (`--only shapes --shapes trumpet,florence`, about 5 minutes a shape);
   the last line names them.
 - `e2e-*`: the integration scenarios on the real modules: calm (E1, E11),
-  motion (E2, E3, E14), timer (E4, E5), gestures (E6–E8), session (E9, E10),
-  permission (E12) and performance (E13).
+  motion (E2, E3, E14, E15), timer (E4, E5), gestures (E6–E8), session (E9, E10),
+  permission (E12) and performance (E13). E15 is the phone's motion never
+  starting a glass, through the real `motion.js`: after Reset the phone is
+  pitched back from upright through flat to 35° past it and brought forward
+  again, three times; the glass waits each time (with its sand below
+  showing the time it will run, from 1.22.1), and a glass that has run
+  out waits the same way until a tap (the control: the tree before the
+  rule, as for `app-motion`). E16 (1.22.1) is a phone lying flat, or
+  nearly, leaving the glass alone, through the real `motion.js`: pitched
+  back 13° past flat (its heading at the top edge) the glass is not turned,
+  nor at 25° past flat come from flat and rocked between 21° and 29°; at
+  35° it is turned, and back at 25° and rocked it stays turned; upright it
+  is turned back; a running glass is not turned at 13° and is turned at
+  35°, running on with its clock swapped. The control is 1.22.0's tree
+  (`git archive a62b75d`, `--root`, `--only e16`), where 13° past flat turns
+  the glass over. Four more pages (from 1.22.1's fix round): turned over at
+  60° past flat, laid on the table and Reset, the new glass stands upright
+  (no turn within 3 s, its sand above, its whole time), and started there
+  with a minute picked while it runs it runs on, upright; a running glass
+  held at 50° and rolled about its long side onto its face runs 6 s in 6 s
+  face down, standing; lying flat and tipped 13° to either side, a running
+  glass stands and runs, and held on its side (gamma 90°) it lies on its
+  side as before, its clock still; held the other way up and laid on the
+  table, a running glass stays turned and runs on. Controls: fe2447a fails
+  the Reset, the minute and face down (it runs 0 s there); 1.22.0's tree
+  the 13° tip to a side; a copy whose flat phone always stands the glass
+  upright the one laid turned; a pitch-only flat rule the one on its side.
 - `replay-*`: the glass under a real hand, built from the replay harness in
   `tools/test/lib` (`replay-iphone.js`, `replay-probe.js`, `replay-streams.js`,
   `replay-offline.js`). `replay-phone` runs models of an iPhone's sensor
   streams (walking, running, set-downs, palm taps, a drop, shakes on four
-  axes) through the real `motion.js` and `Sim` on a virtual clock, in Node.
+  axes) through the real `motion.js` and `Sim` on a virtual clock, in Node,
+  the glass leaning where `app.js`'s own `gravTarget` says (read from
+  `app.js` and run as it is, so the replay cannot drift from the app).
   `replay-finger` drives the app on an emulated iPhone with real touch
   events: drops, slams, throws, knocks with a finger's scatter, flicks, and
   the handling that must never mark the glass. Both state what must crack
