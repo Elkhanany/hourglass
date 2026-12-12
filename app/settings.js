@@ -154,7 +154,10 @@
     // How the sand is lit (Tune's Sand tab, "Light"): 'sunlit', one key light from the upper left, as the
     // app comes from 1.21.0 (a save from before it has none, and is sunlit too); 'soft', the even light of before.
     { id: 'sandLight', default: 'sunlit',
-      valid: function (v) { return v === 'soft'; } }
+      valid: function (v) { return v === 'soft'; } },
+    // Headphones: Spatial (Tune's Sound tab): the sound engine's stage, the glass heard in front of the
+    // listener on headphones. Off as the app comes and for a save from before it; the app never turns it on.
+    { id: 'spatial', default: false }
   ];
 
   /**
