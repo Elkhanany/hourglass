@@ -1,0 +1,495 @@
+/*
+ * Hourglass light lab: the sand3d trial's frame rate on the phone, in one tap (sand3d-fps.html).
+ * The owner's rule is "no loss of frame rate", and only the phone can answer it: this page draws
+ * Real sand's glass through the light as the light test page composes it (test.mjs: the solver, its
+ * grains drawn offscreen into the light's sand layer through host-web.mjs sandInto, the pace, no
+ * valve: an hour's glass flowing freely; sunlit by sandLitLook; frames by HW.frames; the encode fenced
+ * by HW.fencedEncode), first with today's flat sand and then with the 3D body (the light's quality
+ * sand3d: docs/design/light.md section 7), and says what the 3D costs.
+ *
+ * One tap: the 3D pipeline is made first behind a "preparing" line (no shader compile is timed);
+ * then flat, 3D, 3D, flat (the order cancels warming and drift; the first and second run of each are
+ * listed, so throttling shows as a gap between them), each with the sand refilled, SETTLE to settle
+ * and MEASURE measured. Two figures per run, because requestAnimationFrame is capped at the
+ * display's rate (60 Hz in an iPhone's Safari) and a 3D that costs more can still show 60:
+ *  1. as the app would run: frames a second, and the median and 95th percentile frame time, from the
+ *     animation frames' intervals (Real sand's solver and the light);
+ *  2. what it costs, uncapped, by test.mjs's burst method (k frames encoded and submitted back to back,
+ *     one onSubmittedWorkDone, at two k; the slope: the page's fixed overhead and the promise's own
+ *     wait drop out; measure.mjs burstOf): the light alone (the solver stopped), and Real sand's frame
+ *     (8 substeps, its grains) with the light; plus the GPU's own pass times where the device offers
+ *     timestamp-query (test-gpu.mjs passTimer; Safari may not).
+ * The light's `now` in a burst steps STEP_MS a frame (a frame at 60 a second, a little over, so that the
+ * sand's occupancy, due every 500 ms while the sand moves, comes every 30th frame as in the live glass),
+ * and BURST.big is BURST.small + 30: the slope then carries the occupancy's share of a frame, as the app
+ * pays it. Each burst begins with its occupancy due. The live frames' `now` is carried past the bursts'
+ * (shift), so the light's clock only goes forward.
+ *
+ * ?still=1: the solver stopped once the sand has settled on the shut neck (sandMoved false): the cost at
+ * rest, the bursts' frames too. ?quick=1: every phase in seconds and the drawing at a tenth of the
+ * screen's pixels (the smoke run's on a computer without a GPU; its figures mean nothing). ?offscreen=1: the
+ * light draws into a texture, not the canvas (headless browsers lose the device presenting one). ?tier=N: passed
+ * to the 3D quality as sand3d.tier (round 2's setQuality accepts a key it does not read; round 3 reads it).
+ *
+ * Hosts read nothing of the light but its API (tools/test/light-unit.test.js, hostPeeks). This page
+ * imports test-gpu.mjs for the device (openDevice) and the pass timer (passTimer), read only.
+ *
+ * Part of the Hourglass project. License: GPL-3.0-or-later. Real sand's solver derives from Smoosh
+ * (MIT) and EA's PB-MPM (BSD-3-Clause): see ../../realsand/LICENSES.md.
+ */
+import { createLight, LIGHT_BUILD } from './engine/light.mjs';
+import { defaultScene, sunState, moonState } from './engine/scene.mjs';
+import './engine/pose.js';                  // (a classic script's piece: HourglassLight.pose on the global object)
+import * as M from './measure.mjs';
+import * as HW from './host-web.mjs';
+import * as G from './test-gpu.mjs';
+import { buildGlass } from '../../realsand/glass.mjs';
+import { Solver, ShaderLibrary, MATERIALS } from '../../realsand/solver.mjs';
+import { palette } from '../../realsand/palette.mjs';
+import { newPace, paceReset, paceSkip, paceBudget, paceFrame, paceSubmit, paceDone, paceValve, QUEUE_DEFAULT } from '../../realsand/pace.mjs';
+import { PPC, makeFill, packParticles } from '../../realsand/fill.mjs';
+import { GrainRenderer, FLIGHT, exposure } from '../../realsand/grains.mjs';
+import { ALLOW_SHUT, NECK_ON } from '../../realsand/valve.mjs';
+import { BUILD } from '../../realsand/build.mjs';
+import { CELLS_AT_Q1, SET } from '../../realsand/app-sand.mjs';
+
+const Q = new URLSearchParams(location.search);
+const QUICK = Q.get('quick') === '1', STILL = Q.get('still') === '1';
+/** ?offscreen=1: the light draws into a texture, the canvas left unconfigured (a headless browser loses its device presenting one; test.mjs's switch). */
+const OFFSCREEN = Q.get('offscreen') === '1';
+const TIER = Q.has('tier') && Number.isFinite(+Q.get('tier')) ? +Q.get('tier') : null;
+/** The phases' times, ms (?quick=1: seconds in all). */
+const SETTLE = QUICK ? 600 : 2000, MEASURE = QUICK ? 2000 : 8000;
+/** The bursts: small and big frames (big = small + 30: the occupancy's period), rounds of each after one of each to warm. */
+const BURST = QUICK ? { small: 1, big: 2, rounds: 1 } : { small: 10, big: 40, rounds: 3 };
+/** The light's clock in a burst, ms a frame: a frame at 60 a second, a little over (30 of them pass the occupancy's 500 ms). */
+const STEP_MS = 16.7;
+/** Real sand's substeps in a burst's frame (480 a second at 60 frames a second). */
+const SUBSTEPS = 8;
+/** ?quick=1: the drawing at this share of the screen's pixels (a software adapter's composite costs seconds a frame at full size). */
+const QUICK_SCALE = 0.1;
+/** ?still=1: the solver runs this long (sand seconds, the neck shut) after a fill, then stops. */
+const STILL_S = 1.5;
+/** The verdict's lines, ms a frame of Real sand and the light with the 3D sand. */
+const FITS_MS = 12, FRAME_MS = 1000 / 60;
+
+const $ = id => document.getElementById(id);
+const P = globalThis.HourglassPhysics;       // glass/shapes.js: makeGeometry, profile
+const Pose = globalThis.HourglassLight.pose; // engine/pose.js: poseFor
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const nowMs = () => performance.now();
+const n = M.n;
+
+/* ---- the glass and the light, as test.mjs has them ---- */
+const APP_G = 3300, REAL_HEIGHT_MM = 110, RC = 0.36, FULL = 0.78, GATE_S = 0.5;
+const MATERIAL = MATERIALS.coarse;
+const SHUT = () => ({ flip: false, vcap: 0, allow: new Float32Array([ALLOW_SHUT]), flags: NECK_ON });
+const SCENE = defaultScene();
+const SUN = sunState(SCENE), MOON = moonState(SCENE, 'neutral');
+const EDGE = [0xec / 255, 0xe9 / 255, 0xe2 / 255];
+const TONES = HW.toneTable(palette('coarse'));
+/** Today's live quality (test.mjs LIVE_QUALITY), the flat sand: sand3d null. */
+const FLAT = Object.freeze({ optics: 'step2', precision: 'f32', sand3d: null });
+/** The 3D sand: the trial's body, upright, no layers (round 2 reads tiltDeg and rev; ?tier=N passed as sand3d.tier). */
+const SAND3D = Object.freeze({ tiltDeg: 0, layers: false, ...(TIER !== null ? { tier: TIER } : {}) });
+const D3 = Object.freeze({ optics: 'step2', precision: 'f32', sand3d: SAND3D });
+
+/* ---- state ---- */
+let gpu = null, device = null, format = 'bgra8unorm', solver = null, light = null, grainsL = null, ctx = null, glass = null, offTex = null;
+const canvas = $('scene');
+const sandCanvas = { width: 1, height: 1, getContext: () => null };
+const view = { w: 390, h: 844, dpr: 1, s0: 1, cx: 195, cy: 422 };
+const live = { on: false, acc: 0, lastNow: 0, lastSteps: 0, simTime: 0, gateUntil: 0, raf: [], kfHold: 1, litFrame: 0, fresh: true,
+  slices: Infinity, sink: null, drawn: 0, firstDone: false, lightOn: true };
+const pace = newPace();
+let busy = false;
+/** The light's clock: the live frames' now plus shift, carried past the bursts' (bnow) so it only goes forward. */
+let shift = 0, bnow = 0;
+const errors = [];
+let gone = null, runOn = false, resultText = '';
+const fail = s => { errors.push(s); console.warn('sand3d-fps: ' + s); };
+const say = s => { $('line').textContent = s; };
+
+/* ---- the glass ---- */
+function glassFor() {
+  const q = 1.08, geo = P.makeGeometry(q), s = CELLS_AT_Q1 / q;
+  const g = buildGlass({ s, neckMin: 5.5, geo, profile: P.profile });
+  const ms = QUICK ? 60e3 : 3600e3;
+  const points = Math.round(Math.max(0.02, FULL * Math.sqrt(Math.min(1, ms / 3600e3))) * g.bulbArea * PPC * PPC);
+  return { geo, g, s, q, points };
+}
+const Gg = () => APP_G * CELLS_AT_Q1 / 1.08;
+const lam = () => glass ? Math.min(1, Gg() / (9810 / (REAL_HEIGHT_MM / (2 * glass.g.HBc)))) : 0.09;
+const setFor = hz => ({ hz, iterations: SET.iterations, maxStep: SET.maxStep, coriolis: SET.coriolis, material: MATERIAL });
+const halfRows = g => { const out = new Float32Array(g.warp.length); for (let j = 0; j < out.length; j++) out[j] = g.halfDrawn(Math.abs(j + 0.5 - g.cy)); return out; };
+/** An hour's sand in the top bulb, settling on the shut neck for GATE_S, then flowing freely (?still=1: the neck kept shut). */
+function fill() {
+  const pts = makeFill(glass.g, 'top', { points: glass.points });
+  solver.upload(packParticles(pts, MATERIAL), pts.length / 2);
+  live.simTime = 0; live.gateUntil = GATE_S; live.acc = 0; live.fresh = true;
+}
+
+/* ---- the screen ---- */
+function layout() {
+  const v = HW.viewOf(window);
+  Object.assign(view, { w: v.w, h: v.h, dpr: v.dpr, cx: v.w / 2, cy: v.h / 2 });
+  if (glass) view.s0 = Math.min(0.94 * v.w / glass.geo.AW, 0.86 * v.h / glass.geo.AH);
+  HW.fitCanvas(canvas, view);
+  if (QUICK) { canvas.width = Math.max(1, Math.round(canvas.width * QUICK_SCALE)); canvas.height = Math.max(1, Math.round(canvas.height * QUICK_SCALE)); }
+  if (OFFSCREEN && device && (!offTex || offTex.width !== canvas.width || offTex.height !== canvas.height)) { offTex?.destroy(); offTex = makeTarget(); }
+  if (light) light.setSize(HW.lightSize(view, glass ? view.s0 : 0)).catch(e => fail('resize: ' + (e && e.message || e)));
+}
+function poseNow() {
+  return Pose.poseFor(M.poseInput({ theta: 0, w: 0, dtMs: 0, kfHold: live.kfHold, view, geo: glass.geo, frame: SCENE.frame }));
+}
+function displayMs() {
+  const r = live.raf.slice(-61), d = [];
+  for (let i = 1; i < r.length; i++) d.push(r[i] - r[i - 1]);
+  return d.length < 3 ? 1000 / 60 : Math.max(4, Math.min(100, M.median(d)));
+}
+/** The grains in the light's sand layer, sunlit by the light's own sandLight (test.mjs lookLight). */
+function lookLight(pose, down) {
+  const st = HW.sandInto(light, grainsL, sandCanvas), c = st.cellToTexel;
+  const rx = Math.max(RC / glass.s * (c.scaleX || c.scale), 0.75), ry = Math.max(RC / glass.s * (c.scaleY || c.scale), 0.75);
+  const fresh = live.fresh; live.fresh = false;
+  const lit = HW.sandLitLook(light.sandLight(pose), { cells: glass.s, hz: SET.hz, G: Gg(), H: glass.g.H, down, frame: live.litFrame++, fresh });
+  return { ...M.lookIntoTexture(glass.g, glass.s, c, st.w, st.h), r: [2 * rx / st.w, 2 * ry / st.h], liquid: false,
+    exposure: exposure(1, Math.min(displayMs(), 1000 / 60), SET.hz), flight: FLIGHT, light: 0, sweep: null, lit, paper: 0 };
+}
+/** Whether the solver runs now: always, but with ?still=1 only until the sand has settled. */
+const solverOn = () => !STILL || live.simTime < STILL_S;
+function lightOff(e) {
+  if (!live.lightOn) return;
+  live.lightOn = false;
+  fail('the light failed and was switched off: ' + String(e && e.message || e));
+}
+
+/* ---- the frame loop (test.mjs frame, without the Flip and the sand-alone canvas) ---- */
+function frame(now, visible) {
+  live.raf.push(now); if (live.raf.length > 240) live.raf.splice(0, live.raf.length - 240);
+  if (!live.on || busy || !visible || !glass || gone) { live.lastNow = 0; return; }
+  const t0 = nowMs(), dt = live.lastNow ? Math.min((now - live.lastNow) / 1000, 0.25) : 1 / 60;
+  live.lastNow = now;
+  paceValve(pace, t0);
+  const T = displayMs(), hz = SET.hz, run = solverOn();
+  if (pace.inflight >= QUEUE_DEFAULT || (run && solver.readbacks.every(r => r.pending))) {
+    paceSkip(pace, t0);
+    const cap = capFrame();
+    live.acc = Math.min(live.acc + dt, cap / hz);
+    if (live.sink) live.sink.push({ t: now, drawn: false });
+    return;
+  }
+  paceFrame(pace, T);
+  paceBudget(pace, { now: t0, need: Math.ceil(hz * T / 1000), top: SET.cap, last: live.lastSteps });
+  const cap = capFrame();
+  live.acc = Math.min(live.acc + dt, cap / hz);
+  let steps = Math.min(cap, Math.floor((live.acc + 1e-9) * hz));
+  live.acc -= steps / hz;
+  if (!run) { steps = 0; live.acc = 0; }
+  const fields = [];
+  for (let k = 0; k < Math.max(1, steps); k++) {
+    const fld = M.fieldFor(0, 0, 0, Gg(), lam());
+    if (live.simTime + k / hz < live.gateUntil) fld.gate = true;
+    fields.push(fld);
+  }
+  live.simTime += steps / hz;
+  const pose = poseNow();
+  live.kfHold = pose.kfHold;
+  let target = null;
+  if (live.lightOn) { try { target = OFFSCREEN ? offTex : ctx.getCurrentTexture(); } catch (e) { lightOff(e); } }
+  const moved = steps > 0, down = fields[fields.length - 1].gravity;
+  const record = enc => {
+    grainsL.encode(enc, solver.count, lookLight(pose, down));
+    if (target && HW.fencedEncode(light, enc, target, pose, { now: now + shift, sandMoved: moved, slices: live.slices }, lightOff)) live.slices = 1;
+  };
+  let p = null;
+  if (run) p = solver.run(steps, setFor(hz), k => fields[Math.min(k, fields.length - 1)], record, STILL ? SHUT() : null);
+  else { const enc = device.createCommandEncoder({ label: 'sand3d-fps/frame' }); record(enc); device.queue.submit([enc.finish()]); }
+  const seq = paceSubmit(pace, nowMs());
+  live.lastSteps = steps;
+  live.drawn++;
+  if (live.sink) live.sink.push({ t: now, drawn: true });
+  device.queue.onSubmittedWorkDone().then(() => {
+    paceDone(pace, seq, steps, nowMs() - t0, T);
+    if (!live.firstDone) { live.firstDone = true; afterFirst(); }
+  }, () => paceDone(pace, seq, 0, 0, T));
+  if (p) p.catch(e => { if (!gone) fail('a readback failed: ' + String(e && e.message || e)); });
+}
+function capFrame() { return Number.isFinite(pace.budget) ? Math.max(1, Math.min(SET.cap, pace.budget)) : SET.cap; }
+/** After the first frame: the rest of the live optics (the env, the caustics), as test.mjs makes them. */
+let afterFirstP = null;
+function afterFirst() { afterFirstP = light.setQuality(FLAT).catch(e => fail('the live optics after the first frame: ' + String(e && e.message || e))); }
+/** The live loop stopped, nothing of it in flight (the bursts have the GPU to themselves). */
+async function pauseLive() {
+  busy = true;
+  for (let i = 0; i < 200 && (pace.inflight > 0 || solver.readbacks.some(r => r.pending)); i++) { await device.queue.onSubmittedWorkDone(); await sleep(5); }
+  await device.queue.onSubmittedWorkDone();
+}
+function resumeLive() {
+  shift = Math.max(shift, bnow + STEP_MS - nowMs());
+  busy = false; live.lastNow = 0; paceReset(pace);
+}
+/** Until n more frames are drawn, or ms pass. */
+async function framesDrawn(k, ms) {
+  const a = live.drawn, t0 = nowMs();
+  while (live.drawn - a < k && nowMs() - t0 < ms && !gone) await sleep(20);
+}
+/** Until the light has no bake or caustic slices left to do, or ms pass. */
+async function lightSettled(ms) {
+  const t0 = nowMs();
+  while (nowMs() - t0 < ms && !gone) { try { if (!(light.stats().slicesPending > 0)) return; } catch (e) { return; } await sleep(50); }
+}
+
+/* ---- the measures ---- */
+/** A burst's target: a texture of the canvas's size, the light's format. */
+function makeTarget() {
+  return device.createTexture({ label: 'sand3d-fps/burst target', size: [canvas.width, canvas.height], format, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING });
+}
+/** k frames, each encoded by rec(enc) and submitted alone, back to back; ms from the first submit's start until all are done. */
+async function framesBurst(k, rec) {
+  bnow = Math.max(bnow, nowMs() + shift) + 600;          // (the sand's occupancy due at the burst's first frame)
+  const t0 = nowMs();
+  for (let i = 0; i < k; i++) { rec(bnow); bnow += STEP_MS; }
+  await device.queue.onSubmittedWorkDone();
+  return nowMs() - t0;
+}
+/** The burst method: BURST.small and BURST.big frames, one of each to warm, then rounds; ms a frame (the slope) and the fixed part. */
+async function burstOf(rec) {
+  await framesBurst(BURST.small, rec); await framesBurst(BURST.big, rec);
+  const a = [], b = [];
+  for (let r = 0; r < BURST.rounds; r++) { a.push(await framesBurst(BURST.small, rec)); b.push(await framesBurst(BURST.big, rec)); }
+  return M.burstOf(a, b, BURST.small, BURST.big);
+}
+const encodeLight = (enc, target, pose, now) => {
+  if (!HW.fencedEncode(light, enc, target, pose, { now, sandMoved: !STILL, slices: 1 }, e => { throw e; })) throw new Error('the light did not record');
+};
+/** The light alone, the solver stopped: its frame into a texture of the canvas's size. */
+function lightBurst(target, pose) {
+  return burstOf(now => {
+    const enc = device.createCommandEncoder({ label: 'sand3d-fps/light' });
+    encodeLight(enc, target, pose, now);
+    device.queue.submit([enc.finish()]);
+  });
+}
+/** Real sand's frame (SUBSTEPS substeps, its grains) with the light, one submit a frame as the live loop (?still=1: no substeps). */
+async function frameBurst(target, pose) {
+  const f = M.fieldFor(0, 0, 0, Gg(), lam()), set = setFor(SET.hz), look = lookLight(pose, f.gravity);
+  const r = await burstOf(now => {
+    const rec = enc => { grainsL.encode(enc, solver.count, look); encodeLight(enc, target, pose, now); };
+    if (!STILL) { const p = solver.run(SUBSTEPS, set, () => f, rec, null); if (p) p.catch(() => {}); }
+    else { const enc = device.createCommandEncoder({ label: 'sand3d-fps/frame' }); rec(enc); device.queue.submit([enc.finish()]); }
+  });
+  for (let i = 0; i < 100 && solver.readbacks.some(x => x.pending); i++) await sleep(5);
+  return r;
+}
+/** The GPU's own pass times of three light frames, each with the sand's occupancy due (timestamp-query only): [{ label, ms, n }]. */
+async function passTimes(target, pose) {
+  const pt = G.passTimer(device, 64);
+  try {
+    const enc = device.createCommandEncoder({ label: 'sand3d-fps/timestamps' }), w = pt.wrap(enc);
+    for (let i = 0; i < 3; i++) { bnow = Math.max(bnow, nowMs() + shift) + 600; encodeLight(w, target, pose, bnow); }
+    pt.resolveInto(enc);
+    device.queue.submit([enc.finish()]);
+    await device.queue.onSubmittedWorkDone();
+    const by = {};
+    for (const p of await pt.read()) (by[p.label] = by[p.label] || []).push(p.ms);
+    return Object.entries(by).map(([label, ms]) => ({ label, ms: M.median(ms), n: ms.length }));
+  } finally { pt.destroy(); }
+}
+/** The animation frames of a window: frames drawn a second, the median and 95th percentile time between drawn frames. */
+function rafFigures(rows, ms) {
+  const drawn = rows.filter(r => r.drawn).map(r => r.t), d = M.intervalsOf(drawn), all = M.intervalsOf(rows.map(r => r.t));
+  const span = drawn.length > 1 ? drawn[drawn.length - 1] - drawn[0] : ms;
+  return { fps: drawn.length > 1 ? 1000 * (drawn.length - 1) / span : NaN, median: M.median(d), p95: M.percentile(d, 95),
+    drawn: drawn.length, skipped: rows.length - drawn.length, display: M.median(all) };
+}
+
+const PLAN = [['flat', 1], ['3d', 1], ['3d', 2], ['flat', 2]];
+const NAME = { flat: 'Flat sand', '3d': '3D sand' };
+const ORD = { 1: 'first run', 2: 'second run' };
+
+async function run() {
+  if (runOn || !live.on) return;
+  runOn = true;
+  $('start').hidden = true; $('result').hidden = true;
+  const ts = gpu.granted.includes('timestamp-query'), runs = [];
+  const t0 = nowMs();
+  try {
+    if (afterFirstP) await afterFirstP;
+    // the 3D pipeline made first, and each drawing drawn a moment, so that no compile is timed
+    say('Preparing the 3D sand...');
+    await light.setQuality(D3); fill();
+    await framesDrawn(QUICK ? 3 : 30, QUICK ? 20000 : 4000);
+    say('Preparing the flat sand...');
+    await light.setQuality(FLAT); fill();
+    await framesDrawn(QUICK ? 3 : 30, QUICK ? 20000 : 4000);
+    await lightSettled(QUICK ? 2000 : 5000);
+    for (let i = 0; i < PLAN.length; i++) {
+      if (gone) throw new Error('the graphics stopped');
+      const [kind, ord] = PLAN[i], row = { kind, ord };
+      runs.push(row);
+      say(`Measuring ${i + 1} of ${PLAN.length}: ${NAME[kind].toLowerCase()}. Do not touch the phone.`);
+      await light.setQuality(kind === '3d' ? D3 : FLAT);
+      fill();
+      await sleep(SETTLE);
+      await lightSettled(QUICK ? 1000 : 2000);
+      const rows = [], tw = nowMs();
+      live.sink = rows;
+      await sleep(MEASURE);
+      live.sink = null;
+      row.raf = rafFigures(rows, nowMs() - tw);
+      say(`Measuring ${i + 1} of ${PLAN.length}: ${NAME[kind].toLowerCase()}, its cost...`);
+      await pauseLive();
+      const target = makeTarget(), pose = poseNow();
+      try {
+        row.light = await lightBurst(target, pose);
+        row.frame = await frameBurst(target, pose);
+        row.passes = ts ? await passTimes(target, pose).catch(e => 'n/a: ' + String(e && e.message || e)) : null;
+      } finally { target.destroy(); resumeLive(); }
+    }
+    resultText = show(runs, nowMs() - t0);
+  } catch (e) {
+    fail('the measure stopped: ' + String(e && e.message || e));
+    resultText = show(runs, nowMs() - t0);
+  } finally {
+    live.sink = null;
+    if (busy && !gone) resumeLive();
+    try { if (!gone) await light.setQuality(FLAT); } catch (e) { /* (said where it failed) */ }
+    say('');
+    runOn = false;
+  }
+}
+
+/* ---- the result ---- */
+const mean = a => { const v = a.filter(x => typeof x === 'number' && Number.isFinite(x)); return v.length ? v.reduce((s, x) => s + x, 0) / v.length : NaN; };
+const msOf = (runs, kind, key) => mean(runs.filter(r => r.kind === kind && r[key]).map(r => r[key].ms));
+const fin = v => typeof v === 'number' && Number.isFinite(v);
+function verdictOf(y) {
+  if (!fin(y) || y <= 0) return { cls: '', says: 'Could not tell', word: 'could not tell' };
+  if (y <= FITS_MS) return { cls: 'fits', says: 'Fits', word: 'fits' };
+  if (y <= FRAME_MS) return { cls: 'tight', says: 'Tight', word: 'tight' };
+  return { cls: 'nofit', says: 'Does not fit', word: 'does not fit' };
+}
+function show(runs, ms) {
+  const x = msOf(runs, '3d', 'light') - msOf(runs, 'flat', 'light'), y = msOf(runs, '3d', 'frame'), yf = msOf(runs, 'flat', 'frame');
+  const v = verdictOf(y), done = runs.length === PLAN.length && runs.every(r => r.frame);
+  const plain = fin(x) && fin(y)
+    ? `3D adds ${x >= 0.05 ? n(x, 1) + ' ms a frame' : 'no time that shows (' + n(x, 2) + ' ms a frame)'}. At 60 frames a second a frame has 16.7 ms; Real sand and the light take ${n(y, 1)} ms with the 3D sand.`
+    : 'The measure did not finish: tap Copy the result and send it.';
+  $('verdict').textContent = v.says; $('verdict').className = v.cls;
+  $('plain').textContent = plain;
+  const box = $('rows'); box.innerHTML = '';
+  for (const r of runs) {
+    const d = document.createElement('div'); d.className = 'row';
+    const h = document.createElement('h2'); h.textContent = `${NAME[r.kind]}, ${ORD[r.ord]}`;
+    const b = document.createElement('div'); b.className = 'big';
+    b.innerHTML = `${n(r.raf && r.raf.fps, 0)} <span class="unit">frames a second</span>`;
+    const ul = document.createElement('ul'); ul.className = 'facts';
+    const li = t => { const e = document.createElement('li'); e.textContent = t; ul.append(e); };
+    if (r.raf) li(`A usual frame ${n(r.raf.median, 1)} ms; the slow ones ${n(r.raf.p95, 1)} ms`);
+    if (r.light) li(`The light's own work: ${n(r.light.ms, 2)} ms a frame`);
+    if (r.frame) li(`Sand and light together: ${n(r.frame.ms, 2)} ms a frame`);
+    d.append(h, b, ul); box.append(d);
+  }
+  $('about').textContent = `${STILL ? 'Sand at rest' : 'Sand flowing'}, ${n(view.dpr, 2)} pixels a point${QUICK ? ', a quick run (its figures mean nothing)' : ''}. ` +
+    'A usual frame and the slow ones (1 in 20) are the time between frames on screen; the light\'s own work and sand and light together are what the graphics chip needs a frame, without the screen\'s cap. Copy the result has every figure.';
+  // the copied text: plain, every figure
+  const L = [];
+  L.push('Sand frame rate: flat sand against 3D sand (lab/light/sand3d-fps.html)');
+  L.push(`When: ${new Date().toISOString()}`);
+  L.push(`Device: ${navigator.userAgent}`);
+  L.push(`Pixel ratio: ${view.dpr} (window ${view.w} x ${view.h} CSS px, drawn at ${canvas.width} x ${canvas.height} px)`);
+  L.push(`Sand: ${STILL ? 'still (?still=1: the solver stopped, sandMoved false, the bursts too)' : 'moving (an hour\'s glass flowing freely, refilled at each run; bursts with sandMoved true)'}`);
+  L.push(`Quick run: ${QUICK ? 'yes (?quick=1: figures mean nothing)' : 'no'}${OFFSCREEN ? '; drawn offscreen (?offscreen=1)' : ''}`);
+  L.push(`3D quality: ${JSON.stringify(D3)}; flat: ${JSON.stringify(FLAT)}`);
+  L.push(`Builds: light ${LIGHT_BUILD}, Real sand ${BUILD}`);
+  const ai = gpu && gpu.info || {};
+  L.push(`Adapter: ${[ai.vendor, ai.architecture, ai.device, ai.description].filter(Boolean).join(' / ') || 'not said'}${ai.fallback ? ' (a fallback adapter)' : ''}; timestamp-query ${gpu && gpu.granted.includes('timestamp-query') ? 'yes' : 'no'}; format ${format}`);
+  L.push(`Phases: settle ${SETTLE} ms, measured ${MEASURE} ms; bursts ${BURST.small} and ${BURST.big} frames, ${BURST.rounds} rounds, the light's clock ${STEP_MS} ms a frame; ${n(ms / 1000, 0)} s in all${done ? '' : ' (did not finish)'}`);
+  L.push(`Verdict: ${v.word}`);
+  L.push(plain);
+  L.push(`X (3D light - flat light, ms a frame): ${n(x, 2)}; Y (sand and light with 3D, ms a frame): ${n(y, 2)}; the same with flat: ${n(yf, 2)}`);
+  for (const r of runs) {
+    L.push(`${NAME[r.kind]}, ${ORD[r.ord]}:`);
+    if (r.raf) L.push(`  as the app runs: ${n(r.raf.fps, 1)} frames a second (${r.raf.drawn} drawn, ${r.raf.skipped} skipped), frame median ${n(r.raf.median, 2)} ms, p95 ${n(r.raf.p95, 2)} ms, display ${n(r.raf.display, 2)} ms`);
+    if (r.light) L.push(`  light alone: ${n(r.light.ms, 3)} ms a frame (fixed ${n(r.light.fixed, 2)} ms; medians ${n(r.light.smallMs, 2)} / ${n(r.light.bigMs, 2)} ms for ${r.light.small} / ${r.light.big})`);
+    if (r.frame) L.push(`  sand and light: ${n(r.frame.ms, 3)} ms a frame (fixed ${n(r.frame.fixed, 2)} ms; medians ${n(r.frame.smallMs, 2)} / ${n(r.frame.bigMs, 2)} ms)`);
+    if (r.passes === null) L.push('  GPU pass times: not offered (no timestamp-query)');
+    else if (typeof r.passes === 'string') L.push(`  GPU pass times: ${r.passes}`);
+    else if (r.passes) L.push(`  GPU pass times (ms, median of ${r.passes.length ? r.passes[0].n : 0}): ${r.passes.map(p => `${p.label} ${n(p.ms, 3)}`).join(', ')}`);
+  }
+  L.push(`Errors: ${errors.length ? errors.join(' | ') : 'none'}`);
+  const text = L.join('\n');
+  $('text').value = text; $('text').hidden = true; $('copied').textContent = '';
+  $('result').hidden = false; $('result').scrollTop = 0;
+  window.__fps.text = text; window.__fps.done = true;
+  return text;
+}
+function copy() {
+  const ta = $('text'), note = $('copied'), text = resultText;
+  ta.value = text;
+  const ok = () => { note.textContent = 'Copied. Paste it into a message.'; };
+  const byHand = () => {
+    ta.hidden = false;
+    try { ta.focus(); ta.setSelectionRange(0, text.length); if (document.execCommand('copy')) { ok(); return; } } catch (e) { /* (below) */ }
+    note.textContent = 'Not copied: the text is selected below; copy it by hand.';
+  };
+  try { if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(ok, byHand); else byHand(); } catch (e) { byHand(); }
+}
+
+/* ---- start ---- */
+function noWebGPU() {
+  $('nogpu').hidden = false; $('start').hidden = true; $('overlay').hidden = true; canvas.hidden = true;
+  window.__fps.nogpu = true;
+}
+async function boot() {
+  window.__fps = { done: false, text: '', nogpu: false, started: false, errors };
+  $('b-copy').onclick = copy;
+  $('b-go').onclick = () => { run(); };
+  $('b-again').onclick = () => { run(); };
+  if (!navigator.gpu) { noWebGPU(); return; }
+  try { gpu = await G.openDevice(); }
+  catch (e) {
+    if (e && (e.code === 'noadapter' || e.code === 'nogpu')) { noWebGPU(); return; }
+    say('The graphics could not be opened: ' + String(e && e.message || e)); return;
+  }
+  device = gpu.device; format = navigator.gpu.getPreferredCanvasFormat();
+  device.addEventListener('uncapturederror', e => fail('a GPU error: ' + String(e && e.error && e.error.message || e).slice(0, 160)));
+  device.lost.then(info => {
+    gone = info || {};
+    fail('the graphics stopped: ' + String(info && info.message || info && info.reason || ''));
+    say('The graphics stopped. Reload the page and tap again.');
+  });
+  try {
+    if (!OFFSCREEN) ctx = HW.sceneContext(canvas, device, format);
+    const lib = new ShaderLibrary(new URL('../../realsand/shaders/', import.meta.url));
+    grainsL = new GrainRenderer(device, sandCanvas, { offscreen: true });
+    [solver, light] = await Promise.all([
+      Solver.create(device, lib),
+      createLight({ device, format, features: gpu.granted, onError: s => fail(s), quality: { optics: FLAT.optics, precision: FLAT.precision } })
+    ]);
+    await light.setScene(SCENE);
+    light.setLights(SUN, MOON, 0);
+    light.setInputs({ edge: EDGE, alpha: { glass: 1, sand: 1, spill: 1, shadow: 1 }, sandTurned: false });
+    glass = glassFor();
+    layout();
+    await light.setGlass(glass.geo, P.profile);
+    await light.setSize(HW.lightSize(view, view.s0));
+    grainsL.format = light.sandTarget().format;
+    await grainsL.init(solver.shaders);
+    const g = glass.g;
+    solver.configure(g, Math.ceil(glass.points * 1.05) + 1024, Math.max(72, SET.cap, SUBSTEPS));
+    grainsL.bind(solver.buffers.particles); grainsL.setWarp(g.warp, g.cx, g.cy, halfRows(g), g.W); grainsL.setPalette(palette('coarse')); grainsL.setTones(TONES);
+    fill();
+    addEventListener('resize', () => { if (!runOn) layout(); });
+    live.on = true; window.__fps.started = true;
+    HW.frames(frame);
+    say('');
+    const b = $('b-go'); b.textContent = 'Measure (about a minute; put the phone down)'; b.disabled = false;
+  } catch (e) {
+    console.error(e);
+    fail('could not start: ' + String(e && e.message || e));
+    say('The page could not start: ' + String(e && e.message || e));
+  }
+}
+boot();
