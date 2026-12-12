@@ -1124,9 +1124,15 @@ sim.tilt`, clockwise as drawn) turns every bar about the neck; the fill moves
 the landings up the pile; where sand falls (the hush, the landings) is the
 bulb below in the room, so those bars cross through the neck as the glass
 passes level; the slide's bar is in the bulb the app says its sand is in
-(`slideBulb()` in `app.js`); a phone lying flat on its back or face for a
-second (`motion.pose()`) lowers the whole glass toward the desk (nearly all
-of every bar then goes to the ring's lower row). Placing is
+(`slideBulb()` in `app.js`); a phone lying flat, on its back or its face,
+for a second lowers the whole glass toward the desk (nearly all of every bar
+then goes to the ring's lower row). Flat is the app's own word (`flat`:
+`motion.flat`, the rule by which a flat phone leaves the glass standing,
+from 1.22.1), so the glass is heard on the desk exactly while it is seen
+standing there, and stands up again a second after the phone is held clear
+of flat (30° up); only an update without that word falls back on the pose
+(`motion.pose()`: down to within about 32° of the screen's normal lays it
+down, beyond about 53° stands it up). Placing is
 done only when one of these has moved enough to hear (a degree, 2 % of a
 bulb): a still glass schedules nothing. At the end of a turn the angle snaps
 from half a turn back to nothing while the glass's ends swap; the stage swaps

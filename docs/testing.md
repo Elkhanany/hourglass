@@ -519,7 +519,11 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
     swap its ends with the glass). POSE: the phone laid on its back or its
     face for over a second lowers every bar (more of its gains into the
     ring's lower row), not before the second is up, the level within 1.5 dB
-    (the control: half way down, nothing moves).
+    (the control: half way down, nothing moves); where the app says whether
+    the phone lies flat (`flat`, 1.22.1's rule, by which a flat phone leaves
+    the glass standing), that decides: laid flat and then lifted 40 degrees,
+    held again by the app's rule, the glass stands again a second later (the
+    control: by the pose alone the same lift leaves it lying).
   - WATER: each ambience of the registry is played from loops rendered for
     the stage, within 1 dB of itself without it, the ears correlating under
     0.6 or no more than its own two channels do, with as many sources as

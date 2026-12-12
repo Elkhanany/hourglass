@@ -2001,6 +2001,7 @@
     var rg = 0.6 * sim.bf[b] / sim.G;
     AU.rushPanG = rg > 0.65 ? 0.65 : (rg < -0.65 ? -0.65 : rg);
     AU.pose = motion.pose ? motion.pose() : 0;
+    AU.flat = !!(motion.started && motion.seenOrient && motion.flat);   // (as gravTarget has it: the glass left standing)
     audio.update(AU);
     // a hard landing is felt too (Android only), now and then
     if (active && (f.thump[0] > 0.3 || f.thump[2] > 0.3)) {

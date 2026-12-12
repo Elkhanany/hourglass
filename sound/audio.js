@@ -3244,7 +3244,7 @@
 
   /**
    * update()'s share of the stage: what the app tells it of the glass (st.turn, st.fill,
-   * st.fillTop, st.slide, st.pose), and the bars placed again only when that has changed enough
+   * st.fillTop, st.slide, st.flat or st.pose), and the bars placed again only when that has changed enough
    * to hear: a still glass schedules nothing. The end of a turn snaps the angle back by half a
    * turn as the glass's ends swap; the stage swaps its own with it (s), so nothing jumps.
    */
@@ -3259,9 +3259,11 @@
     var fill = st.fill > 0 ? (st.fill < 1 ? st.fill : 1) : 0;
     var top = st.fillTop > 0 ? (st.fillTop < 1 ? st.fillTop : 1) : 0;
     var slide = st.slide >= -1 && st.slide <= 1 ? st.slide : -1;
-    // the phone laid on its back (or face down) for a second: the glass lies on the desk
+    // the phone lying flat for a second, on its back or its face: the glass lies on the desk. Flat as
+    // the app has it (st.flat: motion.js's rule, by which a flat phone leaves the glass standing), so
+    // the glass is heard on the desk exactly while it is seen standing there; without it, by the pose
     var pz = st.pose > 0 ? st.pose : -(st.pose || 0);
-    var want = pz >= 0.85 ? 1 : (pz <= 0.6 ? 0 : S.flat);
+    var want = typeof st.flat === 'boolean' ? (st.flat ? 1 : 0) : (pz >= 0.85 ? 1 : (pz <= 0.6 ? 0 : S.flat));
     if (want !== S.flat) { if (!S.flatAt) S.flatAt = t; if (t - S.flatAt >= 1) { S.flat = want; S.flatAt = 0; } }
     else S.flatAt = 0;
     // the pour, the slide or the air sounds (update() has just set them), or did within the last two seconds
@@ -3791,8 +3793,10 @@
    *    evG       Float32Array: this frame's single landings across the glass (sim.evX before
    *              they are turned to the ears)
    *    thumpG, slamG, leakG, rushPanG   thump, slam, leakPan and rushPan, in the glass
+   *    flat      true while the app has the phone lying flat (motion.js's flat: the rule by
+   *              which the app leaves the glass standing, from 1.22.1), false while it is held
    *    pose      the phone's down along its screen's normal (motion.pose()): about 0 held
-   *              up, ±1 lying on its back or on its face
+   *              up, ±1 lying on its back or on its face (read only where flat is not given)
    *  }
    * ---------------------------------------------------------------- */
 

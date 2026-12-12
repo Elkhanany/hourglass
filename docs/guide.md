@@ -736,7 +736,10 @@ instead of between your ears: the sand lands low in the glass, the neck
 hushes above it, the glass rings across its whole width, and when you lean
 the phone or turn the glass the sounds move with what you see. A clockwise
 turn of a glass whose sand is below is heard on the left, where its sand
-slides; an anticlockwise one on the right. The completion bowl rings out in
+slides; an anticlockwise one on the right. Laid flat on a table, the phone
+puts the glass on the table in front of you, a little lower, a second later
+(when the glass stands still on the screen, Real motion on); picked up again,
+it stands up again. The completion bowl rings out in
 the room, to the front right and a little further away than the glass. The
 water ambience is wide in front of you, and also behind you, where it is a
 little later and darker.

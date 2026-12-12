@@ -44,7 +44,10 @@
  *         old gain; a correction that stays the first character's; a session left alone.
  *   HIDDEN hold() and no update() for seven seconds keeps the glass sounding with the stage on,
  *         and the switch thrown under the hold does no harm. Control: no hold().
- *   POSE  the phone laid flat for over a second lowers the glass. Control: half way down.
+ *   POSE  the phone laid flat for over a second lowers the glass. Control: half way down. Where the
+ *         app says whether it lies flat (1.22.1's rule, by which it leaves the glass standing), that
+ *         decides: lifted 40 degrees, held by the app's rule, the glass stands again. Control: by the
+ *         pose alone the same lift leaves it lying.
  *   START (where the engine has begin(), the sound coming in gently at a start) the water's
  *         rise and the sand's are the same with the stage on, and the switch thrown in the
  *         middle of a rise does not jump it. Controls: water round its bus; a start with no rise.
@@ -915,13 +918,27 @@ async function main() {
         for (var k in S.bars) [S.bars[k].L, S.bars[k].R].forEach(function (e) { e.g.forEach(function (n, j) { var v = n.gain.value; all += v * v; if (j < R.length && R[j][1] < 0) lo += v * v; }); });
         return Math.round(1000 * lo / all) / 1000;
       };
-      var sc = function (p) {
-        seen[p] = [];
-        return window.__scene({ dur: 5, rate: 60, spatial: true, seed: 9, frame: function (t) { return { bottom: 2400, pose: t >= 1 ? p : 0 }; },
-                                each: function (a, t) { [0.9, 1.7, 3.5].forEach(function (x) { if (window.__at(t, x)) seen[p].push(low(a)); }); } });
+      // (p: the pose from 1 s on; f: the app's flat from 1 s on, or none given)
+      var sc = function (p, f, name) {
+        var k = name || String(p);
+        seen[k] = [];
+        return window.__scene({ dur: 5, rate: 60, spatial: true, seed: 9, frame: function (t) { var fr = { bottom: 2400, pose: t >= 1 ? p : 0 }; if (f !== undefined) fr.flat = t >= 1 ? f : false; return fr; },
+                                each: function (a, t) { [0.9, 1.7, 3.5].forEach(function (x) { if (window.__at(t, x)) seen[k].push(low(a)); }); } });
       };
       var flat = await sc(1);
       await sc(-1); await sc(0.5);
+      // the app's rule (1.22.1's flat) decides where it is given: laid flat at 1 s, then lifted at 2.5 s to
+      // 40 degrees from flat (a pose of 0.77), where the app has it held (the glass turns with the phone
+      // again) but the pose alone would leave it lying (between its 0.6 and 0.85)
+      var lift = function (name, app) {
+        seen[name] = [];
+        return window.__scene({ dur: 5, rate: 60, spatial: true, seed: 9, frame: function (t) {
+          var fr = { bottom: 2400, pose: t < 1 ? 0 : (t < 2.5 ? 1 : 0.77) };
+          if (app) fr.flat = t >= 1 && t < 2.5;
+          return fr;
+        }, each: function (a, t) { [0.9, 2.4, 4.7].forEach(function (x) { if (window.__at(t, x)) seen[name].push(low(a)); }); } });
+      };
+      await lift('lifted', true); await lift('lifted, pose alone', false);
       return { seen: seen, level: Math.round((L(flat, 3, 5) - L(flat, 0.4, 1)) * 100) / 100 };
     });
     var lower = function (s) { return Math.abs(s[1] - s[0]) < 0.01 && s[2] > s[0] + 0.15; };
@@ -929,6 +946,11 @@ async function main() {
            'POSE: the phone laid on its back, or on its face, for over a second, the glass lies lower: more of every bar goes to the ring\'s lower row; before the second is up nothing has moved; the level stays within 1.5 dB',
            'the lower row\'s share before, 0.7 s after and 2.5 s after: on its back ' + pose.seen['1'].join(' ') + ', on its face ' + pose.seen['-1'].join(' ') + '; the level ' + pose.level + ' dB');
     report(!lower(pose.seen['0.5']), 'CONTROL: half way down (not flat), nothing moves', pose.seen['0.5'].join(' '));
+    var back = function (s) { return s[1] > s[0] + 0.15 && Math.abs(s[2] - s[0]) < 0.02; };
+    report(back(pose.seen['lifted']),
+           'POSE: the app\'s own word on lying flat decides (the rule by which it leaves the glass standing, 1.22.1): laid flat, the glass lies lower; lifted to 40 degrees from flat, where the app has the phone held again, it stands up again a second later',
+           'the lower row\'s share before, laid flat, and 2.2 s after the lift: ' + pose.seen['lifted'].join(' '));
+    report(!back(pose.seen['lifted, pose alone']), 'CONTROL: by the pose alone (the app\'s word not given), the same lift leaves the glass lying', pose.seen['lifted, pose alone'].join(' '));
 
     }
     if (want('start')) {
