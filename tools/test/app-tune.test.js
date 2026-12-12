@@ -436,16 +436,22 @@ async function sized(env, size, o) {
     m.closed = await geo(t);
     await tune.open(t);
     m.opened = await geo(t);
+    // (a tab whose button a finger cannot reach, the tab row having left the screen, is
+    // recorded as such: PLACE fails on it, where it would otherwise end the measuring)
+    var reach = async function (key) {
+      try { await tapTab(t, key); return true; } catch (e) { if (!/Timeout/.test(String(e && e.message))) throw e; return false; }
+    };
     for (var k = 0; k < TABS.length; k++) {
-      await tapTab(t, TABS[k]);
+      var at = await reach(TABS[k]);
       var p = await place(t);
       p.key = TABS[k];
+      if (!at) p.unreached = true;
       m.tabs.push(p);
     }
     // the tab with the most to scroll: under a finger, then to its end
-    var long = m.tabs.slice().sort(function (a, b) { return (b.length - b.view) - (a.length - a.view); })[0];
+    var long = m.tabs.filter(function (q) { return !q.unreached; }).sort(function (a, b) { return (b.length - b.view) - (a.length - a.view); })[0] || m.tabs[0];
     m.long = long.key;
-    await tapTab(t, long.key);
+    await reach(long.key);
     var p0 = await place(t), vb = p0.viewBox;
     if (vb) {
       var x = (vb[0] + vb[2]) / 2, y0 = vb[1] + 0.75 * (vb[3] - vb[1]), dy = Math.min(170, y0 - vb[1] - 12);
@@ -492,12 +498,14 @@ function under(g) { return /^\d+px$/.test(g.prop) && near(parseFloat(g.prop), g.
 function topSays(g) { return 'neck at ' + g.neck.toFixed(1) + ', --tune-top ' + (g.prop || 'not set') + ', the sheet\'s top at ' + g.top.toFixed(1); }
 function sizedOk(m) {
   var first = m.tabs[0], moved = m.tabs.filter(function (p) { return !same(p.row, first.row, 0.5) || !same(p.close, first.close, 0.5) || !same(p.sheet, first.sheet, 0.5); });
+  var unreached = m.tabs.filter(function (p) { return p.unreached; });
   var mid = function (p) { return ((p.row[1] + p.row[3]) / 2).toFixed(1); };
   var still = function (p) { return same(p.row, m.start.row, 0.5) && same(p.close, m.start.close, 0.5) && same(p.sheet, m.start.sheet, 0.5) && p.page === 0; };
   var out = {
-    place: { ok: m.tabs.length === 4 && first.row.length === 4 && moved.length === 0 && first.row[3] - first.row[1] >= 30,
+    place: { ok: m.tabs.length === 4 && first.row.length === 4 && moved.length === 0 && unreached.length === 0 && first.row[3] - first.row[1] >= 30,
              detail: m.size + ': the tab row\'s centre at y ' + m.tabs.map(mid).join(', ') + ' (Sand, Glass, Sound, Time); ' + first.view + ' px of rows in view; the tabs are ' +
-                     m.tabs.map(function (p) { return p.length; }).join(', ') + ' px long' + (moved.length ? '; MOVED on ' + moved.map(function (p) { return p.key; }).join(', ') : '') },
+                     m.tabs.map(function (p) { return p.length; }).join(', ') + ' px long' + (moved.length ? '; MOVED on ' + moved.map(function (p) { return p.key; }).join(', ') : '') +
+                     (unreached.length ? '; NOT REACHED (its tab could not be tapped): ' + unreached.map(function (p) { return p.key; }).join(', ') : '') },
     scroll: { ok: m.start.scroller === '.sheet-body' && m.start.length - m.start.view > 100 && m.finger.scrolled > 100 && still(m.finger) && shows(m.finger.look, m.long) &&
                   m.end.scrolled >= m.end.length - m.end.view - 1 && m.end.scrolled > m.finger.scrolled - 1 && still(m.end),
               detail: m.size + ': ' + m.long + ' (' + m.start.length + ' px in ' + m.start.view + ') scrolls in ' + m.start.scroller + ': ' + Math.round(m.finger.scrolled) + ' px under a finger, ' +

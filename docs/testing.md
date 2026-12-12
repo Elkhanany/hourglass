@@ -910,7 +910,9 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   it; and through a Flip every frame of the classic sand is drawn with the
   glass's angle of that frame, the swap's too, where a copy that draws it
   without is half a turn off: the control), the
-  tab row in one place on every tab, the sheet's top 44 px under the neck,
+  tab row in one place on every tab, and within a finger's reach on each
+  (a tab whose button has left the screen is counted against it, not left
+  unmeasured), the sheet's top 44 px under the neck,
   the tabs as a screen reader meets them, the haptic labels on every button
   at boot, the reset link (what it puts back, the sand and its finish among it,
   the Sand and Bowl levels, the Rings, the fade before the end and
