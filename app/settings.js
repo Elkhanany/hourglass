@@ -161,7 +161,11 @@
     // The long break (Custom's "Long break"; from 1.25.0): ms, 0 off, else whole minutes from 1 to 60. It takes
     // the last rest's place, so it is kept only with a rest and two rounds or more (repair).
     { id: 'longMs', default: 0,
-      valid: function (v) { return v % 60000 === 0 && v >= 60000 && v <= 3600000; } }
+      valid: function (v) { return v % 60000 === 0 && v >= 60000 && v <= 3600000; } },
+    // The sound while the glass stands for a rest (Tune's Sound tab, "At rest"; from 1.25.0): 'soft', the
+    // ambience muffled and lower, as the app comes and for a save from before it; 'birds', two birds far off.
+    { id: 'restSound', default: 'soft',
+      valid: function (v) { return v === 'birds'; } }
   ];
 
   /**
