@@ -1085,7 +1085,7 @@ async function main() {
     }
     if (want('cost')) {
     /* ---- COST: a running glass with the stage on, against the same render without it -------- */
-    var cost = await job('cost', async function () {
+    var cost = await job('cost', async function (ROUNDS) {
       var A = window.HourglassAudio, W = A._stage.STAGE.water;
       var run = function (sp, amb, o) {
         return window.__scene(Object.assign({ dur: 10, rate: 60, spatial: sp, seed: 9, ambience: amb, frame: function () { return { bottom: 2400, slides: 3000, ambient: !!amb }; } }, o)).then(function (r) { return r.ms; });
@@ -1119,7 +1119,7 @@ async function main() {
       var jobs = [['off', false, null], ['on', true, null], ['offB', false, 'brook'], ['onB', true, 'brook'], ['undone', true, 'brook', { tweak: undo }]];
       var t = { off: [], on: [], offB: [], onB: [], undone: [] }, q = { glass: [], water: [], undone: [] }, rounds = [];
       await run(true, 'brook');
-      for (var i = 0; i < COST_ROUNDS; i++) {
+      for (var i = 0; i < ROUNDS; i++) {
         var order = jobs.slice(i % jobs.length).concat(jobs.slice(0, i % jobs.length)), row = {};
         if (i % 2) order.reverse();
         for (var k = 0; k < order.length; k++) row[order[k][0]] = await run(order[k][1], order[k][2], order[k][3]);
@@ -1131,7 +1131,7 @@ async function main() {
       }
       var one = function (off, on, ratios) { return { off: med(t[off]), on: med(t[on]), ratio: Math.round(100 * med(ratios)) / 100, all: t[off].join(' ') + ' / ' + t[on].join(' ') }; };
       return { glass: one('off', 'on', q.glass), water: one('offB', 'onB', q.water), undone: one('offB', 'undone', q.undone), rounds: rounds };
-    }, null, 600000);
+    }, COST_ROUNDS, 600000);
     var cl = function (c) { return c.off + ' ms without, ' + c.on + ' ms with: ' + c.ratio + ' times (' + c.all + ')'; };
     cost.rounds.forEach(function (l) { console.log('INFO COST ' + l); });
     report(cost.glass.ratio <= 1.4 && cost.water.ratio <= 1.4, 'COST: 10 s of a running glass (60 grains a second) render with the stage on in at most 1.4 times the time without it, alone and with a brook (nine rounds taken in turn, each against its own round: the median)',
