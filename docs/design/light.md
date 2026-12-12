@@ -179,3 +179,40 @@ not; it prints their new hash, to be written there once the build is raised (whi
 not gone live yet, a further change of it needs only the hash written again). The results kept for
 later opens are offered only to the same build, and the first open of a new build is cold. When a new
 page build goes live, the owner waits 10 minutes before opening it.
+
+## 7. Trial: the sand as a 3D body
+
+A lab trial, off unless a quality asks for it (`setQuality({ ..., sand3d: { tiltDeg } })`; the stills
+take it as `quality.sand3d` in a scene or `--set`). Off, every pipeline's WGSL is byte for byte what
+it was, the occupancy buffer has its old size, and no pass is added: the baselines, the tests and
+the phone test page are as before. The code is `lab/light/engine/wgsl/sand3d.mjs`; `light.mjs` only
+switches it in.
+
+Today the sand is a card at z = 0 of the glass: Real sand's 2D slice, lit as a flat layer. The trial
+draws a body that fills the bore instead, from the same slice:
+
+- **The column table** (a compute pass beside the occupancy's, at the same times, or when the
+  gravity changes): per bulb and per column across the sand's gravity (256 columns), the top of the
+  first run of sand from the bulb's far end, opened (the stream standing on the pile and stray
+  grains go) and smoothed twice (the slice's ragged grain edge and its terraces). 2 x 256 vec4f
+  after the occupancy rows.
+- **The body** is what is inside the bore and under that surface. A settled bed whose sink or
+  source is the neck is a body of revolution about the vertical through the neck, so the surface is
+  revolved about it (upright and leaning; a flat surface stays flat as the glass leans). Mid-turn,
+  the sand is pressed sideways and the surface is extruded in depth instead; between the two, by
+  how upright the gravity is in the glass (`rev: 'auto'`).
+- **The composite** marches the body (a height-field march on each stretch of the camera's way in
+  the bore; an opaque body ends the way). The normal is the bore's where the sand lies against the
+  glass, else the surface's. The light is the room's sun or moon with a short self-shadow march and
+  the room's soft light, relative to a face toward the eye, so that Real sand's own colour stays.
+- **The colour** is Real sand's: the band of the slice at the same height and radius, plus the
+  slice's own grain read through tiles of arc (two lattices half a tile apart, and two rings half
+  a ring apart, blended so that the grain keeps its contrast and no tile's edge shows). One flank of
+  the slice for the whole body (the one toward the light).
+- **The card** still draws what is not the body: the stream and the grains in flight, the stream
+  shaded as a round thread.
+
+What it does not do yet: the shadow map and the caustics still take the sand from the occupancy's
+row discs; the body's surface follows the slice's one profile, so a crater or a pile is round about
+the neck, not as the grains lie in depth; and the gravity is given (`tiltDeg`), not read from Real
+sand.

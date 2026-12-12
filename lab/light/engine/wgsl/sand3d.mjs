@@ -289,78 +289,110 @@ fn sbTex(F: SbFrame, s: f32, u: f32) -> vec4f {
   if (any(uv < vec2f(0.0)) || any(uv > vec2f(1.0))) { return vec4f(0.0); }
   return textureSampleLevel(sandTex, smp, uv, 0.0);
 }
-/** The height to read a column's sand at: under its own surface (its crust where u is above it). */
-fn sbUnder(F: SbFrame, b: u32, s: f32, u: f32) -> f32 {
+/** The height to read a column's sand at: u, or d under its own surface where u is above that (d >= 0.3). */
+fn sbUnder(F: SbFrame, b: u32, s: f32, u: f32, d: f32) -> f32 {
   let c = sbCol(F, b, s);
-  return select(u, min(u, c.x - 0.3), c.y > 0.5);
+  return select(u, min(u, c.x - max(d, 0.3)), c.y > 0.5);
 }
 /**
  * The slice's colour about (s, u), across 11 cells inward from s at that height (a premultiplied sum: rgb / a
  * is the mean colour): its bands, not its grains (a narrower mean keeps enough grain to streak round the body).
  */
-fn sbBand(F: SbFrame, b: u32, s: f32, u: f32) -> vec4f {
+fn sbBand(F: SbFrame, b: u32, s: f32, u: f32, d: f32) -> vec4f {
   var sum = vec4f(0.0);
   let dir = select(1.0, -1.0, s > 0.0);
   for (var k = 0; k < 8; k++) {
     let sk = s + dir * 1.6 * f32(k);
-    sum += sbTex(F, sk, sbUnder(F, b, sk, u));
+    sum += sbTex(F, sk, sbUnder(F, b, sk, u, d));
   }
   return sum;
 }
 
 /**
- * Real sand's own colour for a body point (encoded, unpremultiplied). Revolved, the slice's point for a body
- * point is (r, u) (the same height, the same radius): that is where its band is; its grains come from a
- * tile of W cells (in arc and height) read from the slice near that radius, at the tile's own offset, so
- * that no grain is drawn out round the body; the tile's band is put back to the point's (detail + band(r, u)
- * - band(tile)). Extruded (mid-turn), the same with the depth for the arc and |s| for r. One side of the
- * slice for the whole body: the side that faces the light (Real sand's relief light shades the slice's two
- * flanks apart; the body's round shading is the room's).
+ * One tile's grain for a body point: the slice's texel the tile maps the point to, less the slice's band
+ * there (rgb: the grain's high-pass; a: 1 when the slice had sand there). A tile is W cells of arc: on the
+ * glass-side face it reads the slice's ring rq (its band) at the point's own height (continuous in height, no
+ * seam across); on the sand's surface it reads the slice's crust along the radius (continuous in radius), its
+ * arc going down into the crust. ja's hash moves the tile's source, so that no two neighbours repeat.
  */
-fn sbColour(F: SbFrame, q: vec3f, side: f32) -> vec3f {
-  let b = sbBulb(q);
-  let s = dot(q.xy, F.e);
-  let u = dot(q.xy, F.up);
+fn sbTile(F: SbFrame, b: u32, sg: f32, rq: f32, rad: f32, arc: f32, u: f32, hh: vec2f, top: bool, sh: f32) -> vec4f {
+  let hb = occ[sbBase() + 2u + b].x;
   let W = 5.0;
-  var rr: f32;
-  var arc: f32;
-  var sg: f32;
-  if (F.wRev >= 0.5) {
-    rr = length(vec2f(s, q.z));
-    // (the arc at a radius fixed per ring of W cells: the arc at the point's own radius would shear the grains
-    // wherever the radius changes with the height, as on the bulb's sloping wall)
-    let rq = (floor(rr / W) + 0.5) * W;
-    arc = rq * atan2(q.z, s);
-    sg = select(1.0, -1.0, side < 0.0);
-    if (sbCol(F, b, sg * rr).y < 0.5) { sg = -sg; }
-    rr = rq;
+  let ja = i32(floor((arc + sh) / W));
+  let oa = arc + sh - f32(ja) * W;
+  var st: f32;
+  var ut: f32;
+  var cs: vec2f;
+  if (top) {
+    // (along the surface: the radius, less half the drop below the bulb's top, so that a steep lip against the
+    // glass reads down the crust too, not one texel all the way up)
+    let sig = max(rad - 0.5 * max(hb - u, 0.0), 0.0);
+    st = sg * max(sig - 1.5 * W * sbHash(ja, i32(rq), 3u), 0.0);
+    cs = sbCol(F, b, st);
+    ut = select(u, cs.x, cs.y > 0.5) - 0.4 - 0.5 * oa - W * 0.4 * sbHash(ja, i32(rq), 5u);
   } else {
-    rr = (floor(abs(s) / W) + 0.5) * W;
-    arc = q.z;
-    sg = select(-1.0, 1.0, s >= 0.0);
+    st = sg * max(rq - W * (1.0 + sbHash(ja, i32(rq), 3u)) + oa, 0.0);
+    cs = sbCol(F, b, st);
+    ut = u + W * 1.6 * (sbHash(ja, i32(rq), 5u) - 0.5);
+    // (the same depth under the surface in the tile's column as the point has under the body's)
+    if (cs.y > 0.5) { ut = min(ut + select(0.0, min(0.0, cs.x - hh.x), hh.y > 0.5), cs.x - 0.3); }
   }
-  let ja = i32(floor(arc / W));
-  let ju = i32(floor(u / W));
-  let o = arc - f32(ja) * W;
-  let st = sg * max(rr - W * (1.0 + sbHash(ja, ju, 3u)) + o, 0.0);
-  // the same depth under the surface in the tile's column as the point has under the body's surface
-  let hh = sbHeight(F, b, s, q.z);
-  let cs = sbCol(F, b, st);
-  var ut = u + W * 0.8 * (sbHash(ja, ju, 5u) - 0.5);
-  if (cs.y > 0.5 && hh.y > 0.5) { ut = min(ut + min(0.0, cs.x - hh.x), cs.x - 0.3); }
   var px = vec4f(0.0);
   for (var k = 0; k < 3; k++) {
     px = sbTex(F, st, ut - f32(k) * 1.4);
     if (px.a > 0.6) { break; }
   }
-  let b0 = sbBand(F, b, sg * length(vec2f(s, select(0.0, q.z, F.wRev >= 0.5))), u);
-  let b1 = sbBand(F, b, st, ut);
-  if (px.a < 0.3) {
-    if (b0.a > 0.5) { return clamp(b0.rgb / b0.a, vec3f(0.0), vec3f(1.0)); }
-    return vec3f(srgbEncode(vec3<hf>(U.sandCol.rgb)));
+  if (px.a < 0.3) { return vec4f(0.0); }
+  let b1 = sbBand(F, b, st, ut, select(0.0, cs.x - ut, cs.y > 0.5));
+  if (b1.a < 2.0) { return vec4f(0.0); }
+  return vec4f(px.rgb / px.a - b1.rgb / b1.a, 1.0);
+}
+
+/**
+ * Real sand's own colour for a body point (encoded, unpremultiplied). Revolved, the slice's point for a body
+ * point is (r, u) (the same height, the same radius): that is where its band is (band(r, u)); its grain is
+ * the slice's own grain read through tiles of W cells of arc (sbTile), so that no grain is drawn out round the
+ * body. Tiles of two lattices half a tile apart in arc, and, revolved, of two rings half a ring apart, blended
+ * with weights that keep the grain's contrast (sum w d / sqrt(sum w^2)): no tile's edge shows. Extruded
+ * (mid-turn), the same with the depth for the arc and |s| for r. One side of the slice for the whole body:
+ * the side that faces the light (Real sand's relief light shades the slice's two flanks apart; the body's
+ * round shading is the room's).
+ */
+fn sbColour(F: SbFrame, q: vec3f, side: f32, top: bool) -> vec3f {
+  let b = sbBulb(q);
+  let s = dot(q.xy, F.e);
+  let u = dot(q.xy, F.up);
+  let W = 5.0;
+  let rev = F.wRev >= 0.5;
+  let rad = select(abs(s), length(vec2f(s, q.z)), rev);
+  var sg = select(select(-1.0, 1.0, s >= 0.0), select(1.0, -1.0, side < 0.0), rev);
+  if (rev && sbCol(F, b, sg * rad).y < 0.5) { sg = -sg; }
+  let hh = sbHeight(F, b, s, q.z);
+  var sum = vec3f(0.0);
+  var wsum = 0.0;
+  var w2 = 0.0;
+  for (var ri = 0; ri < 2; ri++) {
+    // two rings, half a ring apart (revolved; extruded, the arc is the depth and needs no ring)
+    let rsh = f32(ri) * 0.5 * W;
+    let rq = (floor((rad + rsh) / W) + 0.5) * W - rsh;
+    let fr = fract((rad + rsh) / W);
+    let wr = select(select(0.0, 1.0, ri == 0), 1.0 - abs(2.0 * fr - 1.0), rev);
+    if (wr <= 0.0) { continue; }
+    let arc = select(q.z, rq * atan2(q.z, s), rev);
+    for (var ai = 0; ai < 2; ai++) {
+      let ash = f32(ai) * 0.5 * W;
+      let fa = fract((arc + ash) / W);
+      let w = wr * (1.0 - abs(2.0 * fa - 1.0));
+      if (w <= 0.001) { continue; }
+      let d = sbTile(F, b, sg, rq, rad, arc, u, hh, top, ash);
+      if (d.a > 0.5) { sum += w * d.rgb; wsum += w; w2 += w * w; }
+    }
   }
-  var c = px.rgb / px.a;
-  if (b0.a > 2.0 && b1.a > 2.0) { c += b0.rgb / b0.a - b1.rgb / b1.a; }
+  let b0 = sbBand(F, b, sg * rad, u, select(0.0, hh.x - u, hh.y > 0.5));
+  var c: vec3f;
+  if (b0.a > 2.0) { c = b0.rgb / b0.a; }
+  else { c = vec3f(srgbEncode(vec3<hf>(U.sandCol.rgb))); }
+  if (wsum > 0.0) { c += sum / sqrt(max(w2, 1e-6)); }
   return clamp(c, vec3f(0.0), vec3f(1.0));
 }
 
@@ -385,7 +417,7 @@ fn sbShade(gs: GlassSample, ls: u32) -> vec3f {
   let dF = lb.col.rgb * (lb.dir.w * lb.pen.y * max(dot(nf, Lr), 0.25) * 0.9);
   let aF = roomIrradiance(pr, nf, ls);
   let rel = clamp((direct + amb) / max(dF + aF, vec3f(1e-4)), vec3f(0.12), vec3f(1.6));
-  let c = sbColour(F, q, dot(Lq.xy, F.e));
+  let c = sbColour(F, q, dot(Lq.xy, F.e), gs.bodyWall < 0.5);
   let lin = srgbDecode(c) * rel;
   return clamp(vec3f(srgbEncode(vec3<hf>(min(lin, vec3f(1.0))))), vec3f(0.0), vec3f(1.0));
 }
