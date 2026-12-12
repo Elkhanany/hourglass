@@ -310,30 +310,35 @@ fn sbBand(F: SbFrame, b: u32, s: f32, u: f32, d: f32) -> vec4f {
 
 /**
  * One tile's grain for a body point: the slice's texel the tile maps the point to, less the slice's band
- * there (rgb: the grain's high-pass; a: 1 when the slice had sand there). A tile is W cells of arc: on the
- * glass-side face it reads the slice's ring rq (its band) at the point's own height (continuous in height, no
- * seam across); on the sand's surface it reads the slice's crust along the radius (continuous in radius), its
- * arc going down into the crust. ja's hash moves the tile's source, so that no two neighbours repeat.
+ * there (rgb: the grain's high-pass; a: 1 when the slice had sand there). On the glass-side face a tile is W
+ * cells of arc (oa: the point's place in it) on ring rq: it reads the slice near that ring (its band) at the
+ * point's own height (continuous in height, no seam across). On the sand's surface a tile is W x W cells of
+ * the level plane about tc (oa, ov: the point's offset from it): it reads the slice's crust about the point's
+ * radius (the offset's radial part along it, the part round down into it). The tile's hashes (ja, jv) move its source, so that no two neighbours repeat.
  */
-fn sbTile(F: SbFrame, b: u32, sg: f32, rq: f32, rad: f32, arc: f32, u: f32, hh: vec2f, top: bool, sh: f32) -> vec4f {
-  let hb = occ[sbBase() + 2u + b].x;
+fn sbTile(F: SbFrame, b: u32, sg: f32, rq: f32, rad: f32, u: f32, hh: vec2f, top: bool, ja: i32, jv: i32, oa: f32, ov: f32, tc: vec2f) -> vec4f {
   let W = 5.0;
-  let ja = i32(floor((arc + sh) / W));
-  let oa = arc + sh - f32(ja) * W;
   var st: f32;
   var ut: f32;
   var cs: vec2f;
   if (top) {
     // (along the surface: the radius, less half the drop below the bulb's top, so that a steep lip against the
     // glass reads down the crust too, not one texel all the way up)
-    let sig = max(rad - 0.5 * max(hb - u, 0.0), 0.0);
-    st = sg * max(sig - 1.5 * W * sbHash(ja, i32(rq), 3u), 0.0);
+    let hb = occ[sbBase() + 2u + b].x;
+    // (the tile's own frame: its radial way and the way round, at its middle tc; the point's offset (oa, ov)
+    // from it read along the slice's radius and down into its crust, one cell a cell: no grain drawn out)
+    let rc = select(abs(tc.x), length(tc), F.wRev >= 0.5);
+    let dr = select(vec2f(select(-1.0, 1.0, tc.x >= 0.0), 0.0), tc / max(rc, 1e-3), F.wRev >= 0.5 && rc > 1e-3);
+    let pr = dot(vec2f(oa, ov), dr);
+    let pt = dot(vec2f(oa, ov), vec2f(-dr.y, dr.x));
+    let sig = max(rc + pr - 0.5 * max(hb - u, 0.0), 0.0);
+    st = sg * max(sig - 1.5 * W * sbHash(ja, jv, 3u), 0.0);
     cs = sbCol(F, b, st);
-    ut = select(u, cs.x, cs.y > 0.5) - 0.4 - 0.5 * oa - W * 0.4 * sbHash(ja, i32(rq), 5u);
+    ut = select(u, cs.x, cs.y > 0.5) - 0.4 - 0.6 * (pt + 0.72 * W) - W * 0.4 * sbHash(ja, jv, 5u);
   } else {
-    st = sg * max(rq - W * (1.0 + sbHash(ja, i32(rq), 3u)) + oa, 0.0);
+    st = sg * max(rq - W * (1.0 + sbHash(ja, jv, 3u)) + oa, 0.0);
     cs = sbCol(F, b, st);
-    ut = u + W * 1.6 * (sbHash(ja, i32(rq), 5u) - 0.5);
+    ut = u + W * 1.6 * (sbHash(ja, jv, 5u) - 0.5);
     // (the same depth under the surface in the tile's column as the point has under the body's)
     if (cs.y > 0.5) { ut = min(ut + select(0.0, min(0.0, cs.x - hh.x), hh.y > 0.5), cs.x - 0.3); }
   }
@@ -348,15 +353,23 @@ fn sbTile(F: SbFrame, b: u32, sg: f32, rq: f32, rad: f32, arc: f32, u: f32, hh: 
   return vec4f(px.rgb / px.a - b1.rgb / b1.a, 1.0);
 }
 
+/** A lattice of tiles W wide, shifted by sh: the tile's index, the point's place in it, the tent weight (1 at the tile's middle, 0 at its edge). */
+fn sbLat(x: f32, sh: f32, W: f32) -> vec3f {
+  let j = floor((x + sh) / W);
+  let o = x + sh - j * W;
+  return vec3f(j, o, 1.0 - abs(2.0 * o / W - 1.0));
+}
+
 /**
  * Real sand's own colour for a body point (encoded, unpremultiplied). Revolved, the slice's point for a body
  * point is (r, u) (the same height, the same radius): that is where its band is (band(r, u)); its grain is
- * the slice's own grain read through tiles of W cells of arc (sbTile), so that no grain is drawn out round the
- * body. Tiles of two lattices half a tile apart in arc, and, revolved, of two rings half a ring apart, blended
- * with weights that keep the grain's contrast (sum w d / sqrt(sum w^2)): no tile's edge shows. Extruded
- * (mid-turn), the same with the depth for the arc and |s| for r. One side of the slice for the whole body:
- * the side that faces the light (Real sand's relief light shades the slice's two flanks apart; the body's
- * round shading is the room's).
+ * the slice's own grain read through tiles (sbTile), so that no grain is drawn out round the body: on the
+ * glass-side face tiles of arc, two lattices half a tile apart and two rings half a ring apart; on the sand's
+ * surface square tiles of the level plane, two lattices each way (no crowding at the axis). The four are
+ * blended with weights that keep the grain's contrast (sum w d / sqrt(sum w^2)): no tile's edge shows.
+ * Extruded (mid-turn), the same with the depth for the arc and |s| for r. One side of the slice for the whole
+ * body: the side that faces the light (Real sand's relief light shades the slice's two flanks apart; the
+ * body's round shading is the room's).
  */
 fn sbColour(F: SbFrame, q: vec3f, side: f32, top: bool) -> vec3f {
   let b = sbBulb(q);
@@ -371,20 +384,31 @@ fn sbColour(F: SbFrame, q: vec3f, side: f32, top: bool) -> vec3f {
   var sum = vec3f(0.0);
   var wsum = 0.0;
   var w2 = 0.0;
-  for (var ri = 0; ri < 2; ri++) {
-    // two rings, half a ring apart (revolved; extruded, the arc is the depth and needs no ring)
-    let rsh = f32(ri) * 0.5 * W;
-    let rq = (floor((rad + rsh) / W) + 0.5) * W - rsh;
-    let fr = fract((rad + rsh) / W);
-    let wr = select(select(0.0, 1.0, ri == 0), 1.0 - abs(2.0 * fr - 1.0), rev);
-    if (wr <= 0.0) { continue; }
-    let arc = select(q.z, rq * atan2(q.z, s), rev);
-    for (var ai = 0; ai < 2; ai++) {
-      let ash = f32(ai) * 0.5 * W;
-      let fa = fract((arc + ash) / W);
-      let w = wr * (1.0 - abs(2.0 * fa - 1.0));
+  for (var i = 0; i < 2; i++) {
+    let shi = f32(i) * 0.5 * W;
+    // the first axis: the level plane's s (surface), or the ring (face, revolved; extruded, one ring)
+    var rq = rad;
+    var A: vec3f;
+    if (top) { A = sbLat(s, shi, W); }
+    else {
+      let L = sbLat(rad, shi, W);
+      rq = (L.x + 0.5) * W - shi;
+      A = vec3f(rq, 0.0, select(select(0.0, 1.0, i == 0), L.z, rev));
+    }
+    if (A.z <= 0.0) { continue; }
+    for (var k = 0; k < 2; k++) {
+      let shk = f32(k) * 0.5 * W;
+      // the second axis: the level plane's depth (surface), or the arc on ring rq (face)
+      let arc = select(select(q.z, rq * atan2(q.z, s), rev), q.z, top);
+      let B = sbLat(arc, shk, W);
+      let w = A.z * B.z;
       if (w <= 0.001) { continue; }
-      let d = sbTile(F, b, sg, rq, rad, arc, u, hh, top, ash);
+      var d: vec4f;
+      if (top) {
+        let tc = vec2f((A.x + 0.5) * W - shi, (B.x + 0.5) * W - shk);
+        d = sbTile(F, b, sg, rq, rad, u, hh, true, i32(A.x), i32(B.x), s - tc.x, q.z - tc.y, tc);
+      }
+      else { d = sbTile(F, b, sg, rq, rad, u, hh, false, i32(B.x), i32(rq), B.y, 0.0, vec2f(0.0)); }
       if (d.a > 0.5) { sum += w * d.rgb; wsum += w; w2 += w * w; }
     }
   }
