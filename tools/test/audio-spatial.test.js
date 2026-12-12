@@ -10,10 +10,29 @@
  *         less than -80 dB. (Bit for bit is audio-identity's: it renders the switch off against
  *         the base sample for sample.) Control: the stage left on is not.
  *   LEVEL each of the registry's characters at 60 and at 300 grains a second: the power over both
- *         ears within 1 dB of the same render without the stage, each octave from 250 Hz to
- *         8 kHz within 2.5 dB, and at full volume what goes into the soft clipper stays under
- *         its end (tanh(1.5 x) / tanh(1.5) ends at ±1). Control: the stage without its
- *         correction EQ is out of the octaves.
+ *         ears within 1 dB of the same render without the stage, and at full volume what goes
+ *         into the soft clipper stays under its end (tanh(1.5 x) / tanh(1.5) ends at ±1). (The
+ *         octaves are no longer held to the plain sand: the correction is the diffuse field's,
+ *         EQFIT, and the colour of ahead is kept, SLOPE.)
+ *   EQFIT the correction EQ within 1.5 dB rms (200 Hz..10 kHz) of its target, the HRTF set's
+ *         diffuse field (233 directions, 15 degrees apart) turned over, less the crosstalk's
+ *         lows. Controls: no correction; 9426982's. SLOPE: with the glass centred, what the
+ *         stage does to the sound follows the frontal cue (H(0,0) less the diffuse field), slope
+ *         0.75 or more, asmr and warm. Control: 9426982's stage.
+ *   LOUD  each character as loud on as off within 1 LU (BS.1770, 20 s). Control: no trims.
+ *   ROOM  ROOMIACC: the sand's room alone, from a mono noise, IACC 0.6 / 0.4 / 0.4 or less at
+ *         250 / 500 / 1k. DRR: the glass 6..10 dB over its room, each character. REFL: the
+ *         strongest reflection 6..35 ms after the glass 10..15 dB under it in each ear, at a
+ *         time of its own in each. Control for all three: 9426982's room.
+ *   ILD50 the level difference of 50 ms windows of a running glass spreads 1.5 dB or more (sd) at
+ *         2, 4, 8 kHz and 1 dB at 1 kHz, twice 9426982's. LEAN: the glass leaned ±0.6 rad moves
+ *         the grains alone (2..8 kHz) 8 dB or more and 1.5 times 9426982's. Control: 9426982.
+ *   ARRIVE switched on by hand (setSpatial(true, {arrive: true})) the glass comes in from the
+ *         right: ITD 150 µs or more half a second in, settled by 3.5 s, its room 3 dB lower at
+ *         first; CLICK: no step over -40 dBFS under a steady tone. Controls: switched on without
+ *         it; the steps of the way in set, not ramped.
+ *   NOSELF (sand) a steady glass's level difference moves 1 dB or less over 90 s, autocorrelation
+ *         under 0.3. Control: the glass swept slowly (0.05 Hz, 20 degrees).
  *   PLACE a lone grain at +0.6 across the glass is heard right (ITD over +20 µs, ILD 2-4 kHz over
  *         +1 dB) and at -0.6 left, the two mirrors within 1 dB; the glass leaned ±0.6 rad moves
  *         the landings by over 80 µs and 4 dB; and THE TURN: where the classic sand's moving
@@ -84,7 +103,8 @@
  *   node tools/test/audio-spatial.test.js [port]      (argv[2], else $PORT, else 8811)
  *   HOURGLASS_SPATIAL_PRINT=1 prints every measure; HOURGLASS_SPATIAL_ONLY=<regexp> runs only
  *   those groups (off, level, place, turn, image, still, water, water-scene, water-xover, water-lows,
- *   water-drips, water-noself, water-click, bowl, switch, hidden, fail, pose, start, cost: "water"
+ *   water-drips, water-noself, water-click, bowl, switch, hidden, fail, pose, eq, loud, room, ild, arrive,
+ *   sandstill, start, cost: "water"
  *   alone as the regexp runs all the water's); HOURGLASS_SPATIAL_AUDIO=<file> holds another copy of sound/audio.js to them
  */
 'use strict';
@@ -367,6 +387,155 @@ function harness() {
   };
   /** Switch the stage on from inside a scene's each(): a promise the render waits for. */
   window.__on = function (a) { return a.setSpatial(true); };
+
+  /* ---- the sand's colour: third octaves, the HRTF set, the frontal cue (round 1's probe, cue.py) ---- */
+  var THIRDS = [];
+  for (var k3 = -10; k3 <= 13; k3++) THIRDS.push(1000 * Math.pow(2, k3 / 3));      // 100 Hz .. 16 kHz
+  window.__THIRDS = THIRDS;
+  function fft(re, im) {
+    var n = re.length, i, j, k, m;
+    for (i = 1, j = 0; i < n; i++) { for (m = n >> 1; j & m; m >>= 1) j ^= m; j ^= m; if (i < j) { var t = re[i]; re[i] = re[j]; re[j] = t; t = im[i]; im[i] = im[j]; im[j] = t; } }
+    for (var len = 2; len <= n; len <<= 1) {
+      var ang = -2 * Math.PI / len, wr = Math.cos(ang), wi = Math.sin(ang);
+      for (i = 0; i < n; i += len) {
+        var cr = 1, ci = 0;
+        for (k = 0; k < len / 2; k++) {
+          var a = i + k, b = a + len / 2, xr = re[b] * cr - im[b] * ci, xi = re[b] * ci + im[b] * cr;
+          re[b] = re[a] - xr; im[b] = im[a] - xi; re[a] += xr; im[a] += xi;
+          var nr = cr * wr - ci * wi; ci = cr * wi + ci * wr; cr = nr;
+        }
+      }
+    }
+  }
+  /** The power spectrum (bins 0..N/2) of each of xs over [a, b): Welch, N-point Hann windows, half overlap (one window, zero-padded, if shorter). */
+  function welch(xs, a, b, N) {
+    var w = new Float64Array(N), P = new Float64Array(N / 2 + 1), segs = 0, i;
+    for (i = 0; i < N; i++) w[i] = b - a >= N ? 0.5 - 0.5 * Math.cos(2 * Math.PI * i / N) : 1;
+    xs.forEach(function (x) {
+      for (var s = a; s === a || s + N <= b; s += N / 2) {
+        var re = new Float64Array(N), im = new Float64Array(N);
+        for (i = 0; i < N && s + i < b; i++) re[i] = x[s + i] * w[i];
+        fft(re, im);
+        for (i = 0; i <= N / 2; i++) P[i] += re[i] * re[i] + im[i] * im[i];
+        segs++;
+        if (s + N >= b) break;
+      }
+    });
+    for (i = 0; i <= N / 2; i++) P[i] /= segs;
+    return P;
+  }
+  /** Mean power per third octave (100 Hz..16 kHz, dB) of xs (averaged) over [a, b); N: the FFT length (8192; an impulse response: 4096, unwindowed). */
+  window.__thirds = function (xs, a, b, N) {
+    N = N || 8192;
+    var P = welch(xs, a, b, N), df = SR / N;
+    return THIRDS.map(function (c) {
+      var s = 0, n = 0;
+      for (var i = Math.ceil(c * Math.pow(2, -1 / 6) / df); i * df < c * Math.pow(2, 1 / 6); i++) { s += P[i]; n++; }
+      return 10 * Math.log10(s / Math.max(1, n) + 1e-30);
+    });
+  };
+  /** What the browser's HRTF does to an impulse from each of dirs ([az, el]): per direction { L, R, ear } third-octave powers (dB), as the speakers' panners make it. */
+  window.__hrirs = async function (dirs) {
+    var each = 1024, off = new OfflineAudioContext(2, each * (dirs.length + 1), SR), imp = off.createBuffer(1, 1, SR);
+    imp.getChannelData(0)[0] = 1;
+    dirs.forEach(function (d, i) {
+      var s = off.createBufferSource(), p = off.createPanner(), a = d[0] * Math.PI / 180, e = d[1] * Math.PI / 180;
+      p.panningModel = 'HRTF'; p.distanceModel = 'inverse'; p.refDistance = 1; p.rolloffFactor = 0;
+      p.channelCount = 1; p.channelCountMode = 'explicit';
+      p.positionX.value = Math.sin(a) * Math.cos(e); p.positionY.value = Math.sin(e); p.positionZ.value = -Math.cos(a) * Math.cos(e);
+      s.buffer = imp; s.connect(p); p.connect(off.destination); s.start(i * each / SR);
+    });
+    var rb = await off.startRendering(), L = rb.getChannelData(0), R = rb.getChannelData(1);
+    return dirs.map(function (d, i) {
+      var l = window.__thirds([L], i * each, (i + 1) * each, 4096), r = window.__thirds([R], i * each, (i + 1) * each, 4096);
+      return { L: l, R: r, ear: l.map(function (v, k) { return 10 * Math.log10(0.5 * (Math.pow(10, v / 10) + Math.pow(10, r[k] / 10))); }) };
+    });
+  };
+  /** The response (dB) at the third octaves of a list of [type, Hz, Q, dB] as BiquadFilterNodes make them (a shelf's Q is not theirs). */
+  window.__eqAt = function (list) {
+    var c = new OfflineAudioContext(1, 128, SR), f = Float32Array.from(THIRDS), tot = THIRDS.map(function () { return 0; });
+    list.forEach(function (e) {
+      var b = c.createBiquadFilter(), m = new Float32Array(f.length), ph = new Float32Array(f.length);
+      b.type = e[0]; b.frequency.value = e[1]; b.Q.value = e[2]; b.gain.value = e[3];
+      b.getFrequencyResponse(f, m, ph);
+      for (var k = 0; k < f.length; k++) tot[k] += 20 * Math.log10(m[k]);
+    });
+    return tot;
+  };
+  /**
+   * The stage's colour against the HRTF set (round 1's cue.py): DF, its diffuse field (the whole sphere
+   * every 15 degrees, cos(elevation)-weighted, both ears); the target of its correction, E = -(DF -
+   * DF(1 kHz)) - X, X the low end the speakers' crosstalk adds (the stage's transfer without its
+   * correction, against the speakers' power sum as its links weigh them, below 1 kHz, 0 dB at 1 kHz);
+   * and, per character in o.chars, the frontal cue slope of what it leaves (its transfer, on against
+   * off, on the frontal DTF H(0, 0) - DF, 400 Hz..16 kHz, each less its mean there). E (engine) 'Ref'
+   * for the release before. 20 s of a running glass each, the sand alone (no room).
+   */
+  window.__cue = async function (o) {
+    var A = window.HourglassAudio, Sg = A._stage.STAGE, E = o.E || 'HourglassAudio', St = window[E]._stage.STAGE, dirs = [], i, k;
+    for (var el = -45; el <= 90; el += 15) for (var az = 0; az < 360; az += 15) { if (el === 90 && az) continue; dirs.push([az, el]); }
+    var ng = dirs.length, spk = St.ring.concat(St.inner);
+    spk.forEach(function (d) { dirs.push(d); });
+    dirs.push([0, 0]);
+    var H = await window.__hrirs(dirs), wsum = 0, df = THIRDS.map(function () { return 0; });
+    for (i = 0; i < ng; i++) {
+      var w = dirs[i][1] === 90 ? 24 * (1 - Math.cos(7.5 * Math.PI / 180)) : Math.cos(dirs[i][1] * Math.PI / 180);
+      wsum += w;
+      for (k = 0; k < THIRDS.length; k++) df[k] += w * Math.pow(10, H[i].ear[k] / 10);
+    }
+    df = df.map(function (v) { return 10 * Math.log10(v / wsum); });
+    var front = H[dirs.length - 1].ear, i1k = THIRDS.indexOf(1000);
+    var sand = function (sp, ch, noEq) {
+      var keep = St.eq;
+      if (noEq) St.eq = [];
+      var p = window.__scene({ E: E, dur: o.dur || 20, rate: 60, spatial: sp, seed: 9, character: ch, flat: true, frame: function () { return { bottom: 2400 }; },
+        tweak: function (a) { if (sp) a._stage.conv.disconnect(a.rumble); else a.conv.disconnect(a.rumble); } });
+      return p.then(function (r) { St.eq = keep; return r; }, function (e) { St.eq = keep; throw e; });
+    };
+    var spec = function (r) { return window.__thirds([r.L, r.R], Math.round(1.5 * SR), r.L.length); };
+    var out = { f: THIRDS, df: df, front: front, chars: {} };
+    if (o.target) {
+      // X: the transfer without the correction against the speakers' power sum, weighed by the links as they stand
+      var on0 = await sand(true, 'asmr', true), off0 = await sand(false, 'asmr'), T = spec(on0), F = spec(off0), S = on0.a._stage, wj = spk.map(function () { return 0; });
+      for (var key in S.bars) [S.bars[key].L, S.bars[key].R].forEach(function (e) { e.g.forEach(function (n, j) { wj[j] += n.gain.value * n.gain.value; }); });
+      var ws = wj.reduce(function (x, y) { return x + y; }, 0);
+      var inc = THIRDS.map(function (f, k) { var s = 0; for (var j = 0; j < spk.length; j++) s += wj[j] / ws * Math.pow(10, H[ng + j].ear[k] / 10); return 10 * Math.log10(s); });
+      var d = T.map(function (v, k) { return v - F[k] - inc[k]; });
+      out.X = THIRDS.map(function (f, k) { return f < 1000 * 0.99 ? d[k] - d[i1k] : 0; });
+      out.E = THIRDS.map(function (f, k) { return -(df[k] - df[i1k]) - out.X[k]; });
+      out.T0 = T.map(function (v, k) { return v - F[k]; });
+      out.inc = inc; out.w = wj.map(function (v) { return v / ws; });
+    }
+    for (var ch of (o.chars || [])) {
+      var on = spec(await sand(true, ch)), off = spec(await sand(false, ch)), meas = on.map(function (v, k) { return v - off[k]; });
+      var m = THIRDS.map(function (f) { return f >= 400 && f <= 16000; }), mean = function (x) { var s = 0, n = 0; x.forEach(function (v, k) { if (m[k]) { s += v; n++; } }); return s / n; };
+      var dtf = front.map(function (v, k) { return v - df[k]; }), md = mean(dtf), mm = mean(meas), ab = 0, aa = 0;
+      THIRDS.forEach(function (f, k) { if (m[k]) { ab += (dtf[k] - md) * (meas[k] - mm); aa += (dtf[k] - md) * (dtf[k] - md); } });
+      out.chars[ch] = { slope: Math.round(100 * ab / aa) / 100, meas: meas };
+    }
+    return out;
+  };
+  /** The rms (dB) of eq's response less the target E over 200 Hz..10 kHz, each less its mean difference there. */
+  window.__eqFit = function (eq, E) {
+    var r = window.__eqAt(eq), d = [], s = 0;
+    THIRDS.forEach(function (f, k) { if (f >= 200 * 0.99 && f <= 10000 * 1.01) d.push(r[k] - E[k]); });
+    var m = d.reduce(function (x, y) { return x + y; }, 0) / d.length;
+    d.forEach(function (v) { s += (v - m) * (v - m); });
+    return Math.round(100 * Math.sqrt(s / d.length)) / 100;
+  };
+  /** Integrated loudness (BS.1770: K-weighted, 400 ms blocks every 100 ms, gated at -70 and -10 LU) of a render over [t0, t1). */
+  window.__lufs = function (o, t0, t1) {
+    var k = function (x) {
+      var st = [[[1.53512485958697, -2.69169618940638, 1.19839281085285], [1, -1.69065929318241, 0.73248077421585]], [[1, -2, 1], [1, -1.99004745483398, 0.99007225036621]]], y = Float64Array.from(x);
+      st.forEach(function (c) { var b = c[0], a = c[1], x1 = 0, x2 = 0, y1 = 0, y2 = 0; for (var i = 0; i < y.length; i++) { var v = b[0] * y[i] + b[1] * x1 + b[2] * x2 - a[1] * y1 - a[2] * y2; x2 = x1; x1 = y[i]; y2 = y1; y1 = v; y[i] = v; } });
+      return y;
+    };
+    var l = k(o.L), r = k(o.R), B = Math.round(0.4 * SR), H = Math.round(0.1 * SR), z = [];
+    for (var s = Math.floor(t0 * SR); s + B <= Math.floor(t1 * SR); s += H) z.push(window.__pw(l, s, s + B) + window.__pw(r, s, s + B));
+    var lk = function (v) { return -0.691 + 10 * Math.log10(v); }, g1 = z.filter(function (v) { return lk(v) > -70; });
+    var m1 = g1.reduce(function (x, y) { return x + y; }, 0) / g1.length, g2 = g1.filter(function (v) { return lk(v) > lk(m1) - 10; });
+    return Math.round(100 * lk(g2.reduce(function (x, y) { return x + y; }, 0) / g2.length)) / 100;
+  };
 }
 
 /* ---- the turn, in Node: where the classic sand's moving grains are seen ------------------- */
@@ -524,7 +693,8 @@ async function main() {
         var cc = cal[chars[ci]] = cal[chars[ci]] || { bands: [0, 0, 0, 0, 0, 0], off: [0, 0, 0, 0, 0, 0], level: 0 };
         db.forEach(function (v, i) { cc.bands[i] += v / 2; cc.off[i] += lv.off.bands[i] / 2; });
         cc.level += dr / 2;
-        report(Math.abs(dr) <= 1 && db.every(function (v) { return Math.abs(v) <= 2.5; }), 'LEVEL ' + chars[ci] + ' at ' + rate + ' grains/s: within 1 dB, every octave 250 Hz-8 kHz within 2.5 dB of no stage', line);
+        // (the octaves are the stage's own colour now, the colour of ahead: held by EQFIT, SLOPE and LOUD)
+        report(Math.abs(dr) <= 1, 'LEVEL ' + chars[ci] + ' at ' + rate + ' grains/s: within 1 dB of no stage', line);
         report(Math.abs(dm) <= 1, 'MONO ' + chars[ci] + ' at ' + rate + ' grains/s: L+R folded to one is within 1 dB of the fold without the stage', 'fold ' + (lv.on.mono - lv.on.rms).toFixed(2) + ' against ' + (lv.off.mono - lv.off.rms).toFixed(2) + ' dB');
         report(lv.intoOn < 0, 'CLIP ' + chars[ci] + ' at ' + rate + ' grains/s, full volume: what goes into the soft clipper stays under its end', lv.intoOff + ' -> ' + lv.intoOn + ' dB under it');
         // (the steady glass as the app comes: its first character; the others are printed with their levels)
@@ -532,17 +702,6 @@ async function main() {
       }
     }
     report(null, 'level worst ' + worst.rms.toFixed(2) + ' dB, octave worst ' + worst.band + ' dB, mono worst ' + worst.mono.toFixed(2) + ' dB, clipper nearest ' + worst.into + ' dB');
-    var noEq = await job('control eq', async function () {
-      var sc = function (sp, tw) { return window.__scene({ dur: 7, rate: 60, spatial: sp, seed: 9, tweak: tw, frame: function () { return { bottom: 2400, slides: 3000 }; } }); };
-      var A = window.HourglassAudio._stage.STAGE, keep = A.eq;
-      A.eq = [];
-      var o1 = await sc(true);
-      A.eq = keep;
-      var o0 = await sc(false);
-      return { off: window.__measure(o0, 1, 7), on: window.__measure(o1, 1, 7) };
-    });
-    var dbn = noEq.on.bands.map(function (b, i) { return Math.round((b - noEq.off.bands[i]) * 10) / 10; });
-    report(!dbn.every(function (v) { return Math.abs(v) <= 2.5; }), 'CONTROL: the stage without its correction EQ is out of the octaves', dbn.join(' '));
 
     }
     if (want('place')) {
@@ -694,7 +853,7 @@ async function main() {
         var sc = function (sp) { return window.__scene({ dur: 16, rate: 0, flow: 0, spatial: sp, seed: 7, ambience: id, frame: function () { return { running: true, ambient: true }; } }); };
         var o0 = await sc(false), o1 = await sc(true), S = o1.a._stage;
         return { off: window.__measure(o0, 3, 16), on: window.__measure(o1, 3, 16), placed: !!(o1.a._amb && o1.a._amb.baked), panners: o1.panners,
-                 srcs: [o0.a._amb.srcs.length, o1.a._amb.srcs.length], speakers: window.HourglassAudio._stage.STAGE.ring.length + 2 + window.HourglassAudio._stage.STAGE.bowl.at.length,
+                 srcs: [o0.a._amb.srcs.length, o1.a._amb.srcs.length], speakers: window.HourglassAudio._stage.STAGE.ring.length + window.HourglassAudio._stage.STAGE.inner.length + 1,
                  mem: { peak: S.memPeak, held: S.bakeBytes() } };
       }, ambs[ai]);
       var dw = wt.on.rms - wt.off.rms, bw2 = wt.on.bands.map(function (b, i) { return Math.round((b - wt.off.bands[i]) * 10) / 10; });
@@ -1159,11 +1318,14 @@ async function main() {
         out.lv[lvl] = { off: L(o0, 0.6, 9.5), on: L(o1, 0.6, 9.5), peakOff: window.__measure(o0, 0.6, 9.5).peak, peakOn: window.__measure(o1, 0.6, 9.5).peak };
         if (lvl === 1) { out.win = window.__windows(o1, 1, 7, 1, 300, 420); out.winOff = window.__windows(o0, 1, 7, 1, 300, 420); out.m = window.__measure(o1, 1, 7); out.fine = window.__windows(o1, 1, 5, 0.25, 300, 420); }
       }
-      // control: the bowl's two channels each to its own speaker: the beating pairs then beat between two places
+      // control: the bowl's two channels each to a speaker of its own (a second one, the control's, 20 degrees
+      // round from the bowl's): the beating pairs then beat between two places
       var two = await ring(true, 1, { tweak: function (a) {
-        var n = a._stage.bowl.nodes, bsp = n[2], one = n[3], p2 = n[6], g = a.ctx.createGain();
-        g.gain.value = one.gain.value; g.channelCount = 1; g.channelCountMode = 'explicit';
-        one.disconnect(p2); bsp.connect(g, 1); g.connect(p2);
+        var B = a._stage.bowl, at = window.HourglassAudio._stage.STAGE.bowl.at, r = (at[0] + 20) * Math.PI / 180, e = at[1] * Math.PI / 180, g = a.ctx.createGain(), p2 = a.ctx.createPanner();
+        p2.panningModel = 'HRTF'; p2.rolloffFactor = 0; p2.channelCount = 1; p2.channelCountMode = 'explicit';
+        p2.positionX.value = Math.sin(r) * Math.cos(e); p2.positionY.value = Math.sin(e); p2.positionZ.value = -Math.cos(r) * Math.cos(e);
+        g.gain.value = B.one.gain.value; g.channelCount = 1; g.channelCountMode = 'explicit';
+        B.split.connect(g, 1); g.connect(p2); p2.connect(B.out);
       } });
       out.two = window.__windows(two, 1, 7, 1, 300, 420); out.twoFine = window.__windows(two, 1, 5, 0.25, 300, 420);
       return out;
@@ -1175,8 +1337,10 @@ async function main() {
       report(Math.abs(d) <= 1, 'BOWL at Bowl level ' + lvl * 50 + ': within 1 dB of the bowl without the stage', b.on + ' against ' + b.off + ' dBFS; peak ' + b.peakOff + ' -> ' + b.peakOn + ' dBFS');
     });
     // (its place is measured on its fundamental, 300-420 Hz: the partials above it die sooner, and each has its own ITD)
-    report(bowl.m.itd > 100 && bowl.m.ild > 1 && span(bowl.win.itd) <= 100 && span(bowl.win.ild) <= 1,
-           'BOWL: heard to the right, and steady: from one second to the next its place moves by no more than 100 us and 1 dB',
+    // (one place now, front right and a little low (50, -15): its ITD says right; the level difference of the
+    // whole ring, its fundamental's, is small there and no longer asked for)
+    report(bowl.m.itd > 100 && span(bowl.win.itd) <= 100 && span(bowl.win.ild) <= 1,
+           'BOWL: heard to the right (ITD over 100 us), and steady: from one second to the next its place moves by no more than 100 us and 1 dB',
            'ITD ' + bowl.m.itd + ' us, ILD ' + bowl.m.ild + ' dB; by the second: ITD ' + bowl.win.itd.join(' ') + ' us, ILD ' + bowl.win.ild.join(' ') + ' dB (without the stage: ITD ' + bowl.winOff.itd.join(' ') + ', ILD ' + bowl.winOff.ild.join(' ') + ')');
     report(span(bowl.fine.itd) <= 100, 'BOWL: nor does it beat between two places: by the quarter second its ITD stays within 100 us',
            'ITD ' + bowl.fine.itd.join(' ') + ' us (ILD ' + bowl.fine.ild.join(' ') + ' dB)');
@@ -1476,6 +1640,207 @@ async function main() {
            'POSE: the app\'s own word on lying flat decides (the rule by which it leaves the glass standing, 1.22.1): laid flat, the glass lies lower; lifted to 40 degrees from flat, where the app has the phone held again, it stands up again a second later',
            'the lower row\'s share before, laid flat, and 2.2 s after the lift: ' + pose.seen['lifted'].join(' '));
     report(!back(pose.seen['lifted, pose alone']), 'CONTROL: by the pose alone (the app\'s word not given), the same lift leaves the glass lying', pose.seen['lifted, pose alone'].join(' '));
+
+    }
+    if (want('eq')) {
+    /* ---- EQFIT, SLOPE: the correction is the HRTF set's diffuse field (and the crosstalk's lows), and what it leaves is the colour of ahead -- */
+    var cue = await job('eq', async function () {
+      var now = await window.__cue({ target: true, chars: ['asmr', 'warm'] }), ref = await window.__cue({ E: 'HourglassAudioRef', chars: ['asmr', 'warm'] });
+      var S = window.HourglassAudio._stage.STAGE;
+      return { fit: window.__eqFit(S.eq, now.E), none: window.__eqFit([], now.E), today: window.__eqFit(window.HourglassAudioRef._stage.STAGE.eq, now.E),
+               slope: { asmr: now.chars.asmr.slope, warm: now.chars.warm.slope }, ref: { asmr: ref.chars.asmr.slope, warm: ref.chars.warm.slope },
+               E: now.E.map(function (v) { return Math.round(v * 10) / 10; }), X: now.X.map(function (v) { return Math.round(v * 10) / 10; }) };
+    }, null, 600000);
+    report(null, 'EQ target E (third octaves 100 Hz..16 kHz, dB)', cue.E.join(' ') + '; of it the crosstalk X ' + cue.X.join(' '));
+    report(cue.fit <= 1.5, 'EQFIT: the correction EQ is within 1.5 dB rms of its target, the HRTF set\'s diffuse field turned over (and the crosstalk\'s lows), 200 Hz..10 kHz', cue.fit + ' dB rms');
+    report(cue.none > 1.5 && cue.today > 1.5, 'CONTROL: no correction, and ' + SOUND_REF + '\'s correction, are not', 'none ' + cue.none + ' dB rms, ' + SOUND_REF + '\'s ' + cue.today + ' dB rms');
+    report(cue.slope.asmr >= 0.75 && cue.slope.warm >= 0.75, 'SLOPE: with the glass centred the stage keeps the colour of ahead: the frontal cue slope 0.75 or more (asmr, warm)',
+           'asmr ' + cue.slope.asmr + ', warm ' + cue.slope.warm);
+    report(cue.ref.asmr < 0.75 && cue.ref.warm < 0.75, 'CONTROL: ' + SOUND_REF + '\'s stage does not', 'asmr ' + cue.ref.asmr + ', warm ' + cue.ref.warm);
+
+    }
+    if (want('loud')) {
+    /* ---- LOUD: each character's loudness through the stage, on against off ---------------------- */
+    var loud = await job('loud', async function (chars) {
+      var S = window.HourglassAudio._stage.STAGE, out = {}, keep = S.trim;
+      var sc = function (sp, ch) { return window.__scene({ dur: 20, rate: 60, spatial: sp, seed: 9, character: ch, frame: function () { return { bottom: 2400, fill: 0.4 }; } }); };
+      for (var ch of chars) {
+        var off = window.__lufs(await sc(false, ch), 1.5, 20), on = window.__lufs(await sc(true, ch), 1.5, 20);
+        S.trim = {};
+        var z;
+        try { z = window.__lufs(await sc(true, ch), 1.5, 20); } finally { S.trim = keep; }
+        out[ch] = { d: Math.round(100 * (on - off)) / 100, zero: Math.round(100 * (z - off)) / 100, off: off };
+      }
+      return out;
+    }, chars, 900000);
+    var ldl = chars.map(function (c) { return c + ' ' + loud[c].d + ' LU (trims 0: ' + loud[c].zero + ')'; }).join(', ');
+    report(chars.every(function (c) { return Math.abs(loud[c].d) <= 1; }), 'LOUD: every character as loud through the stage as without it, within 1 LU (BS.1770, 20 s of a running glass)', ldl);
+    report(chars.some(function (c) { return Math.abs(loud[c].zero) > 1; }), 'CONTROL: with its trims taken out, a character is not', ldl);
+
+    }
+    if (want('room')) {
+    /* ---- the sand's room: ROOMIACC, REFL, DRR ------------------------------------------------------- */
+    var room = await job('room', async function (chars) {
+      var out = { drr: {}, refl: {} };
+      // ROOMIACC: the room alone (the direct shut), a mono noise into its send
+      var alone = function (E) {
+        return window.__scene({ E: E, dur: 6, rate: 0, flow: 0, spatial: true, seed: 3, flat: true, tweak: function (a) {
+          var S = a._stage, ctx = a.ctx, n = ctx.createBufferSource();
+          S.lvl.disconnect(); n.buffer = a.white; n.loop = true; n.connect(S.wet); n.start(0);
+        } });
+      };
+      for (var E of ['HourglassAudio', 'HourglassAudioRef']) {
+        var o = await alone(E);
+        out[E] = [250, 500, 1000].map(function (f) { return window.__iacc(o, f, 1, 6); });
+      }
+      // DRR: the glass direct only, and its room only (20 s, each character); REFL: a click into the glass, direct only and room only
+      var part = function (E, ch, which, click) {
+        return window.__scene({ E: E, dur: click ? 1.5 : 20, rate: click ? 0 : 60, flow: 60, spatial: true, seed: 9, character: ch, flat: true, frame: function () { return { bottom: 2400 }; }, tweak: function (a) {
+          var S = a._stage;
+          if (which === 'direct') S.conv.disconnect(a.rumble); else S.lvl.disconnect(a.rumble);
+          if (click) {
+            // (the stage's own direct and room, taken before the character's master filter and the rest of
+            // the output chain: the room's IR x its send against the direct, as the stage makes them)
+            (which === 'direct' ? S.lvl : S.conv).disconnect(a.rumble);
+            (which === 'direct' ? S.lvl : S.conv).connect(a.ctx.destination);
+            // (the glass running, its own sounds taken out: only the click goes in)
+            [a.gWhisper, a.gTicks, a.gBeds, a.gModal, a.gBody, a.gFoley].forEach(function (n) { var d = n.disconnect; n.disconnect = function () { try { return d.apply(n, arguments); } catch (e) {} }; n.disconnect(); n.connect = function () {}; });
+            var ctx = a.ctx, b = ctx.createBuffer(2, 1, ctx.sampleRate), s = ctx.createBufferSource(), g = ctx.createGain();
+            b.getChannelData(0)[0] = b.getChannelData(1)[0] = 1;
+            // (half a second in: the sand's own rise at a start has come up by then)
+            s.buffer = b; s.connect(g); g.gain.value = click === 'none' ? 0 : 100; g.connect(S.bars.glass.inp); s.start(ctx.currentTime + 0.5);
+            // (loud: the plain compressor and clipper pass it as it is)
+            out.click = ctx.currentTime + 0.5;
+          }
+        } });
+      };
+      var energy = function (o, t0, t1) { return window.__pw(o.L, t0 * 48000, t1 * 48000) + window.__pw(o.R, t0 * 48000, t1 * 48000); };
+      // the largest energy of 1 ms windows in [a, b) s, each ear; and where
+      var peak = function (x, a, b) { var W = 48, best = 0, at = 0; for (var i = Math.floor(a * 48000); i + W <= b * 48000; i += 12) { var e = window.__pw(x, i, i + W); if (e > best) { best = e; at = i; } } return [best, at / 48]; };
+      for (var E2 of ['HourglassAudio', 'HourglassAudioRef']) for (var ch of (E2 === 'HourglassAudio' ? chars : ['asmr'])) {
+        var d = await part(E2, ch, 'direct'), r = await part(E2, ch, 'room');
+        out.drr[E2 + ' ' + ch] = Math.round(100 * 10 * Math.log10(energy(d, 1.5, 20) / energy(r, 1.5, 20))) / 100;
+        // (each against the same render without the click: what is left is the click's alone)
+        var less = function (x, y) { return { L: x.L.map(function (v, i) { return v - y.L[i]; }), R: x.R.map(function (v, i) { return v - y.R[i]; }) }; };
+        var cd = less(await part(E2, ch, 'direct', true), await part(E2, ch, 'direct', 'none')), t0 = out.click;
+        var cr = less(await part(E2, ch, 'room', true), await part(E2, ch, 'room', 'none'));
+        out.refl[E2 + ' ' + ch] = [0, 1].map(function (c) {
+          // (the glass's click comes out about 12 ms late, the HRTF speakers' own delay: looked for within 30 ms)
+          var x = c ? 'R' : 'L', dp = peak(cd[x], t0, t0 + 0.03), on = dp[1] / 1000;
+          // (the direct's own ringing, its correction EQ's, is not a reflection: the window starts 6 ms after it)
+          var rp = peak(cr[x], on + 0.006, on + 0.035);
+          return { db: Math.round(100 * 10 * Math.log10(rp[0] / dp[0])) / 100, ms: Math.round(100 * (rp[1] - dp[1])) / 100 };
+        });
+      }
+      return out;
+    }, chars, 900000);
+    var ri = room.HourglassAudio, rr = room.HourglassAudioRef;
+    report(ri[0] <= 0.6 && ri[1] <= 0.4 && ri[2] <= 0.4, 'ROOMIACC: the sand\'s room alone (a mono noise into it) is unlike at the two ears: IACC 0.6 or less at 250 Hz, 0.4 or less at 500 Hz and 1 kHz', '250/500/1k ' + ri.join(' / '));
+    report(!(rr[0] <= 0.6 && rr[1] <= 0.4 && rr[2] <= 0.4), 'CONTROL: ' + SOUND_REF + '\'s room is not', '250/500/1k ' + rr.join(' / '));
+    var drrOk = function (v) { return v >= 6 && v <= 10; };
+    report(chars.every(function (c) { return drrOk(room.drr['HourglassAudio ' + c]); }), 'DRR: the glass 6 to 10 dB over its room, every character (direct only against room only, 20 s)',
+           chars.map(function (c) { return c + ' ' + room.drr['HourglassAudio ' + c]; }).join(', ') + ' dB');
+    report(!drrOk(room.drr['HourglassAudioRef asmr']), 'CONTROL: ' + SOUND_REF + '\'s asmr is not', room.drr['HourglassAudioRef asmr'] + ' dB');
+    var reflOk = function (v) { return v.every(function (e) { return e.db >= -15 && e.db <= -10; }) && Math.abs(v[0].ms - v[1].ms) >= 1; };
+    var rl = function (k) { return room.refl[k].map(function (e) { return e.db + ' dB at ' + e.ms + ' ms'; }).join(' / '); };
+    report(chars.every(function (c) { return reflOk(room.refl['HourglassAudio ' + c]); }), 'REFL: the strongest reflection 6..35 ms after the glass is 10 to 15 dB under it at each ear, and comes at a time of its own to each ear (1 ms apart or more), every character',
+           chars.map(function (c) { return c + ' ' + rl('HourglassAudio ' + c); }).join('; ') + ' (left / right)');
+    report(!reflOk(room.refl['HourglassAudioRef asmr']), 'CONTROL: ' + SOUND_REF + '\'s room (no reflections from beside) is not', 'asmr ' + rl('HourglassAudioRef asmr'));
+
+    }
+    if (want('ild')) {
+    /* ---- ILD50, LEAN: single grains land left and right; the lean moves the glass ----------------- */
+    var ild = await job('ild', async function () {
+      var out = {};
+      var sd50 = function (o, fc) {
+        var l = window.__band(o.L, fc / Math.SQRT2, fc * Math.SQRT2, 48000), r = window.__band(o.R, fc / Math.SQRT2, fc * Math.SQRT2, 48000), W = 2400, x = [], m = 0, v = 0;
+        for (var s = 48000; s + W <= o.L.length; s += W) x.push(10 * Math.log10((window.__pw(r, s, s + W) + 1e-20) / (window.__pw(l, s, s + W) + 1e-20)));
+        x.forEach(function (y) { m += y / x.length; }); x.forEach(function (y) { v += (y - m) * (y - m) / x.length; });
+        return Math.round(100 * Math.sqrt(v)) / 100;
+      };
+      var hi = function (o) { var l = window.__band(o.L, 2000, 8000, 48000), r = window.__band(o.R, 2000, 8000, 48000); return 10 * Math.log10(window.__pw(r, 48000, o.L.length) / window.__pw(l, 48000, o.L.length)); };
+      for (var E of ['HourglassAudio', 'HourglassAudioRef']) {
+        // the sand alone, the glass upright, running: 20 s
+        var o = await window.__scene({ E: E, dur: 21, rate: 60, spatial: true, seed: 9, frame: function () { return { bottom: 2400 }; } });
+        var grains = function (tilt) {
+          return window.__scene({ E: E, dur: 6, rate: 60, flow: 0, spatial: true, seed: 3, frame: function () { return { tilt: tilt, bottom: 2400 }; },
+            tweak: function (a) { [a.gWhisper, a.gBeds, a.gModal, a.gBody, a.gFoley].forEach(function (n) { var d = n.disconnect; n.disconnect = function () { try { return d.apply(n, arguments); } catch (e) {} }; n.disconnect(); n.connect = function () {}; }); } });
+        };
+        out[E] = { sd: [1000, 2000, 4000, 8000].map(function (f) { return sd50(o, f); }), lean: Math.round(100 * (hi(await grains(-0.6)) - hi(await grains(0.6)))) / 100 };
+      }
+      return out;
+    }, null, 900000);
+    var iN = ild.HourglassAudio, iR = ild.HourglassAudioRef;
+    report(iN.sd[0] >= 1 && iN.sd[0] >= 2 * iR.sd[0] && [1, 2, 3].every(function (k) { return iN.sd[k] >= 1.5 && iN.sd[k] >= 2 * iR.sd[k]; }),
+           'ILD50: single grains land left and right of the glass: the level difference of 50 ms windows over 20 s spreads (sd) 1.5 dB or more at 2, 4 and 8 kHz, 1 dB or more at 1 kHz, each twice ' + SOUND_REF + '\'s or more',
+           '1/2/4/8 kHz ' + iN.sd.join(' / ') + ' dB (' + SOUND_REF + ' ' + iR.sd.join(' / ') + ')');
+    report(!(iR.sd[0] >= 1 && [1, 2, 3].every(function (k) { return iR.sd[k] >= 1.5; })), 'CONTROL: ' + SOUND_REF + '\'s are not', iR.sd.join(' / ') + ' dB');
+    report(iN.lean >= Math.max(8, 1.5 * iR.lean), 'LEAN: the glass leaned -0.6 and +0.6 rad moves its landings (the grains alone, 2..8 kHz) by 8 dB or more, and by 1.5 times ' + SOUND_REF + '\'s or more',
+           iN.lean + ' dB (' + SOUND_REF + ' ' + iR.lean + ' dB)');
+    report(!(iR.lean >= Math.max(8, 1.5 * iR.lean)), 'CONTROL: ' + SOUND_REF + '\'s lean is not', iR.lean + ' dB');
+
+    }
+    if (want('arrive')) {
+    /* ---- ARRIVE: switched on by hand, the glass comes in from the side; CLICK: without a click --------- */
+    var arr = await job('arrive', async function () {
+      var S = window.HourglassAudio._stage.STAGE, L = window.__level;
+      var sc = function (arrive) {
+        var t0 = null, wet = {};
+        return window.__scene({ dur: 9, rate: 60, seed: 9, frame: function () { return { bottom: 2400 }; }, each: function (a, t) {
+          if (window.__at(t, 1)) return a.setSpatial(true, { arrive: arrive });
+          if (a._stage && a._stage.x && t0 === null) t0 = a._stage.xEnd - S.xf;
+          if (t0 !== null) [0.5, 6].forEach(function (x) { if (window.__at(t, t0 + x)) wet[x] = a._stage.wet.gain.value; });
+        } }).then(function (o) {
+          var m = function (x, y) { return window.__measure(o, t0 + x, t0 + y).itd; };
+          return { t0: Math.round(t0 * 1000) / 1000, early: m(0.35, 0.65), at35: m(3.5, 4.0), settled: m(5, 8), wet: Math.round(200 * Math.log10(wet[0.5] / wet[6])) / 10 };
+        });
+      };
+      var tone = function (arrive, jump) {
+        return window.__scene({ dur: 6, rate: 0, flow: 0, seed: 3, setup: function (a) {
+          var ctx = a.ctx, o = ctx.createOscillator(), g = ctx.createGain(), m = ctx.createChannelMerger(2);
+          o.frequency.value = 220; g.gain.value = 0.5; o.connect(g); g.connect(m, 0, 0); g.connect(m, 0, 1); m.connect(a.gModal); o.start(0);
+          // (jump, the sabotage: the way in in one step, set where it falls, not ramped to)
+          if (jump) {
+            var A0 = window.HourglassAudio._stage.STAGE.arrive;
+            window.__arriveKeep = A0;
+            window.HourglassAudio._stage.STAGE.arrive = { az: A0.az, dur: A0.dur, dt: A0.dur, wet: A0.wet };
+            var at = a._stageAt;
+            a._stageAt = function () {
+              var lin = AudioParam.prototype.linearRampToValueAtTime;
+              AudioParam.prototype.linearRampToValueAtTime = function (v, t) { return this.setValueAtTime(v, t); };
+              try { return at.apply(this, arguments); } finally { AudioParam.prototype.linearRampToValueAtTime = lin; }
+            };
+          }
+        }, each: function (a, t) { if (window.__at(t, 1)) return a.setSpatial(true, { arrive: arrive }); } }).then(function (o) {
+          if (window.__arriveKeep) { window.HourglassAudio._stage.STAGE.arrive = window.__arriveKeep; delete window.__arriveKeep; }
+          return window.__click(o, 4000, 0.8, 5.5);
+        });
+      };
+      return { on: await sc(true), off: await sc(false), click: await tone(true), plain: await tone(false), jump: await tone(true, true) };
+    }, null, 600000);
+    var arrOk = function (v) { return v.early >= 150 && Math.abs(v.at35 - v.settled) <= 60 && v.wet <= -3; };
+    report(arrOk(arr.on), 'ARRIVE: switched on by hand, the glass comes in from the right: its ITD 0.35..0.65 s after it is on 150 us or more, within 60 us of where it settles by 3.5 s; its room 3 dB or more lower at first',
+           JSON.stringify(arr.on));
+    report(!arrOk(arr.off), 'CONTROL: switched on without the arrival, it does not', JSON.stringify(arr.off));
+    report(arr.click <= -40, 'CLICK: the arrival under a steady tone makes no step louder than -40 dBFS', 'peak above 4 kHz ' + arr.click + ' dBFS (switched on without it ' + arr.plain + ' dBFS)');
+    report(arr.jump > -40, 'CONTROL: the way in taken in one step, not ramped, clicks', 'peak above 4 kHz ' + arr.jump + ' dBFS');
+
+    }
+    if (want('sandstill')) {
+    /* ---- NOSELF (sand): a steady glass stands still -------------------------------------------- */
+    var ss = await job('sand noself', async function () {
+      var S = window.HourglassAudio._stage.STAGE;
+      var sc = function (sweep) {
+        return window.__scene({ dur: 90, rate: 60, spatial: true, seed: 9, frame: function () { return { bottom: 2400 }; }, each: function (a, t) {
+          // (the control: the glass swept by 20 degrees either way, once in 20 s)
+          if (sweep && a._stage && a._stage.x && Math.abs(t * 4 - Math.round(t * 4)) < 1e-6) { a._stage.opt.az = 20 * Math.sin(2 * Math.PI * 0.05 * t); a._stageAt(0, 0.4, 0.5, -1, 0, S.tau, false); }
+        } });
+      };
+      return { on: window.__ildSeries(await sc(false), 2000, 8000, 3, 90, 2, 0.25, []), sweep: window.__ildSeries(await sc(true), 2000, 8000, 3, 90, 2, 0.25, []) };
+    }, null, 600000);
+    var nsOk2 = function (v) { return v.range <= 1 && v.ac < 0.3; };
+    report(nsOk2(ss.on), 'NOSELF: a steady glass stands still: its level difference (2..8 kHz, 2 s) moves 1 dB or less over 90 s, with no autocorrelation of 0.3 or more', 'range ' + ss.on.range + ' dB, autocorrelation ' + ss.on.ac + ' (lag ' + ss.on.lag + ' s)');
+    report(!nsOk2(ss.sweep), 'CONTROL: the glass swept slowly (0.05 Hz, 20 degrees either way) is found out', 'range ' + ss.sweep.range + ' dB, autocorrelation ' + ss.sweep.ac + ' (lag ' + ss.sweep.lag + ' s)');
 
     }
     if (want('start')) {

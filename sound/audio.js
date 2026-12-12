@@ -2542,20 +2542,24 @@
    *  still virtual loudspeakers round the glass: PannerNodes with the
    *  browser's own head-related filters (HRTF), never moved. A lean, a turn
    *  or the phone laid flat changes only the gains into them. A correction
-   *  EQ and a trim keep the level and the tone as they were, and a room
-   *  computed here (image sources and a noise tail, each image through the
-   *  same filters) replaces the desk's small room for the sand. The bowl
-   *  rings out in that room, front right, with a small room of its own, and
-   *  the water is wide in front and behind: its loops are rendered once
-   *  through four more directions and played as they always were.
+   *  EQ takes out the filters' own colour as heard from all round (their
+   *  diffuse field), so what is left is the colour of ahead; a trim per
+   *  character keeps the loudness; and a room computed here (image sources,
+   *  reflections from beside the listener and a noise tail, each through the
+   *  same filters) replaces the desk's small room for the sand. Switched on
+   *  by hand, the glass arrives from one side. The bowl rings out in that
+   *  room, front right and low, with a small room of its own, and the water
+   *  is all round: its loops are rendered once, placed, and played as they
+   *  always were.
    *
    *  Frames. The glass's own: x across it (−1 … 1, + its right), y along it
    *  (−1 the far end of the lower bulb, 0 the neck, +1 the top). Seen: the
    *  glass turned by `turn` (its angle with gravity, clockwise as drawn), x
    *  to the listener's right, y up. The speakers: azimuth + to the right,
    *  elevation + up; every elevation on one of the database's 15° rows (it
-   *  rounds anything else down to one), and no speaker dead ahead (both
-   *  ears the same: inside the head), so the neck is a phantom between two.
+   *  rounds anything else down to one). Two speakers are dead ahead, above
+   *  and below the ear: they carry the colour of ahead; at the ear the
+   *  middle is a phantom between the inner pair.
    *
    *  The switch never clicks. The sand's ways are never connected or taken
    *  away while they carry sound (the water's room send moves in one step as
@@ -2570,33 +2574,57 @@
    *  during a crossing is done when the crossing is over.
    * ---------------------------------------------------------------------- */
   var STAGE = {
-    //       round the ring from the top, clockwise as seen: [azimuth, elevation]
-    ring: [[0, 15], [28, 15], [40, 0], [28, -15], [0, -15], [-28, -15], [-40, 0], [-28, 15]],
-    inner: [[-10, 0], [10, 0]],
+    //       round the ring from the top, clockwise as seen: [azimuth, elevation]. Three rows: above
+    // (+15), at the ear (the ring's two at +-60 and the inner pair) and below (-15); the two dead
+    // ahead (above and below) carry the cue that the sound is in front.
+    ring: [[0, 15], [35, 15], [60, 0], [35, -15], [0, -15], [-35, -15], [-60, 0], [-35, 15]],
+    inner: [[12, 0], [-12, 0]],
     gw: 0.8,                      // the glass's half-width, seen, against its half-height
     // the bars: [y along the glass, half-width]; the land's and the rush's y follow the sand. (The
     // pour of a new glass has no bar of its own: it is heard in the neck's.)
     bars: { neck: [-0.25, 0.34], land: [-0.7, 1.0], glass: [0, 0.7], rush: [-0.55, 0.8] },
-    // the filters' own colour averaged over the ten speakers, and the low end that two speakers'
-    // crosstalk adds to a stereo bus heard by both ears: [type, Hz, Q, dB]
-    eq: [['lowshelf', 1800, 0.7, -8], ['peaking', 170, 0.7, -6], ['peaking', 1250, 1.2, 1.5],
-         ['peaking', 2400, 1.0, -2.5], ['peaking', 9000, 1.6, 8.5]],
-    trim: 1.15,                   // the level, against the sand without the stage
-    // and each character's own: how much of it is in which bar, and how alike its two channels
-    // are, colours it differently. [trim dB, then six octave bands from 250 Hz to 8 kHz, dB],
-    // measured against the same character without the stage (tools/test/audio-spatial.test.js)
-    tone: { asmr: [-1.6, -1.5, -0.4, 3.4, 1.1, 1.6, 2.1], warm: [0.6, -4.6, -0.8, 3.3, 1, -0.9, 2.9],
-            pure: [-1.4, -2.7, -1.2, 2.2, 0.1, 3.9, 2.5], chime: [0.2, -6.2, -1.9, 2.3, 0, -0.8, 0.4],
-            bamboo: [0.4, -1.1, -0.4, 5.7, 3.5, -3.9, -0.9], dune: [-0.9, -3.8, -0.9, 5.1, -0.1, -1.1, 6.1] },
-    toneHz: [250, 500, 1000, 2000, 4000, 8000],
-    wide: 1.3,                    // the scene, seen, widened across: the generic head hears little of a small angle
+    // degrees of azimuth per unit seen across (the glass's half-width 0.8 at kb 1.25 is 30 degrees), per
+    // bar: the neck +-8, the glass (its ring and body, one small object) +-12, the landings +-43 (wide
+    // enough that a grain is heard on its side with the glass turned and leaned), the slide +-24; and
+    // of elevation per unit seen up
+    kb: { neck: 0.98, glass: 0.71, land: 1.8, rush: 1.25 }, az: 30, el: 15,
+    land: [1.4, 0.25],            // where a grain lands across the glass (−1 … 1): this much of its place, and a spread of this sd
+    lean: [50, 40],               // the glass moves to the side its lower bulb leans to: deg per unit of sin(lean), at most
+    // The filters' own colour turned over: the HRTF set's diffuse field (the whole sphere,
+    // cos(elevation)-weighted, both ears), and the low end the speakers' crosstalk adds below 1 kHz,
+    // 0 dB at 1 kHz: [type, Hz, Q, dB], as BiquadFilterNodes (a shelf's Q unused). Fitted to that
+    // target by least squares over third octaves 100 Hz-16 kHz (0.11 dB rms, 200 Hz-10 kHz, shape only).
+    eq: [['peaking', 160, 0.32, -11.94], ['peaking', 1004, 0.34, -2.72], ['peaking', 1106, 2.77, 1.34],
+         ['peaking', 5203, 0.61, -2.64], ['highshelf', 18000, 0.71, 8.37]],
+    level: 1.63,                  // the level, against the sand without the stage
+    // and each character's own (dB): how much of it is in which bar, and how alike its two channels
+    // are, makes it louder or softer through the stage (BS.1770 loudness on against off)
+    trim: { asmr: -0.75, warm: 0.7, pure: -0.89, chime: 1.07, bamboo: -0.32, dune: -2.31 },
+    // each character's room: how far under the glass it is (direct to reverberant, dB); the send is
+    // 10^(-drr/20), the direct trimmed by 1/sqrt(1 + send^2) so the two together keep the level (set so
+    // that what is measured, direct against room, is 6..10 dB: a character with more lows has more room)
+    drr: { asmr: 7, warm: 8.7, pure: 7, chime: 8.1, bamboo: 8.8, dune: 9.6 },
+    flat: 2,                      // dB more room while the glass lies on the desk
     bal: 0.5,                     // dB, + the left ear louder: the filters' own left/right difference
     tau: 0.03,                    // s: how fast a gain glides to a new place
     xf: 0.33,                     // s: the switch's crossfade, either way
-    // The bowl, out in the room, front right: its two speakers, how far it stands (m), its level
-    // against the bowl without the stage, and its own room: its share, how long it rings (s) and
-    // how much of it is tail. One steady signal into both speakers: its place never beats.
-    bowl: { at: [[40, -15], [60, -15]], far: 0.8, trim: 0.5, wet: 0.45, rt: 0.36, tail: 1.8 },
+    // switched on by hand, the glass arrives: from `az` degrees to its right into its place over `dur`
+    // s (gains in steps of `dt` s, eased), the room `wet` dB lower at first and rising with it
+    arrive: { az: 35, dur: 3, dt: 0.1, wet: -6 },
+    // The bowl, out in the room, front right and a little low: its place, how far it stands (m), its
+    // level against the bowl without the stage, and its own room: its share, how long it rings (s)
+    // and how much of it is tail. One steady signal into one speaker: its place never beats.
+    bowl: { at: [50, -15], far: 0.8, trim: 1.0, wet: 0.45, rt: 0.36, tail: 1.8 },
+    // The sand's room: the glass `src` m ahead and below the ear; its first reflections off the side
+    // walls x `side`, off the others x `first`, the second bounces x `second`; six more from beside
+    // the listener (furniture): [azimuth, elevation, ms after the glass, dB against it], the first two
+    // the strongest reflections there are (10..15 dB under the glass); a tail of `share` of their
+    // energy, `rt` s, whose two ears agree only below `kc` Hz; `len` s in all (the bowl's own is `blen` s);
+    // the reflections low-passed at lp[0] Hz (the second bounces lp[1]), the tail from hf[0] + hf[1] Hz
+    // down to hf[0] (a room about as bright as the glass, so each character's room stands as far under it)
+    room: { src: [0.7, 0.1], side: 0.2, first: 0.15, second: 0.1, rt: 0.35, kc: 120, share: 0.45, len: 0.36, blen: 0.42,
+            lp: [12000, 8000], hf: [4000, 12000],
+            near: [[-55, 0, 6, 10], [55, 0, 9, 10], [-85, 15, 14, -6], [80, 15, 19, -6], [-120, 0, 27, -10], [115, 0, 33, -10]] },
     // The water. (front, rear, back, late, dark and turn: 1.23's two directions a side, wide in front
     // and behind, later, quieter, darker and turned. No scene uses them now; they stay as they were,
     // used only by the COST check's undo control, tools/test/audio-spatial.test.js.) lead: s of a
@@ -2661,25 +2689,42 @@
     return p;
   }
   /**
-   * The gains of the speakers (the ring's, then the inner pair's) for a point (sx, sy) seen
-   * (|(sx, sy)| ≤ 1, beyond it on the ring): constant power between the two ring speakers either
-   * side of its angle, between the inner pair by its side, and between the inner pair and the ring
-   * by its distance from the neck. Their squares add up to 1; at most four are not 0.
+   * The gains of the speakers (the ring's, then the inner pair's, in that order) for a place (az, el)
+   * in degrees: the speakers taken by rows of one elevation (above, at the ear, below), each row by
+   * azimuth; in each of the two rows either side of el, constant power between its two speakers
+   * either side of az (az held to the row's ends), and the two rows constant power by where el lies
+   * between them (el held to the rows'). Their squares add up to 1; at most four are not 0.
    */
-  function stageGains(sx, sy, out) {
-    var n = STAGE.ring.length, step = 360 / n, r = Math.sqrt(sx * sx + sy * sy);
-    if (r > 1) { sx /= r; sy /= r; r = 1; }
-    var phi = Math.atan2(sx, sy) / STAGE_D;
-    if (phi < 0) phi += 360;
-    var k = Math.floor(phi / step) % n, t = (phi - step * k) / step;
-    var ring = Math.sin(r * Math.PI / 2), inner = Math.cos(r * Math.PI / 2);
-    var q = sx / 0.5;
-    q = q < -1 ? -1 : (q > 1 ? 1 : q);
-    for (var i = 0; i < n + 2; i++) out[i] = 0;
-    out[k] = ring * Math.cos(t * Math.PI / 2);
-    out[(k + 1) % n] = ring * Math.sin(t * Math.PI / 2);
-    out[n] = inner * Math.cos((q + 1) * Math.PI / 4);
-    out[n + 1] = inner * Math.sin((q + 1) * Math.PI / 4);
+  var stageRows = null, stageRowsOf = null, stageRowsIn = null;
+  function stageGains(az, el, out) {
+    var ring = STAGE.ring, inner = STAGE.inner, n = ring.length + inner.length, i, k;
+    if (stageRowsOf !== ring || stageRowsIn !== inner) {
+      var by = {};
+      for (i = 0; i < n; i++) {
+        var d = i < ring.length ? ring[i] : inner[i - ring.length], r = by[d[1]] = by[d[1]] || { el: d[1], az: [], at: [] };
+        if (r.az.indexOf(d[0]) < 0) { r.az.push(d[0]); r.at.push(i); }
+      }
+      stageRows = Object.keys(by).map(function (key) {
+        var r = by[key], o = r.az.map(function (v, j) { return j; }).sort(function (x, y) { return r.az[x] - r.az[y]; });
+        return { el: r.el, az: o.map(function (j) { return r.az[j]; }), at: o.map(function (j) { return r.at[j]; }) };
+      }).sort(function (x, y) { return y.el - x.el; });
+      stageRowsOf = ring; stageRowsIn = inner;
+    }
+    for (i = 0; i < n; i++) out[i] = 0;
+    var R = stageRows, top = R[0].el, bot = R[R.length - 1].el;
+    el = el > top ? top : (el < bot ? bot : el);
+    for (k = 0; k < R.length - 1 && R[k + 1].el >= el; k++);
+    var r0 = R[k], r1 = R[k + 1 < R.length ? k + 1 : k], f = r0 === r1 ? 0 : (r0.el - el) / (r0.el - r1.el);
+    var row = function (r, w) {
+      var A = r.az, m = A.length, a = az < A[0] ? A[0] : (az > A[m - 1] ? A[m - 1] : az), j = 0;
+      if (m === 1) { out[r.at[0]] += w; return; }
+      while (j < m - 2 && A[j + 1] <= a) j++;
+      var t = (a - A[j]) / (A[j + 1] - A[j]);
+      out[r.at[j]] += w * Math.cos(t * Math.PI / 2);
+      out[r.at[j + 1]] += w * Math.sin(t * Math.PI / 2);
+    };
+    row(r0, Math.cos(f * Math.PI / 2));
+    if (r1 !== r0) row(r1, Math.sin(f * Math.PI / 2));
     return out;
   }
   /**
@@ -2706,14 +2751,16 @@
    * What the stage needs of the HRTF, computed once for a sample rate, in one offline render:
    *
    *   room   the sand's: a furnished shoebox (3.6 × 2.6 × 4.4 m, the head off centre so the walls
-   *          differ), the glass 0.4 m ahead and a little under the eyes, a desk under it. Every
-   *          image source up to the second bounce and the desk's, each delayed, scaled and
-   *          darkened by its walls and rendered through the HRTF from where it arrives; then a
-   *          noise tail whose two ears agree below ~500 Hz and not above, darkening as it dies.
-   *          Each ear is then brought to unit energy and its end faded, as makeRoomIR's, so a
-   *          character's room level means what it meant.
+   *          differ), the glass ahead and a little under the ear (STAGE.room.src), a desk under it.
+   *          Every image source up to the second bounce and the desk's, each delayed, scaled and
+   *          darkened by its walls and rendered through the HRTF from where it arrives (the first
+   *          off the side walls the stronger), and six more arriving from beside the listener at
+   *          times of their own (STAGE.room.near: the two ears never hear the same one at once);
+   *          then a noise tail whose two ears agree only below STAGE.room.kc, darkening as it dies.
+   *          Each ear is then brought to unit energy and its end faded, as makeRoomIR's, so the
+   *          send alone sets how far under the glass the room is.
    *   bowl   the same room heard from where the bowl stands (STAGE.bowl), with more tail.
-   *   ears   what each of the water's four directions does to an impulse, at either ear.
+   *   ears   what each of the water's four directions of 1.23 does to an impulse, at either ear.
    *
    * Rendering it also loads the HRTF's data (an offline context waits for it). Resolves to
    * { room: [L, R], bowl: [L, R], ears: [[L, R] × 4] } (Float32Arrays), or to null where there is
@@ -2724,8 +2771,8 @@
     if (stageRooms[sr]) return stageRooms[sr];
     var OAC = root.OfflineAudioContext || root.webkitOfflineAudioContext;
     if (!OAC) return Promise.resolve(null);
-    var W = STAGE.water, Bo = STAGE.bowl, ears = W.front.concat(W.rear);
-    var len = Math.floor(sr * 0.42), gap = Math.floor(sr * 0.5), each = Math.ceil(sr * 0.02), tap = Math.ceil(sr * 0.016), off;
+    var W = STAGE.water, Bo = STAGE.bowl, Ro = STAGE.room, ears = W.front.concat(W.rear);
+    var gap = Math.floor(sr * 0.5), each = Math.ceil(sr * 0.02), tap = Math.ceil(sr * 0.016), off;
     try { off = new OAC(2, 2 * gap + ears.length * each, sr); } catch (e) { return Promise.resolve(null); }
     var L = [3.6, 2.6, 4.4], lis = [1.45, 1.2, 1.7], desk = 0.74, c = 343, B = [[0.78, 0.78], [0.55, 0.8], [0.72, 0.72]];
     var imp = off.createBuffer(1, 1, sr);
@@ -2743,28 +2790,36 @@
       gg.connect(pn); pn.connect(off.destination);
       s.start(at);
     };
-    /** Every image of a source at `src`, d0 m from the head, up to the second bounce, and the desk's; from t0 s on. */
-    var images = function (src, d0, t0) {
+    /**
+     * Every image of a source at `src`, d0 m from the head, up to the second bounce, and the desk's;
+     * from t0 s on. `wall`: the first bounces off the side walls (x) and off the others scaled by these.
+     */
+    var images = function (src, d0, t0, wall, lp) {
+      lp = lp || [7500, 4500];
       var add = function (p, g, bounces) {
         var dx = p[0] - lis[0], dy = p[1] - lis[1], dz = p[2] - lis[2], d = Math.sqrt(dx * dx + dy * dy + dz * dz);
-        fire(t0 + (d - d0) / c, Math.atan2(dx, -dz) / STAGE_D, Math.atan2(dy, Math.sqrt(dx * dx + dz * dz)) / STAGE_D, g * d0 / d, bounces > 1 ? 4500 : 7500);
+        fire(t0 + (d - d0) / c, Math.atan2(dx, -dz) / STAGE_D, Math.atan2(dy, Math.sqrt(dx * dx + dz * dz)) / STAGE_D, g * d0 / d, bounces > 1 ? lp[1] : lp[0]);
       };
       for (var nx = -1; nx <= 1; nx++) for (var mx = 0; mx <= 1; mx++)
       for (var ny = -1; ny <= 1; ny++) for (var my = 0; my <= 1; my++)
       for (var nz = -1; nz <= 1; nz++) for (var mz = 0; mz <= 1; mz++) {
-        var n = [nx, ny, nz], m = [mx, my, mz], p = [], g = 1, bounces = 0;
+        var n = [nx, ny, nz], m = [mx, my, mz], p = [], g = 1, bounces = 0, side = false;
         for (var ax = 0; ax < 3; ax++) {
           p.push((1 - 2 * m[ax]) * src[ax] + 2 * n[ax] * L[ax]);
           var lo = Math.abs(n[ax] - m[ax]), hi = Math.abs(n[ax]);      // bounces off the wall at 0 and the one at L
           g *= Math.pow(B[ax][0], lo) * Math.pow(B[ax][1], hi);
           bounces += lo + hi;
+          if (!ax && lo + hi) side = true;
         }
+        if (wall && bounces === 1) g *= side ? wall[0] : wall[1];
+        if (wall && bounces === 2) g *= wall[2];
         if (bounces > 0 && bounces <= 2) add(p, g, bounces);
       }
-      add([src[0], 2 * desk - src[1], src[2]], 0.85, 1);                 // the desk under it
+      add([src[0], 2 * desk - src[1], src[2]], 0.85 * (wall ? wall[1] : 1), 1);   // the desk under it
     };
-    images([lis[0], lis[1] - 0.05, lis[2] - 0.4], Math.sqrt(0.05 * 0.05 + 0.4 * 0.4), 0);
-    var bd = stageDir((Bo.at[0][0] + Bo.at[1][0]) / 2, Bo.at[0][1]);
+    images([lis[0], lis[1] - Ro.src[1], lis[2] - Ro.src[0]], Math.sqrt(Ro.src[0] * Ro.src[0] + Ro.src[1] * Ro.src[1]), 0, [Ro.side, Ro.first, Ro.second], Ro.lp);
+    Ro.near.forEach(function (r) { fire(r[2] / 1000, r[0], r[1], Math.pow(10, r[3] / 20), Ro.lp[0]); });
+    var bd = stageDir(Bo.at[0], Bo.at[1]);
     images([lis[0] + Bo.far * bd[0], lis[1] + Bo.far * bd[1], lis[2] + Bo.far * bd[2]], Bo.far, gap / sr);
     ears.forEach(function (a, i) { fire((2 * gap + i * each) / sr, a[0], a[1], 1, 0); });
     var done = new Promise(function (res) {
@@ -2773,13 +2828,14 @@
       if (r && r.then) r.then(res, function () { res(null); });
     });
     /**
-     * The images from frame `from` on, and their tail: `share` of their energy, ringing `rt` s. Each
-     * ear brought to unit energy; or, `side`, the two together (a source off to one side keeps the
-     * louder ear its room gives it).
+     * The images from frame `from` on, `len` frames, and their tail: `share` of their energy, ringing
+     * `rt` s, its two ears alike only below `kc` Hz. Each ear brought to unit energy; or, `side`, the
+     * two together (a source off to one side keeps the louder ear its room gives it).
      */
-    var tailed = function (buf, from, seed, rt, share, side) {
-      var r = mulberry32(seed), onset = 0.018, kc = 1 - Math.exp(-TAU * 500 / sr);
-      var lc = 0, hl = [0, 0], tl = [0, 0], early = 0, et = 0, i, ch, out = [], tail = [new Float32Array(len), new Float32Array(len)];
+    var tailed = function (buf, from, len, seed, rt, share, kcHz, side, steep, hf) {
+      hf = hf || [1800, 7000];
+      var r = mulberry32(seed), onset = 0.018, kc = 1 - Math.exp(-TAU * kcHz / sr);
+      var lc = 0, lc2 = 0, hl = [0, 0], tl = [0, 0], early = 0, et = 0, i, ch, out = [], tail = [new Float32Array(len), new Float32Array(len)];
       for (ch = 0; ch < 2; ch++) {
         var e0 = buf.getChannelData(ch).subarray(from, from + len);
         out.push(new Float32Array(e0));
@@ -2787,12 +2843,12 @@
       }
       for (i = 0; i < len; i++) {
         var t = i / sr, env = t < onset ? 0 : Math.exp(-6.9 * (t - onset) / rt) * Math.min(1, (t - onset) / 0.015);
-        var k = 1 - Math.exp(-TAU * (1800 + 7000 * Math.exp(-t / 0.08)) / sr);
-        lc += kc * ((r() * 2 - 1) - lc);
+        var k = 1 - Math.exp(-TAU * (hf[0] + hf[1] * Math.exp(-t / 0.08)) / sr);
+        lc += kc * ((r() * 2 - 1) - lc); lc2 = steep ? lc2 + kc * (lc - lc2) : lc;
         for (ch = 0; ch < 2; ch++) {
           var w = r() * 2 - 1;
           hl[ch] += kc * (w - hl[ch]);                        // each ear's own lows, thrown away
-          tl[ch] += k * ((w - hl[ch]) + 1.2 * lc - tl[ch]);   // its own highs and the shared lows
+          tl[ch] += k * ((w - hl[ch]) + 1.2 * lc2 - tl[ch]);  // its own highs and the shared lows (steep: two poles, shared only under kc)
           tail[ch][i] = tl[ch] * env;
           et += tail[ch][i] * tail[ch][i];
         }
@@ -2814,8 +2870,8 @@
     var kept = stageRooms[sr] = done.then(function (buf) {
       if (!buf) return forget();
       return {
-        room: tailed(buf, 0, 0x51ab1e, 0.3, 1.4),
-        bowl: tailed(buf, gap, 0xb0771e, Bo.rt, Bo.tail, true),
+        room: tailed(buf, 0, Math.floor(sr * Ro.len), 0x51ab1e, Ro.rt, Ro.share, Ro.kc, false, true, Ro.hf),
+        bowl: tailed(buf, gap, Math.floor(sr * Ro.blen), 0xb0771e, Bo.rt, Bo.tail, 500, true),
         ears: ears.map(function (a, i) {
           var at = 2 * gap + i * each;
           return [new Float32Array(buf.getChannelData(0).subarray(at, at + tap)), new Float32Array(buf.getChannelData(1).subarray(at, at + tap))];
@@ -3304,9 +3360,13 @@
     try { this.setSpatial(true); } catch (e) {}
   };
 
-  HourglassAudio.prototype.setSpatial = function (on) {
+  HourglassAudio.prototype.setSpatial = function (on, opts) {
     on = !!on;
     this._spatialWant = on;
+    // (switched on by hand from off: the glass arrives as the stage comes in, _stageIn. Not at a start
+    // with the switch stored on, nor on a try again after a failed build)
+    if (!on) this._arrive = false;
+    else if (opts && opts.arrive) this._arrive = true;
     var S = this._stage, ctx = this.ctx;
     if (!this.ready) return Promise.resolve(false);
     // (an older browser's audio, without what the stage is made of, keeps the sound as it is)
@@ -3346,12 +3406,8 @@
       b.type = e[0]; b.frequency.value = e[1]; b.Q.value = e[2]; b.gain.value = e[3];
       chain.push(b);
     });
-    S.tone = STAGE.toneHz.map(function (f) {
-      var b = keep(ctx.createBiquadFilter());
-      b.type = 'peaking'; b.frequency.value = f; b.Q.value = 1.41; b.gain.value = 0;
-      chain.push(b);
-      return b;
-    });
+    // (no correction at all, a test's: the speakers sum in a gain of 1)
+    if (!chain.length) chain.push(keep(G(1)));
     for (i = 1; i < chain.length; i++) chain[i - 1].connect(chain[i]);
     last = chain[chain.length - 1];
     S.spk = []; S.used = []; S.to = chain[0];
@@ -3394,16 +3450,16 @@
     S.loud = false; S.loudAt = -1e9;
     S.fol = [[neg, B.glass.inp], [pour, (B.pour || B.neck).inp]];
     // the bowl's place: the left of its beating pairs (each ear of the bowl beats as the whole does),
-    // one signal into both its speakers and into its own room; joined to the output chain (past the
+    // one signal into its speaker and into its own room; joined to the output chain (past the
     // bus: the desk's room has no part in it) only while a bowl rings
     var Bo = STAGE.bowl, bw = S.bowl = { inp: G(1), out: G(1), conv: null, on: false, end: 0, gone: false, nodes: [] };
-    var bsp = ctx.createChannelSplitter(2), one = G(Bo.trim);
+    var bsp = bw.split = ctx.createChannelSplitter(2), one = bw.one = G(Bo.trim);
     bw.send = G(Bo.wet);
     bw.inp.channelCount = 2; bw.inp.channelCountMode = 'explicit';
     one.channelCount = 1; one.channelCountMode = 'explicit';
     bw.inp.connect(bsp); bsp.connect(one, 0); one.connect(bw.send);
-    bw.nodes.push(bw.inp, bw.out, bsp, one, bw.send);
-    Bo.at.forEach(function (d) { var bp = stagePanner(ctx, d[0], d[1]); one.connect(bp); bp.connect(bw.out); bw.nodes.push(bp); });
+    bw.pan = stagePanner(ctx, Bo.at[0], Bo.at[1]); one.connect(bw.pan); bw.pan.connect(bw.out);
+    bw.nodes.push(bw.inp, bw.out, bsp, one, bw.send, bw.pan);
     var room = function (pair) {
       var buf = ctx.createBuffer(2, pair[0].length, ctx.sampleRate), cv = ctx.createConvolver();
       buf.getChannelData(0).set(pair[0]); buf.getChannelData(1).set(pair[1]);
@@ -3441,18 +3497,28 @@
     return S;
   };
 
-  /** The character's own correction (STAGE.tone) and its room level, gliding over tau s (0: at once). */
+  /**
+   * The character's own level through the stage (STAGE.trim) and its room (STAGE.drr: the send w,
+   * the direct trimmed by 1/sqrt(1 + w^2) so the two keep the level; the send is taken after the
+   * ears' gains, so the trim reaches it too), gliding over tau s (0: at once).
+   */
   HourglassAudio.prototype._stageTone = function (tau) {
-    var S = this._stage, c = STAGE.tone[this.character] || [0, 0, 0, 0, 0, 0, 0], t = this.ctx.currentTime;
-    var v = STAGE.trim * Math.pow(10, c[0] / 20), room = (CHARACTERS[this.character] || CHARACTERS.asmr).room;
+    var S = this._stage, t = this.ctx.currentTime, w = this._stageSend(), tr = STAGE.trim[this.character] || 0;
+    var v = STAGE.level * Math.pow(10, tr / 20) / Math.sqrt(1 + w * w);
     for (var ch = 0; ch < 2; ch++) {
       var ve = v * Math.pow(10, (ch ? -STAGE.bal : STAGE.bal) / 40);
       if (tau) S.ear[ch].gain.setTargetAtTime(ve, t, tau); else S.ear[ch].gain.value = ve;
     }
-    if (tau) S.wet.gain.setTargetAtTime(room, t, tau); else S.wet.gain.value = room;
-    for (var i = 0; i < S.tone.length; i++) {
-      if (tau) S.tone[i].gain.setTargetAtTime(c[i + 1], t, tau); else S.tone[i].gain.value = c[i + 1];
-    }
+    if (tau) S.wet.gain.setTargetAtTime(w * this._stageFlat(), t, tau); else S.wet.gain.value = w * this._stageFlat();
+  };
+  /** The character's send to the stage's room (its direct-to-reverberant ratio, STAGE.drr), the glass standing. */
+  HourglassAudio.prototype._stageSend = function () {
+    var d = STAGE.drr[this.character];
+    return Math.pow(10, -(d == null ? STAGE.drr.asmr : d) / 20);
+  };
+  /** The room's share as the glass lies (1 standing; STAGE.flat dB more on the desk). */
+  HourglassAudio.prototype._stageFlat = function () {
+    return this._stage && this._stage.flat ? Math.pow(10, STAGE.flat / 20) : 1;
   };
 
   /** The six faders that go to the Sand level, in the order _build joined them. */
@@ -3465,7 +3531,16 @@
     var self = this, ctx = this.ctx, t = ctx.currentTime + 0.01, d = STAGE.xf, g = this.gSand.gain, v = g.value, i;
     for (i = 0; i < S.src.length; i++) S.src[i][0].connect(S.src[i][1]);
     this._spatial = true;
+    // (asked for: the glass arrives from the side, its room rising with it, from t on)
+    S.arr = this._arrive ? { t0: t } : null;
+    this._arrive = false;
     this._stageAt(0, this._fill, 0, -1, 0, 0, false);
+    if (S.arr) {
+      var A = STAGE.arrive, wv = S.wet.gain.value;
+      S.wet.gain.cancelScheduledValues(t);
+      S.wet.gain.setValueAtTime(wv * Math.pow(10, A.wet / 20), t);
+      S.wet.gain.linearRampToValueAtTime(wv, t + A.dur);
+    }
     try { g.cancelScheduledValues(t); } catch (e) {}
     xfade(g, t, d, v, true);
     xfade(S.lvl.gain, t, d, this._sandGain(), false);
@@ -3520,7 +3595,7 @@
     B.gone = true;
     if (!B.on) { B.nodes.forEach(function (n) { try { n.disconnect(); } catch (e) {} }); B.nodes = []; }
     // (and let go of them: a render that never ends may hold on to this stage, not to its nodes and buffers)
-    S.nodes = []; S.src = []; S.spk = []; S.ear = []; S.tone = []; S.fol = []; S.bars = {}; S.order = [];
+    S.nodes = []; S.src = []; S.spk = []; S.ear = []; S.fol = []; S.bars = {}; S.order = [];
     S.conv = S.lvl = S.wet = S.to = S.ir = null;
     if (this._stage === S) { this._stage = null; this._spatial = false; }
     this._ambBake = {};
@@ -3675,34 +3750,65 @@
     var y = { neck: B.neck.y * lv, glass: B.glass.y, rush: -B.rush.y * slide,
               land: -lv * (0.95 - 0.6 * (lv >= 0 ? fill : fillTop)) };
     if (B.pour) y.pour = B.pour.y * lv;
-    var now = this.ctx.currentTime, g = S.tmp, s = S.s, k;
+    // the whole glass moves to the side the bulb below leans to (the lean: sin of its angle from
+    // upright, either way up; nothing at a quarter turn, where neither bulb is below)
+    var az0 = -STAGE.lean[0] * sn * lv;
+    az0 = (az0 < -STAGE.lean[1] ? -STAGE.lean[1] : (az0 > STAGE.lean[1] ? STAGE.lean[1] : az0)) + (S.opt.az || 0);   // (S.opt.az: a test's)
+    var now = this.ctx.currentTime, g = S.tmp, s = S.s, k, j;
+    // arriving (switched on by hand): from the side into its place, gains only, in steps of A.dt s
+    // eased; replanned from where it is now if the glass moves meanwhile
+    var A = STAGE.arrive, arr = S.arr && now < S.arr.t0 + A.dur ? S.arr : null, steps = null;
+    if (!arr) S.arr = null;
+    else {
+      steps = [];
+      var N = Math.round(A.dur / A.dt);
+      for (k = 0; k <= N; k++) {
+        var tk = arr.t0 + k * A.dt, u = k / N;
+        if (tk > now + 1e-6 || k === N) steps.push([tk, A.az * (1 - u * u * (3 - 2 * u))]);
+      }
+      var first = steps[0][0] <= arr.t0 + 1e-6;
+    }
     // the pour, the slide and the air sound, or have just: their ways into the bars are there (else not)
     if (loud !== S.loud) {
       S.loud = loud;
       for (k = 0; k < S.fol.length; k++) { if (loud) S.fol[k][0].connect(S.fol[k][1]); else S.fol[k][0].disconnect(S.fol[k][1]); }
     }
+    var path = steps ? steps.map(function () { return new Float32Array(n); }) : null;
     for (var b = 0; b < S.order.length; b++) {
-      var key = S.order[b], br = B[key], mute = key === 'rush' && !loud;
+      var key = S.order[b], br = B[key], mute = key === 'rush' && !loud, kb = STAGE.kb[key] || 1;
       for (var side = 0; side < 2; side++) {
         // the channel's end of the bar, in the glass (s: −1 while the glass's ends are swapped since the stage was built)
         var gx = (side ? br.w : -br.w) * s, gy = y[key];
-        var sx = (GW * gx * c + gy * sn) * STAGE.wide, sy = -GW * gx * sn + gy * c;
+        var sx = GW * gx * c + gy * sn, sy = -GW * gx * sn + gy * c;
         if (flat) sy = (1 - flat) * sy + flat * (-0.6 + 0.3 * sy);   // laid on the desk: lower, flatter
-        stageGains(sx, sy, g);
+        var az = az0 + STAGE.az * kb * sx, el = STAGE.el * sy;
         var e = side ? br.R : br.L;
-        for (var j = 0; j < n; j++) {
-          var gj = g[j] > 1e-3 && !mute ? g[j] : 0, lk = e.g[j];      // (60 dB down is none: no link kept for it)
-          if (gj > 0 && !e.on[j]) {
+        if (steps) for (k = 0; k < steps.length; k++) stageGains(az + steps[k][1], el, path[k]);
+        else stageGains(az, el, g);
+        for (j = 0; j < n; j++) {
+          var gj, lk = e.g[j], any = false;
+          if (steps) {
+            for (k = 0; k < steps.length; k++) { if (path[k][j] <= 1e-3 || mute) path[k][j] = 0; else any = true; }
+            gj = path[steps.length - 1][j];
+          } else { gj = g[j] > 1e-3 && !mute ? g[j] : 0; any = gj > 0; }      // (60 dB down is none: no link kept for it)
+          if (any && !e.on[j]) {
             lk.gain.value = 0;
             if (!S.used[j]++) S.spk[j].connect(S.to);
             lk.connect(S.spk[j]); br.inp.connect(lk, side);
             e.on[j] = true;
           }
           if (!e.on[j]) continue;
-          if (tau) lk.gain.setTargetAtTime(gj, now, tau);
+          if (steps) {
+            var t0 = first ? arr.t0 : now;
+            lk.gain.cancelScheduledValues(t0);
+            lk.gain.setValueAtTime(first ? path[0][j] : lk.gain.value, t0);
+            for (k = first ? 1 : 0; k < steps.length; k++) lk.gain.linearRampToValueAtTime(path[k][j], steps[k][0]);
+          } else if (tau) lk.gain.setTargetAtTime(gj, now, tau);
           else { lk.gain.cancelScheduledValues(now); lk.gain.value = gj; }
+          // (a link the arrival still moves is not let go before it has arrived)
+          var keepTo = steps ? arr.t0 + A.dur + 10 * STAGE.tau : 0;
           if (gj > 0) e.zero[j] = 0;
-          else if (!e.zero[j]) e.zero[j] = now + 10 * (tau || 0.01);
+          else if (!e.zero[j] || e.zero[j] < keepTo) e.zero[j] = Math.max(keepTo, now + 10 * (tau || 0.01));
           else if (now > e.zero[j]) {
             br.inp.disconnect(lk, side); lk.disconnect();
             if (!--S.used[j]) S.spk[j].disconnect();
@@ -3742,7 +3848,16 @@
     // the glass is heard on the desk exactly while it is seen standing there; without it, by the pose
     var pz = st.pose > 0 ? st.pose : -(st.pose || 0);
     var want = typeof st.flat === 'boolean' ? (st.flat ? 1 : 0) : (pz >= 0.85 ? 1 : (pz <= 0.6 ? 0 : S.flat));
-    if (want !== S.flat) { if (!S.flatAt) S.flatAt = t; if (t - S.flatAt >= 1) { S.flat = want; S.flatAt = 0; } }
+    if (want !== S.flat) {
+      if (!S.flatAt) S.flatAt = t;
+      if (t - S.flatAt >= 1) {
+        S.flat = want; S.flatAt = 0;
+        // (on the desk a little more of the room: scheduled once, as it changes)
+        var wg = S.wet.gain, now = this.ctx.currentTime;
+        wg.cancelScheduledValues(now); wg.setValueAtTime(wg.value, now);
+        wg.setTargetAtTime(this._stageSend() * this._stageFlat(), now, 0.3);
+      }
+    }
     else S.flatAt = 0;
     // the pour, the slide or the air sounds (update() has just set them), or did within the last two seconds
     if (this._last.rush > 2e-4 || this._last.air > 2e-4 || this._last.pour) S.loudAt = t;
@@ -4678,9 +4793,10 @@
     s.playbackRate.value = (glass ? (0.96 + rnd() * 0.08) * this._crF : 0.86 + rnd() * 0.28) * (this._tickRate || 1) * (rate || 1);
     g.gain.value = amp * (glass ? 1 : 0.8);
     s.connect(g);
-    // where it fell, give or take: each grain its own place in a narrow cone in front
-    var p = (x === x && x ? x : 0) * 0.45 + 0.16 * gauss(rnd);
-    p = p < -0.6 ? -0.6 : (p > 0.6 ? 0.6 : p);
+    // where it fell, give or take: each grain its own place in a narrow cone in front (the stage:
+    // across the whole glass, so that single grains land left and right of it)
+    var p = this._spatial ? STAGE.land[0] * (x === x && x ? x : 0) + STAGE.land[1] * gauss(rnd) : (x === x && x ? x : 0) * 0.45 + 0.16 * gauss(rnd);
+    p = this._spatial ? (p < -1 ? -1 : (p > 1 ? 1 : p)) : (p < -0.6 ? -0.6 : (p > 0.6 ? 0.6 : p));
     if (ctx.createStereoPanner) {
       var pn = ctx.createStereoPanner();
       pn.pan.value = p;
