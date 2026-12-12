@@ -1681,16 +1681,19 @@
    * More of the reflections of the sound in `dl` (the state `V`: its place in the
    * loop, its length, the room's gain and decay for it, how far it has got), `share`
    * of the room's, their moments and signs drawn from `r`, until the clock reads
-   * `until`. True once the room has fallen silent.
+   * `until`. True once the room has fallen silent. (`flat`, for the stage's drops: 1, written
+   * where they fall, past the loop's end if they ring on, and not wrapped; 0, drawn and not written.)
    */
-  function dripEchoes(out, sr, dl, V, share, r, until) {
-    var R = DRIPS.room, n = out.length, t1 = Math.sqrt(R.dens / R.grow), c1 = R.grow * t1 * t1 * t1 / 3, k = 0;
+  function dripEchoes(out, sr, dl, V, share, r, until, flat) {
+    var R = DRIPS.room, n = out.length, t1 = Math.sqrt(R.dens / R.grow), c1 = R.grow * t1 * t1 * t1 / 3, k = 0, i, j;
     for (;;) {
       V.c -= Math.log(1 - r()) / share;                      // one more reflection
       var c = V.c, t = c < c1 ? Math.pow(3 * c / R.grow, 1 / 3) : t1 + (c - c1) / R.dens;
       if (t > V.tMax) return true;
       var a = V.G * Math.exp(-t / V.tr) / Math.sqrt(c < c1 ? R.grow * t * t : R.dens);
-      loopAdd(out, (V.at + Math.round(t * sr)) % n, dl, V.len, r() < 0.5 ? -a : a);
+      if (r() < 0.5) a = -a;
+      if (flat === undefined) loopAdd(out, (V.at + Math.round(t * sr)) % n, dl, V.len, a);
+      else if (flat) for (i = V.at + Math.round(t * sr), j = 0; j < V.len; j++) out[i + j] += a * dl[j];
       if ((++k & 1) === 0 && now() >= until) return false;
     }
   }
@@ -1707,9 +1710,16 @@
     return P;
   }
 
-  /** One channel of a loop of drops. `L`: its salt and how many drops it holds. */
-  function dripLoop(sr, seconds, ch, seed, L) {
-    var D = DRIPS, R = D.room, n = Math.floor(sr * seconds), out = new Float32Array(n);
+  /**
+   * One channel of a loop of drops. `L`: its salt and how many drops it holds. `centre` (the
+   * stage's, which places each drop itself): 'drop', every drop as it falls, without its two ears'
+   * difference and without the stone's answer, { drop, on: where each drop begins }; 'room', only
+   * the stone's answer, for this ear, as both ears hear it from a drop in the middle. Either way
+   * nothing is wrapped round the loop's end: what rings on past it is in 2.5 s more. Every
+   * random number is drawn as it is for the loop itself, so the drops are the same drops.
+   */
+  function dripLoop(sr, seconds, ch, seed, L, centre) {
+    var D = DRIPS, R = D.room, n = Math.floor(sr * seconds), out = new Float32Array(centre ? n + Math.ceil(sr * 2.5) : n), on = [];
     var rE = dripSeed(seed, L);                                          // the drops: shared by both ears
     var rC = mulberry32(seed * 104729 + 43 + L.salt * 389 + ch * 977);   // this ear's own reflections
     var d = new Float32Array(Math.ceil(sr * 0.26)), dl = new Float32Array(d.length);
@@ -1721,6 +1731,7 @@
     /** The sounds of drop j: the bubble, perhaps a second one, and up to two droplets falling back. */
     function plan(j) {
       var at = Math.floor(when[j] / sum * n), i;
+      on.push(at);
       var x = (size[j] + rE()) / L.n, y = (loud[j] + rE()) / L.n, p = (side[j] + rE()) / L.n * 2 - 1, z = rE();
       var f0 = D.f0 * Math.pow(D.f1 / D.f0, Math.pow(x, D.skew));
       var near = 1 - 0.3 * z, amp = D.amp * near * Math.pow(10, -(D.range * y + D.small * x) / 20);
@@ -1744,9 +1755,10 @@
     function sound(o) {
       var len = dripTone(d, sr, o.f, o.tau, o.tc, o.top, o.amp, o.click, rE), far = ch ? Math.max(0, -o.p) : Math.max(0, o.p), l = 0, k;
       // the far ear hears it later, but never by more than an eighth of its period: the ears stay in step
-      var at = o.at + Math.round(sr * Math.min(D.itd * far, 0.125 / o.f)), tr = R.t60 * Math.pow(1000 / o.f, R.tilt) / 6.908;
+      var at = o.at + (centre ? 0 : Math.round(sr * Math.min(D.itd * far, 0.125 / o.f))), tr = R.t60 * Math.pow(1000 / o.f, R.tilt) / 6.908;
       var g = Math.pow(10, (ch ? o.p : -o.p) * D.ild / 40);                // this ear's share of it: both together, as much as in the middle
-      loopAdd(out, at % n, d, len, g / Math.sqrt((g * g + 1 / (g * g)) / 2));
+      if (!centre) loopAdd(out, at % n, d, len, g / Math.sqrt((g * g + 1 / (g * g)) / 2));
+      else if (centre === 'drop') for (k = 0; k < len; k++) out[at + k] += d[k];
       for (k = 0; k < len; k++) { l += kl * (d[k] - l); dl[k] = l; }
       return { at: at, len: len, tr: tr, G: Math.sqrt(2 * o.wet / tr), tMax: tr * R.span, c: c0 };
     }
@@ -1754,15 +1766,15 @@
       var until = now() + D.slice;
       for (;;) {
         if (stage === 0) {
-          if (!sounds.length) { if (j === L.n) return out; plan(j++); }
+          if (!sounds.length) { if (j === L.n) return centre === 'drop' ? { drop: out, on: on } : out; plan(j++); }
           V = sound(sounds.shift());
           stage = 1;
         }
         if (stage === 1) {                                   // the reflections both ears share
-          if (!dripEchoes(out, sr, dl, V, R.rho, rE, until)) break;
-          V.c = c0; stage = 2;
+          if (!dripEchoes(out, sr, dl, V, R.rho, rE, until, centre ? +(centre === 'room') : undefined)) break;
+          V.c = c0; stage = centre === 'drop' ? 3 : 2;
         }
-        if (!dripEchoes(out, sr, dl, V, 1 - R.rho, rC, until)) break;   // and this ear's own
+        if (stage === 2 && !dripEchoes(out, sr, dl, V, 1 - R.rho, rC, until, centre ? 1 : undefined)) break;   // and this ear's own
         stage = 0;
         if (now() >= until) break;
       }
@@ -2585,12 +2597,52 @@
     // against the bowl without the stage, and its own room: its share, how long it rings (s) and
     // how much of it is tail. One steady signal into both speakers: its place never beats.
     bowl: { at: [[40, -15], [60, -15]], far: 0.8, trim: 0.5, wet: 0.45, rt: 0.36, tail: 1.8 },
-    // The water: wide in front, and behind, where it is later (s, left and right), quieter, darker
-    // (a low-pass, Hz) and turned by two all-pass sections a side (Hz), so that no two of the four
-    // directions say the same. And its tone, against the water without the stage: [type, Hz, Q, dB].
+    // The water. (front, rear, back, late, dark and turn: 1.23's two directions a side, wide in front
+    // and behind, later, quieter, darker and turned. No scene uses them now; they stay as they were,
+    // used only by the COST check's undo control, tools/test/audio-spatial.test.js.) lead: s of a
+    // loop rendered before it begins, so what its end leaves ringing is in it. df: the placed
+    // water's correction, above the crossover: the HRTF set's own colour averaged over the whole
+    // sphere (its diffuse field, cos(elevation)-weighted, both ears; 0 dB at 1 kHz), turned over:
+    // [type, Hz, Q, dB], Q as such (RBJ's cookbook), 0.13 dB rms from it at 250 Hz-10 kHz. send:
+    // its share in the room, without the stage and with it.
     water: { front: [[-50, 0], [50, 0]], rear: [[-130, 0], [130, 0]], back: 0.6, late: [0.013, 0.019], dark: 6000,
              turn: [[500, 2100], [700, 2900]], lead: 0.1,
-             eq: [['peaking', 170, 0.7, -6], ['peaking', 450, 1, -2], ['peaking', 4000, 1.2, -1.5], ['highshelf', 8000, 0.7, 8]] }
+             df: [['lowshelf', 780, 0.65, -6.0], ['peaking', 745, 0.4, 1.85], ['highshelf', 7940, 0.6, 5.0]],
+             // (the water's send to the room: without the stage, and with it. The stage's room is fed one
+             // channel: more of it would make the lows of the water narrower than without the stage)
+             send: [0.12, 0.12] },
+    // Where the water is: per ambience, per layer, the places its loop is heard from, each
+    // [channel fed (L, R, or M: their mean), azimuth (deg, + right; ear level), dB, a one-pole
+    // low-pass (Hz, 0: none), where in the loop it reads (a share of its length: 0.5, the half-loop
+    // copy, a second voice of the same water)]. Behind (|azimuth| > 90) is 3 dB softer, in its dB
+    // already. Nothing steady within 25 degrees of ahead (the glass is there) and nothing loud at
+    // exactly 90. `rate`: rendered at that rate (the dry loop keeps its own). `reel`: the drops of
+    // that loop (DRIPS[reel]) placed one by one, every such layer in one reel (STAGE.drip).
+    // An ambience not here, or a layer past the end of its list, is heard from `def`.
+    scene: {
+      brook: [{ e: [['L', -60, 0, 0, 0], ['R', -115, -3, 7000, 0], ['L', 75, -10, 5000, 0.5]] },
+              { e: [['L', -45, 0, 0, 0], ['R', -65, -1, 0, 0]], rate: 12000 }],
+      rain: [{ e: [['L', -70, 0, 0, 0], ['R', 70, 0, 0, 0], ['L', -135, -3, 7000, 0.5], ['R', 135, -3, 7000, 0.5]] }],
+      ocean: [{ e: [['L', -65, 0, 0, 0], ['R', 65, 0, 0, 0]] },
+              { e: [['L', -120, -3, 4000, 0], ['R', 120, -3, 4000, 0]] }],
+      waterfall: [{ e: [['L', -40, 0, 0, 0], ['L', -75, -2, 0, 0.5], ['R', 40, 0, 0, 0], ['R', 75, -2, 0, 0.5]] },
+                  { e: [['L', -105, -3, 0, 0], ['R', 105, -3, 0, 0]] },
+                  { e: [['L', -130, -3, 7000, 0], ['R', 130, -3, 7000, 0]] }],
+      drips: [{ reel: 'a' }, { reel: 'b' }, { reel: 'c' }, { e: [['L', -100, -3, 0, 0], ['R', 100, -3, 0, 0]] }]
+    },
+    def: { e: [['L', -65, 0, 0, 0], ['R', 65, 0, 0, 0]] },
+    // The drops, each in a place of its own: `at` mirrored left and right (behind, |az| > 90, `rear`
+    // dB softer); the next never in the same place, nor within `gap` degrees of it, nor on the same
+    // side within `side` degrees of it across (no front-back mirror twice running), and no four in
+    // a row again within `rep` s. Each with its own small echo off the wall beside it: from `turn`
+    // degrees further out (to `max`), 9 to 14 ms later, `db` under it, darker. The reel: `len` s
+    // (every loop of drops in it at least three times over), ending and beginning where it is quiet
+    // (no drop for `quiet[0]` s before the end nor `quiet[1]` s after the start), rendered from
+    // `lead` s before its end.
+    drip: { at: [40, 65, 100, 130, 160], rear: -3, gap: 30, side: 15, rep: 60, turn: 40, max: 170, ms: [9, 14], db: -12, lp: 5000,
+            len: [65.2, 67.5], quiet: [0.8, 0.4], lead: 2 },
+    xo: 300,                      // Hz: the water's crossover (at 250 the placed half's own correlation, just above, already narrows the octave about 125 Hz); below it, each ear has its own channel's water as it always had
+    grid: 5                       // deg: the water's places are on this grid, at ear level
   };
   var STAGE_D = Math.PI / 180;
 
@@ -2806,86 +2858,432 @@
   }
 
   /**
-   * One loop of water (an AudioBuffer, at its own rate), placed: its left and right from the two
-   * directions in front, and again from the two behind, later, quieter, darker and turned
-   * (STAGE.water), each through what that direction does at either ear (`ears`, taken at the
-   * context's rate and brought to the loop's). Rendered offline, away from the page's thread,
-   * going round: the render starts W.lead s before the loop's end, so what is kept
-   * begins with everything the end leaves ringing, and the loop closes on itself as it did. Then
-   * it is brought to the level it had (its power over both ears and the whole loop). `cb` gets the
-   * new AudioBuffer, as long as the old one, or null where it cannot be made.
+   * A biquad's coefficients, by RBJ's cookbook with Q as such (not the Web Audio filters' own
+   * readings of it, which differ by type and by browser): { b, a }, a[0] = 1. For an IIRFilterNode,
+   * and for the same filter run here on the page's thread (stageRun).
    */
-  function stageWater(ears, buf, ctx, cb) {
-    var OAC = root.OfflineAudioContext || root.webkitOfflineAudioContext, W = STAGE.water;
-    var R = buf.sampleRate, N = buf.length, pre = Math.ceil(R * W.lead), oc, i, once = false;
-    try {
-      oc = new OAC(2, N + pre, R);
-      var src = oc.createBufferSource(), sp = oc.createChannelSplitter(2), mix = oc.createGain(), last = mix;
-      src.buffer = buf; src.loop = true;
-      src.connect(sp);
-      W.eq.forEach(function (e) {
-        if (e[1] > 0.45 * R) return;                         // (nothing of the loop is up there)
-        var b = oc.createBiquadFilter();
-        b.type = e[0]; b.frequency.value = e[1]; b.Q.value = e[2]; b.gain.value = e[3];
-        last.connect(b); last = b;
-      });
-      last.connect(oc.destination);
-      var ear = function (k) {
-        var cv = oc.createConvolver(), l = stageResample(ears[k][0], ctx.sampleRate, R), r = stageResample(ears[k][1], ctx.sampleRate, R);
-        var b = oc.createBuffer(2, l.length, R);
-        b.getChannelData(0).set(l); b.getChannelData(1).set(r);
-        cv.normalize = false; cv.channelCount = 1; cv.channelCountMode = 'explicit';
-        cv.buffer = b;
-        cv.connect(mix);
-        return cv;
-      };
-      for (i = 0; i < 2; i++) {
-        sp.connect(ear(i), i);
-        var at = oc.createDelay(0.1), g = oc.createGain();
-        at.delayTime.value = W.late[i];
-        g.gain.value = W.back;
-        sp.connect(at, i);
-        [['lowpass', W.dark]].concat(W.turn[i].map(function (f) { return ['allpass', f]; })).forEach(function (f) {
-          if (f[1] > 0.45 * R) return;
-          var b = oc.createBiquadFilter();
-          b.type = f[0]; b.frequency.value = f[1]; b.Q.value = 0.7;
-          at.connect(b); at = b;
-        });
-        at.connect(g); g.connect(ear(2 + i));
+  function stageBq(type, f, Q, dB, sr) {
+    var A = Math.pow(10, dB / 40), w = TAU * f / sr, c = Math.cos(w), s = Math.sin(w), al = s / (2 * Q), b, a, q = 2 * Math.sqrt(A) * al;
+    if (type === 'lowpass') { b = [(1 - c) / 2, 1 - c, (1 - c) / 2]; a = [1 + al, -2 * c, 1 - al]; }
+    else if (type === 'highpass') { b = [(1 + c) / 2, -(1 + c), (1 + c) / 2]; a = [1 + al, -2 * c, 1 - al]; }
+    else if (type === 'peaking') { b = [1 + al * A, -2 * c, 1 - al * A]; a = [1 + al / A, -2 * c, 1 - al / A]; }
+    else if (type === 'lowshelf') {
+      b = [A * ((A + 1) - (A - 1) * c + q), 2 * A * ((A - 1) - (A + 1) * c), A * ((A + 1) - (A - 1) * c - q)];
+      a = [(A + 1) + (A - 1) * c + q, -2 * ((A - 1) + (A + 1) * c), (A + 1) + (A - 1) * c - q];
+    } else {
+      b = [A * ((A + 1) + (A - 1) * c + q), -2 * A * ((A - 1) + (A + 1) * c), A * ((A + 1) + (A - 1) * c - q)];
+      a = [(A + 1) - (A - 1) * c + q, 2 * ((A - 1) - (A + 1) * c), (A + 1) - (A - 1) * c - q];
+    }
+    return { b: [b[0] / a[0], b[1] / a[0], b[2] / a[0]], a: [1, a[1] / a[0], a[2] / a[0]] };
+  }
+  /** The crossover's half at `sr`: a Linkwitz-Riley of the 4th order (two Butterworth sections), 'lowpass' or 'highpass'. */
+  function stageLR4(type, sr) { var c = stageBq(type, STAGE.xo, Math.SQRT1_2, 0, sr); return [c, c]; }
+  /** Filters as nodes, in a row from `from`: returns the last. */
+  function stageChain(ctx, from, cs) {
+    for (var i = 0; i < cs.length; i++) { var f = ctx.createIIRFilter(cs[i].b, cs[i].a); from.connect(f); from = f; }
+    return from;
+  }
+  /** The same filters here: a function that takes one sample and gives one, keeping its state. */
+  function stageRun(cs) {
+    var z = cs.map(function () { return [0, 0, 0, 0]; }), n = cs.length;
+    return function (x) {
+      for (var i = 0; i < n; i++) {
+        var c = cs[i], s = z[i], y = c.b[0] * x + c.b[1] * s[0] + c.b[2] * s[1] - c.a[1] * s[2] - c.a[2] * s[3];
+        s[1] = s[0]; s[0] = x; s[3] = s[2]; s[2] = y; x = y;
       }
-      src.start(0, (N - pre) % N / R);
-    } catch (e) { cb(null); return; }
-    var got = function (rb) {
-      if (once) return;
-      once = true;
-      if (!rb) { cb(null); return; }
-      // (the page's thread again: a stretch for the two powers, a stretch for the copy)
-      setTimeout(function () {
-        var pr = 0, pb = 0, c, n, out, a, b;
-        try { out = ctx.createBuffer(2, N, R); } catch (e) { cb(null); return; }
-        for (c = 0; c < 2; c++) {
-          a = buf.getChannelData(c < buf.numberOfChannels ? c : 0); b = rb.getChannelData(c);
-          for (n = 0; n < N; n++) { pr += a[n] * a[n]; pb += b[pre + n] * b[pre + n]; }
-        }
-        var k = pb > 0 ? Math.sqrt(pr / pb) : 1;
-        setTimeout(function () {
-          for (c = 0; c < 2; c++) {
-            a = out.getChannelData(c); b = rb.getChannelData(c);
-            for (n = 0; n < N; n++) a[n] = k * b[pre + n];
-          }
-          cb(out);
-        }, 0);
-      }, 0);
+      return x;
     };
+  }
+  /** An azimuth on the water's grid, -175 … 180. */
+  function stageAz(az) {
+    var g = STAGE.grid, a = Math.round(az / g) * g;
+    a = ((a + 180) % 360 + 360) % 360 - 180;
+    return a === -180 ? 180 : a;
+  }
+  /** Where an impulse response begins: its first sample above a tenth of its peak (-20 dB). */
+  function stageOnset(h) {
+    var pk = 0, i;
+    for (i = 0; i < h.length; i++) if (Math.abs(h[i]) > pk) pk = Math.abs(h[i]);
+    for (i = 0; i < h.length; i++) if (Math.abs(h[i]) >= 0.1 * pk) return i;
+    return 0;
+  }
+
+  /**
+   * What the HRTF does to an impulse from every place on the water's grid (every STAGE.grid
+   * degrees round the head, at ear level), at either ear: one offline render of its own, made
+   * after the room's (whose render has loaded the HRTF's data), so switching on waits for no more
+   * than it did. The panner's own latency, the same for all, is cut from the front of each (all
+   * but a few samples of it), and each keeps 16 ms. Resolves to { sr, az: [...], h: [[L, R], ...],
+   * of: { az: index } }, or null; kept per rate.
+   */
+  var stageGrids = {};
+  function stageGrid(sr) {
+    if (stageGrids[sr]) return stageGrids[sr];
+    var OAC = root.OfflineAudioContext || root.webkitOfflineAudioContext;
+    if (!OAC) return Promise.resolve(null);
+    var n = Math.round(360 / STAGE.grid), each = Math.ceil(sr * 0.02), tap = Math.ceil(sr * 0.016), az = [], off, i;
+    for (i = 0; i < n; i++) az.push(stageAz(-180 + STAGE.grid * (i + 1)));
+    try { off = new OAC(2, n * each + tap, sr); } catch (e) { return Promise.resolve(null); }
+    var imp = off.createBuffer(1, 1, sr);
+    imp.getChannelData(0)[0] = 1;
+    az.forEach(function (a, k) {
+      var s = off.createBufferSource(), p = stagePanner(off, a, 0);
+      s.buffer = imp; s.connect(p); p.connect(off.destination); s.start(k * each / sr);
+    });
+    var done = new Promise(function (res) {
+      off.oncomplete = function (e) { res(e.renderedBuffer); };
+      var r = off.startRendering();
+      if (r && r.then) r.then(res, function () { res(null); });
+    });
+    var forget = function () { if (stageGrids[sr] === kept) delete stageGrids[sr]; return null; };
+    var kept = stageGrids[sr] = done.then(function (buf) {
+      if (!buf) return forget();
+      var L = buf.getChannelData(0), R = buf.getChannelData(1), pk = 0, first = tap, k, o, g = { sr: sr, az: az, h: [], of: {}, rs: {} };
+      for (k = 0; k < L.length; k++) pk = Math.max(pk, Math.abs(L[k]), Math.abs(R[k]));
+      if (!(pk > 0)) return forget();
+      for (i = 0; i < n; i++) {
+        for (o = i * each, k = 0; k < first; k++) if (Math.abs(L[o + k]) > 1e-3 * pk || Math.abs(R[o + k]) > 1e-3 * pk) { first = k; break; }
+      }
+      var cut = Math.max(0, first - 8);
+      for (i = 0; i < n; i++) {
+        o = i * each + cut;
+        g.h.push([new Float32Array(L.subarray(o, o + tap - cut)), new Float32Array(R.subarray(o, o + tap - cut))]);
+        g.of[az[i]] = i;
+      }
+      return g;
+    }).then(null, forget);
+    return kept;
+  }
+  /** The grid's [L, R] for a place, at the rate `sr` (kept). */
+  function stageHrir(grid, az, sr) {
+    var a = stageAz(az), key = a + '@' + sr, h = grid.rs[key];
+    if (!h) {
+      var g = grid.h[grid.of[a]];
+      h = grid.rs[key] = [stageResample(g[0], grid.sr, sr), stageResample(g[1], grid.sr, sr)];
+    }
+    return h;
+  }
+  /** A convolver of one place: mono in, both ears out. */
+  function stageEars(ctx, h) {
+    var cv = ctx.createConvolver(), b = ctx.createBuffer(2, h[0].length, ctx.sampleRate);
+    b.getChannelData(0).set(h[0]); b.getChannelData(1).set(h[1]);
+    cv.normalize = false; cv.channelCount = 1; cv.channelCountMode = 'explicit';
+    cv.buffer = b;
+    return cv;
+  }
+  /** Render an offline context: `cb(buffer or null)`, once (an older WebKit's has no promise). */
+  function stageRender(oc, cb) {
+    var once = false, got = function (b) { if (once) return; once = true; cb(b || null); };
     oc.oncomplete = function (e) { got(e.renderedBuffer); };
     try {
       var p = oc.startRendering();
       if (p && p.then) p.then(got, function () { got(null); });
-    } catch (e2) { got(null); }
+    } catch (e) { got(null); }
+  }
+  /** Run `fns` one at a time, each in a slice of its own (never a long stretch on the page's thread; one that returns true is run again), then `done`. */
+  function stageSlices(fns, done) {
+    var i = 0;
+    (function next() {
+      if (i === fns.length) { done(); return; }
+      if (fns[i]() !== true) i++;
+      setTimeout(next, 0);
+    })();
+  }
+
+  /**
+   * One loop of water (an AudioBuffer, at its own rate), placed as `lay` says (STAGE.scene):
+   * crossed over at STAGE.xo. Below it each ear keeps its own channel, as without the stage (the
+   * water stays as wide as it is down there); above it, every place of the layer hears the
+   * channel it is fed, through what the HRTF does from there (the grid's, brought to the loop's
+   * rate) and the diffuse-field correction. Rendered offline, away from the page's thread, the
+   * placed part alone, going round: the render starts W.lead s before the loop's end, so what is
+   * kept begins with everything the end leaves ringing, and the loop closes on itself. Then, a
+   * stretch at a time on the page's thread: the placed part is brought to the power the loop has
+   * above the crossover, and the lows are added, late by as much as the places' HRTFs are (their
+   * mean onset), so the two halves meet in step. The rendered buffer is played as it is, from
+   * `ls` s on (no copy of it is made). `cb` gets { buf, ls, dur, bytes }, or null.
+   * opt: { hold(bytes) (what is held meanwhile, for the memory's count), eq: false (no correction),
+   * xo(type, sr) (another crossover: a test's) }.
+   */
+  function stageWater(grid, buf, ctx, lay, cb, opt) {
+    opt = opt || {};
+    var OAC = root.OfflineAudioContext || root.webkitOfflineAudioContext, W = STAGE.water, E = lay.e, hold = opt.hold || function () {};
+    var xo = opt.xo || stageLR4;
+    var Rd = buf.sampleRate, Nd = buf.length, q = 1, R, N, pre, oc, D = 0, i;
+    if (lay.rate && Rd > lay.rate && Rd % lay.rate === 0 && Nd % (Rd / lay.rate) === 0) q = Rd / lay.rate;
+    R = Rd / q; N = Nd / q; pre = Math.ceil(R * W.lead);
+    try {
+      oc = new OAC(2, N + pre, R);
+      var hi = oc.createGain(), last = hi, taps = {}, srcs = {}, conv = {}, ons = 0, nOn = 0;
+      if (opt.eq !== false) W.df.forEach(function (e) { if (e[1] < 0.45 * R) last = stageChain(oc, last, [stageBq(e[0], e[1], e[2], e[3], R)]); });
+      last.connect(oc.destination);
+      // one source for each place in the loop read, its channels split, each channel fed high-passed once
+      var tap = function (ch, off) {
+        var key = ch + off, s = srcs[off];
+        if (taps[key]) return taps[key];
+        if (!s) {
+          s = srcs[off] = { src: oc.createBufferSource(), sp: oc.createChannelSplitter(2) };
+          s.src.buffer = buf; s.src.loop = true; s.src.connect(s.sp);
+          s.src.start(0, (((Nd - pre * q + Math.round(off * N) * q) % Nd) + Nd) % Nd / Rd);
+        }
+        var g = oc.createGain();
+        if (ch === 'M') { g.gain.value = 0.5; s.sp.connect(g, 0); s.sp.connect(g, 1); }
+        else s.sp.connect(g, ch === 'R' ? 1 : 0);
+        return (taps[key] = stageChain(oc, g, xo('highpass', R)));
+      };
+      for (i = 0; i < E.length; i++) {
+        var e = E[i], az = stageAz(e[1]), g = oc.createGain(), out = g;
+        g.gain.value = Math.pow(10, e[2] / 20);
+        tap(e[0], e[4] || 0).connect(g);
+        if (e[3] && e[3] < 0.45 * R) { var p = Math.exp(-TAU * e[3] / R); out = oc.createIIRFilter([1 - p], [1, -p]); g.connect(out); }
+        if (!conv[az]) {
+          var h = stageHrir(grid, az, R);
+          conv[az] = stageEars(oc, h); conv[az].connect(hi);
+          ons += stageOnset(h[0]) + stageOnset(h[1]); nOn += 2;
+        }
+        out.connect(conv[az]);
+      }
+      D = nOn ? Math.round(ons / nOn) : 0;
+    } catch (e2) { cb(null); return; }
+    var bytes = 2 * (N + pre) * 4;
+    hold(bytes);
+    stageRender(oc, function (rb) {
+      if (!rb) { hold(-bytes); cb(null); return; }
+      var y = [rb.getChannelData(0), rb.getChannelData(1)], dry = [buf.getChannelData(0), buf.getChannelData(buf.numberOfChannels > 1 ? 1 : 0)];
+      var pd = 0, pp = 0, warm = Math.min(Nd, Math.round(Rd * 0.2));
+      var fns = [];
+      // the loop's own power above the crossover, each channel round once (after a warm-up), and the placed part's
+      [0, 1].forEach(function (c) {
+        fns.push(function () {
+          var f = stageRun(xo('highpass', Rd)), x = dry[c], k, v;
+          for (k = Nd - warm; k < Nd; k++) f(x[k]);
+          for (k = 0; k < Nd; k++) { v = f(x[k]); pd += v * v; }
+          for (k = pre; k < pre + N; k++) pp += y[c][k] * y[c][k];
+        });
+      });
+      // the placed part to that power, and the lows added: sample j of the render is the loop's
+      // (Nd - pre q + j q) mod Nd, and the lows are D samples late
+      [0, 1].forEach(function (c) {
+        fns.push(function () {
+          var k = pp > 0 ? Math.sqrt(pd / Nd / (pp / N)) : 1, f = stageRun(xo('lowpass', Rd)), x = dry[c], o = y[c], j, m, v = 0;
+          var at = (((Nd - pre * q - D * q - warm) % Nd) + Nd) % Nd;
+          for (m = 0; m < warm; m++) { f(x[at]); if (++at === Nd) at = 0; }
+          for (j = 0; j < N + pre; j++) {
+            for (m = 0; m < q; m++) { var u = f(x[at]); if (!m) v = u; if (++at === Nd) at = 0; }
+            o[j] = k * o[j] + v;
+          }
+        });
+      });
+      stageSlices(fns, function () { cb({ buf: rb, ls: pre / R, dur: N / R, bytes: bytes, D: D / R }); });
+    });
+  }
+
+  /**
+   * Where each drop of the reel falls (STAGE.drip): `ev` the drops in the order they fall
+   * ({ t } s), `r` the numbers drawn; the places go into each one's `at`. Every next one is drawn
+   * among those allowed after the one before (round the reel's end too).
+   */
+  function dripPlace(ev, r) {
+    var P = STAGE.drip, at = [], i, j, k;
+    P.at.forEach(function (a) { at.push(a); });
+    P.at.forEach(function (a) { at.push(-a); });
+    var lat = function (a) { var x = Math.abs(a); return x > 90 ? 180 - x : x; };
+    var fits = function (a, b) {
+      return a !== b && Math.abs(a - b) > P.gap && !(a * b > 0 && Math.abs(lat(a) - lat(b)) <= P.side);
+    };
+    for (var tries = 0; tries < 60; tries++) {
+      var ok = true;
+      for (i = 0; i < ev.length; i++) {
+        var prev = i ? ev[i - 1].at : null, can = [];
+        for (j = 0; j < at.length; j++) {
+          if (prev !== null && !fits(at[j], prev)) continue;
+          if (i === ev.length - 1 && ev.length > 1 && !fits(at[j], ev[0].at)) continue;
+          can.push(at[j]);
+        }
+        // and no four in a row as four before them, within P.rep s
+        var fresh = can.filter(function (a) {
+          if (i < 3) return true;
+          for (k = i - 1; k >= 3 && ev[i].t - ev[k].t < P.rep; k--) {
+            if (ev[k].at === a && ev[k - 1].at === ev[i - 1].at && ev[k - 2].at === ev[i - 2].at && ev[k - 3].at === ev[i - 3].at) return false;
+          }
+          return true;
+        });
+        if (fresh.length) can = fresh;
+        if (!can.length) { ok = false; break; }
+        ev[i].at = can[(r() * can.length) | 0];
+      }
+      if (ok) return ev;
+    }
+    return ev;
+  }
+
+  /**
+   * The drops (the reel layers of an ambience: `defs`, [{ L (DRIPS.a…), sr, seconds }]) as one
+   * stereo reel, every drop in a place of its own (dripPlace). Each loop of drops is made once
+   * more without its two ears (dripLoop's 'drop'), and played round the reel from a place in it
+   * of its own (`ph`, s) so they do not all begin together; the reel is long enough for each to
+   * come round at least three times, and ends where all three are quiet. Each drop goes to its
+   * place (and, later, softer and darker, to its echo's) through the grid's HRTF and the
+   * correction, its lows to both ears as they are; the places change between drops, in the
+   * silence before the next of the same loop. Rendered offline, round (from STAGE.drip.lead s
+   * before the end); brought to the power the drops have without the stage; and then the grotto's
+   * answer (dripLoop's 'room', both ears) is added unplaced, as it always sounded. `cb` gets the
+   * track { buf, ls, dur, ph, bytes } and the plan ({ len, ph, drops: [{ layer, t, at, echo,
+   * ms }] }), or null. opt: { hold, room: false (the grotto left out: a test's), alive() (false:
+   * give up) }.
+   */
+  function stageReel(grid, defs, seed, salt, cb, opt) {
+    opt = opt || {};
+    var OAC = root.OfflineAudioContext || root.webkitOfflineAudioContext, P = STAGE.drip, W = STAGE.water, hold = opt.hold || function () {};
+    var alive = opt.alive || function () { return true; }, sr = defs[0].sr, X = defs.length, drop = [], on = [], segE = [], n = [], len = [], x = 0, job = null;
+    var r = mulberry32(seed * 7919 + 17 + salt * 6151);
+    var fail = function () { cb(null); };
+    // 1. the drops of each loop, without their ears and the stone (a step at a time)
+    (function synth() {
+      if (!alive()) { fail(); return; }
+      if (x === X) { place(); return; }
+      if (!job) job = dripLoop(sr, defs[x].seconds, 0, seed, defs[x].L, 'drop');
+      var v = job();
+      if (typeof v === 'function') { job = v; setTimeout(synth, 0); return; }
+      job = null;
+      var d = v.drop, b;
+      n.push(Math.floor(sr * defs[x].seconds)); len.push(d.length); on.push(v.on);
+      // (what each drop holds, to the next drop's start: its share of the power the reel must have)
+      var e = [], k, j;
+      for (j = 0; j < v.on.length; j++) {
+        var a = Math.max(0, v.on[j] - Math.round(0.005 * sr)), z = j + 1 < v.on.length ? v.on[j + 1] - Math.round(0.005 * sr) : d.length, s = 0;
+        for (k = a; k < z; k++) s += d[k] * d[k];
+        e.push(s);
+      }
+      segE.push(e);
+      try { b = new (root.AudioBuffer)({ length: d.length, numberOfChannels: 1, sampleRate: sr }); } catch (e3) { b = null; }
+      if (!b) { fail(); return; }
+      b.getChannelData(0).set(d);
+      hold(d.length * 4);
+      drop.push(b);
+      x++;
+      setTimeout(synth, 0);
+    })();
+    var plan = null, Lr = 0, ph = [];
+    // 2. where the reel begins in each loop, how long it is, and each drop's place
+    function place() {
+      var q0 = Math.round(P.quiet[0] * sr), q1 = Math.round(P.quiet[1] * sr), i, j, m, t;
+      var quiet = function (k, p) {
+        for (var j2 = 0; j2 < on[k].length; j2++) { var d = ((on[k][j2] - p) % n[k] + n[k]) % n[k]; if (d < q1 || d >= n[k] - q0) return false; }
+        return true;
+      };
+      for (var tries = 0; tries < 200 && !Lr; tries++) {
+        for (i = 0; i < X; i++) { for (j = 0; j < 100; j++) { ph[i] = (r() * n[i]) | 0; if (quiet(i, ph[i])) break; } }
+        for (t = Math.ceil(P.len[0] * sr); t <= P.len[1] * sr && !Lr; t += Math.round(0.01 * sr)) {
+          for (i = 0; i < X && quiet(i, ph[i] + t); i++);
+          if (i === X) Lr = t;
+        }
+      }
+      if (!Lr) { fail(); return; }
+      var ev = [];
+      for (i = 0; i < X; i++) for (m = 0; m * n[i] - ph[i] < Lr; m++) for (j = 0; j < on[i].length; j++) {
+        t = m * n[i] - ph[i] + on[i][j];
+        if (t >= 0 && t < Lr) ev.push({ x: i, j: j, s: t, t: t / sr });
+      }
+      ev.sort(function (a, b) { return a.s - b.s; });
+      dripPlace(ev, r);
+      ev.forEach(function (e) {
+        var a = Math.abs(e.at) + P.turn;
+        e.echo = (e.at < 0 ? -1 : 1) * (a > P.max ? P.max : a);
+        e.ms = P.ms[0] + (P.ms[1] - P.ms[0]) * r();
+      });
+      plan = { len: Lr / sr, ph: ph.map(function (p) { return p / sr; }), drops: ev.map(function (e) { return { layer: e.x, t: e.t, at: e.at, echo: e.echo, ms: e.ms }; }) };
+      render(ev);
+    }
+    // 3. the reel, rendered
+    function render(ev) {
+      var pre = Math.ceil(sr * (W.lead + P.lead)), sw = Math.round(0.005 * sr), oc, bytes = 2 * (pre + Lr) * 4, i, k;
+      try {
+        oc = new OAC(2, pre + Lr, sr);
+        var hi = oc.createGain(), last = hi, conv = {}, ons = 0, nOn = 0;
+        W.df.forEach(function (e) { if (e[1] < 0.45 * sr) last = stageChain(oc, last, [stageBq(e[0], e[1], e[2], e[3], sr)]); });
+        last.connect(oc.destination);
+        var cv = function (az) {
+          if (!conv[az]) { var h = stageHrir(grid, az, sr); conv[az] = stageEars(oc, h); conv[az].connect(hi); if (Math.abs(az) < 180 && P.at.indexOf(Math.abs(az)) >= 0) { ons += stageOnset(h[0]) + stageOnset(h[1]); nOn += 2; } }
+          return conv[az];
+        };
+        var lay = [];
+        for (i = 0; i < X; i++) {
+          var inp = oc.createGain(), hp = stageChain(oc, inp, stageLR4('highpass', sr)), dl = oc.createDelay(0.05), p5 = Math.exp(-TAU * P.lp / sr);
+          var lpf = oc.createIIRFilter([1 - p5], [1, -p5]), eg = oc.createGain(), L = { inp: inp, at: {}, echo: {}, dl: dl, was: null };
+          eg.gain.value = Math.pow(10, P.db / 20);
+          hp.connect(dl); dl.connect(lpf); lpf.connect(eg);
+          for (k = 0; k < ev.length; k++) {
+            var e = ev[k];
+            if (e.x !== i) continue;
+            if (!L.at[e.at]) { L.at[e.at] = oc.createGain(); L.at[e.at].gain.value = 0; hp.connect(L.at[e.at]); L.at[e.at].connect(cv(e.at)); }
+            if (!L.echo[e.echo]) { L.echo[e.echo] = oc.createGain(); L.echo[e.echo].gain.value = 0; eg.connect(L.echo[e.echo]); L.echo[e.echo].connect(cv(e.echo)); }
+          }
+          lay.push(L);
+        }
+        var D = nOn ? Math.round(ons / nOn) : 0;
+        for (i = 0; i < X; i++) {
+          var lo = stageChain(oc, lay[i].inp, stageLR4('lowpass', sr)), dd = oc.createDelay(0.05);
+          dd.delayTime.value = D / sr;
+          lo.connect(dd); dd.connect(oc.destination);       // (one channel to two: both ears alike)
+        }
+        // every drop, in the order it falls on the render's time line: those of the reel's last
+        // `pre` once more before its start, so what they leave ringing goes round
+        var due = [];
+        ev.forEach(function (e) { due.push({ e: e, c: pre + e.s }); if (e.s >= Lr - pre) due.push({ e: e, c: pre + e.s - Lr }); });
+        due.sort(function (a, b) { return a.c - b.c; });
+        due.forEach(function (u) {
+          var e = u.e, Lx = lay[e.x], a = Math.max(0, on[e.x][e.j] - sw), z = e.j + 1 < on[e.x].length ? on[e.x][e.j + 1] - sw : len[e.x];
+          var c0 = u.c - (on[e.x][e.j] - a), skip = c0 < 0 ? -c0 : 0, T = (c0 + skip) / sr;
+          if (z - a - skip <= 0) return;
+          var s = oc.createBufferSource();
+          s.buffer = drop[e.x]; s.connect(Lx.inp);
+          s.start(T, (a + skip) / sr, (z - a - skip) / sr);
+          if (Lx.was) { Lx.at[Lx.was.at].gain.setValueAtTime(0, T); Lx.echo[Lx.was.echo].gain.setValueAtTime(0, T); }
+          Lx.at[e.at].gain.setValueAtTime(1, T); Lx.echo[e.echo].gain.setValueAtTime(1, T); Lx.dl.delayTime.setValueAtTime(e.ms / 1000, T);
+          Lx.was = e;
+        });
+      } catch (e4) { fail(); return; }
+      hold(bytes);
+      stageRender(oc, function (rb) {
+        // (the drops themselves are let go)
+        for (i = 0; i < X; i++) hold(-len[i] * 4);
+        drop = null;
+        if (!rb || !alive()) { hold(-bytes); fail(); return; }
+        var y = [rb.getChannelData(0), rb.getChannelData(1)], want = 0, got = 0, fns = [];
+        ev.forEach(function (e) { want += segE[e.x][e.j]; });
+        fns.push(function () {
+          for (var c = 0; c < 2; c++) for (var j = pre; j < pre + Lr; j++) got += y[c][j] * y[c][j];
+          var g = got > 0 ? Math.sqrt(want / (got / 2)) : 1;
+          for (c = 0; c < 2; c++) for (j = 0; j < pre + Lr; j++) y[c][j] *= g;
+        });
+        // 4. the grotto's answer, each ear, each loop round the reel as it falls (what rings on past the end, round to its start)
+        if (opt.room !== false) for (i = 0; i < X; i++) for (var c = 0; c < 2; c++) (function (i, c) {
+          var w = null, held = 0;
+          fns.push(function () {
+            if (!w) { w = dripLoop(sr, defs[i].seconds, c, seed, defs[i].L, 'room'); hold(held = (n[i] + Math.ceil(sr * 2.5)) * 4); }
+            var v = w();
+            if (typeof v === 'function') { w = v; return true; }    // (a step at a time, as the loop's own making)
+            var o = y[c], q1 = Math.round(P.quiet[1] * sr);
+            for (var m = 0; m * n[i] - ph[i] < Lr; m++) {
+              var s0 = m * n[i] - ph[i], k0 = Math.max(0, -s0), k1 = Math.min(v.length, Lr + q1 - s0);
+              for (var k2 = k0; k2 < k1; k2++) { var at = s0 + k2; o[pre + (at < Lr ? at : at - Lr)] += v[k2]; }
+            }
+            hold(-held);
+          });
+        })(i, c);
+        stageSlices(fns, function () {
+          if (!alive()) { hold(-bytes); fail(); return; }
+          cb({ buf: rb, ls: pre / sr, dur: Lr / sr, ph: plan.ph, bytes: bytes }, plan);
+        });
+      });
+    }
   }
 
   // (for the tests: the stage's numbers, its gains, its room, and the water's rendering)
-  HourglassAudio._stage = { STAGE: STAGE, gains: stageGains, room: stageRoom, water: stageWater, resample: stageResample, hears: stageHears };
+  HourglassAudio._stage = { STAGE: STAGE, gains: stageGains, room: stageRoom, water: stageWater, resample: stageResample, hears: stageHears,
+                            grid: stageGrid, reel: stageReel, place: dripPlace, bq: stageBq, lr4: stageLR4, az: stageAz, onset: stageOnset, hrir: stageHrir,
+                            drip: dripLoop, DRIPS: DRIPS };
 
   /**
    * Headphones, spatial (the stage, above): on, the sand is heard as an object in front of the
@@ -2930,6 +3328,10 @@
     // x: 0 built, 1 crossing in, 2 on, 3 crossing out, 4 gone
     var S = this._stage = { x: 0, xEnd: 0, s: 1, p: 0, th: NaN, flat: 0, flatAt: 0, at: null, conv: null, ir: null, baking: null,
                             nodes: [], src: [], tmp: new Float32Array(n) };
+    // the water's: its step, each ambience's reel of drops, a test's choices for its bakes, and what
+    // its bakes hold (memT: what a bake under way holds; memPeak: the most held at once)
+    S.step = this._waterStep(); S.dripPlan = {}; S.opt = {}; S.memT = 0; S.memPeak = 0; S.bakes = 0;
+    S.bakeBytes = function () { return self._bakeBytes(S); };
     var keep = function (nd) { S.nodes.push(nd); return nd; };
     // The still speakers into their correction (the first of its filters sums them); each ear's own
     // gain (the level, the character's trim and the balance); then one gain that is the crossfade and,
@@ -3067,8 +3469,9 @@
     try { g.cancelScheduledValues(t); } catch (e) {}
     xfade(g, t, d, v, true);
     xfade(S.lvl.gain, t, d, this._sandGain(), false);
-    // the water's send goes to the computed room (the desk's rings out by itself)
+    // the water's send goes to the computed room (the desk's rings out by itself), a little more of it
     this._ambWet.disconnect(this.conv); this._ambWet.connect(S.conv);
+    this._ambWet.gain.setTargetAtTime(STAGE.water.send[1], t, 0.1);
     this._ambSwap(true, t, d);
     S.x = 1; S.xEnd = t + d;
     this._stageLater(S.xEnd + 0.02, function () { self._stageCrossed(S); });
@@ -3085,6 +3488,7 @@
     try { lv.cancelScheduledValues(t); } catch (e) {}
     xfade(lv, t, d, lv.value, true);
     this._ambWet.disconnect(S.conv); this._ambWet.connect(this.conv);
+    this._ambWet.gain.setTargetAtTime(STAGE.water.send[0], t, 0.1);
     this._ambSwap(false, t, d);
     S.x = 3; S.xEnd = t + d;
     this._stageLater(S.xEnd + 0.02, function () { self._stageCrossed(S); });
@@ -3163,40 +3567,94 @@
   };
 
   /**
-   * Render the loops of the ambience `id` placed (stageWater, a layer at a time), then `done`:
-   * once, when they are made, when they cannot be, or after 3 s (the water then plays on as it
-   * is, and crosses over when they are made after all).
+   * Render the loops of the ambience `id` placed for the water's step (stageWater, a layer at a
+   * time; the drops in one reel, stageReel), then `done`: once, when they are made, when they
+   * cannot be, or after 3 s (the water then plays on as it is, and crosses over when they are made
+   * after all).
    */
   HourglassAudio.prototype._stageBake = function (id, done) {
-    var self = this, S = this._stage, bufs = S && S.ir && !this._ambBake[id] ? this._ambWrap(id) : null;
+    var self = this, S = this._stage, st = this._waterStep(), d = AMBIENCES[id];
+    var bufs = S && S.ir && d && d.layers && !this._ambPlaced(id, st) ? this._ambWrap(id) : null;
     if (!bufs) { if (done) done(); return; }
     var job = S.baking;
-    if (job && job.id === id) { job.wait.push(done); return; }
-    job = S.baking = { id: id, wait: [done], late: false };
-    var out = [], i = 0;
+    if (job && job.id === id && job.st === st) { job.wait.push(done); return; }
+    job = S.baking = { id: id, st: st, wait: [done], late: false, held: 0 };
+    var sc = STAGE.scene[id] || [], tracks = [], i = 0, salt = ++S.bakes, grid = null;
     var tell = function () { var w = job.wait; job.wait = []; for (var k = 0; k < w.length; k++) if (w[k]) w[k](); };
+    var hold = function (b) { job.held += b; self._stageMem(S, b); };
+    var alive = function () { return self._stage === S && S.x !== 4 && self.ambience === id; };
     var finish = function (ok) {
+      if (job.over) return;
+      job.over = true;
       if (S.baking === job) S.baking = null;
-      if (ok) { out.seed = bufs.seed; self._ambBake[id] = out; }
+      // (what it held meanwhile is let go; what it made is counted where it is kept)
+      self._stageMem(S, -job.held); job.held = 0;
+      if (ok) {
+        var set = { tracks: tracks, seed: bufs.seed, bytes: 0 };
+        tracks.forEach(function (T) { set.bytes += T.bytes; });
+        (self._ambBake[id] = self._ambBake[id] || {})[st] = set;
+        self._stageMem(S, 0);
+      }
       tell();
       if (ok && job.late) self._stageWater();
     };
     if (typeof this.ctx.startRendering !== 'function') setTimeout(function () { job.late = true; tell(); }, 3000);
-    (function next() {
-      if (self._stage !== S || S.x === 4 || self.ambience !== id) { finish(false); return; }
-      if (i === bufs.length) { finish(true); return; }
-      stageWater(S.ir.ears, bufs[i], self.ctx, function (b) {
-        if (!b) { finish(false); return; }
-        out.push(b); i++;
+    var next = function () {
+      if (!alive()) { finish(false); return; }
+      if (i === d.layers.length) { finish(true); return; }
+      var lay = sc[i] || STAGE.def;
+      if (lay.reel) {
+        // every layer of drops in one reel
+        var of = [], defs = [];
+        for (var j = i; j < d.layers.length && sc[j] && sc[j].reel; j++) { of.push(j); defs.push({ L: DRIPS[sc[j].reel], sr: d.layers[j].sr, seconds: d.layers[j].seconds }); }
+        stageReel(grid, defs, bufs.seed, salt, function (T, plan) {
+          if (!T) { finish(false); return; }
+          T.of = of; tracks.push(T); S.dripPlan[id] = plan;
+          i += of.length;
+          setTimeout(next, 0);
+        }, { hold: hold, alive: alive, room: S.opt.room });
+        return;
+      }
+      stageWater(grid, bufs[i], self.ctx, lay, function (T) {
+        if (!T) { finish(false); return; }
+        T.of = [i]; T.ph = [0]; tracks.push(T);
+        i++;
         setTimeout(next, 0);
-      });
-    })();
+      }, { hold: hold, eq: S.opt.eq });
+    };
+    stageGrid(this.ctx.sampleRate).then(function (g) {
+      if (!g) { finish(false); return; }
+      grid = g;
+      next();
+    }, function () { finish(false); });
+  };
+
+  /** The water's step: 'around' (everything placed, nothing moving by itself). */
+  HourglassAudio.prototype._waterStep = function () { return 'around'; };
+  /** The ambience `id` rendered placed for the step `st` (the water's, if not given): { tracks, seed, bytes }, or null. */
+  HourglassAudio.prototype._ambPlaced = function (id, st) {
+    var b = this._ambBake[id];
+    return (b && b[st || this._waterStep()]) || null;
+  };
+  /** What the stage's water holds now: every rendered loop kept (each buffer once), and what a bake under way holds. */
+  HourglassAudio.prototype._bakeBytes = function (S) {
+    var seen = [], n = 0, id, st;
+    for (id in this._ambBake) for (st in this._ambBake[id]) {
+      this._ambBake[id][st].tracks.forEach(function (T) { if (seen.indexOf(T.buf) < 0) { seen.push(T.buf); n += T.bytes; } });
+    }
+    return n + (S ? S.memT : 0);
+  };
+  /** A bake holds `b` bytes more (or fewer): counted, and the most held at once kept. */
+  HourglassAudio.prototype._stageMem = function (S, b) {
+    S.memT += b;
+    var now = this._bakeBytes(S);
+    if (now > S.memPeak) S.memPeak = now;
   };
 
   /** The water that plays, placed (the stage is in): rendered if it is not yet, then crossed over to. */
   HourglassAudio.prototype._stageWater = function () {
     var self = this, a = this._amb;
-    if (!this._spatial || !a || a.baked) return;
+    if (!this._spatial || !a || (a.set && a.set === this._ambPlaced(a.id))) return;
     this._stageBake(a.id, function () {
       if (self._spatial) self._ambSwap(true, self.ctx.currentTime + 0.01, STAGE.xf);
     });
@@ -3487,7 +3945,7 @@
     var play = function () { if (self.ambience === id) self._startAmbience(id, audition); };
     this._synthAmbience(id, function () {
       if (self.ambience !== id) return;
-      if (self._spatial && !self._ambBake[id]) self._stageBake(id, play);
+      if (self._spatial && !self._ambPlaced(id)) self._stageBake(id, play);
       else play();
     });
   };
@@ -3518,24 +3976,29 @@
     var bufs = this._ambWrap(id);
     if (!bufs) return;
     // (the stage: the same loops, rendered placed for it, where they are made)
-    var placed = this._spatial ? this._ambBake[id] : null, from = [];
+    var set = this._spatial ? this._ambPlaced(id) : null, from = [];
     var g = ctx.createGain(), srcs = [];
     g.gain.value = 0;
     g.connect(this.ambBus);
     for (i = 0; i < bufs.length; i++) {                  // the layers loop independently
-      var src = ctx.createBufferSource(), L = d.layers[i];
-      src.buffer = (placed || bufs)[i];
-      src.loop = true;
-      src.connect(g);
+      var L = d.layers[i];
       // from a whole sample of the layer's own rate: the same sound whatever rate its buffer got
       var at = audition && L.cue ? L.cue(L.seconds, bufs.seed) : rnd() * bufs[i].duration;
       at = Math.round(at * L.sr) % Math.floor(L.sr * L.seconds) / L.sr;
+      from.push(at);
+      if (set) continue;
+      var src = ctx.createBufferSource();
+      src.buffer = bufs[i];
+      src.loop = true;
+      src.connect(g);
       src.start(0, at);
-      srcs.push(src); from.push(at);
+      srcs.push(src);
     }
+    if (set) { var P = this._ambTracks(set.tracks, from, bufs, g, 0); srcs = P.srcs; from = P.at; }
     g.gain.setTargetAtTime(1, t, 0.4);
-    // (t0, at: when each loop began and where in it, for a change of buffers in mid-flow: _ambSwap)
-    this._amb = { id: id, srcs: srcs, g: g, baked: !!placed, t0: t, at: from };
+    // (t0, at: when each loop began and where in it, for a change of buffers in mid-flow: _ambSwap;
+    // set: the placed loops it plays, if any, a track each)
+    this._amb = { id: id, srcs: srcs, g: g, baked: !!set, set: set, tracks: set ? set.tracks : null, t0: t, at: from };
     if (audition) this._ambPreview = t + (d.audition || 5);   // counted from now: making it took a while
   };
   /** Fade out the ambience that is playing, then let it go. */
@@ -3559,36 +4022,67 @@
     }, 1800);
   };
   /**
+   * Sources for the placed tracks of an ambience, each where its layers are (`pos`: a time in each
+   * layer's loop), started at `t` into `g`: { srcs, at } (at: each track's place in its loop). A
+   * track holds one layer, or a reel of several (its first layer sets where it is; ph: where each
+   * layer is when the reel begins); its loop runs from `ls` (what comes before it leads into it).
+   */
+  HourglassAudio.prototype._ambTracks = function (tracks, pos, bufs, g, t) {
+    var ctx = this.ctx, srcs = [], at = [];
+    for (var j = 0; j < tracks.length; j++) {
+      var T = tracks[j], src = ctx.createBufferSource();
+      var x = pos[T.of[0]] - T.ph[0];
+      x = ((x % T.dur) + T.dur) % T.dur;
+      src.buffer = T.buf;
+      src.loop = true;
+      if (T.ls > 0) src.loopStart = T.ls;
+      src.connect(g);
+      src.start(t, T.ls + x);
+      srcs.push(src); at.push(x);
+    }
+    return { srcs: srcs, at: at };
+  };
+  /**
    * The ambience that plays goes on from other buffers of the same loops, with no break: the ones
-   * rendered for the stage (`placed`), or the loops as they were made. New sources start at t
-   * where the playing ones will be, and the two cross over d s; then the old ones are let go.
+   * rendered for the stage's step (`placed`), or the loops as they were made. New sources start at
+   * t where the playing ones will be, and the two cross over d s; then the old ones are let go.
    */
   HourglassAudio.prototype._ambSwap = function (placed, t, d) {
-    var old = this._amb, ctx = this.ctx, bufs, i;
-    if (!old || old.baked === !!placed) return;
-    bufs = placed ? this._ambBake[old.id] : this._ambBuf[old.id];
+    var old = this._amb, ctx = this.ctx, bufs, i, k;
+    if (!old) return;
+    var set = placed ? this._ambPlaced(old.id) : null;
+    if (placed ? (!set || set === old.set) : !old.set) return;
+    bufs = this._ambBuf[old.id];
     if (!bufs) return;
+    // where each layer will be at t
+    var pos = [], dt = t - old.t0;
+    if (!old.tracks) for (i = 0; i < bufs.length; i++) pos[i] = (old.at[i] + dt) % bufs[i].duration;
+    else for (i = 0; i < old.tracks.length; i++) {
+      var T = old.tracks[i], x = (old.at[i] + dt) % T.dur;
+      for (k = 0; k < T.of.length; k++) pos[T.of[k]] = (x + T.ph[k]) % bufs[T.of[k]].duration;
+    }
     var g = ctx.createGain(), srcs = [], from = [], og = old.g.gain;
     g.gain.value = 0;
     g.connect(this.ambBus);
-    for (i = 0; i < bufs.length; i++) {
-      var src = ctx.createBufferSource(), at = (old.at[i] + (t - old.t0)) % bufs[i].duration;
+    if (set) { var P = this._ambTracks(set.tracks, pos, bufs, g, t); srcs = P.srcs; from = P.at; }
+    else for (i = 0; i < bufs.length; i++) {
+      var src = ctx.createBufferSource();
       src.buffer = bufs[i];
       src.loop = true;
       src.connect(g);
-      src.start(t, at);
-      srcs.push(src); from.push(at);
-      try { old.srcs[i].stop(t + d + 0.05); } catch (e) {}
+      src.start(t, pos[i]);
+      srcs.push(src); from.push(pos[i]);
     }
+    for (i = 0; i < old.srcs.length; i++) { try { old.srcs[i].stop(t + d + 0.05); } catch (e) {} }
     // (two straight lines each, through 0.71 half way: near enough to equal power. Not curves: a
     // change of ambience during the crossing may still fade these by its own rule)
     var v0 = og.value;
     g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.707, t + d / 2); g.gain.linearRampToValueAtTime(1, t + d);
     try { og.cancelScheduledValues(t); } catch (e2) {}
     og.setValueAtTime(v0, t); og.linearRampToValueAtTime(0.707 * v0, t + d / 2); og.linearRampToValueAtTime(0, t + d);
-    this._amb = { id: old.id, srcs: srcs, g: g, baked: !!placed, t0: t, at: from, swapEnd: t + d };
+    this._amb = { id: old.id, srcs: srcs, g: g, baked: !!set, set: set, tracks: set ? set.tracks : null, t0: t, at: from, swapEnd: t + d };
     this._stageLater(t + d + 0.1, function () {
-      for (var k = 0; k < old.srcs.length; k++) { try { old.srcs[k].disconnect(); } catch (e) {} }
+      for (var k2 = 0; k2 < old.srcs.length; k2++) { try { old.srcs[k2].disconnect(); } catch (e) {} }
       try { old.g.disconnect(); } catch (e3) {}
       old.srcs = [];
     });

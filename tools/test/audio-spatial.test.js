@@ -29,13 +29,24 @@
  *         jump in either ear. Controls: placing every frame schedules; a stage that does not
  *         swap its ends with the glass jumps.
  *   WATER each ambience is played from loops rendered for the stage, within 1 dB of itself
- *         without it, wide, with nothing more in the graph; what a loop's left channel holds
- *         is heard in front on the left and again, later, quieter and darker, from behind; a
- *         rendered loop closes without a click; the fade before the end, the Ambience level and
- *         a change of ambience work as without the stage; the water chosen away in the middle of
- *         the crossover fades as it does after it. Controls: rendered without the directions
- *         behind; rendered from its start, not going round; water sent round its bus; for the
- *         fade, the engine as at 2c9b67a (HOURGLASS_SPATIAL_AUDIO, HOURGLASS_SPATIAL_ONLY=water).
+ *         without it, wide, with nothing more in the graph (drips: its three loops of drops one
+ *         reel, 2 sources where it had 4), holding no more than 16 MB at most (MEM); a rendered
+ *         loop closes without a click; the fade before the end, the Ambience level and a change
+ *         of ambience work as without the stage; the water chosen away in the middle of the
+ *         crossover fades as it does after it. SCENE: a click in a layer's left channel comes
+ *         out from each of its places on that channel, at its azimuth, share of the loop and
+ *         level. FRONTFREE: no place within 25 degrees of ahead, none at 90. XOVER: the crossover
+ *         sums flat; XMID: through the real HRIRs no step at the corner (100..600 Hz within
+ *         1.5 dB of a line); XLOW: the lows of each ear kept within 0.5 dB; LOWIACC: the lows as
+ *         wide as without the stage; BANK: the brook on the left; DRIPS: each drop in a place of
+ *         its own; DRIPREP: no run of places again within 60 s; NOSELF, NOSELF-OCEAN: the placed
+ *         water stands still; CLICK: no step at the crossovers to and from the rendered loops.
+ *         Controls: a reel twice as long; a place at 20 degrees; the channels swapped; a Q 0.5
+ *         pair; no diffuse-field correction; the release before the water was placed
+ *         (HOURGLASS_SPATIAL_REF, default 9426982) for LOWIACC, XLOW, BANK and DRIPS; a reel of
+ *         62 s; a slow sweep of the balance; no crossfade; rendered from its start, not going
+ *         round; water sent round its bus; for the fade, the engine as at 2c9b67a
+ *         (HOURGLASS_SPATIAL_AUDIO, HOURGLASS_SPATIAL_ONLY=water).
  *   BOWL  within 1 dB of the bowl without the stage at Bowl 50 and 100 and rung again (Rings);
  *         to the right and steady, second by second and by the quarter second; its place in
  *         the mix only while it rings; stopped by a tap; the switch thrown while it rings
@@ -72,8 +83,9 @@
  *
  *   node tools/test/audio-spatial.test.js [port]      (argv[2], else $PORT, else 8811)
  *   HOURGLASS_SPATIAL_PRINT=1 prints every measure; HOURGLASS_SPATIAL_ONLY=<regexp> runs only
- *   those groups (off, level, place, turn, image, still, water, bowl, switch, hidden, fail, pose, start,
- *   cost); HOURGLASS_SPATIAL_AUDIO=<file> holds another copy of sound/audio.js to them
+ *   those groups (off, level, place, turn, image, still, water, water-scene, water-xover, water-lows,
+ *   water-drips, water-noself, water-click, bowl, switch, hidden, fail, pose, start, cost: "water"
+ *   alone as the regexp runs all the water's); HOURGLASS_SPATIAL_AUDIO=<file> holds another copy of sound/audio.js to them
  */
 'use strict';
 var childProcess = require('child_process');
@@ -87,6 +99,7 @@ var PORT = +(process.argv[2] || process.env.PORT || 8811);
 var BASE = 'http://127.0.0.1:' + PORT;
 var SOUND_BASE = process.env.HOURGLASS_SPATIAL_BASE || '83273ab';
 var PRINT = !!process.env.HOURGLASS_SPATIAL_PRINT;
+var SOUND_REF = process.env.HOURGLASS_SPATIAL_REF || '9426982';           // (the release before the water was placed round the listener: the water's controls, HourglassAudioRef)
 var ENGINE = process.env.HOURGLASS_SPATIAL_AUDIO || '';                    // (another copy of sound/audio.js to hold to these checks: a merge being tried)
 var COST_ROUNDS = 9;                                                       // (the COST group's rounds: see there)
 var WATCHDOG_MS = +process.env.HOURGLASS_SPATIAL_WATCHDOG_MS || 90000;     // (set small to try the retry: every render then counts as hung)
@@ -282,6 +295,76 @@ function harness() {
     var a = Math.floor(t0 * SR), b = Math.min(o.L.length, Math.floor(t1 * SR));
     return r2(db(0.5 * (pw(o.L, a, b) + pw(o.R, a, b))));
   };
+  /* ---- the water's measures (any rate) ---- */
+  function bq2(x, type, f, q, sr) {
+    var w = 2 * Math.PI * f / sr, c = Math.cos(w), s = Math.sin(w), al = s / (2 * q), b0, b1, b2, a0 = 1 + al, a1 = -2 * c, a2 = 1 - al;
+    if (type === 'lp') { b0 = (1 - c) / 2; b1 = 1 - c; b2 = (1 - c) / 2; } else { b0 = (1 + c) / 2; b1 = -(1 + c); b2 = (1 + c) / 2; }
+    var y = new Float64Array(x.length), x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+    for (var i = 0; i < x.length; i++) { var v = (b0 * x[i] + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2) / a0; x2 = x1; x1 = x[i]; y2 = y1; y1 = v; y[i] = v; }
+    return y;
+  }
+  /** x band-passed lo..hi Hz (fourth-order Butterworth each side; 0: that side open), at the rate sr. */
+  window.__band = function (x, lo, hi, sr) {
+    var y = x;
+    if (lo) y = bq2(bq2(y, 'hp', lo, 0.5412, sr), 'hp', lo, 1.3066, sr);
+    if (hi) y = bq2(bq2(y, 'lp', hi, 0.5412, sr), 'lp', hi, 1.3066, sr);
+    return y;
+  };
+  window.__pw = pw;
+  /** IACC of the octave about fc (the largest normalised cross-correlation within +-1 ms) over [t0, t1). */
+  window.__iacc = function (o, fc, t0, t1) {
+    var l = window.__band(o.L, fc / Math.SQRT2, fc * Math.SQRT2, SR), r = window.__band(o.R, fc / Math.SQRT2, fc * Math.SQRT2, SR);
+    var a = Math.floor(t0 * SR), b = Math.floor(t1 * SR), M = SR / 1000, best = 0, el = 0, er = 0, i;
+    for (i = a; i < b; i++) { el += l[i] * l[i]; er += r[i] * r[i]; }
+    for (var d = -M; d <= M; d++) { var s = 0; for (i = a + M; i < b - M; i++) s += l[i] * r[i + d]; if (Math.abs(s) > Math.abs(best)) best = s; }
+    return r2(Math.abs(best) / Math.sqrt(el * er + 1e-30));
+  };
+  /** |X(f)|^2 of x[a .. a+n) at the frequency f, at the rate sr. */
+  window.__pf = function (x, a, n, f, sr) {
+    var w = 2 * Math.PI * f / sr, re = 0, im = 0;
+    for (var i = 0; i < n; i++) { var v = x[a + i] || 0; if (v) { re += v * Math.cos(w * i); im -= v * Math.sin(w * i); } }
+    return re * re + im * im;
+  };
+  /**
+   * The level difference (right minus left, dB) in lo..hi Hz, in windows of w s every `step` s
+   * over [t0, t1): its range, and its largest normalised autocorrelation at lags 2..30 s away
+   * from (+-w: a series of w s windows stays like itself that far about a repeat) every multiple
+   * of the lengths in `loops` (s); `lags`: how many lags were left to look at (none: a water that
+   * repeats itself more often than that cannot be told by its autocorrelation, only by its range).
+   */
+  window.__ildSeries = function (o, lo, hi, t0, t1, w, step, loops) {
+    var l = window.__band(o.L, lo, hi, SR), r = window.__band(o.R, lo, hi, SR), x = [], t, i, k;
+    for (t = t0; t + w <= t1 + 1e-9; t += step) { var a = Math.floor(t * SR), b = Math.floor((t + w) * SR); x.push(db(pw(r, a, b)) - db(pw(l, a, b))); }
+    var mn = Math.min.apply(null, x), mx = Math.max.apply(null, x), m = 0;
+    x.forEach(function (v) { m += v / x.length; });
+    var y = x.map(function (v) { return v - m; }), worst = -1, at = 0, nl = 0;
+    for (k = Math.round(2 / step); k <= Math.round(30 / step) && k < y.length - 4; k++) {
+      var lag = k * step;
+      if ((loops || []).some(function (L) { var j = Math.round(lag / L); return j > 0 && Math.abs(lag - j * L) <= w; })) continue;
+      nl++;
+      var s = 0, e1 = 0, e2 = 0;
+      for (i = 0; i + k < y.length; i++) { s += y[i] * y[i + k]; e1 += y[i] * y[i]; e2 += y[i + k] * y[i + k]; }
+      var c = s / Math.sqrt(e1 * e2 + 1e-30);
+      if (c > worst) { worst = c; at = lag; }
+    }
+    return { range: r2(mx - mn), ac: r2(worst), lag: r2(at), n: x.length, lags: nl };
+  };
+  /** Where an impulse begins in x[a .. b): its first sample at or above a tenth of `pk` (else of its own peak there), or -1. */
+  window.__onset = function (x, a, b, pk) {
+    if (pk == null) { pk = 0; for (var j = a; j < b; j++) pk = Math.max(pk, Math.abs(x[j])); }
+    for (var i = a; i < b; i++) if (Math.abs(x[i]) >= 0.1 * pk) return i;
+    return -1;
+  };
+  /** The places of the water's scenes (and of the default, and of the drops) that are within 25 degrees of ahead or at +-90. */
+  window.__frontFree = function (S) {
+    var bad = [], look = function (a, what) { var x = Math.abs(((a + 540) % 360) - 180); if (x < 25 || x === 90) bad.push(what + ' at ' + a); };
+    Object.keys(S.scene).forEach(function (id) {
+      S.scene[id].forEach(function (lay, i) { (lay.e || []).forEach(function (e) { look(e[1], id + ' layer ' + i); }); });
+    });
+    S.def.e.forEach(function (e) { look(e[1], 'the default'); });
+    S.drip.at.forEach(function (a) { look(a, 'a drop'); look(-a, 'a drop'); });
+    return bad;
+  };
   /** Switch the stage on from inside a scene's each(): a promise the render waits for. */
   window.__on = function (a) { return a.setSpatial(true); };
 }
@@ -327,6 +410,8 @@ async function main() {
   var browser = await chromium.launch();
   var baseSrc = childProcess.execFileSync('git', ['show', SOUND_BASE + ':' + AUDIO.slice(1)], { cwd: ROOT, encoding: 'utf8' })
     .replace('root.HourglassAudio = HourglassAudio;', 'root.HourglassAudioBase = HourglassAudio;');
+  var refSrc = childProcess.execFileSync('git', ['show', SOUND_REF + ':' + AUDIO.slice(1)], { cwd: ROOT, encoding: 'utf8' })
+    .replace('root.HourglassAudio = HourglassAudio;', 'root.HourglassAudioRef = HourglassAudio;');
   var page = null;
   /** A fresh page; after a hang, a fresh browser too (one whose render hung may not close a page or open another). */
   async function fresh(hard) {
@@ -341,9 +426,10 @@ async function main() {
     page = await browser.newPage();
     page.on('pageerror', function (e) { console.log('INFO page error  ' + e.message); });
     await page.route(BASE + '/__spatial.html', function (r) {
-      r.fulfill({ contentType: 'text/html', body: '<!doctype html><meta charset="utf-8"><script src="' + AUDIO + '"></script><script src="/__base-audio.js"></script>' });
+      r.fulfill({ contentType: 'text/html', body: '<!doctype html><meta charset="utf-8"><script src="' + AUDIO + '"></script><script src="/__base-audio.js"></script><script src="/__ref-audio.js"></script>' });
     });
     await page.route(BASE + '/__base-audio.js', function (r) { r.fulfill({ contentType: 'text/javascript', body: baseSrc }); });
+    await page.route(BASE + '/__ref-audio.js', function (r) { r.fulfill({ contentType: 'text/javascript', body: refSrc }); });
     if (ENGINE) await page.route(BASE + AUDIO, function (r) { r.fulfill({ contentType: 'text/javascript', body: fs.readFileSync(ENGINE, 'utf8') }); });
     await page.goto(BASE + '/__spatial.html');
     await page.evaluate(harness);
@@ -602,50 +688,398 @@ async function main() {
     if (want('water')) {
     /* ---- WATER: the ambiences placed, at their level, their loops closed, their ways kept -- */
     var ambs = await page.evaluate(function () { return Object.keys(window.HourglassAudio.AMBIENCES).filter(function (k) { return k !== 'none' && k !== 'tone'; }); });
+    var memWorst = 0;
     for (var ai = 0; ai < ambs.length; ai++) {
       var wt = await job('water ' + ambs[ai], async function (id) {
         var sc = function (sp) { return window.__scene({ dur: 16, rate: 0, flow: 0, spatial: sp, seed: 7, ambience: id, frame: function () { return { running: true, ambient: true }; } }); };
-        var o0 = await sc(false), o1 = await sc(true);
+        var o0 = await sc(false), o1 = await sc(true), S = o1.a._stage;
         return { off: window.__measure(o0, 3, 16), on: window.__measure(o1, 3, 16), placed: !!(o1.a._amb && o1.a._amb.baked), panners: o1.panners,
-                 srcs: [o0.a._amb.srcs.length, o1.a._amb.srcs.length], speakers: window.HourglassAudio._stage.STAGE.ring.length + 2 + window.HourglassAudio._stage.STAGE.bowl.at.length };
+                 srcs: [o0.a._amb.srcs.length, o1.a._amb.srcs.length], speakers: window.HourglassAudio._stage.STAGE.ring.length + 2 + window.HourglassAudio._stage.STAGE.bowl.at.length,
+                 mem: { peak: S.memPeak, held: S.bakeBytes() } };
       }, ambs[ai]);
       var dw = wt.on.rms - wt.off.rms, bw2 = wt.on.bands.map(function (b, i) { return Math.round((b - wt.off.bands[i]) * 10) / 10; });
       var wline = ambs[ai] + ': level ' + (dw >= 0 ? '+' : '') + dw.toFixed(2) + ' dB, octaves 250-8k ' + bw2.join(' ') + ', the ears correlate ' + wt.off.corr + ' -> ' + wt.on.corr;
       lines.push('water ' + wline);
       report(wt.placed && Math.abs(dw) <= 1, 'WATER ' + ambs[ai] + ': played from loops rendered for the stage, within 1 dB of the same water without it', wline);
-      report(wt.on.corr > -0.3 && wt.on.corr <= Math.max(0.6, wt.off.corr + 0.05) && wt.panners === wt.speakers && wt.srcs[0] === wt.srcs[1],
-             'WATER ' + ambs[ai] + ': wide (the ears correlate under 0.6, or no more than its own two channels do), and nothing more in the graph for it: as many sources as without the stage, no speaker of its own',
+      // (the drops' three loops are one reel of drops placed one by one: one source for the three, so
+      // drips plays from 2 sources where it had 4; every other ambience from as many as without the stage)
+      var srcOk = ambs[ai] === 'drips' ? wt.srcs[1] === 2 : wt.srcs[1] === wt.srcs[0];
+      report(wt.on.corr > -0.3 && wt.on.corr <= Math.max(0.6, wt.off.corr + 0.05) && wt.panners === wt.speakers && srcOk,
+             'WATER ' + ambs[ai] + ': wide (the ears correlate under 0.6, or no more than its own two channels do), and nothing more in the graph for it: as many sources as without the stage (drips: its three loops of drops one reel, 2), no speaker of its own',
              'corr ' + wt.on.corr + '; ' + wt.srcs.join(' and ') + ' sources; ' + wt.panners + ' panners made, the stage\'s ' + wt.speakers);
+      memWorst = Math.max(memWorst, wt.mem.peak);
+      report(wt.mem.peak <= 16e6 && wt.mem.peak >= wt.mem.held && wt.mem.held > 0, 'MEM ' + ambs[ai] + ': what the stage holds for the water, at its most while its loops are rendered and crossed over to, is no more than 16 MB',
+             'at most ' + (wt.mem.peak / 1e6).toFixed(2) + ' MB, kept ' + (wt.mem.held / 1e6).toFixed(2) + ' MB');
     }
-    var behind = await job('water behind', async function () {
-      // one loop rendered for the stage by itself: a second of silence with a click in its left channel
-      var A = window.HourglassAudio, st = A._stage, SR = 48000, W = st.STAGE.water;
-      var ir = await st.room(SR), ctx = new OfflineAudioContext(2, 128, SR), buf = ctx.createBuffer(2, SR, SR);
-      buf.getChannelData(0)[SR / 2] = 1;
-      var run = function () { return new Promise(function (res) { st.water(ir.ears, buf, ctx, res); }); };
-      var parts = function (b) {
-        // by time after the click's first arrival: the 11 ms the front takes, then what comes later; both ears; and the share above 6 kHz
-        var o = { L: b.getChannelData(0), R: b.getChannelData(1) }, a = SR / 2, first = a;
-        while (first < SR - 1 && Math.abs(o.L[first]) < 1e-4 && Math.abs(o.R[first]) < 1e-4) first++;
-        var e = function (x, i0, i1) { var s = 0; for (var i = i0; i < i1; i++) s += x[i] * x[i]; return s; };
-        var hp = function (x) { var y = new Float32Array(x.length), p = 0, q = 0, k = Math.exp(-2 * Math.PI * 6000 / SR); for (var i = 0; i < x.length; i++) { q = k * (q + x[i] - p); p = x[i]; y[i] = q; } return y; };
-        var cut = first + Math.round(0.011 * SR), end = first + Math.round(0.06 * SR), hl = hp(o.L), hr = hp(o.R);
-        var early = e(o.L, first, cut) + e(o.R, first, cut), late = e(o.L, cut, end) + e(o.R, cut, end);
-        return { late: 10 * Math.log10(late / early + 1e-12), earlyHi: (e(hl, first, cut) + e(hr, first, cut)) / early, lateHi: (e(hl, cut, end) + e(hr, cut, end)) / (late + 1e-30),
-                 ildEarly: 10 * Math.log10(e(o.R, first, cut) / e(o.L, first, cut)), ildLate: 10 * Math.log10((e(o.R, cut, end) + 1e-30) / (e(o.L, cut, end) + 1e-30)), ms: (first - a) / SR * 1000 };
-      };
-      var both = parts(await run()), keep = W.back;
-      W.back = 0;
-      var front = parts(await run());
-      W.back = keep;
-      return { both: both, front: front };
+    var memC = await job('water mem control', async function () {
+      // control: the reel of drops twice as long (the k of a loop doubled)
+      var P = window.HourglassAudio._stage.STAGE.drip, len = P.len;
+      P.len = [len[0] * 2, len[1] * 2];
+      try {
+        var o = await window.__scene({ dur: 3, rate: 0, flow: 0, spatial: true, seed: 7, ambience: 'drips', frame: function () { return { running: true, ambient: true }; } });
+        return o.a._stage.memPeak;
+      } finally { P.len = len; }
     });
-    var r1 = function (v) { return Math.round(v * 10) / 10; };
-    report(behind.both.late > -12 && behind.both.late < -2 && behind.both.lateHi < 0.7 * behind.both.earlyHi && behind.both.ildEarly < -3 && behind.both.ildLate < -3,
-           'WATER: a click in a loop\'s left channel is heard from the front left, and again from behind on the left: later, quieter and darker',
-           'what arrives after the first 11 ms is ' + r1(behind.both.late) + ' dB under what arrives in them; its share above 6 kHz ' + behind.both.lateHi.toFixed(2) + ' against ' + behind.both.earlyHi.toFixed(2) +
-           '; right against left ' + r1(behind.both.ildEarly) + ' dB, then ' + r1(behind.both.ildLate) + ' dB');
-    report(behind.front.late < -25, 'CONTROL: rendered without the two directions behind, nothing arrives later', r1(behind.front.late) + ' dB');
+    report(memC > 16e6, 'CONTROL: the reel of drops twice as long holds more than 16 MB', (memC / 1e6).toFixed(2) + ' MB at most');
+
+    }
+    if (want('water-scene')) {
+    var front = await page.evaluate(function () {
+      var S = window.HourglassAudio._stage.STAGE, ok = window.__frontFree(S), keep = S.scene.brook[0].e;
+      S.scene.brook[0].e = keep.concat([['L', 20, 0, 0, 0]]);
+      var bad = window.__frontFree(S);
+      S.scene.brook[0].e = keep;
+      var n = 0;
+      Object.keys(S.scene).forEach(function (id) { S.scene[id].forEach(function (l) { n += (l.e || []).length; }); });
+      return { ok: ok, bad: bad, n: n };
+    });
+    report(front.ok.length === 0, 'FRONTFREE: no place of the water within 25 degrees of ahead, none at exactly 90 (every scene, the default, the drops\' places)', front.n + ' places in the scenes; ' + (front.ok.join(', ') || 'none out'));
+    report(front.bad.length > 0, 'CONTROL: a scene with a place at 20 degrees is found out', front.bad.join(', '));
+
+    var scene = await job('water scene', async function () {
+      // SCENE: a click in each layer's left channel, rendered for the stage as the engine renders it,
+      // comes out from each of that layer's places fed by the left channel: at its azimuth (the onset
+      // difference of the ears above 1.5 kHz, each ear's first sample above a tenth of its own peak,
+      // within 100 us of the grid HRIR's own there), at its share
+      // of the loop, and at its level against the layer's other places (within 1 dB of what its gain,
+      // its low-pass and the HRIR there give). Control: the scene with its channels swapped.
+      var A = window.HourglassAudio, st = A._stage, S = st.STAGE, grid = await st.grid(48000), ctx = new OfflineAudioContext(2, 128, 48000);
+      var hp = function (x, sr) { return window.__band(x, 1500, 0, sr); };
+      var one = function (lay, L) {
+        var n = Math.floor(L.sr * L.seconds), buf = ctx.createBuffer(2, n, L.sr), pos = Math.round(0.2 * n / 4) * 4;
+        buf.getChannelData(0)[pos] = 1;
+        return new Promise(function (res) { st.water(grid, buf, ctx, lay, res); }).then(function (T) { return { T: T, pos: pos, n: n }; });
+      };
+      var iir = function (x, cs) {
+        var y = Float64Array.from(x);
+        cs.forEach(function (c) { var x1 = 0, x2 = 0, y1 = 0, y2 = 0; for (var i = 0; i < y.length; i++) { var v = c.b[0] * y[i] + c.b[1] * x1 + c.b[2] * x2 - c.a[1] * y1 - c.a[2] * y2; x2 = x1; x1 = y[i]; y2 = y1; y1 = v; y[i] = v; } });
+        return y;
+      };
+      var expect = function (e, R) {
+        // the place's HRIR through what the engine puts before and after it: the crossover's upper half, the low-pass, the correction
+        var cs = st.lr4('highpass', R).concat(S.water.df.filter(function (f) { return f[1] < 0.45 * R; }).map(function (f) { return st.bq(f[0], f[1], f[2], f[3], R); }));
+        var pad = function (x) { var y = new Float64Array(x.length + Math.round(0.03 * R)); y.set(x); return y; };
+        var h = st.hrir(grid, e[1], R), l = pad(iir(h[0], cs)), r = pad(iir(h[1], cs)), en = 0, k;
+        if (e[3] && e[3] < 0.45 * R) { var p = Math.exp(-2 * Math.PI * e[3] / R), y = 0, z = 0; for (k = 0; k < l.length; k++) { y = (1 - p) * l[k] + p * y; l[k] = y; z = (1 - p) * r[k] + p * z; r[k] = z; } }
+        l = hp(l, R); r = hp(r, R);
+        for (k = 0; k < l.length; k++) en += l[k] * l[k] + r[k] * r[k];
+        return { itd: (window.__onset(l, 0, l.length) - window.__onset(r, 0, r.length)) / R * 1e6, db: e[2] + 10 * Math.log10(en) };
+      };
+      var run = async function (swap) {
+        var out = [];
+        for (var id of Object.keys(A.AMBIENCES)) {
+          if (id === 'none' || id === 'tone') continue;
+          var d = A.AMBIENCES[id], sc = S.scene[id] || [];
+          for (var i = 0; i < d.layers.length; i++) {
+            var lay = sc[i] || S.def;
+            if (lay.reel) continue;
+            var Ls = lay.e.filter(function (e) { return e[0] === 'L'; });
+            if (!Ls.length) continue;
+            var use = swap ? { e: lay.e.map(function (e) { return [e[0] === 'L' ? 'R' : (e[0] === 'R' ? 'L' : e[0])].concat(e.slice(1)); }), rate: lay.rate } : lay;
+            var r = await one(use, d.layers[i]), T = r.T, R = T.buf.sampleRate, q = Math.round(d.layers[i].sr / R), N = Math.round(T.dur * R), pre = Math.round(T.ls * R);
+            var yl = hp(T.buf.getChannelData(0), R), yr = hp(T.buf.getChannelData(1), R), got = [];
+            Ls.forEach(function (e) {
+              var w = pre + ((((r.pos / q - Math.round((e[4] || 0) * N)) % N) + N) % N), a = w - 4, b = w + Math.round(0.02 * R), pk = 0, en = 0, k;
+              for (k = a; k < b; k++) pk = Math.max(pk, Math.abs(yl[k]), Math.abs(yr[k]));
+              for (k = a; k < b; k++) en += yl[k] * yl[k] + yr[k] * yr[k];
+              var x = expect(e, R), ol = window.__onset(yl, a, b), or = window.__onset(yr, a, b);
+              got.push({ az: e[1], itd: Math.round((ol - or) / R * 1e6), want: Math.round(x.itd), db: 10 * Math.log10(en + 1e-30), wdb: x.db, quiet: pk < 1e-4 });
+            });
+            var ok = got.every(function (g) { return !g.quiet && Math.abs(g.itd - g.want) <= 100; });
+            var lvl = got.map(function (g) { return Math.round(((g.db - got[0].db) - (g.wdb - got[0].wdb)) * 100) / 100; });
+            if (lvl.some(function (v) { return Math.abs(v) > 1; })) ok = false;
+            out.push({ what: id + ' ' + i, ok: ok, got: got.map(function (g, k) { return g.az + ': ' + g.itd + '/' + g.want + ' us' + (k ? ' ' + lvl[k] + ' dB' : ''); }).join(', ') });
+          }
+        }
+        return out;
+      };
+      return { ok: await run(false), swapped: await run(true) };
+    });
+    report(scene.ok.every(function (s) { return s.ok; }), 'SCENE: a click in each layer\'s left channel comes out from each of its places fed by that channel: at its azimuth (ITD within 100 us of the HRIR\'s there), its share of the loop and its level against the others (within 1 dB)',
+           scene.ok.map(function (s) { return s.what + ' [' + s.got + ']' + (s.ok ? '' : ' OUT'); }).join('; '));
+    report(!scene.swapped.every(function (s) { return s.ok; }), 'CONTROL: the scenes with their channels swapped are found out',
+           scene.swapped.filter(function (s) { return !s.ok; }).length + ' of ' + scene.swapped.length + ' layers out');
+
+    }
+    if (want('water-xover')) {
+    var xo = await job('water crossover', async function () {
+      // XOVER: the crossover alone (every place a plain delay at one ear, no correction): a click comes
+      // through flat. XMID: through the real HRIRs, each layer's power per ear (a click in either channel,
+      // every place's copy counted) has no step about the corner: 100..600 Hz within 1.5 dB of a line.
+      var A = window.HourglassAudio, st = A._stage, S = st.STAGE, grid = await st.grid(48000), ctx = new OfflineAudioContext(2, 128, 48000);
+      var flat = async function (xo) {
+        // (a click in both channels, heard from one place through their mean: each ear hears it once above the corner, as its own channel below)
+        var g = { sr: grid.sr, az: grid.az, of: grid.of, rs: {}, h: grid.h.map(function (p) { var d = new Float32Array(p[0].length); d[8] = 1; return [d, d]; }) };
+        var buf = ctx.createBuffer(2, 48000, 48000), pos = 24000;
+        buf.getChannelData(0)[pos] = 1; buf.getChannelData(1)[pos] = 1;
+        var T = await new Promise(function (res) { st.water(g, buf, ctx, { e: [['M', -60, 0, 0, 0]] }, res, { eq: false, xo: xo }); });
+        var y = T.buf.getChannelData(0), at = Math.round(T.ls * 48000) + pos - 512, n = 16384, worst = 0, f;
+        for (f = 20; f <= 20000; f *= Math.pow(2, 1 / 12)) { var v = 10 * Math.log10(window.__pf(y, at, n, f, 48000)); if (Math.abs(v) > Math.abs(worst)) worst = v; }
+        return Math.round(worst * 100) / 100;
+      };
+      var mid = async function (eq, xo) {
+        var out = [];
+        for (var id of Object.keys(A.AMBIENCES)) {
+          if (id === 'none' || id === 'tone') continue;
+          var d = A.AMBIENCES[id], sc = S.scene[id] || [];
+          for (var i = 0; i < d.layers.length; i++) {
+            var lay = sc[i] || S.def, L = d.layers[i];
+            if (lay.reel) continue;
+            var n = Math.floor(L.sr * L.seconds), buf = ctx.createBuffer(2, n, L.sr), p = [Math.round(0.2 * n / 4) * 4, Math.round(0.6 * n / 4) * 4];
+            buf.getChannelData(0)[p[0]] = 1; buf.getChannelData(1)[p[1]] = 1;
+            var T = await new Promise(function (res) { st.water(grid, buf, ctx, lay, res, { eq: eq, xo: xo }); });
+            var R = T.buf.sampleRate, q = Math.round(L.sr / R), N = Math.round(T.dur * R), pre = Math.round(T.ls * R), M = 1;
+            while (M < 0.17 * R) M *= 2;
+            var offs = [0];
+            lay.e.forEach(function (e) { if (offs.indexOf(e[4] || 0) < 0) offs.push(e[4] || 0); });
+            var fs = [];
+            for (var f = 100; f <= 600 * 1.001; f *= Math.pow(2, 1 / 6)) fs.push(f);
+            var ears = [0, 1].map(function (c) {
+              var y = T.buf.getChannelData(c);
+              return fs.map(function (fc) {
+                // a third of an octave about fc, in steps of a 48th
+                var s = 0, m = 0;
+                for (var g = fc * Math.pow(2, -1 / 6); g <= fc * Math.pow(2, 1 / 6); g *= Math.pow(2, 1 / 48)) {
+                  p.forEach(function (pc) { offs.forEach(function (o) { s += window.__pf(y, pre + ((((pc / q - Math.round(o * N)) % N) + N) % N) - 32, M, g, R); }); });
+                  m++;
+                }
+                return 10 * Math.log10(s / m);
+              });
+            });
+            var dev = ears.map(function (v) {
+              var xs = fs.map(function (f) { return Math.log2(f); }), mx = 0, my = 0, sxx = 0, sxy = 0, k;
+              for (k = 0; k < xs.length; k++) { mx += xs[k] / xs.length; my += v[k] / xs.length; }
+              for (k = 0; k < xs.length; k++) { sxx += (xs[k] - mx) * (xs[k] - mx); sxy += (xs[k] - mx) * (v[k] - my); }
+              var b = sxy / sxx, worst = 0;
+              for (k = 0; k < xs.length; k++) { var e = v[k] - (my + b * (xs[k] - mx)); if (Math.abs(e) > Math.abs(worst)) worst = e; }
+              return Math.round(worst * 100) / 100;
+            });
+            out.push({ what: id + ' ' + i, dev: dev, at250: ears.map(function (v) { return Math.round(v[Math.round(6 * Math.log2(250 / 100))] * 10) / 10; }) });
+          }
+        }
+        return out;
+      };
+      var q5 = function (type, sr) { return [st.bq(type, S.xo, 0.5, 0, sr)]; };
+      return { flat: await flat(), notch: await flat(q5), mid: await mid(), bad: await mid(undefined, q5) };
+    });
+    report(Math.abs(xo.flat) <= 0.5, 'XOVER: the crossover\'s two halves (every place a plain delay at one ear, the lows late by as much) sum flat, 20 Hz..20 kHz within 0.5 dB', 'at most ' + xo.flat + ' dB');
+    report(Math.abs(xo.notch) > 0.5, 'CONTROL: a second-order pair (Q 0.5) summed in phase is not flat', 'at most ' + xo.notch + ' dB');
+    var midWorst = function (m) { return m.reduce(function (w, x) { return Math.max(w, Math.abs(x.dev[0]), Math.abs(x.dev[1])); }, 0); };
+    report(midWorst(xo.mid) <= 1.5, 'XMID: every layer\'s power at either ear through the real HRIRs has no step at the corner: 100..600 Hz within 1.5 dB of a straight line',
+           xo.mid.map(function (m) { return m.what + ' ' + m.dev.join('/'); }).join(', ') + ' dB');
+    report(midWorst(xo.bad) > 1.5, 'CONTROL: the two halves not in step at the corner (the Q 0.5 pair) leave a step', xo.bad.map(function (m) { return m.what + ' ' + m.dev.join('/'); }).join(', ') + ' dB');
+
+    }
+    if (want('water-lows')) {
+    var low = await job('water lows', async function () {
+      // LOWIACC, XLOW, BANK: 20 s of rain, brook and ocean with the stage and without, and of the
+      // release before (HOURGLASS_SPATIAL_REF) with its stage: the controls
+      var sc = function (E, id, sp, dry) {
+        var done = false;
+        return window.__scene({ E: E, dur: 20, rate: 0, flow: 0, spatial: sp, seed: 7, ambience: id, frame: function () { return { running: true, ambient: true }; },
+          each: function (a) { if (dry && !done && a._amb) { done = true; a._ambWet.disconnect(); } } });
+      };
+      var lows = function (dry, placed) {
+        // each layer's power 40..125 Hz per ear in its rendered loop against its dry loop (dB)
+        return placed.map(function (b, k) {
+          var T = b.buf ? b : { buf: b, ls: 0, dur: b.duration, of: [k] }, x = dry[T.of[0]], R = T.buf.sampleRate, a = Math.round(T.ls * R), n = Math.round(T.dur * R);
+          return [0, 1].map(function (c) {
+            var y = window.__band(T.buf.getChannelData(c), 40, 125, R), z = window.__band(x.getChannelData(c), 40, 125, x.sampleRate);
+            return Math.round(100 * (10 * Math.log10(window.__pw(y, a, a + n)) - 10 * Math.log10(window.__pw(z, 0, z.length)))) / 100;
+          });
+        });
+      };
+      var hiIld = function (o) {
+        var l = window.__band(o.L, 2000, 8000, 48000), r = window.__band(o.R, 2000, 8000, 48000);
+        return Math.round(100 * (10 * Math.log10(window.__pw(l, 3 * 48000, 20 * 48000)) - 10 * Math.log10(window.__pw(r, 3 * 48000, 20 * 48000)))) / 100;
+      };
+      var out = {};
+      for (var id of ['rain', 'brook', 'ocean']) {
+        var off = await sc('HourglassAudio', id, false), on = await sc('HourglassAudio', id, true);
+        out[id] = { off: [window.__iacc(off, 125, 3, 20), window.__iacc(off, 250, 3, 20)], on: [window.__iacc(on, 125, 3, 20), window.__iacc(on, 250, 3, 20)],
+                    xlow: lows(on.a._ambBuf[id], on.a._ambPlaced(id).tracks), bank: hiIld(on), bankOff: hiIld(off) };
+        if (id !== 'ocean') {
+          // (printed: the same without the room's send, either way)
+          var d0 = await sc('HourglassAudio', id, false, true), d1 = await sc('HourglassAudio', id, true, true);
+          out[id].dry = [window.__iacc(d0, 125, 3, 20), window.__iacc(d0, 250, 3, 20), window.__iacc(d1, 125, 3, 20), window.__iacc(d1, 250, 3, 20)];
+        }
+      }
+      var rr = await sc('HourglassAudioRef', 'rain', true), ro = await sc('HourglassAudioRef', 'ocean', true), rb = await sc('HourglassAudioRef', 'brook', true);
+      out.ref = { rain: [window.__iacc(rr, 125, 3, 20), window.__iacc(rr, 250, 3, 20)], xlow: lows(rr.a._ambBuf.rain, rr.a._ambBake.rain).concat(lows(ro.a._ambBuf.ocean, ro.a._ambBake.ocean)), bank: hiIld(rb) };
+      return out;
+    });
+    var lowOk = ['rain', 'brook', 'ocean'].every(function (id) { var w = low[id]; return Math.abs(w.on[0] - w.off[0]) <= 0.15 && w.on[1] <= w.off[1] + 0.25; });
+    report(lowOk, 'LOWIACC: rain, brook and ocean keep their lows as wide as without the stage: IACC at 125 Hz within 0.15 of it, at 250 Hz no more than 0.25 over it',
+           ['rain', 'brook', 'ocean'].map(function (id) { var w = low[id]; return id + ' 125 Hz ' + w.off[0] + ' -> ' + w.on[0] + ', 250 Hz ' + w.off[1] + ' -> ' + w.on[1]; }).join('; '));
+    report(null, 'LOWIACC without the room\'s send (off 125/250 -> on 125/250)', 'rain ' + low.rain.dry.join(' ') + '; brook ' + low.brook.dry.join(' '));
+    report(Math.abs(low.ref.rain[0] - low.rain.off[0]) > 0.15, 'CONTROL: ' + SOUND_REF + '\'s stage does not (rain)', '125 Hz ' + low.rain.off[0] + ' -> ' + low.ref.rain[0] + ', 250 Hz ' + low.rain.off[1] + ' -> ' + low.ref.rain[1]);
+    var xl = low.rain.xlow.concat(low.ocean.xlow), xlw = function (v) { return v.reduce(function (w, p) { return Math.max(w, Math.abs(p[0]), Math.abs(p[1])); }, 0); };
+    report(xlw(xl) <= 0.5, 'XLOW: the rendered loops of rain and ocean keep each ear\'s lows (40..125 Hz) as they were, within 0.5 dB', xl.map(function (p) { return p.join('/'); }).join(', ') + ' dB');
+    report(xlw(low.ref.xlow) > 0.5, 'CONTROL: ' + SOUND_REF + '\'s rendered loops (the lows through the HRIRs too) do not', low.ref.xlow.map(function (p) { return p.join('/'); }).join(', ') + ' dB');
+    report(low.brook.bank >= 4, 'BANK: the brook runs on the left: its level 2..8 kHz on the left at least 4 dB over the right', low.brook.bank + ' dB (without the stage ' + low.brook.bankOff + ' dB)');
+    report(low.ref.bank < 4, 'CONTROL: ' + SOUND_REF + '\'s brook does not', low.ref.bank + ' dB');
+
+    }
+    if (want('water-drips')) {
+    var drips = await job('water drips', async function () {
+      // DRIPS: each drop of the reel heard in a place of its own. 62 s of drips with the stage, the
+      // room's send and the trickle muted. The drops are found in the render itself (the same way in
+      // either engine): in 2..8 kHz, every peak of either ear within 25 dB of the loudest that is the
+      // largest within 250 ms either side of it (a drop's own second bubble and its droplets fall
+      // within that). For each, each ear's onset (its first sample above a tenth of its own peak,
+      // from 20 ms before the drop's peak): the ITD; the level difference over the 5 ms that follow.
+      // Control: the release before (HOURGLASS_SPATIAL_REF).
+      var A = window.HourglassAudio, st = A._stage, SR = 48000, d = A.AMBIENCES.drips;
+      var sc = function (E, mute) {
+        var done = false;
+        return window.__scene({ E: E, dur: 62, rate: 0, flow: 0, spatial: true, seed: 7, ambience: 'drips', setup: function (a) { if (a._stage && a._stage.opt) a._stage.opt.room = false; },
+          frame: function () { return { running: true, ambient: true }; }, each: function (a) { if (!done && a._amb) { done = true; a._ambWet.disconnect(); mute(a); } } });
+      };
+      var measure = function (o) {
+        var l = window.__band(o.L, 2000, 8000, SR), r = window.__band(o.R, 2000, 8000, SR), out = [], B = SR / 1000, env = [], i, j, k;
+        for (i = 3 * SR; i + B <= 61 * SR; i += B) { var m = 0; for (j = i; j < i + B; j++) m = Math.max(m, Math.abs(l[j]), Math.abs(r[j])); env.push(m); }
+        var top = Math.max.apply(null, env), W = 250;
+        for (k = 0; k < env.length; k++) {
+          if (env[k] < top * Math.pow(10, -25 / 20)) continue;
+          var best = true;
+          for (j = Math.max(0, k - W); j <= Math.min(env.length - 1, k + W) && best; j++) if (env[j] > env[k] || (env[j] === env[k] && j < k)) best = false;
+          if (!best) continue;
+          var p = 3 * SR + k * B, a = p - Math.round(0.02 * SR), b = p + B;
+          var ol = window.__onset(l, a, b), or = window.__onset(r, a, b), s0 = Math.min(ol, or), e = s0 + Math.round(0.005 * SR);
+          out.push({ t: Math.round(p / SR * 1000) / 1000, itd: Math.round((ol - or) / SR * 1e6), ild: Math.round(100 * (10 * Math.log10(window.__pw(r, s0, e)) - 10 * Math.log10(window.__pw(l, s0, e)))) / 100 });
+        }
+        return out;
+      };
+      var o = await sc('HourglassAudio', function (a) {
+        a._amb.tracks.forEach(function (T, j) { if (T.of.indexOf(3) >= 0) a._amb.srcs[j].disconnect(); });
+      });
+      var a = o.a, plan = a._stage.dripPlan.drips, j0 = 0;
+      a._amb.tracks.forEach(function (T, j) { if (T.of.indexOf(0) >= 0) j0 = j; });
+      var T0 = a._amb.tracks[j0], times = [], places = [];
+      plan.drops.forEach(function (e) { var x = ((e.t - a._amb.at[j0]) % T0.dur + T0.dur) % T0.dur; for (var t = a._amb.t0 + x; t < 62; t += T0.dur) { times.push(t); places.push(e.at); } });
+      var got = measure(o), planned = times.filter(function (t) { return t >= 3 && t <= 61; }).length;
+      var ro = await sc('HourglassAudioRef', function (r) { r._amb.srcs[3].disconnect(); });
+      var ref = measure(ro);
+      // DRIPREP, from the plan: the places one after another, round the reel's end too
+      var seq = plan.drops.slice().sort(function (x, y) { return x.t - y.t; }), rep = 0, same = 0, n = seq.length;
+      var ext = seq.concat(seq.map(function (e) { return { t: e.t + plan.len, at: e.at }; }));
+      for (var i = 1; i < ext.length; i++) if (ext[i].at === ext[i - 1].at) same++;
+      for (i = 3; i < ext.length; i++) for (var k = i - 1; k >= 3 && ext[i].t - ext[k].t < 60; k--) {
+        if (ext[k].at === ext[i].at && ext[k - 1].at === ext[i - 1].at && ext[k - 2].at === ext[i - 2].at && ext[k - 3].at === ext[i - 3].at) rep++;
+      }
+      var seen = [0, 1, 2].map(function (k) { return Math.round(plan.len / d.layers[k].seconds * 100) / 100; });
+      // control for the repeats: the same count over a reel that goes round four places
+      var four = [40, -100, 65, -130], fake = [], frep = 0;
+      for (i = 0; i < 40; i++) fake.push({ t: i, at: four[i % 4] });
+      for (i = 3; i < fake.length; i++) for (k = i - 1; k >= 3 && fake[i].t - fake[k].t < 60; k--) if (fake[k].at === fake[i].at && fake[k - 1].at === fake[i - 1].at && fake[k - 2].at === fake[i - 2].at && fake[k - 3].at === fake[i - 3].at) frep++;
+      // control for the counts: a reel of 62 s
+      var P = st.STAGE.drip, len = P.len, short;
+      P.len = [62, 62];
+      try {
+        var os = await window.__scene({ dur: 2, rate: 0, flow: 0, spatial: true, seed: 7, ambience: 'drips', frame: function () { return { running: true, ambient: true }; } });
+        short = os.a._stage.dripPlan.drips.len;
+      } finally { P.len = len; }
+      return { got: got, ref: ref, n: n, len: plan.len, same: same, rep: rep, seen: seen, frep: frep, short: [0, 1, 2].map(function (k) { return Math.round(short / d.layers[k].seconds * 100) / 100; }),
+               planned: planned };
+    });
+    var dripStats = function (g) {
+      var v = g.filter(function (x) { return x && isFinite(x.itd); }), far = v.filter(function (x) { return Math.abs(x.itd) >= 400; }).length, pairs = 0, apart = 0;
+      for (var i = 1; i < v.length; i++) { pairs++; if (Math.abs(v[i].itd - v[i - 1].itd) >= 150 || Math.abs(v[i].ild - v[i - 1].ild) >= 3) apart++; }
+      var mx = v.reduce(function (m, x) { return Math.max(m, Math.abs(x.itd)); }, 0);
+      return { n: v.length, lost: g.length - v.length, far: v.length ? far / v.length : 0, apart: pairs ? apart / pairs : 0, max: mx };
+    };
+    var ds = dripStats(drips.got), dr = dripStats(drips.ref), pc = function (v) { return Math.round(v * 100) + '%'; };
+    // (the spec's 650 us is beyond any place of this browser's HRTF, whose onset ITD peaks near 625 us at
+    // 105 degrees; 400 us is past 60 degrees: a drop well off to the side)
+    report(ds.n >= 0.6 * drips.planned && ds.lost === 0 && ds.far >= 0.3 && ds.apart >= 0.9 && drips.same === 0,
+           'DRIPS: each drop in a place of its own: 30% or more of the drops at an ITD of 400 us or more, no drop where the one before fell, 90% or more of the drops one after another apart by 150 us or 3 dB',
+           ds.n + ' drops found (' + drips.planned + ' in the reel\'s plan there; ' + ds.lost + ' without an onset), ' + pc(ds.far) + ' at 400 us or more (the widest ' + ds.max + ' us), ' + pc(ds.apart) + ' of pairs apart; ' + drips.same + ' drops where the one before fell (' + drips.n + ' in the reel)');
+    report(!(dr.far >= 0.3 && dr.apart >= 0.9), 'CONTROL: ' + SOUND_REF + '\'s drips are not', dr.n + ' drops found, ' + pc(dr.far) + ' at 400 us or more (the widest ' + dr.max + ' us), ' + pc(dr.apart) + ' of pairs apart');
+    report(drips.rep === 0 && drips.seen.every(function (v) { return v >= 3; }), 'DRIPREP: in the reel of drops no run of four places comes again within 60 s, and each of the three loops of drops is heard whole at least three times in it',
+           'reel ' + drips.len.toFixed(2) + ' s, ' + drips.n + ' drops, ' + drips.rep + ' runs again; the loops ' + drips.seen.join(', ') + ' times');
+    report(drips.short.some(function (v) { return v < 3; }) && drips.frep > 0, 'CONTROL: a reel of 62 s holds the first loop fewer than three times, and a reel that goes round four places repeats its runs',
+           'the loops ' + drips.short.join(', ') + ' times; ' + drips.frep + ' runs again');
+
+    }
+    if (want('water-noself')) {
+    var noself = await job('water noself', async function () {
+      // NOSELF: placed still, the water moves no more than it does by itself. 90 s each, with the stage
+      // and without: the level difference 2..8 kHz in 2 s windows every 0.25 s, its range and its
+      // autocorrelation away from the loops' own lengths; the brook's bloops (300..700 Hz) by their ITD
+      // too. Control: the stage's water swung by a slow sweep (0.05 Hz) of its balance.
+      var A = window.HourglassAudio, d = A.AMBIENCES;
+      var only = function (keep) { return function (a) { if (!a._amb.tracks) { a._amb.srcs.forEach(function (s, k) { if (keep.indexOf(k) < 0) s.disconnect(); }); return; }
+        a._amb.tracks.forEach(function (T, j) { if (!T.of.some(function (k) { return keep.indexOf(k) >= 0; })) a._amb.srcs[j].disconnect(); }); }; };
+      var sweep = function (a) {
+        var ctx = a.ctx, g = a._amb.g, sp = ctx.createChannelSplitter(2), m = ctx.createChannelMerger(2), gl = ctx.createGain(), gr = ctx.createGain(), lfo = ctx.createOscillator(), dl = ctx.createGain(), dr = ctx.createGain();
+        g.disconnect(); g.connect(sp); sp.connect(gl, 0); sp.connect(gr, 1); gl.connect(m, 0, 0); gr.connect(m, 0, 1); m.connect(a.ambBus);
+        lfo.frequency.value = 0.05; dl.gain.value = 0.4; dr.gain.value = -0.4; lfo.connect(dl); lfo.connect(dr); dl.connect(gl.gain); dr.connect(gr.gain); lfo.start();
+      };
+      var sc = function (id, sp, fix) {
+        var done = false;
+        return window.__scene({ dur: 90, rate: 0, flow: 0, spatial: sp, seed: 7, ambience: id, frame: function () { return { running: true, ambient: true }; },
+          each: function (a) { if (!done && a._amb) { done = true; if (fix) fix(a); } } });
+      };
+      var out = {};
+      var cases = [['brook', 'brook', null], ['rain', 'rain', null], ['waterfall', 'waterfall', null], ['trickle', 'drips', only([3])], ['ocean', 'ocean', null]];
+      for (var c of cases) {
+        // (the loops repeat, and so does a layer's copy read half a loop on: their lengths, and those halves)
+        var sc0 = window.HourglassAudio._stage.STAGE.scene[c[1]] || [], loops = [];
+        d[c[1]].layers.forEach(function (L, i) { loops.push(L.seconds); ((sc0[i] || {}).e || []).forEach(function (e) { if (e[4]) loops.push(L.seconds * e[4]); }); });
+        var o0 = await sc(c[1], false, c[2]), o1 = await sc(c[1], true, c[2]);
+        if (o1.a._amb.tracks) o1.a._amb.tracks.forEach(function (T) { loops.push(T.dur); });
+        out[c[0]] = { off: window.__ildSeries(o0, 2000, 8000, 3, 90, 2, 0.25, loops), on: window.__ildSeries(o1, 2000, 8000, 3, 90, 2, 0.25, loops) };
+        if (c[0] === 'ocean') { out.ocean.offHi = window.__ildSeries(o0, 400, 0, 3, 90, 2, 0.25, loops); out.ocean.onHi = window.__ildSeries(o1, 400, 0, 3, 90, 2, 0.25, loops); }
+        if (c[0] === 'brook') {
+          var span = function (o) { var w = window.__windows(o, 3, 89, 2, 300, 700).itd; return Math.max.apply(null, w) - Math.min.apply(null, w); };
+          out.brook.itd = [span(o0), span(o1)];
+        }
+      }
+      var cb = await sc('brook', true, sweep), co = await sc('ocean', true, sweep), bl = d.brook.layers.map(function (L) { return L.seconds; }).concat([d.brook.layers[0].seconds / 2]), ol = d.ocean.layers.map(function (L) { return L.seconds; });
+      out.control = { brook: window.__ildSeries(cb, 2000, 8000, 3, 90, 2, 0.25, bl), ocean: window.__ildSeries(co, 2000, 8000, 3, 90, 2, 0.25, ol) };
+      return out;
+    });
+    var ns = function (k) { var w = noself[k]; return k + ' range ' + w.off.range + ' -> ' + w.on.range + ' dB, autocorrelation ' + w.off.ac + (w.on.lags ? ' -> ' + w.on.ac + ' (lag ' + w.on.lag + ' s, of ' + w.on.lags + ' lags)' : ' (no lag clear of its repeats: range only)'); };
+    var nsOk = ['brook', 'rain', 'waterfall', 'trickle'].every(function (k) { var w = noself[k]; return w.on.range <= w.off.range + 0.5 && (!w.on.lags || w.on.ac < Math.max(0.3, w.off.ac + 0.15)); }) && noself.brook.itd[1] <= noself.brook.itd[0] + 60;
+    report(nsOk, 'NOSELF: the placed water stands still: brook, rain, waterfall and the trickle move their level difference (2..8 kHz, 2 s) over 90 s no more than without the stage + 0.5 dB, with no autocorrelation of 0.3 or more (or 0.15 over its own without the stage, where the water alone has more); the bloops\' ITD (300..700 Hz) no more than without + 60 us',
+           ['brook', 'rain', 'waterfall', 'trickle'].map(ns).join('; ') + '; bloops ITD range ' + noself.brook.itd.join(' -> ') + ' us');
+    report(noself.ocean.on.range <= noself.ocean.off.range + 1, 'NOSELF-OCEAN: the placed ocean moves its level difference over 90 s no more than without the stage + 1 dB',
+           ns('ocean') + '; above 400 Hz ' + noself.ocean.offHi.range + ' -> ' + noself.ocean.onHi.range + ' dB');
+    var cn = noself.control;
+    report(!(cn.brook.range <= noself.brook.off.range + 0.5 && cn.brook.ac < Math.max(0.3, noself.brook.off.ac + 0.15)) && !(cn.ocean.range <= noself.ocean.off.range + 1),
+           'CONTROL: the placed brook and ocean swung by a slow sweep of their balance (0.05 Hz) are found out',
+           'brook range ' + cn.brook.range + ' dB, autocorrelation ' + cn.brook.ac + ' (lag ' + cn.brook.lag + ' s); ocean range ' + cn.ocean.range + ' dB');
+
+    }
+    if (want('water-click')) {
+    var wclick = await job('water click', async function () {
+      // CLICK: the crossovers to and from the rendered loops (the switch on, the switch off) under a
+      // steady tone in the water make no step louder than -40 dBFS above 4 kHz. Control: no crossfade.
+      var A = window.HourglassAudio, S = A._stage.STAGE;
+      if (!A.AMBIENCES.tone) A.defineAmbience({ id: 'tone', name: 'Tone', icon: '<path d="M1 1"/>', layers: [{ seconds: 2, sr: 48000, make: function (sr, seconds, ch) {
+        var n = Math.floor(sr * seconds), a = new Float32Array(n), f = ch ? 165 : 110;
+        for (var i = 0; i < n; i++) a[i] = 0.4 * Math.sin(2 * Math.PI * f * i / sr);
+        return a;
+      } }] });
+      var sc = function (sw) {
+        return window.__scene({ dur: 7, rate: 0, flow: 0, seed: 7, ambience: 'tone', frame: function () { return { running: true, ambient: true }; }, each: function (a, t) {
+          if (!sw) return;
+          if (window.__at(t, 2)) return window.__on(a);
+          if (window.__at(t, 4.5)) a.setSpatial(false);
+        } });
+      };
+      var ref = await sc(false), sw = await sc(true), xf = S.xf;
+      S.xf = 0;
+      var hard;
+      try { hard = await sc(true); } finally { S.xf = xf; }
+      var c = function (o) { return window.__click(o, 4000, 1.5, 6.5); };
+      return { ref: c(ref), sw: c(sw), hard: c(hard), tone: window.__level(ref, 2, 6), placed: [sw.a._amb.baked, hard.a._amb.baked] };
+    });
+    report(wclick.sw <= -40, 'CLICK: the water crossed over to its rendered loops and back (the switch on, then off) under a steady tone makes no step louder than -40 dBFS',
+           'peak above 4 kHz ' + wclick.sw + ' dBFS (the tone ' + wclick.tone + ' dBFS, untouched ' + wclick.ref + ' dBFS)');
+    report(wclick.hard > -40, 'CONTROL: crossed over without a crossfade, it clicks', 'peak above 4 kHz ' + wclick.hard + ' dBFS');
+    }
+    if (want('water')) {
     var join = await job('water join', async function () {
       var A = window.HourglassAudio, W = A._stage.STAGE.water;
       if (!A.AMBIENCES.tone) A.defineAmbience({ id: 'tone', name: 'Tone', icon: '<path d="M1 1"/>', layers: [{ seconds: 2, sr: 48000, make: function (sr, seconds, ch) {
