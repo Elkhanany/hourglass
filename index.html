@@ -343,7 +343,7 @@
         <h3>End of the glass</h3>
         <div class="rows">
           <label class="row" for="opt-chime">
-            <span><b>Completion bowl</b><small>A soft singing-bowl bloom when the last grain falls</small></span>
+            <span><b>Completion bowl</b><small>A soft singing-bowl bloom when time is up</small></span>
             <input id="opt-chime" class="switch" type="checkbox" role="switch" checked>
           </label>
           <!-- how often it rings, and how loud (hidden while the bowl is off) -->
@@ -474,13 +474,21 @@
             <button type="button" data-seq="rest:1" aria-label="One minute more rest"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7v10M7 12h10"/></svg></button>
           </div>
         </div>
-        <div class="row" id="seq-hint"><small>Add a rest and the glass turns itself over</small></div>
+        <div class="row" id="seq-hint"><small>Add a rest: the glass stands still through it, then turns itself over. Rounds and a long break come with it.</small></div>
         <div class="row" id="rounds-row" hidden>
           <span><b id="rounds-name">Rounds</b></span>
           <div class="stepper" role="group" aria-labelledby="rounds-name">
             <button type="button" data-seq="rounds:-1" aria-label="One round fewer" aria-disabled="true"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 12h10"/></svg></button>
             <output id="rounds-out" aria-live="polite">1</output>
             <button type="button" data-seq="rounds:1" aria-label="One round more"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7v10M7 12h10"/></svg></button>
+          </div>
+        </div>
+        <div class="row" id="long-row" hidden>
+          <span><b id="long-name">Long break</b></span>
+          <div class="stepper" role="group" aria-labelledby="long-name">
+            <button type="button" data-seq="long:-1" aria-label="One minute less long break" aria-disabled="true"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 12h10"/></svg></button>
+            <output id="long-out" class="off" aria-live="polite">Off</output>
+            <button type="button" data-seq="long:1" aria-label="One minute more long break"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7v10M7 12h10"/></svg></button>
           </div>
         </div>
       </div>

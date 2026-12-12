@@ -4080,8 +4080,10 @@
    * Used while the page is hidden: hold a steady stream without physics.
    * The beds hand over to plain loops of themselves, which need no script
    * to go on (a hidden page may get none); the next update() takes them back.
+   * `amb`, when given, says whether the ambience runs on (a glass standing in a rest: the sand
+   * silent, the ambience on); without it the ambience runs with the stream, as ever.
    */
-  HourglassAudio.prototype.hold = function (flow, tail) {
+  HourglassAudio.prototype.hold = function (flow, tail, amb) {
     if (!this.ready || this.ctx.state !== 'running') return;
     var t = this.ctx.currentTime, on = flow > 0.4, i;
     tail = tail >= 0 ? (tail < 1 ? tail : 1) : 1;
@@ -4098,7 +4100,7 @@
     }
     this._set('rush', this.rEnv.gain, 0, 0.2);
     this._tg.R = 0;
-    this._ambience(on);
+    this._ambience(amb === undefined ? on : !!amb);
     if (this._last.pour) { this._last.pour = 0; this.pEnv.gain.setTargetAtTime(0, t, 0.1); }
     this._tg.P = 0;
     this._pump(t, 0, POUR_KEYS);

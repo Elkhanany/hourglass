@@ -916,9 +916,10 @@ input[type="range"]::-moz-range-thumb {
   transition: transform 0.12s var(--ease), filter 0.2s;
 }
 .cta:active { transform: scale(0.98); filter: brightness(0.94); }
-/* then rest, and rounds: two quiet rows under the dial (the second holds a hint until a rest is set) */
+/* then rest, rounds and the long break: quiet rows under the dial (a hint holds the last two's place until a rest is set) */
 #seq { margin: 0 0 14px; }
 #seq .row { min-height: 52px; padding: 6px 8px 6px 14px; }
+#seq #seq-hint { min-height: 104px; }   /* the hint holds the place of Rounds and Long break (two rows): nothing in the sheet moves */
 .stepper { display: flex; align-items: center; }
 .stepper button {
   width: 44px; height: 40px; border-radius: 12px;

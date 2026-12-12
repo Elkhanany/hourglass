@@ -244,8 +244,9 @@
       if (document.hidden || (back && now - seq.gap > SEQ_SETTLE + SEQ_TURN + 1500)) phaseEnd(now - seq.gap);
       return;
     }
-    // on its side (real motion) the neck cannot flow, so time stands still too
-    if (flip.active || (grav.on && sim.gy < 0.7)) return;
+    // on its side (real motion) the neck cannot flow, so time stands still too; not in a rest, which
+    // no sand times (from 1.25.0 the glass stands through it, its sand below: only the clock counts)
+    if (flip.active || (!resting() && grav.on && sim.gy < 0.7)) return;
     T.rem -= d;
     if (T.rem <= 0) {
       if (seq.rest && seq.phase < 2 * seq.rounds - 1) phaseEnd(-T.rem);
@@ -266,7 +267,7 @@
   var lastMotionAt = -1e9, lastRetime = -1e9, motionRecentNow = false;
   function maybeRetime(now, forced) {
     if (now - lastMotionAt < 750 || flip.active || body.mode !== 'rest') return false;
-    if (T.state !== 'running') return false;
+    if (T.state !== 'running' || resting()) return false;   // (a rest is timed by the clock alone: no sand runs in it)
     if (!forced && now - lastRetime < 500) return false;
     if (T.rem <= T.tailMs + 2000 || sim.nTop <= T.tailGrains + 2) return false;
     if (Math.abs(sim.nTop - topAt(T.rem)) <= Math.max(3, 0.5 * T.rate)) return false;
@@ -684,6 +685,8 @@
     settings.durationMs = ms;
     seq.rest = settings.restMs = rest > 0 ? Math.max(10000, Math.min(3600000, Math.round(rest / 1000) * 1000)) : 0;
     seq.rounds = settings.rounds = seq.rest ? Math.max(1, Math.min(12, rounds | 0)) : 1;
+    // the long break (settings.longMs, set before this by Custom's Set) only with a rest and two rounds or more
+    seq.long = settings.longMs = seq.rest && seq.rounds >= 2 ? settings.longMs : 0;
     save();
     syncPills();
     reset(T.state === 'running');
@@ -693,29 +696,44 @@
    *  Work and rest
    *
    *  A custom glass may be followed by a rest, and the pair repeated: a
-   *  sequence of rounds × (work, then rest). Every phase is the same sand,
-   *  timed to its own length. When one runs out a soft bowl sounds, the
-   *  glass turns itself over with the Flip button's unhurried half turn,
-   *  and the next begins as the turn ends; the last ends as any glass does.
-   *  The wall clock stays the master: with nobody watching (the page hidden,
-   *  the phone asleep) no turn is drawn, and the sequence is simply put
-   *  where the clock says it is, each turn that passed counted at its length.
+   *  sequence of rounds × (work, then rest). Each work phase is the same
+   *  sand, timed to its own length. When one runs out a soft bowl sounds
+   *  and the rest begins at once: the glass stands, its sand below, and
+   *  only the clock counts the rest (from 1.25.0; until then the glass
+   *  turned itself over and ran the rest as sand too). When a rest runs
+   *  out the bowl sounds, the glass turns itself over with the Flip
+   *  button's unhurried half turn, and the next work begins as the turn
+   *  ends; the last rest (or the long break in its place) ends as any
+   *  glass does. Turned over in a rest (Flip, a hand, the phone), the
+   *  glass goes back to work at once, running: the next round, or from the
+   *  last rest round 1 of a new run. The wall clock stays the master: with
+   *  nobody watching (the page hidden, the phone asleep) no turn is drawn,
+   *  and the sequence is simply put where the clock says it is, each turn
+   *  that passed (one after each rest) counted at its length.
    * ==================================================================== */
   var SEQ_BOWL = 750;                // ms after a phase ran out: its last grain has landed, the soft bowl sounds
-  var SEQ_SETTLE = 1200;             // ms: ... and as it blooms the glass begins to turn
+  var SEQ_SETTLE = 1200;             // ms: ... and as it blooms the glass begins to turn (after a rest)
   var SEQ_TURN = 2600;               // ms: the turn itself (the Flip button's)
   var seq = {
     rest: settings.restMs,           // ms of rest after each glass (0: no sequence)
     rounds: settings.rounds,
+    long: settings.longMs,           // ms of the long break that takes the last rest's place (0: none)
     phase: 0,                        // 0 work, 1 rest, 2 work, …; 2 × rounds once the last has ended
-    gap: 0                           // between two phases: when (Date.now()) the one before ran out
+    gap: 0                           // after a rest: when (Date.now()) it ran out, while the glass turns over (0: not between phases)
   };
+  var restAt = 0;                    // when (Date.now()) the rest the glass stands in began, for Real sand's view (0: none seen begin)
+  var restTold = false;              // "Resting. Flip to start the next round" has been said in this page load
 
-  /** How long phase i lasts: work on the even ones, rest on the odd. */
-  function phaseMs(i) { return (i & 1) ? seq.rest : T.durationMs; }
-  /** "Work" or "Rest", and which round when there is more than one. */
+  /** How long phase i lasts: work on the even ones, rest on the odd, the long break (when set) for the last. */
+  function phaseMs(i) { return (i & 1) ? (i === 2 * seq.rounds - 1 && seq.long ? seq.long : seq.rest) : T.durationMs; }
+  /** Phase i is a rest (the long break included). */
+  function isRest(i) { return seq.rest > 0 && (i & 1) === 1 && i < 2 * seq.rounds; }
+  /** The glass stands in a rest: no sand runs, only the clock counts (after it, between it and the next work, seq.gap). */
+  function resting() { return isRest(seq.phase) && !seq.gap; }
+  /** "Work" or "Rest", and which round when there is more than one; the long break by its name. */
   function phaseName() {
     var i = Math.min(seq.phase, 2 * seq.rounds - 1);
+    if (seq.long && i === 2 * seq.rounds - 1) return 'Long break';
     return ((i & 1) ? 'Rest' : 'Work') + (seq.rounds > 1 ? ' · ' + ((i >> 1) + 1) + ' of ' + seq.rounds : '');
   }
   /** The status line: in a sequence it names the phase, quietly. */
@@ -723,69 +741,132 @@
     if (!seq.rest || (s !== 'running' && s !== 'paused')) return STATUS[s];
     return phaseName() + (s === 'paused' ? ' · paused' : '');
   }
-  /** Phase i begins: the sand above the neck is timed to last exactly its length. */
+  /**
+   * Phase i begins. Work: the sand above the neck is timed to last exactly its length. A rest: the
+   * sand is below and stays there; the pace of the work before is kept, and the next work, after
+   * the turn, is timed anew.
+   */
   function beginPhase(i) {
     seq.phase = i; seq.gap = 0;
     app.classList.remove('pass');
-    calibrate(phaseMs(i), sim.nTop);
+    if (isRest(i)) restAt = Date.now();
+    else { restAt = 0; calibrate(phaseMs(i), sim.nTop); }
     T.rem = phaseMs(i);
     T.lastTick = Date.now();         // its time runs from this moment
   }
+  /** A rest begins as the work before it ran out, `over` ms ago, watched: no turn, the glass stands. */
+  function beginRest(i, over) {
+    beginPhase(i);
+    T.rem -= over;
+    restAt -= over;
+    setState(T.state);               // (the state line: "Rest · 1 of 4"; it is written only by setState and a turn)
+    restToast();
+    saveSession();
+  }
+  /** Once in a page load, at the first rest: how to go on before it ends. */
+  function restToast() {
+    if (restTold) return;
+    restTold = true;
+    toast('Resting. Flip to start the next round');
+  }
+
+  /*
+   * Real sand reads the clock (its state, time left, tail, last tick and pace) to meter the neck and
+   * choose its power mode. It is given this view of it: the clock itself, but in a rest, after the
+   * work's last grains have had time to fall through (the bowl and the settle, as before a turn: a
+   * work end has always shown it the time stepping to 00:00 while running, which its valve's end
+   * rules need), a paused glass with no end: nothing to meter, no tail and no start to make ready
+   * for, so the graphics chip idles through the rest. When the rest ends it is the clock again.
+   */
+  var REST_DRAIN = SEQ_BOWL + SEQ_SETTLE;
+  function restDraining() { return resting() && Date.now() - restAt < REST_DRAIN; }
+  var Tview = {};
+  Object.defineProperty(Tview, 'state', { get: function () { return resting() && !restDraining() ? 'paused' : T.state; } });
+  Object.defineProperty(Tview, 'rem', { get: function () { return !resting() ? T.rem : (restDraining() ? 0 : Infinity); } });
+  Object.defineProperty(Tview, 'tailMs', { get: function () { return T.tailMs; } });
+  Object.defineProperty(Tview, 'lastTick', { get: function () { return T.lastTick; } });
+  Object.defineProperty(Tview, 'rate', { get: function () { return T.rate; } });
 
   /**
-   * A phase that is not the last ran out, `over` ms ago. Watched: a soft bowl
-   * as the last grain lands, then the glass turns itself over (seqTurn).
-   * Unwatched: straight to where the clock says the sequence is by now, with
-   * at most one bowl, for a turn that has only just passed.
+   * A phase that is not the last ran out, `over` ms ago. Watched, a work
+   * phase: a soft bowl as its last grain lands, and its rest begins at once.
+   * Watched, a rest: a soft bowl, then the glass turns itself over
+   * (seqTurn). Unwatched: straight to where the clock says the sequence is
+   * by now, with at most one bowl, for a phase end that has only just passed.
    */
   function phaseEnd(over) {
+    var watched = !seq.gap && !back && !document.hidden;
+    if (watched && !(seq.phase & 1)) {
+      beginRest(seq.phase + 1, over);     // (its clock first: the bowl's setting up takes a few ms)
+      audio.chime(Math.max(0, SEQ_BOWL - over) / 1000, true);
+      return;
+    }
     T.rem = 0;
-    if (!seq.gap && !back && !document.hidden) {
+    if (watched) {
       seq.gap = Date.now() - over;
       audio.chime(Math.max(0, SEQ_BOWL - over) / 1000, true);
       saveSession();
       return;
     }
     var rung = seq.gap > 0;          // this phase end was seen as it happened: its bowl has been asked for
-    var at = seqAt(seq.phase, over);
+    var at = seqAt(seq.phase, over), tick = T.lastTick;   // (`over` is as of this tick)
     if (flip.active) { flip.active = false; flip.dragging = false; }   // a turn under way is dropped, as Reset drops one
     if (grab) grab.kind = 'none';
     bodyHome();
-    turnedUnseen(at[2]);
+    turnedUnseen(at[2], isRest(at[0]));
     beginPhase(at[0]);
     T.rem -= at[1];
+    T.lastTick = tick;               // (the sand settled below meanwhile, which takes a moment: the clock counts it)
     applyBody(0);
     if (T.rem <= 0) { var over = -T.rem; T.rem = 0; finish(over); return; }
-    if (at[1] < 10000 && !(rung && at[2] === 1)) audio.chime(0, true);
+    if (at[1] < 10000 && !(rung && at[3] === 1)) audio.chime(0, true);
     setState('running');
+    if (isRest(at[0])) restToast();
   }
   /**
    * Where the wall clock puts a sequence `over` ms after phase i ran out with
-   * nobody watching: [the phase, ms into it, turns made]. Each turn takes its
-   * usual time (one it would still be in the middle of is cut short). Past the
+   * nobody watching: [the phase, ms into it, turns made, phase ends passed].
+   * A turn follows each rest, and takes its usual time (one it would still
+   * be in the middle of is cut short); a work phase's end has none. Past the
    * end of the last phase, the ms run on beyond it.
    */
   function seqAt(i, over) {
-    var last = 2 * seq.rounds - 1, turns = 0, d;
+    var last = 2 * seq.rounds - 1, turns = 0, ends = 0, d;
     for (;;) {
-      over = Math.max(0, over - SEQ_SETTLE - SEQ_TURN);
-      d = phaseMs(++i); turns++;
-      if (over < d || i === last) return [i, over, turns];
+      if (i & 1) { over = Math.max(0, over - SEQ_SETTLE - SEQ_TURN); turns++; }
+      d = phaseMs(++i); ends++;
+      if (over < d || i === last) return [i, over, turns, ends];
       over -= d;
     }
   }
   /**
    * The glass was turned over `turns` times unseen, all its sand run through
    * each time: the sand rests in the upper bulb again, and whatever belongs
-   * to the glass (its cracks and gold) has turned with it.
+   * to the glass (its cracks and gold) has turned with it. `below`: it has
+   * come to a rest, so the sand has run through once more and lies below.
    */
-  function turnedUnseen(turns) {
-    if (turns & 1) sim.completeFlip();
-    var dmg = sim.serializeDamage();
-    sim.reset(sim.total);
-    sim.restoreDamage(dmg);
+  function turnedUnseen(turns, below) {
+    if (turns > 0) {
+      if (turns & 1) sim.completeFlip();
+      var dmg = sim.serializeDamage();
+      sim.reset(sim.total);
+      sim.restoreDamage(dmg);
+    }
+    if (below) settleTo(0);
   }
-  /** Between two phases, once a frame: the last grain lands, the bowl sounds, then the glass turns itself over. */
+  /** The sand above the neck run down to `top` grains at once, and settled (a session found, a rest landed in unseen). */
+  function settleTo(top) {
+    var i, k;
+    if (sim.nTop > top) sim.fastForward(sim.nTop - top);
+    for (i = 0; i < 240 && sim.isActive(); i++) { sim.beginFrame(); sim.step(); }   // settle
+    // (a fast-forward stops short when the spot under the neck it lands on is taken: the rest,
+    // once that has settled, so that the glass starts with the sand its clock asks for)
+    for (k = 0; k < 3 && sim.nTop > top; k++) {
+      sim.fastForward(sim.nTop - top);
+      for (i = 0; i < 240 && sim.isActive(); i++) { sim.beginFrame(); sim.step(); }
+    }
+  }
+  /** After a rest, once a frame: the bowl sounds, then the glass turns itself over. */
   function seqTurn() {
     if (flip.active || resetting) return;
     var t = T.state === 'running' ? Date.now() - seq.gap - SEQ_SETTLE : -1;     // (paused, it waits)
@@ -799,11 +880,14 @@
   }
   /**
    * The glass has been turned over: by the sequence itself, a hand, the Flip
-   * button or the phone. Between two phases that begins the next one; after
-   * the end of the last, the sequence goes back to its first glass and waits
-   * there for Start or a tap (stateAfterSwap).
+   * button or the phone. In a rest, that is back to work at once, running
+   * (the next round; from the last rest, round 1 of a new run, with no
+   * bowl). After a rest, it begins the next phase; after the end of the
+   * last, the sequence goes back to its first glass and waits there for
+   * Start or a tap (stateAfterSwap).
    */
   function seqSwapped(next) {
+    if (resting()) { beginPhase(seq.phase < 2 * seq.rounds - 1 ? seq.phase + 1 : 0); return 'running'; }
     if (seq.gap) { beginPhase(seq.phase + 1); return T.state === 'paused' ? 'paused' : 'running'; }
     if (seq.rest && seq.phase >= 2 * seq.rounds && (next === 'running' || next === 'idle')) beginPhase(0);
     return next;
@@ -863,12 +947,12 @@
     rot = 'ease';
   }
 
-  /** The vessel has passed 180°: re-index the lattice, swap the clock. */
+  /** The vessel has passed 180°: re-index the lattice, swap the clock (in a rest it keeps the rest's: seqSwapped). */
   function swapEnds() {
     var there = remAt(sim.total - sim.nTop);
     sim.completeFlip();
     sim.flipping = true;               // still turning
-    T.rem = there;
+    if (!resting()) T.rem = there;
     flip.swapped = !flip.swapped;
   }
 
@@ -1324,6 +1408,11 @@
   function handlePour(now, dtMs) {
     pour.active = false;
     if (!(pour.held || now < pour.until) || flip.active || resetting || seq.gap) return;
+    // In a rest the glass stands with its sand below until the next round: none is poured (from 1.25.0)
+    if (resting()) {
+      if (!pour.warned) { pour.warned = true; toast('Resting until the next round'); buzz(30); }
+      return;
+    }
     // A glass that waits with its sand all below (turned over while it waited), or is paused so (paused
     // before a grain fell, then turned over), shows the whole time it will run once turned over
     // (waitingMs; a pause between two phases of a sequence has returned above): sand poured in above
@@ -1495,10 +1584,11 @@
     sim.completeFlip();
     grav.base = grav.base ? 0 : Math.PI;
     sim.tilt = wrapPi(sim.tilt + Math.PI);
-    T.rem = there;
+    if (!resting()) T.rem = there;
     applyBody(0);
     buzz(18);
-    setState(seqSwapped(stateAfterSwap(was, false)));   // (the phone's turn: it starts nothing)
+    // (the phone's turn starts nothing; but in a rest it is back to work, running, as Flip is: seqSwapped)
+    setState(seqSwapped(stateAfterSwap(was, false)));
   }
 
   var tiltOver = 0;
@@ -1586,8 +1676,10 @@
     stepGravity(Math.min(dtMs, 100), now);
     updateMend(now);
 
-    var running = T.state === 'running' && !flip.active && !sweep;
-    var draining = T.state === 'done' && sim.nTop > 0 && !flip.active && !sweep;
+    // (in a rest the glass stands: no sand is timed; a few grains still above as it began fall through)
+    var standing = resting();
+    var running = T.state === 'running' && !flip.active && !sweep && !standing;
+    var draining = (T.state === 'done' || (standing && T.state === 'running')) && sim.nTop > 0 && !flip.active && !sweep;
 
     // how many grains the clock says should still be above the neck
     var target = sim.nTop;
@@ -1683,7 +1775,8 @@
       // from its other end: from there the roll runs back, the whole time at that end, 00:00 only if the hand
       // turns the glass back (until 1.22.1 the readout stepped to the ended phase's time at the swap, and back
       // to the next phase's as the glass landed)
-      if (seq.gap && flip.swapped) { from = to; to = 0; }
+      // (in a rest the same: from the rest's time to the next work's, and past the swap back from there)
+      if ((seq.gap || standing) && flip.swapped) { var x = from; from = to; to = x; }
       flip.shown = from + (to - from) * f;
     }
     renderer.drawGlass(sim.angle + sim.tilt);            // reflections follow the room, not the glass
@@ -2041,6 +2134,7 @@
    * (frame). (A finished sequence is timed as its first glass: finish.)
    */
   function turnedMs() {
+    if (resting()) return phaseMs(seq.phase < 2 * seq.rounds - 1 ? seq.phase + 1 : 0);   // (turned in a rest: back to work)
     if (seq.gap) return phaseMs(seq.phase + 1);
     var there = remAt(sim.total - sim.nTop);
     return there > 0 || T.state === 'running' ? there : remAt(sim.total);
@@ -2687,7 +2781,8 @@
       // a sequence: its rest, rounds and phase, and whether it stands between two phases (from 1.22.1:
       // a glass paused before a grain fell and then turned over also stands paused at 00:00 with its
       // sand below, and it is not; restoreSession took it to be, and Start went on to the next phase)
-      if (seq.rest) s.seq = [seq.rest, seq.rounds, seq.phase, seq.gap ? 1 : 0];
+      // (from 1.25.0 a fifth item, the long break, when there is one; a gap follows only a rest)
+      if (seq.rest) { s.seq = [seq.rest, seq.rounds, seq.phase, seq.gap ? 1 : 0]; if (seq.long) s.seq.push(seq.long); }
       localStorage.setItem(SKEY, JSON.stringify(s));
     } catch (e) {}
   }
@@ -2696,7 +2791,7 @@
     try { s = JSON.parse(localStorage.getItem(SKEY) || 'null'); } catch (e) { return false; }
     if (!s || s.v !== 1 || qt) return false;
     var away = Date.now() - s.at;
-    if (!(away >= 0) || away > 6 * 3600000 + (seq.rest ? seq.rounds * (T.durationMs + seq.rest) : 0)) return false;   // (a sequence may run long)
+    if (!(away >= 0) || away > 6 * 3600000 + (seq.rest ? seq.rounds * (T.durationMs + seq.rest) + (seq.long ? seq.long - seq.rest : 0) : 0)) return false;   // (a sequence may run long)
     if (s.durationMs !== T.durationMs) return false;   // a different glass
     var was = typeof s.shape === 'string' ? s.shape : 'classic';   // (a session saved before the shapes: the classic glass)
     if (was !== glassShape()) {
@@ -2727,8 +2822,18 @@
     }
     if (!(s.total > 0) || s.total > sim.maxTotal || !(s.mpg > 0) || !(s.tailMs > 0)) return false;
     var q = Array.isArray(s.seq) ? s.seq : [0, 1, 0];
-    if (q[0] !== seq.rest || q[1] !== seq.rounds) return false;                  // a different sequence
+    var long = q.length >= 5 ? q[4] | 0 : 0;                                     // (3 or 4 items: no long break)
+    if (q[0] !== seq.rest || q[1] !== seq.rounds || long !== seq.long) return false;   // a different sequence
     var rem = +s.rem || 0, state = s.state, ph = Math.max(0, Math.min(2 * seq.rounds, q[2] | 0)), at = null, ago = away;
+    // Until 1.25.0 the glass turned itself over after a work phase too. A session saved in that turn (an
+    // even phase between two phases; and before 1.22.1, when the record could not say so, a paused one at
+    // 00:00) is read as a rest that began when it was saved: a standing rest, its whole length, less the
+    // time away if it was running. One saved in the middle of a rest, its sand flowing then, stands now.
+    if (seq.rest && !(ph & 1) && ph < 2 * seq.rounds - 1 && rem <= 0 && (state === 'running' || state === 'paused') &&
+        (q[3] === 1 || (q.length < 4 && state === 'paused'))) {
+      ph += 1;
+      rem = phaseMs(ph);
+    }
     if (state === 'running') {
       rem -= away;
       if (rem <= 0 && seq.rest) {
@@ -2748,23 +2853,18 @@
     T.mpg = s.mpg; T.tailMs = s.tailMs; T.tailGrains = s.tailGrains; T.rate = 1000 / T.mpg;
     T.mpg0 = s.mpg0 > 0 ? s.mpg0 : s.mpg;
     seq.phase = ph;
-    if (at) { turnedUnseen(at[2]); calibrate(phaseMs(at[0]), sim.nTop); }
+    if (at) { turnedUnseen(at[2]); if (!isRest(at[0])) calibrate(phaseMs(at[0]), sim.nTop); }   // (a rest keeps its pace: beginPhase)
     if (state === 'done' && seq.rest) calibrate(phaseMs(0), sim.total);          // (a finished sequence is timed as its first glass: finish)
     else if (state === 'paused' && rem <= 0 && seq.rest && ph < 2 * seq.rounds - 1 && (q.length < 4 || q[3] === 1)) {
       seq.gap = Date.now();                            // left between two phases (as the session says; one saved before 1.22.1 cannot, and is taken to be)
     }
     T.rem = rem;
-    var top = state === 'done' ? 0
+    // (in a rest, or between a rest and the next work, the sand is all below)
+    var top = state === 'done' || isRest(ph) ? 0
             : (state === 'paused' ? Math.min(sim.nTop, s.top | 0) : Math.ceil(topAt(rem)));
-    if (sim.nTop > top) sim.fastForward(sim.nTop - top);
-    for (var i = 0; i < 240 && sim.isActive(); i++) { sim.beginFrame(); sim.step(); }   // settle
-    // (a fast-forward stops short when the spot under the neck it lands on is taken: the rest,
-    // once that has settled, so that the glass starts with the sand its clock asks for)
-    for (var k = 0; k < 3 && sim.nTop > top; k++) {
-      sim.fastForward(sim.nTop - top);
-      for (i = 0; i < 240 && sim.isActive(); i++) { sim.beginFrame(); sim.step(); }
-    }
+    settleTo(top);
     T.state = state;
+    if (isRest(ph) && !seq.gap) restToast();           // (a standing rest, found at the launch)
     return true;
   }
 
@@ -3374,27 +3474,29 @@
       if (on) hit = true;
     }
     pillCustom.setAttribute('aria-pressed', hit ? 'false' : 'true');
-    customLabel.textContent = hit ? 'Custom' : (seq.rest ? seqBrief(T.durationMs, seq.rest, seq.rounds) : fmt(T.durationMs)[0]);
-    pillCustom.setAttribute('aria-label', 'Custom duration' + (seq.rest ? ': ' + seqSpoken(T.durationMs, seq.rest, seq.rounds) : ''));
+    customLabel.textContent = hit ? 'Custom' : (seq.rest ? seqBrief(T.durationMs, seq.rest, seq.rounds, seq.long) : fmt(T.durationMs)[0]);
+    pillCustom.setAttribute('aria-label', 'Custom duration' + (seq.rest ? ': ' + seqSpoken(T.durationMs, seq.rest, seq.rounds, seq.long) : ''));
     pillCustom.classList.toggle('seq', seq.rest > 0);
     app.classList.toggle('seq', seq.rest > 0);
     pillCustom.classList.toggle('long', customLabel.textContent.length > 9);
   }
-  /** A sequence in a few characters, for the Custom pill: "25·5 ×4" (minutes; with seconds, "1:30·5"). */
-  function seqBrief(work, rest, rounds) {
+  /** A sequence in a few characters, for the Custom pill: "25·5 ×4" (minutes; with seconds, "1:30·5"); with a long break "25·5 ×4+". */
+  function seqBrief(work, rest, rounds, long) {
     function brief(ms) { return ms % 60000 ? Math.floor(ms / 60000) + ':' + pad2(Math.round(ms / 1000) % 60) : '' + ms / 60000; }
-    return brief(work) + '·' + brief(rest) + (rounds > 1 ? ' ×' + rounds : '');
+    return brief(work) + '·' + brief(rest) + (rounds > 1 ? ' ×' + rounds : '') + (long > 0 ? '+' : '');
   }
-  /** ... and in words, for screen readers: "25 minutes, then rest 5 minutes, 4 rounds". */
-  function seqSpoken(work, rest, rounds) {
-    function say(ms) {
-      var sec = Math.round(ms / 1000), m = Math.floor(sec / 60), out = [];
-      sec %= 60;
-      if (m) out.push(m + (m === 1 ? ' minute' : ' minutes'));
-      if (sec || !m) out.push(sec + (sec === 1 ? ' second' : ' seconds'));
-      return out.join(' ');
-    }
-    return say(work) + ', then rest ' + say(rest) + (rounds > 1 ? ', ' + rounds + ' rounds' : '');
+  /** A length in words: "25 minutes", "1 minute 16 seconds". */
+  function saySpan(ms) {
+    var sec = Math.round(ms / 1000), m = Math.floor(sec / 60), out = [];
+    sec %= 60;
+    if (m) out.push(m + (m === 1 ? ' minute' : ' minutes'));
+    if (sec || !m) out.push(sec + (sec === 1 ? ' second' : ' seconds'));
+    return out.join(' ');
+  }
+  /** ... and in words, for screen readers: "25 minutes, then rest 5 minutes, 4 rounds" (", then a long break of 15 minutes"). */
+  function seqSpoken(work, rest, rounds, long) {
+    return saySpan(work) + ', then rest ' + saySpan(rest) + (rounds > 1 ? ', ' + rounds + ' rounds' : '') +
+      (long > 0 ? ', then a long break of ' + saySpan(long) : '');
   }
   durations.addEventListener('click', function (e) {
     var pill = e.target.closest('.pill');
@@ -4107,10 +4209,11 @@
         $('custom-preview').textContent = quickMin() + ' min';
         set.setAttribute('aria-label', 'Set quick duration ' + (quickEdit + 1) + ' to ' + minutesSaid(quickMin()));
       } else {
+        var long = draftLong();
         $('custom-preview').textContent = fmt(ms)[0] +
-          (draft.rest ? ', rest ' + draft.rest + (draft.rounds > 1 ? ', ×' + draft.rounds : '') : '');
-        // (read aloud: "Set 25 minutes, then rest 5 minutes, 4 rounds")
-        if (draft.rest) set.setAttribute('aria-label', 'Set ' + seqSpoken(ms, draft.rest * 60000, draft.rounds));
+          (draft.rest ? ', rest ' + draft.rest + (draft.rounds > 1 ? ', ×' + draft.rounds : '') + (long ? ', long ' + long : '') : '');
+        // (read aloud: "Set 25 minutes, then rest 5 minutes, 4 rounds", ", then a long break of 15 minutes")
+        if (draft.rest) set.setAttribute('aria-label', 'Set ' + seqSpoken(ms, draft.rest * 60000, draft.rounds, long * 60000));
         else set.removeAttribute('aria-label');
       }
       wheelMin.setAttribute('aria-valuenow', wheelValue(wheelMin));
@@ -4143,23 +4246,31 @@
     buzz(6);
   });
   // then rest: the dial's time, a rest after it, and the pair repeated (see "Work and rest")
-  var draft = { rest: 0, rounds: 1 };                   // as set in the sheet: minutes of rest (0: off), rounds
-  var DRAFT_LIM = { rest: [0, 60], rounds: [1, 12] };
+  // (and the long break, in minutes, 0: off; it takes the last rest's place, so only with a rest and two rounds or more)
+  var draft = { rest: 0, rounds: 1, long: 0 };          // as set in the sheet: minutes of rest (0: off), rounds, minutes of long break (0: off)
+  var DRAFT_LIM = { rest: [0, 60], rounds: [1, 12], long: [0, 60] };
+  /** The long break as the sheet would set it (minutes; 0 where it cannot be: no rest, or one round). */
+  function draftLong() { return draft.rest && draft.rounds >= 2 ? draft.long : 0; }
   function showDraft() {
+    var longOn = draft.rest > 0 && draft.rounds >= 2, long = draftLong();
     $('rest-out').textContent = draft.rest ? draft.rest + ' min' : 'Off';
     $('rest-out').classList.toggle('off', !draft.rest);
     $('rounds-out').textContent = draft.rounds;
-    $('seq-hint').hidden = draft.rest > 0;              // Rounds takes the hint's place: nothing in the sheet moves
+    $('long-out').textContent = long ? long + ' min' : 'Off';
+    $('long-out').classList.toggle('off', !long);
+    $('seq-hint').hidden = draft.rest > 0;              // Rounds and Long break take the hint's place: nothing in the sheet moves
     $('rounds-row').hidden = !draft.rest;
+    $('long-row').hidden = !draft.rest;
     var b = document.querySelectorAll('#seq button');
     for (var i = 0; i < b.length; i++) {
       var p = b[i].dataset.seq.split(':');
-      b[i].setAttribute('aria-disabled', draft[p[0]] === DRAFT_LIM[p[0]][+p[1] < 0 ? 0 : 1] ? 'true' : 'false');
+      b[i].setAttribute('aria-disabled', (p[0] === 'long' && !longOn) || draft[p[0]] === DRAFT_LIM[p[0]][+p[1] < 0 ? 0 : 1] ? 'true' : 'false');
     }
     previewCustom();
   }
   function stepDraft(b) {
     var p = b.dataset.seq.split(':'), lim = DRAFT_LIM[p[0]];
+    if (p[0] === 'long' && !(draft.rest && draft.rounds >= 2)) return;   // (a long break needs a rest and two rounds: aria-disabled stops no click)
     draft[p[0]] = Math.max(lim[0], Math.min(lim[1], draft[p[0]] + +p[1]));
     showDraft();
   }
@@ -4189,6 +4300,7 @@
     setWheel(wheelSec, total % 60, false);
     draft.rest = Math.round(seq.rest / 60000);
     draft.rounds = seq.rounds;
+    draft.long = Math.round(seq.long / 60000);
     showDraft();
   }
   /**
@@ -4213,6 +4325,7 @@
     var raw = (wheelValue(wheelMin) * 60 + wheelValue(wheelSec)) * 1000;
     if (raw < 10000) toast('Shortest glass is 10 seconds');
     closeSheet();
+    settings.longMs = draftLong() * 60000;              // (saved by setDuration, which keeps it only with a rest and two rounds)
     setDuration(customMs(), draft.rest * 60000, draft.rounds);
     buzz(12);
   });
@@ -4291,7 +4404,9 @@
    *  Page lifecycle
    * ==================================================================== */
   function backgroundHold() {
-    if (T.state === 'running') {
+    if (T.state === 'running' && resting()) {
+      audio.hold(0, 0, true);          // a rest: the sand silent, the ambience on
+    } else if (T.state === 'running') {
       var inTail = T.rem < T.tailMs;
       audio.hold(inTail ? 1 : T.rate, inTail ? T.rem / T.tailMs : 1);
     } else {
@@ -4632,7 +4747,7 @@
     showReal('starting');
     Promise.resolve().then(function () {
       return realCls.create({
-        P: P, cpuSim: cpuSim, renderer: renderer, rotor: rotor, cSand: $('c-sand'), timer: T,
+        P: P, cpuSim: cpuSim, renderer: renderer, rotor: rotor, cSand: $('c-sand'), timer: Tview,
         offscreen: REAL_TEST, allowFallback: REAL_TEST, log: realLog,
         // (heard only from the engine in use: one the watchdog stopped still lives, to itself, until
         // it is destroyed, and may lose its device meanwhile)
