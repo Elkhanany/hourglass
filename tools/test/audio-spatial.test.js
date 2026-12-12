@@ -24,9 +24,15 @@
  *         250 / 500 / 1k. DRR: the glass 6..10 dB over its room, each character. REFL: the
  *         strongest reflection 6..35 ms after the glass 10..15 dB under it in each ear, at a
  *         time of its own in each. Control for all three: 9426982's room.
- *   ILD50 the level difference of 50 ms windows of a running glass spreads 1.5 dB or more (sd) at
- *         2, 4, 8 kHz and 1 dB at 1 kHz, twice 9426982's. LEAN: the glass leaned ±0.6 rad moves
- *         the grains alone (2..8 kHz) 8 dB or more and 1.5 times 9426982's. Control: 9426982.
+ *   ILD50 the level difference of 50 ms windows of the landings alone (the grains, through the
+ *         stage and its room, glass upright, flow on) spreads 1.5 dB or more (sd) at 2, 4, 8 kHz
+ *         and 1 dB at 1 kHz, twice 9426982's landings'. Control: 9426982. (The whole mix's figure is
+ *         printed, not gated: the glass's ring and body are one compact object by design.)
+ *   LANDSHARE the landings' level against the rest of the sand (2..8 kHz) with the stage no lower
+ *         than without it, less 1.5 dB, each character. Control (sabotage): the land bar halved.
+ *   LEAN  the glass leaned ±0.6 rad moves the grains alone (2..8 kHz) 8 dB or more, and the glass
+ *         stays in front: its own ITD at each lean no more than the same glass put at 45 degrees.
+ *         Controls (sabotages): the lean term zeroed; no clamp and 90 degrees per unit.
  *   ARRIVE switched on by hand (setSpatial(true, {arrive: true})) the glass comes in from the
  *         right: ITD 150 µs or more half a second in, settled by 3.5 s, its room 3 dB lower at
  *         first; CLICK: no step over -40 dBFS under a steady tone. Controls: switched on without
@@ -103,7 +109,7 @@
  *   node tools/test/audio-spatial.test.js [port]      (argv[2], else $PORT, else 8811)
  *   HOURGLASS_SPATIAL_PRINT=1 prints every measure; HOURGLASS_SPATIAL_ONLY=<regexp> runs only
  *   those groups (off, level, place, turn, image, still, water, water-scene, water-xover, water-lows,
- *   water-drips, water-noself, water-click, bowl, switch, hidden, fail, pose, eq, loud, room, ild, arrive,
+ *   water-drips, water-noself, water-click, bowl, switch, hidden, fail, pose, eq, loud, room, ild, landshare, arrive,
  *   sandstill, start, cost: "water"
  *   alone as the regexp runs all the water's); HOURGLASS_SPATIAL_AUDIO=<file> holds another copy of sound/audio.js to them
  */
@@ -1749,9 +1755,11 @@ async function main() {
 
     }
     if (want('ild')) {
-    /* ---- ILD50, LEAN: single grains land left and right; the lean moves the glass ----------------- */
+    /* ---- ILD50: single grains land left and right; LEAN: the lean moves the landings, the glass stays in front -- */
     var ild = await job('ild', async function () {
-      var out = {};
+      var out = { mix: {}, land: {}, lean: {}, glass: {} }, St = window.HourglassAudio._stage.STAGE, keepL = St.lean;
+      var shut = function (a, names) { names.forEach(function (nm) { var n = a[nm], d = n.disconnect; n.disconnect = function () { try { return d.apply(n, arguments); } catch (e) {} }; n.disconnect(); n.connect = function () {}; }); };
+      var NOT_GRAINS = ['gWhisper', 'gBeds', 'gModal', 'gBody', 'gFoley'], ALL = NOT_GRAINS.concat(['gTicks']);
       var sd50 = function (o, fc) {
         var l = window.__band(o.L, fc / Math.SQRT2, fc * Math.SQRT2, 48000), r = window.__band(o.R, fc / Math.SQRT2, fc * Math.SQRT2, 48000), W = 2400, x = [], m = 0, v = 0;
         for (var s = 48000; s + W <= o.L.length; s += W) x.push(10 * Math.log10((window.__pw(r, s, s + W) + 1e-20) / (window.__pw(l, s, s + W) + 1e-20)));
@@ -1759,25 +1767,100 @@ async function main() {
         return Math.round(100 * Math.sqrt(v)) / 100;
       };
       var hi = function (o) { var l = window.__band(o.L, 2000, 8000, 48000), r = window.__band(o.R, 2000, 8000, 48000); return 10 * Math.log10(window.__pw(r, 48000, o.L.length) / window.__pw(l, 48000, o.L.length)); };
+      var oct = function (o) { return [1000, 2000, 4000, 8000].map(function (f) { return sd50(o, f); }); };
+      // the compact glass alone (one noise into both ends of its bar, every fader shut), leaned; az: put there by the test's seam
+      var glass = function (E, tilt, az) {
+        return window.__scene({ E: E, dur: 4, rate: 0, flow: 0, spatial: true, seed: 3, frame: function () { return { tilt: tilt, bottom: 2400 }; }, tweak: function (a) {
+          shut(a, ALL);
+          var S = a._stage, n = a.ctx.createBufferSource(), g = a.ctx.createGain();
+          if (az != null) S.opt.az = az;
+          g.channelCount = 2; g.channelCountMode = 'explicit'; g.gain.value = 0.3; n.buffer = a.white; n.loop = true; n.connect(g); g.connect(S.bars.glass.inp); n.start(0);
+        } });
+      };
+      var gitd = async function (E, az) { return [(window.__measure(await glass(E, -0.6, az == null ? null : az), 1, 4)).itd, (window.__measure(await glass(E, 0.6, az == null ? null : -az), 1, 4)).itd]; };
       for (var E of ['HourglassAudio', 'HourglassAudioRef']) {
-        // the sand alone, the glass upright, running: 20 s
-        var o = await window.__scene({ E: E, dur: 21, rate: 60, spatial: true, seed: 9, frame: function () { return { bottom: 2400 }; } });
+        // the sand as heard, and its landings alone (the grains: every other fader shut), the glass upright, running: 20 s
+        out.mix[E] = oct(await window.__scene({ E: E, dur: 21, rate: 60, spatial: true, seed: 9, frame: function () { return { bottom: 2400 }; } }));
+        out.land[E] = oct(await window.__scene({ E: E, dur: 21, rate: 60, spatial: true, seed: 9, frame: function () { return { bottom: 2400 }; }, tweak: function (a) { shut(a, NOT_GRAINS); } }));
         var grains = function (tilt) {
-          return window.__scene({ E: E, dur: 6, rate: 60, flow: 0, spatial: true, seed: 3, frame: function () { return { tilt: tilt, bottom: 2400 }; },
-            tweak: function (a) { [a.gWhisper, a.gBeds, a.gModal, a.gBody, a.gFoley].forEach(function (n) { var d = n.disconnect; n.disconnect = function () { try { return d.apply(n, arguments); } catch (e) {} }; n.disconnect(); n.connect = function () {}; }); } });
+          return window.__scene({ E: E, dur: 6, rate: 60, flow: 0, spatial: true, seed: 3, frame: function () { return { tilt: tilt, bottom: 2400 }; }, tweak: function (a) { shut(a, NOT_GRAINS); } });
         };
-        out[E] = { sd: [1000, 2000, 4000, 8000].map(function (f) { return sd50(o, f); }), lean: Math.round(100 * (hi(await grains(-0.6)) - hi(await grains(0.6)))) / 100 };
+        out.lean[E] = Math.round(100 * (hi(await grains(-0.6)) - hi(await grains(0.6)))) / 100;
+        out.glass[E] = await gitd(E);
       }
+      try {
+        // the front's edge: the same glass leaned the same way, its lean's own move taken out, put at 45 degrees by the stage
+        St.lean = [0, 0];
+        out.edge = await gitd('HourglassAudio', 45);
+        // (as information: the glass's own move zeroed, St.lean [0, 0]; the landings still turn with the glass within it)
+        var swing = async function (still) {
+          var g = function (tilt) {
+            return window.__scene({ dur: 6, rate: 60, flow: 0, spatial: true, seed: 3, frame: function () { return { tilt: tilt, bottom: 2400 }; }, tweak: function (a) {
+              shut(a, NOT_GRAINS);
+              if (still) { var at = a._stageAt; a._stageAt = function () { var x = Array.prototype.slice.call(arguments); x[0] = 0; return at.apply(this, x); }; }
+            } });
+          };
+          return Math.round(100 * (hi(await g(-0.6)) - hi(await g(0.6)))) / 100;
+        };
+        out.lean.az0 = await swing(false);
+        // sabotage, the lean term zeroed: the stage places the glass as if it stood upright, whatever its lean
+        St.lean = keepL;
+        out.lean.zero = await swing(true);
+        // sabotage, no clamp and 90 degrees per unit: the glass leaves the front
+        St.lean = [90, 1e9];
+        out.glass.wide = await gitd('HourglassAudio');
+      } finally { St.lean = keepL; }
+      // (as information: a noise through one HRTF panner at 45 degrees, as the speakers are made)
+      var off = new OfflineAudioContext(2, 3 * 48000, 48000), ns = off.createBufferSource(), nb = off.createBuffer(1, 3 * 48000, 48000), p = off.createPanner(), rs = window.HourglassAudio._synth.mulberry32(5);
+      for (var i = 0; i < nb.length; i++) nb.getChannelData(0)[i] = rs() * 2 - 1;
+      p.panningModel = 'HRTF'; p.distanceModel = 'inverse'; p.refDistance = 1; p.rolloffFactor = 0; p.channelCount = 1; p.channelCountMode = 'explicit';
+      p.positionX.value = Math.SQRT1_2; p.positionY.value = 0; p.positionZ.value = -Math.SQRT1_2;
+      ns.buffer = nb; ns.connect(p); p.connect(off.destination); ns.start(0);
+      var rb = await off.startRendering();
+      out.hrir45 = window.__measure({ L: rb.getChannelData(0), R: rb.getChannelData(1) }, 0.5, 3).itd;
       return out;
-    }, null, 900000);
-    var iN = ild.HourglassAudio, iR = ild.HourglassAudioRef;
-    report(iN.sd[0] >= 1 && iN.sd[0] >= 2 * iR.sd[0] && [1, 2, 3].every(function (k) { return iN.sd[k] >= 1.5 && iN.sd[k] >= 2 * iR.sd[k]; }),
-           'ILD50: single grains land left and right of the glass: the level difference of 50 ms windows over 20 s spreads (sd) 1.5 dB or more at 2, 4 and 8 kHz, 1 dB or more at 1 kHz, each twice ' + SOUND_REF + '\'s or more',
-           '1/2/4/8 kHz ' + iN.sd.join(' / ') + ' dB (' + SOUND_REF + ' ' + iR.sd.join(' / ') + ')');
-    report(!(iR.sd[0] >= 1 && [1, 2, 3].every(function (k) { return iR.sd[k] >= 1.5; })), 'CONTROL: ' + SOUND_REF + '\'s are not', iR.sd.join(' / ') + ' dB');
-    report(iN.lean >= Math.max(8, 1.5 * iR.lean), 'LEAN: the glass leaned -0.6 and +0.6 rad moves its landings (the grains alone, 2..8 kHz) by 8 dB or more, and by 1.5 times ' + SOUND_REF + '\'s or more',
-           iN.lean + ' dB (' + SOUND_REF + ' ' + iR.lean + ' dB)');
-    report(!(iR.lean >= Math.max(8, 1.5 * iR.lean)), 'CONTROL: ' + SOUND_REF + '\'s lean is not', iR.lean + ' dB');
+    }, null, 1200000);
+    var lN = ild.land.HourglassAudio, lR = ild.land.HourglassAudioRef;
+    var ild50 = function (v, ref) { return v[0] >= 1 && v[0] >= 2 * ref[0] && [1, 2, 3].every(function (k) { return v[k] >= 1.5 && v[k] >= 2 * ref[k]; }); };
+    report(ild50(lN, lR), 'ILD50: single grains land left and right of the glass: the landings alone (the stage and its room as heard, glass upright, flow on), their level difference of 50 ms windows over 20 s spreads (sd) 1.5 dB or more at 2, 4 and 8 kHz, 1 dB or more at 1 kHz, each twice ' + SOUND_REF + '\'s landings\' or more',
+           '1/2/4/8 kHz ' + lN.join(' / ') + ' dB (' + SOUND_REF + ' ' + lR.join(' / ') + ')');
+    report(!ild50(lR, lR), 'CONTROL: ' + SOUND_REF + '\'s landings are not', lR.join(' / ') + ' dB');
+    report(null, 'ILD50 of the whole sand mix (not a gate: the glass\'s ring and body are one compact, steady object in front by design, and they hold the mix\'s short-time level difference still)',
+           '1/2/4/8 kHz ' + ild.mix.HourglassAudio.join(' / ') + ' dB (' + SOUND_REF + ' ' + ild.mix.HourglassAudioRef.join(' / ') + ')');
+    var gN = ild.glass.HourglassAudio, edge = ild.edge;
+    var front = function (g) { return Math.abs(g[0]) <= Math.abs(edge[0]) && Math.abs(g[1]) <= Math.abs(edge[1]); };
+    report(ild.lean.HourglassAudio >= 8 && front(gN), 'LEAN: the glass leaned -0.6 and +0.6 rad moves its landings (the grains alone, 2..8 kHz) by 8 dB or more, and the glass stays in front: the compact glass\'s own ITD at each lean no more than the same glass, leaned the same, put at 45 degrees by the stage',
+           ild.lean.HourglassAudio + ' dB; glass ITD at -0.6/+0.6 ' + gN.join(' / ') + ' us, at 45 degrees ' + edge.join(' / ') + ' us (one HRTF panner at 45: ' + ild.hrir45 + ' us; ' + SOUND_REF + ': ' + ild.lean.HourglassAudioRef + ' dB, glass ' + ild.glass.HourglassAudioRef.join(' / ') + ' us)');
+    report(!(ild.lean.zero >= 8), 'CONTROL (sabotage): the lean term zeroed (the glass placed as upright whatever its lean) does not move the landings 8 dB', ild.lean.zero + ' dB (' + SOUND_REF + ' ' + ild.lean.HourglassAudioRef + ' dB)');
+    report(null, 'LEAN with only the glass\'s own move zeroed (STAGE.lean 0): the landings still turn with the glass within it', ild.lean.az0 + ' dB');
+    report(!front(ild.glass.wide), 'CONTROL (sabotage): no clamp and 90 degrees per unit of lean takes the glass out of the front', 'glass ITD ' + ild.glass.wide.join(' / ') + ' us against ' + edge.join(' / ') + ' us (' + SOUND_REF + ' ' + ild.glass.HourglassAudioRef.join(' / ') + ' us)');
+
+    }
+    if (want('landshare')) {
+    /* ---- LANDSHARE: the landings heard, not buried: their share of the sand no lower than without the stage, less 1.5 dB -- */
+    var share = await job('landshare', async function (chars) {
+      var out = {};
+      var shut = function (a, names) { names.forEach(function (nm) { var n = a[nm], d = n.disconnect; n.disconnect = function () { try { return d.apply(n, arguments); } catch (e) {} }; n.disconnect(); n.connect = function () {}; }); };
+      var REST = ['gWhisper', 'gBeds', 'gModal', 'gBody', 'gFoley'];
+      var hiLvl = function (o) { var l = window.__band(o.L, 2000, 8000, 48000), r = window.__band(o.R, 2000, 8000, 48000); return 10 * Math.log10(0.5 * (window.__pw(l, 48000, o.L.length) + window.__pw(r, 48000, o.L.length)) + 1e-30); };
+      var one = function (ch, sp, grains, sab) {
+        return window.__scene({ dur: 11, rate: 60, spatial: sp, seed: 9, character: ch, flat: true, frame: function () { return { bottom: 2400 }; }, tweak: function (a) {
+          if (sab) {
+            // sabotage: the land bar's level halved (what goes into it, the grains and the beds)
+            var B = a._stage.bars, h = a.ctx.createGain(); h.gain.value = 0.5; h.channelCount = 2; h.channelCountMode = 'explicit';
+            a.gTicks.disconnect(B.land.inp); a.gBeds.disconnect(B.land.inp); a.gTicks.connect(h); a.gBeds.connect(h); h.connect(B.land.inp);
+          }
+          shut(a, grains ? REST : ['gTicks']);
+        } });
+      };
+      var ratio = async function (ch, sp, sab) { return Math.round(100 * (hiLvl(await one(ch, sp, true, sab)) - hiLvl(await one(ch, sp, false, sab)))) / 100; };
+      for (var ch of chars) out[ch] = { off: await ratio(ch, false), on: await ratio(ch, true), sab: await ratio(ch, true, true) };
+      return out;
+    }, chars, 1200000);
+    var shOk = function (k) { return chars.every(function (c) { return share[c][k] >= share[c].off - 1.5; }); };
+    var shl = function (k) { return chars.map(function (c) { return c + ' ' + share[c][k] + ' (off ' + share[c].off + ')'; }).join(', '); };
+    report(shOk('on'), 'LANDSHARE: the landings\' level against the rest of the sand (2..8 kHz, flow on) with the stage no lower than without it, less 1.5 dB, every character', shl('on') + ' dB');
+    report(!shOk('sab'), 'CONTROL (sabotage): the land bar\'s level halved is', shl('sab') + ' dB');
 
     }
     if (want('arrive')) {

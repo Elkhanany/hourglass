@@ -2588,8 +2588,9 @@
     // enough that a grain is heard on its side with the glass turned and leaned), the slide +-24; and
     // of elevation per unit seen up
     kb: { neck: 0.98, glass: 0.71, land: 1.8, rush: 1.25 }, az: 30, el: 15,
-    land: [1.4, 0.25],            // where a grain lands across the glass (−1 … 1): this much of its place, and a spread of this sd
-    lean: [50, 40],               // the glass moves to the side its lower bulb leans to: deg per unit of sin(lean), at most
+    land: [2.5, 0.2],             // where a grain lands across the glass (−1 … 1): this much of its place, and a spread of this sd
+                                  // (most grains land near one side or the other: single grains heard left and right)
+    lean: [50, 40],               // the glass moves to the side its lower bulb leans to: deg per unit of sin(lean), at most (it stays in front)
     // The filters' own colour turned over: the HRTF set's diffuse field (the whole sphere,
     // cos(elevation)-weighted, both ears), and the low end the speakers' crosstalk adds below 1 kHz,
     // 0 dB at 1 kHz: [type, Hz, Q, dB], as BiquadFilterNodes (a shelf's Q unused). Fitted to that
@@ -2636,9 +2637,9 @@
     water: { front: [[-50, 0], [50, 0]], rear: [[-130, 0], [130, 0]], back: 0.6, late: [0.013, 0.019], dark: 6000,
              turn: [[500, 2100], [700, 2900]], lead: 0.1,
              df: [['lowshelf', 780, 0.65, -6.0], ['peaking', 745, 0.4, 1.85], ['highshelf', 7940, 0.6, 5.0]],
-             // (the water's send to the room: without the stage, and with it. The stage's room is fed one
-             // channel: more of it would make the lows of the water narrower than without the stage)
-             send: [0.12, 0.12] },
+             // (the water's send to the room: without the stage, and with it; the stage's room is unlike
+             // at the two ears down to about 200 Hz, so more of it keeps the water's lows as wide)
+             send: [0.12, 0.18] },
     // Where the water is: per ambience, per layer, the places its loop is heard from, each
     // [channel fed (L, R, or M: their mean), azimuth (deg, + right; ear level), dB, a one-pole
     // low-pass (Hz, 0: none), where in the loop it reads (a share of its length: 0.5, the half-loop
