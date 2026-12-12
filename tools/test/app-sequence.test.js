@@ -1,57 +1,65 @@
 /*
- * Work and rest: a custom glass followed by a rest, the pair repeated, with
- * the glass turning itself over between them.
+ * Work and rest: a custom glass followed by a rest, the pair repeated, and
+ * from 1.25.0 a long break at the end. The rest stands still: at a work's
+ * end the glass does not turn, its sand lies below and only the clock counts
+ * the rest; at a rest's end the glass turns itself over into the next work.
+ * (Until 1.25.0 the glass turned at every phase end, and a rest ran sand.)
  *
  *  UI      the Custom duration sheet: "Then rest" (Off, 1 to 60 min) and,
- *          once a rest is set, "Rounds" (1 to 12) in the hint's place, so
- *          nothing in the sheet moves; what the Set button and the Custom
- *          pill say, shown and spoken; it fits at 360 px; a preset ends the
- *          sequence; the main screen has no new buttons.
+ *          once a rest is set, "Rounds" (1 to 12) and "Long break" (Off or
+ *          minutes, enabled from 2 rounds) in the hint's place, so nothing in
+ *          the sheet moves; the hint's words; what the Set button and the
+ *          Custom pill say ("25·5 ×4+"), shown and spoken; it fits at 360 px;
+ *          a preset ends the sequence; the main screen has no new buttons.
  *  RUN     12 s work, 10 s rest, twice, watched, with Full Zen: every phase
  *          lasts its own length on the wall clock and its last grain leaves
- *          at 00:00.0; between phases a soft bowl (0.75 s on), then the Flip
- *          button's 2.6 s turn (1.2 s on), and the next phase starts as it
- *          ends, timed to its own length; the status line names the phase;
- *          the controls stay dim throughout; the last phase ends as any glass
+ *          at 00:00.0; at a work's end a soft bowl (0.75 s on) and the rest at
+ *          once, standing, no turn; at a rest's end the bowl, then the Flip
+ *          button's 2.6 s turn (1.2 s on), and the work starts as it ends,
+ *          timed to its own length; the status line names the phase; the
+ *          controls stay dim throughout; the last phase ends as any glass
  *          does; started again, the sequence begins from its first glass;
  *          Reset: not started.
- *  PHASE   pause and resume inside a phase; the Flip button swaps the time
- *          within the phase and skips none; paused during the turn, the next
- *          phase waits at its full time; paused before it, the turn waits;
- *          Reset; a preset ends the sequence.
+ *  PHASE   pause and resume inside a phase and inside the standing rest (its
+ *          sand stays below); the Flip button swaps the time within the phase
+ *          and skips none; paused during the turn, the next phase waits at its
+ *          full time; paused before it, the turn waits; Reset; a preset ends
+ *          the sequence.
  *  CLOCK   25 min and 5 min, three times, with the clock moved on: asleep
- *          through two phase ends (the right phase, the right time, the sand
- *          agrees, one bowl at most, no turn drawn); a watched phase end; one
- *          that passes while the page is hidden but alive (a crack turns with
- *          the glass); asleep past the end.
+ *          through phase ends (the right phase, the right time, the sand
+ *          agrees, one turn per rest passed, one bowl at most, no turn drawn);
+ *          a watched work's end (no gap, no turn); the rest times no sand; one
+ *          end that passes while the page is hidden but alive (a crack turns
+ *          with the glass, and stays where it is through a rest); asleep past
+ *          the end.
  *  RELOAD  a paused and a running sequence come back after a reload, also
- *          when phases ran out meanwhile, or when it was left paused between
- *          two phases; another sequence's session does not. A glass paused
- *          before a grain fell and then turned over (at 00:00 with its sand
- *          below, as between two phases, but not between them) comes back as
- *          it was: its whole time shown, + Sand says to turn it over, Start
- *          turns it over and runs its work (from 1.22.1; until then the
- *          reload took it to be between two phases, and Start went on to the
- *          rest). Control: --root of the tree before (git archive 0ef3d93).
- *  CALM    Reduce Motion: no turn, the sand fades across in the same time;
- *          with the Completion bowl off, no bowl.
- *  REVIEW  the page hidden during the gap between two phases: one bowl, not
- *          two; on short screens a sequence's phase line is still there for
- *          a screen reader, and on screen in landscape.
+ *          when phases ran out meanwhile (a work run out lands in its rest,
+ *          standing, with no turn), or when it was left paused between a rest
+ *          and the next work; another sequence's session does not, nor one
+ *          whose long break differs; a session with a long break (five items)
+ *          comes back into it. A legacy session (three items) paused at 00:00
+ *          in a work comes back as its rest, paused at its whole time. A glass
+ *          paused before a grain fell and then turned over comes back as it
+ *          was (from 1.22.1). Control: --root of the tree before.
+ *  CALM    Reduce Motion: no fade at a work's end (the rest stands), the sand
+ *          fades across at a rest's end in the turn's time; with the
+ *          Completion bowl off, no bowl.
+ *  REVIEW  the page hidden during the gap after a rest: one bowl, not two; on
+ *          short screens a sequence's phase line is still there for a screen
+ *          reader, and on screen in landscape.
  *  AGAIN   a finished sequence (20 s work, 10 s rest) turned over by Start,
  *          by the Flip button and by a finger, and once more after a reload
  *          that finds it finished: frame by frame, the readout rolls up from
  *          00:00.0 to the first glass's 00:20.0 as it turns (never down, never
- *          past it) and lands there with no step (from 1.22.1: the finished
- *          sequence is timed as its first glass; until then it rolled to the
- *          rest's 00:10.0 and stepped to 00:20.0 as it landed).
- *  GAP     a sequence (30 s work, 10 s rest) paused between two phases, its
- *          sand all below, turned over, frame by frame: by a finger (past
- *          half a turn the glass is swapped under it), the readout rolls up
- *          from 00:00.0 to the next phase's time, never above it, no step
- *          from one frame to the next, and lands there (from 1.22.1; until
- *          then it stepped to the ended phase's time at the swap and back as
- *          it landed); past half a turn and back again, up and back down to
+ *          past it) and lands there with no step (from 1.22.1); the Flip button
+ *          in the last rest turns it into the first work, no bowl, the roll
+ *          monotone.
+ *  GAP     a sequence (30 s work, 10 s rest, 3 rounds) paused between a rest
+ *          and the next work, its sand all below, turned over, frame by frame:
+ *          by a finger (past half a turn the glass is swapped under it), the
+ *          readout rolls up from 00:00.0 to the next work's time, never above
+ *          it, no step from one frame to the next, and lands there (from
+ *          1.22.1); past half a turn and back again, up and back down to
  *          00:00.0, still between the phases; by the Flip button, up to the
  *          next phase's time, as before. Control: --root of the tree before
  *          (git archive 0ef3d93 or a62b75d, --only gap).
@@ -86,7 +94,8 @@ function watch(t) {
     var hud = document.getElementById('hud-top');
     var w = window.__seq = {
       chimes: [], bells: [], phases: [], gaps: [], status: [], empty: {}, doneAt: -1,
-      zenAt: -1, zenLost: 0, scriptTurns: 0, audio: false
+      zenAt: -1, zenLost: 0, scriptTurns: 0, audio: false,
+      rests: {}                        // per rest phase: the most grains above after its first 1.5 s, frames with the neck open once the top was empty, flips seen
     };
     var chime = H.audio.chime, bell = H.audio._bell;
     H.audio.chime = function (delay, soft) {
@@ -102,6 +111,7 @@ function watch(t) {
     H.sim.step = function () {
       step.call(H.sim);
       var k = Math.min(H.seq.phase, 2 * H.seq.rounds - 1);
+      k -= k & 1;                      // (from 1.25.0 a rest times no sand: a work's last grain may leave just after its rest began)
       if (H.sim.nTop === 0 && w.empty[k] === undefined && H.timer.state !== 'idle') w.empty[k] = Date.now();
     };
     var last = { phase: H.seq.phase, gap: 0, flip: false, status: '', state: H.timer.state }, g = null;
@@ -132,6 +142,14 @@ function watch(t) {
         w.phases.push({ t: now, from: last.phase, phase: ph, rem: H.timer.rem, state: s, top: H.sim.nTop, total: H.sim.total,
                         began: H.timer.lastTick - (len - H.timer.rem), want: H.topAt(len), rate: H.timer.rate,
                         status: st.textContent, flips: __mon.flips, flip: fl });
+      }
+      if ((ph & 1) && ph < 2 * H.seq.rounds && !gap) {   // (a rest, standing: from 1.25.0 its sand stays below, the neck shut)
+        var rr = w.rests[ph] || (w.rests[ph] = { t0: now, late: 0, open: 0, emptied: false, flips0: __mon.flips, flips: 0, turned: false });
+        if (rr.emptied && H.sim.gateOpen) rr.open++;   // (a frame after the one that found the top empty: the gate is set before its steps)
+        if (H.sim.nTop === 0) rr.emptied = true;
+        if (now - rr.t0 >= 1500 && H.sim.nTop > rr.late) rr.late = H.sim.nTop;
+        if (fl) rr.turned = true;
+        rr.flips = __mon.flips - rr.flips0;
       }
       if (s === 'done' && last.state !== 'done') w.doneAt = now;
       if (zen && w.zenAt < 0) w.zenAt = now;
@@ -182,24 +200,29 @@ async function testUi(s, env) {
       });
       return {
         rest: document.getElementById('rest-out').textContent, rounds: document.getElementById('rounds-out').textContent,
-        hint: !document.getElementById('seq-hint').hidden, roundsRow: !document.getElementById('rounds-row').hidden,
+        hint: !document.getElementById('seq-hint').hidden, roundsRow: !document.getElementById('rounds-row').hidden, longRow: !document.getElementById('long-row').hidden,
+        hintText: document.getElementById('seq-hint').textContent.replace(/\s+/g, ' ').trim(), long: document.getElementById('long-out').textContent,
         set: set.textContent, aria: set.getAttribute('aria-label'), b: b,
         sheet: box(document.getElementById('sheet-custom')), plus: box(document.querySelector('#seq [data-seq="rest:1"]')),
         setBox: box(set), dial: box(document.querySelector('#sheet-custom .dial')),
         groups: Array.prototype.map.call(document.querySelectorAll('#seq [role="group"]'), function (el) {
           return document.getElementById(el.getAttribute('aria-labelledby')).textContent;
         }),
-        live: [document.getElementById('rest-out').getAttribute('aria-live'), document.getElementById('rounds-out').getAttribute('aria-live')]
+        live: [document.getElementById('rest-out').getAttribute('aria-live'), document.getElementById('rounds-out').getAttribute('aria-live'), document.getElementById('long-out').getAttribute('aria-live')]
       };
     });
   }
   var a = await sheet();
-  s.check('UI: rest is Off by default, no Rounds, a hint in its place', a.rest === 'Off' && a.hint && !a.roundsRow && !a.b['rounds:1'].shown,
-          JSON.stringify({ rest: a.rest, hint: a.hint, rounds: a.roundsRow }));
+  s.check('UI: rest is Off by default, no Rounds and no Long break, a hint in their place', a.rest === 'Off' && a.hint && !a.roundsRow && !a.longRow && !a.b['rounds:1'].shown &&
+          !a.b['long:1'].shown, JSON.stringify({ rest: a.rest, hint: a.hint, rounds: a.roundsRow, long: a.longRow }));
+  // (from 1.25.0 the hint says the rest stands, and names the long break; until then: "Add a rest to make a work and rest sequence, the glass turning itself over between them.")
+  s.check('UI: the hint says what a rest is', a.hintText === 'Add a rest: the glass stands still through it, then turns itself over. Rounds and a long break come with it.',
+          JSON.stringify(a.hintText));
   s.check('UI: with rest Off the Set button reads as it did', a.set === 'Set 05:00' && a.aria === null, '"' + a.set + '", aria-label ' + a.aria);
   s.check('UI: the steppers are named groups with labelled buttons and live values',
-          a.groups.join('|') === 'Then rest|Rounds' && a.b['rest:-1'].label === 'One minute less rest' && a.b['rest:1'].label === 'One minute more rest' &&
-          a.b['rounds:-1'].label === 'One round fewer' && a.b['rounds:1'].label === 'One round more' && a.live.join() === 'polite,polite',
+          a.groups.join('|') === 'Then rest|Rounds|Long break' && a.b['rest:-1'].label === 'One minute less rest' && a.b['rest:1'].label === 'One minute more rest' &&
+          a.b['rounds:-1'].label === 'One round fewer' && a.b['rounds:1'].label === 'One round more' &&
+          a.b['long:-1'].label === 'One minute less long break' && a.b['long:1'].label === 'One minute more long break' && a.live.join() === 'polite,polite,polite',
           JSON.stringify(a.groups) + ' ' + JSON.stringify(a.live));
   s.check('UI: at Off, "less rest" is marked unavailable', a.b['rest:-1'].off && !a.b['rest:1'].off);
   for (var i = 0; i < 3; i++) { await t.page.tap('#seq [data-seq="rest:1"]'); await sleep(90); }
@@ -207,7 +230,9 @@ async function testUi(s, env) {
   var b = await sheet();
   s.check('UI: three taps on + give a 3 min rest, and Rounds (1) appears', b.rest === '3 min' && b.roundsRow && !b.hint && b.rounds === '1' && b.b['rounds:-1'].off,
           JSON.stringify({ rest: b.rest, rounds: b.rounds, row: b.roundsRow, hint: b.hint }));
-  s.check('UI: nothing in the sheet moved when Rounds appeared', a.sheet.join() === b.sheet.join() && a.plus.join() === b.plus.join() &&
+  s.check('UI: ... with Long break under it, Off and not to be set at one round (both its buttons unavailable)', b.longRow && b.long === 'Off' &&
+          b.b['long:1'].off && b.b['long:-1'].off && b.b['long:1'].shown, JSON.stringify({ row: b.longRow, long: b.long, off: [b.b['long:-1'].off, b.b['long:1'].off] }));
+  s.check('UI: nothing in the sheet moved when Rounds and Long break appeared', a.sheet.join() === b.sheet.join() && a.plus.join() === b.plus.join() &&
           a.setBox.join() === b.setBox.join() && a.dial.join() === b.dial.join(), JSON.stringify({ sheet: [a.sheet, b.sheet], plus: [a.plus, b.plus] }));
   s.check('UI: Set says the rest, shown and spoken', b.set === 'Set 05:00, rest 3' && b.aria === 'Set 5 minutes, then rest 3 minutes', '"' + b.set + '" / "' + b.aria + '"');
   await t.page.tap('#seq [data-seq="rounds:1"]');
@@ -215,6 +240,8 @@ async function testUi(s, env) {
   var c = await sheet();
   s.check('UI: ... and the rounds', c.rounds === '2' && c.set === 'Set 05:00, rest 3, ×2' && c.aria === 'Set 5 minutes, then rest 3 minutes, 2 rounds',
           '"' + c.set + '" / "' + c.aria + '"');
+  s.check('UI: at two rounds the long break can be set (+ available, − not at Off)', c.long === 'Off' && !c.b['long:1'].off && c.b['long:-1'].off,
+          JSON.stringify({ long: c.long, off: [c.b['long:-1'].off, c.b['long:1'].off] }));
   // the ends of both steppers
   var lim = await t.eval(function () {
     function tap(sel, n) { var el = document.querySelector('#seq [data-seq="' + sel + '"]'); for (var i = 0; i < n; i++) el.click(); }
@@ -351,56 +378,70 @@ async function testRun(s, env) {
   var w = await seen(t), end = await snap(t);
   var len = [WORK, REST, WORK, REST];
 
-  s.check('RUN: three phase ends, each followed by the next phase (0 → 1 → 2 → 3)', w.gaps.length === 3 && w.phases.length >= 3 &&
+  // From 1.25.0 a work phase that runs out rings the soft bowl and its rest begins at once: the glass stands, its
+  // sand below, the neck shut, only the clock counting; the glass turns itself over only when the rest runs out.
+  // (Until then it turned over after every phase and ran the rest as sand: three turns here, now one.)
+  s.check('RUN: three phase ends, each followed by the next phase (0 → 1 → 2 → 3); a gap and a turn only after the rest (one), none after a work',
+          w.gaps.length === 1 && w.gaps[0].phase === 1 && w.phases.length >= 3 &&
           w.phases.slice(0, 3).map(function (p) { return p.phase; }).join() === '1,2,3',
-          w.gaps.length + ' gaps, phases ' + w.phases.map(function (p) { return p.phase; }).join());
+          w.gaps.length + ' gaps (after phase ' + w.gaps.map(function (q) { return q.phase; }).join() + '), phases ' + w.phases.map(function (p) { return p.phase; }).join());
   var soft = w.chimes.filter(function (c) { return c.soft; }), full = w.chimes.filter(function (c) { return !c.soft; });
-  s.check('RUN: a soft bowl at each of them, as the last grain lands; the full bowl once, at the end',
-          soft.length === 3 && full.length === 1 && soft.every(function (c, i) { return near(c.t + c.delay * 1000, w.gaps[i].at + BOWL, 5); }) &&
-          full[0].t >= w.doneAt - 100, JSON.stringify(w.chimes.map(function (c) { return (c.soft ? 'soft' : 'full') + '@' + c.phase; })));
+  // the ends: a work's is when its rest began (beginRest: its clock from the end, less the frame's lateness), a rest's the gap's
+  var ends = [w.phases[0].began, w.gaps[0].at, w.phases[2].began];
+  s.check('RUN: a soft bowl at each of them, as the last grain lands (0.75 s on); the full bowl once, at the end',
+          soft.length === 3 && full.length === 1 && soft.every(function (c, i) { return near(c.t + c.delay * 1000, ends[i] + BOWL, 5); }) &&
+          soft.map(function (c) { return c.phase; }).join() === '1,1,3' && full[0].t >= w.doneAt - 100,
+          JSON.stringify(w.chimes.map(function (c) { return (c.soft ? 'soft' : 'full') + '@' + c.phase + ' +' + Math.round(c.t + c.delay * 1000 - (ends[w.chimes.indexOf(c)] || 0)); })));
   if (w.audio) {
     var bells = w.bells.filter(function (b) { return near(b.f0, 349.23, 0.01); });
     s.check('RUN: the soft bowl is the same bowl, lighter and shorter', bells.length === 4 &&
             bells.slice(0, 3).every(function (b) { return b.level < 0.12 && b.level >= 0.05 && b.decay < 1; }) && bells[3].level === 0.12 && bells[3].decay === 1,
             JSON.stringify(bells.map(function (b) { return [b.level, b.decay]; })));
   } else s.skip('RUN: the soft bowl is the same bowl, lighter and shorter', 'the audio context is not running here');
+  var rests = [w.rests[1], w.rests[3]], rp = [w.phases[0], w.phases[2]];
+  s.check('RUN: a work runs out and its rest begins at once, standing: no gap, no turn, its full time on the clock ("Rest · n of 2")',
+          rp.every(function (p, i) { return p.state === 'running' && !p.flip && p.flips === 0 + (i ? 1 : 0) && near(p.rem, REST, 40) && p.status === 'Rest · ' + (i + 1) + ' of 2'; }) &&
+          rests.every(function (r) { return r && !r.turned && r.flips === 0; }),
+          JSON.stringify(rp.map(function (p) { return [p.phase, p.state, Math.round(p.rem), p.status, p.flips, p.flip]; })) + ' ' + JSON.stringify(rests));
+  s.check('RUN: ... through the rest the sand stays below and the neck shut (no grain above after its first 1.5 s; the neck never open once the top is empty)',
+          rests.every(function (r) { return r.emptied && r.late === 0 && r.open === 0; }), JSON.stringify(rests));
   var turns = w.gaps.map(function (q) {
     return { wait: q.turn0 - q.at, wall: q.turn1 - q.turn0, mode: q.mode, dur: q.dur, half: near(q.to, Math.PI, 1e-9), paced: paced(q) };
   });
-  s.check('RUN: then the glass turns itself over: the Flip button\'s 2.6 s half turn, 1.2 s after the phase ran out',
-          turns.every(function (q) { return q.mode === 'script' && q.half && q.dur === TURN && near(q.paced, TURN, 30) &&
+  s.check('RUN: when the rest runs out the glass turns itself over: the Flip button\'s 2.6 s half turn, 1.2 s after the rest ran out',
+          turns.length === 1 && turns.every(function (q) { return q.mode === 'script' && q.half && q.dur === TURN && near(q.paced, TURN, 30) &&
                                             q.wait >= SETTLE - 10 && q.wait <= SETTLE + 250 && q.wall >= TURN - 60 && q.wall <= TURN + 1500; }) &&
-          w.scriptTurns === 3, JSON.stringify(turns));
-  s.check('RUN: the next phase starts as the turn ends', w.gaps.every(function (q, i) { return near(q.end, q.turn1, 5) && near(w.phases[i].t, q.turn1, 5); }) &&
-          w.phases.slice(0, 3).every(function (p) { return p.state === 'running' && near(p.rem, len[p.phase], 40); }),
-          JSON.stringify(w.phases.slice(0, 3).map(function (p) { return [p.phase, p.state, Math.round(p.rem)]; })));
-  s.check('RUN: ... with all the sand above the neck, timed to last the phase exactly (topAt(length) = nTop)',
-          w.phases.slice(0, 3).every(function (p) { return p.top === p.total && Math.abs(p.want - p.top) <= 0.01 && p.flips === p.phase; }),
-          JSON.stringify(w.phases.slice(0, 3).map(function (p) { return [p.top, p.total, +p.want.toFixed(1), p.flips]; })));
+          w.scriptTurns === 1, JSON.stringify(turns));
+  s.check('RUN: the next work starts as the turn ends', near(w.gaps[0].end, w.gaps[0].turn1, 5) && near(w.phases[1].t, w.gaps[0].turn1, 5) &&
+          w.phases[1].state === 'running' && near(w.phases[1].rem, WORK, 40),
+          JSON.stringify([w.phases[1].phase, w.phases[1].state, Math.round(w.phases[1].rem)]));
+  s.check('RUN: ... with all the sand above the neck, timed to last the work exactly (topAt(length) = nTop), turned once',
+          [w.phases[1]].every(function (p) { return p.top === p.total && Math.abs(p.want - p.top) <= 0.01 && p.flips === 1; }),
+          JSON.stringify([w.phases[1]].map(function (p) { return [p.top, p.total, +p.want.toFixed(1), p.flips]; })));
   var r0 = first.rate, rates = w.phases.slice(0, 3).map(function (p) { return p.rate / r0; });
-  s.check('RUN: the same sand runs faster through the shorter rest (× 1.2), and as before in the next work',
-          near(rates[0], WORK / REST, 0.03) && near(rates[1], 1, 0.03) && near(rates[2], WORK / REST, 0.03), rates.map(function (r) { return r.toFixed(3); }).join(', '));
-  // every phase lasts its own length on the wall clock, and its last grain leaves at 00:00.0
-  // (a phase begins as its turn ends and runs out at gap.at, both on the app's own clock; the end of the last one is
-  //  the frame that found it at 00:00.0, so that one may come a frame or two late)
-  var begin = [first.tick - (WORK - first.rem)].concat(w.phases.slice(0, 3).map(function (p) { return p.began; }));
-  var over = [w.gaps[0].at, w.gaps[1].at, w.gaps[2].at, full.length ? full[0].t : NaN];
+  s.check('RUN: the sand runs at the work\'s pace in both works; a rest keeps it (no sand is timed in a rest)',
+          near(rates[0], 1, 0.03) && near(rates[1], 1, 0.03) && near(rates[2], 1, 0.03), rates.map(function (r) { return r.toFixed(3); }).join(', '));
+  // every phase lasts its own length on the wall clock, and a work's last grain leaves at 00:00.0
+  // (a work begins as the start or its turn ends, a rest as its work runs out; each runs out at the next one's begin, the
+  //  gap's at, or the frame that found the last one at 00:00.0, which may come a frame or two late)
+  var begin = [first.tick - (WORK - first.rem), w.phases[0].began, w.phases[1].began, w.phases[2].began];
+  var over = [soft[0].t + soft[0].delay * 1000 - BOWL, w.gaps[0].at, soft[2].t + soft[2].delay * 1000 - BOWL, full.length ? full[0].t : NaN];
   var spans = len.map(function (d, i) { return over[i] - begin[i] - d; });
   s.check('RUN: every phase lasts its own length on the wall clock (to 5 ms; the last as soon as a frame finds it over)',
           spans.every(function (d, i) { return d >= -5 && d <= (i < 3 ? 5 : 120); }),
           spans.map(function (d) { return (d >= 0 ? '+' : '') + Math.round(d) + ' ms'; }).join(', '));
-  // (as in E1: against the frame that found the phase at 00:00.0, which is when the bowl is asked for)
-  var grain = len.map(function (d, i) { return w.empty[i] === undefined ? NaN : w.empty[i] - w.chimes[i].t; });
-  s.check('RUN: the last grain of every phase leaves within 30 ms of its 00:00.0', grain.every(function (d) { return Math.abs(d) <= 30; }),
+  // (as in E1: against the frame that found the work at 00:00.0, which is when the bowl is asked for)
+  var grain = [0, 2].map(function (i) { return w.empty[i] === undefined ? NaN : w.empty[i] - soft[i].t; });
+  s.check('RUN: the last grain of each work leaves within 30 ms of its 00:00.0', grain.every(function (d) { return Math.abs(d) <= 30; }),
           grain.map(function (d) { return Math.round(d) + ' ms'; }).join(', '));
-  var want = ['Work · 1 of 2', 'Turning', 'Rest · 1 of 2', 'Turning', 'Work · 2 of 2', 'Turning', 'Rest · 2 of 2', 'Time · tap to begin again'];
+  var want = ['Work · 1 of 2', 'Rest · 1 of 2', 'Turning', 'Work · 2 of 2', 'Rest · 2 of 2', 'Time · tap to begin again'];
   var said = w.status.slice(w.status.indexOf('Work · 1 of 2'));
   s.check('RUN: the status line names each phase, quietly', said.join('|') === want.join('|'), said.join(' | '));
   var live = await t.eval(function () { return document.getElementById('status').getAttribute('aria-live'); });
   s.check('RUN: ... in the polite live region screen readers already follow', live === 'polite', live);
-  s.check('RUN: in Zen (the Zen button) the controls stay dim through every turn (Full Zen: gone)',
+  s.check('RUN: in Zen (the Zen button) the controls stay dim through every phase and the turn (Full Zen: gone)',
           w.zenAt > 0 && w.zenLost === 0 && w.gaps.every(function (q) { return q.zen && q.hud >= 0 && q.hud < 0.02; }),
-          'zen lost on ' + w.zenLost + ' frames; controls\' opacity after each turn ' + w.gaps.map(function (q) { return q.hud; }).join(', '));
+          'zen lost on ' + w.zenLost + ' frames; controls\' opacity after the turn ' + w.gaps.map(function (q) { return q.hud; }).join(', '));
   s.check('RUN: the last phase ends as any glass does: 00:00, "Time", done', end.state === 'done' && end.main === '00:00' && /^Time/.test(end.status) &&
           end.top === 0 && end.phase === 4, JSON.stringify({ state: end.state, main: end.main, status: end.status, top: end.top, phase: end.phase }));
 
@@ -464,22 +505,27 @@ async function testPhase(s, env) {
   var fl = await t.eval(function () { return window.__flip; });
   s.check('PHASE: the Flip button swaps the time within the phase, as it does on any glass', fl.phase === 0 && fl.state === 'running' && near(fl.rem, fl.want, 40) &&
           fl.want > 3000 && fl.want < 6500, 'phase ' + fl.phase + ', rem ' + (fl.rem / 1000).toFixed(2) + ' s, expected ' + (fl.want / 1000).toFixed(2) + ' s');
-  // ... and skips none: the work runs out, the glass turns itself, the rest follows. Paused during that turn:
-  await waitFor(t, function () { return window.Hourglass.seq.gap > 0 && window.Hourglass.flip.active; }, 12000);
+  // ... and skips none: the work runs out and its rest follows. From 1.25.0 it begins at once, standing, its sand below
+  // (until then the glass turned itself over into it, and this case paused during that turn). Paused in it:
+  var f0 = (await snap(t)).flips;
+  await waitFor(t, function () { return window.Hourglass.seq.phase === 1; }, 12000);
   var g1 = await snap(t);
+  await sleep(1000);
   await t.eval(function () { window.Hourglass.pause(); });
-  await waitFor(t, function () { return !window.Hourglass.flip.active; }, 6000);
   await sleep(250);
   var a = await snap(t);
   await sleep(600);
   var a2 = await snap(t);
-  s.check('PHASE: after a Flip no phase is skipped: the work still ends in the turn to the rest', g1.phase === 0 && a.phase === 1, 'phase ' + g1.phase + ' → ' + a.phase);
-  s.check('PHASE: paused during the turn, the rest waits at its full time ("Rest · 1 of 2 · paused")', a.state === 'paused' && a.rem === REST && a2.rem === REST &&
-          a.status === 'Rest · 1 of 2 · paused' && a.gap === 0 && a.top === a.total, JSON.stringify({ state: a.state, rem: a.rem, status: a.status, top: a.top, total: a.total }));
+  s.check('PHASE: after a Flip no phase is skipped: the work runs out into its rest, which begins at once, standing (no gap, no turn)',
+          g1.phase === 1 && g1.gap === 0 && !g1.flip && g1.flips === f0 && g1.state === 'running' && g1.status === 'Rest · 1 of 2' && near(g1.rem, REST, 120),
+          JSON.stringify({ phase: g1.phase, gap: g1.gap, flip: g1.flip, flips: [f0, g1.flips], rem: Math.round(g1.rem), status: g1.status }));
+  s.check('PHASE: paused in the rest, its time stands ("Rest · 1 of 2 · paused"), the sand below', a.state === 'paused' && a2.rem === a.rem &&
+          a.rem < REST - 1000 && a.rem > REST - 1700 && a.status === 'Rest · 1 of 2 · paused' && a.gap === 0 && a.top === 0 && a2.top === 0,
+          JSON.stringify({ state: a.state, rem: [Math.round(a.rem), Math.round(a2.rem)], status: a.status, top: a.top, total: a.total }));
   await t.page.tap('#btn-play');
   await sleep(400);
   var b = await snap(t);
-  s.check('PHASE: ... and runs when resumed', b.state === 'running' && b.phase === 1 && b.status === 'Rest · 1 of 2' && b.rem < REST && b.rem > REST - 900, b.status + ', rem ' + Math.round(b.rem));
+  s.check('PHASE: ... and runs when resumed', b.state === 'running' && b.phase === 1 && b.status === 'Rest · 1 of 2' && b.rem < a.rem && b.rem > a.rem - 900, b.status + ', rem ' + Math.round(b.rem));
 
   // paused the moment the rest runs out, before the turn: the turn waits
   var at = await t.eval(function () {
@@ -536,10 +582,10 @@ async function testClock(s, env) {
   await sleep(1500);
   var r0 = (await snap(t)).rate;
 
-  // asleep through two phase ends: 1.3 s into the second work
+  // asleep through two phase ends: 1.3 s into the second work (from 1.25.0 the glass turns only after a rest: one turn's time, not two)
   var j = await t.eval(function (a) {
     var H = window.Hourglass, rem = (window.__hide(true), H.timer.rem), n0 = window.__seq.chimes.length, f0 = __mon.flips;
-    window.__jump(rem + a.gap + a.rest + a.gap + 1300);
+    window.__jump(rem + a.rest + a.gap + 1300);
     window.__hide(false);
     return { rem: H.timer.rem, phase: H.seq.phase, state: H.timer.state, flip: H.flip.active, flips: __mon.flips - f0,
              chimes: window.__seq.chimes.slice(n0), status: document.getElementById('status').textContent, top: H.sim.nTop, total: H.sim.total };
@@ -548,29 +594,29 @@ async function testClock(s, env) {
           j.status === 'Work · 2 of 3', 'phase ' + j.phase + ', ' + j.state + ', rem ' + Math.round(j.rem) + ' (expected ' + (WORK - 1300) + '), "' + j.status + '"');
   s.check('CLOCK: ... no turn is drawn, and of the two bowls only the last one sounds (it passed a moment ago)', !j.flip && j.chimes.length === 1 && j.chimes[0].soft &&
           j.chimes[0].delay === 0, JSON.stringify(j.chimes.map(function (c) { return c.soft ? 'soft' : 'full'; })) + ', flip.active ' + j.flip);
-  s.check('CLOCK: ... turned twice unseen, the glass stands as it did, all its sand above the neck', j.flips === 0 && j.top === j.total, j.flips + ' flips, top ' + j.top + ' / ' + j.total);
+  s.check('CLOCK: ... turned once unseen (after the rest; none after the work), all its sand above the neck', j.flips === 1 && j.top === j.total, j.flips + ' flips, top ' + j.top + ' / ' + j.total);
   await sleep(700);
   var a = await snap(t);
   s.check('CLOCK: ... and the sand agrees with the clock', Math.abs(a.top - a.want) <= Math.max(3, 0.5 * a.rate) + 1 && near(a.rate, r0, 0.02 * r0),
           'nTop − topAt(rem) = ' + (a.top - a.want).toFixed(1) + ' grains, rate ' + a.rate.toFixed(2) + ' (work: ' + r0.toFixed(2) + ')');
 
   // the clock moved on to 2 s before the end of this work: that phase end is watched
-  var n1 = (await seen(t)).gaps.length;
+  var w0 = await seen(t), n1 = w0.gaps.length, s1 = w0.scriptTurns;
   await t.eval(function () { window.__jump(window.Hourglass.timer.rem - 2000); });
   await sleep(400);
   var b = await snap(t);
-  await waitFor(t, function () { return window.Hourglass.seq.phase === 3 && !window.Hourglass.flip.active; }, 14000);
+  await waitFor(t, function () { return window.Hourglass.seq.phase === 3; }, 14000);
   await sleep(300);
   var c = await snap(t), w = await seen(t);
-  var gp = w.gaps[w.gaps.length - 1];
-  s.check('CLOCK: asleep within a phase: no phase end, no bowl, the sand moved on', b.phase === 2 && b.rem < 2000 && b.rem > 1000 && w.gaps.length === n1 + 1 &&
+  s.check('CLOCK: asleep within a phase: no phase end, no bowl, the sand moved on', b.phase === 2 && b.rem < 2000 && b.rem > 1000 &&
           Math.abs(b.top - b.want) <= 45, 'phase ' + b.phase + ', rem ' + Math.round(b.rem) + ', nTop − topAt(rem) = ' + (b.top - b.want).toFixed(1));
-  s.check('CLOCK: a watched phase end after it: soft bowl, the 2.6 s turn, "Rest · 2 of 3" at its full 05:00', c.phase === 3 && c.state === 'running' &&
-          c.status === 'Rest · 2 of 3' && c.rem > REST - 800 && c.rem <= REST && gp.mode === 'script' && near(paced(gp), TURN, 30) &&
-          gp.turn1 - gp.turn0 >= TURN - 60 && w.chimes[w.chimes.length - 1].soft && w.chimes[w.chimes.length - 1].delay > 0.6,
-          JSON.stringify({ phase: c.phase, status: c.status, rem: Math.round(c.rem), turn: paced(gp), wall: gp.turn1 - gp.turn0 }));
-  s.check('CLOCK: the rest runs the same sand five times as fast', near(c.rate / r0, WORK / REST, 0.1) && Math.abs(c.top - c.want) <= Math.max(3, 0.5 * c.rate) + 1,
-          'rate × ' + (c.rate / r0).toFixed(3) + ', nTop − topAt(rem) = ' + (c.top - c.want).toFixed(1));
+  // (until 1.25.0: the 2.6 s turn, and the rest then ran the same sand five times as fast)
+  s.check('CLOCK: a watched work end after it: soft bowl (0.75 s on), no turn, "Rest · 2 of 3" at once at its full 05:00', c.phase === 3 && c.state === 'running' &&
+          c.status === 'Rest · 2 of 3' && c.rem > REST - 800 && c.rem <= REST && w.gaps.length === n1 && w.scriptTurns === s1 && c.flips === b.flips && !c.flip &&
+          w.chimes[w.chimes.length - 1].soft && w.chimes[w.chimes.length - 1].delay > 0.6,
+          JSON.stringify({ phase: c.phase, status: c.status, rem: Math.round(c.rem), gaps: w.gaps.length - n1, turns: w.scriptTurns - s1, flips: c.flips - b.flips }));
+  s.check('CLOCK: ... the rest times no sand: the glass stands with all of it below, the rate as it was', c.top === 0 && near(c.rate, r0, 0.02 * r0),
+          'above ' + c.top + ' / ' + c.total + ', rate × ' + (c.rate / r0).toFixed(3));
 
   // hidden, but alive: the rest runs out while the page is not on screen. A hairline crack turns with the glass.
   var before = await t.eval(function () {
@@ -604,8 +650,9 @@ async function testClock(s, env) {
   var e = await snap(t);
   w = await seen(t);
   var last = w.chimes.slice(e0);
-  s.check('CLOCK: asleep past the end: done, 00:00, "Time", the sand run through, the full bowl once and no other', e.state === 'done' && e.phase === 6 && e.main === '00:00' &&
-          /^Time/.test(e.status) && e.top === 0 && last.length === 1 && !last[0].soft && e.cracks.length === 1 && e.cracks[0] === 0,
+  // (the last work's end makes no turn from 1.25.0: the crack stays in the lower bulb; until then it turned back to the upper)
+  s.check('CLOCK: asleep past the end: done, 00:00, "Time", the sand run through, the full bowl once and no other; no turn after the work', e.state === 'done' && e.phase === 6 && e.main === '00:00' &&
+          /^Time/.test(e.status) && e.top === 0 && last.length === 1 && !last[0].soft && e.cracks.length === 1 && e.cracks[0] === 1,
           JSON.stringify({ state: e.state, phase: e.phase, main: e.main, top: e.top, bowls: last.map(function (q) { return q.soft ? 'soft' : 'full'; }), crack: e.cracks }));
   await t.eval(function () { window.Hourglass.start(); });
   await waitFor(t, function () { return window.Hourglass.timer.state === 'running' && !window.Hourglass.flip.active; }, 9000);
@@ -635,24 +682,25 @@ async function testReload(s, env) {
           b.status === 'Work · 1 of 2 · paused' && b.label === '25·5 ×2' && b.top === a.top,
           JSON.stringify({ state: b.state, phase: b.phase, rem: [Math.round(a.rem), Math.round(b.rem)], status: b.status, label: b.label }));
 
-  // running, and the work ran out while the page was closed: 2 min into the rest. A hairline crack turns with the glass.
+  // running, and the work ran out while the page was closed: 2 min into the rest. A hairline crack in the upper bulb.
+  // (from 1.25.0 a rest follows its work at once, standing: no turn's time between them, the sand below, the crack where it was;
+  //  until then the glass turned into the rest, its sand timed for it, and the crack turned over with it)
   await t.eval(function () { window.Hourglass.start(); });
   await sleep(600);
-  var c = await t.eval(function (q) {
+  var c = await t.eval(function () {
     var H = window.Hourglass, cr = H.debug.forceCrack(6, 40, 0);
-    sessionStorage.setItem('__skewNext', String(Math.round(H.timer.rem) + q + 120000));
+    sessionStorage.setItem('__skewNext', String(Math.round(H.timer.rem) + 120000));
     return { tick: H.timer.lastTick, rem: H.timer.rem, bulb: cr ? cr.bulb : -1, total: H.sim.total };
-  }, GAP);
+  });
   await t.reload();
   await sleep(400);
   var d = await snap(t);
-  var want = REST - (d.tick - c.tick - c.rem - GAP);        // (rem is as of the app's last tick, on both sides)
-  s.check('RELOAD: a running sequence whose work ran out meanwhile comes back in its rest, at the right time', d.state === 'running' && d.phase === 1 &&
+  var want = REST - (d.tick - c.tick - c.rem);              // (rem is as of the app's last tick, on both sides)
+  s.check('RELOAD: a running sequence whose work ran out meanwhile comes back in its rest, at the right time (no turn\'s time before it)', d.state === 'running' && d.phase === 1 &&
           near(d.rem, want, 30) && d.status === 'Rest · 1 of 2', JSON.stringify({ state: d.state, phase: d.phase, rem: Math.round(d.rem), expected: Math.round(want), status: d.status }));
-  s.check('RELOAD: ... the sand agrees, timed for the rest (topAt(05:00) = all of it)', d.total === c.total && Math.abs(d.top - d.want) <= Math.max(3, 0.5 * d.rate) + 1 &&
-          Math.abs((await t.eval(function (r) { return window.Hourglass.topAt(r); }, REST)) - d.total) <= 1.5,
-          'nTop − topAt(rem) = ' + (d.top - d.want).toFixed(1) + ' of ' + d.total + ' grains');
-  s.check('RELOAD: ... and the crack has turned over with the glass', c.bulb === 0 && d.cracks.length === 1 && d.cracks[0] === 1, c.bulb + ' → ' + d.cracks.join());
+  s.check('RELOAD: ... standing, all its sand below the neck, none lost', d.total === c.total && d.top === 0 && !d.flip && d.flips === 0,
+          'above ' + d.top + ' of ' + d.total + ' grains (' + c.total + ' before), flips ' + d.flips);
+  s.check('RELOAD: ... and the crack is where it was (no turn after a work)', c.bulb === 0 && d.cracks.length === 1 && d.cracks[0] === 0, c.bulb + ' → ' + d.cracks.join());
 
   // a running sequence in the same phase
   await sleep(500);
@@ -660,10 +708,10 @@ async function testReload(s, env) {
   await t.reload();
   await sleep(400);
   var f = await snap(t);
-  s.check('RELOAD: ... and again, within the rest', f.state === 'running' && f.phase === 1 && near(f.rem, e.rem - (f.tick - e.tick), 30) && f.cracks.join() === '1',
-          JSON.stringify({ phase: f.phase, rem: Math.round(f.rem), expected: Math.round(e.rem - (f.tick - e.tick)) }));
+  s.check('RELOAD: ... and again, within the rest, standing', f.state === 'running' && f.phase === 1 && near(f.rem, e.rem - (f.tick - e.tick), 30) && f.cracks.join() === '0' &&
+          f.top === 0 && f.status === 'Rest · 1 of 2', JSON.stringify({ phase: f.phase, rem: Math.round(f.rem), expected: Math.round(e.rem - (f.tick - e.tick)), top: f.top }));
 
-  // closed past the end of the whole sequence: 75 min, of which the rest of the rest, a work and a rest took 33
+  // closed past the end of the whole sequence: 75 min, of which the rest of the rest, a turn, a work and a rest took 33
   // (a sequence runs longer than the hour after which a finished glass is forgotten: what counts is when it ended)
   await t.eval(function () { sessionStorage.setItem('__skewNext', String(75 * 60000)); });
   await t.reload();
@@ -693,8 +741,12 @@ async function testReload(s, env) {
   s.check('RELOAD: a session saved for another sequence is not restored', k.state === 'idle' && k.rounds === 3 && k.phase === 0 && k.rem === WORK,
           JSON.stringify({ state: k.state, rounds: k.rounds, phase: k.phase, rem: k.rem }));
 
-  // left paused between two phases (the work has run out, the glass has not turned yet): it comes back waiting there
+  // left paused between two phases (the rest has run out, the glass has not turned yet; from 1.25.0 only a rest's end has
+  // this gap, a work's rest beginning at once): it comes back waiting there
   await t.eval(function () { var H = window.Hourglass; H.start(); window.__jump(H.timer.rem - 1500); });
+  await waitFor(t, function () { return window.Hourglass.seq.phase === 1; }, 12000);
+  await sleep(300);
+  await t.eval(function () { window.__jump(window.Hourglass.timer.rem - 1500); });
   await t.eval(function () {
     var H = window.Hourglass;
     return new Promise(function (resolve) {
@@ -704,19 +756,64 @@ async function testReload(s, env) {
   await t.reload();
   await sleep(400);
   var m = await snap(t);
-  s.check('RELOAD: left paused between two phases, it comes back there: 00:00, "Work · 1 of 3 · paused", the sand run through', m.state === 'paused' &&
-          m.phase === 0 && m.rem === 0 && m.gap > 0 && m.top === 0 && m.status === 'Work · 1 of 3 · paused',
+  s.check('RELOAD: left paused between two phases, it comes back there: 00:00, "Rest · 1 of 3 · paused", the sand below', m.state === 'paused' &&
+          m.phase === 1 && m.rem === 0 && m.gap > 0 && m.top === 0 && m.status === 'Rest · 1 of 3 · paused',
           JSON.stringify({ state: m.state, phase: m.phase, rem: m.rem, top: m.top, status: m.status }));
   await t.eval(function () { window.Hourglass.start(); });
-  await waitFor(t, function () { return window.Hourglass.seq.phase === 1 && !window.Hourglass.flip.active; }, 12000);
+  await waitFor(t, function () { return window.Hourglass.seq.phase === 2 && !window.Hourglass.flip.active; }, 12000);
   await sleep(300);
   var n = await snap(t);
-  s.check('RELOAD: ... and resumed, the glass turns and the rest begins', n.state === 'running' && n.status === 'Rest · 1 of 3' && n.rem > REST - 900 && n.rem <= REST &&
-          n.flips === 1, JSON.stringify({ state: n.state, phase: n.phase, status: n.status, rem: Math.round(n.rem) }));
+  s.check('RELOAD: ... and resumed, the glass turns and the next work begins', n.state === 'running' && n.status === 'Work · 2 of 3' && n.rem > WORK - 900 && n.rem <= WORK &&
+          n.flips === 1 && n.top > 0.98 * n.total, JSON.stringify({ state: n.state, phase: n.phase, status: n.status, rem: Math.round(n.rem), flips: n.flips }));
   await waitFor(t, function () { return window.__mon.checks >= 2; }, 8000);       // (the census counts from the last reload)
   await H.invariants(s, t, 'RELOAD');
   await t.close();
   await reloadPausedBelow(s, env);
+  await reloadLong(s, env);
+}
+/**
+ * From 1.25.0: a sequence with a long break (25 min work, 5 min rest, twice, a 15 min long break in place of the last rest).
+ * Its session's sequence has a fifth item, the long break; closed through a work, a rest, a turn and the second work, it comes
+ * back 2 min into the long break, standing, "Long break". The same record with another long break is not this glass.
+ */
+async function reloadLong(s, env) {
+  var WORK = 25 * 60000, REST = 5 * 60000, LONG = 15 * 60000, st = {};
+  st[KEY] = { durationMs: WORK, restMs: REST, rounds: 2, longMs: LONG };
+  var u = await env.open({ init: skewInit, storage: st });
+  try {
+    await sleep(900);
+    await u.eval(function () { window.Hourglass.start(); });
+    await sleep(1200);
+    var c = await u.eval(function (a) {
+      var H = window.Hourglass;
+      window.dispatchEvent(new Event('pagehide'));
+      var q = JSON.parse(localStorage.getItem(a.skey));
+      sessionStorage.setItem('__skewNext', String(Math.round(H.timer.rem) + a.rest + a.gap + a.work + 120000));
+      return { tick: H.timer.lastTick, rem: H.timer.rem, seq: q && q.seq, label: document.getElementById('custom-label').textContent, total: H.sim.total };
+    }, { skey: SKEY, rest: REST, gap: GAP, work: WORK });
+    await u.reload();
+    await sleep(500);
+    var d = await snap(u);
+    var want = LONG - (d.tick - c.tick - c.rem - REST - GAP - WORK);
+    s.check('RELOAD: a sequence with a long break saves it as its sequence\'s fifth item ("25·5 ×2+")', JSON.stringify(c.seq) === JSON.stringify([REST, 2, 0, 0, LONG]) && c.label === '25·5 ×2+',
+            JSON.stringify(c.seq) + ', "' + c.label + '"');
+    s.check('RELOAD: ... closed through its work, its rest, the turn and its second work, it comes back in its long break at the right time, standing, "Long break"',
+            d.state === 'running' && d.phase === 3 && near(d.rem, want, 30) && d.status === 'Long break' && d.top === 0 && d.total === c.total,
+            JSON.stringify({ state: d.state, phase: d.phase, rem: Math.round(d.rem), expected: Math.round(want), status: d.status, top: d.top }));
+    // the same record with another long break: not this glass
+    await u.eval(function (k) {
+      window.addEventListener('pagehide', function () {
+        var q = JSON.parse(localStorage.getItem(k)); q.seq[4] = 10 * 60000; localStorage.setItem(k, JSON.stringify(q));
+      });
+    }, SKEY);
+    await u.reload();
+    await sleep(500);
+    var e = await snap(u);
+    s.check('RELOAD: ... and its session with another long break is not restored', e.state === 'idle' && e.phase === 0 && e.rem === WORK,
+            JSON.stringify({ state: e.state, phase: e.phase, rem: e.rem }));
+    await waitFor(u, function () { return window.__mon.checks >= 2; }, 8000);
+    await H.invariants(s, u, 'RELOAD long break');
+  } finally { await u.close(); }
 }
 /**
  * A glass paused before a grain fell and then turned over by the Flip button (a 01:00 work, 00:30 rest, twice): it
@@ -781,9 +878,11 @@ async function reloadPausedBelow(s, env) {
     await u.reload();
     await sleep(1500);
     var e = await read();
-    s.check('RELOAD: ... the same glass in a session saved before 1.22.1 (its sequence without that word) is taken as it was then: between two phases, 00:00.0',
-            old && old.seq.length === 3 && JSON.parse(saved).seq[3] === 0 && e.state === 'paused' && e.rem === 0 && e.top === 0 && e.phase === 0 && e.gap > 0 && e.shown === '00:00.0' &&
-            e.status === 'Work · 1 of 2 · paused', 'saved ' + JSON.stringify(old && old.seq) + ' (as saved: ' + JSON.stringify(saved && JSON.parse(saved).seq) + '); ' + show(e));
+    // (from 1.25.0 a work's end is followed by its rest at once, with no gap: such a record, taken until then to be between the
+    //  work and its rest, 00:00.0, comes back as that rest, paused at its whole time, standing, its sand below)
+    s.check('RELOAD: ... the same glass in a session saved before 1.22.1 (its sequence without that word) is taken as it was then, at its work\'s end: from 1.25.0 that is its rest, paused at its whole 00:30.0',
+            old && old.seq.length === 3 && JSON.parse(saved).seq[3] === 0 && e.state === 'paused' && e.rem === 30000 && e.top === 0 && e.phase === 1 && !e.gap && e.shown === '00:30.0' &&
+            e.status === 'Rest · 1 of 2 · paused', 'saved ' + JSON.stringify(old && old.seq) + ' (as saved: ' + JSON.stringify(saved && JSON.parse(saved).seq) + '); ' + show(e));
     await waitFor(u, function () { return window.__mon.checks >= 2; }, 8000);
     await H.invariants(s, u, 'RELOAD paused below');
   } finally { await u.close(); }
@@ -798,39 +897,55 @@ async function testCalm(s, env) {
   var WORK = 10000, REST = 10000;
   await t.eval(function (a) { window.Hourglass.setDuration(a[0], a[1], 1); }, [WORK, REST]);
   await sleep(1400);
-  await watch(t);
   var g = await t.glass();
   await t.touch.tap(g.cx, g.cy, 60);
   await sleep(500);
-  await t.page.tap('#btn-zen');                              // (Zen comes by the Zen button or a pinch, never by itself)
   var a = await snap(t);
   var rm = await t.eval(function () { return window.Hourglass.reduceMotion; });
   s.check('CALM: Reduce Motion is on; one round reads "Work", without a count', rm === true && a.status === 'Work' && a.state === 'running', rm + ' / ' + a.status);
+  // two rounds, so that a rest ends into a work (from 1.25.0 a work's end makes no turn and no fade: its rest begins at once,
+  // standing; only a rest's end has one, the fade that stands for it under Reduce Motion; until then each phase end had it)
+  await t.eval(function (a) { window.Hourglass.setDuration(a[0], a[1], 2); }, [WORK, REST]);
+  await sleep(1400);
+  await watch(t);
+  await t.eval(function () { var H = window.Hourglass; if (H.timer.state !== 'running') H.start(); });   // (a new sequence set while one runs runs on)
+  await sleep(500);
+  await t.page.tap('#btn-zen');                              // (Zen comes by the Zen button or a pinch, never by itself)
   // watch the sand's canvas fade while the phases change over
   await t.eval(function () {
-    var H = window.Hourglass, c = document.getElementById('c-sand');
-    window.__fade = { min: 1, atSwap: -1, angle: 0 };
-    var ph = H.seq.phase;
+    var H = window.Hourglass, c = document.getElementById('c-sand'), app = document.getElementById('app');
+    window.__fade = { min: 1, atSwap: -1, angle: 0, restMin: 1, passEarly: 0 };
+    var ph = H.seq.phase, t1 = -1;
     (function f() {
       var o = +getComputedStyle(c).opacity;
       if (H.seq.gap && o < window.__fade.min) window.__fade.min = o;
       if (Math.abs(H.sim.angle) > window.__fade.angle) window.__fade.angle = Math.abs(H.sim.angle);
-      if (H.seq.phase !== ph) { ph = H.seq.phase; if (window.__fade.atSwap < 0) window.__fade.atSwap = o; }
+      if (H.seq.phase !== ph) { ph = H.seq.phase; if (ph === 1) t1 = Date.now(); if (ph === 2 && window.__fade.atSwap < 0) window.__fade.atSwap = o; }
+      // from the work's end and through the first 1.5 s of its rest: never faded, never the pass
+      if (ph === 0 || (ph === 1 && !H.seq.gap && Date.now() - t1 < 1500)) {
+        if (ph === 1 && o < window.__fade.restMin) window.__fade.restMin = o;
+        if (app.classList.contains('pass')) window.__fade.passEarly++;
+      }
       requestAnimationFrame(f);
     })();
   });
-  await waitFor(t, function () { return window.Hourglass.timer.state === 'done'; }, 40000);
+  await waitFor(t, function () { return window.Hourglass.timer.state === 'done'; }, 60000);
   await sleep(400);
   var w = await seen(t), e = await snap(t), fd = await t.eval(function () { return window.__fade; });
-  var gp = w.gaps[0] || {}, p = w.phases[0] || {};
-  s.check('CALM: no turn: the glass stays as it is', w.gaps.length === 1 && w.scriptTurns === 0 && gp.turn0 === -1 && fd.angle === 0,
-          w.scriptTurns + ' turns, largest angle ' + fd.angle);
-  // (the rest begins before that frame's physics, so a frame's worth of its sand may already have left)
-  s.check('CALM: instead the sand fades away below and returns above', gp.pass === true && fd.min < 0.05 && fd.atSwap >= 0 && fd.atSwap < 0.05 &&
+  var gp = w.gaps[0] || {}, r1 = w.phases[0] || {}, p = w.phases[1] || {};
+  s.check('CALM: no turn: the glass stays as it is', w.gaps.length === 1 && gp.phase === 1 && w.scriptTurns === 0 && gp.turn0 === -1 && fd.angle === 0,
+          w.scriptTurns + ' turns, largest angle ' + fd.angle + ', ' + w.gaps.length + ' gaps');
+  s.check('CALM: at the work\'s end no fade either: its rest begins at once, standing ("Rest · 1 of 2", its whole time)', r1.phase === 1 && near(r1.rem, REST, 40) &&
+          r1.status === 'Rest · 1 of 2' && fd.restMin > 0.95 && fd.passEarly === 0 && w.rests[1] && w.rests[1].late === 0,
+          JSON.stringify({ phase: r1.phase, rem: Math.round(r1.rem), status: r1.status, opacity: +fd.restMin.toFixed(2), pass: fd.passEarly, rest: w.rests[1] }));
+  // (the work begins before that frame's physics, so a frame's worth of its sand may already have left)
+  s.check('CALM: at the rest\'s end the sand fades away below and returns above', gp.pass === true && fd.min < 0.05 && fd.atSwap >= 0 && fd.atSwap < 0.05 &&
           p.top > 0.98 * p.total && p.top <= p.total && near(p.want, p.total, 0.01) && p.flips === 1,
           'faded to ' + fd.min.toFixed(2) + ', ' + fd.atSwap.toFixed(2) + ' when the sand was laid above; top ' + p.top + ' / ' + p.total);
-  s.check('CALM: ... in the same time as a turn, and the rest then runs its full length', near(gp.end - gp.at, GAP, 120) && p.phase === 1 && near(p.rem, REST, 40) &&
-          p.status === 'Rest' && near(w.doneAt - p.t, REST, 60), 'gap ' + (gp.end - gp.at) + ' ms, rest ' + (w.doneAt - p.t) + ' ms, "' + p.status + '"');
+  var p3 = w.phases[2] || {};
+  s.check('CALM: ... in the same time as a turn, and the work then runs its full length', near(gp.end - gp.at, GAP, 120) && p.phase === 2 && near(p.rem, WORK, 40) &&
+          p.status === 'Work · 2 of 2' && p3.phase === 3 && near(p3.began - p.t, WORK, 60),
+          'gap ' + (gp.end - gp.at) + ' ms, work ' + Math.round(p3.began - p.t) + ' ms, "' + p.status + '"');
   s.check('CALM: in Zen the controls stay dim through it', w.zenAt > 0 && w.zenLost === 0 && gp.zen === true, 'zen lost on ' + w.zenLost + ' frames');
   var bells = w.bells.filter(function (b) { return near(b.f0, 349.23, 0.01); });
   s.check('CALM: with the Completion bowl off there is no bowl, between the phases or at the end', bells.length === 0 && e.state === 'done',
@@ -850,7 +965,8 @@ async function testCalm(s, env) {
  */
 async function testReview(s, env) {
   var WORK = 25 * 60000, REST = 5 * 60000;
-  // hidden 300 ms into the gap (before the bowl has sounded) and 2.5 s into it (during the turn)
+  // hidden 300 ms into the gap (before the bowl has sounded) and 2.5 s into it (during the turn); from 1.25.0 a gap follows
+  // only a rest (a work's rest begins at once), so the clock is moved on through the first work and then its rest
   var delays = [300, 2500];
   for (var i = 0; i < delays.length; i++) {
     var t = await env.open({ init: skewInit });
@@ -860,16 +976,20 @@ async function testReview(s, env) {
     await t.eval(function () { window.Hourglass.start(); });
     await sleep(1200);
     await t.eval(function () { window.__jump(window.Hourglass.timer.rem - 1500); });
+    await waitFor(t, function () { return window.Hourglass.seq.phase === 1; }, 12000);
+    await sleep(300);
+    var n0 = (await seen(t)).chimes.length;
+    await t.eval(function () { window.__jump(window.Hourglass.timer.rem - 1500); });
     await waitFor(t, function () { return window.Hourglass.seq.gap > 0; }, 12000);
     await sleep(delays[i]);
     await t.eval(function () { window.__hide(true); });
     await sleep(1500);
     await t.eval(function () { window.__hide(false); });
     await sleep(1500);
-    var w = await seen(t), c = await snap(t);
-    s.check('REVIEW: the page hidden ' + delays[i] + ' ms into the gap between two phases: still one soft bowl for that phase end',
-            w.chimes.length === 1 && w.chimes[0].soft && c.phase === 1 && c.state === 'running' && c.status === 'Rest · 1 of 3',
-            JSON.stringify(w.chimes.map(function (q) { return (q.soft ? 'soft' : 'full') + (q.hidden ? ' (hidden)' : ''); })) + ', then "' + c.status + '", ' + c.state);
+    var w = await seen(t), c = await snap(t), ch = w.chimes.slice(n0);
+    s.check('REVIEW: the page hidden ' + delays[i] + ' ms into the gap between two phases (a rest\'s end): still one soft bowl for that phase end',
+            n0 === 1 && ch.length === 1 && ch[0].soft && c.phase === 2 && c.state === 'running' && c.status === 'Work · 2 of 3',
+            JSON.stringify(ch.map(function (q) { return (q.soft ? 'soft' : 'full') + (q.hidden ? ' (hidden)' : ''); })) + ' (' + n0 + ' before, at the work\'s end), then "' + c.status + '", ' + c.state);
     s.check('REVIEW: ... no page or console errors', t.errors.length === 0, t.errors.slice(0, 3).join(' | '));
     await t.close();
   }
@@ -1008,15 +1128,46 @@ async function testAgain(s, env) {
     var rr = rollsTo(await turnLogged(t, 'flip'), WORK, false);
     s.check('AGAIN: ... and closed in its rest, opened after its end (the session finds it finished), turned over by the Flip button: the same roll to 00:20.0, no step',
             f.state === 'done' && f.phase === 2 && rr.ok, 'opened ' + JSON.stringify({ state: f.state, phase: f.phase, main: f.main }) + '; ' + rr.detail);
+    // from 1.25.0: turned over by the Flip button in its last rest, before the end: back to work at once, its first glass running,
+    // and no completion bowl (it never came to its end)
+    await t.eval(function () { window.Hourglass.start(); });
+    await sleep(600);
+    await t.eval(function () { window.__jump(window.Hourglass.timer.rem - 1500); });
+    await waitFor(t, function () { var H = window.Hourglass; return H.seq.phase === 1 && H.timer.state === 'running' && !H.flip.active; }, 15000);
+    await sleep(2000);
+    var lr = await t.eval(function () {
+      var H = window.Hourglass, ch = H.audio.chime;
+      window.__ch = [];
+      H.audio.chime = function (d, soft) { window.__ch.push(soft ? 'soft' : 'full'); return ch.apply(H.audio, arguments); };
+      return { phase: H.seq.phase, state: H.timer.state, rem: H.timer.rem, top: H.sim.nTop };
+    });
+    var fr = await turnLogged(t, 'flip'), fe = fr.end, fch = await t.eval(function () { return window.__ch; });
+    await sleep(1500);
+    var fl = await snap(t), fch2 = await t.eval(function () { return window.__ch; });
+    var cnt = fr.log.filter(function (q) { return q[2]; }).map(function (q) { return secs(q[1]); }), mono = cnt.every(function (v, j) { return !j || v >= cnt[j - 1] - 1e-9; });
+    s.check('AGAIN: in its last rest (standing, its sand below), turned over by the Flip button: its first glass runs at once ("Work"), all its sand above, and no bowl',
+            lr.phase === 1 && lr.state === 'running' && lr.top === 0 && fe.phase === 0 && fe.state === 'running' && fe.status === 'Work' &&
+            fe.rem > WORK - 3500 && fe.rem < WORK && fe.top > 0.9 * fe.total && fch.length === 0 && fch2.length === 0 && fl.state === 'running' && fl.phase === 0,
+            JSON.stringify({ before: lr, after: { phase: fe.phase, state: fe.state, status: fe.status, rem: Math.round(fe.rem), top: fe.top, total: fe.total }, bowls: fch2 }));
+    s.check('AGAIN: ... its readout rolls from the rest\'s time up to the work\'s as it turns, never down', cnt.length > 5 && mono && Math.max.apply(null, cnt) <= WORK / 1000 + 1e-9,
+            cnt.slice(0, 4).concat(['...']).concat(cnt.slice(-4)).join(' '));
     s.check('AGAIN: no page or console errors', t.errors.length === 0, t.errors.slice(0, 3).join(' | '));
   } finally { await t.close(); }
 }
 
 /* ---- GAP: turned by hand between two phases, the readout rolls with no step ------------------ */
-/** From where it is, run on to the end of its phase and pause there, between it and the next (the work or rest run out, the glass not turned yet). */
+/**
+ * From where it is, run on to the end of the next rest and pause there, between it and the next work (the rest run out, the glass
+ * not turned yet). From 1.25.0 only a rest's end has this gap: a work's rest begins at once, standing.
+ */
 async function pauseInGap(t) {
   await t.eval(function () { if (window.Hourglass.timer.state !== 'running') window.Hourglass.start(); });
   await sleep(500);
+  if (!((await snap(t)).phase & 1)) {
+    await t.eval(function () { window.__jump(window.Hourglass.timer.rem - 1500); });
+    await waitFor(t, function () { return window.Hourglass.seq.phase & 1; }, 12000);
+    await sleep(300);
+  }
   await t.eval(function () { window.__jump(window.Hourglass.timer.rem - 1500); });
   await t.eval(function () {
     var H = window.Hourglass;
@@ -1063,22 +1214,24 @@ function gapRoll(r, next, gap, back, swapped) {
  * lands: up to the next phase's time, as before. Control: --root of the tree before (git archive 0ef3d93 or a62b75d, --only gap).
  */
 async function testGap(s, env) {
+  // (three rounds: from 1.25.0 a gap follows only a rest that is not the last, so the two gaps are after the first and second rests;
+  //  until then the first was between the work and the rest, its roll up to the rest's 00:10.0)
   var WORK = 30000, REST = 10000, st = {};
-  st[KEY] = { durationMs: WORK, restMs: REST, rounds: 2 };
+  st[KEY] = { durationMs: WORK, restMs: REST, rounds: 3 };
   var t = await env.open({ init: skewInit, storage: st });
   try {
     await sleep(900);
     var g = await pauseInGap(t);
-    var r = gapRoll(await turnLogged(t, 'finger'), REST, g, false, 1);
-    s.check('GAP: paused between the work and the rest (00:00.0, its sand all below), turned over by a finger (200 degrees, let go): its readout rolls up to the rest\'s 00:10.0, never above it, no step from one frame to the next, and lands there; paused in the rest (until 1.22.1 it stepped to 00:30.0 at half a turn and back to 00:10.0 as it landed)',
-            r.ok, 'between them ' + JSON.stringify({ state: g.state, phase: g.phase, rem: g.rem, top: g.top }) + '; ' + r.detail);
+    var r = gapRoll(await turnLogged(t, 'finger'), WORK, g, false, 1);
+    s.check('GAP: paused between the rest and the second work (00:00.0, its sand all below), turned over by a finger (200 degrees, let go): its readout rolls up to the work\'s 00:30.0, never above it, no step from one frame to the next, and lands there; paused in the work (until 1.22.1 it stepped to the ended phase\'s time at half a turn and back as it landed)',
+            r.ok && g.phase === 1, 'between them ' + JSON.stringify({ state: g.state, phase: g.phase, rem: g.rem, top: g.top }) + '; ' + r.detail);
     g = await pauseInGap(t);
     var b = gapRoll(await turnLogged(t, 'back'), WORK, g, true, 2);
-    s.check('GAP: ... paused between the rest and the second work, turned by a finger past half a turn and back again: up towards the work\'s 00:30.0 and back down to 00:00.0 as the hand brings it back, no step, landing on 00:00.0 still between the two phases',
-            b.ok, 'between them ' + JSON.stringify({ state: g.state, phase: g.phase, rem: g.rem, top: g.top }) + '; ' + b.detail);
+    s.check('GAP: ... paused between the second rest and the third work, turned by a finger past half a turn and back again: up towards the work\'s 00:30.0 and back down to 00:00.0 as the hand brings it back, no step, landing on 00:00.0 still between the two phases',
+            b.ok && g.phase === 3, 'between them ' + JSON.stringify({ state: g.state, phase: g.phase, rem: g.rem, top: g.top }) + '; ' + b.detail);
     g = await snap(t);
-    var f = gapRoll(await turnLogged(t, 'flip'), WORK, g, false, 0);
-    s.check('GAP: ... and then the Flip button (which swaps the glass as it lands): its readout rolls up to the work\'s 00:30.0 and lands there, no step; paused in the second work', f.ok, f.detail);
+    var fl = await turnLogged(t, 'flip'), f = gapRoll(fl, WORK, g, false, 0);
+    s.check('GAP: ... and then the Flip button (which swaps the glass as it lands): its readout rolls up to the work\'s 00:30.0 and lands there, no step; paused in the third work', f.ok && fl.end.phase === 4, f.detail);
     s.check('GAP: no page or console errors', t.errors.length === 0, t.errors.slice(0, 3).join(' | '));
   } finally { await t.close(); }
 }
