@@ -2545,8 +2545,11 @@
    *  rounds anything else down to one), and no speaker dead ahead (both
    *  ears the same: inside the head), so the neck is a phantom between two.
    *
-   *  The switch never clicks. Nothing that sounds is ever connected or
-   *  taken away: the stage is built beside the graph, silent; when its room
+   *  The switch never clicks. The sand's ways are never connected or taken
+   *  away while they carry sound (the water's room send moves in one step as
+   *  the crossover starts: about 20 dB under the water, noise-like, no click;
+   *  the foley's ways into the bars join as their sounds start, and go two
+   *  seconds after they stop): the stage is built beside the graph, silent; when its room
    *  is made (which also loads the HRTF's data) and its speakers sound, the
    *  sand crosses over in STAGE.xf seconds (the Sand level's gain falls to
    *  nothing as the stage's rises, both at equal power), and only then,

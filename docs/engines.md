@@ -1241,15 +1241,28 @@ ambience's sources hand over to sources playing the rendered loops from the
 same place in each loop, and its room send moves to the computed room. Only
 when the old gain is shut do the faders let go of it. Off is the same
 backwards, and then every node of the stage is disconnected and dropped.
-Nothing that sounds is ever connected or disconnected, so nothing clicks:
-under a steady tone the switch, on and off, leaves nothing louder than
--60 dBFS above 4 kHz (a switch without the crossfade: -18 dBFS). One step is
+The sand's ways are never connected or disconnected while they carry sound:
+the faders join the bars before the stage's gain comes up and leave the old
+gain only once it is shut, and a bar's link to a speaker is made at no gain
+and let go only after it has been at none for a while. Two things move in
+one step. The water's room send goes from the desk's room to the computed
+one as the crossover starts (and back as it ends); its share is about 20 dB
+under the water and noise-like, and moved in one step against moved by
+30 ms glides it differs above 4 kHz by no more than -47 dBFS. And the ways
+that take the pour, the slide and the air out of the glass's bar are joined
+as one of them starts to sound and let go two seconds after the last has
+stopped. Nothing clicks: under a steady tone the switch, on and off, leaves
+nothing louder than -60 dBFS above 4 kHz (a switch without the crossfade:
+-18 dBFS). One step is
 taken at a time: a switch thrown during a crossing is done when the crossing
 is over. A bowl ringing when the switch is thrown rings on where it began,
 with or without the stage, and a stage's bowl place is let go once it has
 rung out. If the browser cannot do it (no offline context, speakers that
 never sound, a render that never ends: the stage gives up after 8 s), the
-sound stays as it was. What is left to do after a crossing is done by the
+sound stays as it was; a room render that failed is not kept, and a stage
+that is wanted and not there is tried again, once as the next glass starts
+and once as the context comes back to running (never by a timer of its own,
+so a browser that cannot do it is asked twice a glass at most). What is left to do after a crossing is done by the
 next `update()` or `hold()`, and by a timer for a hidden page that calls
 neither.
 
