@@ -196,13 +196,14 @@ draws a body that fills the bore instead, from the same slice:
   bed, walked from the bulb's far end: the highest point under which a trailing 2-cell window is
   still 70 % sand (a thin trail of grains up a wall is not bed). Then opened (the stream standing
   on the pile and stray grains go), smoothed with three 13-column boxes, and moved up or down as a
-  whole so that the smoothed bed holds what the opened one held (the volume is kept). Beside it, a
-  profile symmetric about the axis (each column and its mirror averaged) and the least-squares
-  slope of what is left (the bed's lean). 2 x 256 vec4f after the occupancy rows.
+  whole so that the smoothed bed holds what the opened one held (the volume is kept). Beside it, the
+  bed's slope (a least-squares line through the columns: Real sand leaves a bed slanted for a while
+  after a lean) and the profile less that slope, made symmetric about the axis (each column and its
+  mirror averaged). 2 x 256 vec4f after the occupancy rows.
 - **The body** is what is inside the bore and under that surface. A settled bed whose sink or
   source is the neck is a body of revolution about the vertical through the neck, so the surface is
   the symmetric profile revolved about it plus the slope (a flat surface stays flat as the glass
-  leans; the rim is level). Mid-turn the sand is pressed sideways: every cut across the glass's
+  leans, and a slanted bed a plane, not a bulge; the rim is level). Mid-turn the sand is pressed sideways: every cut across the glass's
   axis is a level segment of the bore, so the surface is extruded in depth; between the two, by how
   upright the gravity is in the glass (`rev: 'auto'`).
 - **The composite** marches the body (a height-field march on each stretch of the camera's way in

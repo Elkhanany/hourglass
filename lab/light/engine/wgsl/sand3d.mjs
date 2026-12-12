@@ -8,8 +8,8 @@
  *                  under which a trailing 2-cell window is 70 % sand: a thin trail up a wall is not bed),
  *                  opened (spikes narrower than ~7 cells go: the stream standing on the pile, stray grains),
  *                  smoothed (three 13-column boxes) and moved as a whole to keep the opened bed's volume;
- *                  beside it the profile made symmetric about the axis and the least-squares slope of the
- *                  rest; written after the occupancy rows
+ *                  beside it the bed's least-squares slope and the profile less that slope, made
+ *                  symmetric about the axis; written after the occupancy rows
  *   sand3dPatch    the composite's WGSL with the body in it: the camera's way marches the body on each
  *                  stretch of the bore (a height-field march over the column tables: the symmetric profile
  *                  revolved about the vertical through the neck plus the slope, or the table extruded in
