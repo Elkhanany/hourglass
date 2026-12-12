@@ -488,7 +488,7 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   that must fail. **Run it alone** (its COST group times renders).
   - OFF: with the switch untouched, and switched on and then off before
     anything plays, the sand mix at Sand level 100 is the base engine's
-    (`HOURGLASS_SPATIAL_BASE`, default 73528e7) to within what a render here
+    (`HOURGLASS_SPATIAL_BASE`, default 83273ab, release 1.22.1) to within what a render here
     differs from itself (two renders of the same engine differ by about
     -92 dB); and switched on while it plays, then off, the mix is the base
     engine's again a second and a half later (the controls: a gain of 0.99,

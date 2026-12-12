@@ -6,7 +6,7 @@
  *
  *   OFF   the switch untouched, and switched on then off before anything plays: the sand mix at
  *         Sand level 100 is the base engine's to the last bit (HOURGLASS_SPATIAL_BASE, default
- *         73528e7). Control: the stage left on is not.
+ *         83273ab, release 1.22.1). Control: the stage left on is not.
  *   LEVEL each of the registry's characters at 60 and at 300 grains a second: the power over both
  *         ears within 1 dB of the same render without the stage, each octave from 250 Hz to
  *         8 kHz within 2.5 dB, and at full volume what goes into the soft clipper stays under
@@ -74,7 +74,7 @@ var paths = require('./lib/paths.js');
 var ROOT = paths.ROOT, AUDIO = '/' + paths.script('audio.js');
 var PORT = +(process.argv[2] || process.env.PORT || 8811);
 var BASE = 'http://127.0.0.1:' + PORT;
-var SOUND_BASE = process.env.HOURGLASS_SPATIAL_BASE || '73528e7';
+var SOUND_BASE = process.env.HOURGLASS_SPATIAL_BASE || '83273ab';
 var PRINT = !!process.env.HOURGLASS_SPATIAL_PRINT;
 var ENGINE = process.env.HOURGLASS_SPATIAL_AUDIO || '';                    // (another copy of sound/audio.js to hold to these checks: a merge being tried)
 var WATCHDOG_MS = +process.env.HOURGLASS_SPATIAL_WATCHDOG_MS || 90000;     // (set small to try the retry: every render then counts as hung)
