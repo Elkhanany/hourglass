@@ -752,7 +752,12 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   clock untouched, the toast, then back), and what audio.js is given (the
   stream's flow from the grains released, landings after their fall, events
   in range, poured sand landing in the top bulb, and of the bed, in a glass
-  that is not moved, nothing: no thumps, slams or slides, no landing buzz);
+  that is not moved, nothing: no thumps, slams or slides, no landing buzz;
+  and the sound's stage, Headphones: Spatial, fed from the GPU sand as from
+  the classic every frame: the turn, the upper bulb's share, the slide's
+  bulb, `flat`, the rush and the leak in the glass, and each landing in the
+  glass's own frame, the place heard turned back; 1.22.1's tree, run with
+  `--root`, fails it);
   the bed heard when the glass is moved (`sounds`), with the mock engine
   saying what its sand does (`__mockEnv.feeds`: the frame record as an
   engine fills it, written only in frames in which the engine ran;
@@ -1488,6 +1493,10 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   the Reset, the minute and face down (it runs 0 s there); 1.22.0's tree
   the 13° tip to a side; a copy whose flat phone always stands the glass
   upright the one laid turned; a pitch-only flat rule the one on its side.
+  And the sound's stage (Headphones: Spatial, 1.23.0) is told the same:
+  `audio.update`'s `flat` is `motion.js`'s, held at 50°, laid on the table
+  and lifted to 40° from flat (false, true, false); the control, a copy of
+  `app.js` that does not tell it, fails.
 - `replay-*`: the glass under a real hand, built from the replay harness in
   `tools/test/lib` (`replay-iphone.js`, `replay-probe.js`, `replay-streams.js`,
   `replay-offline.js`). `replay-phone` runs models of an iPhone's sensor
