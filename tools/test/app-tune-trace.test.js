@@ -5,6 +5,7 @@
  * custom sand's colour well, Frame and its six finishes, Layered sand, the six characters, the
  * volume, the six ambiences and their level, the fade before the end and its three lengths, the
  * Sand level, the completion bowl, its three Rings and the Bowl level, Sound in silent mode,
+ * Headphones (Around, Drift, Off),
  * Keep screen awake, Real
  * motion, Full Zen, Breathing pace and its three patterns, Haptics, the three grains, Real
  * sand, the six quick durations with the custom duration's dial, Show when it ends), and the
