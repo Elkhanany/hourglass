@@ -890,7 +890,7 @@ async function testTurnSeq(s, env) {
     await sleep(800);
     await t.eval(function () { window.Hourglass.start(); });
     await t.page.waitForFunction(function () { var H = window.Hourglass; return H.seq.phase === 1 && H.timer.state === 'running' && !H.flip.active; }, null, { timeout: 25000, polling: 100 });
-    await sleep(500);
+    await sleep(1600);                 // (from 1.25.0 the rest stands: the work's last grains are through within 1.5 s)
     var q1 = await startRead(t);
     await ranOut(t, 40000);
     await sleep(1600);
@@ -904,8 +904,9 @@ async function testTurnSeq(s, env) {
     await t.touch.tap(g.cx, g.cy, 60);
     await sleep(700);
     var q5 = await startRead(t);
-    s.check('TURNS: a sequence (work 10 s, rest 10 s) runs through its own turn into Rest and ends; the Flip button then turns it to wait at its first glass (the work time, phase 0) and it stays so; a tap begins Work',
-            q1.state === 'running' && /^Rest/.test(q1.status) && q1.phase === 1 && q2.state === 'done' && q2.phase === 2 && waitsFull(q3, 10000, '00:10.0') && q3.phase === 0 &&
+    // (until 1.25.0 the work ran out into a turn to the rest; now the rest begins at once, standing, its sand below)
+    s.check('TURNS: a sequence (work 10 s, rest 10 s) runs into its Rest, which stands with its sand below, and ends; the Flip button then turns it to wait at its first glass (the work time, phase 0) and it stays so; a tap begins Work',
+            q1.state === 'running' && /^Rest/.test(q1.status) && q1.phase === 1 && q1.top === 0 && q2.state === 'done' && q2.phase === 2 && waitsFull(q3, 10000, '00:10.0') && q3.phase === 0 &&
             waitsFull(q4, 10000, '00:10.0') && q4.chime === 0 && q4.relSteps === 0 && q4.saves.length === 0 && q5.state === 'running' && /^Work/.test(q5.status) && q5.phase === 0,
             [q1, q2, q3, q4, q5].map(function (q) { return turnShow(q) + ' phase ' + q.phase; }).join(' → ') + '; ' + endedShow(q4) + '; saved ' + q4.saved);
     await t.eval(function () { window.Hourglass.pause(); });
