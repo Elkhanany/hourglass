@@ -60,9 +60,9 @@
  *         rise and the sand's are the same with the stage on, and the switch thrown in the
  *         middle of a rise does not jump it. Controls: water round its bus; a start with no rise.
  *   COST  ten seconds of a running glass render with the stage on in at most 1.4 times the
- *         time without it, alone and with a brook (five rounds in turn, each against its own
- *         round, the median: run the suite alone). Control: the water live through four
- *         panners, the bowl's place always joined.
+ *         time without it, alone and with a brook (nine rounds in turn, the order moved on each
+ *         round, each against its own round, the median; every round printed: run the suite
+ *         alone). Control: the water live through four panners, the bowl's place always joined.
  *
  * Headless Chromium now and then never finishes an offline render that has HRTF panners in it:
  * when the render has to wait for the browser to load its HRTF data (about one first render in
@@ -88,6 +88,7 @@ var BASE = 'http://127.0.0.1:' + PORT;
 var SOUND_BASE = process.env.HOURGLASS_SPATIAL_BASE || '83273ab';
 var PRINT = !!process.env.HOURGLASS_SPATIAL_PRINT;
 var ENGINE = process.env.HOURGLASS_SPATIAL_AUDIO || '';                    // (another copy of sound/audio.js to hold to these checks: a merge being tried)
+var COST_ROUNDS = 9;                                                       // (the COST group's rounds: see there)
 var WATCHDOG_MS = +process.env.HOURGLASS_SPATIAL_WATCHDOG_MS || 90000;     // (set small to try the retry: every render then counts as hung)
 
 var failures = 0, cases = 0, hangs = 0, renders = 0;
@@ -1111,23 +1112,29 @@ async function main() {
         });
         a._stageBowl(1e9);
       };
-      // Five rounds, each: the glass without and with the stage, the same with a brook, and the brook with the levers out,
-      // the order turned round every other round. Each time is taken against its own round's render without the stage
-      // (what else the machine does then falls on both), and the median of the five is the figure.
+      // Nine rounds, each: the glass without and with the stage, the same with a brook, and the brook with the levers out,
+      // the order moved on by one each round and turned round every other round (so each render takes every place in a
+      // round). Each time is taken against its own round's render without the stage (what else the machine does then
+      // falls on both), and the median of the nine is the figure. Every round's times and ratios are printed.
       var jobs = [['off', false, null], ['on', true, null], ['offB', false, 'brook'], ['onB', true, 'brook'], ['undone', true, 'brook', { tweak: undo }]];
-      var t = { off: [], on: [], offB: [], onB: [], undone: [] }, q = { glass: [], water: [], undone: [] };
+      var t = { off: [], on: [], offB: [], onB: [], undone: [] }, q = { glass: [], water: [], undone: [] }, rounds = [];
       await run(true, 'brook');
-      for (var i = 0; i < 5; i++) {
-        var order = i % 2 ? jobs.slice().reverse() : jobs, row = {};
+      for (var i = 0; i < COST_ROUNDS; i++) {
+        var order = jobs.slice(i % jobs.length).concat(jobs.slice(0, i % jobs.length)), row = {};
+        if (i % 2) order.reverse();
         for (var k = 0; k < order.length; k++) row[order[k][0]] = await run(order[k][1], order[k][2], order[k][3]);
         for (var key in t) t[key].push(Math.round(row[key]));
         q.glass.push(row.on / row.off); q.water.push(row.onB / row.offB); q.undone.push(row.undone / row.offB);
+        rounds.push('round ' + (i + 1) + ' (' + order.map(function (o) { return o[0]; }).join(', ') + '): the glass ' + Math.round(row.off) + ' / ' + Math.round(row.on) + ' ms, ' +
+                    (row.on / row.off).toFixed(3) + '; with a brook ' + Math.round(row.offB) + ' / ' + Math.round(row.onB) + ' ms, ' + (row.onB / row.offB).toFixed(3) +
+                    '; levers out ' + Math.round(row.undone) + ' ms, ' + (row.undone / row.offB).toFixed(3));
       }
       var one = function (off, on, ratios) { return { off: med(t[off]), on: med(t[on]), ratio: Math.round(100 * med(ratios)) / 100, all: t[off].join(' ') + ' / ' + t[on].join(' ') }; };
-      return { glass: one('off', 'on', q.glass), water: one('offB', 'onB', q.water), undone: one('offB', 'undone', q.undone) };
+      return { glass: one('off', 'on', q.glass), water: one('offB', 'onB', q.water), undone: one('offB', 'undone', q.undone), rounds: rounds };
     }, null, 600000);
     var cl = function (c) { return c.off + ' ms without, ' + c.on + ' ms with: ' + c.ratio + ' times (' + c.all + ')'; };
-    report(cost.glass.ratio <= 1.4 && cost.water.ratio <= 1.4, 'COST: 10 s of a running glass (60 grains a second) render with the stage on in at most 1.4 times the time without it, alone and with a brook (five rounds taken in turn, each against its own round: the median)',
+    cost.rounds.forEach(function (l) { console.log('INFO COST ' + l); });
+    report(cost.glass.ratio <= 1.4 && cost.water.ratio <= 1.4, 'COST: 10 s of a running glass (60 grains a second) render with the stage on in at most 1.4 times the time without it, alone and with a brook (nine rounds taken in turn, each against its own round: the median)',
            'the glass: ' + cl(cost.glass) + '; with a brook: ' + cl(cost.water));
     report(cost.undone.ratio > cost.water.ratio + 0.04, 'CONTROL: the water played live through four speakers of its own, and the bowl\'s place never leaving the mix, costs more', cl(cost.undone));
 
