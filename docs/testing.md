@@ -729,7 +729,23 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   degrees, past half a turn and back, and by the Flip button, every
   frame's readout never above the next phase's time, no step from one frame
   to the next, landing on it (or on 00:00.0 when turned back); 0ef3d93 and
-  a62b75d step 20 s and 30 s at the swaps under the hand.
+  a62b75d step 20 s and 30 s at the swaps under the hand. From 1.25.0 the
+  rest stands still (no turn at a work's end, its sand below, only the clock
+  counting it) and a sequence may end on a long break: `app-sequence`'s
+  cases were rewritten for that with the same precision (the bowl and the
+  rest at once at a work's end, the turn only after a rest, the Long break
+  row and the "25·5 ×4+" label, a five-item session, a three-item session
+  paused at 00:00 in a work coming back as its rest), and `app-patterns`
+  covers the rest and the long break on their own: STAND (the end, the
+  drain, no grain counted, the turn after it), POUR, FLIPREST (Flip and a
+  hand in a rest, the readout's roll, a turn past half and back in a paused
+  rest), SIDE, LONG, CUSTOM-H, AWAY (hidden through a work's end, a rest's
+  end, and both), LEGACY (sessions saved before 1.25.0), TOASTS and RM.
+  Every check there has a control that must fail: 9426982's `app.js`
+  served in place of the tree's, or a fault put into it (`--nocontrol`
+  skips them). `app-realsand`'s REAL-REST checks the GPU sand's view of the
+  clock through a rest (`Tview`: running at 00:00 for the bowl and the
+  settle, then paused with no end, asleep).
   `app-realsand` covers Real sand in this harness, which has no WebGPU
   adapter, reading its state and the reason given with it from the report
   (`Hourglass.realSandReport()`, what `?debug=sand` copies), since nothing
