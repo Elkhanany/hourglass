@@ -193,26 +193,37 @@ draws a body that fills the bore instead, from the same slice:
 
 - **The column table** (a compute pass beside the occupancy's, at the same times, or when the
   gravity changes): per bulb and per column across the sand's gravity (256 columns), the top of the
-  first run of sand from the bulb's far end, opened (the stream standing on the pile and stray
-  grains go) and smoothed twice (the slice's ragged grain edge and its terraces). 2 x 256 vec4f
-  after the occupancy rows.
+  bed, walked from the bulb's far end: the highest point under which a trailing 2-cell window is
+  still 70 % sand (a thin trail of grains up a wall is not bed). Then opened (the stream standing
+  on the pile and stray grains go), smoothed with three 13-column boxes, and moved up or down as a
+  whole so that the smoothed bed holds what the opened one held (the volume is kept). Beside it, a
+  profile symmetric about the axis (each column and its mirror averaged) and the least-squares
+  slope of what is left (the bed's lean). 2 x 256 vec4f after the occupancy rows.
 - **The body** is what is inside the bore and under that surface. A settled bed whose sink or
   source is the neck is a body of revolution about the vertical through the neck, so the surface is
-  revolved about it (upright and leaning; a flat surface stays flat as the glass leans). Mid-turn,
-  the sand is pressed sideways and the surface is extruded in depth instead; between the two, by
-  how upright the gravity is in the glass (`rev: 'auto'`).
+  the symmetric profile revolved about it plus the slope (a flat surface stays flat as the glass
+  leans; the rim is level). Mid-turn the sand is pressed sideways: every cut across the glass's
+  axis is a level segment of the bore, so the surface is extruded in depth; between the two, by how
+  upright the gravity is in the glass (`rev: 'auto'`).
 - **The composite** marches the body (a height-field march on each stretch of the camera's way in
   the bore; an opaque body ends the way). The normal is the bore's where the sand lies against the
-  glass, else the surface's. The light is the room's sun or moon with a short self-shadow march and
-  the room's soft light, relative to a face toward the eye, so that Real sand's own colour stays.
-- **The colour** is Real sand's: the band of the slice at the same height and radius, plus the
-  slice's own grain read through tiles of arc (two lattices half a tile apart, and two rings half
-  a ring apart, blended so that the grain keeps its contrast and no tile's edge shows). One flank of
-  the slice for the whole body (the one toward the light).
-- **The card** still draws what is not the body: the stream and the grains in flight, the stream
-  shaded as a round thread.
+  glass, else the surface's. The light is the room's sun or moon with a short self-shadow march (not
+  on a face against the glass: it takes its light through the glass) and the room's soft light,
+  relative to a face toward the eye, so that Real sand's own colour stays.
+- **The grains** are made on the body, in the glass's own frame, so they do not swim as the camera
+  or the glass moves: a 3D Voronoi of jittered points 0.8 cell apart (Real sand's grain as drawn at
+  DPR 3), 27 cells looked at. Each grain takes one texel of the slice for its colour (the band, the
+  palette and the seeds' spread at about its height and radius, a few cells in from the glass and
+  under the crust), and a small light of its own: a rounded grain lit by the same light, the gap
+  between grains a little darker, a small spread of tone. A second kind (jittered balls, 8 cells
+  looked at) is behind a constant for comparison.
+- **The stream** is a round column (radius 0.65 cell) about the vertical through the neck, from the
+  neck down to the lower body, drawn where the slice has sand on the axis; it is lit round and takes
+  its colour from the slice's stream.
+- **The card** still draws the grains in flight away from the axis, shaded as a round thread.
 
 What it does not do yet: the shadow map and the caustics still take the sand from the occupancy's
 row discs; the body's surface follows the slice's one profile, so a crater or a pile is round about
-the neck, not as the grains lie in depth; and the gravity is given (`tiltDeg`), not read from Real
-sand.
+the neck, not as the grains lie in depth; the gravity is given (`tiltDeg`), not read from Real
+sand; and a grain's colour is a texel of the slice, so a band in depth is the band at the same
+height in the slice.
