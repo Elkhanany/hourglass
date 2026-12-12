@@ -1272,14 +1272,22 @@ twenty gains each (only those reaching a speaker are linked), eleven filters,
 a second convolver; nothing per grain, no panner ever moved, nothing for the
 water, and the bowl's two speakers and its room only while it rings.
 Measured offline on a four-core PC (audio-spatial's COST: ten seconds of a
-running glass, the median of five rounds, each against its own round without
-the stage), the stage on takes 1.35 to 1.40 times the time, alone and with a
-brook, and single rounds spread from about 1.2 to 1.6. Most of what it adds
-is the room's convolver: with its send cut the stage takes about 1.16 to 1.19
-times. Its length is not what costs (cut from 0.42 s to 0.30 s it measures
-the same); having no room at all would, and would bring the glass back inside
-the head. So the stage sits at the 1.4 the test holds, with nothing to spare:
-on a machine doing other work a run of the test can go over.
+running glass, nine rounds with the order turned each round, each render
+against its own round without the stage, the median), the stage on takes
+1.33 to 1.39 times the time alone and 1.33 to 1.38 with a brook, over four
+runs; single rounds spread from about 1.0 to 1.6. Most of what it adds is the
+room's convolver: with its send cut the stage takes about 1.16 to 1.19 times.
+Its length is not what costs (cut from 0.42 s to 0.30 s it measures the
+same); having no room at all would, and would bring the glass back inside the
+head. Nothing else that leaves the sound alone shows above the noise: in one
+probe, each variant against the stage as built in the same rounds (15
+rounds), every parameter of the stage at k-rate measured 1.30 against 1.30,
+biquads and gains at k-rate 1.38, the six tone filters gone 1.34, and the
+two ear gains folded into one 1.36; an earlier run of 11 rounds put the same
+variants anywhere from 1.23 to 1.44. The 16 glides a render schedules on the
+stage's 191 parameters do not pile up. So the stage keeps its a-rate glides,
+and it sits a little under the 1.4 the test holds, with little to spare: on
+a machine doing other work a run of the test can go over.
 
 **Not known without a phone.** Whether iOS spatialises a home-screen app's
 sound a second time when the listener has Spatial Audio on for AirPods (if it

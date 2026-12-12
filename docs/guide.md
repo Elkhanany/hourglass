@@ -762,7 +762,7 @@ little later and darker.
   boomy and smeared. Whether iOS does this for a home-screen app has still to
   be tried on an iPhone. On Windows the same goes for Windows Sonic or Dolby
   Atmos for Headphones.
-- It takes a little more of the processor for sound, about 1.4 times the
+- It takes a little more of the processor for sound, about 1.35 times the
   sound's own work on a PC; on an iPhone it has not been measured yet. A
   browser that cannot do it leaves the sound as it is.
 
