@@ -1,6 +1,8 @@
 /*
- * The stage (sound/audio.js, setSpatial): the sand heard as an object in front of the listener on
- * headphones. Each case builds the real HourglassAudio graph on an OfflineAudioContext, feeds it
+ * The stage (sound/audio.js, setSpatial, setDrift): the sand heard as an object in front of the
+ * listener on headphones; Around keeps everything still, Drift lets the water move. A scene is on
+ * Drift unless it says drift: false (Around); every check made before Drift is made on Around,
+ * the water's NOSELF on both (Drift's moving layers must be found out by it). Each case builds the real HourglassAudio graph on an OfflineAudioContext, feeds it
  * frame by frame as app.js does (through OfflineAudioContext.suspend()), renders and measures,
  * as audio-levels does. Every check has a control that must fail.
  *
@@ -66,7 +68,8 @@
  *         1.5 dB of a line); XLOW: the lows of each ear kept within 0.5 dB; LOWIACC: the lows as
  *         wide as without the stage; BANK: the brook on the left; DRIPS: each drop in a place of
  *         its own; DRIPREP: no run of places again within 60 s; NOSELF, NOSELF-OCEAN: the placed
- *         water stands still; CLICK: no step at the crossovers to and from the rendered loops.
+ *         water stands still (the brook's bloops alone by their ITD, the pool alone by its tilt too;
+ *         on Drift each that moves is found out by it); CLICK: no step at the crossovers to and from the rendered loops.
  *         Controls: a reel twice as long; a place at 20 degrees; the channels swapped; a Q 0.5
  *         pair; no diffuse-field correction; the release before the water was placed
  *         (HOURGLASS_SPATIAL_REF, default 9426982) for LOWIACC, XLOW, BANK and DRIPS; a reel of
@@ -96,6 +99,24 @@
  *   START (where the engine has begin(), the sound coming in gently at a start) the water's
  *         rise and the sand's are the same with the stage on, and the switch thrown in the
  *         middle of a rise does not jump it. Controls: water round its bus; a start with no rise.
+ *   DRIFT on Drift against Around: the brook's bubbles carried out (ITD 300..700 Hz moves 200 µs or
+ *         more over 90 s, DRIFT-BROOK), the rain swayed (ILD 2..8 kHz moves 0.8 dB or more), the
+ *         pool and the trickle each over 70 % of their sway, the ocean's crests run outward (300 µs
+ *         or more, steadily, in four of six waves), the bowl from the right to the left as it rings
+ *         (DRIFT-BOWL: 300 µs or more early, -150 or less late). Control for each: Around.
+ *         SPEED: as rendered, 3 degrees a second or less (the crests 9), the bowl's glide 20 steps
+ *         a second or less, from +55 to -30 degrees. Controls: the paths three times as wide, the
+ *         glide in a third of the time. MEM: Drift alone and Around -> Drift -> Around while it
+ *         plays, 16 MB or less at most, the step left let go of. Control: the rain twice as long.
+ *         CLICK: Off -> Around -> Drift -> Around -> Drift -> Off under a tone placed in a swaying
+ *         layer, no step over -40 dBFS above 4 kHz; the bowl's glide adds nothing above 8 kHz
+ *         (within 1 dB of Around). Controls: no crossfade; the one panner moved while heard.
+ *   SOAK  ten minutes on Drift (the brook, a turn through Around, the rain; a bowl every 20 s,
+ *         struck again 1.5 s into its glide): the last minute of each water renders in no more
+ *         than 1.15 times its first, each minute's level within 0.5 dB, the same connections
+ *         after each crossing (the bowl's own voices aside), no more steps to come on the bowl's
+ *         panners than one strike gives. Controls: a crossing that never lets go of the old loops;
+ *         the water creeping up 0.2 dB a minute; strikes that do not clear the steps first.
  *   COST  ten seconds of a running glass render with the stage on in at most 1.4 times the
  *         time without it, alone and with a brook (nine rounds in turn, the order moved on each
  *         round, each against its own round, the median; every round printed: run the suite
@@ -111,7 +132,7 @@
  *   HOURGLASS_SPATIAL_PRINT=1 prints every measure; HOURGLASS_SPATIAL_ONLY=<regexp> runs only
  *   those groups (off, level, place, turn, image, still, water, water-scene, water-xover, water-lows,
  *   water-drips, water-noself, water-click, bowl, switch, hidden, fail, pose, eq, loud, room, ild, landshare, arrive,
- *   sandstill, start, cost: "water"
+ *   sandstill, start, drift, soak, cost: "water"
  *   alone as the regexp runs all the water's); HOURGLASS_SPATIAL_AUDIO=<file> holds another copy of sound/audio.js to them
  */
 'use strict';
@@ -153,7 +174,8 @@ function harness() {
    * volume, seed, flat (compressor and clipper made plain), setup(a), tweak(a) (after the stage),
    * ambience (an id: made at once, seed 1, and chosen), bowlLevel, sandLevel, each(a, t, f) after
    * every frame's update (it may return a promise: the render waits for it), skip(t) (true: no
-   * update this frame, as on a hidden page), track (what is connected to what is kept: __edges) }
+   * update this frame, as on a hidden page), track (what is connected to what is kept: __edges),
+   * drift (false: Headphones on Around; else Drift, as the engine comes) }
    * Resolves to { L, R, a (the engine), ms (the render alone), panners (made on its context) }.
    */
   window.__scene = function (o) {
@@ -175,6 +197,8 @@ function harness() {
     if (o.flat) { a.comp.threshold.value = 0; a.comp.knee.value = 0; a.comp.ratio.value = 1; a.clip.curve = null; }
     a._cushion = 1;
     var room = Promise.resolve(false);
+    // (Headphones' step with the stage on: Drift unless o.drift is false, Around; told before the stage, as the app does)
+    if (a.setDrift) a.setDrift(o.drift !== false);
     if (o.spatial) {
       room = a.setSpatial(true);
       if (o.spatial === 'onoff') room = a.setSpatial(false);
@@ -225,6 +249,7 @@ function harness() {
   /* ---- what is connected to what in a scene's own context, while it asks for it (track) ---- */
   var ids = new WeakMap(), nextId = 1, edges = new Set(), tracking = null;
   function idOf(n) { var i = ids.get(n); if (!i) { i = nextId++; ids.set(n, i); } return i; }
+  window.__idOf = idOf;
   var conn = AudioNode.prototype.connect, disc = AudioNode.prototype.disconnect;
   AudioNode.prototype.connect = function (dest, out, inp) {
     if (tracking === this.context && dest instanceof AudioNode) edges.add(idOf(this) + '>' + idOf(dest) + ':' + (out || 0) + ':' + (inp || 0));
@@ -242,6 +267,7 @@ function harness() {
     return r;
   };
   /** How many connections there are now, and how many go into the engine's bus, its rumble filter, its Sand level, the ambience's bus. */
+  window.__edgeList = function () { return Array.from(edges); };
   window.__edges = function (a) {
     var into = function (n) { var k = '>' + idOf(n) + ':', c = 0; edges.forEach(function (e) { if (e.indexOf(k) > 0) c++; }); return c; };
     return { all: edges.size, bus: into(a.bus), rumble: into(a.rumble), sand: into(a.gSand), amb: into(a.ambBus), conv: into(a.conv) };
@@ -1182,9 +1208,10 @@ async function main() {
         g.disconnect(); g.connect(sp); sp.connect(gl, 0); sp.connect(gr, 1); gl.connect(m, 0, 0); gr.connect(m, 0, 1); m.connect(a.ambBus);
         lfo.frequency.value = 0.05; dl.gain.value = 0.4; dr.gain.value = -0.4; lfo.connect(dl); lfo.connect(dr); dl.connect(gl.gain); dr.connect(gr.gain); lfo.start();
       };
-      var sc = function (id, sp, fix) {
+      var sc = function (id, sp, fix, drift) {
         var done = false;
-        return window.__scene({ dur: 90, rate: 0, flow: 0, spatial: sp, seed: 7, ambience: id, frame: function () { return { running: true, ambient: true }; },
+        // (Around: placed, nothing moving by itself; drift: the same on Drift, the control)
+        return window.__scene({ dur: 90, rate: 0, flow: 0, spatial: sp, drift: !!drift, seed: 7, ambience: id, frame: function () { return { running: true, ambient: true }; },
           each: function (a) { if (!done && a._amb) { done = true; if (fix) fix(a); } } });
       };
       var out = {};
@@ -1193,25 +1220,49 @@ async function main() {
         // (the loops repeat, and so does a layer's copy read half a loop on: their lengths, and those halves)
         var sc0 = window.HourglassAudio._stage.STAGE.scene[c[1]] || [], loops = [];
         d[c[1]].layers.forEach(function (L, i) { loops.push(L.seconds); ((sc0[i] || {}).e || []).forEach(function (e) { if (e[4]) loops.push(L.seconds * e[4]); }); });
-        var o0 = await sc(c[1], false, c[2]), o1 = await sc(c[1], true, c[2]);
+        var o0 = await sc(c[1], false, c[2]), o1 = await sc(c[1], true, c[2]), o2 = await sc(c[1], true, c[2], true);
         if (o1.a._amb.tracks) o1.a._amb.tracks.forEach(function (T) { loops.push(T.dur); });
-        out[c[0]] = { off: window.__ildSeries(o0, 2000, 8000, 3, 90, 2, 0.25, loops), on: window.__ildSeries(o1, 2000, 8000, 3, 90, 2, 0.25, loops) };
+        out[c[0]] = { off: window.__ildSeries(o0, 2000, 8000, 3, 90, 2, 0.25, loops), on: window.__ildSeries(o1, 2000, 8000, 3, 90, 2, 0.25, loops),
+                      drift: window.__ildSeries(o2, 2000, 8000, 3, 90, 2, 0.25, loops), set: [o1.a._amb.set && o1.a._amb.set.st, o2.a._amb.set && o2.a._amb.set.st] };
         if (c[0] === 'ocean') { out.ocean.offHi = window.__ildSeries(o0, 400, 0, 3, 90, 2, 0.25, loops); out.ocean.onHi = window.__ildSeries(o1, 400, 0, 3, 90, 2, 0.25, loops); }
         if (c[0] === 'brook') {
           var span = function (o) { var w = window.__windows(o, 3, 89, 2, 300, 700).itd; return Math.max.apply(null, w) - Math.min.apply(null, w); };
-          out.brook.itd = [span(o0), span(o1)];
+          out.brook.itd = [span(o0), span(o1), span(o2)];
+          // (and the bloops alone: what moves on Drift, its ITD not hidden under the rest of the brook)
+          out.brook.bloops = [span(await sc('brook', false, only([1]))), span(await sc('brook', true, only([1]))), span(await sc('brook', true, only([1]), true))];
+        }
+        if (c[0] === 'waterfall') {
+          // (the pool alone, by each ear's tilt, 2..8 kHz against 300..1500 Hz, left minus right: it lies low, where its
+          // level difference barely moves, so a sway of its place shows in its colour, DRIFT-POOL's measure)
+          var tilt = function (o) {
+            var SR = 48000, bd = function (y, l, h) { return window.__band(y, l, h, SR); }, hl = bd(o.L, 2000, 8000), hr = bd(o.R, 2000, 8000), ml = bd(o.L, 300, 1500), mr = bd(o.R, 300, 1500), x = [];
+            for (var t = 3; t + 2 <= 89; t += 0.25) { var a0 = Math.floor(t * SR), b0 = Math.floor((t + 2) * SR), dd = function (y) { return 10 * Math.log10(window.__pw(y, a0, b0) + 1e-30); }; x.push((dd(hl) - dd(ml)) - (dd(hr) - dd(mr))); }
+            return Math.round((Math.max.apply(null, x) - Math.min.apply(null, x)) * 100) / 100;
+          };
+          out.waterfall.pool = [tilt(await sc('waterfall', false, only([1]))), tilt(await sc('waterfall', true, only([1]))), tilt(await sc('waterfall', true, only([1]), true))];
         }
       }
       var cb = await sc('brook', true, sweep), co = await sc('ocean', true, sweep), bl = d.brook.layers.map(function (L) { return L.seconds; }).concat([d.brook.layers[0].seconds / 2]), ol = d.ocean.layers.map(function (L) { return L.seconds; });
       out.control = { brook: window.__ildSeries(cb, 2000, 8000, 3, 90, 2, 0.25, bl), ocean: window.__ildSeries(co, 2000, 8000, 3, 90, 2, 0.25, ol) };
       return out;
-    });
+    }, null, 1800000);      // (some twenty renders of 90 s, Drift's among them: longer than one render's watchdog)
     var ns = function (k) { var w = noself[k]; return k + ' range ' + w.off.range + ' -> ' + w.on.range + ' dB, autocorrelation ' + w.off.ac + (w.on.lags ? ' -> ' + w.on.ac + ' (lag ' + w.on.lag + ' s, of ' + w.on.lags + ' lags)' : ' (no lag clear of its repeats: range only)'); };
-    var nsOk = ['brook', 'rain', 'waterfall', 'trickle'].every(function (k) { var w = noself[k]; return w.on.range <= w.off.range + 0.5 && (!w.on.lags || w.on.ac < Math.max(0.3, w.off.ac + 0.15)); }) && noself.brook.itd[1] <= noself.brook.itd[0] + 60;
-    report(nsOk, 'NOSELF: the placed water stands still: brook, rain, waterfall and the trickle move their level difference (2..8 kHz, 2 s) over 90 s no more than without the stage + 0.5 dB, with no autocorrelation of 0.3 or more (or 0.15 over its own without the stage, where the water alone has more); the bloops\' ITD (300..700 Hz) no more than without + 60 us',
-           ['brook', 'rain', 'waterfall', 'trickle'].map(ns).join('; ') + '; bloops ITD range ' + noself.brook.itd.join(' -> ') + ' us');
+    var nsStill = function (k, on) {
+      var w = noself[k], v = w[on], j = on === 'on' ? 1 : 2;
+      return v.range <= w.off.range + 0.5 && (!v.lags || v.ac < Math.max(0.3, w.off.ac + 0.15)) &&
+        (k !== 'brook' || (w.itd[j] <= w.itd[0] + 60 && w.bloops[j] <= w.bloops[0] + 60)) && (k !== 'waterfall' || w.pool[j] <= w.pool[0] + 0.5);
+    };
+    var nsOk = ['brook', 'rain', 'waterfall', 'trickle'].every(function (k) { return nsStill(k, 'on'); }) && noself.brook.set[0] === 'around';
+    report(nsOk, 'NOSELF: the placed water stands still: brook, rain, waterfall and the trickle move their level difference (2..8 kHz, 2 s) over 90 s no more than without the stage + 0.5 dB, with no autocorrelation of 0.3 or more (or 0.15 over its own without the stage, where the water alone has more); the brook\'s ITD (300..700 Hz), and its bloops\' alone, no more than without + 60 us; the pool\'s tilt (2..8 kHz against 300..1500 Hz, left minus right) no more than without + 0.5 dB',
+           ['brook', 'rain', 'waterfall', 'trickle'].map(ns).join('; ') + '; ITD range ' + noself.brook.itd.slice(0, 2).join(' -> ') + ' us, the bloops alone ' + noself.brook.bloops.slice(0, 2).join(' -> ') + ' us; the pool\'s tilt ' + noself.waterfall.pool.slice(0, 2).join(' -> ') + ' dB');
     report(noself.ocean.on.range <= noself.ocean.off.range + 1, 'NOSELF-OCEAN: the placed ocean moves its level difference over 90 s no more than without the stage + 1 dB',
            ns('ocean') + '; above 400 Hz ' + noself.ocean.offHi.range + ' -> ' + noself.ocean.onHi.range + ' dB');
+    // (Drift's moving water is what this gate is there to find: each of the four that moves is found out on its own)
+    var nsd = ['brook', 'rain', 'waterfall', 'trickle'].filter(function (k) { return !nsStill(k, 'drift'); });
+    report(nsd.length === 4 && noself.brook.set[1] === 'drift', 'CONTROL: the same water on Drift (its places moving by themselves) is found out: brook, rain, waterfall and the trickle, each',
+           ['brook', 'rain', 'waterfall', 'trickle'].map(function (k) { var v = noself[k].drift; return k + ' range ' + v.range + ' dB, autocorrelation ' + v.ac + (nsd.indexOf(k) < 0 ? ' (not found out)' : ''); }).join('; ') + '; ITD range ' + noself.brook.itd[2] + ' us, the bloops alone ' + noself.brook.bloops[2] + ' us; the pool\'s tilt ' + noself.waterfall.pool[2] + ' dB');
+    report(noself.ocean.drift.range > noself.ocean.off.range + 1, 'CONTROL: the ocean on Drift (its crests running) is found out by NOSELF-OCEAN',
+           'range ' + noself.ocean.off.range + ' -> ' + noself.ocean.drift.range + ' dB');
     var cn = noself.control;
     report(!(cn.brook.range <= noself.brook.off.range + 0.5 && cn.brook.ac < Math.max(0.3, noself.brook.off.ac + 0.15)) && !(cn.ocean.range <= noself.ocean.off.range + 1),
            'CONTROL: the placed brook and ocean swung by a slow sweep of their balance (0.05 Hz) are found out',
@@ -1319,7 +1370,7 @@ async function main() {
     var bowl = await job('bowl', async function () {
       var L = window.__level, out = { lv: {} };
       var ring = function (sp, lvl, o) {
-        return window.__scene(Object.assign({ dur: 11, rate: 0, flow: 0, spatial: sp, seed: 5, bowlLevel: lvl, each: function (a, t) { if (window.__at(t, 0.5)) a.chime(0); } }, o));
+        return window.__scene(Object.assign({ dur: 11, rate: 0, flow: 0, spatial: sp, seed: 5, drift: false, bowlLevel: lvl, each: function (a, t) { if (window.__at(t, 0.5)) a.chime(0); } }, o));
       };
       for (var lvl of [1, 2]) {
         var o0 = await ring(false, lvl), o1 = await ring(true, lvl);
@@ -1357,7 +1408,7 @@ async function main() {
     var rings = await job('bowl rings', async function () {
       var A = window.HourglassAudio, L = window.__level, seen = [];
       var sc = function (sp, o) {
-        return window.__scene(Object.assign({ dur: 20, rate: 0, flow: 0, spatial: sp, seed: 5, track: true, each: function (a, t) {
+        return window.__scene(Object.assign({ dur: 20, rate: 0, flow: 0, spatial: sp, seed: 5, drift: false, track: true, each: function (a, t) {
           if (window.__at(t, 0.5) || window.__at(t, 8.5)) a.chime(0);
           [0.3, 5, 12, 19].forEach(function (x) { if (window.__at(t, x)) { var e = window.__edges(a); seen.push([x, e.bus, e.rumble, !!(a._stage && a._stage.bowl.on)]); } });
         } }, o));
@@ -1372,7 +1423,7 @@ async function main() {
       var s2 = take();
       // stopped by a tap
       var stop = async function (sp, tap) {
-        var o = await window.__scene({ dur: 5, rate: 0, flow: 0, spatial: sp, seed: 5, each: function (a, t) { if (window.__at(t, 0.5)) a.chime(0); if (tap && window.__at(t, 3)) a.stopChime(); } });
+        var o = await window.__scene({ dur: 5, rate: 0, flow: 0, spatial: sp, seed: 5, drift: false, each: function (a, t) { if (window.__at(t, 0.5)) a.chime(0); if (tap && window.__at(t, 3)) a.stopChime(); } });
         return Math.round((L(o, 3.7, 4.2) - L(o, 2.4, 2.9)) * 10) / 10;
       };
       return { off: [L(o0, 0.6, 8.4), L(o0, 8.6, 17.5)], on: [L(o1, 0.6, 8.4), L(o1, 8.6, 17.5)], s0: s0, s1: s1, s2: s2, stop: [await stop(false, true), await stop(true, true), await stop(true, false)] };
@@ -1388,7 +1439,7 @@ async function main() {
     var btg = await job('bowl toggle', async function () {
       var L = window.__level, seen = [];
       var sc = function (sp, way) {
-        return window.__scene({ dur: 12, rate: 0, flow: 0, spatial: sp, seed: 5, track: true, each: function (a, t) {
+        return window.__scene({ dur: 12, rate: 0, flow: 0, spatial: sp, seed: 5, drift: false, track: true, each: function (a, t) {
           if (window.__at(t, 0.5)) a.chime(0);
           if (window.__at(t, 11.5)) seen.push(window.__edges(a).all);
           if (window.__at(t, 2)) { if (way === 'on') return window.__on(a); if (way === 'off') a.setSpatial(false); }
@@ -1956,6 +2007,306 @@ async function main() {
     report(!nsOk2(ss.sweep), 'CONTROL: the glass swept slowly (0.05 Hz, 20 degrees either way) is found out', nsText(ss.sweep));
     report(!nsOk2(ss.sway), 'CONTROL (sabotage): the landings alone swayed by ' + NS_SWAY + ' degrees either way, once in 9 s, are found out (the smallest of 2, 4, 6, 8 and 12 degrees a probe found out, by the mean, not by the range: a sway of the landings of 4 degrees at this period it does not see, mean 0.22)', nsText(ss.sway));
 
+    }
+    if (want('drift')) {
+    /* ---- DRIFT: the water that moves, by how much, how fast; the bowl's glide; memory ---------- */
+    var dm = await job('drift motion', async function () {
+      // Each moving layer alone (the others disconnected), rendered on Drift and on Around with the
+      // same seed: a 2 s series every 0.25 s of what its motion moves, Drift minus Around (what the
+      // water does by itself is in both and drops out). Control: Around minus Around.
+      var A = window.HourglassAudio, S = A._stage.STAGE, out = {}, SR = 48000;
+      var run = function () { return { running: true, ambient: true }; };
+      var only = function (keep) { return function (a) { a._amb.tracks.forEach(function (T, j) { if (!T.of.some(function (k) { return keep.indexOf(k) >= 0; })) a._amb.srcs[j].disconnect(); }); }; };
+      var sc = function (id, drift, dur, fix) {
+        var done = false;
+        return window.__scene({ dur: dur, rate: 0, flow: 0, spatial: true, drift: drift, seed: 7, ambience: id, frame: run,
+          each: function (a) { if (!done && a._amb) { done = true; if (fix) fix(a); } } });
+      };
+      var series = function (o, kind, t1) {
+        var x = [], t, bd = function (y, l, h) { return window.__band(y, l, h, SR); };
+        if (kind === 'itd') { for (t = 3; t + 2 <= t1 + 1e-9; t += 0.25) x.push(window.__windows(o, t, t + 2, 2, 300, 700).itd[0]); return x; }
+        var hl = bd(o.L, 2000, 8000), hr = bd(o.R, 2000, 8000), ml = kind === 'tilt' ? bd(o.L, 300, 1500) : null, mr = kind === 'tilt' ? bd(o.R, 300, 1500) : null;
+        for (t = 3; t + 2 <= t1 + 1e-9; t += 0.25) {
+          var a = Math.floor(t * SR), b = Math.floor((t + 2) * SR), d = function (y) { return 10 * Math.log10(window.__pw(y, a, b) + 1e-30); };
+          x.push(kind === 'tilt' ? (d(hl) - d(ml)) - (d(hr) - d(mr)) : d(hr) - d(hl));
+        }
+        return x;
+      };
+      var rng = function (x, y) { var d = x.map(function (v, i) { return v - y[i]; }); return Math.round((Math.max.apply(null, d) - Math.min.apply(null, d)) * 100) / 100; };
+      var pair = async function (id, keep, dur, kind) {
+        var d = await sc(id, true, dur, keep && only(keep)), a0 = await sc(id, false, dur, keep && only(keep)), a1 = await sc(id, false, dur, keep && only(keep));
+        var sd = series(d, kind, dur), s0 = series(a0, kind, dur);
+        return { drift: rng(sd, s0), around: rng(series(a1, kind, dur), s0), st: [d.a._amb.set.st, a0.a._amb.set.st], tr: d.a._stage.trace[id] && d.a._stage.trace[id].drift };
+      };
+      // DRIFT-BROOK: the bubbles' ITD (300..700 Hz), 90 s
+      out.brook = await pair('brook', [1], 90, 'itd'); delete out.brook.tr;
+      // DRIFT-RAIN: the level difference 2..8 kHz, 60 s
+      out.rain = await pair('rain', null, 63, 'ild'); delete out.rain.tr;
+      // DRIFT-POOL, DRIFT-TRICKLE: each ear's tilt (2..8 kHz against 300..1500 Hz), left minus right, 70 s; and
+      // the swing its path should give: the same layer placed still at the two ends of its path (Around, 20 s each)
+      var tilt = async function (id, li) {
+        var r = await pair(id, [li], 73, 'tilt'), lo = 1e9, hi = -1e9;
+        // (how far the path takes each place from where it stands, the places in the order of the scene)
+        r.tr.filter(function (L) { return L.layer === li; })[0].em.forEach(function (e, j) {
+          var base = S.scene[id][li].e[j][1];
+          e.az.forEach(function (z, k) { if (e.g[k] > 0.01) { var dz = ((z - base) % 360 + 540) % 360 - 180; lo = Math.min(lo, dz); hi = Math.max(hi, dz); } });
+        });
+        var keepE = S.scene[id][li].e, ends = [];
+        for (var dz of [lo, hi]) {
+          S.scene[id][li].e = keepE.map(function (e) { return [e[0], e[1] + dz].concat(e.slice(2)); });
+          try { var v = series(await sc(id, false, 23, only([li])), 'tilt', 23), m = 0; v.forEach(function (x) { m += x / v.length; }); ends.push(m); } finally { S.scene[id][li].e = keepE; }
+        }
+        delete r.tr;
+        r.path = [Math.round(lo * 10) / 10, Math.round(hi * 10) / 10]; r.swing = Math.round(Math.abs(ends[1] - ends[0]) * 100) / 100;
+        return r;
+      };
+      out.pool = await tilt('waterfall', 1);
+      out.trickle = await tilt('drips', 3);
+      // DRIFT-OCEAN: the crest alone (S.solo), each of the loop's six waves: its ITD (500..1500 Hz) over
+      // the first and the last second of its run, and second by second between; the waves from the loop
+      // itself (the test hook's waves), as the engine finds them
+      var crest = async function (drift) {
+        var o = await window.__scene({ dur: 70, rate: 0, flow: 0, spatial: true, drift: drift, seed: 7, ambience: 'ocean', frame: run, setup: function (a) { if (a._stage) a._stage.solo = 'crest'; } });
+        var a = o.a, D = S.drift.ocean[0], j = 0;
+        a._amb.tracks.forEach(function (T, k) { if (T.of[0] === 0) j = k; });
+        var T = a._amb.tracks[j], wv = A._stage.waves(a._ambBuf.ocean[0], D.hp, 6).waves;
+        return wv.map(function (w) {
+          var t = a._amb.t0 + ((((w.t - D.lead) - a._amb.at[j]) % T.dur) + T.dur) % T.dur;
+          while (t + D.run > 69.5) t -= T.dur;
+          if (t < 1) t += T.dur;
+          var by = [], k;
+          for (k = t; k + 1 <= t + D.run + 1e-9; k += 1) by.push(window.__windows(o, k, k + 1, 1, 500, 1500).itd[0]);
+          var first = window.__windows(o, t + 0.25, t + 1.25, 1, 500, 1500).itd[0], last = window.__windows(o, t + D.run - 1.25, t + D.run - 0.25, 1, 500, 1500).itd[0], sg = last - first, mono = true;
+          for (k = 1; k < by.length; k++) if ((by[k] - by[k - 1]) * sg < -60) mono = false;
+          return { at: Math.round(t * 10) / 10, side: w.side, first: first, last: last, travel: Math.abs(sg), out: Math.abs(last) > Math.abs(first), mono: mono, by: by };
+        });
+      };
+      out.ocean = { drift: await crest(true), around: await crest(false) };
+      // DRIFT-BOWL: a strike, its fundamental's ITD 0.6..1.5 s after it and 6..8 s after it
+      var bw = async function (drift) {
+        var o = await window.__scene({ dur: 10, rate: 0, flow: 0, spatial: true, drift: drift, seed: 5, each: function (a, t) { if (window.__at(t, 0.5)) a.chime(0); } });
+        return { early: window.__windows(o, 1.1, 2.0, 0.9, 300, 420).itd[0], late: window.__windows(o, 6.5, 8.5, 2, 300, 420).itd[0], by: window.__windows(o, 1, 9, 1, 300, 420).itd };
+      };
+      out.bowl = { drift: await bw(true), around: await bw(false) };
+      return out;
+    }, null, 3600000);
+    var dmBrook = function (v) { return v.drift >= 200; }, dmRain = function (v) { return v.drift >= 0.8; }, dmTilt = function (v) { return v.drift >= 0.7 * v.swing && v.swing > 0; };
+    report(dmBrook(dm.brook) && dm.brook.st.join() === 'drift,around', 'DRIFT-BROOK: on Drift the brook\'s bubbles are carried down the bank: their ITD (300..700 Hz, 2 s), Drift minus Around, ranges over 200 us or more in 90 s',
+           dm.brook.drift + ' us (Around minus Around ' + dm.brook.around + ' us)');
+    report(!dmBrook({ drift: dm.brook.around }), 'CONTROL: Around against Around is not', dm.brook.around + ' us');
+    report(dmRain(dm.rain), 'DRIFT-RAIN: on Drift the rain breathes from side to side: its level difference (2..8 kHz, 2 s), Drift minus Around, ranges over 0.8 dB or more in 60 s (subtle by design)',
+           dm.rain.drift + ' dB (Around minus Around ' + dm.rain.around + ' dB)');
+    report(!dmRain({ drift: dm.rain.around }), 'CONTROL: Around against Around is not', dm.rain.around + ' dB');
+    [['pool', 'the waterfall\'s pool'], ['trickle', 'the trickle of the drips']].forEach(function (p) {
+      var v = dm[p[0]];
+      report(dmTilt(v), 'DRIFT-' + p[0].toUpperCase() + ': on Drift ' + p[1] + ' sways: each ear\'s tilt (2..8 kHz against 300..1500 Hz, left minus right, 2 s), Drift minus Around, ranges over 70% or more of what the two ends of its path give, the layer placed still at each (its own level difference barely moves: it lies low)',
+             v.drift + ' dB against ' + v.swing + ' dB between ' + v.path.join(' and ') + ' degrees off its place (Around minus Around ' + v.around + ' dB)');
+      report(!dmTilt({ drift: v.around, swing: v.swing }), 'CONTROL: Around against Around is not', v.around + ' dB');
+    });
+    var ocOk = function (w) { return w.filter(function (x) { return x.travel >= 300 && x.out && x.mono; }).length >= 4; };
+    var ocText = function (w) { return w.map(function (x) { return x.at + ' s ' + (x.side > 0 ? 'right' : 'left') + ': ' + x.first + ' -> ' + x.last + ' us' + (x.mono ? '' : ' (not one way)'); }).join('; '); };
+    report(ocOk(dm.ocean.drift) && dm.ocean.drift.length === 6, 'DRIFT-OCEAN: on Drift each wave\'s crest runs in beside you: the crest alone, in four or more of the six waves of the loop, its ITD (500..1500 Hz) moves outward by 300 us or more from the first second of its run to the last, one way, on its own swell\'s side',
+           ocText(dm.ocean.drift));
+    report(!ocOk(dm.ocean.around), 'CONTROL: on Around (the crest still) it does not', ocText(dm.ocean.around));
+    var bwOk = function (b) { return b.early >= 300 && b.late <= -150; };
+    report(bwOk(dm.bowl.drift), 'DRIFT-BOWL: on Drift the bowl\'s ring crosses from right to left: its fundamental\'s ITD 0.6..1.5 s after the strike +300 us or more, 6..8 s after it -150 us or less',
+           dm.bowl.drift.early + ' and ' + dm.bowl.drift.late + ' us; by the second ' + dm.bowl.drift.by.join(' ') + ' us');
+    report(!bwOk(dm.bowl.around), 'CONTROL: on Around it stays to the right', dm.bowl.around.early + ' and ' + dm.bowl.around.late + ' us; by the second ' + dm.bowl.around.by.join(' ') + ' us');
+
+    var spd = await job('drift speed and memory', async function () {
+      // SPEED: from the paths as rendered (S.trace, 20 a second, where the place is heard) and the bowl's glide as
+      // scheduled; MEM: what the stage holds at its most, the step changed Around -> Drift -> Around with the water
+      // playing (both steps' loops held while they cross). Controls: the paths three times as wide; the bowl's
+      // glide three times as fast; the rain's loop on Drift twice as long (k doubled).
+      var A = window.HourglassAudio, S = A._stage.STAGE, out = { amb: {} }, run = function () { return { running: true, ambient: true }; };
+      var wait = function (a, st) { return new Promise(function (res) { var n = 0; (function look() { if ((a._amb && a._amb.set && a._amb.set.st === st) || ++n > 1500) res(); else setTimeout(look, 20); })(); }); };
+      var speeds = function (tr) {
+        var r = { steady: 0, crest: 0 };
+        (tr || []).forEach(function (L) { L.em.forEach(function (e) { for (var k = 1; k < e.az.length; k++) if (e.g[k] > 0.01 && e.g[k - 1] > 0.01) { var v = Math.abs(e.az[k] - e.az[k - 1]) / 0.05; if (e.crest) r.crest = Math.max(r.crest, v); else r.steady = Math.max(r.steady, v); } }); });
+        r.steady = Math.round(r.steady * 100) / 100; r.crest = Math.round(r.crest * 100) / 100;
+        return r;
+      };
+      var one = async function (id, steps) {
+        var o = await window.__scene({ dur: steps ? 14 : 3, rate: 0, flow: 0, spatial: true, drift: !steps, seed: 7, ambience: id, frame: run, each: function (a, t) {
+          if (!steps) return;
+          if (window.__at(t, 2)) { a.setDrift(true); return wait(a, 'drift'); }
+          if (window.__at(t, 8)) { a.setDrift(false); return wait(a, 'around'); }
+        } });
+        var S2 = o.a._stage;
+        return { tr: S2.trace[id] && S2.trace[id].drift, peak: S2.memPeak, held: S2.bakeBytes(), st: o.a._amb.set && o.a._amb.set.st, kept: Object.keys(o.a._ambBake[id] || {}).join(',') };
+      };
+      for (var id of ['brook', 'rain', 'ocean', 'waterfall', 'drips']) {
+        var d = await one(id, false), s = await one(id, true);
+        out.amb[id] = { speed: speeds(d.tr), peak: [d.peak, s.peak], held: s.held, st: s.st, kept: s.kept };
+      }
+      // controls
+      var amp = function (k) { Object.keys(S.drift).forEach(function (id) { S.drift[id].forEach(function (l) { if (l && l.amp) l.amp = l.amp.map(function (v) { return v * k; }); if (l && l.at) l.at = [l.at[0], l.at[0] + (l.at[1] - l.at[0]) * k]; }); }); };
+      amp(3);
+      try { out.wide = speeds((await one('rain', false)).tr); out.wideB = speeds((await one('brook', false)).tr); } finally { amp(1 / 3); }
+      // the bowl: a strike on Drift, its glide as scheduled (each step's place and when the crossing to it ends)
+      var P = S.bowl.path, bowl = async function () {
+        var o = await window.__scene({ dur: 2, rate: 0, flow: 0, spatial: true, seed: 5, each: function (a, t) { if (window.__at(t, 0.5)) a.chime(0); } });
+        var G = o.a._stage.bowl.glide, mx = 0;
+        for (var k = 1; k < G.t.length; k++) mx = Math.max(mx, Math.abs(G.az[k] - G.az[k - 1]) / (G.t[k] - G.t[k - 1]));
+        return { max: Math.round(mx * 10) / 10, steps: G.t.length - 1, span: Math.round((G.t[G.t.length - 1] - G.t[0]) * 100) / 100, from: G.az[0], to: G.az[G.az.length - 1] };
+      };
+      out.bowl = await bowl();
+      var g0 = P.glide; P.glide = g0 / 3;
+      try { out.bowlFast = await bowl(); } finally { P.glide = g0; }
+      var rk = S.drift.rain[0].k; S.drift.rain[0].k = rk * 2;
+      try { out.memK = (await one('rain', true)).peak; } finally { S.drift.rain[0].k = rk; }
+      return out;
+    }, null, 1800000);
+    var spOk = function (v) { return v.steady <= 3 && v.crest <= 9; };
+    var ambs2 = Object.keys(spd.amb);
+    report(ambs2.every(function (id) { return spOk(spd.amb[id].speed); }) && spd.amb.ocean.speed.crest > 0 && spd.bowl.max <= 20 && spd.bowl.from === 55 && spd.bowl.to === -30,
+           'SPEED: nothing on Drift moves fast: every moving place of the water at most 3 degrees a second (as rendered, 20 a second), a wave\'s crest at most 9, the bowl\'s glide from +55 to -30 at most 20 (as scheduled, step by step)',
+           ambs2.map(function (id) { var v = spd.amb[id].speed; return id + ' ' + v.steady + (v.crest ? ', crest ' + v.crest : ''); }).join('; ') + ' deg/s; the bowl ' + spd.bowl.max + ' deg/s, ' + spd.bowl.from + ' -> ' + spd.bowl.to + ' in ' + spd.bowl.steps + ' steps over ' + spd.bowl.span + ' s');
+    report(!spOk(spd.wide) && !spOk(spd.wideB) && spd.bowlFast.max > 20, 'CONTROL: the paths three times as wide, and the bowl\'s glide three times as fast, are found out',
+           'rain ' + spd.wide.steady + ', brook ' + spd.wideB.steady + ' deg/s; the bowl ' + spd.bowlFast.max + ' deg/s');
+    report(ambs2.every(function (id) { var m = spd.amb[id]; return m.peak[0] <= 16e6 && m.peak[1] <= 16e6 && m.st === 'around' && m.kept === 'around'; }),
+           'MEM: on Drift, and with the step changed Around -> Drift -> Around while the water plays (both steps\' loops held while they cross), the stage holds no more than 16 MB for the water at its most, and lets go of the step it left',
+           ambs2.map(function (id) { var m = spd.amb[id]; return id + ' ' + (m.peak[0] / 1e6).toFixed(2) + ' / ' + (m.peak[1] / 1e6).toFixed(2) + ' MB (kept ' + m.kept + ')'; }).join('; '));
+    report(spd.memK > 16e6, 'CONTROL: the rain\'s loop on Drift twice as long (k doubled) holds more than 16 MB', (spd.memK / 1e6).toFixed(2) + ' MB at most');
+
+    var dcl = await job('drift click', async function () {
+      // CLICK: Off -> Around -> Drift -> Around -> Drift -> Off under two steady tones placed in the water (a
+      // layer that sways on Drift): no step above 4 kHz louder than -40 dBFS. The bowl's glide: its level above
+      // 8 kHz in 20 ms windows (from a second after the strike) no more than on Around + 1 dB. Controls: the
+      // crossing between the steps without a crossfade; the glide made by moving the heard panner
+      var A = window.HourglassAudio, S = A._stage.STAGE;
+      if (!A.AMBIENCES.tone2) A.defineAmbience({ id: 'tone2', name: 'Tone', icon: '<path d="M1 1"/>', layers: [{ seconds: 2, sr: 48000, make: function (sr, seconds, ch) {
+        var n = Math.floor(sr * seconds), a = new Float32Array(n), f = ch ? 825 : 550;      // (whole cycles in the loop)
+        for (var i = 0; i < n; i++) a[i] = 0.4 * Math.sin(2 * Math.PI * f * i / sr);
+        return a;
+      } }] });
+      S.drift.tone2 = [{ k: 8, kind: 'sway', amp: [45, 0] }];
+      var wait = function (a, st) { return new Promise(function (res) { var n = 0; (function look() { if ((a._amb && a._amb.set && a._amb.set.st === st) || ++n > 500) res(); else setTimeout(look, 20); })(); }); };
+      var steps = function (a, t) {
+        if (window.__at(t, 1)) { a.setDrift(false); return a.setSpatial(true).then(function () { return wait(a, 'around'); }); }
+        if (window.__at(t, 4)) { a.setDrift(true); return wait(a, 'drift'); }
+        if (window.__at(t, 9)) { a.setDrift(false); return wait(a, 'around'); }
+        if (window.__at(t, 13)) { a.setDrift(true); return wait(a, 'drift'); }
+        if (window.__at(t, 17)) a.setSpatial(false);
+      };
+      var sc = function (each) { return window.__scene({ dur: 20, rate: 0, flow: 0, seed: 7, drift: false, ambience: 'tone2', frame: function () { return { running: true, ambient: true }; }, each: each }); };
+      var out = {}, xd = S.xd;
+      try {
+        var ref = await sc(null), sw = await sc(steps);
+        S.xd = 0.0001;
+        var hard;
+        try { hard = await sc(steps); } finally { S.xd = xd; }
+        var c = function (o) { return window.__click(o, 4000, 1.5, 19.5); };
+        out.tone = { ref: c(ref), sw: c(sw), hard: c(hard), lvl: window.__level(ref, 2, 19) };
+      } finally { delete S.drift.tone2; }
+      var hf = function (o) {
+        var y = window.__band(o.L, 8000, 0, 48000), z = window.__band(o.R, 8000, 0, 48000), W = 960, worst = -200;
+        for (var a = Math.floor(1.6 * 48000); a + W <= 9 * 48000; a += W) { var p = 10 * Math.log10(0.5 * (window.__pw(y, a, a + W) + window.__pw(z, a, a + W)) + 1e-30); if (p > worst) worst = p; }
+        return Math.round(worst * 100) / 100;
+      };
+      // (control: the glide as one panner moved while it is heard, 20 steps a second, the way the hand-over avoids)
+      var moved = function (a, t) {
+        if (!window.__at(t, 0.6)) return;
+        var B = a._stage.bowl, p = B.pans[B.act], c = a.ctx.currentTime;
+        B.gs.forEach(function (g, i) { g.gain.cancelScheduledValues(c); g.gain.setValueAtTime(i === B.act ? 1 : 0, c); });
+        for (var k = 0; k <= 140; k++) {
+          var r = (55 - 85 * (1 - Math.cos(Math.PI * k / 140)) / 2) * Math.PI / 180, e = -15 * Math.PI / 180;
+          p.positionX.setValueAtTime(Math.sin(r) * Math.cos(e), c + 1 + k * 0.05); p.positionZ.setValueAtTime(-Math.cos(r) * Math.cos(e), c + 1 + k * 0.05);
+        }
+      };
+      var bw = async function (drift, also) {
+        return hf(await window.__scene({ dur: 10, rate: 0, flow: 0, spatial: true, drift: drift, seed: 5, each: function (a, t) { if (window.__at(t, 0.5)) a.chime(0); if (also) also(a, t); } }));
+      };
+      out.bowl = { drift: await bw(true), around: await bw(false), moved: await bw(true, moved) };
+      return out;
+    }, null, 1800000);
+    report(dcl.tone.sw <= -40, 'CLICK: Headphones stepped Off -> Around -> Drift -> Around -> Drift -> Off under two steady tones in the water (a layer that sways on Drift) makes no step above 4 kHz louder than -40 dBFS',
+           'peak above 4 kHz ' + dcl.tone.sw + ' dBFS (the tones ' + dcl.tone.lvl + ' dBFS, untouched ' + dcl.tone.ref + ' dBFS)');
+    report(dcl.tone.hard > -40, 'CONTROL: crossed between the steps without a crossfade, it clicks', 'peak above 4 kHz ' + dcl.tone.hard + ' dBFS');
+    report(dcl.bowl.drift <= dcl.bowl.around + 1, 'CLICK: the bowl\'s glide on Drift adds nothing above 8 kHz: its loudest 20 ms there no more than on Around + 1 dB',
+           dcl.bowl.drift + ' dB against ' + dcl.bowl.around + ' dB');
+    report(dcl.bowl.moved > dcl.bowl.around + 1, 'CONTROL: the glide made by moving the one panner while it is heard is found out', dcl.bowl.moved + ' dB');
+    }
+    if (want('soak')) {
+    /* ---- SOAK: ten minutes on Drift, a bowl every 20 s ---------------------------------------- */
+    var soak = await job('drift soak', async function () {
+      // 600 s on Drift: the brook (Around from 100 s to 160 s, Drift again after), then the rain from 300 s,
+      // a bowl every 20 s (at 10.5 s into each 20: three to a minute), struck again 1.5 s later (into its glide).
+      // Each minute: how long it took to render, its level; what is connected after each crossing has
+      // settled (but the bowl's own voices: each strike's oscillators and gains stay connected to it, as
+      // they always have, Off as well, and are let go with it); the steps each of the bowl's panners holds
+      // after each strike (those still to come: what a strike leaves behind of the one before it).
+      // Controls (shorter): the old loops of a crossing between the steps never let go (a node leak per
+      // swap); the water's level creeping up 0.2 dB a minute; strikes without the clear (230950).
+      var A = window.HourglassAudio, run = function () { return { running: true, ambient: true }; };
+      var wait = function (a, ok) { return new Promise(function (res) { var n = 0; (function look() { if (ok(a) || ++n > 1500) res(); else setTimeout(look, 20); })(); }); };
+      var ev = new WeakMap(), AP = AudioParam.prototype, orig = { s: AP.setValueAtTime, l: AP.linearRampToValueAtTime, c: AP.cancelScheduledValues };
+      var noClear = false, bellNodes = [], bell = A.prototype._bell, MAKE = ['createGain', 'createOscillator', 'createStereoPanner'];
+      A.prototype._bell = function () {
+        var c = this.ctx;
+        MAKE.forEach(function (m) { var f = c[m]; c[m] = function () { var x = f.apply(c, arguments); bellNodes.push(x); return x; }; });
+        try { return bell.apply(this, arguments); } finally { MAKE.forEach(function (m) { delete c[m]; }); }
+      };
+      var conns = function (a) {
+        var skip = {}, n = 0;
+        bellNodes.forEach(function (x) { skip[window.__idOf(x)] = 1; });
+        window.__edgeList().forEach(function (e) { if (!skip[e.split('>')[0]]) n++; });
+        return n;
+      };
+      AP.setValueAtTime = function (v, t) { var e = ev.get(this); if (e) e.push(t); return orig.s.apply(this, arguments); };
+      AP.linearRampToValueAtTime = function (v, t) { var e = ev.get(this); if (e) e.push(t); return orig.l.apply(this, arguments); };
+      AP.cancelScheduledValues = function (t) { var e = ev.get(this); if (e && !noClear) ev.set(this, e.filter(function (x) { return x < t; })); if (noClear && e) return this; return orig.c.apply(this, arguments); };
+      var watch = function (a) {
+        var B = a._stage && a._stage.bowl;
+        if (!B) return;
+        (B.pans || [B.pan]).forEach(function (p) { [p.positionX, p.positionY, p.positionZ].forEach(function (q) { if (!ev.get(q)) ev.set(q, []); }); });
+      };
+      var held = function (a) {
+        var B = a._stage.bowl, m = 0, now = a.ctx.currentTime;
+        (B.pans || [B.pan]).forEach(function (p) { [p.positionX, p.positionY, p.positionZ].forEach(function (q) { m = Math.max(m, (ev.get(q) || []).filter(function (x) { return x >= now; }).length); }); });
+        return m;
+      };
+      var sc = function (dur, o) {
+        var T = [], lv = [], E = {}, H = [], bad = null;
+        return window.__scene(Object.assign({ dur: dur, rate: 0, flow: 0, spatial: true, seed: 7, ambience: 'brook', track: true, frame: run, setup: watch, each: function (a, t) {
+          if (Math.abs(t / 60 - Math.round(t / 60)) < 0.5 / 3600) T.push(performance.now());
+          if (window.__at(t % 20, 10.5) || window.__at(t % 20, 12)) { watch(a); a.chime(0); watch(a); H.push(held(a)); }
+          [85, 225, 405, 585].forEach(function (x) { if (window.__at(t, x)) E[x] = conns(a); });
+          if (o.creep && window.__at(t, 1)) { a.ambBus.gain.setValueAtTime(a.ambBus.gain.value, a.ctx.currentTime); a.ambBus.gain.linearRampToValueAtTime(a.ambBus.gain.value * Math.pow(10, 0.2 * dur / 60 / 20), dur); }
+          if (window.__at(t, 100)) { a.setDrift(false); return wait(a, function (b) { return b._amb.set && b._amb.set.st === 'around'; }); }
+          if (window.__at(t, 160)) { a.setDrift(true); return wait(a, function (b) { return b._amb.set && b._amb.set.st === 'drift'; }); }
+          if (window.__at(t, 300)) { a._makeAmbience('rain', 1); a.setAmbience('rain'); return wait(a, function (b) { return b._amb && b._amb.id === 'rain' && b._amb.set && b._amb.set.st === 'drift'; }); }
+        } }, o.scene || {})).then(function (r) {
+          var mins = [];
+          T.push(performance.now());
+          for (var k = 0; k + 1 < T.length; k++) mins.push({ ms: Math.round(T[k + 1] - T[k]), db: window.__level(r, k * 60 + (k ? 0 : 3), (k + 1) * 60) });
+          return { mins: mins, edges: E, held: H };
+        });
+      };
+      try {
+        var out = { main: await sc(600, {}) };
+        // controls
+        var cross = A.prototype._ambCross;
+        A.prototype._ambCross = function (old, set, pos, bufs, t, d) { var keep = this._stageLater; this._stageLater = function () {}; try { return cross.apply(this, arguments); } finally { this._stageLater = keep; } };
+        try { out.leak = (await sc(240, {})).edges; } finally { A.prototype._ambCross = cross; }
+        out.creep = (await sc(300, { creep: true })).mins.map(function (m) { return m.db; });
+        noClear = true;
+        try { out.noClear = (await sc(70, {})).held; } finally { noClear = false; }
+        return out;
+      } finally { AP.setValueAtTime = orig.s; AP.linearRampToValueAtTime = orig.l; AP.cancelScheduledValues = orig.c; A.prototype._bell = bell; }
+    }, null, 7200000);
+    var mm = soak.main.mins, r1 = function (v) { return Math.round(v * 100) / 100; };
+    // (the minutes that render a crossing or a bake wait on it, and are left out of the timing: the 2nd, 3rd and 6th)
+    var tBrook = r1(mm[4].ms / mm[0].ms), tRain = r1(mm[9].ms / mm[6].ms);
+    var lvOk = function (m) { var b = m.slice(0, 5), r = m.slice(5); var w = function (x) { return x.every(function (v) { return Math.abs(v - x[0]) <= 0.5; }); }; return w(b) && (r.length < 2 || w(r.slice(1))); };
+    var edOk = function (E) { return E[225] === E[85] && (E[585] === undefined || E[585] === E[405]); };
+    var hOne = soak.main.held[0], hOk = function (h) { return h.every(function (v) { return v <= hOne + 1; }); };
+    report(mm.length === 10 && tBrook <= 1.15 && tRain <= 1.15 && lvOk(mm.map(function (m) { return m.db; })) && edOk(soak.main.edges) && hOk(soak.main.held),
+           'SOAK: ten minutes on Drift (the brook, a turn through Around, then the rain; a bowl every 20 s, struck again 1.5 s later) wear nothing down: the last minute of each water renders in no more than 1.15 times its first clean minute; each minute\'s level within 0.5 dB of the first of the same water; what is connected the same after each crossing; the bowl\'s panners never hold more steps to come than one strike gives (struck again into its glide as well)',
+           'render ' + mm.map(function (m) { return m.ms; }).join(' ') + ' ms by the minute (brook ' + tBrook + ', rain ' + tRain + '); level ' + mm.map(function (m) { return m.db; }).join(' ') + ' dBFS; connections ' + JSON.stringify(soak.main.edges) + '; steps held after each strike at most ' + Math.max.apply(null, soak.main.held) + ' (one strike ' + hOne + ')');
+    report(!edOk(soak.leak), 'CONTROL: a crossing between the steps that never lets go of the old loops is found out', 'connections ' + JSON.stringify(soak.leak));
+    report(!lvOk(soak.creep), 'CONTROL: the water creeping up 0.2 dB a minute is found out', 'level ' + soak.creep.join(' ') + ' dBFS');
+    report(!hOk(soak.noClear), 'CONTROL: strikes that do not clear the bowl\'s steps first are found out', 'steps held after each strike ' + soak.noClear.join(' '));
     }
     if (want('start')) {
     /* ---- START: the sound's coming in at a start (an engine with begin()), with the stage on --- */

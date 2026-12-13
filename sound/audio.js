@@ -2615,7 +2615,12 @@
     // The bowl, out in the room, front right and a little low: its place, how far it stands (m), its
     // level against the bowl without the stage, and its own room: its share, how long it rings (s)
     // and how much of it is tail. One steady signal into one speaker: its place never beats.
-    bowl: { at: [50, -15], far: 0.8, trim: 1.0, wet: 0.45, rt: 0.36, tail: 1.8 },
+    bowl: { at: [50, -15], far: 0.8, trim: 1.0, wet: 0.45, rt: 0.36, tail: 1.8,
+            // Drift: each strike rings from `from` degrees, holds there `hold` s, then glides to `to` over
+            // `glide` s (eased: slow, faster, slow), in steps of about `step` s, each a crossing between two
+            // still panners (scheduled at the strike, never from update(): a hidden page has none). A
+            // strike while it rings glides back the other way.
+            path: { from: 55, to: -30, el: -15, hold: 1, glide: 7, step: 0.4, rest: 1e-4 } },
     // The sand's room: the glass `src` m ahead and below the ear; its first reflections off the side
     // walls x `side`, off the others x `first`, the second bounces x `second`; six more from beside
     // the listener (furniture): [azimuth, elevation, ms after the glass, dB against it], the first two
@@ -2670,6 +2675,28 @@
     // `lead` s before its end.
     drip: { at: [40, 65, 100, 130, 160], rear: -3, gap: 30, side: 15, rep: 60, turn: 40, max: 170, ms: [9, 14], db: -12, lp: 5000,
             len: [65.2, 67.5], quiet: [0.8, 0.4], lead: 2 },
+    // Drift: the water that moves, per ambience, per layer (as in `scene`; null: it stays as in Around).
+    // A moving layer is rendered `k` times its loop long, its path going round once in that time, so
+    // no path repeats within a minute (rain's, 31.6 s, is the one that does: a longer one at 48 kHz
+    // would not fit in 16 MB). Every path at most 3 degrees a second; a wave's crest at most 9.
+    //   sway   every place of the layer moved by amp[0] sin(2 pi u / T + p1) + amp[1] sin(4 pi u / T + p2)
+    //          degrees (u: time in the track, T: its length; p1, p2 drawn anew at each rendering)
+    //   relay  (the brook's bubbles) a pair, L at az and R `gap` further out, carried from at[0] to
+    //          at[1] over `carry` s; there it fades out over `relay` s as a fresh pair (another
+    //          stretch of the loop) fades in at at[0], pauses `pause` s, and is carried the same way;
+    //          the first pair fades in again as the second fades out
+    //   crest  (the sea) each wave's crest (both channels' mean above `hp` Hz) runs from +-from to
+    //          +-to over `run` s (steady, eased over `ease` s at each end) on the side its own swell
+    //          is on, heard while the wave breaks; meanwhile the rest of the layer above the
+    //          crossover is `duck` dB lower. Two crests take turns, so one can fade as the next comes.
+    drift: {
+      brook: [null, { k: 6, kind: 'relay', at: [-30, -95], gap: 20, carry: 26, relay: 4, pause: 18 }],
+      rain: [{ k: 4, kind: 'sway', amp: [7.5, 3.5] }],
+      ocean: [{ k: 1, kind: 'crest', from: 30, to: 95, run: 8, ease: 0.5, hp: 400, duck: -6, lead: 1.5 }, null],
+      waterfall: [null, { k: 2, kind: 'sway', amp: [18, 5] }, null],
+      drips: [null, null, null, { k: 7, kind: 'sway', amp: [25, 0] }]
+    },
+    xd: 3,                        // s: the water's crossfade between Around's loops and Drift's
     xo: 300,                      // Hz: the water's crossover (at 250 the placed half's own correlation, just above, already narrows the octave about 125 Hz); below it, each ear has its own channel's water as it always had
     grid: 5                       // deg: the water's places are on this grid, at ear level
   };
@@ -3060,17 +3087,21 @@
    * mean onset), so the two halves meet in step. The rendered buffer is played as it is, from
    * `ls` s on (no copy of it is made). `cb` gets { buf, ls, dur, bytes }, or null.
    * opt: { hold(bytes) (what is held meanwhile, for the memory's count), eq: false (no correction),
-   * xo(type, sr) (another crossover: a test's) }.
+   * xo(type, sr) (another crossover: a test's), move (Drift: stageMove's; the track is then move.k
+   * loops long and its places move), solo: 'crest' (a test's: the moving crest alone, no lows) }.
+   * A moving place feeds the two places of the grid either side of where it is, its share of each
+   * in proportion to how near it is (in amplitude: the two are 5 degrees apart and alike in phase,
+   * so this sums flat), each share a gain set every STAGE.drift step (20 a second) along the path.
    */
   function stageWater(grid, buf, ctx, lay, cb, opt) {
     opt = opt || {};
     var OAC = root.OfflineAudioContext || root.webkitOfflineAudioContext, W = STAGE.water, E = lay.e, hold = opt.hold || function () {};
-    var xo = opt.xo || stageLR4;
+    var xo = opt.xo || stageLR4, M = opt.move || null, K = M ? M.k : 1, trace = [];
     var Rd = buf.sampleRate, Nd = buf.length, q = 1, R, N, pre, oc, D = 0, i;
     if (lay.rate && Rd > lay.rate && Rd % lay.rate === 0 && Nd % (Rd / lay.rate) === 0) q = Rd / lay.rate;
     R = Rd / q; N = Nd / q; pre = Math.ceil(R * W.lead);
     try {
-      oc = new OAC(2, N + pre, R);
+      oc = new OAC(2, K * N + pre, R);
       var hi = oc.createGain(), last = hi, taps = {}, srcs = {}, conv = {}, ons = 0, nOn = 0;
       if (opt.eq !== false) W.df.forEach(function (e) { if (e[1] < 0.45 * R) last = stageChain(oc, last, [stageBq(e[0], e[1], e[2], e[3], R)]); });
       last.connect(oc.destination);
@@ -3088,25 +3119,48 @@
         else s.sp.connect(g, ch === 'R' ? 1 : 0);
         return (taps[key] = stageChain(oc, g, xo('highpass', R)));
       };
-      for (i = 0; i < E.length; i++) {
-        var e = E[i], az = stageAz(e[1]), g = oc.createGain(), out = g;
-        g.gain.value = Math.pow(10, e[2] / 20);
-        tap(e[0], e[4] || 0).connect(g);
-        if (e[3] && e[3] < 0.45 * R) { var p = Math.exp(-TAU * e[3] / R); out = oc.createIIRFilter([1 - p], [1, -p]); g.connect(out); }
+      var cvAt = function (az) {
         if (!conv[az]) {
           var h = stageHrir(grid, az, R);
           conv[az] = stageEars(oc, h); conv[az].connect(hi);
           ons += stageOnset(h[0]) + stageOnset(h[1]); nOn += 2;
         }
-        out.connect(conv[az]);
+        return conv[az];
+      };
+      var EM = M ? M.em : E;
+      for (i = 0; i < EM.length; i++) {
+        var e = EM[i], g = oc.createGain(), out = g, from = tap(e[0], e[4] || 0);
+        g.gain.value = Math.pow(10, e[2] / 20);
+        if (e[6]) from = stageChain(oc, from, [stageBq('highpass', e[6], Math.SQRT1_2, 0, R)]);   // (the crest: higher still)
+        from.connect(g);
+        if (e[3] && e[3] < 0.45 * R) { var p = Math.exp(-TAU * e[3] / R); out = oc.createIIRFilter([1 - p], [1, -p]); g.connect(out); }
+        if (!e[5]) { out.connect(cvAt(stageAz(e[1]))); continue; }
+        // moving: its path every step of the render (the render's time t is the track's t - lead,
+        // round), the two places of the grid either side of it, and their gains along it
+        var dt = STAGE.drift.dt || 0.05, T = K * N / R, nS = Math.ceil((K * N + pre) / R / dt) + 2, by = {}, k2, tr = { az: [], g: [] };
+        for (k2 = 0; k2 < nS; k2++) {
+          var u = ((k2 * dt - pre / R) % T + T) % T, v = e[5](u), gs = opt.solo === 'crest' && !e[6] ? 0 : v[1];
+          var a = v[0] / STAGE.grid, a0 = Math.floor(a), f = a - a0, z0 = stageAz(a0 * STAGE.grid), z1 = stageAz((a0 + 1) * STAGE.grid);
+          (by[z0] = by[z0] || new Float32Array(nS))[k2] += (1 - f) * gs;
+          (by[z1] = by[z1] || new Float32Array(nS))[k2] += f * gs;
+        }
+        for (k2 = 0; k2 * dt < T - 1e-9; k2++) { var w = e[5](k2 * dt); tr.az.push(w[0]); tr.g.push(w[1]); }
+        tr.ch = e[0]; tr.crest = !!e[6]; trace.push(tr);
+        for (var z in by) {
+          var gv = by[z], ga = oc.createGain(), pa = ga.gain;
+          pa.value = gv[0]; pa.setValueAtTime(gv[0], 0);
+          for (k2 = 1; k2 < nS; k2++) if (gv[k2] !== gv[k2 - 1] || (k2 + 1 < nS && gv[k2 + 1] !== gv[k2])) pa.linearRampToValueAtTime(gv[k2], k2 * dt);
+          out.connect(ga); ga.connect(cvAt(+z));
+        }
       }
       D = nOn ? Math.round(ons / nOn) : 0;
     } catch (e2) { cb(null); return; }
-    var bytes = 2 * (N + pre) * 4;
+    var bytes = 2 * (K * N + pre) * 4;
     hold(bytes);
     stageRender(oc, function (rb) {
       if (!rb) { hold(-bytes); cb(null); return; }
       var y = [rb.getChannelData(0), rb.getChannelData(1)], dry = [buf.getChannelData(0), buf.getChannelData(buf.numberOfChannels > 1 ? 1 : 0)];
+      var KN = K * N, lows = opt.solo !== 'crest';
       var pd = 0, pp = 0, warm = Math.min(Nd, Math.round(Rd * 0.2));
       var fns = [];
       // the loop's own power above the crossover, each channel round once (after a warm-up), and the placed part's
@@ -3115,24 +3169,150 @@
           var f = stageRun(xo('highpass', Rd)), x = dry[c], k, v;
           for (k = Nd - warm; k < Nd; k++) f(x[k]);
           for (k = 0; k < Nd; k++) { v = f(x[k]); pd += v * v; }
-          for (k = pre; k < pre + N; k++) pp += y[c][k] * y[c][k];
+          for (k = pre; k < pre + KN; k++) pp += y[c][k] * y[c][k];
         });
       });
       // the placed part to that power, and the lows added: sample j of the render is the loop's
       // (Nd - pre q + j q) mod Nd, and the lows are D samples late
       [0, 1].forEach(function (c) {
         fns.push(function () {
-          var k = pp > 0 ? Math.sqrt(pd / Nd / (pp / N)) : 1, f = stageRun(xo('lowpass', Rd)), x = dry[c], o = y[c], j, m, v = 0;
+          var k = pp > 0 ? Math.sqrt(pd / Nd / (pp / KN)) : 1, f = stageRun(xo('lowpass', Rd)), x = dry[c], o = y[c], j, m, v = 0;
           var at = (((Nd - pre * q - D * q - warm) % Nd) + Nd) % Nd;
           for (m = 0; m < warm; m++) { f(x[at]); if (++at === Nd) at = 0; }
-          for (j = 0; j < N + pre; j++) {
+          for (j = 0; j < KN + pre; j++) {
             for (m = 0; m < q; m++) { var u = f(x[at]); if (!m) v = u; if (++at === Nd) at = 0; }
-            o[j] = k * o[j] + v;
+            o[j] = k * o[j] + (lows ? v : 0);
           }
         });
       });
-      stageSlices(fns, function () { cb({ buf: rb, ls: pre / R, dur: N / R, bytes: bytes, D: D / R }); });
+      stageSlices(fns, function () { cb({ buf: rb, ls: pre / R, dur: KN / R, bytes: bytes, D: D / R, trace: trace }); });
     });
+  }
+
+  /**
+   * The waves of a loop of the sea (its two channels, `buf`): when each breaks and on which side,
+   * from the loop itself: the level of both channels' mean above `hp` Hz in 50 ms steps, smoothed
+   * over half a second, round; its `n` highest peaks at least 5 s apart are the waves, and a wave's
+   * side is the side its own swell is louder on above `hp` in the 2 s before it breaks. Returns
+   * { n: steps, dt, env (each step's level against its wave's peak, 0 … 1), waves: [{ t, side }] }.
+   */
+  function stageWaves(buf, hp, n) {
+    var R = buf.sampleRate, L = buf.getChannelData(0), Rr = buf.getChannelData(buf.numberOfChannels > 1 ? 1 : 0), N = L.length;
+    var dt = 0.05, F = Math.floor(N / (R * dt)), hm = stageRun([stageBq('highpass', hp, Math.SQRT1_2, 0, R)]);
+    var hl = stageRun([stageBq('highpass', hp, Math.SQRT1_2, 0, R)]), hr = stageRun([stageBq('highpass', hp, Math.SQRT1_2, 0, R)]);
+    var e = new Float64Array(F), el = new Float64Array(F), er = new Float64Array(F), i, f, j;
+    for (i = N - Math.round(R * 0.5); i < N; i++) { hm(0.5 * (L[i] + Rr[i])); hl(L[i]); hr(Rr[i]); }
+    for (f = 0; f < F; f++) {
+      for (i = Math.round(f * dt * R); i < Math.round((f + 1) * dt * R); i++) {
+        var m = hm(0.5 * (L[i] + Rr[i])), a = hl(L[i]), b = hr(Rr[i]);
+        e[f] += m * m; el[f] += a * a; er[f] += b * b;
+      }
+    }
+    var sm = new Float64Array(F), W = 5;
+    for (f = 0; f < F; f++) { for (j = -W; j <= W; j++) sm[f] += e[(f + j + F) % F]; sm[f] /= 2 * W + 1; }
+    var peaks = [];
+    for (f = 0; f < F; f++) {
+      var top = true;
+      for (j = 1; j <= 40 && top; j++) if (sm[(f + j) % F] > sm[f] || sm[(f - j + F) % F] > sm[f]) top = false;
+      if (top) peaks.push(f);
+    }
+    peaks.sort(function (x, y) { return sm[y] - sm[x]; });
+    var keep = [];
+    for (i = 0; i < peaks.length && keep.length < n; i++) {
+      var ok = true;
+      for (j = 0; j < keep.length; j++) { var d = Math.abs(peaks[i] - keep[j]); if (Math.min(d, F - d) * dt < 5) ok = false; }
+      if (ok) keep.push(peaks[i]);
+    }
+    keep.sort(function (x, y) { return x - y; });
+    var env = new Float32Array(F), waves = keep.map(function (p) {
+      var sl = 0, sr = 0;
+      for (j = -40; j <= 0; j++) { sl += el[(p + j + F) % F]; sr += er[(p + j + F) % F]; }
+      return { t: p * dt, side: sr >= sl ? 1 : -1, pk: sm[p] };
+    });
+    for (f = 0; f < F; f++) env[f] = Math.sqrt(sm[f]);
+    return { n: F, dt: dt, env: env, waves: waves, dur: N / R };
+  }
+
+  /**
+   * Drift's path for the layer `li` of the ambience `id` (STAGE.drift), or null (it does not move):
+   * { k, em: [[ch, az, dB, lp, off, path(u) -> [az, gain], hp]] }, `buf` its loop as made, `r` the
+   * numbers drawn for this rendering.
+   */
+  function stageMove(id, li, lay, buf, r) {
+    var dl = (STAGE.drift[id] || [])[li], E = lay.e, em = [];
+    if (!dl || !E) return null;
+    var T = dl.k * buf.duration, p1 = r() * TAU, p2 = r() * TAU, i;
+    if (dl.kind === 'sway') {
+      E.forEach(function (e) {
+        em.push([e[0], e[1], e[2], e[3], e[4], function (u) { return [e[1] + dl.amp[0] * Math.sin(TAU * u / T + p1) + dl.amp[1] * Math.sin(2 * TAU * u / T + p2), 1]; }]);
+      });
+    } else if (dl.kind === 'relay') {
+      var C = dl.carry, X = dl.relay, a0 = dl.at[0], a1 = dl.at[1], t1 = C, t2 = C + X, t3 = t2 + dl.pause, t4 = t3 + C, t5 = t4 + X;
+      var eu = function (x) { return Math.sin(x * Math.PI / 2); }, ed = function (x) { return Math.cos(x * Math.PI / 2); };
+      var pair = function (u, b) {
+        if (!b) {
+          if (u < t1) return [a0 + (a1 - a0) * u / C, 1];
+          if (u < t2) return [a1, ed((u - t1) / X)];
+          if (u < t4) return [a0, 0];
+          if (u < t5) return [a0, eu((u - t4) / X)];
+          return [a0, 1];
+        }
+        if (u < t1) return [a0, 0];
+        if (u < t2) return [a0, eu((u - t1) / X)];
+        if (u < t3) return [a0, 1];
+        if (u < t4) return [a0 + (a1 - a0) * (u - t3) / C, 1];
+        if (u < t5) return [a1, ed((u - t4) / X)];
+        return [a0, 0];
+      };
+      [0, 1].forEach(function (b) {
+        E.forEach(function (e, j) {
+          var out = j ? (a1 < a0 ? -dl.gap : dl.gap) : 0;
+          // (the fresh pair reads the loop half a length further on: another stretch of it, not the same twice)
+          em.push([e[0], e[1], e[2], e[3], ((e[4] || 0) + 0.5 * b) % 1, function (u) { var v = pair(u, b); return [v[0] + out, v[1]]; }]);
+        });
+      });
+    } else if (dl.kind === 'crest') {
+      var Wv = stageWaves(buf, dl.hp, 6), duck = Math.pow(10, dl.duck / 20), sp = (dl.to - dl.from) / (dl.run - dl.ease);
+      var env = function (u) {
+        var x = u / Wv.dt, f0 = Math.floor(x) % Wv.n, f1 = (f0 + 1) % Wv.n, fr = x - Math.floor(x);
+        return Wv.env[f0] * (1 - fr) + Wv.env[f1] * fr;
+      };
+      // where a crest is: its wave, how far into its run (s), or none
+      var runOf = function (u, side) {
+        for (var w = side; w < Wv.waves.length; w += 2) {
+          var Wa = Wv.waves[w], s0 = Wa.t - dl.lead, x = ((u - s0) % Wv.dur + Wv.dur) % Wv.dur;
+          if (x < dl.run) return { w: Wa, x: x };
+        }
+        return null;
+      };
+      var dist = function (x) {
+        var e2 = dl.ease, R0 = dl.run;
+        if (x < e2) return sp * x * x / (2 * e2);
+        if (x < R0 - e2) return sp * (x - e2 / 2);
+        return (dl.to - dl.from) - sp * (R0 - x) * (R0 - x) / (2 * e2);
+      };
+      var gate = function (u, ru) {
+        if (!ru) return 0;
+        var g = Math.min(1, env(u) / Math.sqrt(ru.w.pk)), x = ru.x, fd = 0.5;
+        if (x < fd) g *= 0.5 - 0.5 * Math.cos(Math.PI * x / fd);
+        if (x > dl.run - fd) g *= 0.5 - 0.5 * Math.cos(Math.PI * (dl.run - x) / fd);
+        return g;
+      };
+      var any = function (u) { return Math.max(gate(u, runOf(u, 0)), gate(u, runOf(u, 1))); };
+      E.forEach(function (e) {
+        em.push([e[0], e[1], e[2], e[3], e[4], function (u) { return [e[1], 1 - (1 - duck) * any(u)]; }]);
+      });
+      [0, 1].forEach(function (b) {
+        var last = dl.from;
+        em.push(['M', dl.from, 0, 0, 0, function (u) {
+          var ru = runOf(u, b);
+          if (!ru) return [last, 0];
+          var az = ru.w.side * (dl.from + dist(ru.x));
+          return [az, gate(u, ru)];
+        }, dl.hp]);
+      });
+    }
+    return em.length ? { k: dl.k, em: em } : null;
   }
 
   /**
@@ -3340,7 +3520,7 @@
   // (for the tests: the stage's numbers, its gains, its room, and the water's rendering)
   HourglassAudio._stage = { STAGE: STAGE, gains: stageGains, room: stageRoom, water: stageWater, resample: stageResample, hears: stageHears,
                             grid: stageGrid, reel: stageReel, place: dripPlace, bq: stageBq, lr4: stageLR4, az: stageAz, onset: stageOnset, hrir: stageHrir,
-                            drip: dripLoop, DRIPS: DRIPS };
+                            drip: dripLoop, DRIPS: DRIPS, move: stageMove, waves: stageWaves };
 
   /**
    * Headphones, spatial (the stage, above): on, the sand is heard as an object in front of the
@@ -3379,8 +3559,20 @@
     return Promise.resolve(false);
   };
 
-  // Drift (Headphones' third step): the water moves slowly around the listener. A seam the Drift build fills in.
-  HourglassAudio.prototype.setDrift = function (on) { this._drift = !!on; };
+  /**
+   * Drift (Headphones' third step): with the stage on, the water moves slowly around the listener
+   * (STAGE.drift) and the bowl's ring crosses from right to left. Off (Around): everything placed,
+   * nothing moving by itself. On as the engine comes; may be called before there is a context. With
+   * the stage on, the water that plays is rendered for the step (only its moving layers) and crossed
+   * over to when it is made; the bowl takes it at its next strike; the sand does not change.
+   */
+  HourglassAudio.prototype.setDrift = function (on) {
+    var was = this._waterStep(), S = this._stage;
+    this._drift = !!on;
+    if (was === this._waterStep() || !S) return;
+    if (S.bowl && !S.bowl.on) this._stageBowlAt(S.bowl, null);      // (the bowl, silent, to where its next strike begins)
+    if (this._spatial) this._stageWater();
+  };
 
   /**
    * Build the stage beside the graph, silent and fed by nothing (x: 0); when its room is made,
@@ -3394,7 +3586,7 @@
                             nodes: [], src: [], tmp: new Float32Array(n) };
     // the water's: its step, each ambience's reel of drops, a test's choices for its bakes, and what
     // its bakes hold (memT: what a bake under way holds; memPeak: the most held at once)
-    S.step = this._waterStep(); S.dripPlan = {}; S.opt = {}; S.memT = 0; S.memPeak = 0; S.bakes = 0;
+    S.step = this._waterStep(); S.dripPlan = {}; S.opt = {}; S.memT = 0; S.memPeak = 0; S.bakes = 0; S.trace = {}; S.solo = null;
     S.bakeBytes = function () { return self._bakeBytes(S); };
     var keep = function (nd) { S.nodes.push(nd); return nd; };
     // The still speakers into their correction (the first of its filters sums them); each ear's own
@@ -3462,7 +3654,9 @@
     bw.inp.channelCount = 2; bw.inp.channelCountMode = 'explicit';
     one.channelCount = 1; one.channelCountMode = 'explicit';
     bw.inp.connect(bsp); bsp.connect(one, 0); one.connect(bw.send);
-    bw.pan = stagePanner(ctx, Bo.at[0], Bo.at[1]); one.connect(bw.pan); bw.pan.connect(bw.out);
+    // (already where the step's strike begins: a panner moved as a sound starts keeps a little of it, and plays it at its next move)
+    var b0 = this._waterStep() === 'drift' ? [Bo.path.from, Bo.path.el] : Bo.at;
+    bw.pan = stagePanner(ctx, b0[0], b0[1]); one.connect(bw.pan); bw.pan.connect(bw.out);
     bw.nodes.push(bw.inp, bw.out, bsp, one, bw.send, bw.pan);
     var room = function (pair) {
       var buf = ctx.createBuffer(2, pair[0].length, ctx.sampleRate), cv = ctx.createConvolver();
@@ -3495,7 +3689,11 @@
         bw.conv = room(ir.bowl); bw.send.connect(bw.conv); bw.nodes.push(bw.conv);
         var id = self.ambience;
         if (id === 'none' || !(self._ambBuf[id] || self._ambRaw[id])) return true;
-        return new Promise(function (r2) { self._stageBake(id, function () { r2(true); }); });
+        // (live, with the water already playing: Around first, which is quick, and Drift after the
+        // stage is in; offline, or with nothing playing yet, the step itself)
+        var st = self._waterStep();
+        if (st === 'drift' && self._amb && typeof ctx.startRendering !== 'function') st = 'around';
+        return new Promise(function (r2) { self._stageBake(id, function () { r2(true); }, st); });
       }).then(settle, function () { settle(false); });
     });
     return S;
@@ -3632,8 +3830,9 @@
   };
 
   /** A bowl rings until `end`: the stage's place for it joins the mix (if it has not), and leaves it a second after the last one has rung out. Returns where the bowl goes in. */
-  HourglassAudio.prototype._stageBowl = function (end) {
+  HourglassAudio.prototype._stageBowl = function (end, t0) {
     var self = this, B = this._stage.bowl;
+    if (t0 !== undefined) this._stageBowlAt(B, t0);
     if (!B.on) { B.out.connect(this.rumble); B.conv.connect(this.rumble); B.on = true; }
     if (end > B.end) B.end = end;
     this._stageLater(end + 1, function () {
@@ -3641,8 +3840,78 @@
       B.on = false;
       try { B.out.disconnect(); B.conv.disconnect(); } catch (e) {}
       if (B.gone) B.nodes.forEach(function (n) { try { n.disconnect(); } catch (e) {} });
+      // (and back to where a strike begins: the next never takes up a glide half done)
+      else self._stageBowlAt(B, null);
     });
     return B.inp;
+  };
+  /**
+   * The bowl's place from a strike at ts (audio time), every step of it scheduled now. Around: its
+   * one still place. Drift: its start, held, then the glide (STAGE.bowl.path), or, while the last
+   * strike still rings, from where that one has got to back toward the other end, the time scaled
+   * by the way. The glide is handed between two still panners: the one not heard is moved (a
+   * panner moved while heard leaves a faint hiss above 4 kHz), then the two cross over, in a
+   * straight line, in `steps` of about 0.4 s. The second panner and the two gains are made at the
+   * first glide. Nothing is cleared while two cross: a strike in the middle of one takes up where
+   * it ends (an older WebKit keeps every step it is given and plays them back gritty: each param
+   * is cleared once, then given its steps). ts null: back to the start, now (it is silent).
+   */
+  HourglassAudio.prototype._stageBowlAt = function (B, ts) {
+    var P = STAGE.bowl.path, A = STAGE.bowl.at, drift = this._waterStep() === 'drift', now = this.ctx.currentTime, k;
+    if (!B.pan.positionX) return;
+    var xyz = function (p) { return [p.positionX, p.positionY, p.positionZ]; };
+    var put = function (p, az, el, t) { var v = stageDir(az, el), q = xyz(p); for (var c = 0; c < 3; c++) q[c].setValueAtTime(v[c], t); };
+    var clear = function (t) {
+      (B.pans || [B.pan]).forEach(function (p) { xyz(p).forEach(function (q) { q.cancelScheduledValues(t); }); });
+      (B.gs || []).forEach(function (g) { g.gain.cancelScheduledValues(t); });
+    };
+    // all at once, now or at t, where nothing is heard (or the place does not change): the first panner there, alone
+    var hold = function (t, az, el) {
+      clear(t);
+      put(B.pans ? B.pans[B.act] : B.pan, az, el, t);
+      if (B.gs) { B.gs[B.act].gain.setValueAtTime(1, t); B.gs[1 - B.act].gain.setValueAtTime(P.rest, t); }
+    };
+    if (ts === null) { B.glide = null; hold(now, drift ? P.from : A[0], drift ? P.el : A[1]); return; }
+    if (drift && !B.pans) {
+      // (the second panner and the two gains, the first time the bowl glides)
+      var ctx = this.ctx, mk = function (v) { var g = ctx.createGain(); g.gain.value = v; g.channelCount = 1; g.channelCountMode = 'explicit'; return g; };
+      var ga = mk(1), gb = mk(P.rest), p2 = stagePanner(ctx, P.from, P.el);
+      B.one.disconnect(B.pan); B.one.connect(ga); ga.connect(B.pan);
+      B.one.connect(gb); gb.connect(p2); p2.connect(B.out);
+      B.nodes.push(ga, gb, p2);
+      B.pans = [B.pan, p2]; B.gs = [ga, gb]; B.act = 0;
+    }
+    if (ts < now) ts = now;
+    var G = B.on ? B.glide : null, from = drift ? P.from : A[0], t0 = ts;
+    if (G) {
+      // (ringing: from where its glide has got to, once the crossing under way is over)
+      for (k = 0; k + 1 < G.t.length && G.t[k + 1] <= ts + 0.005; k++);
+      if (ts > G.t[k] + 0.005 && k + 1 < G.t.length) k++;
+      t0 = Math.max(ts, G.t[k]); from = G.az[k]; B.act = G.act[k];
+    }
+    if (!G) {
+      if (!drift) { B.glide = null; hold(t0, A[0], A[1]); return; }
+      hold(t0, from, P.el);
+    } else clear(t0 + 0.005);
+    var to = !drift ? A[0] : (G && Math.abs(from - P.to) < Math.abs(from - P.from) ? P.from : P.to);
+    var dur = drift ? P.glide * Math.abs(to - from) / Math.abs(P.to - P.from) : P.step, n = Math.max(1, Math.round(dur / P.step)), t1 = t0 + (G ? 0 : P.hold);
+    var g = { t: [t1], az: [from], act: [B.act], at: function (t) {
+      for (var j = 0; j + 1 < this.t.length && this.t[j + 1] <= t; j++);
+      if (j + 1 >= this.t.length || t <= this.t[0]) return t <= this.t[0] ? this.az[0] : this.az[this.az.length - 1];
+      return this.az[j] + (this.az[j + 1] - this.az[j]) * (t - this.t[j]) / (this.t[j + 1] - this.t[j]);
+    } };
+    if (Math.abs(to - from) < 1e-6) n = 0;
+    for (k = 1; k <= n; k++) {
+      var u = k / n, az = from + (to - from) * (drift ? (1 - Math.cos(Math.PI * u)) / 2 : u), a = t1 + (k - 1) * dur / n, b = t1 + k * dur / n;
+      var on = B.act, off = 1 - on;
+      // the one not heard goes to the next place (once what it last played has left it: 0.1 s), then the two cross over
+      put(B.pans[off], az, drift ? P.el : A[1], a + 0.1);
+      B.gs[on].gain.setValueAtTime(1, a + 0.15); B.gs[on].gain.linearRampToValueAtTime(P.rest, b);
+      B.gs[off].gain.setValueAtTime(P.rest, a + 0.15); B.gs[off].gain.linearRampToValueAtTime(1, b);
+      B.act = off;
+      g.t.push(b); g.az.push(az); g.act.push(off);
+    }
+    B.glide = drift ? g : null;
   };
 
   /**
@@ -3651,14 +3920,21 @@
    * cannot be, or after 3 s (the water then plays on as it is, and crosses over when they are made
    * after all).
    */
-  HourglassAudio.prototype._stageBake = function (id, done) {
-    var self = this, S = this._stage, st = this._waterStep(), d = AMBIENCES[id];
+  HourglassAudio.prototype._stageBake = function (id, done, st) {
+    var self = this, S = this._stage, d = AMBIENCES[id];
+    st = st || this._waterStep();
     var bufs = S && S.ir && d && d.layers && !this._ambPlaced(id, st) ? this._ambWrap(id) : null;
     if (!bufs) { if (done) done(); return; }
     var job = S.baking;
     if (job && job.id === id && job.st === st) { job.wait.push(done); return; }
-    job = S.baking = { id: id, st: st, wait: [done], late: false, held: 0 };
-    var sc = STAGE.scene[id] || [], tracks = [], i = 0, salt = ++S.bakes, grid = null;
+    // (one at a time: another under way for this water, and this one starts when it is done)
+    if (job && job.id === id && !job.over) { job.then.push([done, st]); return; }
+    job = S.baking = { id: id, st: st, wait: [done], late: false, held: 0, then: [] };
+    var sc = STAGE.scene[id] || [], tracks = [], i = 0, salt = ++S.bakes, grid = null, have = {}, traces = [];
+    var rm = mulberry32((bufs.seed || 1) * 31 + salt * 977);
+    // (the loops already made for this water, by what they are: a layer that does not move is the same in both steps)
+    var sets = this._ambBake[id] || {};
+    for (var s0 in sets) sets[s0].tracks.forEach(function (T) { if (T.key) have[T.key] = T; });
     var tell = function () { var w = job.wait; job.wait = []; for (var k = 0; k < w.length; k++) if (w[k]) w[k](); };
     var hold = function (b) { job.held += b; self._stageMem(S, b); };
     var alive = function () { return self._stage === S && S.x !== 4 && self.ambience === id; };
@@ -3669,37 +3945,46 @@
       // (what it held meanwhile is let go; what it made is counted where it is kept)
       self._stageMem(S, -job.held); job.held = 0;
       if (ok) {
-        var set = { tracks: tracks, seed: bufs.seed, bytes: 0 };
+        var set = { tracks: tracks, seed: bufs.seed, bytes: 0, st: st };
         tracks.forEach(function (T) { set.bytes += T.bytes; });
         (self._ambBake[id] = self._ambBake[id] || {})[st] = set;
+        (S.trace[id] = S.trace[id] || {})[st] = traces;
         self._stageMem(S, 0);
       }
       tell();
       if (ok && job.late) self._stageWater();
+      job.then.forEach(function (x) { self._stageBake(id, x[0], x[1]); });
     };
-    if (typeof this.ctx.startRendering !== 'function') setTimeout(function () { job.late = true; tell(); }, 3000);
+    // (live: the waiters are let go after 3 s, 10 for Drift's longer loops; the rendering carries on, and is crossed over to when done)
+    if (typeof this.ctx.startRendering !== 'function') setTimeout(function () { job.late = true; tell(); }, st === 'drift' ? 10000 : 3000);
     var next = function () {
       if (!alive()) { finish(false); return; }
       if (i === d.layers.length) { finish(true); return; }
       var lay = sc[i] || STAGE.def;
       if (lay.reel) {
-        // every layer of drops in one reel
+        // every layer of drops in one reel (the same in both steps: made once)
         var of = [], defs = [];
         for (var j = i; j < d.layers.length && sc[j] && sc[j].reel; j++) { of.push(j); defs.push({ L: DRIPS[sc[j].reel], sr: d.layers[j].sr, seconds: d.layers[j].seconds }); }
+        if (have.reel) { tracks.push(have.reel); i += of.length; setTimeout(next, 0); return; }
         stageReel(grid, defs, bufs.seed, salt, function (T, plan) {
           if (!T) { finish(false); return; }
-          T.of = of; tracks.push(T); S.dripPlan[id] = plan;
+          T.of = of; T.key = 'reel'; tracks.push(T); S.dripPlan[id] = plan;
           i += of.length;
           setTimeout(next, 0);
         }, { hold: hold, alive: alive, room: S.opt.room });
         return;
       }
+      // (a test's: the moving crest of the sea alone, no other layer; in Around, the layer that would move, still)
+      if (S.solo && !(STAGE.drift[id] || [])[i]) { i++; setTimeout(next, 0); return; }
+      var mv = st === 'drift' ? stageMove(id, i, lay, bufs[i], rm) : null, key = (mv ? 'd' : 'a') + i;
+      if (have[key] && !(mv && S.solo)) { tracks.push(have[key]); i++; setTimeout(next, 0); return; }
       stageWater(grid, bufs[i], self.ctx, lay, function (T) {
         if (!T) { finish(false); return; }
-        T.of = [i]; T.ph = [0]; tracks.push(T);
+        T.of = [i]; T.ph = [0]; T.key = key; tracks.push(T);
+        if (T.trace.length) traces.push({ layer: i, dur: T.dur, em: T.trace });
         i++;
         setTimeout(next, 0);
-      }, { hold: hold, eq: S.opt.eq });
+      }, { hold: hold, eq: S.opt.eq, move: mv, solo: S.solo });
     };
     stageGrid(this.ctx.sampleRate).then(function (g) {
       if (!g) { finish(false); return; }
@@ -3708,8 +3993,18 @@
     }, function () { finish(false); });
   };
 
-  /** The water's step: 'around' (everything placed, nothing moving by itself). */
-  HourglassAudio.prototype._waterStep = function () { return 'around'; };
+  /** The water's step: 'around' (everything placed, nothing moving by itself), or 'drift' (setDrift; as the engine comes). */
+  HourglassAudio.prototype._waterStep = function () { return this._drift === false ? 'around' : 'drift'; };
+  /**
+   * After a swap of the water `id`: let go of what was rendered for it that neither plays nor is
+   * the step wanted (a loop shared with what plays is kept by that).
+   */
+  HourglassAudio.prototype._ambKeep = function (id) {
+    var b = this._ambBake[id], a = this._amb, st = this._waterStep();
+    if (!b) return;
+    for (var k in b) if (k !== st && !(a && a.id === id && a.set === b[k])) delete b[k];
+    if (this._stage) this._stageMem(this._stage, 0);
+  };
   /** The ambience `id` rendered placed for the step `st` (the water's, if not given): { tracks, seed, bytes }, or null. */
   HourglassAudio.prototype._ambPlaced = function (id, st) {
     var b = this._ambBake[id];
@@ -3732,11 +4027,20 @@
 
   /** The water that plays, placed (the stage is in): rendered if it is not yet, then crossed over to. */
   HourglassAudio.prototype._stageWater = function () {
-    var self = this, a = this._amb;
-    if (!this._spatial || !a || (a.set && a.set === this._ambPlaced(a.id))) return;
+    var self = this, a = this._amb, st = this._waterStep();
+    if (!this._spatial || !a) return;
+    var want = this._ambPlaced(a.id, st);
+    if (want) { if (a.set !== want) this._ambSwap(true, this.ctx.currentTime + 0.01, a.set ? STAGE.xd : STAGE.xf, want); return; }
+    // (live, the water still as it was made: Around first, which is quick, then the step)
+    var first = st === 'drift' && !a.set && typeof this.ctx.startRendering !== 'function' && !this._ambPlaced(a.id, 'around') ? 'around' : st;
     this._stageBake(a.id, function () {
-      if (self._spatial) self._ambSwap(true, self.ctx.currentTime + 0.01, STAGE.xf);
-    });
+      var b = self._amb;
+      if (!self._spatial || !b || b.id !== a.id) return;
+      var set = self._ambPlaced(a.id, first);
+      if (!set) return;
+      if (b.set !== set) self._ambSwap(true, self.ctx.currentTime + 0.01, b.set ? STAGE.xd : STAGE.xf, set);
+      if (first !== self._waterStep()) self._stageWater();
+    }, first);
   };
 
   /**
@@ -4113,11 +4417,12 @@
       src.start(0, at);
       srcs.push(src);
     }
-    if (set) { var P = this._ambTracks(set.tracks, from, bufs, g, 0); srcs = P.srcs; from = P.at; }
+    var tgs = null;
+    if (set) { var P = this._ambTracks(set.tracks, from, bufs, g, 0); srcs = P.srcs; from = P.at; tgs = P.tgs; }
     g.gain.setTargetAtTime(1, t, 0.4);
     // (t0, at: when each loop began and where in it, for a change of buffers in mid-flow: _ambSwap;
     // set: the placed loops it plays, if any, a track each)
-    this._amb = { id: id, srcs: srcs, g: g, baked: !!set, set: set, tracks: set ? set.tracks : null, t0: t, at: from };
+    this._amb = { id: id, srcs: srcs, tgs: tgs, g: g, baked: !!set, set: set, tracks: set ? set.tracks : null, t0: t, at: from };
     if (audition) this._ambPreview = t + (d.audition || 5);   // counted from now: making it took a while
   };
   /** Fade out the ambience that is playing, then let it go. */
@@ -4136,8 +4441,9 @@
     g.setTargetAtTime(0, now, 0.3);
     setTimeout(function () {
       for (var i = 0; i < old.srcs.length; i++) { try { old.srcs[i].stop(); } catch (e) {} try { old.srcs[i].disconnect(); } catch (e2) {} }
+      (old.tgs || []).forEach(function (n) { try { n.disconnect(); } catch (e) {} });
       try { old.g.disconnect(); } catch (e) {}
-      old.srcs = [];                                     // and with them its buffers
+      old.srcs = []; old.tgs = null;                     // and with them its buffers
     }, 1800);
   };
   /**
@@ -4146,33 +4452,53 @@
    * track holds one layer, or a reel of several (its first layer sets where it is; ph: where each
    * layer is when the reel begins); its loop runs from `ls` (what comes before it leads into it).
    */
-  HourglassAudio.prototype._ambTracks = function (tracks, pos, bufs, g, t) {
-    var ctx = this.ctx, srcs = [], at = [];
+  HourglassAudio.prototype._ambTracks = function (tracks, pos, bufs, g, t, v) {
+    var ctx = this.ctx, srcs = [], at = [], tgs = [];
     for (var j = 0; j < tracks.length; j++) {
-      var T = tracks[j], src = ctx.createBufferSource();
+      var T = tracks[j], src = ctx.createBufferSource(), tg = ctx.createGain();
       var x = pos[T.of[0]] - T.ph[0];
       x = ((x % T.dur) + T.dur) % T.dur;
       src.buffer = T.buf;
       src.loop = true;
       if (T.ls > 0) src.loopStart = T.ls;
-      src.connect(g);
+      // (each track its own gain, for a crossing between steps: _ambSwap)
+      tg.gain.value = v === undefined ? 1 : v;
+      src.connect(tg); tg.connect(g);
       src.start(t, T.ls + x);
-      srcs.push(src); at.push(x);
+      srcs.push(src); at.push(x); tgs.push(tg);
     }
-    return { srcs: srcs, at: at };
+    return { srcs: srcs, at: at, tgs: tgs };
   };
   /**
    * The ambience that plays goes on from other buffers of the same loops, with no break: the ones
    * rendered for the stage's step (`placed`), or the loops as they were made. New sources start at
    * t where the playing ones will be, and the two cross over d s; then the old ones are let go.
    */
-  HourglassAudio.prototype._ambSwap = function (placed, t, d) {
-    var old = this._amb, ctx = this.ctx, bufs, i, k;
+  HourglassAudio.prototype._ambSwap = function (placed, t, d, want) {
+    var old = this._amb, ctx = this.ctx, bufs, i, k, self = this;
     if (!old) return;
-    var set = placed ? this._ambPlaced(old.id) : null;
+    var set = placed ? (want || this._ambPlaced(old.id) || this._ambPlaced(old.id, 'around')) : null;
     if (placed ? (!set || set === old.set) : !old.set) return;
     bufs = this._ambBuf[old.id];
     if (!bufs) return;
+    // One crossing at a time where a crossing between the steps is part of it: asked for during
+    // one, it is done when that one is over (the newest asked for); then the step is looked at again.
+    var p2p = !!(set && old.set);
+    if (old.swapEnd && t < old.swapEnd && (p2p || old.p2p)) {
+      var q = this._ambQ = { id: old.id, placed: placed };
+      if (!old.queued) {
+        old.queued = true;
+        this._stageLater(old.swapEnd + 0.02, function () {
+          var q2 = self._ambQ;
+          self._ambQ = null;
+          if (!q2 || !self._amb || self._amb.id !== q2.id) return;
+          if (q2.placed && !self._spatial) return;
+          var w2 = q2.placed ? (self._ambPlaced(q2.id) || self._ambPlaced(q2.id, 'around')) : null;
+          self._ambSwap(q2.placed, self.ctx.currentTime + 0.01, q2.placed && self._amb.set ? STAGE.xd : STAGE.xf, w2);
+        });
+      }
+      return q;
+    }
     // where each layer will be at t
     var pos = [], dt = t - old.t0;
     if (!old.tracks) for (i = 0; i < bufs.length; i++) pos[i] = (old.at[i] + dt) % bufs[i].duration;
@@ -4180,10 +4506,11 @@
       var T = old.tracks[i], x = (old.at[i] + dt) % T.dur;
       for (k = 0; k < T.of.length; k++) pos[T.of[k]] = (x + T.ph[k]) % bufs[T.of[k]].duration;
     }
-    var g = ctx.createGain(), srcs = [], from = [], og = old.g.gain;
+    if (p2p) return this._ambCross(old, set, pos, bufs, t, d);
+    var g = ctx.createGain(), srcs = [], from = [], og = old.g.gain, tgs = null;
     g.gain.value = 0;
     g.connect(this.ambBus);
-    if (set) { var P = this._ambTracks(set.tracks, pos, bufs, g, t); srcs = P.srcs; from = P.at; }
+    if (set) { var P = this._ambTracks(set.tracks, pos, bufs, g, t); srcs = P.srcs; from = P.at; tgs = P.tgs; }
     else for (i = 0; i < bufs.length; i++) {
       var src = ctx.createBufferSource();
       src.buffer = bufs[i];
@@ -4199,11 +4526,42 @@
     g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.707, t + d / 2); g.gain.linearRampToValueAtTime(1, t + d);
     try { og.cancelScheduledValues(t); } catch (e2) {}
     og.setValueAtTime(v0, t); og.linearRampToValueAtTime(0.707 * v0, t + d / 2); og.linearRampToValueAtTime(0, t + d);
-    this._amb = { id: old.id, srcs: srcs, g: g, baked: !!set, set: set, tracks: set ? set.tracks : null, t0: t, at: from, swapEnd: t + d };
+    this._amb = { id: old.id, srcs: srcs, tgs: tgs, g: g, baked: !!set, set: set, tracks: set ? set.tracks : null, t0: t, at: from, swapEnd: t + d };
     this._stageLater(t + d + 0.1, function () {
       for (var k2 = 0; k2 < old.srcs.length; k2++) { try { old.srcs[k2].disconnect(); } catch (e) {} }
+      (old.tgs || []).forEach(function (n) { try { n.disconnect(); } catch (e) {} });
       try { old.g.disconnect(); } catch (e3) {}
-      old.srcs = [];
+      old.srcs = []; old.tgs = null;
+      self._ambKeep(old.id);
+    });
+  };
+  /**
+   * From one placed set of loops to another (Around and Drift): a track whose loop is the same in
+   * both plays on untouched; each other one crosses over to its new one in d s, two straight lines
+   * (the two are the same water, in step, placed differently: this dips a little half way, never steps).
+   */
+  HourglassAudio.prototype._ambCross = function (old, set, pos, bufs, t, d) {
+    var self = this, srcs = [], tgs = [], at = [], gone = [], dt = t - old.t0, j, m;
+    for (j = 0; j < set.tracks.length; j++) {
+      var T = set.tracks[j];
+      for (m = 0; m < old.tracks.length && old.tracks[m].buf !== T.buf; m++);
+      if (m < old.tracks.length) { srcs.push(old.srcs[m]); tgs.push(old.tgs[m]); at.push((old.at[m] + dt) % T.dur); continue; }
+      var P = this._ambTracks([T], pos, bufs, old.g, t, 0), g = P.tgs[0].gain;
+      g.setValueAtTime(0, t); g.linearRampToValueAtTime(1, t + d);
+      srcs.push(P.srcs[0]); tgs.push(P.tgs[0]); at.push(P.at[0]);
+    }
+    for (m = 0; m < old.tracks.length; m++) {
+      if (srcs.indexOf(old.srcs[m]) >= 0) continue;
+      var og = old.tgs[m].gain, v0 = og.value;
+      try { og.cancelScheduledValues(t); } catch (e) {}
+      og.setValueAtTime(v0, t); og.linearRampToValueAtTime(0, t + d);
+      try { old.srcs[m].stop(t + d + 0.05); } catch (e2) {}
+      gone.push(old.srcs[m], old.tgs[m]);
+    }
+    this._amb = { id: old.id, srcs: srcs, tgs: tgs, g: old.g, baked: true, set: set, tracks: set.tracks, t0: t, at: at, swapEnd: t + d, p2p: true };
+    this._stageLater(t + d + 0.1, function () {
+      gone.forEach(function (n) { try { n.disconnect(); } catch (e) {} });
+      self._ambKeep(old.id);
     });
   };
   /**
@@ -5138,7 +5496,7 @@
                  [8.05, 0.045, 0.30, 0.03]];
     var out = ctx.createGain(), end = t0 + 8.5 * decay;
     out.gain.value = level;
-    out.connect(this._spatial ? this._stageBowl(end) : this.gChime);   // (the stage: out in the room, front right)
+    out.connect(this._spatial ? this._stageBowl(end, t0) : this.gChime);   // (the stage: out in the room, front right; with Drift, crossing)
     for (var i = 0; i < parts.length; i++) {
       var p = parts[i];
       for (var side = -1; side <= 1; side += 2) {
