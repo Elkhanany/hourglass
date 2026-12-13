@@ -955,7 +955,7 @@ var ROWS = [
 var CARDS = {
   pomodoro: [['pat-aka', 'Known as the Pomodoro Technique®'], ['pat-ev', 'Tested in small studies'],
     ['pat-text', '25 minutes of work, a 3–5 minute break; after four, a longer 15–30 minute break. Devised by Francesco Cirillo as a student in the late 1980s; described in his 2006 paper. Small student studies give mixed results against breaks taken at will.'],
-    ['pat-caution', 'Pomodoro Technique® is a trademark of Francesco Cirillo. This app is not affiliated with or endorsed by him.'],
+    ['pat-caution', 'Pomodoro Technique® is a trademark claimed by Francesco Cirillo. This app is not affiliated with or endorsed by him.'],
     ['pat-src', 'Cirillo, The Pomodoro Technique, 2006']],
   '52-17': [['pat-ev', 'A company\'s own data'],
     ['pat-text', '52 minutes of work, 17 off. In 2014 DeskTime, a time-tracking company, reported this as the average rhythm of its top 10% of users, ranked by its own app-based score. Not peer-reviewed; its later data gave 112/26 (2021) and 75/33 (2025).'],
@@ -1841,7 +1841,8 @@ async function lightCase(env, routes) {
     ['menu', 'MENU', menuCase, [
       { name: OLD_APP.name, route: OLD_APP.route, checks: ['menu', 'bare', 'cards', 'folded'] },
       { name: 'a fault: one evidence label not as checked', route: F_APP("ev: 'Tested in one small trial'", "ev: 'Tested in a small trial'"), checks: ['cards'] },
-      { name: patOld(['app.js']).name, route: patOld(['app.js']).route, checks: ['menu', 'breath'] }]],
+      { name: 'a fault: the trademark line without "claimed"', route: F_APP('is a trademark claimed by Francesco Cirillo.', 'is a trademark of Francesco Cirillo.'), checks: ['cards'] },
+      { name: patOld(['app.js']).name, route: patOld(['app.js']).route, checks: ['menu', 'breath', 'cards'] }]],
     ['menu', 'CARDS', srcCase, [{ name: patOld(['styles.css']).name, route: patOld(['styles.css']).route, checks: ['src'] }]],
     ['q', 'Q', qCase, [
       { name: OLD_APP.name, route: OLD_APP.route, checks: ['open', 'others', 'fold'] },

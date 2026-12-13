@@ -3625,7 +3625,7 @@
       aka: 'Known as the Pomodoro Technique®',
       ev: 'Tested in small studies',
       text: '25 minutes of work, a 3–5 minute break; after four, a longer 15–30 minute break. Devised by Francesco Cirillo as a student in the late 1980s; described in his 2006 paper. Small student studies give mixed results against breaks taken at will.',
-      caution: 'Pomodoro Technique® is a trademark of Francesco Cirillo. This app is not affiliated with or endorsed by him.',
+      caution: 'Pomodoro Technique® is a trademark claimed by Francesco Cirillo. This app is not affiliated with or endorsed by him.',
       src: 'Cirillo, The Pomodoro Technique, 2006' },
     '52-17': { group: 'focus', name: '52/17', work: 3120000, rest: 1020000, rounds: 1, long: 0, fig: '', len: '',
       ev: 'A company\'s own data',

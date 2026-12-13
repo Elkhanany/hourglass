@@ -415,8 +415,8 @@ hold 4, out 4, hold 4, 5 minutes*; *4-7-8 breathing, four breaths, 1 minute
 - *25/5*: 25 minutes of work and 5 of rest, four rounds, the last rest a
   long break of 15 minutes. The row is called by its figures, like its
   neighbours. It is known as the Pomodoro Technique®. Pomodoro Technique® is
-  a trademark of Francesco Cirillo; this app is not affiliated with or
-  endorsed by him, and its card says so.
+  a trademark claimed by Francesco Cirillo; this app is not affiliated with
+  or endorsed by him, and its card says so.
 - *52/17*: 52 minutes of work, then 17 of rest.
 - *50/10*: 50 minutes, then 10.
 - *90/20*: 90 minutes, then 20.
