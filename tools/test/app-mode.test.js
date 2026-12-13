@@ -1438,7 +1438,7 @@ async function pillsCase(s, env) {
   }
   s.check('PILLS: the six pills and Custom show whole, with no scroll, at every width from 320 to 2560 px (the quick durations as they come and six of 99), in both looks', ok, rows.join(' | ') || 'all whole');
   s.check('PILLS: on a phone (440 px and under) they are the phone\'s pills: no "m", 30 px at least (27 on the narrowest; from 1.25.0, to make room for Patterns)', phone, '');
-  var old = routed(env, 'styles.css', function (src) { return src.replace('@container (max-width: 519px) {', '@container (max-width: 1px) {').replace('  .panel { max-width: 560px; }\n', ''); });
+  var old = routed(env, 'styles.css', function (src) { return src.split('@container (max-width: 519px) {').join('@container (max-width: 1px) {').replace('  .panel { max-width: 560px; }\n', '').replace('  .panel { max-width: 660px; }\n', ''); });   // (every such block, and 1.25.0's wider panel)
   var c = await pillsAt(env, 1280, 'dark', null, [old]);
   s.check('... and without the bar\'s own measure (the pills sized by the window alone, as before) the last pill is cut off by Custom at 1280 x 800 (control)', !c.whole || c.scroll > 0, JSON.stringify(c));
 }
