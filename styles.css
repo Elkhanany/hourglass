@@ -601,17 +601,18 @@ input[type="range"]::-moz-range-thumb {
 .cta:active { transform: scale(0.98); filter: brightness(0.94); }
 /* then rest, and rounds: two quiet rows under the dial (the second holds a hint until a rest is set) */
 #seq { margin: 0 0 14px; }
-#seq .row { min-height: 52px; padding: 6px 8px 6px 14px; }
+#seq .row { min-height: 52px; padding: 4px 8px 4px 14px; }
+#seq small { color: var(--ink-2); }                                    /* the only words in their row: easy to read */
 .stepper { display: flex; align-items: center; }
 .stepper button {
-  width: 44px; height: 40px; border-radius: 12px;
+  width: 44px; height: 44px; border-radius: 12px;
   display: grid; place-items: center; color: var(--ink-2);
   transition: background 0.2s, color 0.2s, opacity 0.2s, transform 0.12s;
 }
 .stepper button:not([aria-disabled="true"]):active { transform: scale(0.93); background: var(--raise-2); color: var(--ink); }
 .stepper button[aria-disabled="true"] { opacity: 0.28; }                /* at the end of its range */
 .stepper output { min-width: 58px; text-align: center; font-size: 16.5px; font-variant-numeric: tabular-nums; transition: color 0.2s; }
-.stepper output.off { color: var(--ink-3); }
+.stepper output.off { color: var(--ink-2); }
 
 /* ---- veil: the picture dips to dark and returns when the screen turns */
 #veil {
@@ -651,6 +652,11 @@ input[type="range"]::-moz-range-thumb {
   .act.primary { width: 56px; height: 56px; }
   .pill { height: 34px; }
   #status { display: none; }
+  /* a sequence's status line names its phase: kept for screen readers, and shown where there is room (landscape, below) */
+  #app.seq #status {
+    display: block; position: absolute; width: 1px; height: 1px; min-height: 0; margin: 0;
+    overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+  }
 }
 @media (max-width: 350px) {
   .act { font-size: 10px; letter-spacing: 0.06em; }
@@ -663,6 +669,17 @@ input[type="range"]::-moz-range-thumb {
   #hud-bottom { left: auto; width: 44%; max-width: 400px; padding-bottom: calc(var(--sab) + 8px); }
   #readout { font-size: clamp(34px, 7vw, 54px); }
   #toast { bottom: calc(var(--sab) + 20px); left: 25%; }
+  /* while a phase of a sequence is on, its name shows under the time */
+  #app.seq[data-state="running"] #status, #app.seq[data-state="paused"] #status {
+    position: static; width: auto; height: auto; min-height: 14px; margin-top: 6px;
+    overflow: visible; clip-path: none; white-space: normal;
+  }
+  /* the custom sheet: the dial on the left; rest, rounds and Set beside it, all in view */
+  #sheet-custom .sheet-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); column-gap: 16px; align-content: center; }
+  #sheet-custom .dial { grid-row: 1 / span 2; margin: 0; }
+  #sheet-custom #seq { align-self: end; margin: 0 0 12px; }
+  #sheet-custom #seq b { white-space: nowrap; }
+  #sheet-custom #custom-set { align-self: start; }
 }
 @media (min-width: 760px) and (min-height: 700px) {
   #hud-bottom { padding-bottom: calc(var(--sab) + 22px); }

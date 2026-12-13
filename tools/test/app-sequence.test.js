@@ -6,7 +6,11 @@
  *          once a rest is set, "Rounds" (1 to 12) in the hint's place, so
  *          nothing in the sheet moves; what the Set button and the Custom
  *          pill say, shown and spoken; it fits at 360 px; a preset ends the
- *          sequence; the main screen has no new buttons.
+ *          sequence; the main screen has no new buttons. The steppers: full
+ *          touch targets, a step writes only the live value it changed, a
+ *          hold that ends off the button swallows no later press. Landscape
+ *          and short screens: the phase is still read out (and shown in
+ *          landscape), the sheet needs no scrolling, a plain glass is as it was.
  *  RUN     12 s work, 10 s rest, twice, watched, with Full Zen: every phase
  *          lasts its own length on the wall clock and its last grain leaves
  *          at 00:00.0; between phases a soft bowl (0.75 s on), then the Flip
@@ -22,8 +26,10 @@
  *  CLOCK   25 min and 5 min, three times, with the clock moved on: asleep
  *          through two phase ends (the right phase, the right time, the sand
  *          agrees, one bowl at most, no turn drawn); a watched phase end; one
- *          that passes while the page is hidden but alive (a crack turns with
- *          the glass); asleep past the end.
+ *          that passes while the page is hidden but alive (its bowl, then the
+ *          turn's time, no turn drawn; a crack turns with the glass); asleep
+ *          past the end; hidden a second after a watched phase end (no second
+ *          bowl).
  *  RELOAD  a paused and a running sequence come back after a reload, also
  *          when phases ran out meanwhile, or when it was left paused between
  *          two phases; another sequence's session does not.
@@ -51,6 +57,15 @@ function skewInit() {
   window.__hidden = false;
   Object.defineProperty(document, 'hidden', { configurable: true, get: function () { return window.__hidden; } });
   window.__hide = function (on) { window.__hidden = !!on; document.dispatchEvent(new Event('visibilitychange')); };
+  // ... and a page that really is not on screen gets no animation frames, only timers: __frames(false) holds them back
+  var raf = window.requestAnimationFrame, held = null;
+  window.requestAnimationFrame = function (fn) { if (held) { held.push(fn); return 0; } return raf.call(window, fn); };
+  window.__frames = function (on) {
+    if (!on) { held = held || []; return; }
+    var q = held || [];
+    held = null;
+    q.forEach(function (fn) { raf.call(window, fn); });
+  };
 }
 
 /** Watch a sequence from inside the page: bowls, phases, the gaps between them, Zen. → window.__seq */
@@ -152,7 +167,8 @@ async function testUi(s, env) {
       var set = document.getElementById('custom-set');
       var b = {};
       Array.prototype.forEach.call(document.querySelectorAll('#seq button'), function (el) {
-        b[el.dataset.seq] = { label: el.getAttribute('aria-label'), off: el.getAttribute('aria-disabled') === 'true', shown: el.offsetParent !== null };
+        b[el.dataset.seq] = { label: el.getAttribute('aria-label'), off: el.getAttribute('aria-disabled') === 'true', shown: el.offsetParent !== null,
+                              size: [el.offsetWidth, el.offsetHeight] };
       });
       return {
         rest: document.getElementById('rest-out').textContent, rounds: document.getElementById('rounds-out').textContent,
@@ -184,11 +200,30 @@ async function testUi(s, env) {
   s.check('UI: nothing in the sheet moved when Rounds appeared', a.sheet.join() === b.sheet.join() && a.plus.join() === b.plus.join() &&
           a.setBox.join() === b.setBox.join() && a.dial.join() === b.dial.join(), JSON.stringify({ sheet: [a.sheet, b.sheet], plus: [a.plus, b.plus] }));
   s.check('UI: Set says the rest, shown and spoken', b.set === 'Set 05:00, rest 3' && b.aria === 'Set 5 minutes, then rest 3 minutes', '"' + b.set + '" / "' + b.aria + '"');
+  var sizes = Object.keys(b.b).map(function (k) { return b.b[k].size; });
+  s.check('UI: every stepper button is a full touch target (44 × 44 px at least)', sizes.length === 4 && sizes.every(function (q) { return q[0] >= 44 && q[1] >= 44; }),
+          sizes.map(function (q) { return q.join('×'); }).join(', '));
   await t.page.tap('#seq [data-seq="rounds:1"]');
   await sleep(300);
   var c = await sheet();
   s.check('UI: ... and the rounds', c.rounds === '2' && c.set === 'Set 05:00, rest 3, ×2' && c.aria === 'Set 5 minutes, then rest 3 minutes, 2 rounds',
           '"' + c.set + '" / "' + c.aria + '"');
+  // a live value is read aloud whenever it is written: a step writes the one it changed, and no other
+  var wr = await t.eval(function () {
+    var mo = new MutationObserver(function () {});
+    mo.observe(document.getElementById('seq'), { childList: true, characterData: true, subtree: true });
+    function step(sel) {
+      document.querySelector('#seq [data-seq="' + sel + '"]').click();
+      return mo.takeRecords().map(function (m) { return (m.target.nodeType === 1 ? m.target : m.target.parentNode).id; })
+               .filter(function (id, i, all) { return all.indexOf(id) === i; }).join();
+    }
+    var out = { rest: step('rest:1'), rounds: step('rounds:1'), restBack: step('rest:-1'), roundsBack: step('rounds:-1'), atOne: (step('rounds:-1'), step('rounds:-1')) };
+    step('rounds:1');
+    mo.disconnect();
+    return out;
+  });
+  s.check('UI: a step writes only the value it changed (the other live value is not read out again)', wr.rest === 'rest-out' && wr.rounds === 'rounds-out' &&
+          wr.restBack === 'rest-out' && wr.roundsBack === 'rounds-out' && wr.atOne === '', JSON.stringify(wr));
   // the ends of both steppers
   var lim = await t.eval(function () {
     function tap(sel, n) { var el = document.querySelector('#seq [data-seq="' + sel + '"]'); for (var i = 0; i < n; i++) el.click(); }
@@ -218,7 +253,25 @@ async function testUi(s, env) {
   var h2 = parseInt((await sheet()).rest, 10);
   s.check('UI: held, a stepper runs on (about nine a second after a moment); a tap is one step', h0 >= 6 && h0 <= 13 && h1 >= h0 && h1 <= h0 + 1 && h2 === h1 - 1,
           '3 → ' + h0 + ' min while held, ' + h1 + ' after the lift, ' + h2 + ' after a tap on −');
-  await t.eval(function (n) { var el = document.querySelector('#seq [data-seq="rest:-1"]'); for (var i = 0; i < n; i++) el.click(); }, h2 - 3);
+  // a hold that ends off the button (the finger slid away, so no click follows) leaves nothing behind:
+  // the next press from a keyboard or a screen reader is a step like any other
+  await t.touch.down(plus.x, plus.y);
+  await sleep(700);
+  await t.touch.move(plus.x - 70, plus.y);
+  await t.touch.move(plus.x - 150, plus.y);
+  await t.touch.up();
+  await sleep(500);
+  var k1 = parseInt((await sheet()).rest, 10);
+  await t.page.focus('#seq [data-seq="rest:-1"]');
+  await t.page.keyboard.press('Enter');
+  await sleep(150);
+  var k2 = parseInt((await sheet()).rest, 10);
+  await t.page.keyboard.press('Space');
+  await sleep(150);
+  var k3 = parseInt((await sheet()).rest, 10);
+  s.check('UI: after a hold that ends off the button, the next key press steps as usual (Enter, then Space)', k1 > h2 && k2 === k1 - 1 && k3 === k1 - 2,
+          h2 + ' → ' + k1 + ' min held, ' + k2 + ' after Enter on −, ' + k3 + ' after Space');
+  await t.eval(function (n) { var el = document.querySelector('#seq [data-seq="rest:-1"]'); for (var i = 0; i < n; i++) el.click(); }, k3 - 3);
   await sleep(200);
   await t.page.tap('#custom-set');
   await sleep(1100);
@@ -300,6 +353,68 @@ async function testUi(s, env) {
   var q = await t.eval(function () { var H = window.Hourglass; return { ms: H.timer.durationMs, rest: H.seq.rest, label: document.getElementById('custom-label').textContent,
                                                                       aria: document.getElementById('pill-custom').getAttribute('aria-label') }; });
   s.check('UI: a custom time with rest Off is a plain glass', q.ms === 360000 && q.rest === 0 && q.label === '06:00' && q.aria === 'Custom duration', JSON.stringify(q));
+
+  // short screens and landscape have no room for the status line, and a plain glass goes without it there.
+  // A sequence still says which phase it is in: to screen readers everywhere, and on screen in landscape.
+  function statusLine() {
+    return t.eval(function () {
+      var st = document.getElementById('status'), cs = getComputedStyle(st), r = document.createRange();
+      r.selectNodeContents(st);
+      var x = r.getBoundingClientRect(), ro = document.getElementById('readout').getBoundingClientRect(), g = document.getElementById('assembly').getBoundingClientRect();
+      return {
+        text: st.textContent, live: st.getAttribute('aria-live'), display: cs.display, size: [st.offsetWidth, st.offsetHeight],
+        // on screen: unclipped, under the time, inside the window and clear of the glass
+        shown: cs.display !== 'none' && cs.clipPath === 'none' && st.offsetHeight >= 12 && x.width > 20 && x.left >= 0 && x.right <= innerWidth &&
+               x.top >= ro.bottom - 2 && (x.right <= g.left || x.bottom <= g.top)
+      };
+    });
+  }
+  /** Is this text in the accessibility tree, as a screen reader gets it? (There it is as drawn: in capitals.) */
+  async function spoken(text) {
+    var ax = await t.cdp.send('Accessibility.getFullAXTree');
+    return ax.nodes.some(function (n) { return !n.ignored && n.name && String(n.name.value).toLowerCase() === text.toLowerCase(); });
+  }
+  async function screen(wd, ht) { await t.page.setViewportSize({ width: wd, height: ht }); await sleep(700); }
+  await t.eval(function () { window.Hourglass.setDuration(1500000, 300000, 4); });
+  await sleep(700);
+  await t.eval(function () { window.Hourglass.start(); });
+  await sleep(300);
+  var tall = await statusLine(), tallAx = await spoken('Work · 1 of 4');
+  await screen(844, 390);
+  var land = await statusLine(), landAx = await spoken('Work · 1 of 4');
+  await t.eval(function () { window.Hourglass.pause(); });
+  await sleep(200);
+  var landPaused = await statusLine();
+  s.check('UI: in landscape (844 × 390) a sequence\'s phase shows under the time and is read out, as in portrait', tall.text === 'Work · 1 of 4' && tall.shown && tallAx &&
+          land.text === 'Work · 1 of 4' && land.shown && landAx && land.live === 'polite' && landPaused.text === 'Work · 1 of 4 · paused' && landPaused.shown,
+          JSON.stringify({ portrait: [tall.shown, tallAx], landscape: [land.shown, landAx, land.size], paused: [landPaused.text, landPaused.shown] }));
+  await t.page.tap('#pill-custom');
+  await sleep(800);
+  var ls = await t.eval(function () {
+    function r(sel) { return document.querySelector(sel).getBoundingClientRect(); }
+    function seenWhole(q) { return q.height > 0 && q.top >= sheet.top && q.bottom <= innerHeight && q.left >= sheet.left && q.right <= sheet.right; }
+    var sheet = r('#sheet-custom'), body = document.querySelector('#sheet-custom .sheet-body'), dial = r('#sheet-custom .dial'), rest = r('#seq .row');
+    return { scrolls: body.scrollHeight - body.clientHeight, dial: seenWhole(dial), rest: seenWhole(rest), rounds: seenWhole(r('#rounds-row')), set: seenWhole(r('#custom-set')),
+             beside: dial.right <= rest.left, text: document.getElementById('custom-set').textContent };
+  });
+  s.check('UI: in landscape the Custom sheet shows the dial, the rest, the rounds and Set at once, nothing to scroll for', ls.scrolls <= 1 && ls.dial && ls.rest &&
+          ls.rounds && ls.set && ls.beside && ls.text === 'Set 25:00, rest 5, ×4', JSON.stringify(ls));
+  await t.page.tap('#sheet-custom .sheet-close');
+  await sleep(700);
+  await screen(320, 568);
+  var small = await statusLine(), smallAx = await spoken('Work · 1 of 4 · paused');
+  s.check('UI: on a short screen (320 × 568) there is no room to show it; it is still read out', small.text === 'Work · 1 of 4 · paused' && !small.shown && smallAx &&
+          small.live === 'polite' && small.size[0] <= 1 && small.size[1] <= 1, JSON.stringify({ text: small.text, shown: small.shown, spoken: smallAx, size: small.size }));
+  await t.eval(function () { window.Hourglass.setDuration(300000); });
+  await sleep(700);
+  await t.eval(function () { window.Hourglass.start(); });
+  await sleep(300);
+  var plainSmall = await statusLine();
+  await screen(844, 390);
+  var plainLand = await statusLine(), plainAx = await spoken('Flowing');
+  s.check('UI: a plain glass is as it was there: no status line', plainSmall.text === 'Flowing' && plainSmall.display === 'none' && plainLand.display === 'none' && !plainAx,
+          JSON.stringify({ small: plainSmall.display, landscape: plainLand.display, spoken: plainAx }));
+  await screen(390, 844);
   await H.invariants(s, t, 'UI');
   await t.close();
 }
@@ -550,6 +665,9 @@ async function testClock(s, env) {
     return { bulb: cr ? cr.bulb : -1, chimes: window.__seq.chimes.length, gaps: window.__seq.gaps.length, flips: __mon.flips, turns: window.__seq.scriptTurns };
   });
   await sleep(3200);
+  var mid = await snap(t);                          // 1.7 s after it ran out: the turn's time is still passing
+  await waitFor(t, function () { return window.Hourglass.seq.phase === 4; }, 9000);
+  await sleep(300);
   var hid = await t.eval(function () {
     var H = window.Hourglass, q = { phase: H.seq.phase, rem: H.timer.rem, tick: H.timer.lastTick, state: H.timer.state, hidden: document.hidden };
     window.__hide(false);
@@ -558,13 +676,16 @@ async function testClock(s, env) {
   await sleep(500);
   var d = await snap(t);
   w = await seen(t);
-  var bowl = w.chimes.slice(before.chimes);
-  s.check('CLOCK: hidden, a phase runs out: the next begins by the clock ("Work · 3 of 3"), with one soft bowl at once', hid.hidden && hid.phase === 4 &&
-          hid.state === 'running' && bowl.length === 1 && bowl[0].soft && bowl[0].hidden && bowl[0].delay === 0 && near(hid.rem, WORK - (hid.tick - bowl[0].t), 30) &&
-          d.status === 'Work · 3 of 3', JSON.stringify({ phase: hid.phase, rem: Math.round(hid.rem), bowls: bowl.length, status: d.status }));
-  s.check('CLOCK: ... no turn was drawn for it, the sand lies above the neck again and agrees with the clock', w.gaps.length === before.gaps && w.scriptTurns === before.turns &&
-          d.flips === before.flips + 1 && Math.abs(d.top - d.want) <= Math.max(3, 0.5 * d.rate) + 1 && d.top > 0.99 * d.total,
-          'flips +' + (d.flips - before.flips) + ', nTop − topAt(rem) = ' + (d.top - d.want).toFixed(1));
+  var bowl = w.chimes.slice(before.chimes), hg = w.gaps[before.gaps] || {};
+  s.check('CLOCK: hidden, a phase runs out: one soft bowl as its last grain lands (0.75 s on), as when it is watched', hid.hidden && bowl.length === 1 && bowl[0].soft &&
+          bowl[0].hidden && bowl[0].phase === 3 && near(bowl[0].t + bowl[0].delay * 1000, hg.at + BOWL, 5),
+          JSON.stringify(bowl.map(function (c) { return [c.soft ? 'soft' : 'full', c.hidden ? 'hidden' : 'shown', Math.round(c.t + c.delay * 1000 - hg.at)]; })));
+  s.check('CLOCK: ... the turn\'s time passes as it does on screen, then the next phase begins by the clock ("Work · 3 of 3", 3.8 s after the rest ran out)',
+          mid.phase === 3 && mid.gap > 0 && mid.rem === 0 && hid.phase === 4 && hid.state === 'running' && near(hid.rem, WORK - (hid.tick - hg.at - GAP), 30) &&
+          d.status === 'Work · 3 of 3', JSON.stringify({ mid: [mid.phase, mid.rem], phase: hid.phase, rem: Math.round(hid.rem), expected: Math.round(WORK - (hid.tick - hg.at - GAP)), status: d.status }));
+  s.check('CLOCK: ... no turn was drawn for it, the sand lies above the neck again and agrees with the clock', w.gaps.length === before.gaps + 1 && hg.turn0 === -1 &&
+          !mid.flip && w.scriptTurns === before.turns && d.flips === before.flips + 1 && Math.abs(d.top - d.want) <= Math.max(3, 0.5 * d.rate) + 1 && d.top > 0.99 * d.total,
+          'flips +' + (d.flips - before.flips) + ', turns drawn ' + (w.scriptTurns - before.turns) + ', nTop − topAt(rem) = ' + (d.top - d.want).toFixed(1));
   s.check('CLOCK: ... and the crack turned over with the glass (upper bulb → lower)', before.bulb === 0 && d.cracks.length === 1 && d.cracks[0] === 1, before.bulb + ' → ' + d.cracks.join());
 
   // asleep past the end of the last phase
@@ -583,6 +704,115 @@ async function testClock(s, env) {
   var f = await snap(t);
   s.check('CLOCK: started again, it begins from its first glass ("Work · 1 of 3")', f.state === 'running' && f.phase === 0 && f.status === 'Work · 1 of 3' &&
           f.rem > WORK - 900 && f.rem < WORK, JSON.stringify({ state: f.state, phase: f.phase, status: f.status, rem: Math.round(f.rem) }));
+
+  // the page goes a second after a watched phase end (the phone is locked, another app comes up): the bowl of that
+  // phase end has been asked for, and is not asked for again, when the page goes, when the rest begins or on return
+  w = await seen(t);
+  var n2 = w.chimes.length, g2 = w.gaps.length, turns2 = w.scriptTurns;
+  await t.eval(function () {
+    var H = window.Hourglass, q = window.__late = { at: 0, hid: -1, flip: false, chimes: -1 };
+    window.__jump(H.timer.rem - 1500);
+    (function f() {
+      if (H.seq.gap && Date.now() - H.seq.gap >= 900) {
+        q.at = H.seq.gap; q.hid = Date.now() - H.seq.gap; q.flip = H.flip.active;
+        window.__hide(true);
+        q.chimes = window.__seq.chimes.length;          // (as the app has seen the page go)
+        return;
+      }
+      requestAnimationFrame(f);
+    })();
+  });
+  await waitFor(t, function () { return window.__late.hid >= 0; }, 9000);
+  var gone = await snap(t);
+  await waitFor(t, function () { return window.Hourglass.seq.phase === 1; }, 9000);
+  await sleep(300);
+  var late = await t.eval(function () {
+    var H = window.Hourglass, q = window.__late;
+    var out = { at: q.at, hid: q.hid, flip: q.flip, chimes: q.chimes, phase: H.seq.phase, rem: H.timer.rem, tick: H.timer.lastTick, state: H.timer.state,
+                hidden: document.hidden };
+    window.__hide(false);
+    return out;
+  });
+  await sleep(900);
+  var k = await snap(t);
+  w = await seen(t);
+  var lb = w.chimes.slice(n2), lg = w.gaps[g2] || {};
+  s.check('CLOCK: hidden a second after a watched phase end: its soft bowl sounds once, and is not asked for again', late.hidden && late.hid >= 900 && late.hid < GAP &&
+          late.chimes === n2 + 1 && lb.length === 1 && lb[0].soft && !lb[0].hidden && lb[0].phase === 0 && near(lb[0].t + lb[0].delay * 1000, late.at + BOWL, 5),
+          'hidden ' + late.hid + ' ms after the phase ran out; bowls: ' + JSON.stringify(lb.map(function (c) { return [c.soft ? 'soft' : 'full', c.hidden ? 'hidden' : 'shown', Math.round(c.t + c.delay * 1000 - late.at)]; })));
+  s.check('CLOCK: ... the rest begins by the clock, 3.8 s after the work ran out ("Rest · 1 of 3"), its sand above the neck and in step',
+          gone.phase === 0 && gone.gap > 0 && late.phase === 1 && late.state === 'running' && near(late.rem, REST - (late.tick - late.at - GAP), 30) && k.state === 'running' &&
+          k.status === 'Rest · 1 of 3' && !k.flip && (late.flip || (lg.turn0 === -1 && w.scriptTurns === turns2)) && Math.abs(k.top - k.want) <= Math.max(3, 0.5 * k.rate) + 1,
+          JSON.stringify({ phase: late.phase, rem: Math.round(late.rem), expected: Math.round(REST - (late.tick - late.at - GAP)), status: k.status,
+                           turnsDrawn: w.scriptTurns - turns2, sand: +(k.top - k.want).toFixed(1) }));
+
+  // really hidden: no frames at all, and the timer that finds the rest run out comes late (0.6 s after it, and long
+  // after the one before). It is still that phase end's own moment: its bowl, the turn's time, then the work by the clock
+  var n3 = w.chimes.length, turns3 = w.scriptTurns;
+  await t.eval(function () { window.__frames(false); window.__hide(true); });
+  await sleep(150);                                     // (the frame that was already on its way has come and gone)
+  var dark = await t.eval(function () {
+    var H = window.Hourglass, T = H.timer;
+    var end = T.lastTick + T.rem;                       // when this rest runs out, on the app's clock
+    window.__jump(T.rem + 600);
+    return { end: end, phase: H.seq.phase, top: H.sim.nTop };
+  });
+  await waitFor(t, function () { return window.Hourglass.seq.gap > 0 || window.Hourglass.seq.phase !== 1; }, 5000);
+  var found = await snap(t);
+  await waitFor(t, function () { return window.Hourglass.seq.phase === 2; }, 9000);
+  var woke = await t.eval(function () {
+    var H = window.Hourglass, out = { phase: H.seq.phase, rem: H.timer.rem, tick: H.timer.lastTick, state: H.timer.state, flip: H.flip.active,
+                                      chimes: window.__seq.chimes.length, hidden: document.hidden };
+    window.__hide(false);
+    window.__frames(true);
+    return out;
+  });
+  await sleep(900);
+  var m = await snap(t);
+  w = await seen(t);
+  var db = w.chimes.slice(n3);
+  s.check('CLOCK: no frames and a late timer (really hidden): the phase end keeps its own bowl, as soon as it is found and no sooner than 0.75 s on',
+          dark.phase === 1 && woke.hidden && found.phase === 1 && near(found.gap, dark.end, 2) && found.rem === 0 && db.length === 1 && woke.chimes === n3 + 1 && db[0].soft &&
+          db[0].hidden && db[0].t + db[0].delay * 1000 >= dark.end + BOWL - 5 && db[0].t + db[0].delay * 1000 <= dark.end + 1500,
+          JSON.stringify({ found: [found.phase, found.gap - dark.end, found.rem], bowls: db.map(function (c) { return [c.soft ? 'soft' : 'full', Math.round(c.t + c.delay * 1000 - dark.end)]; }) }));
+  s.check('CLOCK: ... its sand has run through, though no frame drew it', dark.top > 0.9 * found.total && found.top === 0, 'above the neck: ' + dark.top + ' → ' + found.top + ' of ' + found.total);
+  s.check('CLOCK: ... the turn\'s time is counted, then the work begins by the clock ("Work · 2 of 3", 3.8 s after the rest ran out), no turn drawn, the sand in step',
+          woke.phase === 2 && woke.state === 'running' && !woke.flip && near(woke.rem, WORK - (woke.tick - dark.end - GAP), 30) && m.status === 'Work · 2 of 3' &&
+          m.state === 'running' && !m.flip && w.scriptTurns === turns3 && Math.abs(m.top - m.want) <= Math.max(3, 0.5 * m.rate) + 1,
+          JSON.stringify({ phase: woke.phase, rem: Math.round(woke.rem), expected: Math.round(WORK - (woke.tick - dark.end - GAP)), status: m.status,
+                           turnsDrawn: w.scriptTurns - turns3, sand: +(m.top - m.want).toFixed(1) }));
+
+  // ... and back on screen a second or two after such a phase end: the glass is found run out, and turns itself as if it had been watched
+  var n4 = w.chimes.length, turns4 = w.scriptTurns, ph4 = w.phases.length;
+  await t.eval(function () { window.__frames(false); window.__hide(true); });
+  await sleep(150);
+  var dusk = await t.eval(function () {
+    var H = window.Hourglass, T = H.timer;
+    var end = T.lastTick + T.rem;
+    window.__jump(T.rem + 300);
+    return { end: end, phase: H.seq.phase, top: H.sim.nTop };
+  });
+  await waitFor(t, function () { return window.Hourglass.seq.gap > 0 || window.Hourglass.seq.phase !== 2; }, 5000);
+  await sleep(1100);                                    // (to when a watched glass would have begun to turn)
+  var back = await t.eval(function () {
+    var H = window.Hourglass, out = { phase: H.seq.phase, gap: H.seq.gap, since: Date.now() - H.seq.gap, top: H.sim.nTop, chimes: window.__seq.chimes.length };
+    window.__hide(false);
+    window.__frames(true);
+    return out;
+  });
+  await waitFor(t, function () { return window.Hourglass.seq.phase === 3 && !window.Hourglass.flip.active; }, 14000);
+  await sleep(300);
+  var o = await snap(t);
+  w = await seen(t);
+  var ob = w.chimes.slice(n4), op = w.phases[ph4] || {}, og = w.gaps[w.gaps.length - 1] || {};
+  s.check('CLOCK: back on screen a moment after an unseen phase end: the glass has run out and turns itself (the 2.6 s turn), with the one bowl it had',
+          dusk.phase === 2 && back.phase === 2 && near(back.gap, dusk.end, 2) && back.since < GAP && dusk.top > 0.9 * o.total && back.top === 0 &&
+          w.scriptTurns === turns4 + 1 && og.mode === 'script' && near(paced(og), TURN, 30) && ob.length === 1 && ob[0].soft && ob[0].hidden,
+          JSON.stringify({ shown: back.since + ' ms after it ran out', top: [dusk.top, back.top], turns: w.scriptTurns - turns4, turn: og.mode && paced(og),
+                           bowls: ob.map(function (c) { return c.soft ? 'soft' : 'full'; }) }));
+  s.check('CLOCK: ... and the rest begins as the turn ends, all the sand above the neck and timed for it ("Rest · 2 of 3")', o.phase === 3 && o.state === 'running' &&
+          o.status === 'Rest · 2 of 3' && o.rem > REST - 900 && o.rem <= REST && op.phase === 3 && op.top === op.total && Math.abs(op.want - op.top) <= 0.01,
+          JSON.stringify({ phase: o.phase, status: o.status, rem: Math.round(o.rem), top: [op.top, op.total], want: op.want && +op.want.toFixed(1) }));
   await H.invariants(s, t, 'CLOCK');
   await t.close();
 }

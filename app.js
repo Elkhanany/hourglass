@@ -165,10 +165,11 @@
     T.lastTick = now;
     if (d > 1500) back = true;                 // frames and timers stopped: we were asleep
     if (d <= 0 || T.state !== 'running') return;
-    // between two phases of a sequence the glass is turning itself over: unwatched (hidden, or back from
-    // a sleep with the turn long due), the clock goes on without it
+    // between two phases of a sequence the glass is turning itself over. Not on screen, no turn is drawn,
+    // but its time still passes; back from a sleep with the turn long due, the clock goes on without it
     if (seq.gap) {
-      if (document.hidden || (back && now - seq.gap > SEQ_SETTLE + SEQ_TURN + 1500)) phaseEnd(now - seq.gap);
+      var g = now - seq.gap;
+      if ((document.hidden && g >= SEQ_SETTLE + SEQ_TURN) || (back && g > SEQ_SETTLE + SEQ_TURN + 1500)) phaseEnd(g);
       return;
     }
     // on its side (real motion) the neck cannot flow, so time stands still too
@@ -373,19 +374,24 @@
   }
 
   /**
-   * A phase that is not the last ran out, `over` ms ago. Watched: a soft bowl
-   * as the last grain lands, then the glass turns itself over (seqTurn).
-   * Unwatched: straight to where the clock says the sequence is by now, with
-   * at most one bowl, for a turn that has only just passed.
+   * A phase that is not the last ran out, `over` ms ago. Found as it happens:
+   * a soft bowl as the last grain lands, then the glass turns itself over
+   * (seqTurn; not on screen no turn is drawn, only its time passes). Found
+   * later (back from a sleep, or once that time has passed unseen): straight
+   * to where the clock says the sequence is by now, with at most one bowl,
+   * for a phase end that has only just passed and has not had its own.
    */
   function phaseEnd(over) {
     T.rem = 0;
-    if (!seq.gap && !back && !document.hidden) {
+    // (not on screen the timers may come late: there it is "as it happens" until the turn's time has passed)
+    if (!seq.gap && (document.hidden ? over < SEQ_SETTLE + SEQ_TURN : !back)) {
       seq.gap = Date.now() - over;
       audio.chime(Math.max(0, SEQ_BOWL - over) / 1000, true);
+      if (document.hidden && sim.nTop > 0) sim.fastForward(sim.nTop);   // (no frames there: its sand has run through all the same)
       saveSession();
       return;
     }
+    var rung = seq.gap > 0;          // seen as it happened: its bowl has been asked for
     var at = seqAt(seq.phase, over);
     if (flip.active) { flip.active = false; flip.dragging = false; }   // a turn under way is dropped, as Reset drops one
     if (grab) grab.kind = 'none';
@@ -395,7 +401,7 @@
     T.rem -= at[1];
     applyBody(0);
     if (T.rem <= 0) { T.rem = 0; finish(); return; }
-    if (at[1] < 10000) audio.chime(0, true);
+    if (at[1] < 10000 && !(rung && at[2] === 1)) audio.chime(0, true);
     setState('running', true);
   }
   /**
@@ -426,7 +432,7 @@
   }
   /** Between two phases, once a frame: the last grain lands, the bowl sounds, then the glass turns itself over. */
   function seqTurn() {
-    if (flip.active || resetting) return;
+    if (flip.active || resetting || document.hidden) return;                    // (not on screen: tickClock counts its time)
     var t = T.state === 'running' ? Date.now() - seq.gap - SEQ_SETTLE : -1;     // (paused, it waits)
     if (!reduceMotion) { if (t >= 0) startFlip(true); return; }                 // (as soon as no hand holds the glass)
     // Reduce Motion: no turn. In the same time the sand fades away below, and returns above.
@@ -1925,6 +1931,7 @@
     pillCustom.setAttribute('aria-label', 'Custom duration' + (seq.rest ? ': ' + seqSpoken(T.durationMs, seq.rest, seq.rounds) : ''));
     pillCustom.classList.toggle('seq', seq.rest > 0);
     pillCustom.classList.toggle('long', customLabel.textContent.length > 9);
+    app.classList.toggle('seq', seq.rest > 0);          // (its status line names the phase: kept on short screens too)
   }
   /** A sequence in a few characters, for the Custom pill: "25·5 ×4" (minutes; with seconds, "1:30·5"). */
   function seqBrief(work, rest, rounds) {
@@ -2132,9 +2139,11 @@
   var draft = { rest: 0, rounds: 1 };                   // as set in the sheet: minutes of rest (0: off), rounds
   var DRAFT_LIM = { rest: [0, 60], rounds: [1, 12] };
   function showDraft() {
-    $('rest-out').textContent = draft.rest ? draft.rest + ' min' : 'Off';
+    var rest = draft.rest ? draft.rest + ' min' : 'Off', rounds = '' + draft.rounds;
+    // (a live value is read aloud whenever it is written: only the one that changed)
+    if ($('rest-out').textContent !== rest) $('rest-out').textContent = rest;
+    if ($('rounds-out').textContent !== rounds) $('rounds-out').textContent = rounds;
     $('rest-out').classList.toggle('off', !draft.rest);
-    $('rounds-out').textContent = draft.rounds;
     $('seq-hint').hidden = draft.rest > 0;              // Rounds takes the hint's place: nothing in the sheet moves
     $('rounds-row').hidden = !draft.rest;
     var b = document.querySelectorAll('#seq button');
@@ -2150,20 +2159,19 @@
     showDraft();
   }
   // a tap steps once; held, a stepper runs on
-  var stepTimer = 0, stepRan = false;
+  var stepTimer = 0, stepHeldAt = -1e9;                 // (when a held stepper last stepped)
   $('seq').addEventListener('pointerdown', function (e) {
     var b = e.target.closest('button');
     clearTimeout(stepTimer);
-    stepRan = false;
     if (!b || e.button) return;
-    stepTimer = setTimeout(function run() { stepRan = true; stepDraft(b); stepTimer = setTimeout(run, 110); }, 450);
+    stepTimer = setTimeout(function run() { stepHeldAt = performance.now(); stepDraft(b); stepTimer = setTimeout(run, 110); }, 450);
   });
   ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (t) {
     $('seq').addEventListener(t, function () { clearTimeout(stepTimer); });
   });
   $('seq').addEventListener('click', function (e) {
     var b = e.target.closest('button');
-    if (!b || stepRan) { stepRan = false; return; }     // (the click that ends a hold steps no further)
+    if (!b || performance.now() - stepHeldAt < 350) return;   // (the click that ends a hold steps no further)
     stepDraft(b);
     buzz(6);
   });
