@@ -4,18 +4,24 @@
  *
  * The Patterns pill sits between the six quick pills and Custom; its sheet lists nine named patterns
  * in two groups (Focus, Calm), each row with a "?" that unfolds a card (one at a time; a press holds
- * it, a mouse or pen resting on the "?" opens it and leaving folds it; Esc folds it before it closes
- * the sheet). Choosing a row sets the glass as that row and saves "pattern"; setting the glass any
- * other way ends it. A Calm pattern lights the breathing light at its own pace, Quiet sit keeps it
- * off; the person's own breathing switch and pace are never written by a pattern.
+ * it under its row, a mouse or pen resting on the "?" shows it over the list and leaving takes it
+ * away; Esc folds it before it closes the sheet). Choosing a row sets the glass as that row and
+ * saves "pattern"; setting the glass any other way ends it. A Calm pattern lights the breathing
+ * light at its own pace, Quiet sit keeps it off; the person's own breathing switch and pace are
+ * never written by a pattern.
  *
  *  FIT       the bar (six pills, Patterns, Custom) whole with no scroll at 320 to 1280 px, both
- *            looks, with and without a current pattern, the quick durations as they come and long.
- *  PILL      the pill's place, name, glyph-and-ring when a pattern is current, word or glyph alone.
- *  MENU      the sheet: the rows, figures and lengths as typed, the group notes, every card folded.
- *  Q         a "?": opens its card, folds the other, a press again folds it; aria-expanded.
- *  HOVER     a mouse or pen resting on a "?" (220 ms) opens its card, leaving folds it, a press
- *            holds it; a finger's tap is a press.
+ *            looks, with and without a current pattern, the quick durations as they come and long;
+ *            "25·5 ×4+15" above 340 px, "25·5 ×4+" at 320; the longest with a long break.
+ *  PILL      the pill's place, name, glyph-and-ring when a pattern is current, word or glyph alone;
+ *            the glyph a rhythm on two levels, 18 to 20 px, in the bar's own stroke.
+ *  MENU      the sheet: the rows, figures, lengths and spoken names (the breath) as typed, the group
+ *            notes, every card folded. CARDS: the source line 4.5 to 1 or more in both looks.
+ *  Q         a "?": opens its card, folds the other, a press again folds it; aria-expanded; each
+ *            "?" alone in its whole 44 x 44 px square.
+ *  HOVER     a mouse or pen resting on a "?" (220 ms) shows its card, leaving takes it away, a press
+ *            holds it; a finger's tap is a press. Over the list: nothing moves, a pinned card stays,
+ *            down every "?" each its own, wholly in the sheet, no fade under Reduce Motion.
  *  ESC       Esc folds an open card first (the focus on its "?"), then closes the sheet.
  *  SCROLL    a card opened by a press low in the sheet is brought into view.
  *  CHOOSE    a row sets the glass, the rest, the rounds, the long break and "pattern"; on a running
@@ -50,10 +56,11 @@
  *  FLIPREST  the Flip button in a rest, running and paused, and in the last rest; the phone's turn;
  *            a hand turn past half a turn and back keeps the rest's time; the readout's roll.
  *  SIDE      the phone on its side: in a rest the clock counts, in a work it stands (as ever).
- *  LONG      a long break: "25·5 ×4+", spoken ", then a long break of 15 minutes", "Long break",
+ *  LONG      a long break: "25·5 ×4+15", spoken ", then a long break of 15 minutes", "Long break",
  *            its length, the completion bowl at its end.
  *  CUSTOM-H  Custom's sheet keeps its height with rest Off, rest at one round and at four; the Long
- *            break row cannot be set at one round; Set writes the long break only with two or more.
+ *            break row cannot be set at one round, and says "with 2 rounds or more" then; Set writes
+ *            the long break only with two or more.
  *  AWAY      hidden through a work end, a rest end, and both: the phase, the sand, the time (to 50
  *            ms), the turns, one bowl, the toast once.
  *  LEGACY    sessions saved by 1.23.0, (a) to (h) (spec 7.6).
@@ -94,9 +101,9 @@
  *  IDS       the nine pattern ids of the app are the settings store's, and no other.
  *
  * Every check has a control, run in the suite and reported as "control failed as expected": 9426982's
- * app.js served in place of app.js (the app before the standing rest), 84f5fe1's (before the fix
- * round's timing), or a copy of a file with one change that undoes the part checked (a fault), under
- * which the same check must fail.
+ * app.js served in place of app.js (the app before the standing rest), 84f5fe1's own files (the
+ * Patterns pill as the review found it, before the fix round's timing and look), or a copy of a
+ * file with one change that undoes the part checked (a fault), under which the same check must fail.
  *
  *   (--record-paces prints PACE_FIXTURE again from 9426982's app.js.)
  *   node tools/test/app-patterns.test.js [--root <dir>] [--port <n>] [--only fit|pill|menu|q|hover|esc|scroll|choose|keep|untouched|light|sigh|paces|begin|half|stand|pour|fliprest|side|long|customh|away|legacy|toasts|rm|soft|end|hidden|birds|turnrest|wish|instep|lastrest|halfon|switch|ids] [--nocontrol]
@@ -491,8 +498,8 @@ async function longCase(env, routes) {
   try {
     await sleep(1200);
     var a = await read(t);
-    out.push(result('label', 'the Custom pill reads "25·5 ×4+" and says ", then a long break of 15 minutes"',
-      a.label === '25·5 ×4+' && a.aria === 'Custom duration: 25 minutes, then rest 5 minutes, 4 rounds, then a long break of 15 minutes',
+    out.push(result('label', 'the Custom pill reads "25·5 ×4+15" and says ", then a long break of 15 minutes"',
+      a.label === '25·5 ×4+15' && a.aria === 'Custom duration: 25 minutes, then rest 5 minutes, 4 rounds, then a long break of 15 minutes',
       '"' + a.label + '" / "' + a.aria + '"'));
     await record(t);
     await t.eval(function () { window.Hourglass.start(); });
@@ -586,11 +593,52 @@ async function customH(env, routes) {
     await t.page.tap('#custom-set');
     await sleep(1100);
     var s1 = await t.eval(function (k) { var st = JSON.parse(localStorage.getItem(k)); return [st.restMs, st.rounds, st.longMs, document.getElementById('custom-label').textContent]; }, KEY);
-    out.push(result('set', 'Set writes the long break with four rounds ("5·5 ×4+", 3 min, shown again when Custom is opened) and 0 with one round',
-      s4.join() === '300000,4,180000,5·5 ×4+' && reopened.long === '3 min' && s1.join() === '300000,1,0,5·5',
+    out.push(result('set', 'Set writes the long break with four rounds ("5·5 ×4+3", 3 min, shown again when Custom is opened) and 0 with one round',
+      s4.join() === '300000,4,180000,5·5 ×4+3' && reopened.long === '3 min' && s1.join() === '300000,1,0,5·5',
       JSON.stringify({ four: s4, reopened: reopened.long, one: s1 })));
   } finally { await t.close(); }
   return out;
+}
+
+/** CUSTOM-H, the word: "with 2 rounds or more" in the Long break row (and its steppers' description) while it cannot be set, with no jump in the sheet. */
+async function customWhy(env, routes) {
+  var why = [], still = [];
+  for (var vp of [[393, 852], [360, 780], [320, 568]]) {
+    var t = await env.open({ routes: routes, viewport: { width: vp[0], height: vp[1] } });
+    try {
+      await sleep(400);
+      await t.page.tap('#pill-custom');
+      await sleep(800);
+      var state = function () {
+        return t.eval(function () {
+          var w = document.getElementById('long-why'), set = document.getElementById('custom-set').getBoundingClientRect(), sheet = document.getElementById('sheet-custom').getBoundingClientRect();
+          var row = document.getElementById('long-row'), d = [].map.call(document.querySelectorAll('#seq [data-seq^="long:"]'), function (b) {
+            var id = b.getAttribute('aria-describedby'), el = id && document.getElementById(id);
+            return el ? el.textContent : '';
+          });
+          return { shown: !!w && !w.hidden && !row.hidden && w.getBoundingClientRect().height > 0, text: w ? w.textContent : null, desc: d.join('|'),
+                   setY: Math.round(set.top * 10) / 10, top: Math.round(sheet.top * 10) / 10, h: Math.round(sheet.height * 10) / 10, rowH: row.hidden ? 0 : Math.round(row.getBoundingClientRect().height * 10) / 10 };
+        });
+      };
+      var tap = function (k) { return t.eval(function (q) { document.querySelector('#seq [data-seq="' + q + '"]').click(); }, k); };
+      var s0 = await state();                                   // rest Off
+      await tap('rest:1'); await sleep(150); var s1 = await state();   // rest 1, one round: cannot be set
+      await tap('rounds:1'); await sleep(150); var s2 = await state(); // two rounds: it can
+      await tap('long:1'); await sleep(150); var s3 = await state();   // long 1
+      await tap('rounds:-1'); await sleep(150); var s4 = await state(); // one round again
+      var W = 'with 2 rounds or more', S = [s0, s1, s2, s3, s4];
+      if (!(s1.shown && s1.text === W && s1.desc === W + '|' + W && !s2.shown && s2.desc === '|' && !s3.shown && s4.shown && s4.desc === W + '|' + W))
+        why.push(vp[0] + ' ' + JSON.stringify(S.map(function (x) { return [x.shown, x.desc]; })));
+      if (!S.every(function (x) { return x.setY === s0.setY && x.top === s0.top && x.h === s0.h; }) || !S.slice(1).every(function (x) { return x.rowH === s1.rowH; }))
+        still.push(vp[0] + ' ' + JSON.stringify(S.map(function (x) { return [x.setY, x.top, x.h, x.rowH]; })));
+    } finally { await t.close(); }
+  }
+  return [
+    result('why', 'with a rest at one round the Long break row says "with 2 rounds or more" (and its two steppers are described by it); at two rounds the word goes, at one again it is back (393, 360 and 320 px)',
+      why.length === 0, why.join(' | ') || 'as said'),
+    result('still', 'the sheet does not jump: the Set button, the sheet\'s top and height the same with rest Off, rest at one round, two rounds, a long break and one round again, the Long break row one height (393, 360 and 320 px)',
+      still.length === 0, still.join(' | ') || 'still')
+  ];
 }
 
 /* ---------------------------------------------------------------------- */
@@ -1100,6 +1148,20 @@ function serveType(env, file, body) {
 }
 var oldCss = null;
 var OLD_CSS = { name: '9426982\'s styles.css', route: function (env) { if (oldCss === null) oldCss = base.show(OLD, 'styles.css'); return serveType(env, 'styles.css', oldCss); } };
+/** 84f5fe1's own files in place of the tree's: the Patterns pill and its sheet as the review found them (before the hover, hit-area, label, glyph, words and contrast fixes). */
+var PAT = '84f5fe1', patSrc = {};
+function patOld(files) {
+  return { name: PAT + '\'s ' + files.join(' and '), route: function (env) {
+    var origin = env.url.replace(/\/$/, '');
+    return files.map(function (file) {
+      if (!patSrc[file]) patSrc[file] = base.show(PAT, file);
+      var html = file === 'index.html', type = html ? 'text/html' : /\.css$/.test(file) ? 'text/css' : 'text/javascript';
+      return { url: function (u) { return u.origin === origin && (u.pathname === '/' + file || (html && u.pathname === '/')); }, handler: function (route) {
+        route.fulfill({ status: 200, contentType: type, body: patSrc[file] });
+      } };
+    });
+  } };
+}
 function settingsOf(t) { return t.eval(function (k) { return JSON.parse(localStorage.getItem(k) || '{}'); }, KEY); }
 function store(o) { var st = {}; st[KEY] = o; return st; }
 
@@ -1109,33 +1171,33 @@ var ROWS = [
   ['focus', '52-17', '52/17', '', '', '52/17, 52 minutes, then rest 17 minutes', [3120000, 1020000, 1, 0]],
   ['focus', '50-10', '50/10', '', '', '50/10, 50 minutes, then rest 10 minutes', [3000000, 600000, 1, 0]],
   ['focus', '90-20', '90/20', '', '', '90/20, 90 minutes, then rest 20 minutes', [5400000, 1200000, 1, 0]],
-  ['calm', 'coherent', 'Coherent breathing', '4·6', '5 min', 'Coherent breathing, 5 minutes', [300000, 0, 1, 0]],
-  ['calm', 'box', 'Box breathing', '4·4·4·4', '5 min', 'Box breathing, 5 minutes', [300000, 0, 1, 0]],
-  ['calm', '478', '4-7-8 breathing', '4·7·8 ×4', '', '4-7-8 breathing, 1 minute 16 seconds', [76000, 0, 1, 0]],
+  ['calm', 'coherent', 'Coherent breathing', '4·6', '5 min', 'Coherent breathing, in 4, out 6, 5 minutes', [300000, 0, 1, 0]],
+  ['calm', 'box', 'Box breathing', '4·4·4·4', '5 min', 'Box breathing, in 4, hold 4, out 4, hold 4, 5 minutes', [300000, 0, 1, 0]],
+  ['calm', '478', '4-7-8 breathing', '×4', '', '4-7-8 breathing, four breaths, 1 minute 16 seconds', [76000, 0, 1, 0]],
   ['calm', 'sigh', 'Cyclic sighing', '', '5 min', 'Cyclic sighing, 5 minutes', [300000, 0, 1, 0]],
   ['calm', 'sit', 'Quiet sit', '', '10 min', 'Quiet sit, 10 minutes', [600000, 0, 1, 0]]
 ];
 var CARDS = {
   pomodoro: [['pat-aka', 'Known as the Pomodoro Technique®'], ['pat-ev', 'Tested in small studies'],
-    ['pat-text', '25 minutes of work, a 3–5 minute break; after four, a longer 15–30 minute break. Devised by Francesco Cirillo as a student in the late 1980s; described in his 2006 paper. Small student studies give mixed results against breaks taken at will.'],
-    ['pat-caution', 'Pomodoro Technique® is a trademark of Francesco Cirillo. This app is not affiliated with or endorsed by him.'],
+    ['pat-text', '25 minutes of work, a 3–5 minute break (here 5); after four, a longer 15–30 minute break (here 15). Devised by Francesco Cirillo as a student in the late 1980s; described in his 2006 paper. Small student studies give mixed results against breaks taken at will.'],
+    ['pat-caution', 'Pomodoro Technique® is a trademark claimed by Francesco Cirillo. This app is not affiliated with or endorsed by him.'],
     ['pat-src', 'Cirillo, The Pomodoro Technique, 2006']],
   '52-17': [['pat-ev', 'A company\'s own data'],
-    ['pat-text', '52 minutes of work, 17 off. In 2014 DeskTime, a time-tracking company, reported this as the average rhythm of its top 10% of users, ranked by its own app-based score. Not peer-reviewed; its later data gave 112/26 (2021) and 75/33 (2025).'],
-    ['pat-src', 'DeskTime user data, 2014 (not peer-reviewed)']],
+    ['pat-text', '52 minutes of work, 17 off. In 2014 DeskTime, a time-tracking company, reported this as the rhythm of its top 10% of users, ranked by its own app-based score. Not peer-reviewed; its later data gave 112/26 (2021) and 75/33 (2025).'],
+    ['pat-src', 'DeskTime in The Daily Muse, 2014 (Mashable copy); DeskTime blog, 2024']],
   '50-10': [['pat-ev', 'A convention, no single source'],
     ['pat-text', '50 minutes of work, a 10-minute break: a common rule of thumb with no single author. UK workplace guidance on screen work gives \'5–10 minutes after 50–60 minutes\' as an example of short, frequent breaks. Not tested as a timer pattern.'],
-    ['pat-src', 'Convention; cf. HSE screen-work guidance (L26), 2003']],
+    ['pat-src', 'Convention; example from HSE screen-work guidance, 2003']],
   '90-20': [['pat-ev', 'An idea from research, not tested as a timer'],
-    ['pat-text', '90 minutes of work, 20 of rest. Drawn from Kleitman\'s idea of a 90-minute rest–activity cycle, clear in sleep but unconfirmed when awake, and turned into a break rule by Rossi (1991). Not tested as a timer.'],
-    ['pat-src', 'Kleitman, 1982; Rossi & Nimmons, The 20-Minute Break, 1991']],
+    ['pat-text', '90 minutes of work, 20 of rest. Drawn from Kleitman\'s idea of a roughly 90-minute rest–activity cycle, clear in sleep but disputed when awake, and turned into a break rule by Rossi (1991). Not tested as a timer.'],
+    ['pat-src', 'Kleitman, 1982 (abstract); Kirkus review of Rossi & Nimmons, 1991']],
   coherent: [['pat-ev', 'Tested in trials, mostly with biofeedback'],
     ['pat-text', 'Slow breathing at about six breaths a minute, here in for 4 seconds and out for 6. From heart-rhythm biofeedback research by Vaschillo and Lehrer. Trials, mostly with biofeedback and weeks of practice, show modest drops in stress and anxiety. Breathe gently; stop if dizzy.'],
     ['pat-src', 'Lehrer, Vaschillo & Vaschillo, 2000; Lehrer et al. meta-analysis, 2020']],
   box: [['pat-ev', 'Tested in small studies'],
-    ['pat-text', 'Breathe in 4, hold 4, out 4, hold 4. Used for stress in police and military training, and named "box breathing" by former Navy SEAL Mark Divine. Small studies only; in one trial it did no better than brief meditation.'],
+    ['pat-text', 'Breathe in 4, hold 4, out 4, hold 4. Used for stress in police and military training, and taught as "box breathing" by former Navy SEAL Mark Divine. Small studies only; in one trial it did no better than brief meditation.'],
     ['pat-caution', 'Shorten all counts if straining. Stop if dizzy.'],
-    ['pat-src', 'Divine, Unbeatable Mind; Balban et al., Cell Rep Med 2023']],
+    ['pat-src', 'Divine, Time, 2016; Balban et al., Cell Reports Medicine, 2023']],
   '478': [['pat-ev', 'Tested in small studies'],
     ['pat-text', 'In through the nose for 4, hold for 7, out through the mouth for 8, four times. Taught by physician Andrew Weil. A few small studies, mixed results. Weil suggests no more than four breaths at a time at first.'],
     ['pat-caution', 'Light-headedness may occur at first; stop if dizzy.'],
@@ -1145,10 +1207,10 @@ var CARDS = {
     ['pat-caution', 'Exhale slowly without forcing; stop if dizzy.'],
     ['pat-src', 'Balban et al., Cell Reports Medicine, 2023']],
   sit: [['pat-ev', 'Taught programmes tested in trials'],
-    ['pat-text', 'Sit quietly for 10 or 20 minutes; the light stays off. Taught meditation programmes show small-to-moderate drops in anxiety, depression and pain in randomised trials. A plain silent sit is less studied. Stop if it brings up distress.'],
+    ['pat-text', 'Sit quietly for 10 or 20 minutes; the light stays off. Taught meditation programmes show small-to-moderate drops in anxiety, depression and pain in randomised trials. A plain silent sit is less studied. Stop if it brings up distress. Not a treatment.'],
     ['pat-src', 'Goyal et al., JAMA Internal Medicine, 2014']],
   focus: [['pat-text', 'Short breaks tend to leave people less tired and more energetic, but their effect on how much gets done is small or unclear. In small student studies, fixed breaks and breaks taken at will have each come out ahead; no schedule is proven best.']],
-  calm: [['pat-text', 'Breathing exercises have been tested in small randomised trials. Pooled, they show a small-to-moderate drop in reported stress, but the patterns are rarely compared with each other, and none is a treatment.']]
+  calm: [['pat-text', 'Breathing exercises have been tested in small randomised trials. Taken together, they show a small-to-moderate drop in reported stress, but the patterns are rarely compared with each other, and none is a treatment.']]
 };
 
 async function openMenu(t) {
@@ -1174,19 +1236,58 @@ async function fitCase(env, routes) {
             else if (typeof l[1] === 'string') H.choosePattern(l[1]);
             else H.setDuration(l[1][0], l[1][1], l[1][2]);
             var d = document.getElementById('durations'), row = document.getElementById('duration-row'), c = document.getElementById('pill-custom');
-            return { label: document.getElementById('custom-label').textContent, over: d.scrollWidth - d.clientWidth,
+            return { label: document.getElementById('custom-label').innerText, over: d.scrollWidth - d.clientWidth,   // (what the pill shows)
                      out: Math.round((c.getBoundingClientRect().right - row.getBoundingClientRect().right) * 10) / 10 };
           }, { l: ls[i], q: quick });
           n++;
-          if (m.label !== ls[i][0] || m.over !== 0 || m.out > 0.5) bad.push(w + ' ' + look + ' ' + quick.slice(0, 2) + ' ' + JSON.stringify(m));
+          var want = ls[i][1] === 'pomodoro' && w > 340 ? '25·5 ×4+15' : ls[i][0];   // (the long break's minutes on any bar wider than 340 px)
+          if (m.label !== want || m.over !== 0 || m.out > 0.5) bad.push(w + ' ' + look + ' ' + quick.slice(0, 2) + ' ' + JSON.stringify(m));
         }
         if (t.errors.length) bad.push(w + ' errors ' + t.errors[0]);
       } catch (e) { bad.push(w + ' ' + String(e.message || e).split('\n')[0]); } finally { await t.close(); }
     }
   }
-  out.push(result('fit', 'the six, the Patterns pill and Custom with no scroll at 393, 360, 320, 600, 768 and 1280 px (both looks at 393, 320 and 1280), both quick lists, five labels and at 393 and 360 the longest',
+  out.push(result('fit', 'the six, the Patterns pill and Custom with no scroll at 393, 360, 320, 600, 768 and 1280 px (both looks at 393, 320 and 1280), both quick lists, five labels ("25·5 ×4+15", at 320 "25·5 ×4+") and at 393 and 360 the longest',
     bad.length === 0 && n === 96, n + ' rows measured; ' + (bad.slice(0, 4).join(' | ') || 'all whole')));
   return out;
+}
+/** FIT, the long break: 25/5's "25·5 ×4+15" above 340 px and "+" alone at 320, and the longest figures with a long break, with no scroll. */
+async function fitLongCase(env, routes) {
+  var bad = [], maxBad = [], n = 0, nMax = 0;
+  var SAY = 'Custom duration: 25 minutes, then rest 5 minutes, 4 rounds, then a long break of 15 minutes';
+  function measure(t) {
+    return t.eval(function () {
+      var d = document.getElementById('durations'), row = document.getElementById('duration-row'), c = document.getElementById('pill-custom');
+      return { label: document.getElementById('custom-label').innerText, aria: c.getAttribute('aria-label'), over: d.scrollWidth - d.clientWidth, rowOver: row.scrollWidth - row.clientWidth,
+               out: Math.round((c.getBoundingClientRect().right - row.getBoundingClientRect().right) * 10) / 10 };
+    });
+  }
+  for (var w of [430, 393, 360, 320, 1280]) for (var look of ['dark', 'light']) for (var quick of ['1,5,10,15,30,60', '99,99,99,99,99,99']) {
+    // the longest a sequence can be, ending on the longest break (99:59, rest 60, ×12, long 60), saved and loaded
+    var t = await env.open({ viewport: { width: w, height: w > 1000 ? 800 : 740 }, routes: routes,
+                             storage: store({ quick: quick, background: look, durationMs: 5999000, restMs: 3600000, rounds: 12, longMs: 3600000 }) });
+    try {
+      await sleep(500);
+      var tag = w + ' ' + look + ' ' + quick.slice(0, 2) + ' ';
+      if (w !== 320) {   // (at 320 px even "99:59·60 ×12", with no long break, has never fitted)
+        var x = await measure(t);
+        nMax++;
+        if (x.label.indexOf('99:59·60 ×12+') !== 0 || x.over !== 0 || x.rowOver !== 0 || x.out > 0.5) maxBad.push(tag + JSON.stringify(x));
+      }
+      await t.eval(function () { window.Hourglass.choosePattern('pomodoro'); });
+      await sleep(100);
+      var m = await measure(t);
+      n++;
+      if (m.label !== (w > 340 ? '25·5 ×4+15' : '25·5 ×4+') || m.aria !== SAY || m.over !== 0 || m.rowOver !== 0 || m.out > 0.5) bad.push(tag + JSON.stringify(m));
+      if (t.errors.length) bad.push(tag + 'errors ' + t.errors[0]);
+    } catch (e) { bad.push(w + ' ' + String(e.message || e).split('\n')[0]); } finally { await t.close(); }
+  }
+  return [
+    result('fit25', '25/5 chosen: "25·5 ×4+15" on the pill at 430, 393, 360 and 1280 px and "25·5 ×4+" at 320, said in full as before, the row and the durations with no scroll, Custom inside (both looks, both quick lists)',
+      bad.length === 0 && n === 20, n + ' bars; ' + (bad.slice(0, 3).join(' | ') || 'all whole')),
+    result('fitmax', 'the longest figures with a long break (99:59, rest 60, ×12, long 60) with no scroll at 430, 393, 360 and 1280 px (both looks, both quick lists)',
+      maxBad.length === 0 && nMax === 16, nMax + ' bars; ' + (maxBad.slice(0, 3).join(' | ') || 'all whole'))
+  ];
 }
 
 /* PILL */
@@ -1213,6 +1314,18 @@ async function pillCase(env, routes) {
         return { prev: p.previousElementSibling === d, next: p.nextElementSibling && p.nextElementSibling.id, inGroup: !!p.closest('[role="radiogroup"]'),
                  popup: p.getAttribute('aria-haspopup'), pressed: p.hasAttribute('aria-pressed'), checked: p.hasAttribute('aria-checked'), role: p.getAttribute('role') };
       });
+      // the glyph: a rhythm on two levels, drawn 18 to 20 px in the stroke of the bar's own icons (Reset's)
+      var g = await t.eval(function () {
+        var ic = document.querySelector('#pill-patterns .ic'), r = ic.getBoundingClientRect(), d = ic.querySelector('path').getAttribute('d');
+        var ys = (d.match(/M\s*[\d.]+[ ,][\d.]+/g) || []).map(function (m) { return +m.replace(/^M\s*/, '').split(/[ ,]/)[1]; });
+        var lv = ys.filter(function (y, i) { return ys.indexOf(y) === i; }).sort(function (p, q) { return p - q; });
+        var len = {}, seg, re = /M\s*[\d.]+[ ,]([\d.]+)\s*h\s*([\d.]+)/g;
+        while ((seg = re.exec(d))) (len[+seg[1]] = len[+seg[1]] || []).push(+seg[2]);
+        var mean = function (y) { var l = len[y] || []; return l.length ? l.reduce(function (p, q) { return p + q; }, 0) / l.length : 0; };
+        var fam = document.querySelector('#btn-reset .ic'), fr = fam.getBoundingClientRect();
+        return { w: +r.width.toFixed(1), h: +r.height.toFixed(1), levels: lv, strokes: ys.length, longHigh: lv.length === 2 && mean(lv[0]) > mean(lv[1]) && (len[lv[0]] || []).length >= 2 && (len[lv[1]] || []).length >= 2, sw: +(parseFloat(getComputedStyle(ic).strokeWidth) * r.width / 24).toFixed(2),
+                 fam: +(parseFloat(getComputedStyle(fam).strokeWidth) * fr.width / 24).toFixed(2), cap: getComputedStyle(ic).strokeLinecap };
+      });
       var a = await look(t);
       await t.eval(function () { window.Hourglass.choosePattern('pomodoro'); });
       await sleep(400);
@@ -1226,6 +1339,8 @@ async function pillCase(env, routes) {
         out.push(result('label', 'said "Patterns", then "Patterns: 25/5" with 25/5 chosen, and "Patterns" again after a quick pill',
           a.label === 'Patterns' && b.label === 'Patterns: 25/5' && c.label === 'Patterns' && !a.cur && b.cur && !c.cur, JSON.stringify([a.label, b.label, c.label])));
         out.push(result('word', 'at 393 px the glyph alone (word hidden, 32 px wide)', a.word === 'none' && a.width === 32, JSON.stringify({ word: a.word, width: a.width })));
+        out.push(result('glyph', 'the glyph reads as a control: 18 to 20 px, strokes on two levels at least 6 units apart (long high, short low, repeated), round caps, the stroke of the bar\'s icons (within 0.15 px)',
+          g.w >= 18 && g.w <= 20 && g.levels.length === 2 && g.levels[1] - g.levels[0] >= 6 && g.strokes >= 4 && g.longHigh && g.cap === 'round' && Math.abs(g.sw - g.fam) <= 0.15, JSON.stringify(g)));
       }
       out.push(result('cur-' + lk, 'in the ' + lk + ' look a current pattern takes the accent in the glyph and the 1 px ring, with no fill',
         b.color === b.acc && b.stroke === b.acc && b.ring.indexOf(b.acc) >= 0 && b.bg === 'rgba(0, 0, 0, 0)' && a.color !== a.acc,
@@ -1268,6 +1383,11 @@ async function menuCase(env, routes) {
       m.title === 'Patterns' && m.groups.length === 2 && m.groups[0].head === 'Focus' && m.groups[1].head === 'Calm' && m.groups[0].picks.length === 4 &&
       m.groups[1].picks.length === 5 && JSON.stringify(got) === JSON.stringify(want) && m.qs === 11,
       JSON.stringify(got.filter(function (g, i) { return JSON.stringify(g) !== JSON.stringify(want[i]); }).slice(0, 2)) + ' ' + JSON.stringify({ heads: m.groups.map(function (g) { return g.head; }), qs: m.qs })));
+    var by = {}; got.forEach(function (g) { by[g[0]] = g; });
+    out.push(result('breath', 'the Calm rows say their breath: Coherent "in 4, out 6", Box "in 4, hold 4, out 4, hold 4", 4-7-8 "four breaths" (its figure "×4"); Cyclic sighing and Quiet sit their lengths alone',
+      !!(by.coherent && by.box && by['478'] && by.sigh && by.sit) && by.coherent[4] === 'Coherent breathing, in 4, out 6, 5 minutes' && by.box[4] === 'Box breathing, in 4, hold 4, out 4, hold 4, 5 minutes' &&
+      by['478'][2] === '×4' && by['478'][4] === '4-7-8 breathing, four breaths, 1 minute 16 seconds' && by.sigh[4] === 'Cyclic sighing, 5 minutes' && by.sit[4] === 'Quiet sit, 10 minutes',
+      JSON.stringify(['coherent', 'box', '478', 'sigh', 'sit'].map(function (k) { return by[k] && [by[k][2], by[k][4]]; }))));
     out.push(result('bare', 'nothing else in the sheet: no title attributes, links, images, badges or icons in the rows',
       m.titles === 0 && m.links === 0 && m.extra === 0 && m.patRows === 9, JSON.stringify({ titles: m.titles, links: m.links, extra: m.extra, patRows: m.patRows })));
     var c = await t.eval(function () {
@@ -1286,6 +1406,41 @@ async function menuCase(env, routes) {
     out.push(result('errors', 'no page or console errors', t.errors.length === 0, t.errors.slice(0, 3).join(' | ')));
   } finally { await t.close(); }
   return out;
+}
+
+/** CARDS, the source line: its ink on the sheet 4.5 to 1 or more in both looks, over the page and over black or white behind the sheet's blur, and on a passing card. */
+async function srcCase(env, routes) {
+  var got = {};
+  for (var lk of ['dark', 'light']) {
+    var t = await env.open({ routes: routes, viewport: { width: 393, height: 852 }, storage: store({ background: lk }) });
+    try {
+      await sleep(500);
+      await openMenu(t);
+      await t.eval(function () { document.querySelector('.pat-q[aria-controls="pat-card-52-17"]').click(); });
+      var read = function () {
+        return t.eval(function () {
+          function rgba(s) { var m = s.match(/[\d.]+/g).map(Number); return { r: m[0], g: m[1], b: m[2], a: m.length > 3 ? m[3] : 1 }; }
+          function over(f, b) { return { r: f.r * f.a + b.r * (1 - f.a), g: f.g * f.a + b.g * (1 - f.a), b: f.b * f.a + b.b * (1 - f.a), a: 1 }; }
+          function lum(c) { return [c.r, c.g, c.b].map(function (v) { v /= 255; return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }).reduce(function (s, v, i) { return s + v * [0.2126, 0.7152, 0.0722][i]; }, 0); }
+          function ratio(a, b) { var x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); }
+          var src = document.querySelector('#pat-card-52-17 .pat-src'), sheet = document.getElementById('sheet-patterns'), probe = document.createElement('i');
+          probe.style.color = 'var(--bg)'; document.body.appendChild(probe);
+          var page = rgba(getComputedStyle(probe).color); probe.remove();
+          var ink = rgba(getComputedStyle(src).color), bg = rgba(getComputedStyle(sheet).backgroundColor);
+          var on = [page, { r: 0, g: 0, b: 0, a: 1 }, { r: 255, g: 255, b: 255, a: 1 }, null].map(function (behind) {
+            var under = behind ? over(bg, behind) : { r: bg.r, g: bg.g, b: bg.b, a: 1 };   // (null: a passing card, the sheet's colour unblended)
+            return Math.round(ratio(over(ink, under), under) * 100) / 100;
+          });
+          return { ink: getComputedStyle(src).color, sheet: getComputedStyle(sheet).backgroundColor, shown: !src.closest('.pat-card').hidden, ratios: on };
+        });
+      };
+      var a = await read(), b;
+      for (var i = 0; i < 20; i++) { await sleep(150); b = await read(); if (JSON.stringify(a) === JSON.stringify(b)) break; a = b; }   // (once the look's own fade is over)
+      got[lk] = b;
+    } finally { await t.close(); }
+  }
+  return [result('src', 'a card\'s source line, its smallest words, at 4.5 to 1 or more against the sheet in both looks (the sheet over the page, black or white, and a passing card\'s own colour)',
+    ['dark', 'light'].every(function (k) { return got[k] && got[k].shown && Math.min.apply(null, got[k].ratios) >= 4.5; }), JSON.stringify(got))];
 }
 
 /* Q, HOVER, ESC */
@@ -1328,6 +1483,53 @@ async function qCase(env, routes) {
   } finally { await t.close(); }
   return out;
 }
+/**
+ * Q, the hit area: every "?" (the group headings' and 90/20's too) has a target of 44 x 44 px or more,
+ * inside its own row or heading and overlapping no other, and an elementFromPoint scan finds that "?"
+ * at every whole pixel of it (but a 1 px rim: the browser rounds a point to a pixel, which can tip a
+ * point on the edge into the next target).
+ */
+async function qHitCase(env, routes) {
+  var bad = [], n = 0;
+  for (var vp of [[430, 932], [393, 852], [1280, 800]]) {
+    var t = await env.open({ routes: routes, viewport: { width: vp[0], height: vp[1] } });
+    try {
+      await sleep(400);
+      await openMenu(t);
+      var r = await t.eval(function () {
+        var qs = [].slice.call(document.querySelectorAll('#sheet-patterns .pat-q')), misses = [];
+        function target(q) {
+          var b = q.getBoundingClientRect(), cs = getComputedStyle(q, '::before'), inset = function (k) { return cs.content === 'none' ? 0 : parseFloat(cs[k]) || 0; };
+          return { l: b.left + inset('left'), t: b.top + inset('top'), r: b.right - inset('right'), b: b.bottom - inset('bottom') };
+        }
+        qs.forEach(function (q) {
+          q.scrollIntoView({ block: 'center' });
+          var id = q.getAttribute('aria-controls').replace('pat-card-', ''), g = target(q), row = q.parentNode.getBoundingClientRect(), why = [];
+          if (g.r - g.l < 44 - 0.01 || g.b - g.t < 44 - 0.01) why.push('target ' + (g.r - g.l).toFixed(2) + ' x ' + (g.b - g.t).toFixed(2));
+          if (g.t < row.top - 0.01 || g.b > row.bottom + 0.01 || g.l < row.left - 0.01 || g.r > row.right + 0.01) why.push('outside its row (' + [g.t, g.b, row.top, row.bottom].map(function (v) { return v.toFixed(1); }).join(',') + ')');
+          qs.forEach(function (o) {
+            if (o === q) return;
+            var h = target(o);
+            if (h.l < g.r - 0.01 && g.l < h.r - 0.01 && h.t < g.b - 0.01 && g.t < h.b - 0.01) why.push('overlaps ' + o.getAttribute('aria-controls').replace('pat-card-', ''));
+          });
+          var x0 = Math.ceil(g.l) + 1, y0 = Math.ceil(g.t) + 1, x1 = Math.floor(g.r) - 1, y1 = Math.floor(g.b) - 1, miss = 0, pts = 0, first = '';
+          for (var y = y0; y < y1; y++) for (var x = x0; x < x1; x++) {
+            var el = document.elementFromPoint(x, y);
+            pts++;
+            if (!el || el.closest('.pat-q') !== q) { miss++; if (!first) first = (x - g.l).toFixed(1) + ',' + (y - g.t).toFixed(1) + ' ' + (el ? (el.id || el.className || el.tagName) : 'none'); }
+          }
+          if (miss) why.push(miss + ' of ' + pts + ' pixels elsewhere (first ' + first + ')');
+          if (why.length) misses.push(id + ': ' + why.join('; '));
+        });
+        return { count: qs.length, misses: misses };
+      });
+      n += r.count;
+      r.misses.forEach(function (m) { bad.push(vp[0] + ' ' + m); });
+    } finally { await t.close(); }
+  }
+  return [result('hit', 'every "?" (eleven: nine rows and two headings) has a 44 x 44 px target or more, inside its own row or heading, overlapping no other, and answers at every pixel of it (a 1 px rim aside), at 430, 393 and 1280 px',
+    bad.length === 0 && n === 33, n + ' "?"; ' + (bad.slice(0, 4).join(' | ') || 'all whole'))];
+}
 async function hoverCase(env, routes) {
   var t = await env.open({ routes: routes, viewport: { width: 1280, height: 800 } });
   var out = [];
@@ -1346,8 +1548,8 @@ async function hoverCase(env, routes) {
     await t.page.mouse.move(away.x, away.y); await sleep(200);
     var left = await cardState(t);
     out.push(result('brief', 'a mouse resting 150 ms on a "?" opens nothing', r150.open.length === 0, JSON.stringify(r150.open)));
-    out.push(result('rest', 'resting 400 ms (past 220 ms) opens its card; the mouse leaving folds it (a card a pointer opened is not held)',
-      JSON.stringify(r400.open) === '["pat-card-52-17"]' && JSON.stringify(r400.expanded) === '["pat-card-52-17"]' && left.open.length === 0 && left.expanded.length === 0,
+    out.push(result('rest', 'resting 400 ms (past 220 ms) shows its card, not marked expanded (a screen reader has the pressed card only); the mouse leaving takes it away (a card a pointer opened is not held)',
+      JSON.stringify(r400.open) === '["pat-card-52-17"]' && r400.expanded.length === 0 && left.open.length === 0 && left.expanded.length === 0,
       JSON.stringify([r400.open, left.open])));
     await t.page.mouse.move(p.x, p.y); await sleep(400);
     await t.page.mouse.down(); await t.page.mouse.up(); await sleep(100);
@@ -1386,6 +1588,96 @@ async function hoverCase(env, routes) {
       JSON.stringify(tap1.open) === '["pat-card-sit"]' && JSON.stringify(tap1b.open) === '["pat-card-sit"]' && tap2.open.length === 0, JSON.stringify([tap1.open, tap1b.open, tap2.open])));
     out.push(result('errors', 'no page or console errors', t.errors.length === 0, t.errors.slice(0, 3).join(' | ')));
   } finally { await t.close(); }
+  return out;
+}
+/**
+ * HOVER, over the list: a resting pointer shows that row's card lifted over the list, beside its row
+ * and clear of the "?" column; nothing under the pointer moves, the sheet does not scroll, a pinned
+ * card stays; down every "?" and back, each its own; a press pins it; no fade under Reduce Motion.
+ */
+async function hoverOverCase(env, routes) {
+  var out = [];
+  function look(t) {
+    return t.eval(function () {
+      var body = document.querySelector('#sheet-patterns .pat-body'), sheet = document.getElementById('sheet-patterns'), bb = body.getBoundingClientRect(), sb = sheet.getBoundingClientRect();
+      function box(r) { return [r.left, r.top, r.right, r.bottom].map(function (v) { return Math.round(v * 10) / 10; }); }
+      var qs = [].map.call(sheet.querySelectorAll('.pat-q'), function (q) { return { id: q.getAttribute('aria-controls').replace('pat-card-', ''), box: box(q.getBoundingClientRect()), exp: q.getAttribute('aria-expanded') === 'true' }; });
+      var cards = [].filter.call(sheet.querySelectorAll('.pat-card'), function (c) { return !c.hidden; }).map(function (c) {
+        var q = sheet.querySelector('.pat-q[aria-controls="' + c.id + '"]'), row = q.parentNode.getBoundingClientRect(), cs = getComputedStyle(c);
+        return { id: c.id.replace('pat-card-', ''), box: box(c.getBoundingClientRect()), row: box(row), q: box(q.getBoundingClientRect()), hiddenToAT: c.getAttribute('aria-hidden') === 'true',
+                 inline: cs.position === 'static', trans: cs.transitionDuration, anims: c.getAnimations().length, opacity: cs.opacity };
+      });
+      return { qs: qs, cards: cards, scroll: body.scrollTop, body: box(bb), sheet: box(sb) };
+    });
+  }
+  function centre(v, id) { var q = v.qs.filter(function (x) { return x.id === id; })[0]; return { x: (q.box[0] + q.box[2]) / 2, y: (q.box[1] + q.box[3]) / 2 }; }
+  function qsAt(v) { return v.qs.map(function (q) { return q.box.join(','); }).join(' '); }
+  // a passing card wholly inside the sheet's box and the rows' box, clear of every "?" and of its own row
+  function placed(v, c) {
+    var inS = c.box[0] >= v.sheet[0] - 0.5 && c.box[1] >= v.sheet[1] - 0.5 && c.box[2] <= v.sheet[2] + 0.5 && c.box[3] <= v.sheet[3] + 0.5;
+    var inB = c.box[1] >= v.body[1] - 0.5 && c.box[3] <= v.body[3] + 0.5;
+    var clearQ = v.qs.every(function (q) { return c.box[2] <= q.box[0] - 8 || c.box[3] <= q.box[1] || c.box[1] >= q.box[3]; });
+    var clearRow = c.box[3] <= c.row[1] + 0.5 || c.box[1] >= c.row[3] - 0.5;
+    return inS && inB && clearQ && clearRow;
+  }
+  var t = await env.open({ routes: routes, viewport: { width: 1280, height: 800 } });
+  try {
+    await sleep(400);
+    await openMenu(t);
+    var away = await t.eval(function () { var r = document.getElementById('patterns-title').getBoundingClientRect(); return { x: r.left + 5, y: r.top + 5 }; });
+    // a card pinned above (25/5, by a press), then a rest on a "?" below it (52/17), read every 80 ms
+    var v0 = await look(t), p = centre(v0, 'pomodoro');
+    await t.page.mouse.move(p.x, p.y); await t.page.mouse.down(); await t.page.mouse.up();
+    await t.page.mouse.move(away.x, away.y); await sleep(400);
+    var v1 = await look(t), q = centre(v1, '52-17'), seen = [];
+    await t.page.mouse.move(q.x, q.y);
+    for (var i = 0; i < 6; i++) { await sleep(80); seen.push(await look(t)); }
+    var at = seen[seen.length - 1];
+    out.push(result('over', 'with 25/5\'s card pinned above, a rest on 52/17\'s "?": after 400 ms its own card shows, 25/5\'s stays open throughout, and every "?" keeps its place (the one under the pointer too)',
+      seen.every(function (v) { return v.cards.some(function (c) { return c.id === 'pomodoro' && c.inline; }) && qsAt(v) === qsAt(v1); }) &&
+      at.cards.some(function (c) { return c.id === '52-17'; }) && at.scroll === v1.scroll,
+      JSON.stringify(seen.map(function (v) { return v.cards.map(function (c) { return c.id + (c.inline ? '' : '*'); }).join(',') + (qsAt(v) === qsAt(v1) ? '' : ' moved') + (v.scroll === v1.scroll ? '' : ' scrolled'); }))));
+    // 25/5 folded by a press again; then down every "?" and back up three, with no press
+    p = centre(at, 'pomodoro');
+    await t.page.mouse.move(p.x, p.y); await t.page.mouse.down(); await t.page.mouse.up();
+    await t.page.mouse.move(away.x, away.y); await sleep(400);
+    var v2 = await look(t), ids = v2.qs.map(function (x) { return x.id; }), path = ids.concat(ids.slice(-4, -1).reverse()), walk = [], tooAT = [];
+    for (var k = 0; k < path.length; k++) {
+      var c = centre(v2, path[k]);
+      await t.page.mouse.move(c.x, c.y, { steps: 4 }); await sleep(320);
+      var v = await look(t), shown = v.cards.map(function (x) { return x.id; });
+      walk.push({ at: path[k], shown: shown.join(','), still: qsAt(v) === qsAt(v2) && v.scroll === v2.scroll, placed: v.cards.length === 1 && placed(v, v.cards[0]), card: v.cards[0] });
+      if (v.cards.length !== 1 || !v.cards[0].hiddenToAT || v.qs.some(function (x) { return x.exp; })) tooAT.push(path[k]);
+    }
+    out.push(result('travel', 'down all eleven "?" from Focus to Quiet sit and back up three, no press: each shows its own card and only that one, nothing moves and the sheet does not scroll',
+      walk.length === 14 && walk.every(function (w) { return w.shown === w.at && w.still; }),
+      JSON.stringify(walk.filter(function (w) { return w.shown !== w.at || !w.still; }).map(function (w) { return w.at + '→' + w.shown + (w.still ? '' : ' moved'); }).slice(0, 4)) + ' of ' + walk.length));
+    out.push(result('inside', 'each card shown so (the last rows\' too) lies wholly inside the sheet\'s box and the rows\' box, clear of its own row and of every "?" (8 px or more to the left of the column)',
+      walk.length === 14 && walk.every(function (w) { return w.placed; }),
+      JSON.stringify(walk.filter(function (w) { return !w.placed; }).map(function (w) { return w.at + ' ' + JSON.stringify(w.card && { box: w.card.box, row: w.card.row }); }).slice(0, 3)) + ' sheet ' + v2.sheet.join(',') + ' rows ' + v2.body.join(',')));
+    // a press on the "?" under the pointer pins its card: under its row, marked expanded
+    var last = path[path.length - 1];
+    await t.page.mouse.down(); await t.page.mouse.up(); await sleep(300);
+    var pin = await look(t), pc = pin.cards.filter(function (x) { return x.id === last; })[0], pq = pin.qs.filter(function (x) { return x.id === last; })[0];
+    out.push(result('aria', 'a card shown so is hidden from screen readers and its "?" not marked expanded (keyboard and screen readers have the pressed card only); a press on that "?" pins it under its row, marked expanded',
+      tooAT.length === 0 && pin.cards.length === 1 && !!pc && pc.inline && !pc.hiddenToAT && pq.exp,
+      JSON.stringify({ notHidden: tooAT, pinned: pc && { inline: pc.inline, hiddenToAT: pc.hiddenToAT }, expanded: pq && pq.exp })));
+    out.push(result('errors', 'no page or console errors', t.errors.length === 0, t.errors.slice(0, 3).join(' | ')));
+  } finally { await t.close(); }
+  // Reduce Motion: shown at once, no transition, no animation, nothing moved
+  var u = await env.open({ routes: routes, viewport: { width: 1280, height: 800 }, reducedMotion: true });
+  try {
+    await sleep(400);
+    await openMenu(u);
+    var w0 = await look(u), aw = await u.eval(function () { var r = document.getElementById('patterns-title').getBoundingClientRect(); return { x: r.left + 5, y: r.top + 5 }; });
+    await u.page.mouse.move(aw.x, aw.y); await sleep(100);
+    var cq = centre(w0, 'box');
+    await u.page.mouse.move(cq.x, cq.y); await sleep(400);
+    var w1 = await look(u), bc = w1.cards.filter(function (x) { return x.id === 'box'; })[0];
+    out.push(result('rm', 'under Reduce Motion the card shows whole at once (no transition, no animation, opacity 1) and nothing under the pointer moves',
+      !!bc && !bc.inline && bc.trans.split(',').every(function (d) { return parseFloat(d) === 0; }) && bc.anims === 0 && bc.opacity === '1' && qsAt(w1) === qsAt(w0),
+      JSON.stringify(bc ? { inline: bc.inline, trans: bc.trans, anims: bc.anims, opacity: bc.opacity, moved: qsAt(w1) !== qsAt(w0) } : w1.cards.map(function (x) { return x.id; }))));
+  } finally { await u.close(); }
   return out;
 }
 async function escCase(env, routes) {
@@ -2139,22 +2431,39 @@ async function idsCase(env, routes) {
   var F_APP = function (from, to) { return faultIn('app.js', [[from, to]]); }, F_CSS = function (from, to) { return faultIn('styles.css', [[from, to]]); };
   var WATCHED_END = 'if (watched && !(seq.phase & 1)) {';
   var cases = [
-    ['fit', 'FIT', fitCase, [{ name: OLD_CSS.name, route: OLD_CSS.route, checks: ['fit'] }]],
+    ['fit', 'FIT', fitCase, [{ name: OLD_CSS.name, route: OLD_CSS.route, checks: ['fit'] }, { name: patOld(['app.js']).name, route: patOld(['app.js']).route, checks: ['fit'] }]],
+    ['fit', 'FIT', fitLongCase, [
+      { name: patOld(['app.js']).name, route: patOld(['app.js']).route, checks: ['fit25', 'fitmax'] },
+      { name: 'a fault: the long break\'s minutes shown on a bar of 340 px or less', route: F_CSS('  #duration-row .pill-custom .long-min { display: none; }', ''), checks: ['fit25'] },
+      { name: 'a fault: the longest label keeps its minutes on a row under 340 px', route: F_CSS('  #duration-row .pill-custom.longest .long-min { display: none; }\n', ''), checks: ['fitmax'] }]],
     ['pill', 'PILL', pillCase, [
       { name: OLD_APP.name, route: OLD_APP.route, checks: ['label', 'cur-dark', 'cur-light'] },
       { name: OLD_CSS.name, route: OLD_CSS.route, checks: ['word', 'cur-dark', 'cur-light'] },
-      { name: 'a fault: the glyph alone on every bar', route: F_CSS('@container (min-width: 520px) and (max-width: 619px) {', '@container (min-width: 520px) and (max-width: 4000px) {'), checks: ['wide'] }]],
+      { name: 'a fault: the glyph alone on every bar', route: F_CSS('@container (min-width: 520px) and (max-width: 619px) {', '@container (min-width: 520px) and (max-width: 4000px) {'), checks: ['wide'] },
+      { name: patOld(['index.html', 'styles.css']).name, route: patOld(['index.html', 'styles.css']).route, checks: ['glyph'] }]],
     ['menu', 'MENU', menuCase, [
       { name: OLD_APP.name, route: OLD_APP.route, checks: ['menu', 'bare', 'cards', 'folded'] },
-      { name: 'a fault: one evidence label not as checked', route: F_APP("ev: 'Tested in one small trial'", "ev: 'Tested in a small trial'"), checks: ['cards'] }]],
+      { name: 'a fault: one evidence label not as checked', route: F_APP("ev: 'Tested in one small trial'", "ev: 'Tested in a small trial'"), checks: ['cards'] },
+      { name: 'a fault: the trademark line without "claimed"', route: F_APP('is a trademark claimed by Francesco Cirillo.', 'is a trademark of Francesco Cirillo.'), checks: ['cards'] },
+      { name: 'a fault: the Calm note as it was before revision 2', route: F_APP('trials. Taken together, they show', 'trials. Pooled, they show'), checks: ['cards'] },
+      { name: 'a fault: the Quiet sit card without its last words (revision 2)', route: F_APP('Stop if it brings up distress. Not a treatment.', 'Stop if it brings up distress.'), checks: ['cards'] },
+      { name: patOld(['app.js']).name, route: patOld(['app.js']).route, checks: ['menu', 'breath', 'cards'] }]],
+    ['menu', 'CARDS', srcCase, [{ name: patOld(['styles.css']).name, route: patOld(['styles.css']).route, checks: ['src'] }]],
     ['q', 'Q', qCase, [
       { name: OLD_APP.name, route: OLD_APP.route, checks: ['open', 'others', 'fold'] },
       { name: 'a fault: a card opened leaves the other open', route: F_APP('    if (pat.open && pat.open !== card) patFold();\n', ''), checks: ['others'] }]],
+    ['q', 'Q', qHitCase, [{ name: patOld(['styles.css']).name, route: patOld(['styles.css']).route, checks: ['hit'] }]],
     ['hover', 'HOVER', hoverCase, [
       { name: 'a fault: the rest needed 100 ms', route: F_APP('if (card.hidden) patOpenCard(card, false); }, 220);', 'if (card.hidden) patOpenCard(card, false); }, 100);'), checks: ['brief'] },
       { name: 'a fault: the rest needed 2 s', route: F_APP('if (card.hidden) patOpenCard(card, false); }, 220);', 'if (card.hidden) patOpenCard(card, false); }, 2000);'), checks: ['rest', 'pen'] },
-      { name: 'a fault: a press folds a card a pointer opened', route: F_APP('else if (!pat.pinned) pat.pinned = true;', 'else if (!pat.pinned) patFold();'), checks: ['pin'] },
+      { name: 'a fault: a press folds a card a pointer opened', route: F_APP('if (pat.open !== card) patOpenCard(card, true);', 'if (pat.peek === card) patUnpeek(); else if (pat.open !== card) patOpenCard(card, true);'), checks: ['pin'] },
       { name: OLD_APP.name, route: OLD_APP.route, checks: ['touch'] }]],
+    ['hover', 'HOVER', hoverOverCase, [
+      { name: patOld(['app.js', 'styles.css']).name, route: patOld(['app.js', 'styles.css']).route, checks: ['over', 'travel', 'inside', 'aria', 'rm'] },
+      { name: 'a fault: a card shown by a resting pointer folds the pinned one', route: F_APP('  function patPeek(card) {\n    patUnpeek();\n', '  function patPeek(card) {\n    patUnpeek(); patFold();\n'), checks: ['over'] },
+      { name: 'a fault: the card shown across the "?" column', route: F_APP("card.style.width = (qr.left - 9 - b.left - 4) + 'px';", "card.style.width = (b.width - 4) + 'px';"), checks: ['travel', 'inside'] },
+      { name: 'a fault: the card always below its row', route: F_APP('    if (h <= below) top = row.bottom;', '    if (true) top = row.bottom;'), checks: ['inside'] },
+      { name: 'a fault: the card fades in', route: F_CSS('.pat-card.peek {\n', '.pat-card.peek {\n  transition: opacity 0.2s;\n'), checks: ['rm'] }]],
     ['esc', 'ESC', escCase, [
       { name: 'a fault: Esc closes the sheet with a card open', route: F_APP('if (sheetOpen === sheetPatterns && pat.open) {', 'if (false) {'), checks: ['fold'] },
       { name: OLD_APP.name, route: OLD_APP.route, checks: ['fold'] }]],
@@ -2199,6 +2508,9 @@ async function idsCase(env, routes) {
       { name: 'a fault: on its side the clock never stands', route: fault([['(!resting() && grav.on && sim.gy < 0.7)', '(false && grav.on && sim.gy < 0.7)']]), checks: ['work'] }]],
     ['long', 'LONG', longCase, [{ name: OLD_APP.name, route: OLD_APP.route, checks: ['label', 'state', 'end'] }]],
     ['customh', 'CUSTOM-H', customH, [{ name: OLD_APP.name, route: OLD_APP.route, checks: ['height', 'row', 'set'] }]],
+    ['customh', 'CUSTOM-H', customWhy, [
+      { name: patOld(['app.js', 'index.html']).name, route: patOld(['app.js', 'index.html']).route, checks: ['why'] },
+      { name: 'a fault: the word may wrap', route: F_CSS('#long-why { white-space: nowrap; }', '#long-why { }'), checks: ['still'] }]],
     ['away', 'AWAY', away, [
       { name: OLD_APP.name, route: OLD_APP.route, checks: ['work', 'both'] },
       { name: 'a fault: a work landed in unseen gets its sand below', route: fault([['turnedUnseen(at[2], isRest(at[0]));', 'turnedUnseen(at[2], true);']]), checks: ['rest'] }]],

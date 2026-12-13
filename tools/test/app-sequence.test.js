@@ -9,7 +9,7 @@
  *          once a rest is set, "Rounds" (1 to 12) and "Long break" (Off or
  *          minutes, enabled from 2 rounds) in the hint's place, so nothing in
  *          the sheet moves; the hint's words; what the Set button and the
- *          Custom pill say ("25·5 ×4+"), shown and spoken; it fits at 360 px;
+ *          Custom pill say ("25·5 ×4+15"), shown and spoken; it fits at 360 px;
  *          a preset ends the sequence; the main screen has no new buttons.
  *  RUN     12 s work, 10 s rest, twice, watched, with Full Zen: every phase
  *          lasts its own length on the wall clock and its last grain leaves
@@ -795,7 +795,7 @@ async function reloadLong(s, env) {
     await sleep(500);
     var d = await snap(u);
     var want = LONG - (d.tick - c.tick - c.rem - REST - GAP - WORK);
-    s.check('RELOAD: a sequence with a long break saves it as its sequence\'s fifth item ("25·5 ×2+")', JSON.stringify(c.seq) === JSON.stringify([REST, 2, 0, 0, LONG]) && c.label === '25·5 ×2+',
+    s.check('RELOAD: a sequence with a long break saves it as its sequence\'s fifth item ("25·5 ×2+15")', JSON.stringify(c.seq) === JSON.stringify([REST, 2, 0, 0, LONG]) && c.label === '25·5 ×2+15',
             JSON.stringify(c.seq) + ', "' + c.label + '"');
     s.check('RELOAD: ... closed through its work, its rest, the turn and its second work, it comes back in its long break at the right time, standing, "Long break"',
             d.state === 'running' && d.phase === 3 && near(d.rem, want, 30) && d.status === 'Long break' && d.top === 0 && d.total === c.total,

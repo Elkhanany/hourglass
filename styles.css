@@ -467,10 +467,10 @@ html[data-look="light"] #btn-look .ic-moon { display: none; }
 }
 .pill[aria-checked="true"] i { opacity: 0.75; }
 
-/* The Patterns pill (from 1.25.0): a glyph of a rhythm (work, rest, work), with its word on a wide bar.
+/* The Patterns pill (from 1.25.0): a glyph of a rhythm on two levels (work high, rest low, twice), with its word on a wide bar.
    A pattern in use takes the accent in its glyph and ring, not a fill: Custom stays the one filled pill. */
 #duration-row .pill-patterns { flex: none; margin-top: 2px; min-width: 0; width: auto; padding: 0 12px; gap: 6px; font-size: 14px; }
-#duration-row .pill-patterns .ic { stroke: currentColor; }
+#duration-row .pill-patterns .ic { width: 20px; height: 20px; stroke-width: 1.8; stroke: currentColor; }   /* a rhythm on two levels, long high and short low: drawn larger than the pills' 16 px so it reads as a control */
 #duration-row .pill-patterns.cur { color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); background: transparent; }
 html[data-look="light"] #duration-row .pill-patterns.cur { color: var(--accent-text); box-shadow: inset 0 0 0 1px var(--accent-text); }
 /* a bar between a phone's and a wide window's (a window of 600 to 900 px, a phone on its side): the
@@ -493,7 +493,17 @@ html[data-look="light"] #duration-row .pill-patterns.cur { color: var(--accent-t
   #duration-row .pill-custom.seq { padding: 0 8px; }
   #duration-row .pill-custom.long { padding: 0 4px; font-size: 11.5px; }
 }
+/* the longest labels with a long break ("99:59·60 ×12+60", more than 11 characters): no icon on a wide bar,
+   and on a bar under 340 px (a phone 360 px wide) their "+" alone, a little smaller, so the row does not
+   scroll. On a phone 340 px wide or less the narrow rules below win (the "+" alone, at 12 px): there the
+   longest labels still scroll, with a long break or without, as they did before */
+#duration-row .pill-custom.longest .ic { display: none; }
+@container (max-width: 339px) {
+  #duration-row .pill-custom.longest { font-size: 10.5px; }
+  #duration-row .pill-custom.longest .long-min { display: none; }
+}
 @media (max-width: 340px) {
+  #duration-row .pill-custom .long-min { display: none; }   /* "25·5 ×4+": the long break's minutes ("+15") only where there is room */
   #durations .pill { min-width: 27px; padding: 0 3px; }
   #duration-row .pill-patterns { width: 30px; }
   #duration-row .pill-custom { padding: 0 7px; font-size: 13px; }
@@ -582,7 +592,7 @@ html[data-look="light"] #duration-row .pill-patterns.cur { color: var(--accent-t
 /* The Patterns sheet: two groups of rows, a name to choose and a "?" that folds a short card open under it */
 .pat-body { overflow-anchor: none; }   /* (a card opening never scrolls the rows above it away from under the pointer) */
 #sheet-patterns > .grab, #sheet-patterns > .sheet-head { flex-shrink: 0; }   /* (only the rows give way to a card: the grab never thins, the head never moves) */
-.pat-head { display: flex; align-items: center; justify-content: space-between; }
+.pat-head { display: flex; align-items: center; justify-content: space-between; min-height: 44px; }   /* (as tall as a row: its "?" has the whole 44 px target, none shared) */
 .pat-head h3 { margin-right: 0; }
 .pat-row { display: flex; align-items: center; gap: 4px; }
 .pat-pick {
@@ -613,7 +623,14 @@ html[data-look="light"] .pat-pick[aria-current="true"] .pat-name { color: var(--
 .pat-card .pat-aka, .pat-card .pat-ev { color: var(--ink-2); font-weight: 600; }
 .pat-card .pat-text { color: var(--ink); }
 .pat-card .pat-caution { color: var(--ink-2); }
-.pat-card .pat-src { color: var(--ink-3); font-size: 12px; }
+.pat-card .pat-src { color: var(--ink-2); font-size: 12px; }   /* (the smallest words in the sheet: the second ink, 4.5 to 1 or more) */
+html[data-look="light"] .pat-card .pat-src { color: var(--ink-3); }
+/* A passing card (a mouse or a pen resting on its "?", app.js patPeek): the same card lifted over the list
+   beside its row, up to the "?" column. It moves nothing under the pointer, and it has no fade. */
+.pat-card.peek {
+  position: absolute; z-index: 1; margin: 0; padding: 7px 12px 8px;
+  background: rgb(var(--sheet-rgb)); box-shadow: inset 0 0 0 1px var(--hair); border-radius: 0 12px 12px 0;
+}
 
 /* Tune: four tabs at one height. Its top edge sits 44 px under the glass's neck as it is drawn
    (app.js sets --tune-top: layout, placeTune), so the upper bulb, the neck and the stream stay in
@@ -996,6 +1013,11 @@ input[type="range"]::-moz-range-thumb {
 #seq { margin: 0 0 14px; }
 #seq .row { min-height: 52px; padding: 6px 8px 6px 14px; }
 #seq #seq-hint { min-height: 104px; }   /* the hint holds the place of Rounds and Long break (two rows): nothing in the sheet moves */
+/* "with 2 rounds or more" under Long break while it cannot be set: one line, whatever the width, so the row
+   keeps its height (on the narrowest phones it may run a few px into the room before the stepper) */
+#long-row span { min-width: 0; }
+#long-why { white-space: nowrap; }
+@media (max-width: 340px) { #long-why { font-size: 12px; } }
 .stepper { display: flex; align-items: center; }
 .stepper button {
   width: 44px; height: 40px; border-radius: 12px;

@@ -403,22 +403,25 @@ on its way in. Close the app and open it again a little later.
 ## Patterns
 
 Between the quick durations and **Custom** there is one more pill,
-**Patterns** (from 1.25.0): a broken line, one long stroke and two short,
-on a phone; the line and the word in a wide window. It opens a sheet of nine
+**Patterns** (from 1.25.0): a rhythm on two levels, long high and short low,
+twice, on a phone; with its word in a wide window. It opens a sheet of nine
 named patterns in two groups. Each is a glass you could set yourself in
 **Custom**; the pill sets it in one tap, and under a **?** it says what the
 pattern is, where it comes from and how well it is supported. A row shows
 the pattern's name and, on the right, its timing in figures (`×4+15` for
-25/5; `4·6` and `5 min` for Coherent breathing), left empty where the name
-is the timing.
+25/5; `4·6` and `5 min` for Coherent breathing; `×4` for 4-7-8 breathing),
+left empty where the name is the timing. A screen reader hears the timing in
+words: *Coherent breathing, in 4, out 6, 5 minutes*; *Box breathing, in 4,
+hold 4, out 4, hold 4, 5 minutes*; *4-7-8 breathing, four breaths, 1 minute
+16 seconds*.
 
 **Focus**, work and then rest (see *Work and rest* below):
 
 - *25/5*: 25 minutes of work and 5 of rest, four rounds, the last rest a
   long break of 15 minutes. The row is called by its figures, like its
   neighbours. It is known as the Pomodoro Technique®. Pomodoro Technique® is
-  a trademark of Francesco Cirillo; this app is not affiliated with or
-  endorsed by him, and its card says so.
+  a trademark claimed by Francesco Cirillo; this app is not affiliated with
+  or endorsed by him, and its card says so.
 - *52/17*: 52 minutes of work, then 17 of rest.
 - *50/10*: 50 minutes, then 10.
 - *90/20*: 90 minutes, then 20.
@@ -440,7 +443,8 @@ pattern and waits for Start or a tap, whatever it was doing (a running glass
 gives way to it, as to any new duration). Nothing starts by itself. While a
 pattern is the glass's, the pill's strokes and its ring take the sand's
 accent colour. It is not filled: the figures stay where they always are, on
-**Custom** (`25·5 ×4+`, `52·17`, `01:16`) or on the quick pill of that
+**Custom** (`25·5 ×4+15`, `52·17`, `01:16`; `25·5 ×4+` on a phone 340 px
+wide or less) or on the quick pill of that
 length (Coherent breathing's five minutes, a Quiet sit's ten). A screen
 reader hears the pill as *Patterns: 25/5*, and in the sheet the pattern in
 use is marked by its name alone, in the accent colour. The pattern is saved
@@ -450,17 +454,22 @@ not.
 **The ?.** Every row, and each group's heading, has a small **?** of its
 own. It never chooses anything. A press folds a short card open under the
 row and keeps it open; a second press folds it away, and opening another
-folds the first. With a mouse or a pen, resting on the **?** for a fifth of
-a second opens the card for as long as the pointer stays on it or on the
-card; a finger never hovers, it presses. `Esc` folds an open card first and
+folds the first. With a mouse or a pen, resting on any **?** for a fifth of
+a second shows that row's card for as long as the pointer stays on the **?**
+or on the card. It is laid over the list beside its row, clear of the **?**
+column, so nothing under the pointer moves, the sheet does not scroll and a
+card held open stays open; a press on that **?** holds it. A finger never
+hovers, it presses, and a keyboard or a screen reader uses the press alone.
+`Esc` folds an open card first and
 closes the sheet the next time. On a short screen the sheet scrolls inside
 itself, and a card opened by a press is brought into view. A card gives, in
 this order: how well the pattern is supported (one of the seven labels
 below), a few sentences on what it is and who it comes from, a caution where
-one is due, and its source by name. There are no links in a card; the full
-references are under *Sources* at the end of this section.
+one is due, and its source by name. 25/5 has one more line at the top.
+There are no links in a card; the full references are under *Sources* at
+the end of this section.
 
-**What the labels mean.** Each says no more than its pattern's card does.
+**What the labels mean.** Each says no more than its pattern's record does.
 
 - *Tested in small studies* (25/5, Box breathing, 4-7-8 breathing): the
   pattern itself has been tested, but only in a few small studies. For 25/5
@@ -472,8 +481,9 @@ references are under *Sources* at the end of this section.
 - *A convention, no single source* (50/10): a common rule of thumb with no
   single author, not tested as a timer pattern.
 - *An idea from research, not tested as a timer* (90/20): drawn from an idea
-  of a 90-minute rest–activity cycle that is clear in sleep but unconfirmed
-  when awake. The break rule made from it has not been tested as a timer.
+  of a roughly 90-minute rest–activity cycle that is clear in sleep but
+  disputed when awake. The break rule made from it has not been tested as a
+  timer.
 - *Tested in trials, mostly with biofeedback* (Coherent breathing): trials
   show modest drops in stress and anxiety, but mostly with biofeedback and
   weeks of practice. A fixed pace without biofeedback, as here, is less
@@ -490,8 +500,9 @@ references are under *Sources* at the end of this section.
   student studies, fixed breaks and breaks taken at will have each come out
   ahead; no schedule is proven best."
 - *Calm*: "Breathing exercises have been tested in small randomised trials.
-  Pooled, they show a small-to-moderate drop in reported stress, but the
-  patterns are rarely compared with each other, and none is a treatment."
+  Taken together, they show a small-to-moderate drop in reported stress, but
+  the patterns are rarely compared with each other, and none is a
+  treatment."
 
 **Custom afterwards.** A pattern only fills **Custom** in, and Custom still
 changes anything. A Focus pattern stays the glass's while its four figures
@@ -515,10 +526,10 @@ which ends a Calm pattern (the glass keeps its time).
 ### Sources
 
 For each pattern, the work its card names and the studies its label rests
-on. Each was opened when the cards were written and read in full or as its
-abstract, except where its line says otherwise: three works that a card
-names were not at hand and are marked *not opened*, and one paper has no
-abstract.
+on. Each was read in full or as its abstract, except where its line says
+otherwise: one book was not opened and is known from its 1991 review, one
+paper was read only as its one-sentence abstract, and one 2014 article was
+read in another site's republication.
 
 *25/5*
 
@@ -536,19 +547,22 @@ abstract.
   Subjective Experience and Actual Learning. Behav Sci 2026;16(7):1158.
   doi:10.3390/bs16071158
 - Ogut E. Assessing the efficacy of the Pomodoro technique in enhancing
-  anatomy lesson retention during study sessions: a scoping review. BMC Med
-  Educ 2025;25(1):1440. doi:10.1186/s12909-025-08001-0
+  anatomy lesson retention during study sessions: a scoping review. BMC
+  Medical Education 2025;25(1):1440. doi:10.1186/s12909-025-08001-0
 
 *52/17*
 
-- Gifford J (DeskTime). The original article on the 52/17 finding, The Daily
-  Muse, 2014 (exact title not confirmed; not opened).
+- The Daily Muse. The Odd Work-Break Ratio That's Great for Productivity.
+  Mashable, 1 Aug 2014 (Mashable's republication of DeskTime's Daily Muse
+  article).
+- DeskTime. Article on the 52/17 finding. The Daily Muse, 2014 (not
+  opened: the site refused the request; read in the republication above).
 - Gifford J. Does the 52-17 rule really hold up? DeskTime blog, 2024.
 - Strelca A. Productivity research, experiments and statistics: DeskTime's
   best findings. DeskTime blog, 2021.
 - Udinmwen E. Some employers won't like this: the most productive staff are
   working shorter sprints and taking longer breaks. TechRadar Pro, 2025.
-- DeskTime. 10 productivity research studies from 2025 you should know.
+- Sipola I. 10 productivity research studies from 2025 you should know.
   DeskTime blog, 2025.
 
 *50/10*
@@ -566,17 +580,34 @@ abstract.
 *90/20*
 
 - Kleitman N. Basic rest-activity cycle - 22 years later. Sleep
-  1982;5(4):311-317. doi:10.1093/sleep/5.4.311 (its PubMed record alone
-  was read: it has no abstract).
-- Rossi EL, Nimmons D. The 20-Minute Break. Tarcher, 1991 (not opened).
+  1982;5(4):311-317. doi:10.1093/sleep/5.4.311 (abstract only: the
+  one-sentence summary on the publisher's page; the full text is behind a
+  paywall and was not opened).
+- Kirkus Reviews. The 20-Minute Break, by Ernest Lawrence Rossi with David
+  Nimmons (review). Kirkus Reviews, 1 Aug 1991.
+- Rossi EL, with Nimmons D. The 20-minute break. Los Angeles: J.P. Tarcher,
+  1991 (not opened; known from the review above).
+- Rossi E, Lippincott B. The Wave Nature of Being: Ultradian Rhythms and
+  Mind-Body Communication. In: Lloyd D, Rossi E, eds. Ultradian Rhythms in
+  Life Processes. Springer-Verlag, 1992:371-402 (read in part, in the
+  author's own posted copy: the passages on the cycle and the rest period).
+- Rossi EL. The Symptom Path to Enlightenment (interview). ernestrossi.com,
+  1996, updated 2002 (two answers read in full).
 - Ericsson KA, Krampe RT, Tesch-Römer C. The role of deliberate practice in
-  the acquisition of expert performance. Psychol Rev 1993;100(3):363-406.
-  doi:10.1037/0033-295X.100.3.363
+  the acquisition of expert performance. Psychological Review
+  1993;100(3):363-406. doi:10.1037/0033-295X.100.3.363
 - Neubauer AC, Freudenthaler HH. Ultradian rhythms in cognitive performance:
-  no evidence for a 1.5-h rhythm. Biol Psychol 1995;40(3):281-298.
+  no evidence for a 1.5-h rhythm. Biological Psychology 1995;40(3):281-298.
   doi:10.1016/0301-0511(95)05121-p
-- Lavie P. Ultradian rhythms in arousal - the problem of masking. Chronobiol
-  Int 1989;6(1):21-28. doi:10.3109/07420528909059139
+- Lavie P. Ultradian rhythms in arousal - the problem of masking.
+  Chronobiology International 1989;6(1):21-28.
+  doi:10.3109/07420528909059139
+- Garcia-Rill E, Luster B, Mahaffey S, et al. Pedunculopontine Gamma Band
+  Activity and Development. Brain Sci 2015;5(4):546.
+  doi:10.3390/brainsci5040546 (the open full text, its section on the cycle).
+- Schulz P. Biological clocks and the practice of psychiatry. Dialogues Clin
+  Neurosci 2007;9(3):237-255. doi:10.31887/DCNS.2007.9.3/pschulz (the open
+  full text, its section on ultradian rhythms).
 
 *Coherent breathing*
 
@@ -613,7 +644,11 @@ abstract.
 
 *Box breathing*
 
-- Divine M. Unbeatable Mind. 2015 (not opened).
+- Divine M. The Breathing Technique a Navy SEAL Uses to Stay Calm and
+  Focused. Time, 4 May 2016 (read in full, but only through a page-fetch
+  tool; it could not be downloaded directly).
+- Divine M. Be Aware! The 4th mountain of SEALFIT. SEALFIT blog, 14 Aug
+  2012.
 - Ryan G. Box Breathing. Police Magazine, 2017.
 - Balban MY, Neri E, Kogon MM, et al. Brief structured respiration practices
   enhance mood and reduce physiological arousal. Cell Rep Med
@@ -683,10 +718,12 @@ The Custom duration sheet has more rows under the dial. **Then rest** adds
 a rest of 1 to 60 minutes after the dial's time (Off by default; hold + or −
 to run through the numbers). Once a rest is set, **Rounds** says how often the
 pair is repeated, 1 to 12, and **Long break** (Off, or 1 to 60 minutes; from
-1.25.0) can take the place of the last rest, with two rounds or more. The
+1.25.0) can take the place of the last rest, with two rounds or more (until
+then the row says so: *with 2 rounds or more*). The
 Set button and the Custom pill say what is set: `Set 25:00, rest 5, ×4` and
 `25·5 ×4`; with a long break, `Set 25:00, rest 5, ×4, long 15` and
-`25·5 ×4+`. The Focus patterns of the **Patterns** pill (above) are such
+`25·5 ×4+15` (`25·5 ×4+` on a phone 340 px wide or less). The Focus
+patterns of the **Patterns** pill (above) are such
 glasses, set in one tap.
 
 A sequence is rounds × (work, then rest). The readout counts down the phase

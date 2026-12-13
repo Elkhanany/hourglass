@@ -855,9 +855,24 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   pattern and asks for the other, the four cases; the line takes no room
   otherwise and is the description's colour in both looks) and IDS (the
   app's nine pattern ids are the settings store's, and no other).
-  `app-realsand`'s REAL-REST checks the GPU sand's view of the
-  clock through a rest (`Tview`: running at 00:00 for the bowl and the
-  settle, then paused with no end, asleep).
+  The review's look and words round added, each beside the
+  case it extends and each with a control on 84f5fe1's own files: FIT's long
+  break (`25·5 ×4+15` above 340 px and `25·5 ×4+` at 320, the longest figures
+  with a long break, no scroll), PILL's glyph (a rhythm on two levels, 18 to
+  20 px, the bar's stroke), MENU's spoken breath (*in 4, out 6*, *four
+  breaths*) and CARDS (the source line 4.5 to 1 or more in both looks), Q's
+  hit area (every **?** a 44 x 44 px target of its own, no two overlapping,
+  answering at every pixel of it), HOVER over the list (with a card pinned
+  above, a rest on a **?** below shows its own card and moves nothing; down
+  all eleven and back, each its own, wholly inside the sheet; hidden from
+  screen readers until a press; no fade under Reduce Motion) and CUSTOM-H's
+  *with 2 rounds or more* (shown and described while the long break cannot
+  be set, the sheet still). MENU's card words are those of the checked
+  data's second revision and the 25/5 line *a trademark claimed by*; their
+  controls are 84f5fe1's `app.js` and three faults that put an old string
+  back. `app-realsand`'s REAL-REST checks the GPU sand's
+  view of the clock through a rest (`Tview`: running at 00:00 for the bowl
+  and the settle, then paused with no end, asleep).
   `app-realsand` covers Real sand in this harness, which has no WebGPU
   adapter, reading its state and the reason given with it from the report
   (`Hourglass.realSandReport()`, what `?debug=sand` copies), since nothing

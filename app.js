@@ -3618,16 +3618,22 @@
     }
     pillCustom.setAttribute('aria-pressed', hit ? 'false' : 'true');
     customLabel.textContent = hit ? 'Custom' : (seq.rest ? seqBrief(T.durationMs, seq.rest, seq.rounds, seq.long) : fmt(T.durationMs)[0]);
+    if (!hit && seq.rest && seq.long) {                 // the long break's minutes after its "+": a bar of 340 px or less shows the "+" alone (styles.css)
+      var lm = document.createElement('span');
+      lm.className = 'long-min'; lm.textContent = Math.round(seq.long / 60000);
+      customLabel.appendChild(lm);
+    }
     pillCustom.setAttribute('aria-label', 'Custom duration' + (seq.rest ? ': ' + seqSpoken(T.durationMs, seq.rest, seq.rounds, seq.long) : ''));
     pillCustom.classList.toggle('seq', seq.rest > 0);
     app.classList.toggle('seq', seq.rest > 0);
     pillCustom.classList.toggle('long', customLabel.textContent.length > 9);
+    pillCustom.classList.toggle('longest', seq.long > 0 && customLabel.textContent.length > 11);   // ("99:59·60 ×12+60": its own rules, styles.css)
     // the Patterns pill: its ring and glyph in the accent while a pattern is the glass's (Custom keeps the figures)
     var pat = PATTERNS[settings.pattern];
     pillPatterns.classList.toggle('cur', !!pat);
     pillPatterns.setAttribute('aria-label', pat ? 'Patterns: ' + pat.name : 'Patterns');
   }
-  /** A sequence in a few characters, for the Custom pill: "25·5 ×4" (minutes; with seconds, "1:30·5"); with a long break "25·5 ×4+". */
+  /** A sequence in a few characters, for the Custom pill: "25·5 ×4" (minutes; with seconds, "1:30·5"); with a long break "25·5 ×4+" (its minutes follow in a span of their own: syncPills). */
   function seqBrief(work, rest, rounds, long) {
     function brief(ms) { return ms % 60000 ? Math.floor(ms / 60000) + ':' + pad2(Math.round(ms / 1000) % 60) : '' + ms / 60000; }
     return brief(work) + '·' + brief(rest) + (rounds > 1 ? ' ×' + rounds : '') + (long > 0 ? '+' : '');
@@ -3685,31 +3691,31 @@
     pomodoro: { group: 'focus', name: POMODORO_ROW, work: 1500000, rest: 300000, rounds: 4, long: 900000, fig: '×4+15', len: '',
       aka: 'Known as the Pomodoro Technique®',
       ev: 'Tested in small studies',
-      text: '25 minutes of work, a 3–5 minute break; after four, a longer 15–30 minute break. Devised by Francesco Cirillo as a student in the late 1980s; described in his 2006 paper. Small student studies give mixed results against breaks taken at will.',
-      caution: 'Pomodoro Technique® is a trademark of Francesco Cirillo. This app is not affiliated with or endorsed by him.',
+      text: '25 minutes of work, a 3–5 minute break (here 5); after four, a longer 15–30 minute break (here 15). Devised by Francesco Cirillo as a student in the late 1980s; described in his 2006 paper. Small student studies give mixed results against breaks taken at will.',
+      caution: 'Pomodoro Technique® is a trademark claimed by Francesco Cirillo. This app is not affiliated with or endorsed by him.',
       src: 'Cirillo, The Pomodoro Technique, 2006' },
     '52-17': { group: 'focus', name: '52/17', work: 3120000, rest: 1020000, rounds: 1, long: 0, fig: '', len: '',
       ev: 'A company\'s own data',
-      text: '52 minutes of work, 17 off. In 2014 DeskTime, a time-tracking company, reported this as the average rhythm of its top 10% of users, ranked by its own app-based score. Not peer-reviewed; its later data gave 112/26 (2021) and 75/33 (2025).',
-      src: 'DeskTime user data, 2014 (not peer-reviewed)' },
+      text: '52 minutes of work, 17 off. In 2014 DeskTime, a time-tracking company, reported this as the rhythm of its top 10% of users, ranked by its own app-based score. Not peer-reviewed; its later data gave 112/26 (2021) and 75/33 (2025).',
+      src: 'DeskTime in The Daily Muse, 2014 (Mashable copy); DeskTime blog, 2024' },
     '50-10': { group: 'focus', name: '50/10', work: 3000000, rest: 600000, rounds: 1, long: 0, fig: '', len: '',
       ev: 'A convention, no single source',
       text: '50 minutes of work, a 10-minute break: a common rule of thumb with no single author. UK workplace guidance on screen work gives \'5–10 minutes after 50–60 minutes\' as an example of short, frequent breaks. Not tested as a timer pattern.',
-      src: 'Convention; cf. HSE screen-work guidance (L26), 2003' },
+      src: 'Convention; example from HSE screen-work guidance, 2003' },
     '90-20': { group: 'focus', name: '90/20', work: 5400000, rest: 1200000, rounds: 1, long: 0, fig: '', len: '',
       ev: 'An idea from research, not tested as a timer',
-      text: '90 minutes of work, 20 of rest. Drawn from Kleitman\'s idea of a 90-minute rest–activity cycle, clear in sleep but unconfirmed when awake, and turned into a break rule by Rossi (1991). Not tested as a timer.',
-      src: 'Kleitman, 1982; Rossi & Nimmons, The 20-Minute Break, 1991' },
-    coherent: { group: 'calm', name: 'Coherent breathing', work: 300000, rest: 0, rounds: 1, long: 0, fig: '4·6', len: '5 min',
+      text: '90 minutes of work, 20 of rest. Drawn from Kleitman\'s idea of a roughly 90-minute rest–activity cycle, clear in sleep but disputed when awake, and turned into a break rule by Rossi (1991). Not tested as a timer.',
+      src: 'Kleitman, 1982 (abstract); Kirkus review of Rossi & Nimmons, 1991' },
+    coherent: { group: 'calm', name: 'Coherent breathing', work: 300000, rest: 0, rounds: 1, long: 0, fig: '4·6', len: '5 min', say: 'in 4, out 6',
       ev: 'Tested in trials, mostly with biofeedback',
       text: 'Slow breathing at about six breaths a minute, here in for 4 seconds and out for 6. From heart-rhythm biofeedback research by Vaschillo and Lehrer. Trials, mostly with biofeedback and weeks of practice, show modest drops in stress and anxiety. Breathe gently; stop if dizzy.',
       src: 'Lehrer, Vaschillo & Vaschillo, 2000; Lehrer et al. meta-analysis, 2020' },
-    box: { group: 'calm', name: 'Box breathing', work: 300000, rest: 0, rounds: 1, long: 0, fig: '4·4·4·4', len: '5 min',
+    box: { group: 'calm', name: 'Box breathing', work: 300000, rest: 0, rounds: 1, long: 0, fig: '4·4·4·4', len: '5 min', say: 'in 4, hold 4, out 4, hold 4',
       ev: 'Tested in small studies',
-      text: 'Breathe in 4, hold 4, out 4, hold 4. Used for stress in police and military training, and named "box breathing" by former Navy SEAL Mark Divine. Small studies only; in one trial it did no better than brief meditation.',
+      text: 'Breathe in 4, hold 4, out 4, hold 4. Used for stress in police and military training, and taught as "box breathing" by former Navy SEAL Mark Divine. Small studies only; in one trial it did no better than brief meditation.',
       caution: 'Shorten all counts if straining. Stop if dizzy.',
-      src: 'Divine, Unbeatable Mind; Balban et al., Cell Rep Med 2023' },
-    '478': { group: 'calm', name: '4-7-8 breathing', work: 76000, rest: 0, rounds: 1, long: 0, fig: '4·7·8 ×4', len: '',
+      src: 'Divine, Time, 2016; Balban et al., Cell Reports Medicine, 2023' },
+    '478': { group: 'calm', name: '4-7-8 breathing', work: 76000, rest: 0, rounds: 1, long: 0, fig: '×4', len: '', say: 'four breaths',
       ev: 'Tested in small studies',
       text: 'In through the nose for 4, hold for 7, out through the mouth for 8, four times. Taught by physician Andrew Weil. A few small studies, mixed results. Weil suggests no more than four breaths at a time at first.',
       caution: 'Light-headedness may occur at first; stop if dizzy.',
@@ -3721,7 +3727,7 @@
       src: 'Balban et al., Cell Reports Medicine, 2023' },
     sit: { group: 'calm', name: 'Quiet sit', work: 600000, rest: 0, rounds: 1, long: 0, fig: '', len: '10 min',
       ev: 'Taught programmes tested in trials',
-      text: 'Sit quietly for 10 or 20 minutes; the light stays off. Taught meditation programmes show small-to-moderate drops in anxiety, depression and pain in randomised trials. A plain silent sit is less studied. Stop if it brings up distress.',
+      text: 'Sit quietly for 10 or 20 minutes; the light stays off. Taught meditation programmes show small-to-moderate drops in anxiety, depression and pain in randomised trials. A plain silent sit is less studied. Stop if it brings up distress. Not a treatment.',
       src: 'Goyal et al., JAMA Internal Medicine, 2014' }
   };
   var PATTERN_ORDER = ['pomodoro', '52-17', '50-10', '90-20', 'coherent', 'box', '478', 'sigh', 'sit'];
@@ -3729,7 +3735,7 @@
     { id: 'focus', name: 'Focus',
       note: 'Short breaks tend to leave people less tired and more energetic, but their effect on how much gets done is small or unclear. In small student studies, fixed breaks and breaks taken at will have each come out ahead; no schedule is proven best.' },
     { id: 'calm', name: 'Calm',
-      note: 'Breathing exercises have been tested in small randomised trials. Pooled, they show a small-to-moderate drop in reported stress, but the patterns are rarely compared with each other, and none is a treatment.' }
+      note: 'Breathing exercises have been tested in small randomised trials. Taken together, they show a small-to-moderate drop in reported stress, but the patterns are rarely compared with each other, and none is a treatment.' }
   ];
   function patternOf(id) { return Object.prototype.hasOwnProperty.call(PATTERNS, id) ? PATTERNS[id] : null; }
   /** Whether the glass's figures are still pattern p's: a Focus one all four (work, rest, rounds, long break); a Calm one no rest, any length. */
@@ -3765,7 +3771,7 @@
 
   /* the menu: a sheet of the nine, each with a "?" that folds its card open under it */
   var sheetPatterns = $('sheet-patterns'), patBody = sheetPatterns.querySelector('.pat-body');
-  var pat = { built: false, open: null, pinned: false, timer: 0 };   // the card open (one at a time), whether a press holds it
+  var pat = { built: false, open: null, peek: null, timer: 0, hide: 0 };   // the card a press holds open (one at a time); the one passing under a resting pointer
   function patEl(tag, cls, text) {
     var el = document.createElement(tag);
     if (cls) el.className = cls;
@@ -3801,7 +3807,7 @@
         var row = patEl('div', 'pat-row'), pick = patEl('button', 'pat-pick'), fig = patEl('span', 'pat-fig', p.fig);
         pick.type = 'button';
         pick.dataset.pattern = id;
-        pick.setAttribute('aria-label', p.name + ', ' + (p.rest ? seqSpoken(p.work, p.rest, p.rounds, p.long) : saySpan(p.work)));
+        pick.setAttribute('aria-label', p.name + ', ' + (p.say ? p.say + ', ' : '') + (p.rest ? seqSpoken(p.work, p.rest, p.rounds, p.long) : saySpan(p.work)));   // the row's figures in words ("in 4, out 6")
         pick.appendChild(patEl('span', 'pat-name', p.name));
         if (p.len) fig.appendChild(patEl('span', p.fig ? 'pat-len' : '', p.len));
         pick.appendChild(fig);
@@ -3819,32 +3825,41 @@
       });
       patBody.appendChild(box);
     });
-    // a mouse or a pen resting on a "?" opens its card for as long as it stays (a finger never hovers)
+    // a mouse or a pen resting on a "?" shows its card over the list for as long as it stays there or on
+    // the card (a finger never hovers: its tap is a press)
     Array.prototype.forEach.call(patBody.querySelectorAll('.pat-q'), function (q) {
       var card = $(q.getAttribute('aria-controls'));
       q.addEventListener('pointerenter', function (e) {
         if (e.pointerType !== 'mouse' && e.pointerType !== 'pen') return;
-        clearTimeout(pat.timer);
+        clearTimeout(pat.timer); clearTimeout(pat.hide);   // (a card passing from the "?" before stays until this one shows)
+        if (pat.peek && pat.peek !== card && !card.hidden) patUnpeek();   // (this one is pinned, under its row already)
         pat.timer = setTimeout(function () { if (card.hidden) patOpenCard(card, false); }, 220);
       });
       q.addEventListener('pointerleave', function (e) {
+        if (e.pointerType !== 'mouse' && e.pointerType !== 'pen') return;
         clearTimeout(pat.timer);
-        if (pat.open === card && !pat.pinned && !(e.relatedTarget && card.contains(e.relatedTarget))) patFold();
+        patLeft(e.relatedTarget);
+      });
+      card.addEventListener('pointerenter', function (e) {
+        if ((e.pointerType === 'mouse' || e.pointerType === 'pen') && pat.peek === card) clearTimeout(pat.hide);
       });
       card.addEventListener('pointerleave', function (e) {
-        if (e.pointerType !== 'mouse' && e.pointerType !== 'pen') return;
-        if (pat.open === card && !pat.pinned && !(e.relatedTarget && q.contains(e.relatedTarget))) patFold();
+        if ((e.pointerType === 'mouse' || e.pointerType === 'pen') && pat.peek === card) patLeft(e.relatedTarget);
       });
     });
   }
   function patQOf(card) { return patBody.querySelector('.pat-q[aria-controls="' + card.id + '"]'); }
-  /** Card open (the one open before folds); pinned: by a press, so the pointer leaving keeps it. */
+  /**
+   * Card open. Pinned (a press): under its row, the one held open, brought into view. Not pinned (a
+   * pointer resting on its "?"): passing, over the list (patPeek), so nothing under the pointer moves.
+   */
   function patOpenCard(card, pinned) {
+    if (!pinned) { patPeek(card); return; }
+    patUnpeek();
     if (pat.open && pat.open !== card) patFold();
     card.hidden = false;
-    pat.open = card; pat.pinned = pinned;
+    pat.open = card;
     patQOf(card).setAttribute('aria-expanded', 'true');
-    if (!pinned) return;                                // (under a resting pointer nothing moves: the "?" would slip from under it)
     // brought into view inside the sheet, which scrolls on a short screen (the sheet's head stays)
     var b = patBody.getBoundingClientRect(), r = card.getBoundingClientRect();
     var by = r.bottom > b.bottom ? Math.min(r.bottom - b.bottom, r.top - b.top) : r.top < b.top ? r.top - b.top : 0;
@@ -3854,17 +3869,56 @@
     var card = pat.open;
     if (!card) return;
     card.hidden = true;
-    pat.open = null; pat.pinned = false;
+    pat.open = null;
     patQOf(card).setAttribute('aria-expanded', 'false');
   }
+  /**
+   * A passing card: the same card, lifted over the list beside its row (below it, or above it where the
+   * sheet has no room below), from the rows' left edge up to the "?" column, which it never covers. The
+   * rows, the sheet's scroll and a pinned card stay as they are. Keyboard and screen readers have the
+   * pinned card only (a press): this one is hidden from them, and its "?" is not marked expanded.
+   */
+  function patPeek(card) {
+    patUnpeek();
+    var q = patQOf(card), row = q.parentNode.getBoundingClientRect(), qr = q.getBoundingClientRect();
+    var s = sheetPatterns.getBoundingClientRect(), b = patBody.getBoundingClientRect();
+    card.classList.add('peek');
+    card.setAttribute('aria-hidden', 'true');
+    card.style.left = (b.left - s.left + 4) + 'px';
+    card.style.width = (qr.left - 9 - b.left - 4) + 'px';   // (the "?" is 26 px in a 44 px target: 9 px each side)
+    card.hidden = false;
+    var h = card.offsetHeight, below = b.bottom - row.bottom, above = row.top - b.top, top;
+    if (h <= below) top = row.bottom;
+    else if (h <= above) top = row.top - h;
+    else top = Math.max(s.top, Math.min(below >= above ? row.bottom : row.top - h, s.bottom - h));   // (a short sheet: inside it all the same)
+    card.style.top = (top - s.top) + 'px';
+    pat.peek = card;
+  }
+  function patUnpeek() {
+    var card = pat.peek;
+    clearTimeout(pat.hide);
+    if (!card) return;
+    pat.peek = null;
+    card.hidden = true;
+    card.classList.remove('peek');
+    card.removeAttribute('aria-hidden');
+    card.style.left = card.style.width = card.style.top = '';
+  }
+  /** The pointer left a "?" or its passing card for `to`: the card goes, unless `to` is one of the two (a moment's grace to cross between them). */
+  function patLeft(to) {
+    var card = pat.peek;
+    if (!card || (to && (card.contains(to) || patQOf(card).contains(to)))) return;
+    clearTimeout(pat.hide);
+    pat.hide = setTimeout(patUnpeek, 80);                // (time to cross the 9 px between them, not long enough to linger)
+  }
+  patBody.addEventListener('scroll', function () { if (pat.peek) patUnpeek(); }, { passive: true });   // (it stands beside its row: a scroll takes it away)
   patBody.addEventListener('click', function (e) {
     var q = e.target.closest('.pat-q');
     if (q) {
-      // a press: a folded card opens and stays; one a pointer opened stays; one that stays folds
+      // a press: a card not held (folded, or passing under a resting pointer) opens under its row and stays; the one held folds
       var card = $(q.getAttribute('aria-controls'));
       clearTimeout(pat.timer);
-      if (card.hidden) patOpenCard(card, true);
-      else if (!pat.pinned) pat.pinned = true;
+      if (pat.open !== card) patOpenCard(card, true);
       else patFold();
       return;
     }
@@ -3878,7 +3932,7 @@
     buzz(8);
     if (!pat.built) buildPatterns();
     clearTimeout(pat.timer);
-    patFold();
+    patFold(); patUnpeek();
     Array.prototype.forEach.call(patBody.querySelectorAll('.pat-pick'), function (b) {
       if (b.dataset.pattern === settings.pattern) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current');
     });
@@ -3894,7 +3948,7 @@
     sheetPatterns.style.top = '';
     sheetPatterns.style.top = sheetPatterns.offsetTop + 'px';   // (with its bottom at the foot, its height is now fixed)
   }
-  window.addEventListener('resize', function () { if (sheetOpen === sheetPatterns) patHold(); });
+  window.addEventListener('resize', function () { if (sheetOpen === sheetPatterns) { patUnpeek(); patHold(); } });
 
   /* ---- sheets ------------------------------------------------------- */
   /**
@@ -4666,10 +4720,12 @@
     $('seq-hint').hidden = draft.rest > 0;              // Rounds and Long break take the hint's place: nothing in the sheet moves
     $('rounds-row').hidden = !draft.rest;
     $('long-row').hidden = !draft.rest;
+    $('long-why').hidden = longOn;                      // "with 2 rounds or more" under the name while the long break cannot be set (it fits the row's height)
     var b = document.querySelectorAll('#seq button');
     for (var i = 0; i < b.length; i++) {
       var p = b[i].dataset.seq.split(':');
       b[i].setAttribute('aria-disabled', (p[0] === 'long' && !longOn) || draft[p[0]] === DRAFT_LIM[p[0]][+p[1] < 0 ? 0 : 1] ? 'true' : 'false');
+      if (p[0] === 'long') { if (longOn) b[i].removeAttribute('aria-describedby'); else b[i].setAttribute('aria-describedby', 'long-why'); }
     }
     previewCustom();
   }
