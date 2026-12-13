@@ -262,7 +262,10 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   each saving `spatial` and telling the sound engine `setSpatial`), after
   the Bowl level's, and `spatial` in the last save; the reset link's second
   tap saves only what it changes, and the switch is off by then, so its
-  entry is as it was. No other entry changed. A traced page is at
+  entry is as it was. No other entry changed. Both were made again for
+  release 1.23.1, engine build 12: the stamp "12" for "11" wherever a save
+  holds it (twelve places in the boot trace, one in the Tune trace), and
+  nothing else. A traced page is at
   noon (the recorder sets the hour of `new Date()`), so Daytime traces the
   same at any hour of the run.
   The two traces use three ports: the suite's own and the next two.
