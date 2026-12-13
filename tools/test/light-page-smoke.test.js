@@ -73,6 +73,14 @@
  *             by a reload: the next open says so and R7 judges it; the run's offered results say it
  *             was under way; another tab's run under way (its lock held) is left alone (control: a
  *             page whose lock query is broken takes it for one cut short)
+ * 13 slow     a slow phone (page 6), by ?quick=1's pretended device (the work is submitted as it is; the page is told another
+ *             time): a unit of 232 ms is measured 1 against 3, never more than 3 composites in a command buffer, and the bar,
+ *             the row and the summary say so; 500 ms by single frames; 2000 ms not at all, and no composite reaches the 3x
+ *             target (control: the run of case 5, on the software adapter with no device pretended, keeps the sizes asked
+ *             for); the long run's burst the same way; the live loop keeps one frame in flight after a slow frame and
+ *             switches the light off after one too slow (control: before, two, and the light on); the thirty minutes say
+ *             first that the device is slow and start at a second tap; after the graphics stopped by themselves the next
+ *             open's buttons wait and say so, Copy results does not (control: a page asked for no wait)
  *
  *   node tools/test/light-page-smoke.test.js [--port 9825] [--out file.json] [--rebase]
  *     --out: SwiftShader's probe region means and the results, written there
@@ -184,7 +192,7 @@ async function main() {
   page.on('pageerror', function (e) { errors.push(e.message); pageErrors.push(e.message); });
   page.on('console', function (m) { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errors.push(m.text()); });
   var L = function (fn, a, ms, what) { return within(page.evaluate(fn, a), ms || 120000, what || 'the page'); };
-  var ctx2 = null, ctx3 = null, ctx4 = null;
+  var ctx2 = null, ctx3 = null, ctx4 = null, ctx5 = null, ctx6 = null;
   try {
     /* ---- 1 load ---- */
     await page.goto(URL0);
@@ -730,6 +738,135 @@ async function main() {
       JSON.stringify({ alongside: c3.r.crash.lastRun, kept: kept4, broken: c4.r.crash.lastRun }));
     await c4.pg.close(); await hold.close();
     check(cErrors.length === 0, 'no page error on those pages', cErrors.join(' | '));
+
+    /* ---- 13 a slow phone (page 6): the pretended device of ?quick=1, each on a page of its own ---- */
+    ctx5 = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
+    await ctx5.grantPermissions(['clipboard-read', 'clipboard-write']);
+    var sErrors = [], s1 = await ctx5.newPage();
+    s1.on('pageerror', function (e) { sErrors.push('slow: ' + e.message); });
+    await s1.goto(URL0);
+    await within(s1.evaluate(function () { return window.__light.ready; }), 180000, 'ready (slow)');
+    var MS = await import(path.join(ROOT, 'lab', 'light', 'measure.mjs'));
+    /** Costs' first row (the composite at 3x, f32, step2) with a unit said to take ms, a plain open's sizes asked for; Stop after that row. */
+    var firstRow = async function (ms) {
+      await s1.evaluate(function (v) { window.__light.pretend({ ms: v, full: true }); window.__light.stopAt('composite'); window.__light.timed(); }, ms);
+      await s1.evaluate(sampleBar);
+      var tapped = await tap(s1, '#b-costs');
+      await barSays(s1, '^Costs', 120000);
+      await atRest(s1);
+      return s1.evaluate(function (t) {
+        return { tapped: t, r: window.__light.results(), timed: window.__light.timed().filter(function (x) { return x.label === 'light-test/composite'; }), summary: window.__light.summary(),
+          rows: Array.prototype.map.call(document.querySelectorAll('#r-costs .kv'), function (d) { return d.children[0].textContent + ' | ' + d.children[1].textContent; }) };
+      }, tapped).then(async function (o) { o.bars = (await s1.evaluate(barsOf)).map(function (b) { return b.text; }).filter(Boolean); return o; });
+    };
+    var unitsOf = function (o) { return o.timed.map(function (x) { return x.units; }).join(); }, at3 = function (o) { return o.timed.filter(function (x) { return x.share === 1; }); };
+    var f232 = await firstRow(232), w232 = f232.r.costs.composite || [], x232 = w232[0] || {};
+    var mostUnits = Math.max.apply(null, f232.timed.map(function (x) { return x.units; }));
+    check(f232.tapped === true && w232.length === 1 && Math.abs(x232.ms - 232) < 1e-6 && x232.small === 1 && x232.big === 3 && x232.rounds === 6 && x232.by === 'bursts' && x232.reduced === true &&
+          unitsOf(f232) === '1,1,1,1,3' + ',1,3'.repeat(6) && f232.timed[0].share < 0.5 && at3(f232).length === f232.timed.length - 1 && mostUnits === 3 && mostUnits * 232 <= MS.BURST_BUDGET_MS,
+      'a unit of 232 ms (a slow phone\'s composite at 3x), a plain open\'s 8 against 32 asked for: one composite at 2x first, two alone at 3x, then 1 against 3, six rounds; never more than ' + mostUnits + ' in a command buffer (' + mostUnits * 232 + ' ms held, at most 800; page 5 put 32 there, 7424 ms)',
+      JSON.stringify({ row: x232, units: unitsOf(f232) }));
+    var bar232 = 'Costs: the composite at 3x, f32, step2 (slow here: 1 against 3). This device is slow: Costs takes about 3 minutes here.';
+    check(f232.bars.indexOf(bar232) >= 0 && f232.bars.some(function (b) { return /^Costs: the composite at 3x, f32, step2$/.test(b); }) && f232.rows.indexOf('composite 3x f32 step2 | 232.000 ms (1 against 3)') >= 0 &&
+          f232.summary.indexOf('\nCosts (bursts sized to this device so that none holds the graphics over 0.8 s; the composite at 3x: 1 against 3 in one command buffer, 6 rounds, the median difference; ms each):\n  composite: 3x f32 step2 232.000 (1 against 3)') >= 0 &&
+          / \(measured by bursts of 1 against 3\)$/.test(f232.r.verdicts.R1.says),
+      '... and the page says so: the bar "' + bar232 + '", section 3\'s row "232.000 ms (1 against 3)", the summary\'s line and R1', JSON.stringify({ bars: f232.bars, rows: f232.rows.slice(0, 2), R1: f232.r.verdicts.R1.says }));
+    // (control: the run of case 5, this machine's software adapter with no device pretended: the sizes asked for, nothing said)
+    check(comp.length >= 4 && comp.every(function (x) { return x.small === 1 && x.big === 3 && x.rounds === 2 && x.by === 'bursts' && x.reduced === false; }) && /\nCosts \(bursts of 8 and 32 in one command buffer, 10 rounds, the median difference; ms each\):/.test(summary) &&
+          !/slow here|sized to this device|single frames|against/.test(summary.split('\n').filter(function (l) { return /^Costs|^  composite/.test(l); }).join('\n')),
+      'control: with no device pretended (case 5\'s run, the software adapter left to the sizes asked for) each row keeps 1 against 3, two rounds, not made smaller, and the summary\'s line is page 5\'s word for word', JSON.stringify(comp.map(function (x) { return [x.small, x.big, x.rounds, x.reduced]; })));
+    var f500 = await firstRow(500), x500 = (f500.r.costs.composite || [])[0] || {};
+    check(Math.abs(x500.ms - 500) < 1e-6 && x500.by === 'single frames' && x500.reduced === true && x500.fixed === undefined && unitsOf(f500) === '1,1,1,1' && at3(f500).length === 3 &&
+          f500.rows.indexOf('composite 3x f32 step2 | 500.000 ms (single frames)') >= 0 && f500.bars.indexOf('Costs: the composite at 3x, f32, step2 (slow here: single frames). This device is slow: Costs takes about 3 minutes here.') >= 0 &&
+          f500.summary.indexOf('; the composite at 3x: single frames, the median of 3; ms each):') > 0,
+      'a unit of 500 ms (two do not fit 0.8 s): the row is the median of three single composites, one in each command buffer, and says "single frames" (the bar, the row, the summary)', JSON.stringify({ row: x500, units: unitsOf(f500), bars: f500.bars }));
+    var f2000 = await firstRow(2000), x2000 = (f2000.r.costs.composite || [])[0] || {}, slowSays = 'n/a: too slow to measure safely here (one would take about 2000 ms)';
+    check(x2000.ms === slowSays && x2000.small === undefined && x2000.by === undefined && at3(f2000).length === 0 && unitsOf(f2000) === '1,1' && f2000.rows.indexOf('composite 3x f32 step2 | ' + slowSays) >= 0 &&
+          f2000.r.verdicts.R1.ok === null && !f2000.r.errors.some(function (e) { return /too slow/.test(e); }) && f2000.r.log.some(function (l) { return /costs, the composite at 3x, f32, step2: too slow to measure safely here/.test(l); }) &&
+          f2000.summary.indexOf('\nCosts (bursts sized to this device so that none holds the graphics over 0.8 s; ms each):\n  composite: 3x f32 step2 ' + slowSays) >= 0,
+      'a unit of 2000 ms: the composite at 2x, timed twice, says one at 3x would take about 2000 ms, so none is submitted at 3x (' + at3(f2000).length + ' there); the row says "' + slowSays + '", R1 is not judged, and it is no error of the page', JSON.stringify({ row: x2000, timed: f2000.timed, R1: f2000.r.verdicts.R1 }));
+    await s1.close();
+    // the long run's burst, the thirty minutes' warning, the live loop's guard
+    var s2 = await ctx5.newPage();
+    s2.on('pageerror', function (e) { sErrors.push('slow 2: ' + e.message); });
+    await s2.goto(URL0);
+    await within(s2.evaluate(function () { return window.__light.ready; }), 180000, 'ready (slow 2)');
+    var g0 = await s2.evaluate(function () { return window.__light.frames(1).then(function () { return window.__light.guard(); }); });
+    await s2.evaluate(function () { window.__light.pretend({ ms: 232, full: true, liveMs: 200 }); window.__light.timed(); window.__sP = window.__light.run('long'); });
+    await s2.waitForFunction(function () { var r = window.__light.results(); return r.long.bursts && r.long.bursts.length >= 1; }, null, { timeout: 240000, polling: 100 }).catch(function () {});
+    var lb1 = await s2.evaluate(function () { return { burst: (window.__light.results().long.bursts || [])[0], timed: window.__light.timed().filter(function (x) { return x.label === 'light-test/long burst'; }).map(function (x) { return x.units; }).join() }; });
+    var tStop = await tap(s2, '#b-stop');
+    await within(s2.evaluate(function () { return window.__sP; }), 300000, 'the long run stopped');
+    await atRest(s2);
+    var lbx = lb1.burst || {};
+    check(Math.abs(lbx.ms - 232) < 1e-6 && lbx.small === 1 && lbx.big === 3 && lbx.rounds === 3 && lbx.reduced === true && lbx.used === 3 && lb1.timed === '1,1,1,3,1,3,1,3,1,3' && tStop === true,
+      'the long run\'s burst with a unit of 232 ms: two composites alone, then 1 against 3, three rounds (about 4 s of pause), never more than 3 in a command buffer; its row says how it was measured', JSON.stringify(lb1));
+    // (the page's own first frames after the run: the pretended frame of 200 ms is known again)
+    await s2.evaluate(function () { return window.__light.frames(2); });
+    await s2.evaluate(function () { document.getElementById('s4').scrollIntoView(); });
+    var endedBefore = await s2.evaluate(function () { return window.__light.results().long.ended; }), tW = await tap(s2, '#b-long');
+    await s2.waitForTimeout(500);
+    var w1 = await s2.evaluate(function () { return { b: window.__light.buttons(), measuring: document.body.classList.contains('measuring'), ended: window.__light.results().long.ended }; });
+    var bLong = w1.b.list.filter(function (x) { return x.id === 'b-long'; })[0] || {};
+    check(tW === true && w1.b.longWarn === MS.longWarnSays(200) && /^This device draws the light in 200 ms a frame \(about 5 a second\)\./.test(w1.b.longWarn) && bLong.text === 'Start anyway (30 minutes)' && !bLong.disabled && !w1.measuring && w1.ended === endedBefore,
+      'the thirty minutes on a device whose frame with the light takes 200 ms: the first tap of Start says so ("' + String(w1.b.longWarn).slice(0, 90) + '...") and starts nothing; the button then reads "Start anyway (30 minutes)" (control: cases 9 and 12 above, the software adapter left alone, started at the first tap)',
+      JSON.stringify(w1));
+    var tW2 = await tap(s2, '#b-long');
+    await s2.waitForFunction(function () { return window.__light.results().long.ended === 'running'; }, null, { timeout: 120000, polling: 100 }).catch(function () {});
+    var w2 = await s2.evaluate(function () { return { b: window.__light.buttons(), ended: window.__light.results().long.ended }; });
+    await tap(s2, '#b-stop');
+    await atRest(s2);
+    check(tW2 === true && w2.ended === 'running' && w2.b.longWarn === '' && w2.b.list.filter(function (x) { return x.id === 'b-long'; })[0].text === 'Start (30 minutes)', '... and the second tap starts them all the same, the warning gone', JSON.stringify(w2.ended));
+    await s2.evaluate(function () { window.__light.pretend({ liveMs: 900 }); return window.__light.frames(1); });
+    var g1 = await s2.evaluate(function () { return { g: window.__light.guard(), live: window.__light.live() }; });
+    await s2.evaluate(function () { window.__light.pretend({ liveMs: 1600 }); return window.__light.frames(2); });
+    var g2 = await s2.evaluate(function () { return { g: window.__light.guard(), live: window.__light.live(), errors: window.__light.results().errors }; });
+    await s2.evaluate(function () { return window.__light.frames(1); });
+    var g3 = await s2.evaluate(function () { return window.__light.live(); });
+    check(g0.queue === 2 && g0.last && g0.last.ms > 0 && g1.g.queue === 1 && g1.live.lightOn === true && g2.live.lightOn === false && g2.errors.indexOf(MS.lightSlowSays(1600)) >= 0 && g3.simTime > g2.live.simTime && g3.on,
+      'the live loop\'s guard: after a frame said to take 900 ms one frame may be in flight, not two, and the light stays on; after one with the light said to take 1600 ms the light is switched off ("' + MS.lightSlowSays(1600) + '") and Real sand carries on; before, two in flight (control: the software adapter\'s own frame, ' + Math.round(g0.last ? g0.last.ms : 0) + ' ms, left alone)',
+      JSON.stringify({ before: g0, at900: g1.g, at1600: g2.g, lightOn: [g1.live.lightOn, g2.live.lightOn] }));
+    await s2.close();
+    // the wait after the graphics stopped by themselves (?quick=1 waits only when asked: &cool= seconds)
+    ctx6 = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
+    await ctx6.grantPermissions(['clipboard-read', 'clipboard-write']);
+    var COOL = URL0 + '&cool=45', k1 = await ctx6.newPage();
+    k1.on('pageerror', function (e) { sErrors.push('wait 1: ' + e.message); });
+    await k1.goto(COOL);
+    await within(k1.evaluate(function () { return window.__light.ready; }), 180000, 'ready (wait 1)');
+    var bK0 = await k1.evaluate(function () { return window.__light.buttons().list; }), tK = await tap(k1, '#b-costs'), inK = await barSays(k1, '^Costs: the composite at 3x, f32, step2', 120000);
+    await k1.waitForTimeout(300);
+    await k1.evaluate(function () { window.__light.loseByItself(); });
+    await k1.waitForTimeout(2500);
+    await k1.close();
+    var k2 = await ctx6.newPage();
+    k2.on('pageerror', function (e) { sErrors.push('wait 2: ' + e.message); });
+    await k2.goto(COOL);
+    await within(k2.evaluate(function () { return window.__light.ready; }), 180000, 'ready (wait 2)');
+    var bK = await k2.evaluate(function () { return { list: window.__light.buttons().list, copy: { text: document.getElementById('b-copy-top').textContent, disabled: document.getElementById('b-copy-top').disabled }, cooling: window.__light.guard().cooling,
+      log: window.__light.results().log.filter(function (l) { return /the measures wait/.test(l); }) }; });
+    var tWait = await k2.click('#b-costs', { timeout: 1500 }).then(function () { return 'tapped'; }, function () { return 'cannot be tapped'; }), dK = await k2.evaluate(domOf);
+    var waitRe = /^The graphics stopped a moment ago\. To be safe, wait \d+ s before you measure again\.$/;
+    // (a page of the same storage asked for no wait: ?quick=1 without &cool=)
+    var k3 = await ctx6.newPage();
+    k3.on('pageerror', function (e) { sErrors.push('wait 3: ' + e.message); });
+    await k3.goto(URL0);
+    await within(k3.evaluate(function () { return window.__light.ready; }), 180000, 'ready (wait 3)');
+    var bK3 = await k3.evaluate(function () { return window.__light.buttons().list; });
+    await k3.close();
+    check(tK === true && inK && bK0.every(function (x) { return !x.disabled && !waitRe.test(x.text); }) && bK.list.length === 6 && bK.list.every(function (x) { return x.disabled && waitRe.test(x.text); }) && bK.cooling > 0 && bK.cooling <= 45000 &&
+          bK.copy.text === 'Copy results' && !bK.copy.disabled && tWait === 'cannot be tapped' && !dK.measuring && dK.lastSays.length === 1 && bK.log.length === 1 &&
+          bK3.every(function (x) { return !x.disabled && !waitRe.test(x.text); }),
+      'the graphics stopped by themselves during Costs; the page opened again within the wait: every section\'s button says "' + (bK.list[0] && bK.list[0].text) + '" and cannot be tapped, Copy results can, and the earlier open\'s results are offered (controls: before the loss the buttons read their labels; a page asked for no wait measures at once)',
+      JSON.stringify({ wait: bK.list.map(function (x) { return [x.id, x.disabled, x.text]; }), copy: bK.copy, tap: tWait, none: bK3.map(function (x) { return x.disabled; }), log: bK.log }));
+    await k2.waitForFunction(function () { return !document.getElementById('b-costs').disabled; }, null, { timeout: 60000, polling: 250 }).catch(function () {});
+    var bK2 = await k2.evaluate(function () { return window.__light.buttons().list; }), tAfter = await tap(k2, '#b-rhythm');
+    await atRest(k2, 60000);
+    var rK2 = await k2.evaluate(function () { return window.__light.results().rhythm.kind; });
+    check(bK2.every(function (x) { return !x.disabled; }) && bK2[0].text === 'Measure the quick ones (about 2 minutes)' && bK2[3].text === 'Measure (about a minute)' && tAfter === true && !!rK2,
+      '... and once the wait is over the buttons read their labels again and measure (the rhythm, by its button)', JSON.stringify(bK2.map(function (x) { return [x.id, x.disabled, x.text]; })));
+    await k2.close();
+    check(sErrors.length === 0, 'no page error on those pages', sErrors.join(' | '));
   } catch (e) {
     check(false, 'no exception', e && e.stack ? e.stack.split('\n').slice(0, 4).join(' | ') : String(e));
   } finally {
