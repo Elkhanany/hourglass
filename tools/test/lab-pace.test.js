@@ -25,6 +25,14 @@
  * would catch. From full to calm the budget, substeps a frame, is scaled with the frame's
  * time, so calm's first frames run the 16 substeps they need (control: unscaled, 9, 10, 10, ...).
  *
+ * The bound in time (1.23.1, pace.slow): on a chip that takes 40 ms a substep (the work of one
+ * command buffer: F + c ms a substep) the first two buffers are committed before anything is
+ * measured; no buffer after them holds over 0.3 s of work, in each model and at both display
+ * rates, and the frames keep coming. Control: without the bound the same chip is given buffers
+ * of over 0.3 s for seconds more (the budget learns only from frames skipped). And where a
+ * substep takes 0.5 ms (every chip the first checks model: no frame near 250 ms) the bound is
+ * never set and every frame has the very substeps it has without it.
+ *
  *   node tools/test/lab-pace.test.js
  */
 'use strict';
@@ -66,7 +74,10 @@ function simulate(P, o) {
   var capNow = function () { return Math.max(1, Math.round(capBase * rate.hz / base)); };
   var capAllocHz = Math.max(1, Math.round(capBase * top / base));
   var budgetNow = function () { return rule === 'new' ? pace.budget : old.budget; };
-  var capFrame = function () { var b = budgetNow(); return isFinite(b) ? Math.max(1, Math.min(capNow(), b)) : capNow(); };
+  // (the bound in time, pace.slow, as the app's _capFrame takes it; o.noSlow: without it, for a control)
+  var slowNow = function () { return rule === 'new' && !o.noSlow ? pace.slow : Infinity; };
+  var capFrame = function () { var b = Math.min(budgetNow(), slowNow()); return isFinite(b) ? Math.max(1, Math.min(capNow(), b)) : capNow(); };
+  var bufs = [];
   var simTime = 0, acc = 0, lastNow = 0, lastSteps = 0, gpuFree = 0, events = [];
   var frames = 0, skips = 0, simSum = 0, lags = [], minBudget = Infinity, peak = 0;
   var need = Math.ceil(base * Tdisp / 1000);
@@ -97,7 +108,7 @@ function simulate(P, o) {
     if (rule === 'new') P.paceBudget(pace, { now: now, need: need, top: capAllocHz, last: lastSteps });
     // chooseRate's hold under the budget (main.mjs)
     rate.held = 0;
-    var b = budgetNow(), hzCap = isFinite(b) ? b * 1000 / Tdisp : Infinity, w = rates.find(function (h) { return h >= want; }) || rates[rates.length - 1];
+    var b = Math.min(budgetNow(), slowNow()), hzCap = isFinite(b) ? b * 1000 / Tdisp : Infinity, w = rates.find(function (h) { return h >= want; }) || rates[rates.length - 1];
     if (rule === 'new') { var c = P.capRate(rate, { rates: rates, want: w, hz: rate.hz, hzCap: hzCap, now: now }); if (c.held) { rate.held = c.held; w = c.want; } }
     else if (w > hzCap) { var x = rates.filter(function (h) { return h <= hzCap; }).pop() || rates[0]; if (x < w) { rate.held = w; w = x; } }
     if (w >= rate.hz) { rate.hz = w; rate.downAt = simTime + 0.3; }
@@ -111,12 +122,14 @@ function simulate(P, o) {
     var tSub = now + 1.0, seq = rule === 'new' ? P.paceSubmit(pace, tSub) : (pace.inflight++, 0);
     peak = Math.max(peak, pace.inflight);
     events.push({ t: doneAt(tSub, steps), steps: steps, tSub: tSub, seq: seq });
+    bufs.push({ t: now, steps: steps, work: o.F + o.c * steps });
     if (now > 4000) { frames++; simSum += steps / rate.hz; if (isFinite(budgetNow())) minBudget = Math.min(minBudget, budgetNow()); }
   }
   var wall = (tEnd - 4000) / 1000;
   lags.sort(function (a, b) { return a - b; });
   return { fps: frames / wall, display: 1000 / Tdisp, simReal: simSum / wall, hz: rate.hz, budget: budgetNow(), minBudget: minBudget, need: need,
-    lag: lags.length ? lags[lags.length >> 1] : NaN, peak: peak, skipped: skips / Math.max(1, skips + frames) };
+    lag: lags.length ? lags[lags.length >> 1] : NaN, peak: peak, skipped: skips / Math.max(1, skips + frames),
+    bufs: bufs, slow: pace.slow, slowCuts: pace.slowCuts };
 }
 
 function f2(x) { return (Math.round(x * 100) / 100).toString(); }
@@ -151,6 +164,29 @@ async function main() {
       log('  ' + hzDisp + ' Hz ' + model + ', a GPU that cannot keep up (1.76 ms a substep; it can give ' + f2(can) + ' of the base rate): ' + desc(h));
       check(h.peak <= Q && h.lag <= 2 * (3 + 1.76 * Math.max(h.budget, h.need)) + T && h.fps >= 0.6 * h.display && h.simReal >= 0.75 * can,
         hzDisp + ' Hz ' + model + ', a GPU that cannot keep up: frames keep coming (' + f2(h.fps) + ' fps), lag within 2 frames of its work and one display frame (' + f2(h.lag) + ' ms), sim/real ' + f2(h.simReal) + ' (it can give ' + f2(can) + ')');
+    });
+  });
+  // the bound in time
+  var worst = function (r, from) { return r.bufs.slice(from).reduce(function (m, b) { return Math.max(m, b.work); }, 0); };
+  [30, 60].forEach(function (hzDisp) {
+    ['prop', 'floor', 'vsync'].forEach(function (model) {
+      var o = { Tdisp: 1000 / hzDisp, model: model, c: 40, F: 3, queue: Q, secs: 30 };
+      var r = simulate(P, o), ctl = simulate(P, Object.assign({ noSlow: true }, o));
+      var name = hzDisp + ' Hz ' + model + ', a chip that takes 40 ms a substep';
+      log('  ' + name + ': ' + r.bufs.slice(0, 12).map(function (b) { return Math.round(b.t) + ':' + b.steps; }).join(' ') + ' ... (ms:substeps); without the bound ' +
+        ctl.bufs.slice(0, 12).map(function (b) { return Math.round(b.t) + ':' + b.steps; }).join(' '));
+      check(worst(r, 0) > 300 && worst(r, 2) <= 300 && isFinite(r.slow) && r.slow >= 1 && r.bufs.length > 100 && r.peak <= Q,
+        name + ': the first two buffers hold up to ' + Math.round(worst(r, 0)) + ' ms of work; none of the ' + (r.bufs.length - 2) + ' after them holds over 300 ms (the most ' + Math.round(worst(r, 2)) + ' ms; at most ' + r.slow + ' substeps a frame at the end)');
+      check(worst(ctl, 2) > 300, 'control, the same without the bound: buffers of up to ' + Math.round(worst(ctl, 2)) + ' ms after the first two');
+    });
+    [[0.5, 1.5], [0.40, 1.5], [0.593, 3]].forEach(function (cf) {
+      ['prop', 'floor', 'vsync'].forEach(function (model) {
+        var o = { Tdisp: 1000 / hzDisp, model: model, c: cf[0], F: cf[1], queue: Q };
+        var r = simulate(P, o), ctl = simulate(P, Object.assign({ noSlow: true }, o));
+        var steps = function (x) { return x.bufs.map(function (b) { return b.steps; }).join(); };
+        check(r.slow === Infinity && r.slowCuts === 0 && r.bufs.length > 300 && steps(r) === steps(ctl),
+          hzDisp + ' Hz ' + model + ' c=' + cf[0] + ' F=' + cf[1] + ': no frame takes 250 ms, the bound in time is never set, and all ' + r.bufs.length + ' frames have the substeps they have without it');
+      });
     });
   });
   // capRate: the rate does not hop between rungs as the budget moves
