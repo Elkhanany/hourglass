@@ -43,16 +43,21 @@ button:disabled { opacity: 0.45; }
 #result[hidden], #start[hidden], #nogpu[hidden] { display: none; }
 .wrap { max-width: 640px; margin: 0 auto; }
 h1 { font-size: 24px; margin: 0 0 12px; }
-#verdict { font-size: 34px; font-weight: 700; margin: 4px 0 8px; }
+#verdict { font-size: 44px; font-weight: 800; line-height: 1.1; margin: 4px 0 12px; }
 #low { font-size: 20px; font-weight: 600; color: var(--mid); margin: 0 0 8px; }
 #low[hidden], button[hidden] { display: none; }
-#verdict.stopped { font-size: 28px; color: var(--fg); }
+#verdict.stopped { font-size: 32px; color: var(--fg); }
+#notes { font-size: 18px; font-weight: 600; margin: 0 0 12px; }
+#notes:empty, #speed:empty { display: none; }
+#intro { position: fixed; left: 16px; right: 16px; bottom: calc(env(safe-area-inset-bottom) + 96px); margin: 0; padding: 12px 14px; border-radius: 14px; background: var(--card); color: var(--fg); font-size: 18px; }
+#intro p { margin: 0 0 6px; } #intro p:last-child { margin: 0; }
+#intro[hidden] { display: none; }
 #verdict.fits { color: var(--good); } #verdict.tight { color: var(--mid); } #verdict.nofit { color: var(--bad); }
 #plain { font-size: 20px; margin: 0 0 16px; }
 .rows { display: grid; gap: 10px; margin: 0 0 16px; }
 .row { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; }
 .row h2 { font-size: 18px; margin: 0 0 6px; }
-.big { font-size: 32px; font-weight: 700; line-height: 1.1; }
+.big { font-size: 24px; font-weight: 700; line-height: 1.2; }
 .unit { font-size: 16px; font-weight: 400; color: var(--dim); }
 .facts { margin: 6px 0 0; padding: 0; list-style: none; color: var(--dim); font-size: 16px; }
 .small { color: var(--dim); font-size: 15px; }
@@ -67,6 +72,7 @@ h1 { font-size: 24px; margin: 0 0 12px; }
 <body>
 <canvas id="scene"></canvas>
 <div id="overlay"><p id="line">Starting...</p></div>
+<div id="intro"><p>One tap measures how fast this phone draws the sand: today's flat sand and the 3D sand.</p><p>It takes about a minute. Put the phone down and do not touch it until the result shows.</p></div>
 <div id="start"><button id="b-go" disabled>Starting...</button></div>
 <div id="result" hidden>
   <div class="wrap">
@@ -74,6 +80,8 @@ h1 { font-size: 24px; margin: 0 0 12px; }
     <p id="low" hidden></p>
     <p id="verdict"></p>
     <p id="plain"></p>
+    <p id="notes"></p>
+    <p id="speed" class="small"></p>
     <div id="rows" class="rows"></div>
     <button id="b-copy">Copy the result</button>
     <p id="copied" class="small"></p>
@@ -82,7 +90,7 @@ h1 { font-size: 24px; margin: 0 0 12px; }
     <p id="about" class="small"></p>
   </div>
 </div>
-<div id="nogpu" hidden><p>This browser has no WebGPU: the page cannot measure here.</p></div>
+<div id="nogpu" hidden><p>This browser has no WebGPU: the page cannot measure here.<br><span class="small">Open it in Safari on an iPhone with iOS 26.</span></p></div>
 <script src="../../glass/shapes.js"></script>
 <script type="module" src="sand3d-fps.mjs"></script>
 </body>

@@ -37,6 +37,11 @@
  * waits race the interruption, so a hidden page's GPU promise that never settles does not leave it measuring. A
  * display drawing at 30 a second (its frame 25 ms or more: Low Power Mode) is said above the verdict.
  *
+ * Only a run whose four parts all finished gives a verdict; a light switched off by a failure counts as an interruption.
+ * Each run says the sand's speed (sand seconds over wall seconds: the pace cuts substeps when the GPU is behind, so frames
+ * a second can stay at 60 while a frame is too slow); a slope that is not positive is left out and said; two runs of a
+ * drawing more than 25 % apart are said. ?quick=1 adds a test hook, window.__fps.loseDevice.
+ *
  * Hosts read nothing of the light but its API (tools/test/light-unit.test.js, hostPeeks). This page
  * imports test-gpu.mjs for the device (openDevice) and the pass timer (passTimer), read only.
  *
@@ -80,6 +85,12 @@ const STILL_S = 1.5;
 const FITS_MS = 12, FRAME_MS = 1000 / 60;
 /** The display's frame at or above this (ms): drawing at 30 a second, as Low Power Mode makes an iPhone. */
 const LOW_POWER_MS = 25;
+/** This page's own stamp, in the copied text: raised whenever what it measures or how changes. */
+const PAGE_STAMP = 'frame-rate page 2';
+/** Per drawing, the two runs differ by more than this share: said (the phone may have warmed up). */
+const RUNS_APART = 0.25;
+const LOW_SAYS = 'This phone is drawing at 30 frames a second: Low Power Mode may be on. Turn it off and measure again.';
+const SPEED_SAYS = 'Frames a second can stay at 60 even when a frame is too slow, because the sand then takes fewer steps and falls more slowly; the verdict comes from the time a frame needs, not from frames a second.';
 
 const $ = id => document.getElementById(id);
 const P = globalThis.HourglassPhysics;       // glass/shapes.js: makeGeometry, profile
@@ -135,6 +146,8 @@ function takeWake() {
 function dropWake() { const w = wake; wake = null; if (w) w.release().catch(() => {}); }
 /** The run's line, with what to do when the screen may lock (the wake lock refused). */
 let wakeNote = '';
+/** The display drew at 30 a second before the tap (M.cadence of the last frames: Low Power Mode). */
+let lowBefore = false, runAt = '';
 const fail = s => { errors.push(s); console.warn('sand3d-fps: ' + s); };
 const say = s => { $('line').textContent = s && runOn && wakeNote ? s + ' ' + wakeNote : s; };
 
@@ -190,6 +203,7 @@ function lightOff(e) {
   if (!live.lightOn) return;
   live.lightOn = false;
   fail('the light failed and was switched off: ' + String(e && e.message || e));
+  interrupt('light');
 }
 
 /* ---- the frame loop (test.mjs frame, without the Flip and the sand-alone canvas) ---- */
@@ -236,7 +250,7 @@ function frame(now, visible) {
   const seq = paceSubmit(pace, nowMs());
   live.lastSteps = steps;
   live.drawn++;
-  if (live.sink) live.sink.push({ t: now, drawn: true });
+  if (live.sink) live.sink.push({ t: now, drawn: true, steps });
   device.queue.onSubmittedWorkDone().then(() => {
     paceDone(pace, seq, steps, nowMs() - t0, T);
     if (!live.firstDone) { live.firstDone = true; afterFirst(); }
@@ -246,7 +260,10 @@ function frame(now, visible) {
 function capFrame() { return Number.isFinite(pace.budget) ? Math.max(1, Math.min(SET.cap, pace.budget)) : SET.cap; }
 /** After the first frame: the rest of the live optics (the env, the caustics), as test.mjs makes them. */
 let afterFirstP = null;
-function afterFirst() { afterFirstP = light.setQuality(FLAT).catch(e => fail('the live optics after the first frame: ' + String(e && e.message || e))); }
+function afterFirst() {
+  afterFirstP = light.setQuality(FLAT).catch(e => fail('the live optics after the first frame: ' + String(e && e.message || e)));
+  afterFirstP.then(() => { if (gone) return; const b = $('b-go'); b.textContent = 'Measure'; b.disabled = false; window.__fps.ready = true; });
+}
 /** The live loop stopped, nothing of it in flight (the bursts have the GPU to themselves). */
 async function pauseLive() {
   busy = true;
@@ -286,7 +303,7 @@ async function burstOf(rec) {
   await framesBurst(BURST.small, rec); await framesBurst(BURST.big, rec);
   const a = [], b = [];
   for (let r = 0; r < BURST.rounds; r++) { a.push(await framesBurst(BURST.small, rec)); b.push(await framesBurst(BURST.big, rec)); }
-  return M.burstOf(a, b, BURST.small, BURST.big);
+  return { ...M.burstOf(a, b, BURST.small, BURST.big), rawSmall: a, rawBig: b };
 }
 const encodeLight = (enc, target, pose, now) => {
   if (!HW.fencedEncode(light, enc, target, pose, { now, sandMoved: !STILL, slices: 1 }, e => { throw e; })) throw new Error('the light did not record');
@@ -325,11 +342,13 @@ async function passTimes(target, pose) {
   } finally { pt.destroy(); }
 }
 /** The animation frames of a window: frames drawn a second, the median and 95th percentile time between drawn frames. */
-function rafFigures(rows, ms) {
+function rafFigures(rows, ms, sim) {
   const drawn = rows.filter(r => r.drawn).map(r => r.t), d = M.intervalsOf(drawn), all = M.intervalsOf(rows.map(r => r.t));
+  const steps = rows.filter(r => r.drawn).map(r => r.steps);
   const span = drawn.length > 1 ? drawn[drawn.length - 1] - drawn[0] : ms;
   return { fps: drawn.length > 1 ? 1000 * (drawn.length - 1) / span : NaN, median: M.median(d), p95: M.percentile(d, 95),
-    drawn: drawn.length, skipped: rows.length - drawn.length, display: M.median(all) };
+    drawn: drawn.length, skipped: rows.length - drawn.length, display: M.median(all),
+    speed: STILL ? NaN : sim / (ms / 1000), steps: M.median(steps) };
 }
 
 const PLAN = [['flat', 1], ['3d', 1], ['3d', 2], ['flat', 2]];
@@ -337,17 +356,19 @@ const NAME = { flat: 'Flat sand', '3d': '3D sand' }, LOWER = { flat: 'flat sand'
 const ORD = { 1: 'first run', 2: 'second run' };
 
 async function run(wakeP) {
-  if (runOn || !live.on || gone) { if (wakeP) wakeP.then(dropWake); return; }
+  if (runOn || !live.on || gone || !live.lightOn || !afterFirstP) { if (wakeP) wakeP.then(dropWake); return; }
   runOn = true; stopWhy = null;
   stopped = new Promise((_, j) => { stopNow = j; }); stopped.catch(() => {});
-  $('start').hidden = true; $('result').hidden = true;
+  $('start').hidden = true; $('result').hidden = true; $('intro').hidden = true;
   const ts = gpu.granted.includes('timestamp-query'), runs = [];
   const t0 = nowMs();
+  runAt = new Date().toISOString();
+  lowBefore = M.cadence(M.intervalsOf(live.raf.slice(-120))).lowPower;
   try {
     wakeSays = await guard(wakeP || takeWake());
     wakeNote = wakeSays === 'held' ? '' : M.SCREEN_MAY_LOCK;
     if (document.hidden) interrupt('hidden');
-    if (afterFirstP) await guard(afterFirstP);
+    await guard(afterFirstP);
     // the 3D pipeline made first, and each drawing drawn a moment, so that no compile is timed
     say('Preparing the 3D sand...');
     await guard(light.setQuality(D3)); fill();
@@ -365,12 +386,12 @@ async function run(wakeP) {
       fill();
       await wait(SETTLE);
       await lightSettled(QUICK ? 1000 : 2000);
-      const rows = [], tw = nowMs();
+      const rows = [], tw = nowMs(), sim0 = live.simTime;
       live.sink = rows;
       await wait(MEASURE);
       live.sink = null;
       if (stopWhy) throw STOP;
-      row.raf = rafFigures(rows, nowMs() - tw);
+      row.raf = rafFigures(rows, nowMs() - tw, live.simTime - sim0);
       say(`Measuring ${i + 1} of ${PLAN.length}: ${LOWER[kind]}, its cost...`);
       await pauseLive();
       const target = makeTarget(), pose = poseNow();
@@ -379,11 +400,12 @@ async function run(wakeP) {
         row.frame = await frameBurst(target, pose);
         row.passes = ts ? await passTimes(target, pose).catch(e => { if (e === STOP) throw e; return 'n/a: ' + String(e && e.message || e); }) : null;
       } finally { target.destroy(); resumeLive(); }
+      if (stopWhy) throw STOP;
     }
     if (stopWhy) throw STOP;
     resultText = show(runs, nowMs() - t0);
   } catch (e) {
-    if (e !== STOP && !stopWhy) { fail('the measure stopped: ' + String(e && e.message || e)); resultText = show(runs, nowMs() - t0); }
+    if (e !== STOP && !stopWhy) { fail('the measure stopped: ' + String(e && e.message || e)); stopWhy = 'failed'; }
   } finally {
     live.sink = null;
     dropWake();
@@ -398,64 +420,80 @@ async function run(wakeP) {
 
 /* ---- the result ---- */
 const mean = a => { const v = a.filter(x => typeof x === 'number' && Number.isFinite(x)); return v.length ? v.reduce((s, x) => s + x, 0) / v.length : NaN; };
-const msOf = (runs, kind, key) => mean(runs.filter(r => r.kind === kind && r[key]).map(r => r[key].ms));
+/** A drawing's figure (key 'light' or 'frame'): the mean of its runs' positive slopes; dropped: how many were not positive; apart: the two differ by more than RUNS_APART. */
+function msOf(runs, kind, key) {
+  const all = runs.filter(r => r.kind === kind && r[key]).map(r => r[key].ms), ok = all.filter(v => fin(v) && v > 0);
+  const apart = ok.length === 2 && Math.abs(ok[0] - ok[1]) > RUNS_APART * Math.min(ok[0], ok[1]);
+  return { ms: mean(ok), dropped: all.length - ok.length, apart };
+}
 const fin = v => typeof v === 'number' && Number.isFinite(v);
 function verdictOf(y) {
-  if (!fin(y) || y <= 0) return { cls: '', says: 'Could not tell', word: 'could not tell' };
-  if (y <= FITS_MS) return { cls: 'fits', says: 'Fits', word: 'fits' };
-  if (y <= FRAME_MS) return { cls: 'tight', says: 'Tight', word: 'tight' };
-  return { cls: 'nofit', says: 'Does not fit', word: 'does not fit' };
+  if (!fin(y) || y <= 0) return { cls: '', says: 'Could not tell: measure again', word: 'could not tell' };
+  if (y <= FITS_MS) return { cls: 'fits', says: 'The 3D sand fits in a frame', word: 'fits' };
+  if (y <= FRAME_MS) return { cls: 'tight', says: 'The 3D sand is tight', word: 'tight' };
+  return { cls: 'nofit', says: 'The 3D sand does not fit in a frame', word: 'does not fit' };
 }
 function show(runs, ms) {
-  const x = msOf(runs, '3d', 'light') - msOf(runs, 'flat', 'light'), y = msOf(runs, '3d', 'frame'), yf = msOf(runs, 'flat', 'frame');
-  const v = verdictOf(y), done = runs.length === PLAN.length && runs.every(r => r.frame);
-  const disp = M.median(runs.filter(r => r.raf).map(r => r.raf.display)), lowPower = fin(disp) && disp >= LOW_POWER_MS;
-  const lowSays = 'This phone is drawing at 30 frames a second: Low Power Mode may be on. Turn it off and measure again.';
-  $('low').textContent = lowPower ? lowSays : ''; $('low').hidden = !lowPower;
+  const l3 = msOf(runs, '3d', 'light'), lf = msOf(runs, 'flat', 'light'), f3 = msOf(runs, '3d', 'frame'), ff = msOf(runs, 'flat', 'frame');
+  const x = l3.ms - lf.ms, y = f3.ms, yf = ff.ms, v = verdictOf(y);
+  const disp = M.median(runs.filter(r => r.raf).map(r => r.raf.display)), lowPower = lowBefore || (fin(disp) && disp >= LOW_POWER_MS);
+  const dropped = l3.dropped + lf.dropped + f3.dropped + ff.dropped, apart = l3.apart || lf.apart || f3.apart || ff.apart;
+  const notes = [];
+  if (dropped) notes.push(`${dropped === 1 ? 'One figure' : dropped + ' figures'} that came out zero or below ${dropped === 1 ? 'was' : 'were'} left out.`);
+  if (apart) notes.push('The two runs differ by more than 25 %: the phone may have warmed up. Measure again.');
+  $('low').textContent = lowPower ? LOW_SAYS : ''; $('low').hidden = !lowPower;
   $('b-copy').hidden = false;
   const plain = fin(x) && fin(y)
     ? `3D adds ${x >= 0.05 ? n(x, 1) + ' ms a frame' : 'no time that shows (' + n(x, 2) + ' ms a frame)'}. At 60 frames a second a frame has 16.7 ms; Real sand and the light take ${n(y, 1)} ms with the 3D sand.`
-    : 'The measure did not finish: tap Copy the result and send it.';
+    : 'The measure did not give its figures: measure again.';
   $('verdict').textContent = v.says; $('verdict').className = v.cls;
   $('plain').textContent = plain;
+  $('notes').textContent = notes.join(' '); $('speed').textContent = STILL ? '' : SPEED_SAYS;
   const box = $('rows'); box.innerHTML = '';
   for (const r of runs) {
     const d = document.createElement('div'); d.className = 'row';
     const h = document.createElement('h2'); h.textContent = `${NAME[r.kind]}, ${ORD[r.ord]}`;
     const b = document.createElement('div'); b.className = 'big';
-    b.innerHTML = `${n(r.raf && r.raf.fps, 0)} <span class="unit">frames a second</span>`;
+    const fps = r.raf && r.raf.fps;
+    if (fin(fps)) b.innerHTML = `${n(fps, 0)} <span class="unit">frames a second</span>`; else b.textContent = 'Frames a second: not measured';
     const ul = document.createElement('ul'); ul.className = 'facts';
     const li = t => { const e = document.createElement('li'); e.textContent = t; ul.append(e); };
-    if (r.raf) li(`A usual frame ${n(r.raf.median, 1)} ms; the slow ones ${n(r.raf.p95, 1)} ms`);
-    if (r.light) li(`The light's own work: ${n(r.light.ms, 2)} ms a frame`);
-    if (r.frame) li(`Sand and light together: ${n(r.frame.ms, 2)} ms a frame`);
+    const ms = (v, d) => fin(v) ? n(v, d) + ' ms' : 'not measured';
+    li(`A usual frame ${ms(r.raf && r.raf.median, 1)}; the slow ones ${ms(r.raf && r.raf.p95, 1)}`);
+    if (!STILL) li(`The sand at ${fin(r.raf && r.raf.speed) ? n(100 * r.raf.speed, 0) + ' %' : 'not measured'} of its speed`);
+    li(`The light's own work: ${fin(r.light && r.light.ms) && r.light.ms > 0 ? n(r.light.ms, 2) + ' ms a frame' : 'not measured'}`);
+    li(`Sand and light together: ${fin(r.frame && r.frame.ms) && r.frame.ms > 0 ? n(r.frame.ms, 2) + ' ms a frame' : 'not measured'}`);
     d.append(h, b, ul); box.append(d);
   }
   $('about').textContent = `${STILL ? 'Sand at rest' : 'Sand flowing'}, ${n(view.dpr, 2)} pixels a point${QUICK ? ', a quick run (its figures mean nothing)' : ''}. ` +
     'A usual frame and the slow ones (1 in 20) are the time between frames on screen; the light\'s own work and sand and light together are what the graphics chip needs a frame, without the screen\'s cap. Copy the result has every figure.';
   // the copied text: plain, every figure
   const L = [];
-  L.push('Sand frame rate: flat sand against 3D sand (lab/light/sand3d-fps.html)');
-  L.push(`When: ${new Date().toISOString()}`);
+  L.push(`Sand frame rate: flat sand against 3D sand (lab/light/sand3d-fps.html, ${PAGE_STAMP})`);
+  L.push(`When: ${new Date().toISOString()} (UTC), the run began ${runAt}`);
   L.push(`Device: ${navigator.userAgent}`);
-  L.push(`Pixel ratio: ${view.dpr} (window ${view.w} x ${view.h} CSS px, drawn at ${canvas.width} x ${canvas.height} px)`);
+  let st = null; try { st = light.sandTarget(); } catch (e) { /* (said as not known) */ }
+  L.push(`Screen: ${screen.width} x ${screen.height} points; pixel ratio ${view.dpr} (window ${view.w} x ${view.h} CSS px, drawn at ${canvas.width} x ${canvas.height} px); the light's sand layer ${st ? st.w + ' x ' + st.h : 'not known'} texels`);
   L.push(`Sand: ${STILL ? 'still (?still=1: the solver stopped, sandMoved false, the bursts too)' : 'moving (an hour\'s glass flowing freely, refilled at each run; bursts with sandMoved true)'}`);
   L.push(`Quick run: ${QUICK ? 'yes (?quick=1: figures mean nothing)' : 'no'}${OFFSCREEN ? '; drawn offscreen (?offscreen=1)' : ''}`);
   L.push(`3D quality: ${JSON.stringify(D3)}; flat: ${JSON.stringify(FLAT)}`);
   L.push(`Builds: light ${LIGHT_BUILD}, Real sand ${BUILD}`);
   const ai = gpu && gpu.info || {};
   L.push(`Adapter: ${[ai.vendor, ai.architecture, ai.device, ai.description].filter(Boolean).join(' / ') || 'not said'}${ai.fallback ? ' (a fallback adapter)' : ''}; timestamp-query ${gpu && gpu.granted.includes('timestamp-query') ? 'yes' : 'no'}; format ${format}`);
-  L.push(`Phases: settle ${SETTLE} ms, measured ${MEASURE} ms; bursts ${BURST.small} and ${BURST.big} frames, ${BURST.rounds} rounds, the light's clock ${STEP_MS} ms a frame; ${n(ms / 1000, 0)} s in all${done ? '' : ' (did not finish)'}`);
-  L.push(`Display: ${n(disp, 2)} ms a frame (${n(fin(disp) && disp > 0 ? 1000 / disp : NaN, 1)} a second), the median of the runs' animation frames${lowPower ? '. ' + lowSays : ''}`);
+  L.push(`Phases: settle ${SETTLE} ms, measured ${MEASURE} ms; bursts ${BURST.small} and ${BURST.big} frames, ${BURST.rounds} rounds, the light's clock ${STEP_MS} ms a frame; ${n(ms / 1000, 0)} s in all`);
+  L.push(`Display: ${n(disp, 2)} ms a frame (${n(fin(disp) && disp > 0 ? 1000 / disp : NaN, 1)} a second), the median of the runs' animation frames; before the tap ${lowBefore ? 'at 30 a second' : 'not at 30 a second'}${lowPower ? '. ' + LOW_SAYS + ' The bursts then ran on a throttled phone.' : ''}`);
   L.push(`Screen wake lock: ${wakeSays}`);
   L.push(`Verdict: ${v.word}`);
   L.push(plain);
   L.push(`X (3D light - flat light, ms a frame): ${n(x, 2)}; Y (sand and light with 3D, ms a frame): ${n(y, 2)}; the same with flat: ${n(yf, 2)}`);
+  if (notes.length) L.push(`Notes: ${notes.join(' ')} (left out: light 3D ${l3.dropped}, flat ${lf.dropped}; sand and light 3D ${f3.dropped}, flat ${ff.dropped}; more than 25 % apart: light 3D ${l3.apart}, flat ${lf.apart}; sand and light 3D ${f3.apart}, flat ${ff.apart})`);
+  if (!STILL) L.push(SPEED_SAYS);
   for (const r of runs) {
     L.push(`${NAME[r.kind]}, ${ORD[r.ord]}:`);
-    if (r.raf) L.push(`  as the app runs: ${n(r.raf.fps, 1)} frames a second (${r.raf.drawn} drawn, ${r.raf.skipped} skipped), frame median ${n(r.raf.median, 2)} ms, p95 ${n(r.raf.p95, 2)} ms, display ${n(r.raf.display, 2)} ms`);
-    if (r.light) L.push(`  light alone: ${n(r.light.ms, 3)} ms a frame (fixed ${n(r.light.fixed, 2)} ms; medians ${n(r.light.smallMs, 2)} / ${n(r.light.bigMs, 2)} ms for ${r.light.small} / ${r.light.big})`);
-    if (r.frame) L.push(`  sand and light: ${n(r.frame.ms, 3)} ms a frame (fixed ${n(r.frame.fixed, 2)} ms; medians ${n(r.frame.smallMs, 2)} / ${n(r.frame.bigMs, 2)} ms)`);
+    if (r.raf) L.push(`  as the app runs: ${n(r.raf.fps, 1)} frames a second (${r.raf.drawn} drawn, ${r.raf.skipped} skipped), frame median ${n(r.raf.median, 2)} ms, p95 ${n(r.raf.p95, 2)} ms, display ${n(r.raf.display, 2)} ms; sand speed ${STILL ? 'n/a (still)' : n(100 * r.raf.speed, 1) + ' % of real time'}, substeps a frame (median) ${n(r.raf.steps, 0)}`);
+    const raw = b => `raw ${b.rawSmall.map(t => n(t, 2)).join(' ')} / ${b.rawBig.map(t => n(t, 2)).join(' ')}`;
+    if (r.light) L.push(`  light alone: ${n(r.light.ms, 3)} ms a frame (fixed ${n(r.light.fixed, 2)} ms; medians ${n(r.light.smallMs, 2)} / ${n(r.light.bigMs, 2)} ms for ${r.light.small} / ${r.light.big}; ${raw(r.light)})`);
+    if (r.frame) L.push(`  sand and light: ${n(r.frame.ms, 3)} ms a frame (fixed ${n(r.frame.fixed, 2)} ms; medians ${n(r.frame.smallMs, 2)} / ${n(r.frame.bigMs, 2)} ms; ${raw(r.frame)})`);
     if (r.passes === null) L.push('  GPU pass times: not offered (no timestamp-query)');
     else if (typeof r.passes === 'string') L.push(`  GPU pass times: ${r.passes}`);
     else if (r.passes) L.push(`  GPU pass times (ms, median of ${r.passes.length ? r.passes[0].n : 0}): ${r.passes.map(p => `${p.label} ${n(p.ms, 3)}`).join(', ')}`);
@@ -463,21 +501,36 @@ function show(runs, ms) {
   L.push(`Errors: ${errors.length ? errors.join(' | ') : 'none'}`);
   const text = L.join('\n');
   $('text').value = text; $('text').hidden = true; $('copied').textContent = '';
-  $('result').hidden = false; $('result').scrollTop = 0; $('b-again').hidden = false;
+  $('result').hidden = false; $('result').scrollTop = 0; $('b-again').hidden = false; $('start').hidden = true;
   window.__fps.text = text; window.__fps.stopped = null; window.__fps.done = true;
   return text;
 }
 /** An interrupted run: one large plain line, no verdict and no figures. */
 function showStopped(why) {
-  const lost = why === 'lost' || gone;
-  $('verdict').textContent = lost ? 'The graphics stopped during the measurement. Reload the page and tap again.'
+  const lost = why === 'lost' || !!gone, dead = lost || !live.lightOn;
+  const says = lost ? (runOn ? 'The graphics stopped during the measurement. Reload the page and tap again.' : 'The graphics stopped. Reload the page.')
+    : why === 'light' || !live.lightOn ? 'The light stopped working during the measurement. Reload the page and tap again.'
+    : why === 'failed' ? 'The measurement failed. Tap to measure again.'
     : 'The screen went off during the measurement. Tap to measure again.';
-  $('verdict').className = 'stopped';
-  $('plain').textContent = ''; $('rows').innerHTML = ''; $('about').textContent = ''; $('copied').textContent = '';
-  $('low').hidden = true; $('b-copy').hidden = true; $('text').hidden = true; $('b-again').hidden = lost;
-  resultText = '';
+  say('');
+  $('verdict').textContent = says; $('verdict').className = 'stopped';
+  $('plain').textContent = ''; $('rows').innerHTML = ''; $('about').textContent = ''; $('copied').textContent = ''; $('notes').textContent = ''; $('speed').textContent = '';
+  $('low').hidden = true; $('text').hidden = true;
+  // (no figures; Copy the result carries only what happened and the errors, for a failure worth sending)
+  resultText = [`Sand frame rate (lab/light/sand3d-fps.html, ${PAGE_STAMP}): stopped, no figures`, `When: ${new Date().toISOString()} (UTC)`, `Why: ${says}`,
+    `Device: ${navigator.userAgent}`, `Screen: ${screen.width} x ${screen.height} points; pixel ratio ${view.dpr}`, `Errors: ${errors.length ? errors.join(' | ') : 'none'}`].join('\n');
+  $('b-copy').hidden = why === 'hidden';
+  offerReload(dead);
   $('result').hidden = false; $('result').scrollTop = 0;
-  window.__fps.stopped = lost ? 'lost' : 'hidden'; window.__fps.done = true;
+  window.__fps.stopped = lost ? 'lost' : why; window.__fps.text = resultText; window.__fps.done = true;
+}
+/** Measure again, or (the graphics gone, the light off) Reload in its place; the start button likewise. */
+function offerReload(dead) {
+  for (const id of ['b-again', 'b-go']) {
+    const b = $(id);
+    if (dead) { b.textContent = 'Reload'; b.disabled = false; b.onclick = () => location.reload(); }
+  }
+  $('b-again').hidden = false;
 }
 function copy() {
   const ta = $('text'), note = $('copied'), text = resultText;
@@ -492,8 +545,21 @@ function copy() {
 }
 
 /* ---- start ---- */
+/** The page did not start: the result screen with what happened, Copy the result, and Reload. */
+function bootFailed(says) {
+  if (window.__fps.failed) return;
+  say(''); $('start').hidden = true; $('intro').hidden = true;
+  $('verdict').textContent = says; $('verdict').className = 'stopped';
+  $('plain').textContent = ''; $('rows').innerHTML = ''; $('about').textContent = ''; $('notes').textContent = ''; $('speed').textContent = ''; $('low').hidden = true;
+  resultText = [`Sand frame rate (lab/light/sand3d-fps.html, ${PAGE_STAMP}): did not start`, `When: ${new Date().toISOString()} (UTC)`, `Why: ${says}`,
+    `Device: ${navigator.userAgent}`, `Screen: ${screen.width} x ${screen.height} points`, `Errors: ${errors.length ? errors.join(' | ') : 'none'}`].join('\n');
+  $('b-copy').hidden = false;
+  offerReload(true);
+  $('result').hidden = false;
+  window.__fps.failed = says; window.__fps.text = resultText;
+}
 function noWebGPU() {
-  $('nogpu').hidden = false; $('start').hidden = true; $('overlay').hidden = true; canvas.hidden = true;
+  $('nogpu').hidden = false; $('start').hidden = true; $('intro').hidden = true; $('overlay').hidden = true; canvas.hidden = true;
   window.__fps.nogpu = true;
 }
 async function boot() {
@@ -501,7 +567,7 @@ async function boot() {
   $('b-copy').onclick = copy;
   // (the wake lock asked in the tap's own handler: a browser grants it only to a user's gesture)
   $('b-go').onclick = () => { run(takeWake()); };
-  $('b-again').onclick = () => { run(takeWake()); };
+  $('b-again').onclick = () => { $('intro').hidden = true; run(takeWake()); };
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) interrupt('hidden');
     else if (runOn && wakeSays === 'held' && !wake) takeWake();
@@ -511,15 +577,19 @@ async function boot() {
   try { gpu = await G.openDevice(); }
   catch (e) {
     if (e && (e.code === 'noadapter' || e.code === 'nogpu')) { noWebGPU(); return; }
-    say('The graphics could not be opened: ' + String(e && e.message || e)); return;
+    bootFailed('The graphics could not be opened: ' + String(e && e.message || e)); return;
   }
   device = gpu.device; format = navigator.gpu.getPreferredCanvasFormat();
+  // (?quick=1 only, for the smoke run: the device lost as a phone can lose it)
+  if (QUICK) window.__fps.loseDevice = () => device.destroy();
   device.addEventListener('uncapturederror', e => fail('a GPU error: ' + String(e && e.error && e.error.message || e).slice(0, 160)));
   device.lost.then(info => {
     gone = info || {};
     interrupt('lost');
     fail('the graphics stopped: ' + String(info && info.message || info && info.reason || ''));
-    say('The graphics stopped. Reload the page and tap again.');
+    if (runOn) return;                     // (the run says it: showStopped)
+    say('');
+    if (live.on) showStopped('lost'); else bootFailed('The graphics stopped while the page was starting. Reload the page.');
   });
   try {
     if (!OFFSCREEN) ctx = HW.sceneContext(canvas, device, format);
@@ -546,11 +616,10 @@ async function boot() {
     live.on = true; window.__fps.started = true;
     HW.frames(frame);
     say('');
-    const b = $('b-go'); b.textContent = 'Measure (about a minute; put the phone down)'; b.disabled = false;
   } catch (e) {
     console.error(e);
     fail('could not start: ' + String(e && e.message || e));
-    say('The page could not start: ' + String(e && e.message || e));
+    bootFailed('The page could not start: ' + String(e && e.message || e));
   }
 }
 boot();
