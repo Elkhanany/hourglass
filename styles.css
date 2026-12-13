@@ -192,6 +192,7 @@ button:focus-visible, input:focus-visible, .wheel:focus-visible {
   will-change: opacity, transform;
 }
 #breath.in { opacity: 1; transform: scale(1.12); }
+#breath.half { opacity: 0.75; transform: scale(1.07); }      /* half swelled: cyclic sighing's first breath in */
 @media (orientation: landscape) {
   #breath { --b1: 52vh; --b2: 54vh; --b3: 60vh; }
 }
@@ -432,6 +433,10 @@ html[data-look="light"] #btn-look .ic-moon { display: none; }
 @media (min-width: 600px) {
   .panel { max-width: 560px; }
 }
+/* ... and wider still where there is room, so that the word "Patterns" shows beside them */
+@media (min-width: 900px) {
+  .panel { max-width: 660px; }
+}
 /* The narrowest phones: six two-digit pills ("99" in each, the quick durations being anyone's) and
    Custom still fit with no scroll, Custom without its icon */
 @media (max-width: 340px) {
@@ -461,6 +466,41 @@ html[data-look="light"] #btn-look .ic-moon { display: none; }
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), inset 0 -6px 10px rgba(0, 0, 0, 0.10);
 }
 .pill[aria-checked="true"] i { opacity: 0.75; }
+
+/* The Patterns pill (from 1.25.0): a glyph of a rhythm (work, rest, work), with its word on a wide bar.
+   A pattern in use takes the accent in its glyph and ring, not a fill: Custom stays the one filled pill. */
+#duration-row .pill-patterns { flex: none; margin-top: 2px; min-width: 0; width: auto; padding: 0 12px; gap: 6px; font-size: 14px; }
+#duration-row .pill-patterns .ic { stroke: currentColor; }
+#duration-row .pill-patterns.cur { color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); background: transparent; }
+html[data-look="light"] #duration-row .pill-patterns.cur { color: var(--accent-text); box-shadow: inset 0 0 0 1px var(--accent-text); }
+/* a bar between a phone's and a wide window's (a window of 600 to 900 px, a phone on its side): the
+   six keep their "m", the Patterns pill its glyph alone */
+@container (min-width: 520px) and (max-width: 619px) {
+  #duration-row .pill-patterns { width: 38px; padding: 0; }
+  #duration-row .pill-patterns .pat-word { display: none; }
+  #duration-row .pill-custom.long { padding: 0 8px; font-size: 12px; }   /* the longest ("99:59·60 ×12") without its icon */
+  #duration-row .pill-custom.long .ic { display: none; }
+}
+/* a phone's bar (and any bar as narrow): the glyph alone, and the pills a little closer, so all six,
+   the glyph and Custom fit with no scroll */
+@container (max-width: 519px) {
+  #durations { gap: 3px; padding: 2px 2px 9px 6px; }
+  #durations .pill { min-width: 30px; padding: 0 4px; }
+  #duration-row .pill-patterns { width: 32px; padding: 0; }
+  #duration-row .pill-patterns .pat-word { display: none; }
+  #duration-row .pill-custom { padding: 0 10px; }
+  #duration-row .pill-custom .ic { display: none; }
+  #duration-row .pill-custom.seq { padding: 0 8px; }
+  #duration-row .pill-custom.long { padding: 0 4px; font-size: 11.5px; }
+}
+@media (max-width: 340px) {
+  #durations .pill { min-width: 27px; padding: 0 3px; }
+  #duration-row .pill-patterns { width: 30px; }
+  #duration-row .pill-custom { padding: 0 7px; font-size: 13px; }
+  #duration-row .pill-custom.seq { font-size: 12px; padding: 0 6px; }
+  #duration-row { gap: 3px; }
+  #durations { padding: 2px 2px 9px 5px; }
+}
 
 #actions {
   display: grid;
@@ -538,6 +578,40 @@ html[data-look="light"] #btn-look .ic-moon { display: none; }
 }
 .sheet-body { overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; scrollbar-width: none; padding-bottom: 2px; }
 .sheet-body::-webkit-scrollbar { display: none; }
+
+/* The Patterns sheet: two groups of rows, a name to choose and a "?" that folds a short card open under it */
+.pat-head { display: flex; align-items: center; justify-content: space-between; }
+.pat-head h3 { margin-right: 0; }
+.pat-row { display: flex; align-items: center; gap: 4px; }
+.pat-pick {
+  flex: 1 1 auto; min-width: 0; min-height: 44px; padding: 0 4px;
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  border-radius: 12px; color: var(--ink); font-size: 16px; text-align: left;
+}
+.pat-pick .pat-name { min-width: 0; }
+.pat-pick[aria-current="true"] .pat-name { color: var(--accent); font-weight: 600; }
+html[data-look="light"] .pat-pick[aria-current="true"] .pat-name { color: var(--accent-text); }
+.pat-fig { flex: none; color: var(--ink-3); font-size: 14px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pat-len { margin-left: 0.6em; }
+.pat-q {
+  position: relative; flex: none; width: 26px; height: 26px; margin: 0 9px;
+  border-radius: 50%; box-shadow: inset 0 0 0 1px var(--hair);
+  display: flex; align-items: center; justify-content: center;
+  color: var(--ink-3); font-size: 13px; line-height: 1;
+}
+.pat-q::before { content: ''; position: absolute; inset: -9px; }   /* a 44 px target round the small ring */
+.pat-q[aria-expanded="true"] { color: var(--ink); }
+.pat-card {
+  margin: 0 0 8px 4px; padding: 2px 12px 4px;
+  border-left: 2px solid var(--hair);
+  font-size: 13px; line-height: 1.4; color: var(--ink-2);
+}
+.pat-card p { margin: 0 0 6px; }
+.pat-card p:last-child { margin-bottom: 0; }
+.pat-card .pat-aka, .pat-card .pat-ev { color: var(--ink-2); font-weight: 600; }
+.pat-card .pat-text { color: var(--ink); }
+.pat-card .pat-caution { color: var(--ink-2); }
+.pat-card .pat-src { color: var(--ink-3); font-size: 12px; }
 
 /* Tune: four tabs at one height. Its top edge sits 44 px under the glass's neck as it is drawn
    (app.js sets --tune-top: layout, placeTune), so the upper bulb, the neck and the stream stay in
@@ -1024,6 +1098,7 @@ html[data-look="light"] #breath {
     radial-gradient(var(--b2, 62%) 36% at 50% 64%, rgba(var(--glow), calc(var(--glow-a) * 1.05)), transparent 74%),
     radial-gradient(var(--b3, 70%) 52% at 50% 49%, rgba(var(--glow), calc(var(--glow-a) * 1.1)), rgba(70, 56, 36, 0.05) 46%, transparent 72%);
 }
+html[data-look="light"] #breath.half { opacity: 0.75; }     /* (half swelled on paper too: the same share of the wash) */
 html[data-look="light"] #shadow { background: radial-gradient(50% 50% at 50% 50%, rgba(50, 40, 28, 0.30), rgba(50, 40, 28, 0.12) 45%, transparent 72%); }
 html[data-look="light"] #readout { text-shadow: none; }
 html[data-look="light"] #app[data-state="running"] #status,
@@ -1185,6 +1260,6 @@ html.look-fade #toast {
   .hud, .sheet, #scrim, #toast, .pill, .act, .sands button, .finishes button, #quick button { transition-duration: 0.01s !important; }
   .edge { transition: none; }                                 /* Tune's edges appear and go, nothing fades */
   #zoom, #t-frac { transition-duration: 0.01s !important; }   /* the glass does not grow or shrink either */
-  #breath, #breath.in { transform: none; }                    /* a breath only brightens and dims */
+  #breath, #breath.in, #breath.half { transform: none; }      /* a breath only brightens and dims */
   #app.zen .hud > * { pointer-events: none; }                 /* dim at once: they take no taps */
 }

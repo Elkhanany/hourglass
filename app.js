@@ -74,7 +74,7 @@
   var btnPlay = $('btn-play'), btnFlip = $('btn-flip'), btnSand = $('btn-sand');
   var btnReset = $('btn-reset'), btnSettings = $('btn-settings');
   var btnMute = $('btn-mute'), btnTheme = $('btn-theme'), themeName = $('theme-name');
-  var durations = $('durations'), pillCustom = $('pill-custom'), customLabel = $('custom-label');
+  var durations = $('durations'), pillCustom = $('pill-custom'), customLabel = $('custom-label'), pillPatterns = $('pill-patterns');
   var scrim = $('scrim'), sheetSettings = $('sheet-settings'), sheetCustom = $('sheet-custom');
   var toastEl = $('toast'), veil = $('veil'), btnZen = $('btn-zen'), optTilt = $('opt-tilt');
 
@@ -682,8 +682,11 @@
     sweepDone();
   }
 
-  /** A new glass of `ms`. Followed by a rest (ms) it is a sequence of `rounds`; a plain duration ends one. */
-  function setDuration(ms, rest, rounds) {
+  /**
+   * A new glass of `ms`. Followed by a rest (ms) it is a sequence of `rounds`; a plain duration ends one.
+   * `keep`: a running glass starts the new one at once (as it always has; the default); false leaves it waiting.
+   */
+  function setDuration(ms, rest, rounds, keep) {
     ms = Math.max(10000, Math.min(5999000, Math.round(ms / 1000) * 1000));
     T.durationMs = ms;
     settings.durationMs = ms;
@@ -691,10 +694,12 @@
     seq.rounds = settings.rounds = seq.rest ? Math.max(1, Math.min(12, rounds | 0)) : 1;
     // the long break (settings.longMs, set before this by Custom's Set) only with a rest and two rounds or more
     seq.long = settings.longMs = seq.rest && seq.rounds >= 2 ? settings.longMs : 0;
+    checkPattern(false);                                // (a pattern its figures no longer fit is no longer the glass's)
     save();
     audio.prepareRest(seq.rest > 0);                    // (Birds: made now for a glass with a rest, let go for one without)
     syncPills();
-    reset(T.state === 'running');
+    lightApply();
+    reset(keep === undefined ? T.state === 'running' : keep);
   }
 
   /* ======================================================================
@@ -2455,15 +2460,38 @@
    *  comes from the wall clock every time, never from counting, so a late
    *  timer, a slow frame or a sleeping phone cannot shift a breath.
    * ==================================================================== */
-  var BREATHS = {                    // ms: in, hold, out, hold
-    calm: [4000, 0, 6000, 0],        // six breaths a minute
-    box: [4000, 4000, 4000, 4000],
-    deep: [4000, 7000, 8000, 0]
+  // A breath is a cycle of parts, each [ms, the glow's class at its end]: 'in' full, 'half' half
+  // swelled (styles.css, #breath.half), '' at rest. A part ending in the class it began with holds.
+  var PARTS = {
+    calm: [[4000, 'in'], [0, 'in'], [6000, ''], [0, '']],          // six breaths a minute: in 4, out 6
+    box: [[4000, 'in'], [4000, 'in'], [4000, ''], [4000, '']],     // in, hold, out, hold
+    deep: [[4000, 'in'], [7000, 'in'], [8000, ''], [0, '']],       // 4-7-8
+    sigh: [[2500, 'half'], [1000, 'in'], [6500, '']]               // cyclic sighing (a pattern's only): in, a top-up in, a long out
   };
-  // (a damaged setting may name anything: "constructor" is not a pattern)
-  if (!Object.prototype.hasOwnProperty.call(BREATHS, settings.breathPattern)) settings.breathPattern = 'calm';
+  // (a damaged setting may name anything: "constructor" is not a pattern; and Tune offers only the three paces)
+  if (['calm', 'box', 'deep'].indexOf(settings.breathPattern) < 0) settings.breathPattern = 'calm';
   var breathEl = $('breath');
   var breath = { on: false, t0: 0, n: NaN, timer: 0 };   // t0: when this run of breaths began (Date.now())
+  var light = { on: false, k: '' };                      // what lightApply last set: lit or not, and whose parts
+
+  /**
+   * Whether the glow breathes: a Calm pattern's own say (Coherent, Box, 4-7-8 and Cyclic sighing light it,
+   * a Quiet sit keeps it off), else the person's own switch. The switch itself is never written by a pattern.
+   */
+  function lightOn() {
+    var p = settings.pattern;
+    if (p === 'coherent' || p === 'box' || p === '478' || p === 'sigh') return true;
+    if (p === 'sit') return false;
+    return settings.breath;
+  }
+  /** Whose parts the glow breathes: a Calm pattern's, else the person's own pace. */
+  function lightKey() {
+    return { coherent: 'calm', box: 'box', '478': 'deep', sigh: 'sigh' }[settings.pattern] || settings.breathPattern;
+  }
+  function lightParts() { return PARTS[lightKey()]; }
+  /** The glow's class now: 'in', 'half' or ''. */
+  function curCls() { var cl = breathEl.classList; return cl.contains('in') ? 'in' : cl.contains('half') ? 'half' : ''; }
+  function setCls(c) { var cl = breathEl.classList; cl.toggle('in', c === 'in'); cl.toggle('half', c === 'half'); }
 
   /**
    * Begin the part of the breath the clock says it is in, and wait for the
@@ -2473,28 +2501,30 @@
   function breathStep(back) {
     clearTimeout(breath.timer);
     if (!breath.on || document.hidden) return;         // (no timers while away)
-    var p = BREATHS[settings.breathPattern], cycle = p[0] + p[1] + p[2] + p[3];
+    var P = lightParts(), L = P.length, cycle = 0, k;
+    for (k = 0; k < L; k++) cycle += P[k][0];
     var e = Date.now() - breath.t0, c = Math.floor(e / cycle), i = 0;
     e -= c * cycle;
-    while (e >= p[i]) { e -= p[i]; i++; }              // 0 in, 1 held full, 2 out, 3 held at rest
-    if (back === true || 4 * c + i !== breath.n) {
-      breath.n = 4 * c + i;
-      var cl = breathEl.classList, st = breathEl.style, from = i === 1 || i === 2, to = i < 2;
-      if (back === true || e > 300 || cl.contains('in') !== from) {
+    while (e >= P[i][0]) { e -= P[i][0]; i++; }        // (a part of 0 ms is passed over)
+    if (back === true || L * c + i !== breath.n) {
+      breath.n = L * c + i;
+      // each part goes from the class the part before ended in to its own
+      var st = breathEl.style, from = P[(i + L - 1) % L][1], to = P[i][1];
+      if (back === true || e > 300 || curCls() !== from) {
         // not straight from the part before: start from where this part starts
         st.transition = 'none';
-        cl.toggle('in', from);
+        setCls(from);
         void getComputedStyle(breathEl).opacity;       // (styles only, no layout)
       }
       st.transition = '';
       if (to !== from) {
         // late by e ms: the transition is entered that far in, and still ends on time
-        st.transitionDuration = p[i] + 'ms';
+        st.transitionDuration = P[i][0] + 'ms';
         st.transitionDelay = -e + 'ms';
-        cl.toggle('in', to);
+        setCls(to);
       }
     }
-    breath.timer = setTimeout(breathStep, p[i] - e);
+    breath.timer = setTimeout(breathStep, P[i][0] - e);
   }
   /**
    * Stop the glow where it is, so that what comes next starts from there and
@@ -2509,28 +2539,46 @@
   }
   /** From rest a breath begins by swelling; a new pattern chosen mid-breath goes on from where the glow is. */
   function breathBegin() {
-    var p = BREATHS[settings.breathPattern];
+    var P = lightParts(), toOut = 0;
+    // a glow swelled (wholly or by half) goes on from the first step out: back-dated by the parts before it
+    for (var k = 0; k < P.length && P[k][1] !== ''; k++) toOut += P[k][0];
     breathHold();
-    breath.t0 = Date.now() - (breathEl.classList.contains('in') ? p[0] + p[1] : 0);
+    breath.t0 = Date.now() - (curCls() !== '' ? toOut : 0);
     breath.n = NaN;
     breathStep();
   }
   /** Breathing only while the sand is running; otherwise the glow eases back to rest. */
   function breathSync() {
-    var want = settings.breath && T.state === 'running';
+    var want = lightOn() && T.state === 'running';
     if (want === breath.on) return;
     breath.on = want;
     if (want) breathBegin();
     else {
       clearTimeout(breath.timer);
       breathHold();
-      breathEl.classList.remove('in');                 // the stylesheet's own transition: slowly back
+      setCls('');                                      // the stylesheet's own transition: slowly back
     }
   }
-  /** The layer exists only while the switch is on (at rest it is clear). */
+  /** The layer exists only while the light is on (at rest it is clear). */
   function breathLayer(on) {
     breathEl.hidden = !on;
     if (on) void getComputedStyle(breathEl).opacity;   // its resting style, before it first swells
+  }
+  /**
+   * The light after its rule may have changed (a pattern chosen or ended, Tune's switch or pace): the layer
+   * shown at once, or hidden once the glow has eased back to rest; and new parts on a glow already breathing
+   * begin again from where the glow is (breathSync alone would carry the old rhythm on).
+   */
+  function lightApply() {
+    var on = lightOn(), k = on ? lightKey() : '';
+    if (on === light.on && k === light.k) return;
+    var again = on && light.on;                        // lit before and after: only the parts changed
+    light.on = on; light.k = k;
+    clearTimeout(breathHide);
+    if (on) breathLayer(true);
+    else breathHide = setTimeout(function () { breathLayer(false); }, 2600);
+    breathSync();
+    if (again && breath.on) breathBegin();
   }
 
   /* ======================================================================
@@ -3507,6 +3555,10 @@
     pillCustom.classList.toggle('seq', seq.rest > 0);
     app.classList.toggle('seq', seq.rest > 0);
     pillCustom.classList.toggle('long', customLabel.textContent.length > 9);
+    // the Patterns pill: its ring and glyph in the accent while a pattern is the glass's (Custom keeps the figures)
+    var pat = PATTERNS[settings.pattern];
+    pillPatterns.classList.toggle('cur', !!pat);
+    pillPatterns.setAttribute('aria-label', pat ? 'Patterns: ' + pat.name : 'Patterns');
   }
   /** A sequence in a few characters, for the Custom pill: "25·5 ×4" (minutes; with seconds, "1:30·5"); with a long break "25·5 ×4+". */
   function seqBrief(work, rest, rounds, long) {
@@ -3530,6 +3582,7 @@
     var pill = e.target.closest('.pill');
     if (!pill) return;
     buzz(8);
+    settings.pattern = ''; settings.longMs = 0;         // (a quick duration is no pattern, even one of the same length)
     setDuration(+pill.dataset.min * 60000);
   });
   /**
@@ -3552,6 +3605,218 @@
   // any length you like: the Custom button, or simply tap the time
   pillCustom.addEventListener('click', function () { buzz(8); openCustom(pillCustom); });
   $('readout').addEventListener('click', function () { buzz(8); openCustom(null); });
+
+  /* ---- patterns ----------------------------------------------------- */
+  // The Patterns pill (from 1.25.0): nine named patterns in two groups, each a glass the person could set
+  // with Custom, and a short card on what it is and how well it is supported (folded under its "?"). The
+  // card words are typed here from checked sources (the guide lists them in full); nothing is loaded.
+  // Choosing one fills the glass and leaves it waiting for Start; the pattern stays the glass's
+  // (settings.pattern) while its figures hold (checkPattern), and a Calm one lights the breathing glow its
+  // own way (lightOn) without touching the person's own breathing setting.
+  var POMODORO_ROW = '25/5';                     // the row's name: the figures, as its neighbours (the method's name is in its card)
+  var PATTERNS = {
+    pomodoro: { group: 'focus', name: POMODORO_ROW, work: 1500000, rest: 300000, rounds: 4, long: 900000, fig: '×4+15', len: '',
+      aka: 'Known as the Pomodoro Technique®',
+      ev: 'Tested in small studies',
+      text: '25 minutes of work, a 3–5 minute break; after four, a longer 15–30 minute break. Devised by Francesco Cirillo as a student in the late 1980s; described in his 2006 paper. Small student studies give mixed results against breaks taken at will.',
+      caution: 'Pomodoro Technique® is a trademark of Francesco Cirillo. This app is not affiliated with or endorsed by him.',
+      src: 'Cirillo, The Pomodoro Technique, 2006' },
+    '52-17': { group: 'focus', name: '52/17', work: 3120000, rest: 1020000, rounds: 1, long: 0, fig: '', len: '',
+      ev: 'A company\'s own data',
+      text: '52 minutes of work, 17 off. In 2014 DeskTime, a time-tracking company, reported this as the average rhythm of its top 10% of users, ranked by its own app-based score. Not peer-reviewed; its later data gave 112/26 (2021) and 75/33 (2025).',
+      src: 'DeskTime user data, 2014 (not peer-reviewed)' },
+    '50-10': { group: 'focus', name: '50/10', work: 3000000, rest: 600000, rounds: 1, long: 0, fig: '', len: '',
+      ev: 'A convention, no single source',
+      text: '50 minutes of work, a 10-minute break: a common rule of thumb with no single author. UK workplace guidance on screen work gives \'5–10 minutes after 50–60 minutes\' as an example of short, frequent breaks. Not tested as a timer pattern.',
+      src: 'Convention; cf. HSE screen-work guidance (L26), 2003' },
+    '90-20': { group: 'focus', name: '90/20', work: 5400000, rest: 1200000, rounds: 1, long: 0, fig: '', len: '',
+      ev: 'An idea from research, not tested as a timer',
+      text: '90 minutes of work, 20 of rest. Drawn from Kleitman\'s idea of a 90-minute rest–activity cycle, clear in sleep but unconfirmed when awake, and turned into a break rule by Rossi (1991). Not tested as a timer.',
+      src: 'Kleitman, 1982; Rossi & Nimmons, The 20-Minute Break, 1991' },
+    coherent: { group: 'calm', name: 'Coherent breathing', work: 300000, rest: 0, rounds: 1, long: 0, fig: '4·6', len: '5 min',
+      ev: 'Tested in trials, mostly with biofeedback',
+      text: 'Slow breathing at about six breaths a minute, here in for 4 seconds and out for 6. From heart-rhythm biofeedback research by Vaschillo and Lehrer. Trials, mostly with biofeedback and weeks of practice, show modest drops in stress and anxiety. Breathe gently; stop if dizzy.',
+      src: 'Lehrer, Vaschillo & Vaschillo, 2000; Lehrer et al. meta-analysis, 2020' },
+    box: { group: 'calm', name: 'Box breathing', work: 300000, rest: 0, rounds: 1, long: 0, fig: '4·4·4·4', len: '5 min',
+      ev: 'Tested in small studies',
+      text: 'Breathe in 4, hold 4, out 4, hold 4. Used for stress in police and military training, and named "box breathing" by former Navy SEAL Mark Divine. Small studies only; in one trial it did no better than brief meditation.',
+      caution: 'Shorten all counts if straining. Stop if dizzy.',
+      src: 'Divine, Unbeatable Mind; Balban et al., Cell Rep Med 2023' },
+    '478': { group: 'calm', name: '4-7-8 breathing', work: 76000, rest: 0, rounds: 1, long: 0, fig: '4·7·8 ×4', len: '',
+      ev: 'Tested in small studies',
+      text: 'In through the nose for 4, hold for 7, out through the mouth for 8, four times. Taught by physician Andrew Weil. A few small studies, mixed results. Weil suggests no more than four breaths at a time at first.',
+      caution: 'Light-headedness may occur at first; stop if dizzy.',
+      src: 'Weil, 4-7-8 Breath (patient handout, University of Arizona)' },
+    sigh: { group: 'calm', name: 'Cyclic sighing', work: 300000, rest: 0, rounds: 1, long: 0, fig: '', len: '5 min',
+      ev: 'Tested in one small trial',
+      text: 'Two breaths in through the nose, the second a short top-up, then a long, slow breath out. In one small Stanford trial (2023), 5 minutes a day lifted mood a little more than brief meditation; anxiety fell equally. The light\'s timing is ours.',
+      caution: 'Exhale slowly without forcing; stop if dizzy.',
+      src: 'Balban et al., Cell Reports Medicine, 2023' },
+    sit: { group: 'calm', name: 'Quiet sit', work: 600000, rest: 0, rounds: 1, long: 0, fig: '', len: '10 min',
+      ev: 'Taught programmes tested in trials',
+      text: 'Sit quietly for 10 or 20 minutes; the light stays off. Taught meditation programmes show small-to-moderate drops in anxiety, depression and pain in randomised trials. A plain silent sit is less studied. Stop if it brings up distress.',
+      src: 'Goyal et al., JAMA Internal Medicine, 2014' }
+  };
+  var PATTERN_ORDER = ['pomodoro', '52-17', '50-10', '90-20', 'coherent', 'box', '478', 'sigh', 'sit'];
+  var PATTERN_GROUPS = [
+    { id: 'focus', name: 'Focus',
+      note: 'Short breaks tend to leave people less tired and more energetic, but their effect on how much gets done is small or unclear. In small student studies, fixed breaks and breaks taken at will have each come out ahead; no schedule is proven best.' },
+    { id: 'calm', name: 'Calm',
+      note: 'Breathing exercises have been tested in small randomised trials. Pooled, they show a small-to-moderate drop in reported stress, but the patterns are rarely compared with each other, and none is a treatment.' }
+  ];
+  function patternOf(id) { return Object.prototype.hasOwnProperty.call(PATTERNS, id) ? PATTERNS[id] : null; }
+  /** Whether the glass's figures are still pattern p's: a Focus one all four (work, rest, rounds, long break); a Calm one no rest, any length. */
+  function patternFits(p) {
+    if (p.group === 'calm') return !settings.restMs;
+    return settings.durationMs === p.work && settings.restMs === p.rest && settings.rounds === p.rounds && settings.longMs === p.long;
+  }
+  /** The pattern ends where its figures no longer fit (it is only ever cleared here, never set). `saving`: save it too. */
+  function checkPattern(saving) {
+    if (!settings.pattern) return false;
+    var p = patternOf(settings.pattern);
+    if (p && patternFits(p)) return false;
+    settings.pattern = '';
+    if (saving) save();
+    return true;
+  }
+  /** A pattern chosen: the glass filled with it, waiting for Start, whatever it was doing. */
+  function choosePattern(id) {
+    var p = patternOf(id);
+    if (!p) return;
+    settings.longMs = p.long;                           // (before setDuration, whose save writes all of them)
+    settings.pattern = id;
+    setDuration(p.work, p.rest, p.rounds, false);
+  }
+  /** Tune's breathing touched: a Calm pattern's light gives way to the person's own (the glass keeps its time). True if one ended. */
+  function endCalm() {
+    var p = patternOf(settings.pattern);
+    if (!p || p.group !== 'calm') return false;
+    settings.pattern = ''; save();
+    syncPills();
+    return true;
+  }
+
+  /* the menu: a sheet of the nine, each with a "?" that folds its card open under it */
+  var sheetPatterns = $('sheet-patterns'), patBody = sheetPatterns.querySelector('.pat-body');
+  var pat = { built: false, open: null, pinned: false, timer: 0 };   // the card open (one at a time), whether a press holds it
+  function patEl(tag, cls, text) {
+    var el = document.createElement(tag);
+    if (cls) el.className = cls;
+    if (text) el.textContent = text;
+    return el;
+  }
+  /** A "?" for the card `cardId`, said "About <name>". */
+  function patQ(cardId, name) {
+    var q = patEl('button', 'pat-q', '?');
+    q.type = 'button';
+    q.setAttribute('aria-expanded', 'false');
+    q.setAttribute('aria-controls', cardId);
+    q.setAttribute('aria-label', 'About ' + name);
+    return q;
+  }
+  function buildPatterns() {
+    pat.built = true;
+    PATTERN_GROUPS.forEach(function (g) {
+      var box = patEl('div', 'pat-group'), head = patEl('div', 'pat-head'), h = patEl('h3', '', g.name);
+      box.setAttribute('role', 'group');
+      box.setAttribute('aria-labelledby', 'pat-h-' + g.id);
+      h.id = 'pat-h-' + g.id;
+      head.appendChild(h);
+      head.appendChild(patQ('pat-card-' + g.id, g.name));
+      box.appendChild(head);
+      var note = patEl('div', 'pat-card');
+      note.id = 'pat-card-' + g.id; note.hidden = true;
+      note.appendChild(patEl('p', 'pat-text', g.note));
+      box.appendChild(note);
+      PATTERN_ORDER.forEach(function (id) {
+        var p = PATTERNS[id];
+        if (p.group !== g.id) return;
+        var row = patEl('div', 'pat-row'), pick = patEl('button', 'pat-pick'), fig = patEl('span', 'pat-fig', p.fig);
+        pick.type = 'button';
+        pick.dataset.pattern = id;
+        pick.setAttribute('aria-label', p.name + ', ' + (p.rest ? seqSpoken(p.work, p.rest, p.rounds, p.long) : saySpan(p.work)));
+        pick.appendChild(patEl('span', 'pat-name', p.name));
+        if (p.len) fig.appendChild(patEl('span', p.fig ? 'pat-len' : '', p.len));
+        pick.appendChild(fig);
+        row.appendChild(pick);
+        row.appendChild(patQ('pat-card-' + id, p.name));
+        box.appendChild(row);
+        var card = patEl('div', 'pat-card');
+        card.id = 'pat-card-' + id; card.hidden = true;
+        if (p.aka) card.appendChild(patEl('p', 'pat-aka', p.aka));
+        card.appendChild(patEl('p', 'pat-ev', p.ev));
+        card.appendChild(patEl('p', 'pat-text', p.text));
+        if (p.caution) card.appendChild(patEl('p', 'pat-caution', p.caution));
+        card.appendChild(patEl('p', 'pat-src', p.src));
+        box.appendChild(card);
+      });
+      patBody.appendChild(box);
+    });
+    // a mouse or a pen resting on a "?" opens its card for as long as it stays (a finger never hovers)
+    Array.prototype.forEach.call(patBody.querySelectorAll('.pat-q'), function (q) {
+      var card = $(q.getAttribute('aria-controls'));
+      q.addEventListener('pointerenter', function (e) {
+        if (e.pointerType !== 'mouse' && e.pointerType !== 'pen') return;
+        clearTimeout(pat.timer);
+        pat.timer = setTimeout(function () { if (card.hidden) patOpenCard(card, false); }, 220);
+      });
+      q.addEventListener('pointerleave', function (e) {
+        clearTimeout(pat.timer);
+        if (pat.open === card && !pat.pinned && !(e.relatedTarget && card.contains(e.relatedTarget))) patFold();
+      });
+      card.addEventListener('pointerleave', function (e) {
+        if (e.pointerType !== 'mouse' && e.pointerType !== 'pen') return;
+        if (pat.open === card && !pat.pinned && !(e.relatedTarget && q.contains(e.relatedTarget))) patFold();
+      });
+    });
+  }
+  function patQOf(card) { return patBody.querySelector('.pat-q[aria-controls="' + card.id + '"]'); }
+  /** Card open (the one open before folds); pinned: by a press, so the pointer leaving keeps it. */
+  function patOpenCard(card, pinned) {
+    if (pat.open && pat.open !== card) patFold();
+    card.hidden = false;
+    pat.open = card; pat.pinned = pinned;
+    patQOf(card).setAttribute('aria-expanded', 'true');
+    if (!pinned) return;                                // (under a resting pointer nothing moves: the "?" would slip from under it)
+    // brought into view inside the sheet, which scrolls on a short screen (the sheet's head stays)
+    var b = patBody.getBoundingClientRect(), r = card.getBoundingClientRect();
+    var by = r.bottom > b.bottom ? Math.min(r.bottom - b.bottom, r.top - b.top) : r.top < b.top ? r.top - b.top : 0;
+    if (by) { try { patBody.scrollBy({ top: by, behavior: reduceMotion ? 'auto' : 'smooth' }); } catch (err) { patBody.scrollTop += by; } }
+  }
+  function patFold() {
+    var card = pat.open;
+    if (!card) return;
+    card.hidden = true;
+    pat.open = null; pat.pinned = false;
+    patQOf(card).setAttribute('aria-expanded', 'false');
+  }
+  patBody.addEventListener('click', function (e) {
+    var q = e.target.closest('.pat-q');
+    if (q) {
+      // a press: a folded card opens and stays; one a pointer opened stays; one that stays folds
+      var card = $(q.getAttribute('aria-controls'));
+      clearTimeout(pat.timer);
+      if (card.hidden) patOpenCard(card, true);
+      else if (!pat.pinned) pat.pinned = true;
+      else patFold();
+      return;
+    }
+    var pick = e.target.closest('.pat-pick');
+    if (!pick) return;
+    buzz(8);
+    choosePattern(pick.dataset.pattern);
+    closeSheet();                                       // (the focus goes back to the pill)
+  });
+  pillPatterns.addEventListener('click', function () {
+    buzz(8);
+    if (!pat.built) buildPatterns();
+    clearTimeout(pat.timer);
+    patFold();
+    Array.prototype.forEach.call(patBody.querySelectorAll('.pat-pick'), function (b) {
+      if (b.dataset.pattern === settings.pattern) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current');
+    });
+    openSheet(sheetPatterns, pillPatterns);
+  });
 
   /* ---- sheets ------------------------------------------------------- */
   /**
@@ -4090,11 +4355,10 @@
     for (var i = 0; i < b.length; i++) b[i].setAttribute('aria-checked', b[i].dataset.breath === settings.breathPattern ? 'true' : 'false');
   }
   optBreath.addEventListener('change', function (e) {
+    endCalm();                                          // (the person's own breathing takes over from a Calm pattern's)
     settings.breath = e.target.checked; save();
     showBreath();
-    clearTimeout(breathHide);
     if (settings.breath) {
-      breathLayer(true);
       toast('Breathe in as the glow swells, out as it fades', 3600);   // (wrapped, "out as it fades" stays whole)
       // the choice has appeared under the switch: bring it into view if the sheet cuts it off
       var sb = sheetSettings.querySelector('.sheet-body');
@@ -4102,17 +4366,17 @@
       if (over > 0) {
         try { sb.scrollBy({ top: over, behavior: reduceMotion ? 'auto' : 'smooth' }); } catch (err) { sb.scrollTop += over; }
       }
-    } else {
-      breathHide = setTimeout(function () { breathLayer(false); }, 2600);   // once it has eased back to rest
     }
-    breathSync();
+    lightApply();                                       // (shown at once; hidden once it has eased back to rest)
   });
   $('breaths').addEventListener('click', function (e) {
     var b = e.target.closest('button');
-    if (!b || b.dataset.breath === settings.breathPattern) return;
+    if (!b) return;
+    var ended = endCalm();
+    if (b.dataset.breath === settings.breathPattern && !ended) return;
     settings.breathPattern = b.dataset.breath; save();
     showBreath();
-    if (breath.on) breathBegin();
+    lightApply();                                       // (a glow already breathing begins the new pace from where it is)
     buzz(8);
   });
 
@@ -4405,7 +4669,12 @@
   }
   window.addEventListener('keydown', function (e) {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
-    if (e.key === 'Escape') { if (sheetOpen) closeSheet(); else setZen(false); return; }
+    if (e.key === 'Escape') {
+      // in the Patterns sheet a card open folds first, the focus on its "?"; then the sheet closes
+      if (sheetOpen === sheetPatterns && pat.open) { var q = patQOf(pat.open); patFold(); try { q.focus(); } catch (err) {} return; }
+      if (sheetOpen) closeSheet(); else setZen(false);
+      return;
+    }
     if (e.key === 'Tab') { if (sheetOpen) keepTabIn(sheetOpen, e); return; }
     var tag = e.target && e.target.tagName;
     if (sheetOpen || tag === 'INPUT' || tag === 'BUTTON') return;
@@ -5135,6 +5404,7 @@
   sim.reset(grainsFor(T.durationMs));
   calibrate();
   T.rem = T.durationMs;
+  checkPattern(true);                                 // (a pattern whose figures were changed meanwhile is no longer the glass's)
   var restored = restoreSession();                     // pick up where the glass was left
   audio.setCracked(crackState());                      // a cracked glass rings dull from the start
   app.classList.toggle('zen-full', settings.zenFull);
@@ -5155,7 +5425,8 @@
   showRestSound();
   showBreath();
   showTab(settings.tuneTab);                           // Tune will open on the tab last used
-  breathLayer(settings.breath);
+  light.on = lightOn(); light.k = light.on ? lightKey() : '';
+  breathLayer(light.on);                               // (a Calm pattern's light, or the person's own)
   setMuted(settings.muted);
   setCharacter(settings.character);
   showQuick();
@@ -5224,7 +5495,7 @@
   window.Hourglass = {
     renderer: renderer, audio: audio, timer: T, flip: flip, stats: S, seq: seq,
     start: start, pause: pause, toggle: toggle, reset: reset,
-    flipNow: startFlip, setDuration: setDuration, setTheme: setTheme, setSand: setSand, dragSand: dragSand, setFinish: setFinish,
+    flipNow: startFlip, setDuration: setDuration, choosePattern: choosePattern, patterns: PATTERNS, setTheme: setTheme, setSand: setSand, dragSand: dragSand, setFinish: setFinish,
     topAt: topAt, remAt: remAt, grainsFor: grainsFor,
     wakeState: function () { return wakeState; }, grav: grav,
     motion: motion, body: body, room: room, spill: spill, perf: perf, breath: breath,

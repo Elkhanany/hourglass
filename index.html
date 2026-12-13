@@ -122,6 +122,11 @@
           <button class="pill" type="button" role="radio" aria-checked="false" data-quick="4"></button>
           <button class="pill" type="button" role="radio" aria-checked="false" data-quick="5"></button>
         </div>
+        <!-- named patterns (Focus, Calm): a menu, outside the durations' radio group -->
+        <button class="pill pill-patterns" id="pill-patterns" type="button" aria-haspopup="dialog" aria-label="Patterns">
+          <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h7M13 12h2.5M18.5 12H21"/></svg>
+          <span class="pat-word">Patterns</span>
+        </button>
         <button class="pill pill-custom" id="pill-custom" type="button" aria-pressed="false" aria-haspopup="dialog" aria-label="Custom duration">
           <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="7.2"/><path d="M12 9v4.2l2.6 1.6M9.5 3.2h5"/></svg>
           <span id="custom-label">Custom</span>
@@ -506,6 +511,18 @@
       </div>
       <button id="custom-set" class="cta" type="button">Set <span id="custom-preview">05:00</span></button>
     </div>
+  </section>
+
+  <!-- the named patterns: app.js fills the body on the first open (a pick and a "?" per row, the cards folded) -->
+  <section id="sheet-patterns" class="sheet" role="dialog" aria-modal="true" aria-labelledby="patterns-title" hidden>
+    <div class="grab" aria-hidden="true"></div>
+    <div class="sheet-head">
+      <h2 id="patterns-title">Patterns</h2>
+      <button class="icon-btn sheet-close" type="button" aria-label="Close">
+        <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg>
+      </button>
+    </div>
+    <div class="sheet-body pat-body"></div>
   </section>
 
   <div id="toast" role="status" aria-live="polite"></div>
