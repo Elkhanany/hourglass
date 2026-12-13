@@ -605,7 +605,8 @@ app's catch-up moves what is owed by a transfer.
 **CPU to GPU** (at launch with the switch on, and after a rebuild): the CPU
 sand keeps running and showing while the engine starts, however long that
 takes. `adopt()` fills the GPU from the CPU lattice at the counts of that
-moment and lets it settle 0.4 s of simulated time with the neck shut; the
+moment and lets it settle 0.4 s of simulated time with the neck shut (in
+runs of 8 substeps, each awaited, none while the page is hidden); the
 engine is `ready` once that bed is drawn. The app hands over in the next
 quiet frame (no Reset's sweep, no turn, no pour, no hand on the glass and
 the glass not moving on its own): `takeOver()` takes the CPU Sim's angle,
@@ -627,7 +628,14 @@ another grain does; so off is the app with nothing of the engine loaded.
 
 ### 7.9 Lost device and lifecycle
 
-A lost device, readbacks that stopped for 60 runs, or an error in a frame:
+A lost device, readbacks that stopped for 60 runs, or an error in a frame.
+From 1.23.1 a lost device is any `device.lost` the engine did not cause
+itself, whatever its reason: a browser whose graphics process was ended
+tells `destroyed`, as the device's own `destroy()` does, so the engine marks
+the devices it lets go and takes every other loss as one. It is told at
+once, awake or asleep. (A new engine's first second is not "coming into
+view": until 1.23.0 it counted as that, so each retried start had a free
+second of its own.)
 
 - **while hidden, or within 1 s of coming into view** (a lock, an app
   switch, iOS taking the graphics chip back): a lifecycle event. The CPU sand
@@ -636,8 +644,11 @@ A lost device, readbacks that stopped for 60 runs, or an error in a frame:
   handed the sand back (`onBack`). It does not count toward the limit below.
 - **otherwise:** the CPU sand takes over in the same frame, with the toast
   "Real sand paused: the graphics chip was reset", and the same rebuild after
-  2 s. A second such loss within 10 minutes is final: the classic sand for
-  the rest of the session, and Tune says so.
+  2 s, or later where the app says so (`opts.afterLoss`: from 1.23.1 the app
+  keeps one count of losses for the page session, makes no new device within
+  30 s of a loss and at most two in a session; see engines.md, "A lost
+  device"). A second such loss within 10 minutes is final: the classic sand
+  for the rest of the session, and Tune says so.
 - A rebuild that cannot open a device leaves the classic sand until the next
   launch, and says so.
 
@@ -972,6 +983,10 @@ of the work, so calm saves little on a long glass. At most two frames of work
 are in flight, and the substeps a frame may run (the GPU's budget) follow the
 back-pressure of frames skipped, not a timing (`realsand/pace.mjs`), never
 below the base rate's real-time need unless the GPU cannot give even that.
+Beside it, from 1.23.1, a bound in time: a frame whose work took over 250 ms
+from commit to done caps the next frames' substeps at what fits in 250 ms,
+and the cap rises again as frames come back fast (never set where frames
+are done within 250 ms).
 The beds' fastest falls (section 8, from build 8) add no dispatch to a
 substep: while a fall is possible, every second substep runs the spread's
 shift through its summing entry point instead of its plain one, and the run
@@ -1025,7 +1040,11 @@ meanwhile.
   is treated as hidden, below.
 - **Hidden or lost while starting:** started again once the page is in view
   (at most three times a session), since a home-screen app can stay alive
-  for days and "the next launch" can be far off.
+  for days and "the next launch" can be far off. From 1.23.1 a device lost
+  at any point of the start or of the first adoption is `lost`, also where
+  the dead device's work fails first (`compile`, `selftest`) or is never
+  answered; it is never counted as a failure, and its retry waits for the
+  session's rule (30 s after the loss).
 - **A stamp of another build:** the note says Real sand is updating; not
   counted.
 - **Anything else:** the CPU sand this session, the setting kept, the note

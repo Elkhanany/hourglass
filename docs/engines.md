@@ -1367,7 +1367,12 @@ tries again. The same failure from a start made again in a session that saw
 the chip reset, lost or not answering (the watchdog's new engine, the retry
 of a start the reset cut short) may only be the chip on its way back: it is
 neither kept nor counted, the report says *It could not restart; it will try
-again next launch*, and the classic sand runs for the session.
+again next launch*, and the classic sand runs for the session. The same
+where Real sand has run in this browser before (from 1.23.1; the first
+takeover stores `hourglass.realSandRan` beside the settings): the adapter it
+had then is not gone for good, and another page's crash may have taken the
+graphics for now. Nothing is kept for seven days; the report says *No
+graphics adapter at this launch; it will try again next launch*.
 Such a failure in a page that was put away since the
 start began is not believed (iOS may refuse an adapter to a page in the
 background): it is retried once in view. Any other failure at the start
@@ -1382,6 +1387,38 @@ with a toast (none around a lock or an app switch), and the GPU sand comes
 back when it can; a second reset within ten minutes leaves the classic sand
 for the rest of the session.
 
+A lost device (from 1.23.1, engine build 12). The browser tells the page
+that its device is lost (`device.lost`). Every loss the engine did not cause
+is a loss, whatever its reason. A browser whose graphics process was ended
+(iOS 27.2 was seen to end it when a command buffer was not done within
+3 s; it may be ended for another page's fault too) tells the reason `destroyed` with no message while
+the page lives on: the very reason the device's own `destroy()` gives, which
+the engine took for its own until 1.23.0, and went on drawing a dead device.
+Now the engine marks each device it lets go itself (`_letGo`: a software
+adapter refused, a start that failed, a loss already known, `destroy()`), and
+takes any other loss as one. The loss is told at once, with no run needed:
+a glass that waits, is paused or has finished (the engine asleep, making no
+run, so no rule that counts runs can see it) hands over to the classic sand
+as a running one does, with the same toast, so no empty glass stays on
+screen. A device lost while the engine starts (its pipelines, its self-test)
+or adopts the sand (the first fill, the settle) is a loss too, code `lost`,
+never a failure of the engine: `start()` and the settle wait on the device's
+loss beside the device's own answers, which a dead device may never give,
+and a failure that comes up to 250 ms before the loss is told is taken for
+the loss. Such a start is tried again and `realSandFails` is not raised.
+
+The session's rule (`realAfterLoss` in `app.js`). The app keeps one count of
+losses for the whole page session, whichever engine told them: a device
+lost, a start cut short by a loss, the watchdog. No new device is made by
+itself within 30 s of a loss, and at most two in a session; after that the
+state is `paused` until the next launch. The engine asks the app before it
+rebuilds (`opts.afterLoss`); its own rule (a second loss within ten minutes
+is final) and the watchdog's (a third time) stay, and whichever says stop
+first wins. One loss is set apart, as before: a device lost while the page
+is put away, or within a second of its return, with no other loss in the
+half minute before, is the phone's own housekeeping. Its new device is made
+at once, and is not counted.
+
 The watchdog (`watchReal` in `app.js`, settings design 5.4). A chip that
 stops answering without losing its device leaves every readback slot
 waiting: every frame is then skipped and the picture freezes while the clock
@@ -1392,9 +1429,12 @@ reads nothing back), the app reads the engine's count of readbacks
 (`stats().ledger.readbacks`) every 250 ms, and when it has not moved for 4 s
 of wall-clock time it takes the loss path itself: the engine's ledger to the
 CPU Sim (`syncCpu`), the CPU sand in this frame, the toast, the stopped
-engine destroyed once the canvases have cross-faded, and a new engine after
-2 s. The third such time within ten minutes is final for the session. A page
-put away, or frames not drawn for a second, start its clock again.
+engine destroyed once the canvases have cross-faded, and a new engine when
+the session's rule allows one (30 s after, above). The third such time
+within ten minutes is final for the session. A page
+put away, or frames not drawn for a second, start its clock again. A
+sleeping glass is not watched: there the loss is seen only when the browser
+tells it.
 
 The dark opening (`holdVeil`, settings design 5.3). While Real sand starts,
 the boot veil waits up to 1 s more for the engine's first frame (the
@@ -1595,7 +1635,16 @@ CPU sand, and `sim` is `RealSand`:
    while its picture is from before a swap). Otherwise the run: the valve's
    words for the neck, the substeps at the chosen rate, the tally, the tone
    pass, the grains drawn, one submit. Its readback comes back some frames
-   later and is read against the ledger.
+   later and is read against the ledger. The substeps of a run are held by
+   three things: the rate's cap, the budget (cut when frames are skipped)
+   and, from 1.23.1, a bound in time (`pace.slow` in `pace.mjs`). A frame
+   whose work took over 250 ms from commit to done sets the most substeps a
+   frame may run to what fits in 250 ms at that frame's pace, never under 1;
+   each later frame done in under 125 ms lets it rise by a quarter. Where
+   every frame is done within 250 ms it is never set, and nothing changes.
+   The settle after a fill follows the same thought: runs of 8 substeps,
+   each awaited before the next is committed, and none while the page is
+   hidden.
 5. The glass, its cracks (the CPU Sim's), the sound (from `sim.frame`,
    which RealSand fills from the ledger: the grains through the neck this
    frame, and their landings after the fall) and the readout, as before.
@@ -1624,7 +1673,10 @@ under `realsand/`), not for a change in comments alone: in
 `realsand/build.mjs`, the line "Engine build" in `shaders/common.inc.wgsl`,
 `REALSAND_BUILD` in `app.js` and `BUILD_EXPECTED` in `lab/sand/main.mjs`
 together (`realsand-shell` checks that they match), and `VERSION` in
-`sw.js`; a new module or shader goes into the worker's `SHELL` too
+`sw.js`. The light lab's test page names the build too (`BUILD_EXPECTED` in
+`lab/light/test.mjs`; `light-page` holds it to the engine's), and a change
+to that page raises its own page build in its six files
+([light design](design/light.md), "The stamps"); a new module or shader goes into the worker's `SHELL` too
 (`realsand-shell` finds one that is missing). The tests of Real sand:
 `realsand-valve`, `-fill`, `-felt`, `-adapter` and `-shell` in Node, in seconds;
 `app-realsand` in the browser harness on a mock graphics chip;

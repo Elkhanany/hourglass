@@ -107,9 +107,11 @@ const SET_CALM = Object.freeze(Object.assign({}, SET, { auto: false }));
 const MATERIAL = MATERIALS.coarse;
 const QUEUE = QUEUE_DEFAULT;               // frames of GPU work in flight at most (2)
 const SETTLE_S = 0.4;                      // a fresh bed settles this long, neck shut, when adopted
+const SETTLE_RUN = 8;                      // in runs of this many substeps, each awaited: no long command buffer on a slow chip
 const XFER_TIMEOUT_MS = 1000;              // a transfer's readback not back by then is abandoned (7.6)
 const LIFECYCLE_MS = 1000;                 // a loss within this long of becoming visible is a lifecycle event (7.9)
-const REBUILD_MS = 2000;                   // after a loss that is not, rebuild after this long
+const REBUILD_MS = 2000;                   // after a loss that is not, rebuild after this long (the app's session rule may say longer, or never: opts.afterLoss)
+const LOST_TOLD_MS = 250;                  // a failure on a dead device can come before its loss is told: waited this long for the word
 const LOSS_WINDOW_MS = 600000;             // a second such loss within 10 minutes is final
 const LAM0 = 0.09;                         // the app's lambda before it has said one (G / g at the glass's size)
 const RC = 0.36;                           // a grain's radius, solver cells (the lab's)
@@ -311,7 +313,10 @@ export class RealSand {
     this._losses = []; this._lostInfo = null;
     this._ready = false; this._firstFrameAt = null;
     this.hidden = !!(globalThis.document && globalThis.document.hidden);
-    this._visibleAt = this.clock.perf();
+    // (when the page last came into view: a loss within a second of it is a lifecycle event. A
+    // new engine has not come into view: until 1.23.0 its first second counted as that, and each
+    // retried start had a first second of its own)
+    this._visibleAt = -Infinity;
     this._visWait = [];
     this.started = false; this.live = false; this.destroyed = false; this._gone = false;
     this.dev = null; this.device = null; this.solver = null; this.grains = null; this.canvas = opts.canvas || null;
@@ -359,40 +364,48 @@ export class RealSand {
     }
     // (allowFallback: tests only, whose headless browser has nothing but a software adapter)
     if (dev.info && dev.info.fallback && !this.o.allowFallback) {
-      try { dev.device.destroy && dev.device.destroy(); } catch (e) { /* (gone already) */ }
+      this._letGo(dev);
       throw startError('fallback', 'This device\'s graphics are too slow for Real sand', true);
     }
     this._useDevice(dev);
     this.times.device = perf() - t0;
     this._hiddenInStart = this._hiddenInStart || this.hidden;
     try {
-      const t1 = perf();
-      try {
-        this.solver = await this.engine.Solver.create(this.device, this.shaders);
-        this._makeCanvas();
-        this.grains = new this.engine.GrainRenderer(this.device, this.canvas, { offscreen: this.offscreen });
-        await this.grains.init(this.solver.shaders);
-        await this._makeToner();
-      } catch (e) {
-        await this._checkShaderBuild();
-        const msg = String(e && e.message || e);
-        throw startError(/Could not load|fetch|HTTP/i.test(msg) ? 'load' : 'compile', 'The sand engine could not be loaded: ' + msg, false, e);
-      }
-      await this._checkShaderBuild();
-      this.times.pipelines = perf() - t1;
-      this._configure();
-      await this._selfTest();
-      const doc = globalThis.document;
-      if (this._gone) throw startError('lost', 'The graphics chip was reset while Real sand started');
-      if (this._hiddenInStart || this.hidden || (doc && doc.hidden)) throw startError('hidden', 'The page was hidden while Real sand started');
+      // (a device lost meanwhile ends the start at once: what waits on a dead device may never be answered)
+      await Promise.race([this._startOn(perf), this._lostP.then(() => { throw startError('lost', 'The graphics chip was reset while Real sand started'); })]);
     } catch (e) {
+      // a dead device fails the pipelines or the self-test, perhaps before its loss is told: a loss, not a failure of the engine
+      if (e && e.code !== 'lost' && e.code !== 'stamp' && e.code !== 'hidden' && await this._wasLost()) e = startError('lost', 'The graphics chip was reset while Real sand started', false, e);
       // (the device is let go: the app keeps its current sand, and tries again at the next launch)
-      try { this.dev.device.destroy && this.dev.device.destroy(); } catch (e2) { /* (gone already) */ }
+      this._letGo(this.dev);
       throw e;
     }
     this.started = true;
     this.log('Real sand: started in ' + Math.round(perf() - t0) + ' ms (device ' + Math.round(this.times.device) + ', pipelines ' +
       Math.round(this.times.pipelines) + ', self-test ' + Math.round(this.times.selfTest) + ')');
+  }
+
+  /** start()'s work on the open device: the pipelines, the buffers, the self-test. */
+  async _startOn(perf) {
+    const t1 = perf();
+    try {
+      this.solver = await this.engine.Solver.create(this.device, this.shaders);
+      this._makeCanvas();
+      this.grains = new this.engine.GrainRenderer(this.device, this.canvas, { offscreen: this.offscreen });
+      await this.grains.init(this.solver.shaders);
+      await this._makeToner();
+    } catch (e) {
+      await this._checkShaderBuild();
+      const msg = String(e && e.message || e);
+      throw startError(/Could not load|fetch|HTTP/i.test(msg) ? 'load' : 'compile', 'The sand engine could not be loaded: ' + msg, false, e);
+    }
+    await this._checkShaderBuild();
+    this.times.pipelines = perf() - t1;
+    this._configure();
+    await this._selfTest();
+    const doc = globalThis.document;
+    if (this._gone) throw startError('lost', 'The graphics chip was reset while Real sand started');
+    if (this._hiddenInStart || this.hidden || (doc && doc.hidden)) throw startError('hidden', 'The page was hidden while Real sand started');
   }
 
   /**
@@ -411,7 +424,29 @@ export class RealSand {
   _useDevice(dev) {
     this.dev = dev; this.device = dev.device; this._gone = false;
     const d = dev;
+    // (resolves when this device's loss is told: what waits on the device waits on this too)
+    this._lostP = new Promise(r => { this._lostTell = r; });
     if (d.device && d.device.lost && d.device.lost.then) d.device.lost.then(info => this._deviceLost(d, info), () => {});
+  }
+
+  /**
+   * The engine lets a device go itself (a start that failed, a loss already known, destroy()):
+   * marked first, so that the loss the device then tells, reason 'destroyed', is known as the
+   * engine's own. Any other loss is a loss whatever its reason: a browser whose graphics process
+   * was ended tells 'destroyed' too, with an empty message, while the page lives on.
+   */
+  _letGo(dev) {
+    if (!dev) return;
+    dev.letGo = true;
+    try { dev.device && dev.device.destroy && dev.device.destroy(); } catch (e) { /* (gone already) */ }
+  }
+
+  /** Whether the device is lost: known already, or told within LOST_TOLD_MS (after a failure that a dead device would explain). */
+  async _wasLost() {
+    if (this._gone) return true;
+    const sleep = this.o.sleep || (ms => new Promise(r => setTimeout(r, ms)));
+    await Promise.race([this._lostP, sleep(LOST_TOLD_MS)]);
+    return this._gone;
   }
 
   /** The tone pass for layered sand (layers.mjs), when the engine has one (the tests' mock GPU has none). */
@@ -463,13 +498,19 @@ export class RealSand {
   /** The GPU bed from the CPU Sim's lattice and counts now, settled 0.4 s with the neck shut (design 7.8). */
   async adopt() {
     if (!this.solver) throw new Error('RealSand: start() first');
-    const cpu = this.cpu;
+    const cpu = this.cpu, dev = this.dev;
     this.angle = fin(cpu.angle); this.tilt = fin(cpu.tilt); this.flipping = !!cpu.flipping;
     this.layers = !!cpu.layers;
-    this._upload(cpu.nTop, cpu.total);
-    this._adopted = { flip: cpu.glassFlip | 0, total: cpu.total, top: cpu.nTop };
-    await this._settle(SETTLE_S);
-    if (this._gone) throw startError('lost', 'The graphics chip was reset while Real sand took over the sand');
+    try {
+      this._upload(cpu.nTop, cpu.total);
+      this._adopted = { flip: cpu.glassFlip | 0, total: cpu.total, top: cpu.nTop };
+      await this._settle(SETTLE_S);
+    } catch (e) {
+      // (a fill or a settle that fails on a dead device is the device's loss, not the engine's failure)
+      if (!(await this._wasLost())) throw e;
+    }
+    // (lost, or lost and a rebuild begun on another device meanwhile: this adoption is over either way)
+    if (this._gone || this.dev !== dev) throw startError('lost', 'The graphics chip was reset while Real sand took over the sand');
   }
 
   /** The app makes RealSand its sim (between two frames); only when ready (a lost engine throws). */
@@ -527,9 +568,11 @@ export class RealSand {
   }
 
   _deviceLost(dev, info) {
-    if (dev !== this.dev || this.destroyed || (info && info.reason === 'destroyed')) return;
+    // (not the engine's own destroy(): _letGo. Every other loss counts, reason 'destroyed' too)
+    if (dev !== this.dev || this.destroyed || dev.letGo) return;
     const lifecycle = this.hidden || this.clock.perf() - this._visibleAt < LIFECYCLE_MS;
     this._gone = true;
+    if (this._lostTell) this._lostTell();
     if (!this.started) return;              // (start() throws 'lost')
     this._lose('device lost' + (info && info.message ? ': ' + info.message : ''), lifecycle);
   }
@@ -543,21 +586,30 @@ export class RealSand {
     this.live = false; this._gone = true; this._ready = false; this.n.losses++;
     this._xfer = null; this._xferGen++; this._gen++;
     this._quiet(false);
-    let final = false;
+    let final = false, twice = false;
     if (!lifecycle) {
       this._losses = this._losses.filter(t => now - t < LOSS_WINDOW_MS);
       this._losses.push(now);
-      final = this._losses.length >= 2;
+      final = twice = this._losses.length >= 2;
+    }
+    // the app's rule for its whole session (opts.afterLoss, told of every loss): how long until a
+    // new device may be made, ms, or under 0: none in this session. It may say longer than the
+    // engine's own wait, and it may end the tries; the engine's rule of two losses stays
+    let wait = lifecycle ? 0 : REBUILD_MS;
+    if (this.o.afterLoss) {
+      const w = this.o.afterLoss({ reason, lifecycle: !!lifecycle, final });
+      if (w < 0) final = true; else if (w > wait) wait = w;
     }
     const info = { reason, lifecycle: !!lifecycle, final,
-      message: final ? 'Paused after the graphics chip was reset twice; it will try again next launch'
+      message: twice ? 'Paused after the graphics chip was reset twice; it will try again next launch'
+        : final ? 'Real sand paused: the graphics chip was reset; it will try again next launch'
         : lifecycle ? '' : 'Real sand paused: the graphics chip was reset' };
     this._lostInfo = info;
     this.log('Real sand: ' + reason + (lifecycle ? ' (lifecycle)' : '') + (final ? ' (final)' : ''));
     if (wasLive) this.syncCpu();
-    try { this.dev && this.dev.device && this.dev.device.destroy && this.dev.device.destroy(); } catch (e) { /* (gone) */ }
+    this._letGo(this.dev);
     if (this.o.onLost) this.o.onLost(info);
-    if (!final) this._rebuild(lifecycle ? 0 : REBUILD_MS);
+    if (!final) this._rebuild(wait);
   }
 
   /** A new device, pipelines and buffers; the CPU sand adopted; back to the app once visible. */
@@ -569,15 +621,10 @@ export class RealSand {
     this.n.rebuilds++;
     try {
       const dev = await this.engine.createDevice();
-      if (this.destroyed) return;
+      if (this.destroyed) { this._letGo(dev); return; }
       this._useDevice(dev);
-      this.solver = await this.engine.Solver.create(this.device, this.shaders);
-      this.grains = new this.engine.GrainRenderer(this.device, this.canvas, { offscreen: this.offscreen });
-      await this.grains.init(this.solver.shaders);
-      await this._makeToner();
-      this._configure();
-      this.pace = newPace();
-      await this.adopt();
+      // (the new device lost meanwhile ends the rebuild at once: a dead device may never answer)
+      await Promise.race([this._rebuildOn(), this._lostP.then(() => { throw startError('lost', 'The graphics chip was reset again while Real sand restarted'); })]);
       await this._visible();
       if (this._gone || this.destroyed) return;
       this._lostInfo = null;
@@ -588,6 +635,18 @@ export class RealSand {
       if (this.o.onLost) this.o.onLost({ reason: 'rebuild failed', lifecycle: false, final: true,
         message: 'Real sand could not restart after the graphics chip was reset; it will try again next launch' });
     }
+  }
+
+  /** The rebuild's work on its new device: the pipelines, the buffers, the CPU sand adopted. */
+  async _rebuildOn() {
+    this.solver = await this.engine.Solver.create(this.device, this.shaders);
+    this.grains = new this.engine.GrainRenderer(this.device, this.canvas, { offscreen: this.offscreen });
+    await this.grains.init(this.solver.shaders);
+    await this._makeToner();
+    this._configure();
+    const slow = this.pace.slow;            // (how slow the chip's frames were found is the chip's: kept)
+    this.pace = newPace(); this.pace.slow = slow;
+    await this.adopt();
   }
 
   /** Resolves once the page is visible (setHidden, or the document's own visibilitychange: the app may hold no live RealSand then). */
@@ -606,7 +665,7 @@ export class RealSand {
 
   destroy() {
     this.destroyed = true; this.live = false;
-    try { this.dev && this.dev.device && this.dev.device.destroy && this.dev.device.destroy(); } catch (e) { /* (gone) */ }
+    this._letGo(this.dev);
     if (this.canvas && this.canvas.parentNode && !this.o.canvas) this.canvas.parentNode.removeChild(this.canvas);
     for (const r of this._visWait) r();
     this._visWait = [];
@@ -1346,13 +1405,15 @@ export class RealSand {
     return { gravity: [G * Math.sin(th), -G * Math.cos(th)], omega: 0, alpha: 0, cor: Math.sqrt(this._lam), gate: false };
   }
 
-  _capFrame() { const c = Rate.capNow(SET, this.rate); return Number.isFinite(this.pace.budget) ? Math.max(1, Math.min(c, this.pace.budget)) : c; }
+  /** The substeps a frame may run: the rate's cap, the budget (back-pressure) and the bound in time (pace.slow), at least 1. */
+  _capFrame() { return Math.max(1, Math.min(Rate.capNow(SET, this.rate), this.pace.budget, this.pace.slow)); }
 
   /** Auto Hz from the fastest crowded point (a falling stream does not ask for it), held by the GPU's budget; off in calm. */
   _chooseRate(mode, Tm, perf) {
     const t = this._tally, tt = t ? (t._crowd || (t._crowd = { maxSpeed: t.crowdSpeed || 0 })) : null;
     const jolt = Math.hypot(this.felt.jx, this.felt.jy) * this.Gg * 0.05;
-    const hzCap = Number.isFinite(this.pace.budget) ? this.pace.budget * 1000 / Tm : Infinity;
+    const most = Math.min(this.pace.budget, this.pace.slow);
+    const hzCap = Number.isFinite(most) ? most * 1000 / Tm : Infinity;
     Rate.chooseRate(this.rate, tt, { s: mode === 'calm' ? SET_CALM : SET, jolt, time: this.simTime, hzCap, now: perf });
   }
 
@@ -1512,12 +1573,18 @@ export class RealSand {
     return r;
   }
 
-  /** Settle a fresh bed with the neck shut: sec simulated, in runs of the cap, the last one drawn. */
+  /**
+   * Settle a fresh bed with the neck shut: sec simulated, in runs of SETTLE_RUN substeps (fewer
+   * where the chip's frames were found slow: pace.slow), each awaited before the next is
+   * committed, the last one drawn. Nothing is committed while the page is hidden: it waits, as
+   * the live loop does.
+   */
   async _settle(sec) {
     let left = Math.round(sec * SET.hz);
-    const T = this.T;
-    while (left > 0 && !this._gone) {
-      const n = Math.min(SET.cap, left);
+    const T = this.T, dev = this.dev;
+    while (left > 0 && !this._gone && !this.destroyed && this.dev === dev) {
+      if (this.hidden) { await this._visible(); continue; }
+      const n = Math.max(1, Math.min(SETTLE_RUN, this.pace.slow, left));
       left -= n;
       const now = this._wall();
       this.valve.plan({ now, target: this.valve.nTop, gateOpen: false, flipping: this.flipping, gy: this.gy, rem: T ? T.rem : Infinity, tailMs: T ? T.tailMs : 0, steps: 1 });
@@ -1528,8 +1595,11 @@ export class RealSand {
       this.simTime += n / SET.hz;
       if (p) p.then(t => { if (t && gen === this._gen) this._onTally(w, t, this.simTime, parity); }, () => { this.n.readbackFails++; });
       if (last) { this._drawnParity = this.valve.parity; this._turnCss(); this._redraw = false; if (this.grains.present) this.grains.present(); }
-      await this.device.queue.onSubmittedWorkDone();
-      if (last && !this._ready) this._firstFrame();
+      // (a device lost meanwhile may never answer: its loss ends the wait)
+      let failed = false;
+      await Promise.race([this.device.queue.onSubmittedWorkDone().catch(() => { failed = true; }), this._lostP]);
+      if (this.dev !== dev || (failed && await this._wasLost())) break;
+      if (last && !this._ready && !this._gone) this._firstFrame();
     }
   }
 
@@ -1963,7 +2033,7 @@ export class RealSand {
     const F = this._fall;
     return {
       build: BUILD, live: this.live, ready: this._ready, mode: this.modes.mode, why: this.modes.why, guard: this.modes.guard,
-      hz: this.rate.hz, hzPeak: this.rate.peak, held: this.rate.held, jolts: this.felt.opt.mode, steps: this._lastSteps, budget: this.pace.budget, msStep: this.pace.msStep, inflight: this.pace.inflight,
+      hz: this.rate.hz, hzPeak: this.rate.peak, held: this.rate.held, jolts: this.felt.opt.mode, steps: this._lastSteps, budget: this.pace.budget, slow: this.pace.slow, msStep: this.pace.msStep, inflight: this.pace.inflight,
       ratio: this._ratio(now), display: this._displayMs(), behindS: this._behind, s: this.s, ppg: this.ppg,
       points: v.points, gpuCount: this.solver ? this.solver.count : 0,
       tally: t ? { points: t.points, above: t.above, below: t.below, queue: t.queue, refused: t.refused, crossings: t.crossings, nan: t.nan, outside: t.outside, moving: t.moving } : null,

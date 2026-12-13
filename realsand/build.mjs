@@ -10,4 +10,4 @@
  *
  * Part of the Hourglass project. License: GPL-3.0.
  */
-export const BUILD = '11';
+export const BUILD = '12';
