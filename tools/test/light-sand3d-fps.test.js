@@ -29,7 +29,7 @@
  *             cost"; and the rule itself on made-up windows (control: 16.7 ms a frame against a display's
  *             16.7 is not slow, 19 is, 5 % of frames skipped is)
  *  6 storage  attempts "[null]", a time of loss far in the future, a breadcrumb that is not one: the page
- *             starts, Measure can be tapped, nothing says "undefined"
+ *             starts, Measure can be tapped, nothing says "undefined"; a half-size open says its size at once
  *  7 pairs    the arithmetic on made-up numbers: A and E from the pairs' differences, the live cost
  *             A + E x T / 500; times told at the display's refresh, the work wandering (control: the medians'
  *             figure is off by more than 3 ms, the pairs' mean within 1.5); every pair alike on whole display
@@ -271,12 +271,13 @@ async function main() {
         ['a time of loss far in the future and a breadcrumb that is not one', (function () { var o = {}; o[ATTEMPTS] = JSON.stringify([{ when: 'x', lostAt: Date.now() + 1e9 }, 7, 'a']); o[LOST] = String(Date.now() + 1e9); o[CRUMB] = '{"foo":1}'; return o; })()]];
       var last6 = null;
       for (var i = 0; i < seeds.length; i++) {
-        var h = await open('&only=flat&bursts=0', null, seeds[i][1]);
+        var h = await open('&only=flat&bursts=0' + (i === 0 ? '&scale=0.5' : ''), null, seeds[i][1]);
         var up = await h.page.waitForFunction(function () { return window.__fps && window.__fps.ready; }, null, { timeout: 60000, polling: 100 }).then(function () { return true; }, function () { return false; });
         var s6 = await h.page.evaluate(screenOf);
         check(up && s6.go.text === 'Measure' && !s6.go.disabled && !h.errs.length && !/undefined|null|NaN/.test([s6.prev, s6.line, s6.intro].join(' ')),
           '6 ' + seeds[i][0] + ': the page starts, Measure can be tapped, nothing says "undefined"', JSON.stringify(s6.go) + ' | ' + s6.prev + ' | ' + h.errs.join(' | '));
-        if (i === 1) check(s6.prev === 'The last run did not finish.', '6 ... and the breadcrumb without a step is said without one', s6.prev);
+        if (i === 0) check(/^This run is drawn at half size: \d+ x \d+ px\.$/.test(s6.size || '') && /about two minutes at full size/.test(s6.intro || ''), '6 a half-size open says its size on the first screen, and the time is a slow phone\'s', s6.size + ' | ' + s6.intro);
+        if (i === 1) check(s6.size === null && s6.prev === 'The last run did not finish.', '6 ... and the breadcrumb without a step is said without one', s6.prev);
         if (i < seeds.length - 1 || !want(7)) await h.close(); else last6 = h;
       }
     }
