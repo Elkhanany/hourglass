@@ -24,7 +24,8 @@
  *   2h + 0   header A (host): up.x, up.y (the sand's up in the layer's frame), N columns, wRev (1 revolved, 0 extruded)
  *   2h + 1   header B (host): s0 (the first column's s), ds (cells a column), u0 (where the walk starts), du (cells a step)
  *   2h + 2   header C (host): layers (1: a layered sand), dtMs, turning, tier
- *   2h + 3   header D (host): debug mode, stream, colour rule (0 round 2's, 1 tone + residual), bounce (0 off, 1 on)
+ *   2h + 3   header D (host): debug mode, stream, colour rule (0 round 2's; over 0 the tone + residual rule, the
+ *            value being the residual's gain: 1, or SB_DEV_LAYERED for a layered sand), bounce (0 off, 1 on)
  *   2h + 4, 5   bulb records (top, bottom; GPU): the highest surface, steps of the walk, the slope k (revolved
  *            H = sym(r) + k s), the volume offset added to every column
  *   2h + 6, 7   bulb states (GPU, kept across passes): wBed, loose, fill, init
@@ -58,6 +59,13 @@ export function sand3dGridGroups(gW, gH) {
 }
 /** The stream's default candidate: 0 round 2's rods (as now), 1 the thread (section 7 of light.md). */
 export const SB_STREAM_DEFAULT = 0;
+/**
+ * The gain of a layered sand's residual (round 3's colour rule). Its low-pass is 1.5 cells wide, not 4, so it holds
+ * more of each texel itself and the residual against it is smaller: 0.90 to 0.95 of the residual against 4 cells,
+ * measured on the plain sands' own slices (0.953 for unrelated grains). The host writes it into the header, so the
+ * composite pays no read for it.
+ */
+const SB_DEV_LAYERED = 1.07;
 /** Round 2's blend window between the extruded and the revolved body, over |up.y| (kept beside the new one). */
 const SB_BLEND_R2 = [0.34, 0.77];
 
@@ -80,7 +88,7 @@ export function sand3dHeader(opts, g, texelsPerCell, dtMs = 0, turning = 0) {
   const turn = o.turning !== undefined ? +o.turning : turning;
   return new Float32Array([ux, uy, N, rev, -S, ds, -L, du,
     o.layers ? 1 : 0, Math.max(0, Math.min(100, dtMs)), turn, num(o.tier, 0),
-    num(o.debug, 0), num(o.stream, SB_STREAM_DEFAULT), num(o.colour, 1), num(o.bounce, 1)]);
+    num(o.debug, 0), num(o.stream, SB_STREAM_DEFAULT), num(o.colour, 1) > 0.5 ? (o.layers ? SB_DEV_LAYERED : 1) : 0, num(o.bounce, 1)]);
 }
 /** The re-run key of the body pass: the header without dtMs. */
 export const sand3dKey = hd => Array.from(hd).filter((_, i) => i !== 9).join(',');
@@ -761,9 +769,10 @@ fn sbRAt(L: Lathe, yl: f32) -> f32 { return lRadius(L, lHeight(L, select(yl, -yl
  * layered sand's layers as rings and nothing else. The deviation is the slice's texel less its low-pass at a place
  * the grain's hash picks in a wide neighbourhood (12 cells up or down, 3 to 14 cells in, either flank; above the
  * crust it is reflected under it, at most 6 cells deep): a ring's grains draw it from some 400 of the slice's grains, so a ring's mean is
- * the tone, with the flat sand's own grain in it and no stripe of a few grains.
+ * the tone, with the flat sand's own grain in it and no stripe of a few grains. kd: the deviation's gain (the header's:
+ * 1, or more for a layered sand, whose narrower low-pass leaves less of it).
  */
-fn sbGrainColour3(F: SbFrame, b: u32, g: SbGrain) -> vec3f {
+fn sbGrainColour3(F: SbFrame, b: u32, g: SbGrain, kd: f32) -> vec3f {
   let L = lathe(0u);
   let rev = F.wRev >= 0.5;
   let yg = g.c.y;
@@ -820,7 +829,15 @@ fn sbGrainColour3(F: SbFrame, b: u32, g: SbGrain) -> vec3f {
     let px = sbTexel(pr);
     if (px.a >= 0.8) {
       let lp = sbLowPass(pr);
-      if (lp.w > 0.5) { dev = px.rgb / px.a - lp.rgb; }
+      // (a pale grain is as pale against the tone as it was against its own neighbourhood: Real sand's picture has
+      // its key light baked in, the dim flank at about half the bright one's level, and a pale grain there stands
+      // out by about as much less. A dark grain is taken as it is: carried the same way, the pile's grain came out
+      // coarser than round 2's)
+      if (lp.w > 0.5) {
+        let YE = vec3f(0.299, 0.587, 0.114);
+        let d = px.rgb / px.a - lp.rgb;
+        dev = d * (kd * select(1.0, clamp(dot(tone.rgb, YE) / max(dot(lp.rgb, YE), 0.05), 0.67, 1.6), dot(d, YE) > 0.0));
+      }
       break;
     }
   }
@@ -868,7 +885,7 @@ fn sbShade(gs: GlassSample, ls: u32) -> vec3f {
   if (stream) {
     let px = sbStreamAt(F, dot(q.xy, F.up));
     c = clamp(px.rgb / max(px.a, 1e-3), vec3f(0.0), vec3f(1.0));
-  } else if (hd.z > 0.5) { c = sbGrainColour3(F, sbBulb(q), g); } else { c = sbGrainColour(F, sbBulb(q), g, dot(Lq.xy, F.e)); }
+  } else if (hd.z > 0.5) { c = sbGrainColour3(F, sbBulb(q), g, hd.z); } else { c = sbGrainColour(F, sbBulb(q), g, dot(Lq.xy, F.e)); }
   let dl = g.d * min(1.0, 1.0 / max(length(g.d), 1e-3));
   let ngr = normalize(nq + 0.85 * dl);
   let gl = (0.5 + 0.5 * max(dot(ngr, Lq), 0.0)) / (0.5 + 0.5 * max(dot(nq, Lq), 0.0));
