@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="robots" content="noindex">
+<meta name="color-scheme" content="light dark">
+<title>Sand frame rate</title>
+<link rel="icon" href="data:,">
+<!--
+  Hourglass light lab: how many frames a second the light draws with today's flat sand and with the
+  3D sand (the sand3d trial, docs/design/light.md section 7), measured on the phone in one tap.
+  A lab page, not the app; the light test page (index.html) neither loads nor links it.
+  Part of the Hourglass project. License: GPL-3.0-or-later. Real sand's solver derives from Smoosh
+  (MIT) and EA's PB-MPM (BSD-3-Clause): see ../../realsand/LICENSES.md.
+-->
+<style>
+:root {
+  --bg: #f6f4ef; --fg: #1b1b1d; --dim: #5a5a60; --card: #ffffff; --line: #d9d5cc;
+  --btn: #1b1b1d; --btn-fg: #ffffff; --good: #1d6b3a; --mid: #8a5a00; --bad: #a3261b;
+  color-scheme: light dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #0b0c0e; --fg: #f1efe9; --dim: #a7a7ad; --card: #17181b; --line: #2c2d31;
+    --btn: #f1efe9; --btn-fg: #0b0c0e; --good: #6fd391; --mid: #f0c05a; --bad: #ff8a7d; }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg);
+  font: 18px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; -webkit-text-size-adjust: 100%; }
+#scene { position: fixed; left: 0; top: 0; display: block; background: #0b0c0e; }
+#overlay { position: fixed; left: 0; right: 0; top: 0; padding: calc(env(safe-area-inset-top) + 12px) 16px 12px;
+  pointer-events: none; }
+#line { display: inline-block; max-width: 100%; margin: 0; padding: 8px 12px; border-radius: 10px;
+  background: var(--card); color: var(--fg); font-size: 18px; overflow-wrap: anywhere; }
+#line:empty { display: none; }
+#start { position: fixed; left: 16px; right: 16px; bottom: calc(env(safe-area-inset-bottom) + 24px); }
+button { display: block; width: 100%; min-height: 56px; padding: 14px 16px; border: 0; border-radius: 14px;
+  background: var(--btn); color: var(--btn-fg); font-family: inherit; font-size: 20px; font-weight: 600; line-height: 1.2; cursor: pointer; }
+button.quiet { margin-top: 12px; background: transparent; color: var(--fg); border: 2px solid var(--line); }
+button:disabled { opacity: 0.45; }
+#result { position: fixed; inset: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; background: var(--bg);
+  padding: calc(env(safe-area-inset-top) + 16px) 16px calc(env(safe-area-inset-bottom) + 24px); }
+#result[hidden], #start[hidden], #nogpu[hidden] { display: none; }
+.wrap { max-width: 640px; margin: 0 auto; }
+h1 { font-size: 24px; margin: 0 0 12px; }
+#verdict { font-size: 44px; font-weight: 800; line-height: 1.1; margin: 4px 0 12px; }
+#low { font-size: 20px; font-weight: 600; color: var(--mid); margin: 0 0 8px; }
+#low[hidden], button[hidden] { display: none; }
+#verdict.stopped { font-size: 32px; color: var(--fg); }
+#notes { font-size: 18px; font-weight: 600; margin: 0 0 12px; }
+#notes:empty, #speed:empty { display: none; }
+#intro { position: fixed; left: 16px; right: 16px; bottom: calc(env(safe-area-inset-bottom) + 96px); margin: 0; padding: 12px 14px; border-radius: 14px; background: var(--card); color: var(--fg); font-size: 18px; }
+#intro p { margin: 0 0 6px; } #intro p:last-child { margin: 0; }
+#intro[hidden] { display: none; }
+#verdict.fits { color: var(--good); } #verdict.tight { color: var(--mid); } #verdict.nofit { color: var(--bad); }
+#plain { font-size: 20px; margin: 0 0 16px; }
+.rows { display: grid; gap: 10px; margin: 0 0 16px; }
+.row { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; }
+.row h2 { font-size: 18px; margin: 0 0 6px; }
+.big { font-size: 24px; font-weight: 700; line-height: 1.2; }
+.unit { font-size: 16px; font-weight: 400; color: var(--dim); }
+.facts { margin: 6px 0 0; padding: 0; list-style: none; color: var(--dim); font-size: 16px; }
+.small { color: var(--dim); font-size: 15px; }
+#copied { min-height: 1.4em; margin: 10px 0 0; }
+#text { width: 100%; min-height: 220px; margin-top: 10px; font: 13px/1.35 ui-monospace, Menlo, monospace;
+  background: var(--card); color: var(--fg); border: 1px solid var(--line); border-radius: 10px; padding: 8px; }
+#text[hidden] { display: none; }
+#nogpu { position: fixed; inset: 0; display: flex; align-items: center; padding: 24px 16px; background: var(--bg); }
+#nogpu p { font-size: 28px; font-weight: 700; margin: 0; max-width: 640px; }
+</style>
+</head>
+<body>
+<canvas id="scene"></canvas>
+<div id="overlay"><p id="line">Starting...</p></div>
+<div id="intro"><p>One tap measures how fast this phone draws the sand: today's flat sand and the 3D sand.</p><p>It takes about a minute. Put the phone down and do not touch it until the result shows.</p></div>
+<div id="start"><button id="b-go" disabled>Starting...</button></div>
+<div id="result" hidden>
+  <div class="wrap">
+    <h1>Flat sand or 3D sand</h1>
+    <p id="low" hidden></p>
+    <p id="verdict"></p>
+    <p id="plain"></p>
+    <p id="notes"></p>
+    <p id="speed" class="small"></p>
+    <div id="rows" class="rows"></div>
+    <button id="b-copy">Copy the result</button>
+    <p id="copied" class="small"></p>
+    <textarea id="text" readonly hidden></textarea>
+    <button id="b-again" class="quiet">Measure again</button>
+    <p id="about" class="small"></p>
+  </div>
+</div>
+<div id="nogpu" hidden><p>This browser has no WebGPU: the page cannot measure here.<br><span class="small">Open it in Safari on an iPhone with iOS 26.</span></p></div>
+<script src="../../glass/shapes.js"></script>
+<script type="module" src="sand3d-fps.mjs"></script>
+</body>
+</html>

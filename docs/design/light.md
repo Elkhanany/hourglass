@@ -179,3 +179,52 @@ not; it prints their new hash, to be written there once the build is raised (whi
 not gone live yet, a further change of it needs only the hash written again). The results kept for
 later opens are offered only to the same build, and the first open of a new build is cold. When a new
 page build goes live, the owner waits 10 minutes before opening it.
+
+## 7. Trial: the sand as a 3D body
+
+A lab trial, off unless a quality asks for it (`setQuality({ ..., sand3d: { tiltDeg } })`; the stills
+take it as `quality.sand3d` in a scene or `--set`). Off, every pipeline's WGSL is byte for byte what
+it was, the occupancy buffer has its old size, and no pass is added: the baselines, the tests and
+the phone test page are as before. The code is `lab/light/engine/wgsl/sand3d.mjs`; `light.mjs` only
+switches it in.
+
+Today the sand is a card at z = 0 of the glass: Real sand's 2D slice, lit as a flat layer. The trial
+draws a body that fills the bore instead, from the same slice:
+
+- **The column table** (a compute pass beside the occupancy's, at the same times, or when the
+  gravity changes): per bulb and per column across the sand's gravity (256 columns), the top of the
+  bed, walked from the bulb's far end: the highest point under which a trailing 2-cell window is
+  still 70 % sand (a thin trail of grains up a wall is not bed). Then opened (the stream standing
+  on the pile and stray grains go), smoothed with three 13-column boxes, and moved up or down as a
+  whole so that the smoothed bed holds what the opened one held (the volume is kept). Beside it, the
+  bed's slope (a least-squares line through the columns: Real sand leaves a bed slanted for a while
+  after a lean) and the profile less that slope, made symmetric about the axis (each column and its
+  mirror averaged). 2 x 256 vec4f after the occupancy rows.
+- **The body** is what is inside the bore and under that surface. A settled bed whose sink or
+  source is the neck is a body of revolution about the vertical through the neck, so the surface is
+  the symmetric profile revolved about it plus the slope (a flat surface stays flat as the glass
+  leans, and a slanted bed a plane, not a bulge; the rim is level). Mid-turn the sand is pressed sideways: every cut across the glass's
+  axis is a level segment of the bore, so the surface is extruded in depth; between the two, by how
+  upright the gravity is in the glass (`rev: 'auto'`).
+- **The composite** marches the body (a height-field march on each stretch of the camera's way in
+  the bore; an opaque body ends the way). The normal is the bore's where the sand lies against the
+  glass, else the surface's. The light is the room's sun or moon with a short self-shadow march (not
+  on a face against the glass: it takes its light through the glass) and the room's soft light,
+  relative to a face toward the eye, so that Real sand's own colour stays.
+- **The grains** are made on the body, in the glass's own frame, so they do not swim as the camera
+  or the glass moves: a 3D Voronoi of jittered points 0.8 cell apart (Real sand's grain as drawn at
+  DPR 3), 27 cells looked at. Each grain takes one texel of the slice for its colour (the band, the
+  palette and the seeds' spread at about its height and radius, a few cells in from the glass and
+  under the crust), and a small light of its own: a rounded grain lit by the same light, the gap
+  between grains a little darker, a small spread of tone. A second kind (jittered balls, 8 cells
+  looked at) is behind a constant for comparison.
+- **The stream** is a round column (radius 0.65 cell) about the vertical through the neck, from the
+  neck down to the lower body, drawn where the slice has sand on the axis; it is lit round and takes
+  its colour from the slice's stream.
+- **The card** still draws the grains in flight away from the axis, shaded as a round thread.
+
+What it does not do yet: the shadow map and the caustics still take the sand from the occupancy's
+row discs; the body's surface follows the slice's one profile, so a crater or a pile is round about
+the neck, not as the grains lie in depth; the gravity is given (`tiltDeg`), not read from Real
+sand; and a grain's colour is a texel of the slice, so a band in depth is the band at the same
+height in the slice.
