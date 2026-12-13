@@ -1117,6 +1117,53 @@ async function qCase(env, routes) {
   } finally { await t.close(); }
   return out;
 }
+/**
+ * Q, the hit area: every "?" (the group headings' and 90/20's too) has a target of 44 x 44 px or more,
+ * inside its own row or heading and overlapping no other, and an elementFromPoint scan finds that "?"
+ * at every whole pixel of it (but a 1 px rim: the browser rounds a point to a pixel, which can tip a
+ * point on the edge into the next target).
+ */
+async function qHitCase(env, routes) {
+  var bad = [], n = 0;
+  for (var vp of [[430, 932], [393, 852], [1280, 800]]) {
+    var t = await env.open({ routes: routes, viewport: { width: vp[0], height: vp[1] } });
+    try {
+      await sleep(400);
+      await openMenu(t);
+      var r = await t.eval(function () {
+        var qs = [].slice.call(document.querySelectorAll('#sheet-patterns .pat-q')), misses = [];
+        function target(q) {
+          var b = q.getBoundingClientRect(), cs = getComputedStyle(q, '::before'), inset = function (k) { return cs.content === 'none' ? 0 : parseFloat(cs[k]) || 0; };
+          return { l: b.left + inset('left'), t: b.top + inset('top'), r: b.right - inset('right'), b: b.bottom - inset('bottom') };
+        }
+        qs.forEach(function (q) {
+          q.scrollIntoView({ block: 'center' });
+          var id = q.getAttribute('aria-controls').replace('pat-card-', ''), g = target(q), row = q.parentNode.getBoundingClientRect(), why = [];
+          if (g.r - g.l < 44 - 0.01 || g.b - g.t < 44 - 0.01) why.push('target ' + (g.r - g.l).toFixed(2) + ' x ' + (g.b - g.t).toFixed(2));
+          if (g.t < row.top - 0.01 || g.b > row.bottom + 0.01 || g.l < row.left - 0.01 || g.r > row.right + 0.01) why.push('outside its row (' + [g.t, g.b, row.top, row.bottom].map(function (v) { return v.toFixed(1); }).join(',') + ')');
+          qs.forEach(function (o) {
+            if (o === q) return;
+            var h = target(o);
+            if (h.l < g.r - 0.01 && g.l < h.r - 0.01 && h.t < g.b - 0.01 && g.t < h.b - 0.01) why.push('overlaps ' + o.getAttribute('aria-controls').replace('pat-card-', ''));
+          });
+          var x0 = Math.ceil(g.l) + 1, y0 = Math.ceil(g.t) + 1, x1 = Math.floor(g.r) - 1, y1 = Math.floor(g.b) - 1, miss = 0, pts = 0, first = '';
+          for (var y = y0; y < y1; y++) for (var x = x0; x < x1; x++) {
+            var el = document.elementFromPoint(x, y);
+            pts++;
+            if (!el || el.closest('.pat-q') !== q) { miss++; if (!first) first = (x - g.l).toFixed(1) + ',' + (y - g.t).toFixed(1) + ' ' + (el ? (el.id || el.className || el.tagName) : 'none'); }
+          }
+          if (miss) why.push(miss + ' of ' + pts + ' pixels elsewhere (first ' + first + ')');
+          if (why.length) misses.push(id + ': ' + why.join('; '));
+        });
+        return { count: qs.length, misses: misses };
+      });
+      n += r.count;
+      r.misses.forEach(function (m) { bad.push(vp[0] + ' ' + m); });
+    } finally { await t.close(); }
+  }
+  return [result('hit', 'every "?" (eleven: nine rows and two headings) has a 44 x 44 px target or more, inside its own row or heading, overlapping no other, and answers at every pixel of it (a 1 px rim aside), at 430, 393 and 1280 px',
+    bad.length === 0 && n === 33, n + ' "?"; ' + (bad.slice(0, 4).join(' | ') || 'all whole'))];
+}
 async function hoverCase(env, routes) {
   var t = await env.open({ routes: routes, viewport: { width: 1280, height: 800 } });
   var out = [];
@@ -1651,6 +1698,7 @@ async function lightCase(env, routes) {
     ['q', 'Q', qCase, [
       { name: OLD_APP.name, route: OLD_APP.route, checks: ['open', 'others', 'fold'] },
       { name: 'a fault: a card opened leaves the other open', route: F_APP('    if (pat.open && pat.open !== card) patFold();\n', ''), checks: ['others'] }]],
+    ['q', 'Q', qHitCase, [{ name: patOld(['styles.css']).name, route: patOld(['styles.css']).route, checks: ['hit'] }]],
     ['hover', 'HOVER', hoverCase, [
       { name: 'a fault: the rest needed 100 ms', route: F_APP('if (card.hidden) patOpenCard(card, false); }, 220);', 'if (card.hidden) patOpenCard(card, false); }, 100);'), checks: ['brief'] },
       { name: 'a fault: the rest needed 2 s', route: F_APP('if (card.hidden) patOpenCard(card, false); }, 220);', 'if (card.hidden) patOpenCard(card, false); }, 2000);'), checks: ['rest', 'pen'] },

@@ -582,7 +582,7 @@ html[data-look="light"] #duration-row .pill-patterns.cur { color: var(--accent-t
 /* The Patterns sheet: two groups of rows, a name to choose and a "?" that folds a short card open under it */
 .pat-body { overflow-anchor: none; }   /* (a card opening never scrolls the rows above it away from under the pointer) */
 #sheet-patterns > .grab, #sheet-patterns > .sheet-head { flex-shrink: 0; }   /* (only the rows give way to a card: the grab never thins, the head never moves) */
-.pat-head { display: flex; align-items: center; justify-content: space-between; }
+.pat-head { display: flex; align-items: center; justify-content: space-between; min-height: 44px; }   /* (as tall as a row: its "?" has the whole 44 px target, none shared) */
 .pat-head h3 { margin-right: 0; }
 .pat-row { display: flex; align-items: center; gap: 4px; }
 .pat-pick {
