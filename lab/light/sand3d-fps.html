@@ -49,8 +49,10 @@ h1 { font-size: 24px; margin: 0 0 12px; }
 #verdict.stopped { font-size: 32px; color: var(--fg); }
 #where { font-size: 20px; margin: 0 0 12px; }
 #where:empty { display: none; }
-#prev { font-weight: 600; color: var(--mid); }
-#prev[hidden] { display: none; }
+#prev, #after { font-weight: 600; color: var(--mid); }
+#after { font-size: 20px; margin: 0 0 16px; }
+#prev[hidden], #size[hidden], #after[hidden] { display: none; }
+.rows h2.head { font-size: 20px; margin: 4px 0 0; }
 #notes { font-size: 18px; font-weight: 600; margin: 0 0 12px; }
 #notes:empty, #speed:empty { display: none; }
 #intro { position: fixed; left: 16px; right: 16px; bottom: calc(env(safe-area-inset-bottom) + 96px); margin: 0; padding: 12px 14px; border-radius: 14px; background: var(--card); color: var(--fg); font-size: 18px; }
@@ -76,7 +78,7 @@ h1 { font-size: 24px; margin: 0 0 12px; }
 <body>
 <canvas id="scene"></canvas>
 <div id="overlay"><p id="line">Starting...</p></div>
-<div id="intro"><p id="prev" hidden></p><p>One tap measures how fast this phone draws the sand: today's flat sand and the 3D sand.</p><p>It takes about a minute. Put the phone down and do not touch it until the result shows.</p></div>
+<div id="intro"><p id="prev" hidden></p><p>One tap measures how fast this phone draws the sand: today's flat sand and the 3D sand.</p><p id="size" hidden></p><p>It takes about two minutes at full size, less at a smaller one. Put the phone down and do not touch it until the result shows.</p></div>
 <div id="start"><button id="b-go" disabled>Starting...</button></div>
 <div id="result" hidden>
   <div class="wrap">
@@ -85,6 +87,7 @@ h1 { font-size: 24px; margin: 0 0 12px; }
     <p id="verdict"></p>
     <p id="where"></p>
     <p id="plain"></p>
+    <p id="after" hidden></p>
     <p id="notes"></p>
     <p id="speed" class="small"></p>
     <div id="rows" class="rows"></div>
