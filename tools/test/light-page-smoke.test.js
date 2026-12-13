@@ -861,7 +861,8 @@ async function main() {
       JSON.stringify({ wait: bK.list.map(function (x) { return [x.id, x.disabled, x.text]; }), copy: bK.copy, tap: tWait, none: bK3.map(function (x) { return x.disabled; }), log: bK.log }));
     await k2.waitForFunction(function () { return !document.getElementById('b-costs').disabled; }, null, { timeout: 60000, polling: 250 }).catch(function () {});
     var bK2 = await k2.evaluate(function () { return window.__light.buttons().list; }), tAfter = await tap(k2, '#b-rhythm');
-    await atRest(k2, 60000);
+    // (the rhythm first waits for the frames in flight, then shows its bar: its result is waited for, not the bar)
+    await k2.waitForFunction(function () { return !!window.__light.results().rhythm.kind && !document.body.classList.contains('measuring'); }, null, { timeout: 120000, polling: 250 }).catch(function () {});
     var rK2 = await k2.evaluate(function () { return window.__light.results().rhythm.kind; });
     check(bK2.every(function (x) { return !x.disabled; }) && bK2[0].text === 'Measure the quick ones (about 2 minutes)' && bK2[3].text === 'Measure (about a minute)' && tAfter === true && !!rK2,
       '... and once the wait is over the buttons read their labels again and measure (the rhythm, by its button)', JSON.stringify(bK2.map(function (x) { return [x.id, x.disabled, x.text]; })));
