@@ -161,8 +161,21 @@
     // Headphones' Drift (the same row's third step): with the stage on, the water moves slowly around the
     // listener. On by default, so a save with the stage on and without it (1.23.0's) shows Drift; kept
     // as it was when the row is set Off.
-    { id: 'spatialDrift', default: true }
+    { id: 'spatialDrift', default: true },
+    // The long break (Custom's "Long break"; from 1.25.0): ms, 0 off, else whole minutes from 1 to 60. It takes
+    // the last rest's place, so it is kept only with a rest and two rounds or more (repair).
+    { id: 'longMs', default: 0,
+      valid: function (v) { return v % 60000 === 0 && v >= 60000 && v <= 3600000; } },
+    // The sound while the glass stands for a rest (Tune's Sound tab, "At rest"; from 1.25.0): 'soft', the
+    // ambience muffled and lower, as the app comes and for a save from before it; 'birds', two birds far off.
+    { id: 'restSound', default: 'soft',
+      valid: function (v) { return v === 'birds'; } },
+    // The pattern the glass was set from (the Patterns pill; from 1.25.0): '' none, or one of the nine ids of
+    // app.js's PATTERNS. Cleared by a quick pill, a Custom Set that breaks it, ?t=, and (Calm) Tune's breathing.
+    { id: 'pattern', default: '',
+      valid: function (v) { return PATTERN_IDS.indexOf(v) >= 0; } }
   ];
+  var PATTERN_IDS = ['pomodoro', '52-17', '50-10', '90-20', 'coherent', 'box', '478', 'sigh', 'sit'];
 
   /**
    * The six quick durations as they are kept, "1,5,10,15,30,60": [1, 5, 10, 15, 30, 60], or null
@@ -194,16 +207,17 @@
 
   /**
    * The repairs that read two keys: "?t=300" ends a saved sequence; a rest out of range is no
-   * rest; without a rest there is one round. The custom sand without a colour is the material's
+   * rest; without a rest there is one round; without a rest and two rounds, no long break. The custom sand without a colour is the material's
    * sand. (The material, `theme`, is kept as it was saved: app.js sets it with the sand while
    * that is one of the six.)
    */
   function repair(values, search, reg) {
     var p = preset(search);
-    if (p) { values.durationMs = p.durationMs; values.restMs = 0; }
+    if (p) { values.durationMs = p.durationMs; values.restMs = 0; values.longMs = 0; values.pattern = ''; }
     values.durationMs = Math.max(10000, Math.min(5999000, values.durationMs));
     if (!(values.restMs >= 10000 && values.restMs <= 3600000)) values.restMs = 0;
     values.rounds = values.restMs ? Math.max(1, Math.min(12, values.rounds | 0)) : 1;
+    if (!(values.restMs > 0) || values.rounds < 2) values.longMs = 0;   // (a long break only with a rest and two rounds or more)
     if (values.sand === 'custom' && !colorOf(values.sandColor)) values.sand = reg && reg.sands && has.call(reg.sands, values.theme) ? values.theme : 'sahara';
   }
 

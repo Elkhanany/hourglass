@@ -129,7 +129,7 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   for every `from` the app has, which must come up with something other
   than the default; the Time tab's two records (`quick` then `endsAt`,
   right after the Sound tab's five, "1,5,10,15,30,60" and
-  false by default, followed only by the background, the sand's light and Headphones' two records): saves of
+  false by default, followed only by the background, the sand's light, Headphones' two records and 1.25.0's three): saves of
   1.13.0, 1.10.0 and 1.15.0 come up with both defaults and every other
   setting as they give them, good sets of six (two the same, all 99) are
   kept, and eighteen bad ones (five or seven counts, a nought, 100, a
@@ -143,18 +143,28 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   is kept, eight other values are sunlit and saved so; a store that keeps
   any value, one that is soft by default and one with it before the
   background must fail); `spatial` (Headphones on: Around or Drift), the
-  46th record, right after the sand's light and before only `spatialDrift`:
-  off by default and for saves of 1.13.0, 1.10.0, 1.20.0 and 1.22.1, on and
-  off kept, anything else off and saved so (a store with it on by default,
-  one with it before the background, one with it before the sand's light and
-  one without it must fail); `spatialDrift` (Drift rather than Around), the
-  47th and last record, right after `spatial`: on by default, with no
-  version step, so saves of 1.13.0, 1.10.0, 1.22.1 and 1.23.0 (the stage on,
-  and off) come up with it on and every other setting as they give them (a
-  save of 1.23.0 with the stage on shows Drift), on and off kept, seven
-  other values (a word, a number, null, an array, an object) on and saved
-  so (a store with it off by default, one with it before `spatial`, one
-  without it and one whose record is not a boolean must fail);
+  46th record, right after the sand's light and before only `spatialDrift`
+  and 1.25.0's three: off by default and for saves of 1.13.0, 1.10.0, 1.20.0
+  and 1.22.1, on and off kept, anything else off and saved so (a store with
+  it on by default, one with it before the background, one with it before
+  the sand's light and one without it must fail); `spatialDrift` (Drift
+  rather than Around), the 47th record, right after `spatial` and before
+  only 1.25.0's three: on by default, with no version step, so saves of
+  1.13.0, 1.10.0, 1.22.1 and 1.23.0 (the stage on, and off) come up with it
+  on and every other setting as they give them (a save of 1.23.0 with the
+  stage on shows Drift), on and off kept, seven other values (a word, a
+  number, null, an array, an object) on and saved so (a store with it off by
+  default, one with it before `spatial`, one without it and one whose record
+  is not a boolean must fail); the three records of 1.25.0 after it, in
+  their order, each with stores that have one thing wrong and must fail:
+  `longMs` (the long break, the 48th: 0 by default and for a save from
+  before it, whole minutes from 1 to 60 kept, anything else 0, and none
+  without a rest and two rounds or after a `?t=`), `restSound` (the sound at
+  rest, the 49th: 'soft' by default and for a save from before it, 'birds'
+  kept, anything else 'soft' and saved so) and `pattern` (the 50th and last:
+  nothing by default, each of the nine ids kept, anything else nothing,
+  among them a name in another case, the row's own name and a name every
+  object has; a `?t=` ends it);
   the names (every `settings.…` in `app.js` is a record,
   every record but the version is named there, none is read by a computed
   name); `bindSwitch` (the loaded value shown as it binds; then set, save
@@ -284,7 +294,27 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   false})`; Off: saves `spatial` false, `setDrift(true)`, `setSpatial(false,
   {arrive: false})`), one `setDrift(true)` more in each boot after the
   walk's reloads, and `spatialDrift` in the last save. No other entry
-  changed. A traced page is at
+  changed. Both were made again
+  twice for release 1.25.0, as its three records came. First for the long
+  break: the key `longMs` (0) at the end of every full save, and nothing
+  else. Then for the sound of a rest and the pattern together: the
+  keys `restSound` ('soft') and `pattern` ('') at the end of every full
+  save; in every boot one call more, `audio.setRestSound` (the boot tells
+  the engine how a rest sounds; it makes nothing); in the Tune trace two new
+  entries (At rest: Birds, then Softer, each saving `restSound` and telling
+  the sound engine `setRestSound` and `prepareRest`), after Headphones:
+  Spatial's, and `audio.prepareRest(false)` in the tap on the 10 minute
+  pill (a duration set says whether the glass has a rest); the reset link's
+  second tap saves only what it changes, and At rest is Softer by then, so
+  its entry is as it was. No other entry changed. The Tune trace was made
+  again for 1.25.0's sound fixes: in the entry At rest: Birds one call
+  more, `audio.auditionBirds` after `prepareRest` (Birds pressed is heard
+  for about 8 seconds). No other entry changed. Both were made again for
+  1.25.0 after joining 1.24.0, from the joined tree: against 1.24.0's they
+  differ only by 1.25.0's changes above (its three keys after
+  `spatialDrift`, `setRestSound` in every boot, the At rest entries after
+  the three Headphones entries), and against 1.25.0's before the join only
+  by 1.23.1's and 1.24.0's above. A traced page is at
   noon (the recorder sets the hour of `new Date()`), so Daytime traces the
   same at any hour of the run.
   The two traces use three ports: the suite's own and the next two.
@@ -607,6 +637,33 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   sandstill, place, turn, image, still, pose, water and its parts, bowl,
   drift, soak, switch, hidden, fail, start, cost); `HOURGLASS_SPATIAL_AUDIO=<file>` holds
   another copy of `sound/audio.js` to the suite (a merge being tried).
+- `audio-rest`: the sound of a rest (`setRest`, `setRestSound`,
+  `prepareRest`; Tune's *At rest*), offline renders at 48 kHz fed every
+  50 ms as `app.js` feeds the engine. SOFT: outside a rest the ambience is
+  9426982's (no rest: the same samples; after one, within 80 dB once 8τ
+  have passed), in a rest the dry water glides to -10 dB and a copy
+  low-passed at 900 Hz comes in at -10 dB (τ 1.5 s in, 0.8 s back), set
+  again at once when the context runs again, the same with no
+  `cancelAndHoldAtTime`, Birds chosen mid-rest heard at once, a change said
+  ahead (a hidden page) at its time, ten calls what one makes, and the same
+  end said again from a clock a few milliseconds off (the page's against the
+  context's) sets nothing again wherever it falls. BIRDS: under
+  8 MB, never on the stage with Headphones on (Around or Drift), fades τ 1.0 s in and
+  0.5 s out then exactly 0, Pause closes their course, the Ambience slider
+  moves them, eleven phrases all different, the first and last 0.1 s of
+  every slot silent (both seams of the loop among them), none made before
+  the engine is ready and any made set playing once it is (84f5fe1's engine
+  as its control). BIRD-GATE: in 450 s never two phrases at once, each where
+  the plan puts it in its slot (within 0.1 s) and the heard slots 2, 3 or 4
+  apart, the gaps from start to start over five minutes no cycle (more than
+  four values, no period of 1 to 8 gaps; its control has every phrase 0.3 s
+  in, as before), the whole order the same again only at 429 s, two renders
+  the same samples. BIRD-LVL: the birds' 50 ms peak 12 ±
+  2 dB under the waters' median long-term level, centroid 1.5 to 6 kHz,
+  nothing above 7 kHz within 30 dB of the peak, the phrases made at
+  22.05 kHz and at 44.1 kHz alike within 1 dB below 7 kHz (nothing folded).
+  Every check has a control, a copy of the engine with one change that must
+  fail (`--measure` prints the levels only).
 - `app-*`: the app's own acceptance tests (permission, gestures, motion,
   re-timing, session, the existing flow), on the app as it ships
   (`app-motion` also has the classic sand heard before the start: nothing at
@@ -717,7 +774,99 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   degrees, past half a turn and back, and by the Flip button, every
   frame's readout never above the next phase's time, no step from one frame
   to the next, landing on it (or on 00:00.0 when turned back); 0ef3d93 and
-  a62b75d step 20 s and 30 s at the swaps under the hand.
+  a62b75d step 20 s and 30 s at the swaps under the hand. From 1.25.0 the
+  rest stands still (no turn at a work's end, its sand below, only the clock
+  counting it) and a sequence may end on a long break: `app-sequence`'s
+  cases were rewritten for that with the same precision (the bowl and the
+  rest at once at a work's end, the turn only after a rest, the Long break
+  row and the "25·5 ×4+" label, a five-item session, a three-item session
+  paused at 00:00 in a work coming back as its rest), and `app-patterns`
+  covers the rest and the long break on their own: STAND (the end, the
+  drain, no grain counted, the turn after it), POUR, FLIPREST (Flip and a
+  hand in a rest, the readout's roll, a turn past half and back in a paused
+  rest), SIDE, LONG, CUSTOM-H, AWAY (hidden through a work's end, a rest's
+  end, and both), LEGACY (sessions saved before 1.25.0), TOASTS and RM,
+  and the sound of a rest in the app: SOFT (the frame says the rest), HIDDEN
+  (a hidden page, no frames: the change set ahead for the clock's own ends,
+  the settle not waited for; paused in the rest it stays), END (the end of a
+  sequence's last rest: the dry water never comes back above where it was
+  at the end, Softer and Birds, shown and hidden, a long break, and past the
+  moment the rest's sound ends; the next Start or a reset puts the rest's
+  gains back at exactly 0) and BIRDS (Tune's *At rest*, nothing made at a
+  launch, made at a Start, let go with Softer; a running sequence found at a
+  launch makes no birds before a touch and plays them in its rest after one,
+  heard above 1.5 kHz; Birds pressed in Tune heard for about 8 s, the water
+  as it was, then let go with a plain glass, and Softer ends it; with no
+  water the Ambience level row is there with Birds). SOFT's checks in a
+  work and in the next one have controls of their own (the frame saying a
+  rest all through, the gains left on their asymptote); the next one is read
+  at 8.5τ by the context's clock, since past 10τ Chromium puts a setTarget on
+  its target by itself and that control could not fail.
+  Every check there has a control that must fail: 9426982's `app.js`
+  served in place of the tree's, or a fault put into it (`--nocontrol`
+  skips them). The same suite holds the Patterns pill, each case with its
+  controls: FIT (the bar of six pills, Patterns and Custom whole, with no
+  scroll, from 320 to 1280 px in both looks), PILL (its place between the
+  quick pills and Custom, outside their group; its name, and its ring and
+  glyph in the accent while a pattern is the glass's; the word shown wide
+  and the glyph alone on a phone), MENU and CARDS (the nine rows in their
+  two groups, their figures, and every card's words exactly as checked, from
+  a fixture typed in the suite: known-as, evidence, text, caution, source;
+  no link, image or title in the sheet), Q, HOVER and ESC (a press opens a
+  card and holds it, folding the one before; a mouse or pen resting 220 ms
+  opens it while it stays; a finger's tap is a press; `Esc` folds a card
+  first, then closes the sheet), SCROLL (a card opened by a press low in a
+  short sheet is brought into view, the head still), CHOOSE (each of the
+  nine, from a waiting and from a running glass: the four figures and
+  `pattern` saved, the glass waiting, the focus back on the pill), KEEP
+  (what ends a pattern and what does not: Custom's Set, a quick pill, `?t=`,
+  Tune's breathing for a Calm one, a launch whose figures are no longer the
+  pattern's), UNTOUCHED (the saved `breath` and `breathPattern` the same
+  bytes before and after each pattern is chosen, run and reloaded), and the
+  light: LIGHT (a Calm pattern lights the glow with the switch off, a Quiet
+  sit keeps it off with the switch on, new parts on a glow that is
+  breathing begin again), SIGH (half at 2.5 s, full at 3.5 s, at rest at
+  10 s), PACES (Calm, Box and 4-7-8 part by part as 9426982 breathes them),
+  BEGIN (the person's paces back-dated by the parts before the first
+  out-breath; a pattern's light at its glass's own time) and HALF
+  (`#breath.half`: opacity 0.75 and scale 1.07, no scale with Reduce
+  Motion). The fix round's timing has its own cases, their controls
+  84f5fe1's `app.js` (1.25.0 before it) where it shows the fault, and one
+  change that undoes the fix: TURN-REST (Pause pressed while the
+  Flip turns a rest over lands the next work paused; the phone's turn of a
+  paused rest leaves the next work paused, of the last rest round 1 paused,
+  no completion bowl; of a running rest, running), WISH (a pattern chosen
+  150 or 600 ms after a quick pill on a running glass, and under Reduce
+  Motion: the new glass waits), IN-STEP (a pattern's light where its glass
+  is, to 120 ms, at the start and after a reload, a pause, a time hidden
+  and a turn; Box ends as its breath out ends, 4-7-8 after its fourth),
+  LAST-REST (a one-round glass's rest and the long break say "Resting. Flip
+  to start again" and, to a hold, "Resting until time is up"; a first rest
+  as before; the once-only toast on screen 3.6 to 4.6 s), HALF-ON (the
+  person's pace pressed over Cyclic sighing's half-swelled glow: no jump),
+  SWITCH (Tune's breathing switch under a Calm pattern shows what the light
+  does, with "Set by the pattern: <name>" under it; one press ends the
+  pattern and asks for the other, the four cases; the line takes no room
+  otherwise and is the description's colour in both looks) and IDS (the
+  app's nine pattern ids are the settings store's, and no other).
+  The review's look and words round added, each beside the
+  case it extends and each with a control on 84f5fe1's own files: FIT's long
+  break (`25·5 ×4+15` above 340 px and `25·5 ×4+` at 320, the longest figures
+  with a long break, no scroll), PILL's glyph (a rhythm on two levels, 18 to
+  20 px, the bar's stroke), MENU's spoken breath (*in 4, out 6*, *four
+  breaths*) and CARDS (the source line 4.5 to 1 or more in both looks), Q's
+  hit area (every **?** a 44 x 44 px target of its own, no two overlapping,
+  answering at every pixel of it), HOVER over the list (with a card pinned
+  above, a rest on a **?** below shows its own card and moves nothing; down
+  all eleven and back, each its own, wholly inside the sheet; hidden from
+  screen readers until a press; no fade under Reduce Motion) and CUSTOM-H's
+  *with 2 rounds or more* (shown and described while the long break cannot
+  be set, the sheet still). MENU's card words are those of the checked
+  data's second revision and the 25/5 line *a trademark claimed by*; their
+  controls are 84f5fe1's `app.js` and three faults that put an old string
+  back. `app-realsand`'s REAL-REST checks the GPU sand's
+  view of the clock through a rest (`Tview`: running at 00:00 for the bowl
+  and the settle, then paused with no end, asleep).
   `app-realsand` covers Real sand in this harness, which has no WebGPU
   adapter, reading its state and the reason given with it from the report
   (`Hourglass.realSandReport()`, what `?debug=sand` copies), since nothing
@@ -733,7 +882,7 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   1.22.0, whose page has the line; a copy that adds a quiet line of other
   words after the version line fails OFF's two, as the checks that looked
   only for the old ids and words did not):
-  Tune offers no choice of sand (no row, switch or note for it, 15 rows,
+  Tune offers no choice of sand (no row, switch or note for it, 17 rows,
   the colophon followed by the version line); the hidden switch off, nothing
   under `realsand/` is requested, nothing is said, and Grain and Real
   motion's crack sentence are shown; on with the real engine, it finds no

@@ -74,7 +74,7 @@
   var btnPlay = $('btn-play'), btnFlip = $('btn-flip'), btnSand = $('btn-sand');
   var btnReset = $('btn-reset'), btnSettings = $('btn-settings');
   var btnMute = $('btn-mute'), btnTheme = $('btn-theme'), themeName = $('theme-name');
-  var durations = $('durations'), pillCustom = $('pill-custom'), customLabel = $('custom-label');
+  var durations = $('durations'), pillCustom = $('pill-custom'), customLabel = $('custom-label'), pillPatterns = $('pill-patterns');
   var scrim = $('scrim'), sheetSettings = $('sheet-settings'), sheetCustom = $('sheet-custom');
   var toastEl = $('toast'), veil = $('veil'), btnZen = $('btn-zen'), optTilt = $('opt-tilt');
 
@@ -149,6 +149,7 @@
   audio.sandLevel = settings.sandLevel;               // (Tune's Sound tab: the sand's level, the bowl's, and the ringer switch)
   audio.bowlLevel = settings.bowlLevel;
   audio.silentRing = settings.silentRing;
+  audio.setRestSound(settings.restSound);              // how a rest sounds (Tune's At rest): the mode only, nothing is made at launch
   if (!settings.silentRing) audio.setSilentRing(false);   // the audio session follows the ringer switch from the launch on
   audio.setDrift(settings.spatialDrift);                  // Headphones: Off, Around or Drift, as it was left (whether the water may move first,
   if (settings.spatial) audio.setSpatial(true);           // then the stage, built with the sound at the first tap; no arrival at a start)
@@ -245,8 +246,9 @@
       if (document.hidden || (back && now - seq.gap > SEQ_SETTLE + SEQ_TURN + 1500)) phaseEnd(now - seq.gap);
       return;
     }
-    // on its side (real motion) the neck cannot flow, so time stands still too
-    if (flip.active || (grav.on && sim.gy < 0.7)) return;
+    // on its side (real motion) the neck cannot flow, so time stands still too; not in a rest, which
+    // no sand times (from 1.25.0 the glass stands through it, its sand below: only the clock counts)
+    if (flip.active || (!resting() && grav.on && sim.gy < 0.7)) return;
     T.rem -= d;
     if (T.rem <= 0) {
       if (seq.rest && seq.phase < 2 * seq.rounds - 1) phaseEnd(-T.rem);
@@ -267,7 +269,7 @@
   var lastMotionAt = -1e9, lastRetime = -1e9, motionRecentNow = false;
   function maybeRetime(now, forced) {
     if (now - lastMotionAt < 750 || flip.active || body.mode !== 'rest') return false;
-    if (T.state !== 'running') return false;
+    if (T.state !== 'running' || resting()) return false;   // (a rest is timed by the clock alone: no sand runs in it)
     if (!forced && now - lastRetime < 500) return false;
     if (T.rem <= T.tailMs + 2000 || sim.nTop <= T.tailGrains + 2) return false;
     if (Math.abs(sim.nTop - topAt(T.rem)) <= Math.max(3, 0.5 * T.rate)) return false;
@@ -387,7 +389,13 @@
    * having run (given sand after it ran out, or found paused at a launch) starts.
    */
   var sounded = false;               // the glass has run since it was made new or ran out
-  function soundBegins(resumed) { audio.begin(T.rem / 1000, resumed); }
+  function soundBegins(resumed) {
+    audio.begin(T.rem / 1000, resumed);
+    // A sequence set running: its birds, with Birds chosen, made now and not when a rest is near, on
+    // purpose: a rest that begins on a hidden page or a locked phone has no frame to make them in, and
+    // only birds that already play can be scheduled to come in (sound/audio.js prepareRest, setRest).
+    if (seq.rest) audio.prepareRest(true);
+  }
 
   var pendingStart = false;
   function start() {
@@ -407,7 +415,7 @@
     if (T.state !== 'running') return;
     setState('paused');
     audio.hush();
-    if (flip.active) { flip.was = 'paused'; flip.auto = false; }   // mid-turn: it lands paused
+    if (flip.active) { flip.was = 'paused'; flip.auto = false; flip.paused = true; }   // mid-turn: it lands paused (out of a rest too: seqSwapped)
   }
   function toggle() {
     if (T.state === 'running' || (flip.active && flip.startDue)) pause(); else start();
@@ -422,6 +430,8 @@
     // rolled to the last phase's and stepped at the landing). Also when a session finds it finished.
     if (seq.rest) { seq.phase = 2 * seq.rounds; calibrate(phaseMs(0), sim.total); }
     endWall = Date.now();            // before setState: the wake lock covers the ending
+    // (a sequence: the sound of its last rest stays until the ambience has receded under the bowl, 10 of its τ 2 s)
+    if (seq.rest) restTail = endWall + BOWL_AT + 20000;
     // the rings are counted from the bowl as it is rung now (late, when the end was found late: after
     // a sleep), so that the next is never crowded on it; Until a tap still ends 10 minutes after the end
     bowlEnd = endWall - (over > 0 ? over : 0) + BOWL_AT;
@@ -591,10 +601,27 @@
   // last of its sand lands. With Reduce Motion, or unseen, it is a cross-fade.
   var SWEEP_OUT = 380, SWEEP_IN = 620;                  // ms: the old sand goes, the new comes
   var sweep = null;                                     // { phase: 1 | 2, t0, keep }
-  function reset(keepRunning) {
+  var swapKeep = false;                                 // the cross-fade's keep (Reduce Motion, unseen): the new glass runs as it lands
+  /**
+   * A new glass. `keepRunning`: it runs as it lands, else it waits. `asIs` (setDuration with no say of its
+   * own: a quick pill, Custom): only another duration, the glass doing what it was doing.
+   */
+  function reset(keepRunning, asIs) {
     if (resetting) {
-      // another duration, chosen while the sand of the last was being poured: that one next
-      if (sweep && sweep.phase === 2 && T.durationMs !== sweep.ms) { sweep.redo = true; sweep.keep = !!keepRunning; }
+      // Asked again while a new glass is being made: the latest wish wins. Asked to wait (Reset, a pattern:
+      // P3) it waits, and a Start pressed meanwhile is taken back; given only another duration, it does what
+      // the glass being made was to do (until 1.25.0 the wish was dropped in the sweep's first half).
+      if (!asIs) {
+        if (sweep) sweep.keep = !!keepRunning; else swapKeep = !!keepRunning;
+        if (!keepRunning) pendingStart = false;
+      }
+      if (sweep && sweep.phase === 2) {
+        // another duration, chosen while the sand of the last was being poured: that one next
+        if (T.durationMs !== sweep.ms) sweep.redo = true;
+        // the same, its sand already poured: it waits, or runs as it lands, as now asked (sweepTurn set it before)
+        else if (!sweep.keep && T.state === 'running') setState('idle');
+        else if (sweep.keep && T.state !== 'running') pendingStart = true;
+      }
       return;
     }
     resetting = true;
@@ -604,10 +631,11 @@
     audio.hush();
     if (reduceMotion || document.hidden) {
       app.classList.add('swap');     // cross-fade the sand (and any that spilled)
+      swapKeep = !!keepRunning;
       setTimeout(function () {
         newGlass();
         resetting = false;
-        setState(keepRunning || pendingStart ? 'running' : 'idle');
+        setState(swapKeep || pendingStart ? 'running' : 'idle');
         if (T.state === 'running') soundBegins(false);  // (a new glass: a start, whatever it was before)
         pendingStart = false;
         app.classList.remove('swap');
@@ -678,45 +706,69 @@
     sweepDone();
   }
 
-  /** A new glass of `ms`. Followed by a rest (ms) it is a sequence of `rounds`; a plain duration ends one. */
-  function setDuration(ms, rest, rounds) {
+  /**
+   * A new glass of `ms`. Followed by a rest (ms) it is a sequence of `rounds`; a plain duration ends one.
+   * `keep`: a running glass starts the new one at once (as it always has; the default); false leaves it waiting.
+   */
+  function setDuration(ms, rest, rounds, keep) {
     ms = Math.max(10000, Math.min(5999000, Math.round(ms / 1000) * 1000));
     T.durationMs = ms;
     settings.durationMs = ms;
     seq.rest = settings.restMs = rest > 0 ? Math.max(10000, Math.min(3600000, Math.round(rest / 1000) * 1000)) : 0;
     seq.rounds = settings.rounds = seq.rest ? Math.max(1, Math.min(12, rounds | 0)) : 1;
+    // the long break (settings.longMs, set before this by Custom's Set) only with a rest and two rounds or more
+    seq.long = settings.longMs = seq.rest && seq.rounds >= 2 ? settings.longMs : 0;
+    checkPattern(false);                                // (a pattern its figures no longer fit is no longer the glass's)
     save();
+    audio.prepareRest(seq.rest > 0);                    // (Birds: made now for a glass with a rest, let go for one without)
     syncPills();
-    reset(T.state === 'running');
+    showBreath();                                       // (Tune's breathing switch shows what a Calm pattern does with the light)
+    lightApply();
+    reset(keep === undefined ? T.state === 'running' : keep, keep === undefined);
   }
 
   /* ======================================================================
    *  Work and rest
    *
    *  A custom glass may be followed by a rest, and the pair repeated: a
-   *  sequence of rounds × (work, then rest). Every phase is the same sand,
-   *  timed to its own length. When one runs out a soft bowl sounds, the
-   *  glass turns itself over with the Flip button's unhurried half turn,
-   *  and the next begins as the turn ends; the last ends as any glass does.
-   *  The wall clock stays the master: with nobody watching (the page hidden,
-   *  the phone asleep) no turn is drawn, and the sequence is simply put
-   *  where the clock says it is, each turn that passed counted at its length.
+   *  sequence of rounds × (work, then rest). Each work phase is the same
+   *  sand, timed to its own length. When one runs out a soft bowl sounds
+   *  and the rest begins at once: the glass stands, its sand below, and
+   *  only the clock counts the rest (from 1.25.0; until then the glass
+   *  turned itself over and ran the rest as sand too). When a rest runs
+   *  out the bowl sounds, the glass turns itself over with the Flip
+   *  button's unhurried half turn, and the next work begins as the turn
+   *  ends; the last rest (or the long break in its place) ends as any
+   *  glass does. Turned over in a rest (Flip, a hand, the phone), the
+   *  glass goes back to work at once, running: the next round, or from the
+   *  last rest round 1 of a new run. The wall clock stays the master: with
+   *  nobody watching (the page hidden, the phone asleep) no turn is drawn,
+   *  and the sequence is simply put where the clock says it is, each turn
+   *  that passed (one after each rest) counted at its length.
    * ==================================================================== */
   var SEQ_BOWL = 750;                // ms after a phase ran out: its last grain has landed, the soft bowl sounds
-  var SEQ_SETTLE = 1200;             // ms: ... and as it blooms the glass begins to turn
+  var SEQ_SETTLE = 1200;             // ms: ... and as it blooms the glass begins to turn (after a rest)
   var SEQ_TURN = 2600;               // ms: the turn itself (the Flip button's)
   var seq = {
     rest: settings.restMs,           // ms of rest after each glass (0: no sequence)
     rounds: settings.rounds,
+    long: settings.longMs,           // ms of the long break that takes the last rest's place (0: none)
     phase: 0,                        // 0 work, 1 rest, 2 work, …; 2 × rounds once the last has ended
-    gap: 0                           // between two phases: when (Date.now()) the one before ran out
+    gap: 0                           // after a rest: when (Date.now()) it ran out, while the glass turns over (0: not between phases)
   };
+  var restAt = 0;                    // when (Date.now()) the rest the glass stands in began, for Real sand's view (0: none seen begin)
+  var restTold = false;              // "Resting. Flip to start the next round" (or "... start again") has been said in this page load
 
-  /** How long phase i lasts: work on the even ones, rest on the odd. */
-  function phaseMs(i) { return (i & 1) ? seq.rest : T.durationMs; }
-  /** "Work" or "Rest", and which round when there is more than one. */
+  /** How long phase i lasts: work on the even ones, rest on the odd, the long break (when set) for the last. */
+  function phaseMs(i) { return (i & 1) ? (i === 2 * seq.rounds - 1 && seq.long ? seq.long : seq.rest) : T.durationMs; }
+  /** Phase i is a rest (the long break included). */
+  function isRest(i) { return seq.rest > 0 && (i & 1) === 1 && i < 2 * seq.rounds; }
+  /** The glass stands in a rest: no sand runs, only the clock counts (after it, between it and the next work, seq.gap). */
+  function resting() { return isRest(seq.phase) && !seq.gap; }
+  /** "Work" or "Rest", and which round when there is more than one; the long break by its name. */
   function phaseName() {
     var i = Math.min(seq.phase, 2 * seq.rounds - 1);
+    if (seq.long && i === 2 * seq.rounds - 1) return 'Long break';
     return ((i & 1) ? 'Rest' : 'Work') + (seq.rounds > 1 ? ' · ' + ((i >> 1) + 1) + ' of ' + seq.rounds : '');
   }
   /** The status line: in a sequence it names the phase, quietly. */
@@ -724,69 +776,160 @@
     if (!seq.rest || (s !== 'running' && s !== 'paused')) return STATUS[s];
     return phaseName() + (s === 'paused' ? ' · paused' : '');
   }
-  /** Phase i begins: the sand above the neck is timed to last exactly its length. */
+  /**
+   * Phase i begins. Work: the sand above the neck is timed to last exactly its length. A rest: the
+   * sand is below and stays there; the pace of the work before is kept, and the next work, after
+   * the turn, is timed anew.
+   */
   function beginPhase(i) {
     seq.phase = i; seq.gap = 0;
     app.classList.remove('pass');
-    calibrate(phaseMs(i), sim.nTop);
+    if (isRest(i)) restAt = Date.now();
+    else { restAt = 0; calibrate(phaseMs(i), sim.nTop); }
     T.rem = phaseMs(i);
     T.lastTick = Date.now();         // its time runs from this moment
   }
+  /** A rest begins as the work before it ran out, `over` ms ago, watched: no turn, the glass stands. */
+  function beginRest(i, over) {
+    beginPhase(i);
+    T.rem -= over;
+    restAt -= over;
+    setState(T.state);               // (the state line: "Rest · 1 of 4"; it is written only by setState and a turn)
+    restToast();
+    saveSession();
+  }
+  /**
+   * The sound of a rest (sound/audio.js setRest): from the moment the glass stands, through the
+   * bowl at its end and the settle, until the turn back to work begins (a turn by hand: at once).
+   * Paused, it stays (the ambience is silent then anyway). After the last rest, the sequence over,
+   * it stays while the ambience recedes under the bowl (restTail), so the water never comes back up
+   * as it goes; a turn, a reset or another glass ends it at once.
+   */
+  var restTail = 0;                  // the page's time until which a finished sequence keeps the sound of its last rest (finish)
+  function restSounding() {
+    if (!seq.rest) return false;
+    if (T.state === 'done') {
+      if (flip.active || resetting) restTail = 0;
+      return Date.now() < restTail;
+    }
+    restTail = 0;
+    if (!(T.state === 'running' || T.state === 'paused')) return false;
+    if (resting()) return !flip.active;
+    return !!seq.gap && (seq.phase & 1) === 1 && Date.now() - seq.gap < SEQ_SETTLE;
+  }
+  /** Seconds until the clock alone turns the sound of a rest on or off (a hidden page: no frame to say so), or -1. */
+  function nextRestChangeS() {
+    if (!seq.rest || T.state !== 'running' || seq.gap) return -1;
+    if (resting()) return lastRest() ? -1 : T.rem / 1000;   // (hidden, a rest's end has no settle: the next work begins at once; the last stays: restTail)
+    if (!(seq.phase & 1) && seq.phase < 2 * seq.rounds) return T.rem / 1000;   // a work, and a rest after it
+    return -1;
+  }
+  /** The rest the glass stands in is the last of its sequence (the long break, a one-round glass's rest): no next round after it. */
+  function lastRest() { return seq.phase === 2 * seq.rounds - 1; }
+  /** Once in a page load, at the first rest: how to go on before it ends (about 4 s). */
+  function restToast() {
+    if (restTold) return;
+    restTold = true;
+    toast(lastRest() ? 'Resting. Flip to start again' : 'Resting. Flip to start the next round', 4000);
+  }
+
+  /*
+   * Real sand reads the clock (its state, time left, tail, last tick and pace) to meter the neck and
+   * choose its power mode. It is given this view of it: the clock itself, but in a rest, after the
+   * work's last grains have had time to fall through (the bowl and the settle, as before a turn: a
+   * work end has always shown it the time stepping to 00:00 while running, which its valve's end
+   * rules need), a paused glass with no end: nothing to meter, no tail and no start to make ready
+   * for, so the graphics chip idles through the rest. When the rest ends it is the clock again.
+   */
+  var REST_DRAIN = SEQ_BOWL + SEQ_SETTLE;
+  function restDraining() { return resting() && Date.now() - restAt < REST_DRAIN; }
+  var Tview = {};
+  Object.defineProperty(Tview, 'state', { get: function () { return resting() && !restDraining() ? 'paused' : T.state; } });
+  Object.defineProperty(Tview, 'rem', { get: function () { return !resting() ? T.rem : (restDraining() ? 0 : Infinity); } });
+  Object.defineProperty(Tview, 'tailMs', { get: function () { return T.tailMs; } });
+  Object.defineProperty(Tview, 'lastTick', { get: function () { return T.lastTick; } });
+  Object.defineProperty(Tview, 'rate', { get: function () { return T.rate; } });
 
   /**
-   * A phase that is not the last ran out, `over` ms ago. Watched: a soft bowl
-   * as the last grain lands, then the glass turns itself over (seqTurn).
-   * Unwatched: straight to where the clock says the sequence is by now, with
-   * at most one bowl, for a turn that has only just passed.
+   * A phase that is not the last ran out, `over` ms ago. Watched, a work
+   * phase: a soft bowl as its last grain lands, and its rest begins at once.
+   * Watched, a rest: a soft bowl, then the glass turns itself over
+   * (seqTurn). Unwatched: straight to where the clock says the sequence is
+   * by now, with at most one bowl, for a phase end that has only just passed.
    */
   function phaseEnd(over) {
+    var watched = !seq.gap && !back && !document.hidden;
+    if (watched && !(seq.phase & 1)) {
+      beginRest(seq.phase + 1, over);     // (its clock first: the bowl's setting up takes a few ms)
+      audio.chime(Math.max(0, SEQ_BOWL - over) / 1000, true);
+      return;
+    }
     T.rem = 0;
-    if (!seq.gap && !back && !document.hidden) {
+    if (watched) {
       seq.gap = Date.now() - over;
       audio.chime(Math.max(0, SEQ_BOWL - over) / 1000, true);
       saveSession();
       return;
     }
     var rung = seq.gap > 0;          // this phase end was seen as it happened: its bowl has been asked for
-    var at = seqAt(seq.phase, over);
+    var at = seqAt(seq.phase, over), tick = T.lastTick;   // (`over` is as of this tick)
     if (flip.active) { flip.active = false; flip.dragging = false; }   // a turn under way is dropped, as Reset drops one
     if (grab) grab.kind = 'none';
     bodyHome();
-    turnedUnseen(at[2]);
+    turnedUnseen(at[2], isRest(at[0]));
     beginPhase(at[0]);
     T.rem -= at[1];
+    T.lastTick = tick;               // (the sand settled below meanwhile, which takes a moment: the clock counts it)
     applyBody(0);
     if (T.rem <= 0) { var over = -T.rem; T.rem = 0; finish(over); return; }
-    if (at[1] < 10000 && !(rung && at[2] === 1)) audio.chime(0, true);
+    if (at[1] < 10000 && !(rung && at[3] === 1)) audio.chime(0, true);
     setState('running');
+    if (isRest(at[0])) restToast();
   }
   /**
    * Where the wall clock puts a sequence `over` ms after phase i ran out with
-   * nobody watching: [the phase, ms into it, turns made]. Each turn takes its
-   * usual time (one it would still be in the middle of is cut short). Past the
+   * nobody watching: [the phase, ms into it, turns made, phase ends passed].
+   * A turn follows each rest, and takes its usual time (one it would still
+   * be in the middle of is cut short); a work phase's end has none. Past the
    * end of the last phase, the ms run on beyond it.
    */
   function seqAt(i, over) {
-    var last = 2 * seq.rounds - 1, turns = 0, d;
+    var last = 2 * seq.rounds - 1, turns = 0, ends = 0, d;
     for (;;) {
-      over = Math.max(0, over - SEQ_SETTLE - SEQ_TURN);
-      d = phaseMs(++i); turns++;
-      if (over < d || i === last) return [i, over, turns];
+      if (i & 1) { over = Math.max(0, over - SEQ_SETTLE - SEQ_TURN); turns++; }
+      d = phaseMs(++i); ends++;
+      if (over < d || i === last) return [i, over, turns, ends];
       over -= d;
     }
   }
   /**
    * The glass was turned over `turns` times unseen, all its sand run through
    * each time: the sand rests in the upper bulb again, and whatever belongs
-   * to the glass (its cracks and gold) has turned with it.
+   * to the glass (its cracks and gold) has turned with it. `below`: it has
+   * come to a rest, so the sand has run through once more and lies below.
    */
-  function turnedUnseen(turns) {
-    if (turns & 1) sim.completeFlip();
-    var dmg = sim.serializeDamage();
-    sim.reset(sim.total);
-    sim.restoreDamage(dmg);
+  function turnedUnseen(turns, below) {
+    if (turns > 0) {
+      if (turns & 1) sim.completeFlip();
+      var dmg = sim.serializeDamage();
+      sim.reset(sim.total);
+      sim.restoreDamage(dmg);
+    }
+    if (below) settleTo(0);
   }
-  /** Between two phases, once a frame: the last grain lands, the bowl sounds, then the glass turns itself over. */
+  /** The sand above the neck run down to `top` grains at once, and settled (a session found, a rest landed in unseen). */
+  function settleTo(top) {
+    var i, k;
+    if (sim.nTop > top) sim.fastForward(sim.nTop - top);
+    for (i = 0; i < 240 && sim.isActive(); i++) { sim.beginFrame(); sim.step(); }   // settle
+    // (a fast-forward stops short when the spot under the neck it lands on is taken: the rest,
+    // once that has settled, so that the glass starts with the sand its clock asks for)
+    for (k = 0; k < 3 && sim.nTop > top; k++) {
+      sim.fastForward(sim.nTop - top);
+      for (i = 0; i < 240 && sim.isActive(); i++) { sim.beginFrame(); sim.step(); }
+    }
+  }
+  /** After a rest, once a frame: the bowl sounds, then the glass turns itself over. */
   function seqTurn() {
     if (flip.active || resetting) return;
     var t = T.state === 'running' ? Date.now() - seq.gap - SEQ_SETTLE : -1;     // (paused, it waits)
@@ -800,11 +943,16 @@
   }
   /**
    * The glass has been turned over: by the sequence itself, a hand, the Flip
-   * button or the phone. Between two phases that begins the next one; after
-   * the end of the last, the sequence goes back to its first glass and waits
-   * there for Start or a tap (stateAfterSwap).
+   * button or the phone. In a rest, that is back to work at once, running
+   * (the next round; from the last rest, round 1 of a new run, with no
+   * bowl); `paused`: but paused, where Pause was pressed while the glass
+   * turned, or the phone turned a paused rest over (the phone's own turn
+   * starts nothing). After a rest, it begins the next phase; after the end
+   * of the last, the sequence goes back to its first glass and waits there
+   * for Start or a tap (stateAfterSwap).
    */
-  function seqSwapped(next) {
+  function seqSwapped(next, paused) {
+    if (resting()) { beginPhase(seq.phase < 2 * seq.rounds - 1 ? seq.phase + 1 : 0); return paused ? 'paused' : 'running'; }
     if (seq.gap) { beginPhase(seq.phase + 1); return T.state === 'paused' ? 'paused' : 'running'; }
     if (seq.rest && seq.phase >= 2 * seq.rounds && (next === 'running' || next === 'idle')) beginPhase(0);
     return next;
@@ -818,7 +966,7 @@
    *  the lattice is re-indexed and elapsed ⇄ remaining swap.
    * ==================================================================== */
   var flip = {
-    active: false, dragging: false, was: 'idle', auto: false, swapped: false, startDue: false,
+    active: false, dragging: false, was: 'idle', auto: false, swapped: false, startDue: false, paused: false,   // paused: Pause pressed while it turned
     from: 0, to: 0, prog: 0, dur: 0, easeOut: false,
     grabAngle: 0, spin: 0, shown: 0,
     mode: 'rest'                     // the body's mode: 'script' for the Flip button's turn
@@ -831,6 +979,7 @@
     flip.auto = !!autoRun;
     flip.swapped = false;
     flip.startDue = false;
+    flip.paused = false;
     flip.shown = waitingMs();
     sim.flipping = true;
     sim.wakeAll();
@@ -864,12 +1013,12 @@
     rot = 'ease';
   }
 
-  /** The vessel has passed 180°: re-index the lattice, swap the clock. */
+  /** The vessel has passed 180°: re-index the lattice, swap the clock (in a rest it keeps the rest's: seqSwapped). */
   function swapEnds() {
     var there = remAt(sim.total - sim.nTop);
     sim.completeFlip();
     sim.flipping = true;               // still turning
-    T.rem = there;
+    if (!resting()) T.rem = there;
     flip.swapped = !flip.swapped;
   }
 
@@ -884,7 +1033,7 @@
     sim.wakeAll();
     applyBody(0);
     buzz(22);
-    setState(flip.swapped ? seqSwapped(stateAfterSwap(flip.was, flip.auto)) : flip.was);
+    setState(flip.swapped ? seqSwapped(stateAfterSwap(flip.was, flip.auto), flip.paused) : flip.was);
     if (flip.startDue) { flip.startDue = false; start(); }   // Start (or Space) pressed while it turned
   }
   /**
@@ -1325,6 +1474,11 @@
   function handlePour(now, dtMs) {
     pour.active = false;
     if (!(pour.held || now < pour.until) || flip.active || resetting || seq.gap) return;
+    // In a rest the glass stands with its sand below until the next round: none is poured (from 1.25.0)
+    if (resting()) {
+      if (!pour.warned) { pour.warned = true; toast(lastRest() ? 'Resting until time is up' : 'Resting until the next round'); buzz(30); }
+      return;
+    }
     // A glass that waits with its sand all below (turned over while it waited), or is paused so (paused
     // before a grain fell, then turned over), shows the whole time it will run once turned over
     // (waitingMs; a pause between two phases of a sequence has returned above): sand poured in above
@@ -1496,10 +1650,11 @@
     sim.completeFlip();
     grav.base = grav.base ? 0 : Math.PI;
     sim.tilt = wrapPi(sim.tilt + Math.PI);
-    T.rem = there;
+    if (!resting()) T.rem = there;
     applyBody(0);
     buzz(18);
-    setState(seqSwapped(stateAfterSwap(was, false)));   // (the phone's turn: it starts nothing)
+    // (the phone's turn starts nothing: in a running rest it is back to work, running, as Flip is; in a paused one, paused: seqSwapped)
+    setState(seqSwapped(stateAfterSwap(was, false), was === 'paused'));
   }
 
   var tiltOver = 0;
@@ -1587,8 +1742,10 @@
     stepGravity(Math.min(dtMs, 100), now);
     updateMend(now);
 
-    var running = T.state === 'running' && !flip.active && !sweep;
-    var draining = T.state === 'done' && sim.nTop > 0 && !flip.active && !sweep;
+    // (in a rest the glass stands: no sand is timed; a few grains still above as it began fall through)
+    var standing = resting();
+    var running = T.state === 'running' && !flip.active && !sweep && !standing;
+    var draining = (T.state === 'done' || (standing && T.state === 'running')) && sim.nTop > 0 && !flip.active && !sweep;
 
     // how many grains the clock says should still be above the neck
     var target = sim.nTop;
@@ -1684,7 +1841,8 @@
       // from its other end: from there the roll runs back, the whole time at that end, 00:00 only if the hand
       // turns the glass back (until 1.22.1 the readout stepped to the ended phase's time at the swap, and back
       // to the next phase's as the glass landed)
-      if (seq.gap && flip.swapped) { from = to; to = 0; }
+      // (in a rest the same: from the rest's time to the next work's, and past the swap back from there)
+      if ((seq.gap || standing) && flip.swapped) { var x = from; from = to; to = x; }
       flip.shown = from + (to - from) * f;
     }
     renderer.drawGlass(sim.angle + sim.tilt);            // reflections follow the room, not the glass
@@ -1953,6 +2111,7 @@
     AU.running = running;
     AU.ambient = T.state === 'running';  // a running glass keeps its ambience while being turned
     AU.ambFade = ambFadeShare();
+    AU.rest = restSounding();          // the glass stands for a rest: the ambience softer (or the birds)
     AU.flipping = flip.active;
     AU.spin = Math.abs(body.w);
     AU.angle = sim.angle;
@@ -2042,6 +2201,7 @@
    * (frame). (A finished sequence is timed as its first glass: finish.)
    */
   function turnedMs() {
+    if (resting()) return phaseMs(seq.phase < 2 * seq.rounds - 1 ? seq.phase + 1 : 0);   // (turned in a rest: back to work)
     if (seq.gap) return phaseMs(seq.phase + 1);
     var there = remAt(sim.total - sim.nTop);
     return there > 0 || T.state === 'running' ? there : remAt(sim.total);
@@ -2334,15 +2494,50 @@
    *  comes from the wall clock every time, never from counting, so a late
    *  timer, a slow frame or a sleeping phone cannot shift a breath.
    * ==================================================================== */
-  var BREATHS = {                    // ms: in, hold, out, hold
-    calm: [4000, 0, 6000, 0],        // six breaths a minute
-    box: [4000, 4000, 4000, 4000],
-    deep: [4000, 7000, 8000, 0]
+  // A breath is a cycle of parts, each [ms, the glow's class at its end]: 'in' full, 'half' half
+  // swelled (styles.css, #breath.half), '' at rest. A part ending in the class it began with holds.
+  var PARTS = {
+    calm: [[4000, 'in'], [0, 'in'], [6000, ''], [0, '']],          // six breaths a minute: in 4, out 6
+    box: [[4000, 'in'], [4000, 'in'], [4000, ''], [4000, '']],     // in, hold, out, hold
+    deep: [[4000, 'in'], [7000, 'in'], [8000, ''], [0, '']],       // 4-7-8
+    sigh: [[2500, 'half'], [1000, 'in'], [6500, '']]               // cyclic sighing (a pattern's only): in, a top-up in, a long out
   };
-  // (a damaged setting may name anything: "constructor" is not a pattern)
-  if (!Object.prototype.hasOwnProperty.call(BREATHS, settings.breathPattern)) settings.breathPattern = 'calm';
+  // (a damaged setting may name anything: "constructor" is not a pattern; and Tune offers only the three paces)
+  if (['calm', 'box', 'deep'].indexOf(settings.breathPattern) < 0) settings.breathPattern = 'calm';
   var breathEl = $('breath');
   var breath = { on: false, t0: 0, n: NaN, timer: 0 };   // t0: when this run of breaths began (Date.now())
+  var light = { on: false, k: '' };                      // what lightApply last set: lit or not, and whose parts
+
+  /**
+   * Whether the glow breathes: a Calm pattern's own say (Coherent, Box, 4-7-8 and Cyclic sighing light it,
+   * a Quiet sit keeps it off), else the person's own switch. The switch itself is never written by a pattern.
+   */
+  function lightOn() {
+    var p = settings.pattern;
+    if (p === 'coherent' || p === 'box' || p === '478' || p === 'sigh') return true;
+    if (p === 'sit') return false;
+    return settings.breath;
+  }
+  /** Whose parts the glow breathes: a Calm pattern's, else the person's own pace. */
+  var PATTERN_PARTS = { coherent: 'calm', box: 'box', '478': 'deep', sigh: 'sigh' };
+  function lightKey() {
+    return PATTERN_PARTS[settings.pattern] || settings.breathPattern;
+  }
+  /** A Calm pattern lights the glow: its breaths keep to the glass (glassRunMs), so that it ends as the pattern says. */
+  function patternLit() { return PATTERN_PARTS.hasOwnProperty(settings.pattern); }
+  /**
+   * The glass's own time, to this moment: its whole time less what is left (below 0 when sand was added past
+   * full). A pattern's breaths are counted from it, so that at the glass's end the light ends as the pattern
+   * says (Box as an out-breath ends, 4-7-8 four whole breaths), whatever paused, turned or reloaded it.
+   */
+  function glassRunMs() {
+    var live = T.state === 'running' && !sweep && !seq.gap && !flip.active ? Math.max(0, Date.now() - T.lastTick) : 0;
+    return T.durationMs - T.rem + live;
+  }
+  function lightParts() { return PARTS[lightKey()]; }
+  /** The glow's class now: 'in', 'half' or ''. */
+  function curCls() { var cl = breathEl.classList; return cl.contains('in') ? 'in' : cl.contains('half') ? 'half' : ''; }
+  function setCls(c) { var cl = breathEl.classList; cl.toggle('in', c === 'in'); cl.toggle('half', c === 'half'); }
 
   /**
    * Begin the part of the breath the clock says it is in, and wait for the
@@ -2352,28 +2547,44 @@
   function breathStep(back) {
     clearTimeout(breath.timer);
     if (!breath.on || document.hidden) return;         // (no timers while away)
-    var p = BREATHS[settings.breathPattern], cycle = p[0] + p[1] + p[2] + p[3];
+    var P = lightParts(), L = P.length, cycle = 0, k;
+    for (k = 0; k < L; k++) cycle += P[k][0];
+    // A pattern's breaths keep to the glass. Where its time moved on its own (a turn, sand added, a new glass
+    // that runs on, the glass on its side) they are counted from it again at the next step, gliding on from
+    // where the glow is (back from away: put where the glass says, as any breath is).
+    if (patternLit()) {
+      var g = Date.now() - glassRunMs();
+      if (Math.abs(g - breath.t0) > 250) { breath.t0 = g; breath.n = NaN; if (back !== true) back = 'glide'; }
+    }
     var e = Date.now() - breath.t0, c = Math.floor(e / cycle), i = 0;
     e -= c * cycle;
-    while (e >= p[i]) { e -= p[i]; i++; }              // 0 in, 1 held full, 2 out, 3 held at rest
-    if (back === true || 4 * c + i !== breath.n) {
-      breath.n = 4 * c + i;
-      var cl = breathEl.classList, st = breathEl.style, from = i === 1 || i === 2, to = i < 2;
-      if (back === true || e > 300 || cl.contains('in') !== from) {
+    while (e >= P[i][0]) { e -= P[i][0]; i++; }        // (a part of 0 ms is passed over)
+    if (back === true || L * c + i !== breath.n) {
+      breath.n = L * c + i;
+      // each part goes from the class the part before ended in to its own
+      var st = breathEl.style, from = P[(i + L - 1) % L][1], to = P[i][1];
+      // (`back` 'glide': from where the glow is, to this part's end over what is left of it: breathBegin)
+      var glide = back === 'glide';
+      if (!glide && (back === true || e > 300 || curCls() !== from)) {
         // not straight from the part before: start from where this part starts
         st.transition = 'none';
-        cl.toggle('in', from);
+        setCls(from);
         void getComputedStyle(breathEl).opacity;       // (styles only, no layout)
       }
+      if (glide) breathHold();                         // (stopped where it is: what follows starts from there)
       st.transition = '';
-      if (to !== from) {
+      if (glide) {
+        st.transitionDuration = (P[i][0] - e) + 'ms';
+        st.transitionDelay = '0ms';
+        setCls(to);
+      } else if (to !== from) {
         // late by e ms: the transition is entered that far in, and still ends on time
-        st.transitionDuration = p[i] + 'ms';
+        st.transitionDuration = P[i][0] + 'ms';
         st.transitionDelay = -e + 'ms';
-        cl.toggle('in', to);
+        setCls(to);
       }
     }
-    breath.timer = setTimeout(breathStep, p[i] - e);
+    breath.timer = setTimeout(breathStep, P[i][0] - e);
   }
   /**
    * Stop the glow where it is, so that what comes next starts from there and
@@ -2386,30 +2597,56 @@
     void cs.opacity;
     st.transition = st.opacity = st.transform = '';
   }
-  /** From rest a breath begins by swelling; a new pattern chosen mid-breath goes on from where the glow is. */
+  /**
+   * From rest a breath begins by swelling; a new pace chosen mid-breath goes on from where the glow is.
+   * A Calm pattern's breaths are the glass's own (glassRunMs): at a start, a resume or a launch that finds
+   * the glass running they begin where the glass is, gliding there from where the glow is (until 1.25.0's
+   * fixes they began anew from each start, so a pause or a reload put them out of step with the glass).
+   */
   function breathBegin() {
-    var p = BREATHS[settings.breathPattern];
+    var P = lightParts(), toOut = 0, c = curCls();
     breathHold();
-    breath.t0 = Date.now() - (breathEl.classList.contains('in') ? p[0] + p[1] : 0);
     breath.n = NaN;
-    breathStep();
+    if (patternLit()) { breath.t0 = Date.now() - glassRunMs(); breathStep('glide'); return; }
+    // a glow swelled goes on from the first step out: back-dated by the parts before it; one half swelled
+    // (Cyclic sighing's first in-breath, its pattern just given up for the person's own pace) swells on
+    // from where it is, with no jump to full
+    for (var k = 0; k < P.length && P[k][1] !== ''; k++) toOut += P[k][0];
+    breath.t0 = Date.now() - (c === 'in' ? toOut : 0);
+    breathStep(c === 'half' ? 'glide' : undefined);
   }
   /** Breathing only while the sand is running; otherwise the glow eases back to rest. */
   function breathSync() {
-    var want = settings.breath && T.state === 'running';
+    var want = lightOn() && T.state === 'running';
     if (want === breath.on) return;
     breath.on = want;
     if (want) breathBegin();
     else {
       clearTimeout(breath.timer);
       breathHold();
-      breathEl.classList.remove('in');                 // the stylesheet's own transition: slowly back
+      setCls('');                                      // the stylesheet's own transition: slowly back
     }
   }
-  /** The layer exists only while the switch is on (at rest it is clear). */
+  /** The layer exists only while the light is on (at rest it is clear). */
   function breathLayer(on) {
     breathEl.hidden = !on;
     if (on) void getComputedStyle(breathEl).opacity;   // its resting style, before it first swells
+  }
+  /**
+   * The light after its rule may have changed (a pattern chosen or ended, Tune's switch or pace): the layer
+   * shown at once, or hidden once the glow has eased back to rest; and new parts on a glow already breathing
+   * begin again from where the glow is (breathSync alone would carry the old rhythm on).
+   */
+  function lightApply() {
+    var on = lightOn(), k = on ? lightKey() : '';
+    if (on === light.on && k === light.k) return;
+    var again = on && light.on;                        // lit before and after: only the parts changed
+    light.on = on; light.k = k;
+    clearTimeout(breathHide);
+    if (on) breathLayer(true);
+    else breathHide = setTimeout(function () { breathLayer(false); }, 2600);
+    breathSync();
+    if (again && breath.on) breathBegin();
   }
 
   /* ======================================================================
@@ -2688,7 +2925,8 @@
       // a sequence: its rest, rounds and phase, and whether it stands between two phases (from 1.22.1:
       // a glass paused before a grain fell and then turned over also stands paused at 00:00 with its
       // sand below, and it is not; restoreSession took it to be, and Start went on to the next phase)
-      if (seq.rest) s.seq = [seq.rest, seq.rounds, seq.phase, seq.gap ? 1 : 0];
+      // (from 1.25.0 a fifth item, the long break, when there is one; a gap follows only a rest)
+      if (seq.rest) { s.seq = [seq.rest, seq.rounds, seq.phase, seq.gap ? 1 : 0]; if (seq.long) s.seq.push(seq.long); }
       localStorage.setItem(SKEY, JSON.stringify(s));
     } catch (e) {}
   }
@@ -2697,7 +2935,7 @@
     try { s = JSON.parse(localStorage.getItem(SKEY) || 'null'); } catch (e) { return false; }
     if (!s || s.v !== 1 || qt) return false;
     var away = Date.now() - s.at;
-    if (!(away >= 0) || away > 6 * 3600000 + (seq.rest ? seq.rounds * (T.durationMs + seq.rest) : 0)) return false;   // (a sequence may run long)
+    if (!(away >= 0) || away > 6 * 3600000 + (seq.rest ? seq.rounds * (T.durationMs + seq.rest) + (seq.long ? seq.long - seq.rest : 0) : 0)) return false;   // (a sequence may run long)
     if (s.durationMs !== T.durationMs) return false;   // a different glass
     var was = typeof s.shape === 'string' ? s.shape : 'classic';   // (a session saved before the shapes: the classic glass)
     if (was !== glassShape()) {
@@ -2728,8 +2966,18 @@
     }
     if (!(s.total > 0) || s.total > sim.maxTotal || !(s.mpg > 0) || !(s.tailMs > 0)) return false;
     var q = Array.isArray(s.seq) ? s.seq : [0, 1, 0];
-    if (q[0] !== seq.rest || q[1] !== seq.rounds) return false;                  // a different sequence
+    var long = q.length >= 5 ? q[4] | 0 : 0;                                     // (3 or 4 items: no long break)
+    if (q[0] !== seq.rest || q[1] !== seq.rounds || long !== seq.long) return false;   // a different sequence
     var rem = +s.rem || 0, state = s.state, ph = Math.max(0, Math.min(2 * seq.rounds, q[2] | 0)), at = null, ago = away;
+    // Until 1.25.0 the glass turned itself over after a work phase too. A session saved in that turn (an
+    // even phase between two phases; and before 1.22.1, when the record could not say so, a paused one at
+    // 00:00) is read as a rest that began when it was saved: a standing rest, its whole length, less the
+    // time away if it was running. One saved in the middle of a rest, its sand flowing then, stands now.
+    if (seq.rest && !(ph & 1) && ph < 2 * seq.rounds - 1 && rem <= 0 && (state === 'running' || state === 'paused') &&
+        (q[3] === 1 || (q.length < 4 && state === 'paused'))) {
+      ph += 1;
+      rem = phaseMs(ph);
+    }
     if (state === 'running') {
       rem -= away;
       if (rem <= 0 && seq.rest) {
@@ -2749,23 +2997,18 @@
     T.mpg = s.mpg; T.tailMs = s.tailMs; T.tailGrains = s.tailGrains; T.rate = 1000 / T.mpg;
     T.mpg0 = s.mpg0 > 0 ? s.mpg0 : s.mpg;
     seq.phase = ph;
-    if (at) { turnedUnseen(at[2]); calibrate(phaseMs(at[0]), sim.nTop); }
+    if (at) { turnedUnseen(at[2]); if (!isRest(at[0])) calibrate(phaseMs(at[0]), sim.nTop); }   // (a rest keeps its pace: beginPhase)
     if (state === 'done' && seq.rest) calibrate(phaseMs(0), sim.total);          // (a finished sequence is timed as its first glass: finish)
     else if (state === 'paused' && rem <= 0 && seq.rest && ph < 2 * seq.rounds - 1 && (q.length < 4 || q[3] === 1)) {
       seq.gap = Date.now();                            // left between two phases (as the session says; one saved before 1.22.1 cannot, and is taken to be)
     }
     T.rem = rem;
-    var top = state === 'done' ? 0
+    // (in a rest, or between a rest and the next work, the sand is all below)
+    var top = state === 'done' || isRest(ph) ? 0
             : (state === 'paused' ? Math.min(sim.nTop, s.top | 0) : Math.ceil(topAt(rem)));
-    if (sim.nTop > top) sim.fastForward(sim.nTop - top);
-    for (var i = 0; i < 240 && sim.isActive(); i++) { sim.beginFrame(); sim.step(); }   // settle
-    // (a fast-forward stops short when the spot under the neck it lands on is taken: the rest,
-    // once that has settled, so that the glass starts with the sand its clock asks for)
-    for (var k = 0; k < 3 && sim.nTop > top; k++) {
-      sim.fastForward(sim.nTop - top);
-      for (i = 0; i < 240 && sim.isActive(); i++) { sim.beginFrame(); sim.step(); }
-    }
+    settleTo(top);
     T.state = state;
+    if (isRest(ph) && !seq.gap) restToast();           // (a standing rest, found at the launch)
     return true;
   }
 
@@ -3375,32 +3618,45 @@
       if (on) hit = true;
     }
     pillCustom.setAttribute('aria-pressed', hit ? 'false' : 'true');
-    customLabel.textContent = hit ? 'Custom' : (seq.rest ? seqBrief(T.durationMs, seq.rest, seq.rounds) : fmt(T.durationMs)[0]);
-    pillCustom.setAttribute('aria-label', 'Custom duration' + (seq.rest ? ': ' + seqSpoken(T.durationMs, seq.rest, seq.rounds) : ''));
+    customLabel.textContent = hit ? 'Custom' : (seq.rest ? seqBrief(T.durationMs, seq.rest, seq.rounds, seq.long) : fmt(T.durationMs)[0]);
+    if (!hit && seq.rest && seq.long) {                 // the long break's minutes after its "+": a bar of 340 px or less shows the "+" alone (styles.css)
+      var lm = document.createElement('span');
+      lm.className = 'long-min'; lm.textContent = Math.round(seq.long / 60000);
+      customLabel.appendChild(lm);
+    }
+    pillCustom.setAttribute('aria-label', 'Custom duration' + (seq.rest ? ': ' + seqSpoken(T.durationMs, seq.rest, seq.rounds, seq.long) : ''));
     pillCustom.classList.toggle('seq', seq.rest > 0);
     app.classList.toggle('seq', seq.rest > 0);
     pillCustom.classList.toggle('long', customLabel.textContent.length > 9);
+    pillCustom.classList.toggle('longest', seq.long > 0 && customLabel.textContent.length > 11);   // ("99:59·60 ×12+60": its own rules, styles.css)
+    // the Patterns pill: its ring and glyph in the accent while a pattern is the glass's (Custom keeps the figures)
+    var pat = PATTERNS[settings.pattern];
+    pillPatterns.classList.toggle('cur', !!pat);
+    pillPatterns.setAttribute('aria-label', pat ? 'Patterns: ' + pat.name : 'Patterns');
   }
-  /** A sequence in a few characters, for the Custom pill: "25·5 ×4" (minutes; with seconds, "1:30·5"). */
-  function seqBrief(work, rest, rounds) {
+  /** A sequence in a few characters, for the Custom pill: "25·5 ×4" (minutes; with seconds, "1:30·5"); with a long break "25·5 ×4+" (its minutes follow in a span of their own: syncPills). */
+  function seqBrief(work, rest, rounds, long) {
     function brief(ms) { return ms % 60000 ? Math.floor(ms / 60000) + ':' + pad2(Math.round(ms / 1000) % 60) : '' + ms / 60000; }
-    return brief(work) + '·' + brief(rest) + (rounds > 1 ? ' ×' + rounds : '');
+    return brief(work) + '·' + brief(rest) + (rounds > 1 ? ' ×' + rounds : '') + (long > 0 ? '+' : '');
   }
-  /** ... and in words, for screen readers: "25 minutes, then rest 5 minutes, 4 rounds". */
-  function seqSpoken(work, rest, rounds) {
-    function say(ms) {
-      var sec = Math.round(ms / 1000), m = Math.floor(sec / 60), out = [];
-      sec %= 60;
-      if (m) out.push(m + (m === 1 ? ' minute' : ' minutes'));
-      if (sec || !m) out.push(sec + (sec === 1 ? ' second' : ' seconds'));
-      return out.join(' ');
-    }
-    return say(work) + ', then rest ' + say(rest) + (rounds > 1 ? ', ' + rounds + ' rounds' : '');
+  /** A length in words: "25 minutes", "1 minute 16 seconds". */
+  function saySpan(ms) {
+    var sec = Math.round(ms / 1000), m = Math.floor(sec / 60), out = [];
+    sec %= 60;
+    if (m) out.push(m + (m === 1 ? ' minute' : ' minutes'));
+    if (sec || !m) out.push(sec + (sec === 1 ? ' second' : ' seconds'));
+    return out.join(' ');
+  }
+  /** ... and in words, for screen readers: "25 minutes, then rest 5 minutes, 4 rounds" (", then a long break of 15 minutes"). */
+  function seqSpoken(work, rest, rounds, long) {
+    return saySpan(work) + ', then rest ' + saySpan(rest) + (rounds > 1 ? ', ' + rounds + ' rounds' : '') +
+      (long > 0 ? ', then a long break of ' + saySpan(long) : '');
   }
   durations.addEventListener('click', function (e) {
     var pill = e.target.closest('.pill');
     if (!pill) return;
     buzz(8);
+    settings.pattern = ''; settings.longMs = 0;         // (a quick duration is no pattern, even one of the same length)
     setDuration(+pill.dataset.min * 60000);
   });
   /**
@@ -3423,6 +3679,277 @@
   // any length you like: the Custom button, or simply tap the time
   pillCustom.addEventListener('click', function () { buzz(8); openCustom(pillCustom); });
   $('readout').addEventListener('click', function () { buzz(8); openCustom(null); });
+
+  /* ---- patterns ----------------------------------------------------- */
+  // The Patterns pill (from 1.25.0): nine named patterns in two groups, each a glass the person could set
+  // with Custom, and a short card on what it is and how well it is supported (folded under its "?"). The
+  // card words are typed here from checked sources (the guide lists them in full); nothing is loaded.
+  // Choosing one fills the glass and leaves it waiting for Start; the pattern stays the glass's
+  // (settings.pattern) while its figures hold (checkPattern), and a Calm one lights the breathing glow its
+  // own way (lightOn) without touching the person's own breathing setting.
+  var POMODORO_ROW = '25/5';                     // the row's name: the figures, as its neighbours (the method's name is in its card)
+  var PATTERNS = {
+    pomodoro: { group: 'focus', name: POMODORO_ROW, work: 1500000, rest: 300000, rounds: 4, long: 900000, fig: '×4+15', len: '',
+      aka: 'Known as the Pomodoro Technique®',
+      ev: 'Tested in small studies',
+      text: '25 minutes of work, a 3–5 minute break (here 5); after four, a longer 15–30 minute break (here 15). Devised by Francesco Cirillo as a student in the late 1980s; described in his 2006 paper. Small student studies give mixed results against breaks taken at will.',
+      caution: 'Pomodoro Technique® is a trademark claimed by Francesco Cirillo. This app is not affiliated with or endorsed by him.',
+      src: 'Cirillo, The Pomodoro Technique, 2006' },
+    '52-17': { group: 'focus', name: '52/17', work: 3120000, rest: 1020000, rounds: 1, long: 0, fig: '', len: '',
+      ev: 'A company\'s own data',
+      text: '52 minutes of work, 17 off. In 2014 DeskTime, a time-tracking company, reported this as the rhythm of its top 10% of users, ranked by its own app-based score. Not peer-reviewed; its later data gave 112/26 (2021) and 75/33 (2025).',
+      src: 'DeskTime in The Daily Muse, 2014 (Mashable copy); DeskTime blog, 2024' },
+    '50-10': { group: 'focus', name: '50/10', work: 3000000, rest: 600000, rounds: 1, long: 0, fig: '', len: '',
+      ev: 'A convention, no single source',
+      text: '50 minutes of work, a 10-minute break: a common rule of thumb with no single author. UK workplace guidance on screen work gives \'5–10 minutes after 50–60 minutes\' as an example of short, frequent breaks. Not tested as a timer pattern.',
+      src: 'Convention; example from HSE screen-work guidance, 2003' },
+    '90-20': { group: 'focus', name: '90/20', work: 5400000, rest: 1200000, rounds: 1, long: 0, fig: '', len: '',
+      ev: 'An idea from research, not tested as a timer',
+      text: '90 minutes of work, 20 of rest. Drawn from Kleitman\'s idea of a roughly 90-minute rest–activity cycle, clear in sleep but disputed when awake, and turned into a break rule by Rossi (1991). Not tested as a timer.',
+      src: 'Kleitman, 1982 (abstract); Kirkus review of Rossi & Nimmons, 1991' },
+    coherent: { group: 'calm', name: 'Coherent breathing', work: 300000, rest: 0, rounds: 1, long: 0, fig: '4·6', len: '5 min', say: 'in 4, out 6',
+      ev: 'Tested in trials, mostly with biofeedback',
+      text: 'Slow breathing at about six breaths a minute, here in for 4 seconds and out for 6. From heart-rhythm biofeedback research by Vaschillo and Lehrer. Trials, mostly with biofeedback and weeks of practice, show modest drops in stress and anxiety. Breathe gently; stop if dizzy.',
+      src: 'Lehrer, Vaschillo & Vaschillo, 2000; Lehrer et al. meta-analysis, 2020' },
+    box: { group: 'calm', name: 'Box breathing', work: 300000, rest: 0, rounds: 1, long: 0, fig: '4·4·4·4', len: '5 min', say: 'in 4, hold 4, out 4, hold 4',
+      ev: 'Tested in small studies',
+      text: 'Breathe in 4, hold 4, out 4, hold 4. Used for stress in police and military training, and taught as "box breathing" by former Navy SEAL Mark Divine. Small studies only; in one trial it did no better than brief meditation.',
+      caution: 'Shorten all counts if straining. Stop if dizzy.',
+      src: 'Divine, Time, 2016; Balban et al., Cell Reports Medicine, 2023' },
+    '478': { group: 'calm', name: '4-7-8 breathing', work: 76000, rest: 0, rounds: 1, long: 0, fig: '×4', len: '', say: 'four breaths',
+      ev: 'Tested in small studies',
+      text: 'In through the nose for 4, hold for 7, out through the mouth for 8, four times. Taught by physician Andrew Weil. A few small studies, mixed results. Weil suggests no more than four breaths at a time at first.',
+      caution: 'Light-headedness may occur at first; stop if dizzy.',
+      src: 'Weil, 4-7-8 Breath (patient handout, University of Arizona)' },
+    sigh: { group: 'calm', name: 'Cyclic sighing', work: 300000, rest: 0, rounds: 1, long: 0, fig: '', len: '5 min',
+      ev: 'Tested in one small trial',
+      text: 'Two breaths in through the nose, the second a short top-up, then a long, slow breath out. In one small Stanford trial (2023), 5 minutes a day lifted mood a little more than brief meditation; anxiety fell equally. The light\'s timing is ours.',
+      caution: 'Exhale slowly without forcing; stop if dizzy.',
+      src: 'Balban et al., Cell Reports Medicine, 2023' },
+    sit: { group: 'calm', name: 'Quiet sit', work: 600000, rest: 0, rounds: 1, long: 0, fig: '', len: '10 min',
+      ev: 'Taught programmes tested in trials',
+      text: 'Sit quietly for 10 or 20 minutes; the light stays off. Taught meditation programmes show small-to-moderate drops in anxiety, depression and pain in randomised trials. A plain silent sit is less studied. Stop if it brings up distress. Not a treatment.',
+      src: 'Goyal et al., JAMA Internal Medicine, 2014' }
+  };
+  var PATTERN_ORDER = ['pomodoro', '52-17', '50-10', '90-20', 'coherent', 'box', '478', 'sigh', 'sit'];
+  var PATTERN_GROUPS = [
+    { id: 'focus', name: 'Focus',
+      note: 'Short breaks tend to leave people less tired and more energetic, but their effect on how much gets done is small or unclear. In small student studies, fixed breaks and breaks taken at will have each come out ahead; no schedule is proven best.' },
+    { id: 'calm', name: 'Calm',
+      note: 'Breathing exercises have been tested in small randomised trials. Taken together, they show a small-to-moderate drop in reported stress, but the patterns are rarely compared with each other, and none is a treatment.' }
+  ];
+  function patternOf(id) { return Object.prototype.hasOwnProperty.call(PATTERNS, id) ? PATTERNS[id] : null; }
+  /** Whether the glass's figures are still pattern p's: a Focus one all four (work, rest, rounds, long break); a Calm one no rest, any length. */
+  function patternFits(p) {
+    if (p.group === 'calm') return !settings.restMs;
+    return settings.durationMs === p.work && settings.restMs === p.rest && settings.rounds === p.rounds && settings.longMs === p.long;
+  }
+  /** The pattern ends where its figures no longer fit (it is only ever cleared here, never set). `saving`: save it too. */
+  function checkPattern(saving) {
+    if (!settings.pattern) return false;
+    var p = patternOf(settings.pattern);
+    if (p && patternFits(p)) return false;
+    settings.pattern = '';
+    if (saving) save();
+    return true;
+  }
+  /** A pattern chosen: the glass filled with it, waiting for Start, whatever it was doing. */
+  function choosePattern(id) {
+    var p = patternOf(id);
+    if (!p) return;
+    settings.longMs = p.long;                           // (before setDuration, whose save writes all of them)
+    settings.pattern = id;
+    setDuration(p.work, p.rest, p.rounds, false);
+  }
+  /** Tune's breathing touched: a Calm pattern's light gives way to the person's own (the glass keeps its time). True if one ended. */
+  function endCalm() {
+    var p = patternOf(settings.pattern);
+    if (!p || p.group !== 'calm') return false;
+    settings.pattern = ''; save();
+    syncPills();
+    return true;
+  }
+
+  /* the menu: a sheet of the nine, each with a "?" that folds its card open under it */
+  var sheetPatterns = $('sheet-patterns'), patBody = sheetPatterns.querySelector('.pat-body');
+  var pat = { built: false, open: null, peek: null, timer: 0, hide: 0 };   // the card a press holds open (one at a time); the one passing under a resting pointer
+  function patEl(tag, cls, text) {
+    var el = document.createElement(tag);
+    if (cls) el.className = cls;
+    if (text) el.textContent = text;
+    return el;
+  }
+  /** A "?" for the card `cardId`, said "About <name>". */
+  function patQ(cardId, name) {
+    var q = patEl('button', 'pat-q', '?');
+    q.type = 'button';
+    q.setAttribute('aria-expanded', 'false');
+    q.setAttribute('aria-controls', cardId);
+    q.setAttribute('aria-label', 'About ' + name);
+    return q;
+  }
+  function buildPatterns() {
+    pat.built = true;
+    PATTERN_GROUPS.forEach(function (g) {
+      var box = patEl('div', 'pat-group'), head = patEl('div', 'pat-head'), h = patEl('h3', '', g.name);
+      box.setAttribute('role', 'group');
+      box.setAttribute('aria-labelledby', 'pat-h-' + g.id);
+      h.id = 'pat-h-' + g.id;
+      head.appendChild(h);
+      head.appendChild(patQ('pat-card-' + g.id, g.name));
+      box.appendChild(head);
+      var note = patEl('div', 'pat-card');
+      note.id = 'pat-card-' + g.id; note.hidden = true;
+      note.appendChild(patEl('p', 'pat-text', g.note));
+      box.appendChild(note);
+      PATTERN_ORDER.forEach(function (id) {
+        var p = PATTERNS[id];
+        if (p.group !== g.id) return;
+        var row = patEl('div', 'pat-row'), pick = patEl('button', 'pat-pick'), fig = patEl('span', 'pat-fig', p.fig);
+        pick.type = 'button';
+        pick.dataset.pattern = id;
+        pick.setAttribute('aria-label', p.name + ', ' + (p.say ? p.say + ', ' : '') + (p.rest ? seqSpoken(p.work, p.rest, p.rounds, p.long) : saySpan(p.work)));   // the row's figures in words ("in 4, out 6")
+        pick.appendChild(patEl('span', 'pat-name', p.name));
+        if (p.len) fig.appendChild(patEl('span', p.fig ? 'pat-len' : '', p.len));
+        pick.appendChild(fig);
+        row.appendChild(pick);
+        row.appendChild(patQ('pat-card-' + id, p.name));
+        box.appendChild(row);
+        var card = patEl('div', 'pat-card');
+        card.id = 'pat-card-' + id; card.hidden = true;
+        if (p.aka) card.appendChild(patEl('p', 'pat-aka', p.aka));
+        card.appendChild(patEl('p', 'pat-ev', p.ev));
+        card.appendChild(patEl('p', 'pat-text', p.text));
+        if (p.caution) card.appendChild(patEl('p', 'pat-caution', p.caution));
+        card.appendChild(patEl('p', 'pat-src', p.src));
+        box.appendChild(card);
+      });
+      patBody.appendChild(box);
+    });
+    // a mouse or a pen resting on a "?" shows its card over the list for as long as it stays there or on
+    // the card (a finger never hovers: its tap is a press)
+    Array.prototype.forEach.call(patBody.querySelectorAll('.pat-q'), function (q) {
+      var card = $(q.getAttribute('aria-controls'));
+      q.addEventListener('pointerenter', function (e) {
+        if (e.pointerType !== 'mouse' && e.pointerType !== 'pen') return;
+        clearTimeout(pat.timer); clearTimeout(pat.hide);   // (a card passing from the "?" before stays until this one shows)
+        if (pat.peek && pat.peek !== card && !card.hidden) patUnpeek();   // (this one is pinned, under its row already)
+        pat.timer = setTimeout(function () { if (card.hidden) patOpenCard(card, false); }, 220);
+      });
+      q.addEventListener('pointerleave', function (e) {
+        if (e.pointerType !== 'mouse' && e.pointerType !== 'pen') return;
+        clearTimeout(pat.timer);
+        patLeft(e.relatedTarget);
+      });
+      card.addEventListener('pointerenter', function (e) {
+        if ((e.pointerType === 'mouse' || e.pointerType === 'pen') && pat.peek === card) clearTimeout(pat.hide);
+      });
+      card.addEventListener('pointerleave', function (e) {
+        if ((e.pointerType === 'mouse' || e.pointerType === 'pen') && pat.peek === card) patLeft(e.relatedTarget);
+      });
+    });
+  }
+  function patQOf(card) { return patBody.querySelector('.pat-q[aria-controls="' + card.id + '"]'); }
+  /**
+   * Card open. Pinned (a press): under its row, the one held open, brought into view. Not pinned (a
+   * pointer resting on its "?"): passing, over the list (patPeek), so nothing under the pointer moves.
+   */
+  function patOpenCard(card, pinned) {
+    if (!pinned) { patPeek(card); return; }
+    patUnpeek();
+    if (pat.open && pat.open !== card) patFold();
+    card.hidden = false;
+    pat.open = card;
+    patQOf(card).setAttribute('aria-expanded', 'true');
+    // brought into view inside the sheet, which scrolls on a short screen (the sheet's head stays)
+    var b = patBody.getBoundingClientRect(), r = card.getBoundingClientRect();
+    var by = r.bottom > b.bottom ? Math.min(r.bottom - b.bottom, r.top - b.top) : r.top < b.top ? r.top - b.top : 0;
+    if (by) { try { patBody.scrollBy({ top: by, behavior: reduceMotion ? 'auto' : 'smooth' }); } catch (err) { patBody.scrollTop += by; } }
+  }
+  function patFold() {
+    var card = pat.open;
+    if (!card) return;
+    card.hidden = true;
+    pat.open = null;
+    patQOf(card).setAttribute('aria-expanded', 'false');
+  }
+  /**
+   * A passing card: the same card, lifted over the list beside its row (below it, or above it where the
+   * sheet has no room below), from the rows' left edge up to the "?" column, which it never covers. The
+   * rows, the sheet's scroll and a pinned card stay as they are. Keyboard and screen readers have the
+   * pinned card only (a press): this one is hidden from them, and its "?" is not marked expanded.
+   */
+  function patPeek(card) {
+    patUnpeek();
+    var q = patQOf(card), row = q.parentNode.getBoundingClientRect(), qr = q.getBoundingClientRect();
+    var s = sheetPatterns.getBoundingClientRect(), b = patBody.getBoundingClientRect();
+    card.classList.add('peek');
+    card.setAttribute('aria-hidden', 'true');
+    card.style.left = (b.left - s.left + 4) + 'px';
+    card.style.width = (qr.left - 9 - b.left - 4) + 'px';   // (the "?" is 26 px in a 44 px target: 9 px each side)
+    card.hidden = false;
+    var h = card.offsetHeight, below = b.bottom - row.bottom, above = row.top - b.top, top;
+    if (h <= below) top = row.bottom;
+    else if (h <= above) top = row.top - h;
+    else top = Math.max(s.top, Math.min(below >= above ? row.bottom : row.top - h, s.bottom - h));   // (a short sheet: inside it all the same)
+    card.style.top = (top - s.top) + 'px';
+    pat.peek = card;
+  }
+  function patUnpeek() {
+    var card = pat.peek;
+    clearTimeout(pat.hide);
+    if (!card) return;
+    pat.peek = null;
+    card.hidden = true;
+    card.classList.remove('peek');
+    card.removeAttribute('aria-hidden');
+    card.style.left = card.style.width = card.style.top = '';
+  }
+  /** The pointer left a "?" or its passing card for `to`: the card goes, unless `to` is one of the two (a moment's grace to cross between them). */
+  function patLeft(to) {
+    var card = pat.peek;
+    if (!card || (to && (card.contains(to) || patQOf(card).contains(to)))) return;
+    clearTimeout(pat.hide);
+    pat.hide = setTimeout(patUnpeek, 80);                // (time to cross the 9 px between them, not long enough to linger)
+  }
+  patBody.addEventListener('scroll', function () { if (pat.peek) patUnpeek(); }, { passive: true });   // (it stands beside its row: a scroll takes it away)
+  patBody.addEventListener('click', function (e) {
+    var q = e.target.closest('.pat-q');
+    if (q) {
+      // a press: a card not held (folded, or passing under a resting pointer) opens under its row and stays; the one held folds
+      var card = $(q.getAttribute('aria-controls'));
+      clearTimeout(pat.timer);
+      if (pat.open !== card) patOpenCard(card, true);
+      else patFold();
+      return;
+    }
+    var pick = e.target.closest('.pat-pick');
+    if (!pick) return;
+    buzz(8);
+    choosePattern(pick.dataset.pattern);
+    closeSheet();                                       // (the focus goes back to the pill)
+  });
+  pillPatterns.addEventListener('click', function () {
+    buzz(8);
+    if (!pat.built) buildPatterns();
+    clearTimeout(pat.timer);
+    patFold(); patUnpeek();
+    Array.prototype.forEach.call(patBody.querySelectorAll('.pat-pick'), function (b) {
+      if (b.dataset.pattern === settings.pattern) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current');
+    });
+    openSheet(sheetPatterns, pillPatterns);
+    patHold();
+  });
+  /**
+   * The sheet keeps the height it opened at: a card opening grows the rows under it into the sheet's
+   * own scroll, instead of growing the sheet up the screen (which would move the "?" from under a
+   * resting pointer, and every row with it).
+   */
+  function patHold() {
+    sheetPatterns.style.top = '';
+    sheetPatterns.style.top = sheetPatterns.offsetTop + 'px';   // (with its bottom at the foot, its height is now fixed)
+  }
+  window.addEventListener('resize', function () { if (sheetOpen === sheetPatterns) { patUnpeek(); patHold(); } });
 
   /* ---- sheets ------------------------------------------------------- */
   /**
@@ -3614,10 +4141,12 @@
   });
   // ambience: an optional layer behind the sand
   var ambRow = $('amb-row'), ambLevel = $('amb-level'), ambOut = $('amb-out');
+  /** The level row: shown with an ambience chosen, and with Birds at rest (their level follows it: sound/audio.js setRest). */
+  function showAmbRow() { ambRow.hidden = settings.ambience === 'none' && settings.restSound !== 'birds'; }
   function showAmbience() {
     var b = document.querySelectorAll('#ambiences button');
     for (var i = 0; i < b.length; i++) b[i].setAttribute('aria-checked', b[i].dataset.ambience === settings.ambience ? 'true' : 'false');
-    ambRow.hidden = settings.ambience === 'none';
+    showAmbRow();
     var v = Math.round(settings.ambienceLevel * 100);
     ambLevel.value = v; ambOut.textContent = v;
     ambLevel.style.setProperty('--fill', v + '%');
@@ -3769,6 +4298,25 @@
   $('opt-awake').addEventListener('change', function (e) {
     settings.keepAwake = e.target.checked; save();
     syncWakeLock();
+  });
+  // At rest (the Sound tab): how the sound changes while the glass stands for a rest, Softer or Birds
+  var restSoundEl = $('rest-sound');
+  function showRestSound() {
+    if (!restSoundEl) return;
+    var b = restSoundEl.querySelectorAll('button');
+    for (var i = 0; i < b.length; i++) b[i].setAttribute('aria-checked', b[i].dataset.restSound === settings.restSound ? 'true' : 'false');
+    showAmbRow();                                      // (Birds: the ambience's level is theirs too)
+  }
+  if (restSoundEl) restSoundEl.addEventListener('click', function (e) {
+    var b = e.target.closest('button');
+    if (!b) return;
+    settings.restSound = b.dataset.restSound === 'birds' ? 'birds' : 'soft'; save();
+    audio.setRestSound(settings.restSound);
+    audio.prepareRest(seq.rest > 0);                  // (Birds chosen for a glass with a rest: made now)
+    // Birds pressed: heard for a few seconds (not in a running rest: it has them already)
+    if (settings.restSound === 'birds' && !(T.state === 'running' && restSounding())) audio.auditionBirds();
+    showRestSound();
+    buzz(8);
   });
   function swapFrame() {
     softSwap('frame', function () {
@@ -3952,19 +4500,29 @@
     if (e.target && e.target.classList && e.target.classList.contains('switch')) buzz(8);
   });
   // breathing pace: the switch, and under it the pattern (hidden while it is off)
-  var optBreath = $('opt-breath'), breathRow = $('breath-row'), breathHide = 0;
+  var optBreath = $('opt-breath'), breathRow = $('breath-row'), breathSet = $('breath-set'), breathHide = 0;
+  /**
+   * While a Calm pattern decides the light, the switch shows what the light does (on for the four that
+   * breathe, off for a Quiet sit), with a quiet line under it naming the pattern; one press ends the
+   * pattern and sets the person's own switch to the other (the change handler). The pattern never writes
+   * the person's own breathing; the paces under the switch stay theirs (shown while their own is on).
+   */
   function showBreath() {
-    optBreath.checked = settings.breath;
+    var p = patternOf(settings.pattern), calm = !!p && p.group === 'calm';
+    optBreath.checked = calm ? lightOn() : settings.breath;
+    breathSet.hidden = !calm;
+    breathSet.textContent = calm ? 'Set by the pattern: ' + p.name : '';
     breathRow.hidden = !settings.breath;
     var b = document.querySelectorAll('#breaths button');
     for (var i = 0; i < b.length; i++) b[i].setAttribute('aria-checked', b[i].dataset.breath === settings.breathPattern ? 'true' : 'false');
   }
   optBreath.addEventListener('change', function (e) {
+    // the person's own breathing takes over from a Calm pattern's: the switch said what the pattern did with
+    // the light, and the press asks for the other (Coherent's light on: off; a Quiet sit's off: on)
+    endCalm();
     settings.breath = e.target.checked; save();
     showBreath();
-    clearTimeout(breathHide);
     if (settings.breath) {
-      breathLayer(true);
       toast('Breathe in as the glow swells, out as it fades', 3600);   // (wrapped, "out as it fades" stays whole)
       // the choice has appeared under the switch: bring it into view if the sheet cuts it off
       var sb = sheetSettings.querySelector('.sheet-body');
@@ -3972,17 +4530,17 @@
       if (over > 0) {
         try { sb.scrollBy({ top: over, behavior: reduceMotion ? 'auto' : 'smooth' }); } catch (err) { sb.scrollTop += over; }
       }
-    } else {
-      breathHide = setTimeout(function () { breathLayer(false); }, 2600);   // once it has eased back to rest
     }
-    breathSync();
+    lightApply();                                       // (shown at once; hidden once it has eased back to rest)
   });
   $('breaths').addEventListener('click', function (e) {
     var b = e.target.closest('button');
-    if (!b || b.dataset.breath === settings.breathPattern) return;
+    if (!b) return;
+    var ended = endCalm();
+    if (b.dataset.breath === settings.breathPattern && !ended) return;
     settings.breathPattern = b.dataset.breath; save();
     showBreath();
-    if (breath.on) breathBegin();
+    lightApply();                                       // (a glow already breathing begins the new pace from where it is)
     buzz(8);
   });
 
@@ -4019,7 +4577,7 @@
       theme: settings.theme, sand: settings.sand, finish: settings.finish, frame: settings.frame, layers: settings.layers, background: settings.background, volume: settings.volume, sandLight: settings.sandLight,
       character: settings.character, ambience: settings.ambience, ambienceLevel: settings.ambienceLevel, chime: settings.chime,
       sandLevel: settings.sandLevel, bowlLevel: settings.bowlLevel, bowlRings: settings.bowlRings, ambFade: settings.ambFade, spatial: settings.spatial,
-      spatialDrift: settings.spatialDrift
+      spatialDrift: settings.spatialDrift, restSound: settings.restSound
     };
     // (each by its name: the settings store's check follows every settings.<name> in this file)
     settings.theme = settingDefault('theme'); settings.sand = settingDefault('sand'); settings.finish = settingDefault('finish');
@@ -4032,6 +4590,7 @@
     settings.sandLevel = settingDefault('sandLevel'); settings.bowlLevel = settingDefault('bowlLevel');
     settings.bowlRings = settingDefault('bowlRings'); settings.ambFade = settingDefault('ambFade');
     settings.spatial = settingDefault('spatial'); settings.spatialDrift = settingDefault('spatialDrift');
+    settings.restSound = settingDefault('restSound');
     // (Sound in silent mode is kept: it is how the phone treats the app, and putting it back on could ring in a quiet room)
     save();
     // the look, behind one cross-fade
@@ -4056,6 +4615,7 @@
     if (was.spatial !== settings.spatial || was.spatialDrift !== settings.spatialDrift) {
       audio.setDrift(settings.spatialDrift); audio.setSpatial(settings.spatial); showSpatial();
     }
+    if (was.restSound !== settings.restSound) { audio.setRestSound(settings.restSound); showRestSound(); }
   }
   if (tuneReset && resetText) {
     tuneReset.addEventListener('click', function () {
@@ -4126,10 +4686,11 @@
         $('custom-preview').textContent = quickMin() + ' min';
         set.setAttribute('aria-label', 'Set quick duration ' + (quickEdit + 1) + ' to ' + minutesSaid(quickMin()));
       } else {
+        var long = draftLong();
         $('custom-preview').textContent = fmt(ms)[0] +
-          (draft.rest ? ', rest ' + draft.rest + (draft.rounds > 1 ? ', ×' + draft.rounds : '') : '');
-        // (read aloud: "Set 25 minutes, then rest 5 minutes, 4 rounds")
-        if (draft.rest) set.setAttribute('aria-label', 'Set ' + seqSpoken(ms, draft.rest * 60000, draft.rounds));
+          (draft.rest ? ', rest ' + draft.rest + (draft.rounds > 1 ? ', ×' + draft.rounds : '') + (long ? ', long ' + long : '') : '');
+        // (read aloud: "Set 25 minutes, then rest 5 minutes, 4 rounds", ", then a long break of 15 minutes")
+        if (draft.rest) set.setAttribute('aria-label', 'Set ' + seqSpoken(ms, draft.rest * 60000, draft.rounds, long * 60000));
         else set.removeAttribute('aria-label');
       }
       wheelMin.setAttribute('aria-valuenow', wheelValue(wheelMin));
@@ -4162,23 +4723,33 @@
     buzz(6);
   });
   // then rest: the dial's time, a rest after it, and the pair repeated (see "Work and rest")
-  var draft = { rest: 0, rounds: 1 };                   // as set in the sheet: minutes of rest (0: off), rounds
-  var DRAFT_LIM = { rest: [0, 60], rounds: [1, 12] };
+  // (and the long break, in minutes, 0: off; it takes the last rest's place, so only with a rest and two rounds or more)
+  var draft = { rest: 0, rounds: 1, long: 0 };          // as set in the sheet: minutes of rest (0: off), rounds, minutes of long break (0: off)
+  var DRAFT_LIM = { rest: [0, 60], rounds: [1, 12], long: [0, 60] };
+  /** The long break as the sheet would set it (minutes; 0 where it cannot be: no rest, or one round). */
+  function draftLong() { return draft.rest && draft.rounds >= 2 ? draft.long : 0; }
   function showDraft() {
+    var longOn = draft.rest > 0 && draft.rounds >= 2, long = draftLong();
     $('rest-out').textContent = draft.rest ? draft.rest + ' min' : 'Off';
     $('rest-out').classList.toggle('off', !draft.rest);
     $('rounds-out').textContent = draft.rounds;
-    $('seq-hint').hidden = draft.rest > 0;              // Rounds takes the hint's place: nothing in the sheet moves
+    $('long-out').textContent = long ? long + ' min' : 'Off';
+    $('long-out').classList.toggle('off', !long);
+    $('seq-hint').hidden = draft.rest > 0;              // Rounds and Long break take the hint's place: nothing in the sheet moves
     $('rounds-row').hidden = !draft.rest;
+    $('long-row').hidden = !draft.rest;
+    $('long-why').hidden = longOn;                      // "with 2 rounds or more" under the name while the long break cannot be set (it fits the row's height)
     var b = document.querySelectorAll('#seq button');
     for (var i = 0; i < b.length; i++) {
       var p = b[i].dataset.seq.split(':');
-      b[i].setAttribute('aria-disabled', draft[p[0]] === DRAFT_LIM[p[0]][+p[1] < 0 ? 0 : 1] ? 'true' : 'false');
+      b[i].setAttribute('aria-disabled', (p[0] === 'long' && !longOn) || draft[p[0]] === DRAFT_LIM[p[0]][+p[1] < 0 ? 0 : 1] ? 'true' : 'false');
+      if (p[0] === 'long') { if (longOn) b[i].removeAttribute('aria-describedby'); else b[i].setAttribute('aria-describedby', 'long-why'); }
     }
     previewCustom();
   }
   function stepDraft(b) {
     var p = b.dataset.seq.split(':'), lim = DRAFT_LIM[p[0]];
+    if (p[0] === 'long' && !(draft.rest && draft.rounds >= 2)) return;   // (a long break needs a rest and two rounds: aria-disabled stops no click)
     draft[p[0]] = Math.max(lim[0], Math.min(lim[1], draft[p[0]] + +p[1]));
     showDraft();
   }
@@ -4208,6 +4779,7 @@
     setWheel(wheelSec, total % 60, false);
     draft.rest = Math.round(seq.rest / 60000);
     draft.rounds = seq.rounds;
+    draft.long = Math.round(seq.long / 60000);
     showDraft();
   }
   /**
@@ -4232,6 +4804,7 @@
     var raw = (wheelValue(wheelMin) * 60 + wheelValue(wheelSec)) * 1000;
     if (raw < 10000) toast('Shortest glass is 10 seconds');
     closeSheet();
+    settings.longMs = draftLong() * 60000;              // (saved by setDuration, which keeps it only with a rest and two rounds)
     setDuration(customMs(), draft.rest * 60000, draft.rounds);
     buzz(12);
   });
@@ -4264,7 +4837,12 @@
   }
   window.addEventListener('keydown', function (e) {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
-    if (e.key === 'Escape') { if (sheetOpen) closeSheet(); else setZen(false); return; }
+    if (e.key === 'Escape') {
+      // in the Patterns sheet a card open folds first, the focus on its "?"; then the sheet closes
+      if (sheetOpen === sheetPatterns && pat.open) { var q = patQOf(pat.open); patFold(); try { q.focus(); } catch (err) {} return; }
+      if (sheetOpen) closeSheet(); else setZen(false);
+      return;
+    }
     if (e.key === 'Tab') { if (sheetOpen) keepTabIn(sheetOpen, e); return; }
     var tag = e.target && e.target.tagName;
     if (sheetOpen || tag === 'INPUT' || tag === 'BUTTON') return;
@@ -4310,12 +4888,16 @@
    *  Page lifecycle
    * ==================================================================== */
   function backgroundHold() {
-    if (T.state === 'running') {
+    if (T.state === 'running' && resting()) {
+      audio.hold(0, 0, true);          // a rest: the sand silent, the ambience on
+    } else if (T.state === 'running') {
       var inTail = T.rem < T.tailMs;
       audio.hold(inTail ? 1 : T.rate, inTail ? T.rem / T.tailMs : 1);
     } else {
       audio.hold(0, 0);                // sand silent; the ambience finishes its own course
     }
+    // the sound of a rest, now, and its change when the clock alone brings it (no frame will say so)
+    audio.setRest(restSounding(), nextRestChangeS());
   }
   /*
    * Coming back to a glass that runs: the lock screen, a call or another app stopped the sound
@@ -4688,7 +5270,7 @@
     showReal('starting');
     Promise.resolve().then(function () {
       return realCls.create({
-        P: P, cpuSim: cpuSim, renderer: renderer, rotor: rotor, cSand: $('c-sand'), timer: T,
+        P: P, cpuSim: cpuSim, renderer: renderer, rotor: rotor, cSand: $('c-sand'), timer: Tview,
         offscreen: REAL_TEST, allowFallback: REAL_TEST, log: realLog,
         // (heard only from the engine in use: one the watchdog stopped still lives, to itself, until
         // it is destroyed, and may lose its device meanwhile)
@@ -5043,6 +5625,7 @@
   sim.reset(grainsFor(T.durationMs));
   calibrate();
   T.rem = T.durationMs;
+  checkPattern(true);                                 // (a pattern whose figures were changed meanwhile is no longer the glass's)
   var restored = restoreSession();                     // pick up where the glass was left
   audio.setCracked(crackState());                      // a cracked glass rings dull from the start
   app.classList.toggle('zen-full', settings.zenFull);
@@ -5060,9 +5643,11 @@
   showBowl();
   showSilent();
   showSpatial();
+  showRestSound();
   showBreath();
   showTab(settings.tuneTab);                           // Tune will open on the tab last used
-  breathLayer(settings.breath);
+  light.on = lightOn(); light.k = light.on ? lightKey() : '';
+  breathLayer(light.on);                               // (a Calm pattern's light, or the person's own)
   setMuted(settings.muted);
   setCharacter(settings.character);
   showQuick();
@@ -5131,12 +5716,14 @@
   window.Hourglass = {
     renderer: renderer, audio: audio, timer: T, flip: flip, stats: S, seq: seq,
     start: start, pause: pause, toggle: toggle, reset: reset,
-    flipNow: startFlip, setDuration: setDuration, setTheme: setTheme, setSand: setSand, dragSand: dragSand, setFinish: setFinish,
+    flipNow: startFlip, setDuration: setDuration, choosePattern: choosePattern, patterns: PATTERNS, setTheme: setTheme, setSand: setSand, dragSand: dragSand, setFinish: setFinish,
     topAt: topAt, remAt: remAt, grainsFor: grainsFor,
     wakeState: function () { return wakeState; }, grav: grav,
     motion: motion, body: body, room: room, spill: spill, perf: perf, breath: breath,
     retime: function () { return maybeRetime(performance.now(), true); },
     debug: {
+      /** The breath begun again from where the glow is (as a new pace chosen mid-breath does). */
+      breathBegin: function () { breathBegin(); },
       /** Crack the glass at wall segment `seg` (sim.forceCrack), and let the app hear and see it at once. */
       forceCrack: function (seg, L, w) {
         var cr = sim.forceCrack(seg, L, w);

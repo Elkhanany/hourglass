@@ -31,7 +31,8 @@
  *             screen, the rings whose time has passed are dropped, not played late, the next
  *             comes on its time, and after 10 minutes away there is none
  *   ROUNDS    a work and rest sequence (two rounds, "Three times"): between the phases the soft
- *             bowl rings once and the next phase is not held up; the last end rings three times
+ *             bowl rings once and the next phase is not held up (from 1.25.0 one turn, after the
+ *             first rest: a work's rest begins at once); the last end rings three times
  *   AWAKE     the rings keep the screen awake (the wake lock held past the 12 s the end has
  *             always had) only with Keep screen awake on; it is let go once they end
  *   ASLEEP    a glass that ran out while the phone slept: the bowl as it comes back, the rings
@@ -600,8 +601,9 @@ async function rounds(env, routes) {
 function roundsOk(m) {
   var soft = m.chimes.filter(function (c) { return c.soft; }), hard = m.chimes.filter(function (c) { return !c.soft; });
   return {
-    between: { ok: soft.length === 3 && m.ringsInPhases.length === 0 && m.gaps.length === 3 && m.gaps.every(function (g) { return g <= 1200 + 2600 + 1500; }),
-               detail: soft.length + ' soft bowls between the four phases (3 asked), the rings never due in a phase (' + m.ringsInPhases.length + ' frames where they were); each turn held the next phase ' + m.gaps.join(', ') + ' ms (the turn itself 3800)' },
+    // (from 1.25.0 a work's rest begins at once, standing: the one turn of two rounds is after the first rest; until then three)
+    between: { ok: soft.length === 3 && m.ringsInPhases.length === 0 && m.gaps.length === 1 && m.gaps.every(function (g) { return g <= 1200 + 2600 + 1500; }),
+               detail: soft.length + ' soft bowls between the four phases (3 asked), the rings never due in a phase (' + m.ringsInPhases.length + ' frames where they were); ' + m.gaps.length + ' turns (1 asked: after the first rest), each held the next phase ' + m.gaps.join(', ') + ' ms (the turn itself 3800)' },
     last: { ok: m.final.state === 'done' && hard.length === 1 && !!m.final.rings && m.final.rings.n === 2 && m.after.length === 2 && m.after.every(function (c) { return !c.soft; }) && m.errors.length === 0,
             detail: 'the last end: ' + hard.length + ' bowl, rings ' + JSON.stringify(m.final.rings) + ', then ' + JSON.stringify(m.after) + (m.errors.length ? '; ' + m.errors.join(' | ') : '') }
   };
@@ -1409,9 +1411,10 @@ function owedRingsOk(m) {
       var ro = roundsOk(await rounds(env));
       s.check('ROUNDS: between the phases of a sequence the soft bowl rings once each time and the next phase is not held up (the rings never due in a phase)', ro.between.ok, ro.between.detail);
       s.check('ROUNDS: the last end rings as Rings says (three times)', ro.last.ok, ro.last.detail);
+      // (from 1.25.0 phaseEnd has the soft bowl twice, at a work's end and at a rest's: the copy rings again at the work's)
       await control('ROUNDS: a copy that rings again between phases too', 'between', function () {
         return rounds(env, [broken(env, 'app.js', function (src) {
-          return swap(/if \(T\.state !== 'done'\) \{ ringsStop\(\); return; \}/, '')(swap(/      audio\.chime\(Math\.max\(0, SEQ_BOWL - over\) \/ 1000, true\);/, '      audio.chime(Math.max(0, SEQ_BOWL - over) / 1000, true); ringsBegin(Date.now() + BOWL_AT);')(src));
+          return swap(/if \(T\.state !== 'done'\) \{ ringsStop\(\); return; \}/, '')(swap(/      audio\.chime\(Math\.max\(0, SEQ_BOWL - over\) \/ 1000, true\);\n      return;/, '      audio.chime(Math.max(0, SEQ_BOWL - over) / 1000, true); ringsBegin(Date.now() + BOWL_AT);\n      return;')(src));
         })]);
       }, roundsOk);
     }

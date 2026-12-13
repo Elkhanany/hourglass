@@ -175,11 +175,12 @@ async function comingInRun(browser, errors, appSrc, upTo) {
     out.turn = { begins: s4.begins.slice(s3.begins.length), state: s4.state, least: await busLeast(s3.now, s4.now) };
     if (upTo === 'turn') return out;
 
-    // a sequence (10 s of work, 10 s of rest), picked while it runs, and its own turn between work and rest
-    await p.evaluate(function () { window.Hourglass.setDuration(10000, 10000, 1); });
+    // a sequence (10 s of work, 10 s of rest, twice), picked while it runs: its rest begins at once as the work runs out
+    // (standing, from 1.25.0), and its own turn comes between the rest and the next work (until then between work and rest)
+    await p.evaluate(function () { window.Hourglass.setDuration(10000, 10000, 2); });
     await sleep(2500);
     var s5 = await seen();
-    await p.waitForFunction(function () { var Hg = window.Hourglass; return Hg.seq.phase === 1 && !Hg.flip.active && !Hg.seq.gap && Hg.timer.state === 'running'; }, null, { timeout: 60000 });
+    await p.waitForFunction(function () { var Hg = window.Hourglass; return Hg.seq.phase === 2 && !Hg.flip.active && !Hg.seq.gap && Hg.timer.state === 'running'; }, null, { timeout: 60000 });
     await sleep(500);
     var s6 = await seen();
     out.phase = { picked: s5.begins.slice(s4.begins.length), begins: s6.begins.slice(s5.begins.length), state: s6.state, least: await busLeast(s5.now, s6.now) };
@@ -216,7 +217,7 @@ async function comingInApp(browser, errors) {
          'coming in: the Flip button\'s turn of the running glass is no start: the engine is told nothing, and the ambience holds at its level through it',
          'told: ' + told(r.turn.begins) + '; the bus never under ' + db(r.turn.least) + ' through the turn');
   report(r.phase.picked.length === 1 && r.phase.begins.length === 0 && r.phase.state === 'running' && r.phase.least >= 0.9,
-         'coming in: a sequence\'s own turn between work and rest is no start: the engine is told nothing, and the ambience holds through the phase\'s end, its bowl and the turn',
+         'coming in: a sequence\'s rest and its own turn after it are no start: the engine is told nothing, and the ambience holds through the work\'s end, the rest, the rest\'s end, its bowl and the turn',
          'told: ' + told(r.phase.begins) + '; the bus never under ' + db(r.phase.least));
   report(r.again.ended.length === 0 && r.again.begins.length === 1 && !r.again.begins[0].resumed && Math.abs(r.again.begins[0].seconds - 10) < 0.5 && r.again.begins[0].phase === 0,
          'coming in: a finished glass flipped to start again is a start (told as its turn ends, not before)', 'at the end: ' + told(r.again.ended) + '; started again: ' + told(r.again.begins));

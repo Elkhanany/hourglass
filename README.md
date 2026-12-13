@@ -53,8 +53,18 @@ deep-water teal.
   glass and runs out on time; a glass running when its shape is changed keeps
   its time.
 - **Work and rest.** A custom time can be followed by a rest, and the pair
-  repeated: 25 minutes, then 5, four times. When a glass runs out a soft bowl
-  sounds, the glass turns itself over, and the same sand runs the rest.
+  repeated: 25 minutes, then 5, four times, with a long break in place of
+  the last rest if you like. When the work runs out a soft bowl sounds and
+  the glass stands still through the rest, its sand below, while the time
+  counts; when the rest is over the bowl sounds again and the glass turns
+  itself over for the next round. Turn it yourself to go back to work
+  sooner. The ambience is softer through a rest, or further away with two
+  distant birds over it (Tune's Sound tab, *At rest*).
+- **Patterns.** One pill opens nine named patterns: four of work and rest,
+  and five for calm, four of them with a light to breathe by and one a
+  quiet sit. Each is set in one tap, and each has a **?** card that says
+  what it is, where it comes from and how well it is supported, with its
+  sources listed in the guide.
 - **Real sand.** About 10,000 to 35,000 grains, each one simulated: piles slump
   at sand's own angle, the stream breathes and wanders, grains bounce off the
   glass.
@@ -134,8 +144,9 @@ deep-water teal.
 | Mend a crack | Hold a finger still on the glass | |
 | Add sand (extends the timer) | Tap or hold **Sand** | focus + hold `Space` |
 | Reset: the old sand is drawn into the neck, new sand is poured in | **Reset** | `R` |
-| Duration | Six quick pills (`1 5 10 15 30 60` min as it comes, each set in **Tune**), **Custom**, or tap the time (10 s to 99:59) | arrow keys among the pills |
-| Work and rest | **Custom** (or tap the time): *Then rest* 1 to 60 min, *Rounds* 1 to 12 | |
+| Duration | Six quick pills (`1 5 10 15 30 60` min as it comes, each set in **Tune**), **Patterns**, **Custom**, or tap the time (10 s to 99:59) | arrow keys among the pills |
+| A named pattern | **Patterns**: tap a name to set it, a **?** to read about it | `Esc` folds a card, then closes the sheet |
+| Work and rest | **Custom** (or tap the time): *Then rest* 1 to 60 min, *Rounds* 1 to 12, *Long break* 1 to 60 min. The glass stands through a rest; **Flip** goes back to work. **Tune**, Sound, *At rest*: Softer or Birds | |
 | Zen: the glass fills the window | Spread two fingers, the Zen button, or double-click the background (mouse, pen) | |
 | Back from Zen | Pinch two fingers together, or double-click the background | `Esc` |
 | Light or dark | The moon button (a sun in the light look); **Tune**, Glass, *Background* | |
@@ -145,8 +156,9 @@ deep-water teal.
 ## Documents
 
 - [Using Hourglass](docs/guide.md): the guide. Zen, the amount of sand,
-  everything in **Tune**, work and rest, playing with the glass, breaking it,
-  Real sand, and what each browser allows.
+  everything in **Tune**, the patterns and their sources, work and rest,
+  playing with the glass, breaking it, Real sand, and what each browser
+  allows.
 - [How it works](docs/engines.md): the sand, the glass, motion, cracks, the
   timer, the sensors, the sound, and Real sand on the graphics chip; what a
   sand engine must provide, and how to add a sand, a shape, a sound or a
