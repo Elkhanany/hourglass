@@ -12,11 +12,13 @@
  * flight itself (the page's own count is not asked) and takes a frame's cost from where the page says its run is
  * (the sand alone, a rung and a drawing, the parts list). The model does not give the page's frames to SwiftShader (a
  * run submits over a thousand, and SwiftShader takes about 75 ms for each; the page reads no pixel of them), and its
- * runs keep the sand at rest (?still=1: Real sand's readbacks would wait for frames never drawn). Two runs without the
- * model really draw: a short one with the real moving sand (1b), and a whole one with the sand at rest (1c). A second wrapper (watchGpu) notes every call on a GPU object made
+ * so Real sand's readbacks land at once, of buffers never written: the page reads none of their values. Most of its
+ * runs keep the sand at rest (?still=1); the whole run (1), two losses and the true-time case move it. Two runs without
+ * the model really draw: a short one with the real moving sand (1b), and a whole one with the sand at rest (1c). A second wrapper (watchGpu) notes every call on a GPU object made
  * after the device's loss is told.
  *
- *  1 full     the whole run on a modelled phone: every part of the copied text, no NaN; nothing in flight at a
+ *  1 full     the whole run on a modelled phone, the sand moving: every part of the copied text, no NaN; a frame
+ *             alone carries the occupancy, so E is found; nothing in flight at a
  *             setQuality, a setSize or the start of a group; at most 2 in flight in a window, 12 in a rung's group,
  *             96 in a parts group; a pagehide before the tap leaves a finished run listed once
  *  1b sand    a short run with the real moving sand, no model: it ends, no NaN, never over 2 in flight
@@ -27,9 +29,11 @@
  *             the stopped screen's lines, when it was lost stored, no GPU call after the loss is told; after a reload
  *             no device for 20 s, then the run that leaves the step out and says so; the run after leaves nothing out
  *  3 slow     ?slow=0,3d,500 (the rung ends, the dearer rungs are not tried), 0,3d,1600 (a first frame: not
- *             measured), 0,3d,500,c (three in a row in the live loop), 0,3d,500,d (T1)
+ *             measured), 0,3d,500,c (three in a row in the live loop), 0,3d,500,d (T1); and by the true time: a
+ *             frame of 450 ms in the model with ?guards=1 (control: without it the guards read 0, no trip)
  *  4 kept     page 4's cases that still apply (boot's first frame alone, a loss with a result on screen, broken
- *             values in storage), the time running out, and a resize in a run (ignored) and at idle
+ *             values in storage), the time running out, a resize in a run (ignored) and at idle, and a queue
+ *             that never answers (the run stops after its bound)
  *  5 pure     the arithmetic on made-up numbers (window.__fps.calc), each with its control
  *
  *   node tools/test/light-sand3d-fps.test.js [--port 9841] [--root <dir>] [--only 1,3]
@@ -61,13 +65,15 @@ function within(p, ms, what) {
 /**
  * The phone's queue, in the page before its script. cfg: ms each: { idle (a frame outside a run), sand (the sand
  * alone), rungs: [{ flat, d3 }], pass, light (the light's frame alone, in the parts list), unit (a unit of a part),
- * bootFirst (the page's very first frame), draw (true: the frames are really submitted too) }. window.__q.frames: [{ sub, done, label, phase, rung, drawing }].
+ * occ (the extra of a frame that carries the sand's occupancy: the first frame of each group of frames alone),
+ * bootFirst (the page's very first frame), hang ({ rung, drawing }: from the first frame there on, the queue never
+ * answers again), draw (true: the frames are really submitted too) }. window.__q.frames: [{ sub, done, label, phase, rung, drawing }].
  */
 function phoneQueue(cfg) {
   var log = window.__q = { frames: [] };
   if (!self.GPUQueue || !self.GPUCommandEncoder) return;
   var labels = new WeakMap(), fin = GPUCommandEncoder.prototype.finish, sub = GPUQueue.prototype.submit;
-  var tail = 0, seen = false;
+  var tail = 0, seen = false, occAt = -1, hung = false;
   GPUCommandEncoder.prototype.finish = function (d) { var b = fin.call(this, d); try { labels.set(b, this.label || ''); } catch (e) { /* (not counted) */ } return b; };
   function whereNow() { try { return window.__fps && window.__fps.where ? window.__fps.where() : null; } catch (e) { return null; } }
   GPUQueue.prototype.submit = function (bufs) {
@@ -82,6 +88,13 @@ function phoneQueue(cfg) {
     else if (w.on && /^sand/.test(w.phase || '')) cost = cfg.sand || 4;
     else if (w.on && w.phase === 'rung' && cfg.rungs && cfg.rungs[w.rung]) cost = cfg.rungs[w.rung][w.drawing === '3d' ? 'd3' : 'flat'];
     else if (w.on && w.phase === 'pass') cost = cfg.pass || 8;
+    // (the page's groups of frames alone begin with the light's clock 600 ms on: their first frame carries the occupancy)
+    if (cfg.occ && (lab === 'lab frame' || lab === 'sand3d-fps/frame') && w.on && w.phase === 'rung') {
+      var what = '', at = -1;
+      try { what = window.__fps.step(); at = window.__fps.stepN(); } catch (e) { /* (no extra) */ }
+      if (/(alone|T1|TN): \d+ begun$/.test(what) && at !== occAt) { cost += cfg.occ; occAt = at; }
+    }
+    if (cfg.hang && w.on && w.phase === 'rung' && w.rung === cfg.hang.rung && w.drawing === cfg.hang.drawing) hung = true;
     if (!seen && cfg.bootFirst) cost = cfg.bootFirst;
     seen = true;
     tail = Math.max(tail, now) + cost;
@@ -90,6 +103,7 @@ function phoneQueue(cfg) {
   };
   GPUQueue.prototype.onSubmittedWorkDone = function () {
     var at = tail;
+    if (hung) return new Promise(function () {});
     return new Promise(function (res) { (function w() { var left = at - performance.now(); if (left <= 0) res(); else setTimeout(w, left); })(); });
   };
 }
@@ -155,7 +169,7 @@ function mostInFlight(q, ok) {
   return most;
 }
 var isFrame = function (l) { return l === 'lab frame' || l === 'sand3d-fps/frame'; };
-var PHONE = { idle: 8, sand: 4, rungs: [{ flat: 6, d3: 8 }, { flat: 7, d3: 9 }, { flat: 8, d3: 30 }], pass: 8, light: 5, unit: 2 };
+var PHONE = { idle: 8, sand: 4, rungs: [{ flat: 6, d3: 8 }, { flat: 7, d3: 9 }, { flat: 8, d3: 30 }], occ: 6, pass: 8, light: 5, unit: 2 };
 var WAIT = 'Wait 20 seconds, then reload and measure again. The page will leave out the step that stopped.';
 
 async function main() {
@@ -187,8 +201,8 @@ async function main() {
   try {
     /* ---- 1 the whole run on a modelled phone ---- */
     if (want(1) || want('1a')) {
-      var a = await open('&guards=1&still=1', { model: PHONE, dpr: 2 });
-      check(await ready(a.page), '1 a modelled phone (the 3D sand slow at today\'s light only): the page starts');
+      var a = await open('&guards=1', { model: PHONE, dpr: 2 });
+      check(await ready(a.page), '1 a modelled phone, the sand moving (the 3D sand slow at today\'s light only): the page starts');
       var i1 = await a.page.evaluate(screenOf);
       check(/It takes about a minute and a quarter, at most a minute and a half\./.test(i1.intro || '') && i1.go.text === 'Measure', '1 the first screen says how long it takes', i1.intro);
       await a.page.evaluate(function () { window.dispatchEvent(new Event('pagehide')); });
@@ -210,6 +224,9 @@ async function main() {
       var miss = must.filter(function (m) { return s1.text.indexOf(m) < 0; });
       check(miss.length === 0, '1 the copied text has the method, every raw figure, and each rung\'s canvas, sand layer and quality', 'missing: ' + miss.join(' | '));
       check((s1.text.match(/rounds T1 [\d.]+ \/ TN [\d.]+ \(N \d+\), T1 [\d.]+ \/ TN [\d.]+ \(N \d+\)/g) || []).length >= 15 && (s1.text.match(/; N \d+; T1 [\d.]+ \/ TN [\d.]+, T1 /g) || []).length === 11, '1 ... with T1, TN and N of every round', '');
+      var ae = /Rung 0[^]*?\n  flat sand: class keeps up; [^\n]* A ([\d.]+) ms, E ([\d.]+) ms, cost ([\d.]+) ms/.exec(s1.text) || [];
+      check(+ae[1] > 5.5 && +ae[1] < 7 && +ae[2] > 4.5 && +ae[2] < 9 && +ae[3] > +ae[1] && +ae[3] < +ae[1] + 0.35 && /moving \(an hour's glass flowing freely/.test(s1.text) && s1.q.some(function (f) { return f.label === 'lab frame'; }),
+        '1 a frame alone carries the occupancy (6 ms in the model): the page finds A near 6 ms and E near 6 ms, cost = A + E / 30; the sand moves (Real sand\'s own frames)', ae.slice(1).join(' / '));
       // what was in flight, by the model's own count
       var q1 = s1.q, st1 = s1.steps;
       var quiet = st1.filter(function (x) { return /setQuality asked|setSize asked|: \d+ begun$/.test(x.what); });
@@ -275,12 +292,14 @@ async function main() {
         check(/It stopped while: [^.]+\./.test(whereSays || '') && (!c.stands || (s.after || '').indexOf(WAIT) > 0) && s.again === 'Reload', '2 ... where it stopped, and Reload', whereSays + ' | ' + s.again);
         if (!c.stands) check(s.cards.length === c.cards && (c.cards || /The sand alone, with no light/.test(s.always || '') ? s.heads[0] === 'Measured before the stop:' : s.heads.length === 0) && (c.sand === undefined || c.sand.test(s.always || '')),
           '2 ... "Measured before the stop:" with the ' + c.cards + ' complete rungs\' cards and the sand alone', s.heads.join() + ' | ' + s.cards.length + ' cards | ' + s.always);
-        check(typeof sto.lost === 'number' && Math.abs(sto.lost - Date.now()) < 120000 && sto.skip && sto.skip.phase === c.phase && Array.isArray(sto.attempts) && sto.attempts.length === 1 && typeof sto.attempts[0].lostAt === 'number' && sto.attempts[0].where && sto.attempts[0].where.phase === c.phase && /step/.test(JSON.stringify(sto.attempts[0].where)),
+        check(typeof sto.lost === 'number' && sto.lost > t0 - 1000 && sto.lost <= Date.now() && sto.skip && sto.skip.phase === c.phase && Array.isArray(sto.attempts) && sto.attempts.length === 1 && typeof sto.attempts[0].lostAt === 'number' && sto.attempts[0].where && sto.attempts[0].where.phase === c.phase && /step/.test(JSON.stringify(sto.attempts[0].where)),
           '2 ... when it was lost is stored, and where (the rung, the drawing, the run, the step) in the attempt', JSON.stringify({ lost: sto.lost, skip: sto.skip }).slice(0, 300));
         check(s.w && s.w.told > 0 && s.w.after.length === 0, '2 ... no call on the device or its objects after the loss is told', s.w ? s.w.after.slice(0, 8).join(', ') + ' (' + s.w.after.length + ')' : 'no watcher');
         check(!bad(s.all) && !bad(s.text) && /Lost during the step: /.test(s.text) && /Graphics lost: yes/.test(s.text), '2 ... the copied text says the step it was lost in; no NaN', '');
         // the reload: no device for 20 s after the loss (here the stored time is moved back, but for one case)
-        if (!c.realWait) await p.page.evaluate(function (k) { localStorage.setItem(k, JSON.stringify(Date.now() - 25000)); var a = JSON.parse(localStorage.getItem('hourglass-sand3d-fps:attempts')); a.forEach(function (x) { if (x.lostAt) x.lostAt = Date.now() - 25000; }); localStorage.setItem('hourglass-sand3d-fps:attempts', JSON.stringify(a)); }, LOST);
+        // (so that no check depends on this machine's speed, the stored time of the loss is rewritten: to now for the one case that waits, else to 25 s ago)
+        var back = c.realWait ? 0 : 25000;
+        t0 = await p.page.evaluate(function (o) { var at = Date.now() - o.back; localStorage.setItem(o.k, JSON.stringify(at)); var a = JSON.parse(localStorage.getItem('hourglass-sand3d-fps:attempts')); a.forEach(function (x) { if (x.lostAt) x.lostAt = at; }); localStorage.setItem('hourglass-sand3d-fps:attempts', JSON.stringify(a)); return at; }, { k: LOST, back: back });
         await p.page.reload();
         if (c.realWait) {
           await p.page.waitForFunction(function () { return window.__fps && window.__fps.waiting; }, null, { timeout: 15000, polling: 50 }).catch(function () {});
@@ -288,7 +307,7 @@ async function main() {
           check(sw.go.disabled && /^Wait \d+ s/.test(sw.go.text) && /graphics stopped a moment ago/.test(sw.line || '') && sw.w.adapters === 0, '2 ... after the reload the page waits, says why, and makes no device meanwhile', JSON.stringify(sw.go) + ' | ' + sw.line + ' | adapters asked ' + sw.w.adapters);
           await ready(p.page);
           var waited = Date.now() - t0, sw2 = await p.page.evaluate(screenOf);
-          check(sw2.w.adapters === 1 && waited >= 19000, '2 ... then it starts, 20 s after the loss', 'ready ' + Math.round(waited / 1000) + ' s after the tap that lost it; adapters asked ' + sw2.w.adapters);
+          check(sw2.w.adapters === 1 && waited >= 20000, '2 ... then it starts, 20 s after the loss', 'ready ' + Math.round(waited / 1000) + ' s after the time of the loss; adapters asked ' + sw2.w.adapters);
         } else await ready(p.page);
         var s2 = await p.page.evaluate(screenOf);
         check(s2.go.text === 'Measure' && !s2.go.disabled && /^Last time the graphics stopped while: .+\. This run will leave out: /.test(s2.prev || '') && (s2.prev || '').indexOf(c.left) > 0, '2 ... the first screen says what this run will leave out; measuring needs the tap', s2.prev);
@@ -306,12 +325,12 @@ async function main() {
       await lossCase({ name: 'lost in a sand-alone window', query: '&guards=1&still=1', at: 'sand alone 1: window begun', phase: 'sand1', cards: 0, realWait: true, third: true,
         left: 'anything past the lightest setting, and the costs',
         next: function (s) { return s.cards.length === 1 && /^Light turned down, small/.test(s.cards[0]) && /rounds none/.test(s.text) && none(s, /rounds T1/) && /What each part of the light costs: not run/.test(s.text); } });
-      await lossCase({ name: 'lost at rung 0\'s first frame', query: '&guards=1&still=1', at: 'rung 0, flat sand, run 1: first frame alone: 1 begun', phase: 'rung', cards: 0, sand: /The sand alone, with no light, takes [\d.]+ ms a frame \(its work: about [\d.]+ ms\)\./,
+      await lossCase({ name: 'lost at rung 0\'s first frame (the sand moving)', query: '&guards=1', at: 'rung 0, flat sand, run 1: first frame alone: 1 begun', phase: 'rung', cards: 0, sand: /The sand alone, with no light, takes [\d.]+ ms a frame \(its work: about [\d.]+ ms\)\./,
         left: 'anything past the lightest setting, and the costs', next: function (s) { return s.cards.length === 1 && none(s, /rounds T1/); } });
       await lossCase({ name: 'lost in a 3D window (rung 1)', query: '&guards=1&still=1&cost=0', at: 'rung 1, 3D sand, run 1: window begun', phase: 'rung', cards: 1, sand: /The sand alone, with no light, takes/,
         left: 'Light turned down from its 3D sand (run 1) on, and what follows',
         next: function (s) { return s.cards.length === 2 && /^Light turned down, \d+ x \d+ pixels \/ Flat sand: keeps up, [\d.]+ ms a frame \/ 3D sand: not measured/.test(s.cards[1]) && none(s, /Rung 2/) && /Sand alone 3: not run/.test(s.text); } });
-      await lossCase({ name: 'lost in a TN (rung 2)', query: '&guards=1&still=1', at: 'rung 2, flat sand, run 1: round 1, TN', phase: 'rung', cards: 2, sand: /The sand alone, with no light, takes/,
+      await lossCase({ name: 'lost in a TN (rung 2; the sand moving)', query: '&guards=1', at: 'rung 2, flat sand, run 1: round 1, TN', phase: 'rung', cards: 2, sand: /The sand alone, with no light, takes/,
         left: 'Today\'s light from its flat sand (run 1) on, and what follows', next: function (s) { return s.cards.length === 2 && none(s, /Rung 2/) && s.verdict === 'The 3D sand fits in a frame'; } });
       await lossCase({ name: 'lost in a pass-time frame', query: '&guards=1&still=1', at: 'pass times: rung 0, flat sand: timed frame begun', phase: 'pass', stands: true,
         left: 'the graphics chip\'s own pass times', next: function (s) { return s.cards.length === 3 && /GPU pass times: left out/.test(s.text) && /What each part of the light costs \(ms each/.test(s.text) && s.verdict === 'The 3D sand costs frame rate'; } });
@@ -364,6 +383,22 @@ async function main() {
         return s.verdict === 'The 3D sand costs frame rate' && /trip M2 \(one frame alone \(T1\): 500\.0 ms\)/.test(s.text) && /3D sand, run 1: first frame alone [\d.]+ ms, second [\d.]+ ms; window \d+ animation frames/.test(s.text); });
     }
 
+    /* ---- 3 (again) slow by the true time: the guards on, a frame of 450 ms in the model; its control with the guards reading 0 ---- */
+    if (want(3)) {
+      var SLOW3 = Object.assign({}, PHONE, { rungs: [{ flat: 6, d3: 8 }, { flat: 7, d3: 450 }, { flat: 8, d3: 9 }] });
+      for (var gi = 0; gi < 2; gi++) {
+        var pg = await open(gi === 0 ? '&guards=1&cost=0' : '&cost=0', { model: SLOW3 });
+        await ready(pg.page);
+        var okg = await tap(pg.page), sg = await pg.page.evaluate(screenOf), tripg = /trip M2 \(its second frame, alone: ([\d.]+) ms\)/.exec(sg.text) || [];
+        console.log('      ' + sg.verdict + ' | ' + sg.cards.join(' | ') + ' | ' + sg.notes.replace(/\n/g, ' | '));
+        var live3 = sg.q.filter(function (f) { return f.rung === 1 && f.drawing === '3d' && f.phase === 'rung'; });
+        if (gi === 0) check(okg && sg.cards.length === 2 && +tripg[1] > 440 && +tripg[1] < 520 && /3D sand: too slow to measure, 4\d\d\.\d ms a frame/.test(sg.cards[1]) && /Not tried: Today's light \(the setting before it was too slow\)\./.test(sg.notes) && live3.length === 2 && mostInFlight(sg.q, function (f) { return live3.indexOf(f) >= 0; }) === 1,
+          '3 a 3D frame of 450 ms at rung 1, the guards on (the sand moving): too slow by its second frame\'s true time; only its two frames alone were ever sent, one at a time; the dearer rung is not tried', sg.cards.join(' | ') + ' | ' + live3.length + ' frames');
+        else check(okg && sg.cards.length === 3 && !tripg.length && /3D sand: does not keep up/.test(sg.cards[1]) && live3.length > 4 && !/Not tried/.test(sg.notes), '3 control: the same phone in a quick run without ?guards=1 (the guards read 0): no trip, the run goes on', sg.cards.join(' | '));
+        await pg.close();
+      }
+    }
+
     /* ---- 4 page 4's cases that still apply; the time; a resize ---- */
     if (want(4)) {
       var f = await open('&guards=1&still=1&only=flat&cost=0', { model: Object.assign({}, PHONE, { bootFirst: 3500 }) });
@@ -410,6 +445,20 @@ async function main() {
       check(okG && /Not tried: Today's light \(the time ran out\)\./.test(s4g.notes) && /the time limits times 0\.1 \(\?cap=0\.1\)/.test(s4g.text) && s4g.cards.length >= 1 && s4g.cards.length < 3 && !bad(s4g.all) && !bad(s4g.text),
         '4 the time limits a tenth as long (?cap=0.1): the dearest rung is not begun, "the time ran out"', s4g.notes);
       await g.close();
+
+      // no answer from the graphics, and no loss
+      var hg = await open('&guards=1&stall=1500', { model: Object.assign({}, PHONE, { hang: { rung: 0, drawing: '3d' } }) });
+      await ready(hg.page);
+      var okH = await tap(hg.page, 60000), s4h = await hg.page.evaluate(screenOf);
+      console.log('      ' + s4h.verdict + ' | ' + s4h.where);
+      check(okH && s4h.verdict === 'The graphics did not answer for 1.5 seconds. Reload the page and measure again.' && /^It stopped while: the light turned down, at a small size, 3D sand: /.test(s4h.where || '') && s4h.again === 'Reload' && s4h.heads[0] === 'Measured before the stop:' &&
+        /the graphics did not answer: rung 0, 3D sand, run 1: first frame alone \(1\.5 s\)/.test(s4h.text) && /no answer from the graphics after 1500 ms \(\?stall=1500\)/.test(s4h.text) && !bad(s4h.all) && !bad(s4h.text),
+        '4 a queue that never answers, with no loss told: the run stops after its bound, says so and where, and offers Reload', s4h.verdict + ' | ' + s4h.where + ' | ' + s4h.again);
+      var qh = s4h.q.length;
+      await hg.page.waitForTimeout(1500);
+      var s4h2 = await hg.page.evaluate(screenOf);
+      check(s4h2.q.length === qh && s4h2.steps[s4h2.steps.length - 1].what.indexOf('no answer') === 0, '4 ... and nothing more is asked of the graphics after it', (s4h2.q.length - qh) + ' frames more; last step: ' + s4h2.steps[s4h2.steps.length - 1].what);
+      await hg.close();
 
       // storage
       var seeds = [['attempts "[null]", a skip that is not one', (function () { var o = {}; o[ATTEMPTS] = '[null]'; o[SKIP] = '[7]'; return o; })()],
