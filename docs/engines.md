@@ -1673,7 +1673,10 @@ under `realsand/`), not for a change in comments alone: in
 `realsand/build.mjs`, the line "Engine build" in `shaders/common.inc.wgsl`,
 `REALSAND_BUILD` in `app.js` and `BUILD_EXPECTED` in `lab/sand/main.mjs`
 together (`realsand-shell` checks that they match), and `VERSION` in
-`sw.js`; a new module or shader goes into the worker's `SHELL` too
+`sw.js`. The light lab's test page names the build too (`BUILD_EXPECTED` in
+`lab/light/test.mjs`; `light-page` holds it to the engine's), and a change
+to that page raises its own page build in its six files
+([light design](design/light.md), "The stamps"); a new module or shader goes into the worker's `SHELL` too
 (`realsand-shell` finds one that is missing). The tests of Real sand:
 `realsand-valve`, `-fill`, `-felt`, `-adapter` and `-shell` in Node, in seconds;
 `app-realsand` in the browser harness on a mock graphics chip;

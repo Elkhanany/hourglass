@@ -546,6 +546,9 @@ the tests, the lab) needs none of this. For every change to a shipped file:
    `realsand/shaders/common.inc.wgsl`, `REALSAND_BUILD` in `app.js` and
    `BUILD_EXPECTED` in `lab/sand/main.mjs`. `realsand-shell` checks that they
    match, and that every module and shader the engine loads is in `SHELL`.
+   A fifth follows: `BUILD_EXPECTED` in `lab/light/test.mjs`, which
+   `light-page` holds to the engine's, and with it that page's own build
+   (`PAGE_BUILD`, in its six files) and the hash `light-page` keeps.
 4. **A new, moved or removed file the page loads ships only once the phone
    runs release 1.10.0 or later**, the first with the snapshot worker: Tune's
    version line shows its version with nothing after the number. Before it, an
