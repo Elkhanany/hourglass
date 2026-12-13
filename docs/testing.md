@@ -1586,7 +1586,24 @@ of them read `PORT`. `run-all.js` gives each suite its own port from 8811
 up, or with `--port <n>` that one port to every suite in turn. `lab-sand`
 and `realsand-gpu`, the two that need WebGPU in software and take a long
 while, run only when their name is given (`run-all.js lab-`,
-`run-all.js realsand-gpu`). Shared helpers live in `tools/test/lib`: the app's clock,
+`run-all.js realsand-gpu`). `light-sand3d-fps` is the suite of the light lab's
+sand frame-rate page (`lab/light/sand3d-fps.html`), in Chromium with WebGPU in
+software, about three minutes; like `light-page-smoke` it runs only when the
+filter names "light" (`run-all.js light-sand3d-fps`). It models the phone's
+queue from the test's side: before the page's script, `GPUQueue.prototype.submit`
+and `onSubmittedWorkDone` are wrapped so that each frame of the page completes a
+set time after the one before it (the owner's iPhone at full size: 195 ms a
+frame with the flat sand, 235 ms with the 3D sand), and the model counts the
+frames in flight itself. With that it holds the page's rule for what may be in
+flight (two frames only under 450 ms a frame, one up to 1000 ms, too slow over
+it; a first frame alone), a tripped flat sand skipping the 3D, the losses of
+the graphics before the tap, at boot and with a result on screen, a perfect 60
+with `?bursts=0`, broken values in storage, a pagehide before a finished run,
+and the pair arithmetic on made-up numbers. `--root <dir>` serves another
+checkout (the page as it was: each check's control). The model's runs keep the
+sand at rest (`?still=1`): SwiftShader's own frames are slower than the phone's,
+and with moving sand Real sand's readbacks would hold the live glass back to
+SwiftShader's pace. Shared helpers live in `tools/test/lib`: the app's clock,
 the hand and phone motion profiles with a device-event synthesiser for both
 accelerometer sign conventions, and a zero-dependency static server
 (`node tools/test/lib/static-server.js <port> [root]`).
