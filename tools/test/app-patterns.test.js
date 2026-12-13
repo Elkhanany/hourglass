@@ -967,6 +967,8 @@ async function fitCase(env, routes) {
 async function pillCase(env, routes) {
   var out = [];
   async function look(t) {
+    // (read once the pill's own colour and ring have finished their 0.2 s glide: under load that can take longer than the wait)
+    for (var i = 0; i < 30 && await t.eval(function () { var p = document.getElementById('pill-patterns'); return p.getAnimations({ subtree: true }).length > 0; }); i++) await sleep(100);
     return t.eval(function () {
       var p = document.getElementById('pill-patterns'), cs = getComputedStyle(p), probe = document.createElement('i');
       probe.style.color = document.documentElement.dataset.look === 'light' ? 'var(--accent-text)' : 'var(--accent)';
