@@ -129,7 +129,7 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   for every `from` the app has, which must come up with something other
   than the default; the Time tab's two records (`quick` then `endsAt`,
   right after the Sound tab's five, "1,5,10,15,30,60" and
-  false by default, followed only by the background, the sand's light and Headphones: Spatial): saves of
+  false by default, followed only by the background, the sand's light, Headphones: Spatial and 1.25.0's three): saves of
   1.13.0, 1.10.0 and 1.15.0 come up with both defaults and every other
   setting as they give them, good sets of six (two the same, all 99) are
   kept, and eighteen bad ones (five or seven counts, a nought, 100, a
@@ -142,11 +142,20 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   1.20.0 come up sunlit with every other setting as they give them, 'soft'
   is kept, eight other values are sunlit and saved so; a store that keeps
   any value, one that is soft by default and one with it before the
-  background must fail); `spatial` (Headphones: Spatial), the last record,
+  background must fail); `spatial` (Headphones: Spatial), the 46th record,
   right after the sand's light: off by default and for saves of 1.13.0,
   1.10.0, 1.20.0 and 1.22.1, on and off kept, anything else off and saved so
   (a store with it on by default, one with it before the background, one
-  with it before the sand's light and one without it must fail);
+  with it before the sand's light and one without it must fail); the three
+  records of 1.25.0 after it, in their order, each with stores that have
+  one thing wrong and must fail: `longMs` (the long break, the 47th: 0 by
+  default and for a save from before it, whole minutes from 1 to 60 kept,
+  anything else 0, and none without a rest and two rounds or after a
+  `?t=`), `restSound` (the sound at rest, the 48th: 'soft' by default and
+  for a save from before it, 'birds' kept, anything else 'soft' and saved
+  so) and `pattern` (the 49th and last: nothing by default, each of the nine
+  ids kept, anything else nothing, among them a name in another case, the
+  row's own name and a name every object has; a `?t=` ends it);
   the names (every `settings.…` in `app.js` is a record,
   every record but the version is named there, none is read by a computed
   name); `bindSwitch` (the loaded value shown as it binds; then set, save
@@ -262,7 +271,19 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   each saving `spatial` and telling the sound engine `setSpatial`), after
   the Bowl level's, and `spatial` in the last save; the reset link's second
   tap saves only what it changes, and the switch is off by then, so its
-  entry is as it was. No other entry changed. A traced page is at
+  entry is as it was. No other entry changed. Both were made again
+  twice for release 1.25.0, as its three records came. First for the long
+  break: the key `longMs` (0) at the end of every full save, and nothing
+  else. Then for the sound of a rest and the pattern together: the
+  keys `restSound` ('soft') and `pattern` ('') at the end of every full
+  save; in every boot one call more, `audio.setRestSound` (the boot tells
+  the engine how a rest sounds; it makes nothing); in the Tune trace two new
+  entries (At rest: Birds, then Softer, each saving `restSound` and telling
+  the sound engine `setRestSound` and `prepareRest`), after Headphones:
+  Spatial's, and `audio.prepareRest(false)` in the tap on the 10 minute
+  pill (a duration set says whether the glass has a rest); the reset link's
+  second tap saves only what it changes, and At rest is Softer by then, so
+  its entry is as it was. No other entry changed. A traced page is at
   noon (the recorder sets the hour of `new Date()`), so Daytime traces the
   same at any hour of the run.
   The two traces use three ports: the suite's own and the next two.
@@ -766,7 +787,31 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   *At rest*, nothing made at a launch, made at a Start, let go with Softer).
   Every check there has a control that must fail: 9426982's `app.js`
   served in place of the tree's, or a fault put into it (`--nocontrol`
-  skips them). `app-realsand`'s REAL-REST checks the GPU sand's view of the
+  skips them). The same suite holds the Patterns pill, each case with its
+  controls: FIT (the bar of six pills, Patterns and Custom whole, with no
+  scroll, from 320 to 1280 px in both looks), PILL (its place between the
+  quick pills and Custom, outside their group; its name, and its ring and
+  glyph in the accent while a pattern is the glass's; the word shown wide
+  and the glyph alone on a phone), MENU and CARDS (the nine rows in their
+  two groups, their figures, and every card's words exactly as checked, from
+  a fixture typed in the suite: known-as, evidence, text, caution, source;
+  no link, image or title in the sheet), Q, HOVER and ESC (a press opens a
+  card and holds it, folding the one before; a mouse or pen resting 220 ms
+  opens it while it stays; a finger's tap is a press; `Esc` folds a card
+  first, then closes the sheet), SCROLL (a card opened by a press low in a
+  short sheet is brought into view, the head still), CHOOSE (each of the
+  nine, from a waiting and from a running glass: the four figures and
+  `pattern` saved, the glass waiting, the focus back on the pill), KEEP
+  (what ends a pattern and what does not: Custom's Set, a quick pill, `?t=`,
+  Tune's breathing for a Calm one, a launch whose figures are no longer the
+  pattern's), UNTOUCHED (the saved `breath` and `breathPattern` the same
+  bytes before and after each pattern is chosen, run and reloaded), and the
+  light: LIGHT (a Calm pattern lights the glow with the switch off, a Quiet
+  sit keeps it off with the switch on, new parts on a glow that is
+  breathing begin again), SIGH (half at 2.5 s, full at 3.5 s, at rest at
+  10 s), PACES (Calm, Box and 4-7-8 part by part as 9426982 breathes them),
+  BEGIN and HALF (`#breath.half`: opacity 0.75 and scale 1.07, no scale with
+  Reduce Motion). `app-realsand`'s REAL-REST checks the GPU sand's view of the
   clock through a rest (`Tview`: running at 00:00 for the bowl and the
   settle, then paused with no end, asleep).
   `app-realsand` covers Real sand in this harness, which has no WebGPU
