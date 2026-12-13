@@ -1001,7 +1001,12 @@ async function endVariant(env, routes, v) {
   try {
     await t.eval(function (n) { window.Hourglass.setDuration(10000, 10000, n); }, v.rounds);
     await sleep(1400);
-    await t.eval(function () { window.Hourglass.audio.unlock(); window.Hourglass.start(); });
+    // the sound engine made (as a first touch would) and the brook playing before the Start, so that its coming in
+    // (3 s from the Start) is over long before the end: made late, under load, it can still be rising at the end,
+    // which is the ambience arriving and no rest's doing
+    await t.eval(function () { window.Hourglass.audio.unlock(); });
+    await until(t, function () { var a = window.Hourglass.audio; return a.ready && a.ctx.state === 'running' && !!a._amb; }, 30000);
+    await t.eval(function () { window.Hourglass.start(); });
     for (var k = 0; k < 60; k++) {                                              // into the last rest, a work's end at a time
       await sleep(800);
       var ph = await t.eval(function () { var H = window.Hourglass; return [H.seq.phase, H.seq.gap, H.flip.active, H.timer.state]; });
@@ -1012,7 +1017,7 @@ async function endVariant(env, routes, v) {
     await t.eval(function (hid) {
       var Hg = window.Hourglass, a = Hg.audio, log = window.__end = [];
       window.__endIv = setInterval(function () {
-        log.push([Date.now(), Hg.timer.state, a.ambBus.gain.value * a.ambEnd.gain.value * (1 + a.restDuck.gain.value)]);
+        log.push([Date.now(), Hg.timer.state, a.ambBus.gain.value * a.ambEnd.gain.value * (1 + a.restDuck.gain.value), !!a._rise]);
       }, 20);
       window.__jump(Hg.timer.rem - 1500);
       if (hid) window.__hide(true);
@@ -1033,7 +1038,8 @@ async function endVariant(env, routes, v) {
       res.ok = A > 0 && mx[2] <= lim && at5 !== null && at5 <= 0.5 * vE;
       var g = function (x) { return x === null ? '?' : x.toPrecision(3); };
       res.say = 'at the end ' + g(vE) + ', highest after ' + g(mx[2]) + ' (' + ((mx[0] - log[iE][0]) / 1000).toFixed(2) + ' s on' + (mx[2] > lim ? ', ABOVE ' + g(lim) : '') +
-                '), 5 s on ' + g(at5) + ', watched ' + ((log[log.length - 1][0] - log[iE][0]) / 1000).toFixed(1) + ' s (the water\'s level ' + g(A) + ')';
+                '), 5 s on ' + g(at5) + ', watched ' + ((log[log.length - 1][0] - log[iE][0]) / 1000).toFixed(1) + ' s (the water\'s level ' + g(A) +
+                (log[iE][3] ? '; the ambience still coming in at the end' : '') + ')';
     }
     if (v.then) {
       await t.eval(function (how) { if (how === 'start') window.Hourglass.start(); else window.Hourglass.reset(); }, v.then);
