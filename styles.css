@@ -614,6 +614,12 @@ html[data-look="light"] .pat-pick[aria-current="true"] .pat-name { color: var(--
 .pat-card .pat-text { color: var(--ink); }
 .pat-card .pat-caution { color: var(--ink-2); }
 .pat-card .pat-src { color: var(--ink-3); font-size: 12px; }
+/* A passing card (a mouse or a pen resting on its "?", app.js patPeek): the same card lifted over the list
+   beside its row, up to the "?" column. It moves nothing under the pointer, and it has no fade. */
+.pat-card.peek {
+  position: absolute; z-index: 1; margin: 0; padding: 7px 12px 8px;
+  background: rgb(var(--sheet-rgb)); box-shadow: inset 0 0 0 1px var(--hair); border-radius: 0 12px 12px 0;
+}
 
 /* Tune: four tabs at one height. Its top edge sits 44 px under the glass's neck as it is drawn
    (app.js sets --tune-top: layout, placeTune), so the upper bulb, the neck and the stream stay in

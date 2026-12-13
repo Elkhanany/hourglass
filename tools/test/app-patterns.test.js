@@ -4,10 +4,11 @@
  *
  * The Patterns pill sits between the six quick pills and Custom; its sheet lists nine named patterns
  * in two groups (Focus, Calm), each row with a "?" that unfolds a card (one at a time; a press holds
- * it, a mouse or pen resting on the "?" opens it and leaving folds it; Esc folds it before it closes
- * the sheet). Choosing a row sets the glass as that row and saves "pattern"; setting the glass any
- * other way ends it. A Calm pattern lights the breathing light at its own pace, Quiet sit keeps it
- * off; the person's own breathing switch and pace are never written by a pattern.
+ * it under its row, a mouse or pen resting on the "?" shows it over the list and leaving takes it
+ * away; Esc folds it before it closes the sheet). Choosing a row sets the glass as that row and
+ * saves "pattern"; setting the glass any other way ends it. A Calm pattern lights the breathing
+ * light at its own pace, Quiet sit keeps it off; the person's own breathing switch and pace are
+ * never written by a pattern.
  *
  *  FIT       the bar (six pills, Patterns, Custom) whole with no scroll at 320 to 1280 px, both
  *            looks, with and without a current pattern, the quick durations as they come and long.
@@ -874,6 +875,20 @@ function serveType(env, file, body) {
 }
 var oldCss = null;
 var OLD_CSS = { name: '9426982\'s styles.css', route: function (env) { if (oldCss === null) oldCss = base.show(OLD, 'styles.css'); return serveType(env, 'styles.css', oldCss); } };
+/** 84f5fe1's own files in place of the tree's: the Patterns pill and its sheet as the review found them (before the hover, hit-area, label, glyph, words and contrast fixes). */
+var PAT = '84f5fe1', patSrc = {};
+function patOld(files) {
+  return { name: PAT + '\'s ' + files.join(' and '), route: function (env) {
+    var origin = env.url.replace(/\/$/, '');
+    return files.map(function (file) {
+      if (!patSrc[file]) patSrc[file] = base.show(PAT, file);
+      var html = file === 'index.html', type = html ? 'text/html' : /\.css$/.test(file) ? 'text/css' : 'text/javascript';
+      return { url: function (u) { return u.origin === origin && (u.pathname === '/' + file || (html && u.pathname === '/')); }, handler: function (route) {
+        route.fulfill({ status: 200, contentType: type, body: patSrc[file] });
+      } };
+    });
+  } };
+}
 function settingsOf(t) { return t.eval(function (k) { return JSON.parse(localStorage.getItem(k) || '{}'); }, KEY); }
 function store(o) { var st = {}; st[KEY] = o; return st; }
 
@@ -1120,8 +1135,8 @@ async function hoverCase(env, routes) {
     await t.page.mouse.move(away.x, away.y); await sleep(200);
     var left = await cardState(t);
     out.push(result('brief', 'a mouse resting 150 ms on a "?" opens nothing', r150.open.length === 0, JSON.stringify(r150.open)));
-    out.push(result('rest', 'resting 400 ms (past 220 ms) opens its card; the mouse leaving folds it (a card a pointer opened is not held)',
-      JSON.stringify(r400.open) === '["pat-card-52-17"]' && JSON.stringify(r400.expanded) === '["pat-card-52-17"]' && left.open.length === 0 && left.expanded.length === 0,
+    out.push(result('rest', 'resting 400 ms (past 220 ms) shows its card, not marked expanded (a screen reader has the pressed card only); the mouse leaving takes it away (a card a pointer opened is not held)',
+      JSON.stringify(r400.open) === '["pat-card-52-17"]' && r400.expanded.length === 0 && left.open.length === 0 && left.expanded.length === 0,
       JSON.stringify([r400.open, left.open])));
     await t.page.mouse.move(p.x, p.y); await sleep(400);
     await t.page.mouse.down(); await t.page.mouse.up(); await sleep(100);
@@ -1160,6 +1175,96 @@ async function hoverCase(env, routes) {
       JSON.stringify(tap1.open) === '["pat-card-sit"]' && JSON.stringify(tap1b.open) === '["pat-card-sit"]' && tap2.open.length === 0, JSON.stringify([tap1.open, tap1b.open, tap2.open])));
     out.push(result('errors', 'no page or console errors', t.errors.length === 0, t.errors.slice(0, 3).join(' | ')));
   } finally { await t.close(); }
+  return out;
+}
+/**
+ * HOVER, over the list: a resting pointer shows that row's card lifted over the list, beside its row
+ * and clear of the "?" column; nothing under the pointer moves, the sheet does not scroll, a pinned
+ * card stays; down every "?" and back, each its own; a press pins it; no fade under Reduce Motion.
+ */
+async function hoverOverCase(env, routes) {
+  var out = [];
+  function look(t) {
+    return t.eval(function () {
+      var body = document.querySelector('#sheet-patterns .pat-body'), sheet = document.getElementById('sheet-patterns'), bb = body.getBoundingClientRect(), sb = sheet.getBoundingClientRect();
+      function box(r) { return [r.left, r.top, r.right, r.bottom].map(function (v) { return Math.round(v * 10) / 10; }); }
+      var qs = [].map.call(sheet.querySelectorAll('.pat-q'), function (q) { return { id: q.getAttribute('aria-controls').replace('pat-card-', ''), box: box(q.getBoundingClientRect()), exp: q.getAttribute('aria-expanded') === 'true' }; });
+      var cards = [].filter.call(sheet.querySelectorAll('.pat-card'), function (c) { return !c.hidden; }).map(function (c) {
+        var q = sheet.querySelector('.pat-q[aria-controls="' + c.id + '"]'), row = q.parentNode.getBoundingClientRect(), cs = getComputedStyle(c);
+        return { id: c.id.replace('pat-card-', ''), box: box(c.getBoundingClientRect()), row: box(row), q: box(q.getBoundingClientRect()), hiddenToAT: c.getAttribute('aria-hidden') === 'true',
+                 inline: cs.position === 'static', trans: cs.transitionDuration, anims: c.getAnimations().length, opacity: cs.opacity };
+      });
+      return { qs: qs, cards: cards, scroll: body.scrollTop, body: box(bb), sheet: box(sb) };
+    });
+  }
+  function centre(v, id) { var q = v.qs.filter(function (x) { return x.id === id; })[0]; return { x: (q.box[0] + q.box[2]) / 2, y: (q.box[1] + q.box[3]) / 2 }; }
+  function qsAt(v) { return v.qs.map(function (q) { return q.box.join(','); }).join(' '); }
+  // a passing card wholly inside the sheet's box and the rows' box, clear of every "?" and of its own row
+  function placed(v, c) {
+    var inS = c.box[0] >= v.sheet[0] - 0.5 && c.box[1] >= v.sheet[1] - 0.5 && c.box[2] <= v.sheet[2] + 0.5 && c.box[3] <= v.sheet[3] + 0.5;
+    var inB = c.box[1] >= v.body[1] - 0.5 && c.box[3] <= v.body[3] + 0.5;
+    var clearQ = v.qs.every(function (q) { return c.box[2] <= q.box[0] - 8 || c.box[3] <= q.box[1] || c.box[1] >= q.box[3]; });
+    var clearRow = c.box[3] <= c.row[1] + 0.5 || c.box[1] >= c.row[3] - 0.5;
+    return inS && inB && clearQ && clearRow;
+  }
+  var t = await env.open({ routes: routes, viewport: { width: 1280, height: 800 } });
+  try {
+    await sleep(400);
+    await openMenu(t);
+    var away = await t.eval(function () { var r = document.getElementById('patterns-title').getBoundingClientRect(); return { x: r.left + 5, y: r.top + 5 }; });
+    // a card pinned above (25/5, by a press), then a rest on a "?" below it (52/17), read every 80 ms
+    var v0 = await look(t), p = centre(v0, 'pomodoro');
+    await t.page.mouse.move(p.x, p.y); await t.page.mouse.down(); await t.page.mouse.up();
+    await t.page.mouse.move(away.x, away.y); await sleep(400);
+    var v1 = await look(t), q = centre(v1, '52-17'), seen = [];
+    await t.page.mouse.move(q.x, q.y);
+    for (var i = 0; i < 6; i++) { await sleep(80); seen.push(await look(t)); }
+    var at = seen[seen.length - 1];
+    out.push(result('over', 'with 25/5\'s card pinned above, a rest on 52/17\'s "?": after 400 ms its own card shows, 25/5\'s stays open throughout, and every "?" keeps its place (the one under the pointer too)',
+      seen.every(function (v) { return v.cards.some(function (c) { return c.id === 'pomodoro' && c.inline; }) && qsAt(v) === qsAt(v1); }) &&
+      at.cards.some(function (c) { return c.id === '52-17'; }) && at.scroll === v1.scroll,
+      JSON.stringify(seen.map(function (v) { return v.cards.map(function (c) { return c.id + (c.inline ? '' : '*'); }).join(',') + (qsAt(v) === qsAt(v1) ? '' : ' moved') + (v.scroll === v1.scroll ? '' : ' scrolled'); }))));
+    // 25/5 folded by a press again; then down every "?" and back up three, with no press
+    p = centre(at, 'pomodoro');
+    await t.page.mouse.move(p.x, p.y); await t.page.mouse.down(); await t.page.mouse.up();
+    await t.page.mouse.move(away.x, away.y); await sleep(400);
+    var v2 = await look(t), ids = v2.qs.map(function (x) { return x.id; }), path = ids.concat(ids.slice(-4, -1).reverse()), walk = [], tooAT = [];
+    for (var k = 0; k < path.length; k++) {
+      var c = centre(v2, path[k]);
+      await t.page.mouse.move(c.x, c.y, { steps: 4 }); await sleep(320);
+      var v = await look(t), shown = v.cards.map(function (x) { return x.id; });
+      walk.push({ at: path[k], shown: shown.join(','), still: qsAt(v) === qsAt(v2) && v.scroll === v2.scroll, placed: v.cards.length === 1 && placed(v, v.cards[0]), card: v.cards[0] });
+      if (v.cards.length !== 1 || !v.cards[0].hiddenToAT || v.qs.some(function (x) { return x.exp; })) tooAT.push(path[k]);
+    }
+    out.push(result('travel', 'down all eleven "?" from Focus to Quiet sit and back up three, no press: each shows its own card and only that one, nothing moves and the sheet does not scroll',
+      walk.length === 14 && walk.every(function (w) { return w.shown === w.at && w.still; }),
+      JSON.stringify(walk.filter(function (w) { return w.shown !== w.at || !w.still; }).map(function (w) { return w.at + '→' + w.shown + (w.still ? '' : ' moved'); }).slice(0, 4)) + ' of ' + walk.length));
+    out.push(result('inside', 'each card shown so (the last rows\' too) lies wholly inside the sheet\'s box and the rows\' box, clear of its own row and of every "?" (8 px or more to the left of the column)',
+      walk.length === 14 && walk.every(function (w) { return w.placed; }),
+      JSON.stringify(walk.filter(function (w) { return !w.placed; }).map(function (w) { return w.at + ' ' + JSON.stringify(w.card && { box: w.card.box, row: w.card.row }); }).slice(0, 3)) + ' sheet ' + v2.sheet.join(',') + ' rows ' + v2.body.join(',')));
+    // a press on the "?" under the pointer pins its card: under its row, marked expanded
+    var last = path[path.length - 1];
+    await t.page.mouse.down(); await t.page.mouse.up(); await sleep(300);
+    var pin = await look(t), pc = pin.cards.filter(function (x) { return x.id === last; })[0], pq = pin.qs.filter(function (x) { return x.id === last; })[0];
+    out.push(result('aria', 'a card shown so is hidden from screen readers and its "?" not marked expanded (keyboard and screen readers have the pressed card only); a press on that "?" pins it under its row, marked expanded',
+      tooAT.length === 0 && pin.cards.length === 1 && !!pc && pc.inline && !pc.hiddenToAT && pq.exp,
+      JSON.stringify({ notHidden: tooAT, pinned: pc && { inline: pc.inline, hiddenToAT: pc.hiddenToAT }, expanded: pq && pq.exp })));
+    out.push(result('errors', 'no page or console errors', t.errors.length === 0, t.errors.slice(0, 3).join(' | ')));
+  } finally { await t.close(); }
+  // Reduce Motion: shown at once, no transition, no animation, nothing moved
+  var u = await env.open({ routes: routes, viewport: { width: 1280, height: 800 }, reducedMotion: true });
+  try {
+    await sleep(400);
+    await openMenu(u);
+    var w0 = await look(u), aw = await u.eval(function () { var r = document.getElementById('patterns-title').getBoundingClientRect(); return { x: r.left + 5, y: r.top + 5 }; });
+    await u.page.mouse.move(aw.x, aw.y); await sleep(100);
+    var cq = centre(w0, 'box');
+    await u.page.mouse.move(cq.x, cq.y); await sleep(400);
+    var w1 = await look(u), bc = w1.cards.filter(function (x) { return x.id === 'box'; })[0];
+    out.push(result('rm', 'under Reduce Motion the card shows whole at once (no transition, no animation, opacity 1) and nothing under the pointer moves',
+      !!bc && !bc.inline && bc.trans.split(',').every(function (d) { return parseFloat(d) === 0; }) && bc.anims === 0 && bc.opacity === '1' && qsAt(w1) === qsAt(w0),
+      JSON.stringify(bc ? { inline: bc.inline, trans: bc.trans, anims: bc.anims, opacity: bc.opacity, moved: qsAt(w1) !== qsAt(w0) } : w1.cards.map(function (x) { return x.id; }))));
+  } finally { await u.close(); }
   return out;
 }
 async function escCase(env, routes) {
@@ -1549,8 +1654,14 @@ async function lightCase(env, routes) {
     ['hover', 'HOVER', hoverCase, [
       { name: 'a fault: the rest needed 100 ms', route: F_APP('if (card.hidden) patOpenCard(card, false); }, 220);', 'if (card.hidden) patOpenCard(card, false); }, 100);'), checks: ['brief'] },
       { name: 'a fault: the rest needed 2 s', route: F_APP('if (card.hidden) patOpenCard(card, false); }, 220);', 'if (card.hidden) patOpenCard(card, false); }, 2000);'), checks: ['rest', 'pen'] },
-      { name: 'a fault: a press folds a card a pointer opened', route: F_APP('else if (!pat.pinned) pat.pinned = true;', 'else if (!pat.pinned) patFold();'), checks: ['pin'] },
+      { name: 'a fault: a press folds a card a pointer opened', route: F_APP('if (pat.open !== card) patOpenCard(card, true);', 'if (pat.peek === card) patUnpeek(); else if (pat.open !== card) patOpenCard(card, true);'), checks: ['pin'] },
       { name: OLD_APP.name, route: OLD_APP.route, checks: ['touch'] }]],
+    ['hover', 'HOVER', hoverOverCase, [
+      { name: patOld(['app.js', 'styles.css']).name, route: patOld(['app.js', 'styles.css']).route, checks: ['over', 'travel', 'inside', 'aria', 'rm'] },
+      { name: 'a fault: a card shown by a resting pointer folds the pinned one', route: F_APP('  function patPeek(card) {\n    patUnpeek();\n', '  function patPeek(card) {\n    patUnpeek(); patFold();\n'), checks: ['over'] },
+      { name: 'a fault: the card shown across the "?" column', route: F_APP("card.style.width = (qr.left - 9 - b.left - 4) + 'px';", "card.style.width = (b.width - 4) + 'px';"), checks: ['travel', 'inside'] },
+      { name: 'a fault: the card always below its row', route: F_APP('    if (h <= below) top = row.bottom;', '    if (true) top = row.bottom;'), checks: ['inside'] },
+      { name: 'a fault: the card fades in', route: F_CSS('.pat-card.peek {\n', '.pat-card.peek {\n  transition: opacity 0.2s;\n'), checks: ['rm'] }]],
     ['esc', 'ESC', escCase, [
       { name: 'a fault: Esc closes the sheet with a card open', route: F_APP('if (sheetOpen === sheetPatterns && pat.open) {', 'if (false) {'), checks: ['fold'] },
       { name: OLD_APP.name, route: OLD_APP.route, checks: ['fold'] }]],

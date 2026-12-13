@@ -3698,7 +3698,7 @@
 
   /* the menu: a sheet of the nine, each with a "?" that folds its card open under it */
   var sheetPatterns = $('sheet-patterns'), patBody = sheetPatterns.querySelector('.pat-body');
-  var pat = { built: false, open: null, pinned: false, timer: 0 };   // the card open (one at a time), whether a press holds it
+  var pat = { built: false, open: null, peek: null, timer: 0, hide: 0 };   // the card a press holds open (one at a time); the one passing under a resting pointer
   function patEl(tag, cls, text) {
     var el = document.createElement(tag);
     if (cls) el.className = cls;
@@ -3752,32 +3752,41 @@
       });
       patBody.appendChild(box);
     });
-    // a mouse or a pen resting on a "?" opens its card for as long as it stays (a finger never hovers)
+    // a mouse or a pen resting on a "?" shows its card over the list for as long as it stays there or on
+    // the card (a finger never hovers: its tap is a press)
     Array.prototype.forEach.call(patBody.querySelectorAll('.pat-q'), function (q) {
       var card = $(q.getAttribute('aria-controls'));
       q.addEventListener('pointerenter', function (e) {
         if (e.pointerType !== 'mouse' && e.pointerType !== 'pen') return;
-        clearTimeout(pat.timer);
+        clearTimeout(pat.timer); clearTimeout(pat.hide);   // (a card passing from the "?" before stays until this one shows)
+        if (pat.peek && pat.peek !== card && !card.hidden) patUnpeek();   // (this one is pinned, under its row already)
         pat.timer = setTimeout(function () { if (card.hidden) patOpenCard(card, false); }, 220);
       });
       q.addEventListener('pointerleave', function (e) {
+        if (e.pointerType !== 'mouse' && e.pointerType !== 'pen') return;
         clearTimeout(pat.timer);
-        if (pat.open === card && !pat.pinned && !(e.relatedTarget && card.contains(e.relatedTarget))) patFold();
+        patLeft(e.relatedTarget);
+      });
+      card.addEventListener('pointerenter', function (e) {
+        if ((e.pointerType === 'mouse' || e.pointerType === 'pen') && pat.peek === card) clearTimeout(pat.hide);
       });
       card.addEventListener('pointerleave', function (e) {
-        if (e.pointerType !== 'mouse' && e.pointerType !== 'pen') return;
-        if (pat.open === card && !pat.pinned && !(e.relatedTarget && q.contains(e.relatedTarget))) patFold();
+        if ((e.pointerType === 'mouse' || e.pointerType === 'pen') && pat.peek === card) patLeft(e.relatedTarget);
       });
     });
   }
   function patQOf(card) { return patBody.querySelector('.pat-q[aria-controls="' + card.id + '"]'); }
-  /** Card open (the one open before folds); pinned: by a press, so the pointer leaving keeps it. */
+  /**
+   * Card open. Pinned (a press): under its row, the one held open, brought into view. Not pinned (a
+   * pointer resting on its "?"): passing, over the list (patPeek), so nothing under the pointer moves.
+   */
   function patOpenCard(card, pinned) {
+    if (!pinned) { patPeek(card); return; }
+    patUnpeek();
     if (pat.open && pat.open !== card) patFold();
     card.hidden = false;
-    pat.open = card; pat.pinned = pinned;
+    pat.open = card;
     patQOf(card).setAttribute('aria-expanded', 'true');
-    if (!pinned) return;                                // (under a resting pointer nothing moves: the "?" would slip from under it)
     // brought into view inside the sheet, which scrolls on a short screen (the sheet's head stays)
     var b = patBody.getBoundingClientRect(), r = card.getBoundingClientRect();
     var by = r.bottom > b.bottom ? Math.min(r.bottom - b.bottom, r.top - b.top) : r.top < b.top ? r.top - b.top : 0;
@@ -3787,17 +3796,56 @@
     var card = pat.open;
     if (!card) return;
     card.hidden = true;
-    pat.open = null; pat.pinned = false;
+    pat.open = null;
     patQOf(card).setAttribute('aria-expanded', 'false');
   }
+  /**
+   * A passing card: the same card, lifted over the list beside its row (below it, or above it where the
+   * sheet has no room below), from the rows' left edge up to the "?" column, which it never covers. The
+   * rows, the sheet's scroll and a pinned card stay as they are. Keyboard and screen readers have the
+   * pinned card only (a press): this one is hidden from them, and its "?" is not marked expanded.
+   */
+  function patPeek(card) {
+    patUnpeek();
+    var q = patQOf(card), row = q.parentNode.getBoundingClientRect(), qr = q.getBoundingClientRect();
+    var s = sheetPatterns.getBoundingClientRect(), b = patBody.getBoundingClientRect();
+    card.classList.add('peek');
+    card.setAttribute('aria-hidden', 'true');
+    card.style.left = (b.left - s.left + 4) + 'px';
+    card.style.width = (qr.left - 9 - b.left - 4) + 'px';   // (the "?" is 26 px in a 44 px target: 9 px each side)
+    card.hidden = false;
+    var h = card.offsetHeight, below = b.bottom - row.bottom, above = row.top - b.top, top;
+    if (h <= below) top = row.bottom;
+    else if (h <= above) top = row.top - h;
+    else top = Math.max(s.top, Math.min(below >= above ? row.bottom : row.top - h, s.bottom - h));   // (a short sheet: inside it all the same)
+    card.style.top = (top - s.top) + 'px';
+    pat.peek = card;
+  }
+  function patUnpeek() {
+    var card = pat.peek;
+    clearTimeout(pat.hide);
+    if (!card) return;
+    pat.peek = null;
+    card.hidden = true;
+    card.classList.remove('peek');
+    card.removeAttribute('aria-hidden');
+    card.style.left = card.style.width = card.style.top = '';
+  }
+  /** The pointer left a "?" or its passing card for `to`: the card goes, unless `to` is one of the two (a moment's grace to cross between them). */
+  function patLeft(to) {
+    var card = pat.peek;
+    if (!card || (to && (card.contains(to) || patQOf(card).contains(to)))) return;
+    clearTimeout(pat.hide);
+    pat.hide = setTimeout(patUnpeek, 80);                // (time to cross the 9 px between them, not long enough to linger)
+  }
+  patBody.addEventListener('scroll', function () { if (pat.peek) patUnpeek(); }, { passive: true });   // (it stands beside its row: a scroll takes it away)
   patBody.addEventListener('click', function (e) {
     var q = e.target.closest('.pat-q');
     if (q) {
-      // a press: a folded card opens and stays; one a pointer opened stays; one that stays folds
+      // a press: a card not held (folded, or passing under a resting pointer) opens under its row and stays; the one held folds
       var card = $(q.getAttribute('aria-controls'));
       clearTimeout(pat.timer);
-      if (card.hidden) patOpenCard(card, true);
-      else if (!pat.pinned) pat.pinned = true;
+      if (pat.open !== card) patOpenCard(card, true);
       else patFold();
       return;
     }
@@ -3811,7 +3859,7 @@
     buzz(8);
     if (!pat.built) buildPatterns();
     clearTimeout(pat.timer);
-    patFold();
+    patFold(); patUnpeek();
     Array.prototype.forEach.call(patBody.querySelectorAll('.pat-pick'), function (b) {
       if (b.dataset.pattern === settings.pattern) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current');
     });
@@ -3827,7 +3875,7 @@
     sheetPatterns.style.top = '';
     sheetPatterns.style.top = sheetPatterns.offsetTop + 'px';   // (with its bottom at the foot, its height is now fixed)
   }
-  window.addEventListener('resize', function () { if (sheetOpen === sheetPatterns) patHold(); });
+  window.addEventListener('resize', function () { if (sheetOpen === sheetPatterns) { patUnpeek(); patHold(); } });
 
   /* ---- sheets ------------------------------------------------------- */
   /**

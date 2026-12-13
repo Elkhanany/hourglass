@@ -445,9 +445,13 @@ not.
 **The ?.** Every row, and each group's heading, has a small **?** of its
 own. It never chooses anything. A press folds a short card open under the
 row and keeps it open; a second press folds it away, and opening another
-folds the first. With a mouse or a pen, resting on the **?** for a fifth of
-a second opens the card for as long as the pointer stays on it or on the
-card; a finger never hovers, it presses. `Esc` folds an open card first and
+folds the first. With a mouse or a pen, resting on any **?** for a fifth of
+a second shows that row's card for as long as the pointer stays on the **?**
+or on the card. It is laid over the list beside its row, clear of the **?**
+column, so nothing under the pointer moves, the sheet does not scroll and a
+card held open stays open; a press on that **?** holds it. A finger never
+hovers, it presses, and a keyboard or a screen reader uses the press alone.
+`Esc` folds an open card first and
 closes the sheet the next time. On a short screen the sheet scrolls inside
 itself, and a card opened by a press is brought into view. A card gives, in
 this order: how well the pattern is supported (one of the seven labels
