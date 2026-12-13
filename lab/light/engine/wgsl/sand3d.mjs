@@ -29,9 +29,11 @@
  *   2h + 4, 5   bulb records (top, bottom; GPU): the highest surface, steps of the walk, the slope k (revolved
  *            H = sym(r) + k s), the volume offset added to every column
  *   2h + 6, 7   bulb states (GPU, kept across passes): wBed, loose, fill, init
- *   2h + 8, 9   the stream's segments (GPU): uTop, uBot, r, pour
- *   2h + 10, 11 bulb extras (GPU, kept across passes): the bright flank of the slice (-1 left, +1 right, 0 not yet
- *            chosen), phase, 0, 0
+ *   2h + 8, 9   the stream's thread (GPU; slot 8 only, slot 9 is free): its top and its foot (u, cells), its
+ *            radius, pour (1 while the slice has grains in flight under the neck)
+ *   2h + 10, 11 bulb extras (GPU): the bright flank of the slice (-1 left, +1 right, 0 not yet chosen; kept across
+ *            passes), the thread's slide (bulb 1's: cells, kept), the even profile's rim (its highest point: the
+ *            height, and how far from the axis)
  *   2h + 12 + b N + i   column i of bulb b: surface height H, the bed's floor, valid (0 or 1), the symmetric
  *            profile's height (or -1e4)
  *   then the low-pass grid of the slice (one node per cell of the layer's frame, gW x gH, n nodes, row-major from the
@@ -57,7 +59,11 @@ export function sand3dGridGroups(gW, gH) {
   const n = gridNodes(gW, gH);
   return { box: Math.ceil(Math.ceil(n / 2) / 256), h: Math.ceil(Math.ceil(n / 2) / 256), v: Math.ceil(Math.ceil(n / 4) / 256) };
 }
-/** The stream's default candidate: 0 round 2's rods (as now), 1 the thread (section 7 of light.md). */
+/**
+ * The stream's default candidate: 0 round 2's rods (a round rod wherever the slice has a grain on the axis under the
+ * neck: Real sand's own drips), 1 the thread (one unbroken round thread from the neck to the lower body while the
+ * slice has grains in flight under the neck). Section 7 of light.md.
+ */
 export const SB_STREAM_DEFAULT = 0;
 /**
  * The gain of a layered sand's residual (round 3's colour rule). Its low-pass is 1.5 cells wide, not 4, so it holds
@@ -66,13 +72,19 @@ export const SB_STREAM_DEFAULT = 0;
  * composite pays no read for it.
  */
 const SB_DEV_LAYERED = 1.07;
-/** Round 2's blend window between the extruded and the revolved body, over |up.y| (kept beside the new one). */
+/**
+ * The blend window between the extruded and the revolved body, over |up.y| (the cosine of the lean): the revolved
+ * body alone up to a lean of about 50 degrees, the extruded one alone past about 75. Round 2's window (kept beside
+ * it; opts.blend 'r2') began to blend at 40 degrees: at 45 the body was 6 % extruded, and where the extruded table
+ * ends the height stepped by 6 % of the two tables' difference (0.9 to 5.9 cells on the leaning captures): a crease.
+ */
+const SB_BLEND = [0.26, 0.64];
 const SB_BLEND_R2 = [0.34, 0.77];
 
 /**
  * The header the host writes (16 floats at 2h): A the sand's up, the table's span; B the walk; C the sand's kind
- * and the frame's; D the debug mode and the choices (opts: { tiltDeg, rev, layers, debug, stream, colour, bounce,
- * turning, tier }).
+ * and the frame's; D the debug mode and the choices (opts: { tiltDeg, rev, blend ('r2': round 2's window), layers,
+ * debug, stream, colour, bounce, turning, tier }).
  */
 export function sand3dHeader(opts, g, texelsPerCell, dtMs = 0, turning = 0) {
   const o = opts || {};
@@ -83,7 +95,7 @@ export function sand3dHeader(opts, g, texelsPerCell, dtMs = 0, turning = 0) {
   const S = R * Math.abs(uy) + HB * Math.abs(ux), L = HB * Math.abs(uy) + R * Math.abs(ux);
   const N = SAND3D_N, ds = 2 * S / N, du = 1 / Math.max(texelsPerCell, 0.5);
   let rev = o.rev !== undefined && o.rev !== 'auto' ? +o.rev : null;
-  if (rev === null) { const [a0, a1] = SB_BLEND_R2, a = Math.abs(uy), x = Math.min(1, Math.max(0, (a - a0) / (a1 - a0))); rev = x * x * (3 - 2 * x); }
+  if (rev === null) { const [a0, a1] = o.blend === 'r2' ? SB_BLEND_R2 : SB_BLEND, a = Math.abs(uy), x = Math.min(1, Math.max(0, (a - a0) / (a1 - a0))); rev = x * x * (3 - 2 * x); }
   const num = (v, d) => (v === undefined || v === null ? d : +v);
   const turn = o.turning !== undefined ? +o.turning : turning;
   return new Float32Array([ux, uy, N, rev, -S, ds, -L, du,
@@ -103,6 +115,8 @@ const SB_STRM: u32 = 8u;
 const SB_EXTRA: u32 = 10u;
 const SB_COLS: u32 = ${SB_COLS}u;
 const SB_N: u32 = ${SAND3D_N}u;
+/** The thread's band: how far from the axis a grain in flight under the neck counts as the stream's (cells). */
+const SB_THREAD_BAND: f32 = 5.5;
 /** The low-pass grid's size (nodes across, down): one a cell of the layer's frame (the host's gridNodes). */
 fn sbGridDims(dims: vec2u) -> vec2u {
   return vec2u(max(1u, u32(ceil(f32(dims.x) / U.sandMap.x - 1e-3))), max(1u, u32(ceil(f32(dims.y) / U.sandMap.y - 1e-3))));
@@ -114,6 +128,9 @@ fn sbGridI2(base: u32, n: u32) -> u32 { return sbGridI(base, n) + (n + 1u) / 2u;
 `;
 
 export const SAND_BODY = TAIL_WGSL + `
+/** How fast the thread's grains slide down (cells a second). A placeholder, NOT measured: the motion work's pour
+ *  sequence gives the slice's own speed at mid fall. It acts only through the header's dtMs (0 in every still). */
+const SB_V_FALL: f32 = 120.0;
 var<workgroup> sbH: array<f32, 256>;
 var<workgroup> sbV: array<f32, 256>;
 var<workgroup> sbE: array<f32, 256>;
@@ -285,6 +302,7 @@ fn sbBox(li: u32, R: i32) {
     }
   }
   workgroupBarrier();
+  storageBarrier();
   sbH[li] = fl.x; sbV[li] = fl.y; sbE[li] = fl.z;
   workgroupBarrier();
   var sumL = 0.0;
@@ -306,7 +324,52 @@ fn sbBox(li: u32, R: i32) {
       else if (flank < 0.0 && mR > 1.05 * mL) { flank = 1.0; }
       else if (flank > 0.0 && mL > 1.05 * mR) { flank = -1.0; }
     }
-    occOut[base + SB_EXTRA + b] = vec4f(flank, ex.y, ex.z, ex.w);
+    // the even profile's rim: its highest point and how far from the axis that is (a dip lies inside it: the
+    // composite shades a point by how far under the rim it is; a pile's rim is its own top, on the axis)
+    var rim = vec2f(-1e4, 0.0);
+    for (var i = 0u; i < N; i++) {
+      let cw = occOut[base + SB_COLS + b * N + i].w;
+      if (cw > rim.x) { rim = vec2f(cw, abs(h1.x + (f32(i) + 0.5) * h1.y)); }
+    }
+    // (bulb 1's: the thread's slide, how far its grains have fallen since the last pass)
+    var phase = ex.y;
+    if (b == 1u) { phase = fract((phase + SB_V_FALL * occOut[base + SB_HC].y * 1e-3) / 4096.0) * 4096.0; }
+    occOut[base + SB_EXTRA + b] = vec4f(flank, phase, rim.x, rim.y);
+  }
+  // The stream's thread (bulb 1's workgroup): grains in flight under the neck. Down the sand's vertical through the
+  // neck, in bins of half a cell (two a column's invocation), a bin has sand in flight if the slice has a grain
+  // within SB_THREAD_BAND cells of the axis there (Real sand's grains leave the neck anywhere across its bore), it is
+  // over 4 cells under the neck (clear of sand at rest in its mouth) and over 3 cells above the lower body on the
+  // axis. While two bins or more have (a cell of sand in flight) the thread stands from the neck to the lower body,
+  // or, where the axis has none, to the lowest grain in flight. The body never feeds back: the thread is a way of
+  // drawing what the slice shows.
+  let pile = max(occOut[base + SB_COLS + N + N / 2u - 1u].w, occOut[base + SB_COLS + N + N / 2u].w);
+  var inFl = vec2f(0.0);
+  var wid = 0.0;
+  for (var k = 0u; k < 2u; k++) {
+    let ub = -1.0 - 0.5 * f32(2u * li + k);
+    var cnt = 0.0;
+    for (var m = 0; m < 12; m++) {
+      let q = (f32(m) - 5.5) * (SB_THREAD_BAND / 5.5) * e + ub * up;
+      if (q.y < 0.0 && sbAlpha(q) > 0.35) { cnt += 1.0; }
+    }
+    if (cnt > 0.5 && ub < -4.0 && ub > pile + 3.0) { inFl[k] = 1.0; wid += cnt; }
+  }
+  workgroupBarrier();
+  sbH[li] = inFl.x; sbV[li] = inFl.y; sbE[li] = wid;
+  workgroupBarrier();
+  if (li == 0u && b == 1u) {
+    var bins = 0.0;
+    var sum = 0.0;
+    var low = 0.0;
+    for (var i = 0u; i < 256u; i++) {
+      if (sbH[i] > 0.5) { bins += 1.0; low = -1.0 - f32(i); }
+      if (sbV[i] > 0.5) { bins += 1.0; low = -1.5 - f32(i); }
+      sum += sbE[i];
+    }
+    // (its radius: half the sand's mean width across the band where it is in flight: a grain or two)
+    let rad = clamp(0.5 * (SB_THREAD_BAND / 5.5) * sum / max(bins, 1.0), 0.45, 0.9);
+    occOut[base + SB_STRM] = vec4f(0.0, select(low - 0.25, pile - 2.0, pile > -1e3), rad, select(0.0, 1.0, bins >= 2.0));
   }
 }
 
@@ -432,10 +495,7 @@ var<private> sbCnt: vec4u = vec4u(0u);
 var<private> sbCnt2: vec4u = vec4u(0u);
 /** The card's gap to the body where it was last asked (the mask's red texels). */
 var<private> sbGapLast: f32 = 0.0;
-fn sbDbgInit() {
-  sbDbg = 0u; sbDbgSet = false; sbCnt = vec4u(0u); sbCnt2 = vec4u(0u);
-  if (U.sandSz.w > 0.5) { sbDbg = u32(occ[2u * u32(U.sandSz.z) + SB_HD].x); }
-}
+fn sbDbgInit() { sbDbg = 0u; sbDbgSet = false; sbCnt = vec4u(0u); sbCnt2 = vec4u(0u); }
 /** Where the camera's way entered the bore last (its normal, the glass frame): the sand against the glass. */
 var<private> sbEntryN: vec3f = vec3f(0.0, 0.0, 1.0);
 
@@ -502,8 +562,15 @@ fn sbMarch(o: vec3f, d: vec3f, tEnd: f32) -> SbHit {
   let F = sbFrame();
   let qo = sbTurned(o);
   let qd = sbTurned(d);
-  // only where the way is under the highest surface of either bulb
-  let top = max(occ[sbBase() + SB_REC].x, occ[sbBase() + SB_REC + 1u].x) + 0.5;
+  // (the debug mode: read here, on the bore's pixels only, not on every pixel of the picture)
+  sbDbg = u32(occ[sbBase() + SB_HD].x);
+  // only where the way is under the highest surface of its bulb (of either, if the stretch runs through the neck):
+  // a way over the lower pile's top, or over the upper rim, marches nothing
+  let hiT = occ[sbBase() + SB_REC].x;
+  let hiB = occ[sbBase() + SB_REC + 1u].x;
+  let ye = qo.y + tEnd * qd.y;
+  var top = max(hiT, hiB) + 0.5;
+  if (qo.y > 0.0 && ye > 0.0) { top = hiT + 0.5; } else if (qo.y < 0.0 && ye < 0.0) { top = hiB + 0.5; }
   let uo = dot(qo.xy, F.up);
   let ud = dot(qd.xy, F.up);
   var t0 = 1e-3;
@@ -565,8 +632,10 @@ fn sbStreamAt(F: SbFrame, u: f32) -> vec4f {
 }
 /**
  * The stream along a stretch of the bore (glass frame): a thin round column about the sand's vertical through
- * the neck, below the neck and above the lower body, wherever the slice has its grains on that axis (the
- * slice's drips stay drips). BIG where it is not met.
+ * the neck, below the neck and above the lower body. Two candidates (header D): as round 2, wherever the slice has
+ * its grains on that axis (the slice's drips stay drips); or the thread, one unbroken column from the neck to the
+ * lower body while the slice has grains in flight under the neck (the body pass says where it stands and how thick:
+ * no read of the slice here). BIG where it is not met.
  */
 fn sbStream(o: vec3f, d: vec3f, tEnd: f32) -> f32 {
   if (U.sandSz.w < 0.5) { return BIG; }
@@ -579,16 +648,22 @@ fn sbStream(o: vec3f, d: vec3f, tEnd: f32) -> f32 {
   let A = dot(pd, pd);
   if (A < 1e-8) { return BIG; }
   let B = dot(p0, pd);
-  let C = dot(p0, p0) - SB_STREAM_R * SB_STREAM_R;
-  let disc = B * B - A * C;
-  if (disc < 0.0) { return BIG; }
+  let C0 = dot(p0, p0);
+  // (no way that passes the axis further off than the thickest stream reads anything more)
+  if (B * B - A * (C0 - 0.81) < 0.0) { return BIG; }
+  let thread = occ[sbBase() + SB_HD].y > 0.5;
+  var seg = vec4f(0.0, 0.0, SB_STREAM_R, 1.0);
+  if (thread) { seg = occ[sbBase() + SB_STRM]; }
+  let disc = B * B - A * (C0 - seg.z * seg.z);
+  if (disc < 0.0 || seg.w < 0.5) { return BIG; }
   let sq = sqrt(disc);
   for (var k = 0; k < 2; k++) {
     let t = (-B + select(-sq, sq, k == 1)) / A;
     if (t < 1e-3 || t > tEnd) { continue; }
     let q = qo + t * qd;
     let u = dot(q.xy, F.up);
-    if (u > -1.0 || sbGap(F, q) < 0.0) { continue; }
+    if (u > select(-1.0, seg.x, thread) || (thread && u < seg.y) || sbGap(F, q) < 0.0) { continue; }
+    if (thread) { return t; }
     if (sbStreamAt(F, u).a > 0.45) { return t; }
   }
   return BIG;
@@ -844,10 +919,39 @@ fn sbGrainColour3(F: SbFrame, b: u32, g: SbGrain, kd: f32) -> vec3f {
   return clamp(tone.rgb + dev, vec3f(0.0), vec3f(1.0));
 }
 
+/**
+ * A grain of the thread (encoded, unpremultiplied): a grain of the slice in the neck's mouth, where the stream comes
+ * from (the slice has no grain on most of the thread's length; a layered sand's thread takes the colour of the
+ * layer that is leaving). Up to 3 places the grain's hash picks, until one is well inside the sand.
+ */
+fn sbThreadColour(F: SbFrame, g: SbGrain) -> vec3f {
+  var hh = g.h ^ 0x51ed270bu;
+  var px = vec4f(0.0);
+  for (var k = 0; k < 3; k++) {
+    hh = pcg(hh);
+    let j = sbJit(hh);
+    px = sbTexel((5.0 * (j.x - 0.5)) * F.e + (1.0 + 7.0 * j.y) * F.up);
+    if (px.a >= 0.8) { break; }
+  }
+  if (px.a < 0.4) { return vec3f(srgbEncode(vec3<hf>(U.sandCol.rgb))); }
+  return clamp(px.rgb / px.a, vec3f(0.0), vec3f(1.0));
+}
+
 /** The body's brightness against the flat sand, once the bounce tint is on (fitted once: Sahara, sunlit, the fuller glass). */
 const SB_GAIN: f32 = 1.07;
 /** The glass's pale reflection of the room over sand that lies against it, as a share of the room's light on a face toward the eye (measured: 0.066 sunlit, 0.078 moonlit; half of that over the sand's open surface; 0.014 to 0.016 where it mirrors the frame's base). */
 const SB_VEIL: f32 = 0.06;
+
+/**
+ * The dip's shade. A point of the open surface that lies under the rim of its bulb's even profile, inside it (the
+ * crater a pouring glass digs; a pile has no such point: its rim is its own top), takes less of the room's light the
+ * deeper it lies: SB_DIP times its depth under the rim over the rim's distance from the axis (the slope at which the
+ * rim stands over it), at most SB_DIP_MAX. A look choice, stronger than the sky a shallow dip really hides (a cone of
+ * 22 degrees hides about a seventh at its very bottom): without it the far wall of the dip is lit as one plain face
+ * and the surface reads as a level disc. 0 switches it off.
+ */
+const SB_DIP: f32 = 1.5;
+const SB_DIP_MAX: f32 = 0.4;
 
 /** The body at a hit, lit by the set's sun or moon and the room (encoded): Real sand's colour, shaded round, relative to a face toward the eye. */
 fn sbShade(gs: GlassSample, ls: u32) -> vec3f {
@@ -878,13 +982,26 @@ fn sbShade(gs: GlassSample, ls: u32) -> vec3f {
   let nf = normalize(vec3f(0.0, U.cam2.x, 1.0));
   let dF = lb.col.rgb * (lb.dir.w * lb.pen.y * max(dot(nf, Lr), 0.25) * 0.9);
   let aF = roomIrradiance(pr, nf, ls);
-  let rel = clamp((direct + amb) / max(dF + aF, vec3f(1e-4)), vec3f(0.12), vec3f(1.6));
+  var rel = clamp((direct + amb) / max(dF + aF, vec3f(1e-4)), vec3f(0.12), vec3f(1.6));
+  if (!stream && gs.bodyWall < 0.5 && F.wRev > 0.0) {
+    // (the dip's shade: on the revolved body the even profile at the point is its height less the slope's part)
+    let bq = sbBulb(q);
+    let ex = occ[sbBase() + SB_EXTRA + bq];
+    let sq = dot(q.xy, F.e);
+    let under = max(ex.z - (dot(q.xy, F.up) - occ[sbBase() + SB_REC + bq].z * sq), 0.0);
+    let inside = 1.0 - smoothstep(ex.w - 2.0, ex.w + 1.0, length(vec2f(sq, q.z)));
+    rel *= 1.0 - F.wRev * inside * min(SB_DIP * under / max(ex.w, 12.0), SB_DIP_MAX);
+  }
   // the grain the point lies in: its colour, and its own small light (a rounded grain lit by the same light,
   // relative to the body's face there; the gaps between grains a little darker)
-  let g = sbGrainAt(q);
   let hd = occ[sbBase() + SB_HD];
+  let thread = stream && hd.y > 0.5;
+  // (the thread's grains fall: its pattern is taken where the grains were, a slide the body pass keeps)
+  var qg = q;
+  if (thread) { qg += vec3f(F.up * occ[sbBase() + SB_EXTRA + 1u].y, 0.0); }
+  let g = sbGrainAt(qg);
   var c: vec3f;
-  if (stream) {
+  if (thread) { c = sbThreadColour(F, g); } else if (stream) {
     let px = sbStreamAt(F, dot(q.xy, F.up));
     c = clamp(px.rgb / max(px.a, 1e-3), vec3f(0.0), vec3f(1.0));
   } else if (hd.z > 0.5) { c = sbGrainColour3(F, sbBulb(q), g, hd.z); } else { c = sbGrainColour(F, sbBulb(q), g, dot(Lq.xy, F.e)); }
@@ -930,9 +1047,16 @@ fn sbCardKeep(cp: vec2f) -> f32 {
   let q = sbTurned(vec3f(cp, 0.0));
   let g = sbGap(F, q);
   sbGapLast = g;
-  // (on the stream's axis below the neck the column draws the stream)
-  let onAxis = F.wRev >= 0.5 && abs(dot(q.xy, F.e)) < 1.6 && dot(q.xy, F.up) < -1.0;
-  return select(smoothstep(4.5, 6.0, g), 0.0, onAxis);
+  // (on the stream's axis below the neck the column draws the stream; the thread stands for every grain in flight
+  // across its band, from the neck to its foot)
+  let sq = abs(dot(q.xy, F.e));
+  let uq = dot(q.xy, F.up);
+  var onAxis = sq < 1.6 && uq < -1.0;
+  if (occ[sbBase() + SB_HD].y > 0.5) {
+    let seg = occ[sbBase() + SB_STRM];
+    onAxis = seg.w > 0.5 && sq < SB_THREAD_BAND + 0.5 && uq < seg.x && uq > seg.y;
+  }
+  return select(smoothstep(4.5, 6.0, g), 0.0, onAxis && F.wRev >= 0.5);
 }
 /** The stream and grains in flight on the card, shaded as a round thread across their row's width. */
 fn sbThread(cp: vec2f, ls: u32) -> f32 {
@@ -1016,8 +1140,11 @@ export function sand3dPatch(text) {
   t = swap(t, '  if (gs.card > 0.5) {\n    // the sand over it, red, green and blue each from its own way under DISPERSION (one point else)\n    let sr = sandAt(gs.uvR);\n    let sg = sandAt(gs.uvG);\n    let sb = sandAt(gs.uvB);\n',
     '  if (gs.body > 0.5) { e = mix(e, sbShade(gs, ls), U.alpha.y); }\n' +
     '  if (gs.card > 0.5) {\n    // the sand over it, red, green and blue each from its own way under DISPERSION (one point else)\n' +
-    '    let keep = sbCardKeep(gs.cardP);\n    let th = sbThread(gs.cardP, ls);\n' +
-    '    let sr = sandAt(gs.uvR) * keep * vec4f(th, th, th, 1.0);\n    let sg = sandAt(gs.uvG) * keep * vec4f(th, th, th, 1.0);\n    let sb = sandAt(gs.uvB) * keep * vec4f(th, th, th, 1.0);\n');
+    '    let sr0 = sandAt(gs.uvR);\n    let sg0 = sandAt(gs.uvG);\n    let sb0 = sandAt(gs.uvB);\n' +
+    '    // (the card\'s keep and its round shade only where the card has sand: an empty bore pays nothing for them)\n' +
+    '    var kt = vec4f(1.0);\n' +
+    '    if (sr0.a + sg0.a + sb0.a > 0.0) {\n      let keep = sbCardKeep(gs.cardP);\n      let th = sbThread(gs.cardP, ls);\n      kt = keep * vec4f(th, th, th, 1.0);\n    }\n' +
+    '    let sr = sr0 * kt;\n    let sg = sg0 * kt;\n    let sb = sb0 * kt;\n');
   t = swap(t, 'select(0.0, gs.card, glassFirst)', 'select(0.0, max(gs.card, gs.body), glassFirst)');
   // the debug stills (header D's mode): read once a pixel; their exact colours after the glass's layers
   t = swap(t, '  nanSeen = false;\n  excessSeen = 0.0;\n', '  nanSeen = false;\n  excessSeen = 0.0;\n  sbDbgInit();\n');
