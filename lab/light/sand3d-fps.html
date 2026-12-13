@@ -8,8 +8,8 @@
 <title>Sand frame rate</title>
 <link rel="icon" href="data:,">
 <!--
-  Hourglass light lab: how many frames a second the light draws with today's flat sand and with the
-  3D sand (the sand3d trial, docs/design/light.md section 7), measured on the phone in one tap.
+  Hourglass light lab: whether the 3D sand (the sand3d trial, docs/design/light.md section 7) costs frame
+  rate beside today's flat sand, measured on the phone in one tap, on a ladder of cheaper settings of the light.
   A lab page, not the app; the light test page (index.html) neither loads nor links it.
   Part of the Hourglass project. License: GPL-3.0-or-later. Real sand's solver derives from Smoosh
   (MIT) and EA's PB-MPM (BSD-3-Clause): see ../../realsand/LICENSES.md.
@@ -49,12 +49,13 @@ h1 { font-size: 24px; margin: 0 0 12px; }
 #verdict.stopped { font-size: 32px; color: var(--fg); }
 #where { font-size: 20px; margin: 0 0 12px; }
 #where:empty { display: none; }
-#prev, #after { font-weight: 600; color: var(--mid); }
-#after { font-size: 20px; margin: 0 0 16px; }
-#prev[hidden], #size[hidden], #after[hidden] { display: none; }
+#prev, #after, #stands { font-weight: 600; color: var(--mid); }
+#after, #stands { font-size: 20px; margin: 0 0 16px; }
+#prev[hidden], #after[hidden], #stands[hidden] { display: none; }
 .rows h2.head { font-size: 20px; margin: 4px 0 0; }
-#notes { font-size: 18px; font-weight: 600; margin: 0 0 12px; }
-#notes:empty, #speed:empty { display: none; }
+#notes { font-size: 18px; font-weight: 600; margin: 0 0 12px; white-space: pre-line; }
+#always { font-size: 18px; margin: 0 0 16px; white-space: pre-line; }
+#notes:empty, #always:empty { display: none; }
 #intro { position: fixed; left: 16px; right: 16px; bottom: calc(env(safe-area-inset-bottom) + 96px); margin: 0; padding: 12px 14px; border-radius: 14px; background: var(--card); color: var(--fg); font-size: 18px; }
 #intro p { margin: 0 0 6px; } #intro p:last-child { margin: 0; }
 #intro[hidden] { display: none; }
@@ -65,7 +66,8 @@ h1 { font-size: 24px; margin: 0 0 12px; }
 .row h2 { font-size: 18px; margin: 0 0 6px; }
 .big { font-size: 24px; font-weight: 700; line-height: 1.2; }
 .unit { font-size: 16px; font-weight: 400; color: var(--dim); }
-.facts { margin: 6px 0 0; padding: 0; list-style: none; color: var(--dim); font-size: 16px; }
+.facts { margin: 6px 0 0; padding: 0; list-style: none; font-size: 18px; }
+.facts li { margin: 2px 0; }
 .small { color: var(--dim); font-size: 15px; }
 #copied { min-height: 1.4em; margin: 10px 0 0; }
 #text { width: 100%; min-height: 220px; margin-top: 10px; font: 13px/1.35 ui-monospace, Menlo, monospace;
@@ -78,19 +80,20 @@ h1 { font-size: 24px; margin: 0 0 12px; }
 <body>
 <canvas id="scene"></canvas>
 <div id="overlay"><p id="line">Starting...</p></div>
-<div id="intro"><p id="prev" hidden></p><p>One tap measures how fast this phone draws the sand: today's flat sand and the 3D sand.</p><p id="size" hidden></p><p>It takes about two minutes at full size, less at a smaller one. Put the phone down and do not touch it until the result shows.</p></div>
+<div id="intro"><p id="prev" hidden></p><p>One tap measures how fast this phone draws the sand: today's flat sand and the 3D sand.</p><p>It takes about a minute and a quarter, at most a minute and a half. Put the phone down and do not touch it until the result shows.</p></div>
 <div id="start"><button id="b-go" disabled>Starting...</button></div>
 <div id="result" hidden>
   <div class="wrap">
     <h1>Flat sand or 3D sand</h1>
     <p id="low" hidden></p>
+    <p id="stands" hidden></p>
     <p id="verdict"></p>
     <p id="where"></p>
     <p id="plain"></p>
     <p id="after" hidden></p>
     <p id="notes"></p>
-    <p id="speed" class="small"></p>
     <div id="rows" class="rows"></div>
+    <p id="always"></p>
     <button id="b-copy">Copy the result</button>
     <p id="copied" class="small"></p>
     <textarea id="text" readonly hidden></textarea>
