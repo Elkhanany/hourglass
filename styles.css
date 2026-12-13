@@ -613,7 +613,8 @@ html[data-look="light"] .pat-pick[aria-current="true"] .pat-name { color: var(--
 .pat-card .pat-aka, .pat-card .pat-ev { color: var(--ink-2); font-weight: 600; }
 .pat-card .pat-text { color: var(--ink); }
 .pat-card .pat-caution { color: var(--ink-2); }
-.pat-card .pat-src { color: var(--ink-3); font-size: 12px; }
+.pat-card .pat-src { color: var(--ink-2); font-size: 12px; }   /* (the smallest words in the sheet: the second ink, 4.5 to 1 or more) */
+html[data-look="light"] .pat-card .pat-src { color: var(--ink-3); }
 /* A passing card (a mouse or a pen resting on its "?", app.js patPeek): the same card lifted over the list
    beside its row, up to the "?" column. It moves nothing under the pointer, and it has no fade. */
 .pat-card.peek {

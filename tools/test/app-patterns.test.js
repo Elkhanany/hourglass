@@ -1077,6 +1077,41 @@ async function menuCase(env, routes) {
   return out;
 }
 
+/** CARDS, the source line: its ink on the sheet 4.5 to 1 or more in both looks, over the page and over black or white behind the sheet's blur, and on a passing card. */
+async function srcCase(env, routes) {
+  var got = {};
+  for (var lk of ['dark', 'light']) {
+    var t = await env.open({ routes: routes, viewport: { width: 393, height: 852 }, storage: store({ background: lk }) });
+    try {
+      await sleep(500);
+      await openMenu(t);
+      await t.eval(function () { document.querySelector('.pat-q[aria-controls="pat-card-52-17"]').click(); });
+      var read = function () {
+        return t.eval(function () {
+          function rgba(s) { var m = s.match(/[\d.]+/g).map(Number); return { r: m[0], g: m[1], b: m[2], a: m.length > 3 ? m[3] : 1 }; }
+          function over(f, b) { return { r: f.r * f.a + b.r * (1 - f.a), g: f.g * f.a + b.g * (1 - f.a), b: f.b * f.a + b.b * (1 - f.a), a: 1 }; }
+          function lum(c) { return [c.r, c.g, c.b].map(function (v) { v /= 255; return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }).reduce(function (s, v, i) { return s + v * [0.2126, 0.7152, 0.0722][i]; }, 0); }
+          function ratio(a, b) { var x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); }
+          var src = document.querySelector('#pat-card-52-17 .pat-src'), sheet = document.getElementById('sheet-patterns'), probe = document.createElement('i');
+          probe.style.color = 'var(--bg)'; document.body.appendChild(probe);
+          var page = rgba(getComputedStyle(probe).color); probe.remove();
+          var ink = rgba(getComputedStyle(src).color), bg = rgba(getComputedStyle(sheet).backgroundColor);
+          var on = [page, { r: 0, g: 0, b: 0, a: 1 }, { r: 255, g: 255, b: 255, a: 1 }, null].map(function (behind) {
+            var under = behind ? over(bg, behind) : { r: bg.r, g: bg.g, b: bg.b, a: 1 };   // (null: a passing card, the sheet's colour unblended)
+            return Math.round(ratio(over(ink, under), under) * 100) / 100;
+          });
+          return { ink: getComputedStyle(src).color, sheet: getComputedStyle(sheet).backgroundColor, shown: !src.closest('.pat-card').hidden, ratios: on };
+        });
+      };
+      var a = await read(), b;
+      for (var i = 0; i < 20; i++) { await sleep(150); b = await read(); if (JSON.stringify(a) === JSON.stringify(b)) break; a = b; }   // (once the look's own fade is over)
+      got[lk] = b;
+    } finally { await t.close(); }
+  }
+  return [result('src', 'a card\'s source line, its smallest words, at 4.5 to 1 or more against the sheet in both looks (the sheet over the page, black or white, and a passing card\'s own colour)',
+    ['dark', 'light'].every(function (k) { return got[k] && got[k].shown && Math.min.apply(null, got[k].ratios) >= 4.5; }), JSON.stringify(got))];
+}
+
 /* Q, HOVER, ESC */
 function cardState(t) {
   return t.eval(function () {
@@ -1695,6 +1730,7 @@ async function lightCase(env, routes) {
     ['menu', 'MENU', menuCase, [
       { name: OLD_APP.name, route: OLD_APP.route, checks: ['menu', 'bare', 'cards', 'folded'] },
       { name: 'a fault: one evidence label not as checked', route: F_APP("ev: 'Tested in one small trial'", "ev: 'Tested in a small trial'"), checks: ['cards'] }]],
+    ['menu', 'CARDS', srcCase, [{ name: patOld(['styles.css']).name, route: patOld(['styles.css']).route, checks: ['src'] }]],
     ['q', 'Q', qCase, [
       { name: OLD_APP.name, route: OLD_APP.route, checks: ['open', 'others', 'fold'] },
       { name: 'a fault: a card opened leaves the other open', route: F_APP('    if (pat.open && pat.open !== card) patFold();\n', ''), checks: ['others'] }]],
