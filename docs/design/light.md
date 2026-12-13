@@ -228,3 +228,32 @@ row discs; the body's surface follows the slice's one profile, so a crater or a 
 the neck, not as the grains lie in depth; the gravity is given (`tiltDeg`), not read from Real
 sand; and a grain's colour is a texel of the slice, so a band in depth is the band at the same
 height in the slice.
+
+**Round 3, step 1 (the stripes and the grey).** Round 2 gave every grain of a ring the colour of
+one small window of the slice, on the steepest part of the key light baked into Real sand's
+picture: the rings read as stripes. And the body's side was darker than the flat sand with nothing
+to raise its colour, so it read grey-brown. Now:
+
+- **A low-pass grid** of the slice sits after the column table in the occupancy buffer: one node a
+  layer cell, the mean of the cell's texels, blurred by a row pass and a column pass (sigma 4 cells
+  for a plain sand, 1.5 for a layered one, so that layers stay sharp). Three small compute passes
+  right after the table's, at the same times.
+- **A grain's colour** is a tone plus its own deviation. The tone is the grid at the grain's
+  distance from the glass (2.25 cells further in), at its height, under the crust, on the bulb's
+  bright flank (the flank whose slice is brighter by the glass, chosen in the table's pass, with
+  5 % hysteresis so it does not flicker): one value a ring, which carries a layered sand's layers
+  and nothing else. The deviation is the slice's texel less its low-pass at a place the grain's
+  hash picks, up to 12 cells above or below and 3 to 14 cells in from the glass, on either flank.
+  A place over the sand is taken under the crust; where the bulb is wider than its sand (by the
+  glass over a pile) it is taken at the grain's own distance from the axis. So the grains keep
+  the slice's spread of colour, and no ring shares one window.
+- **The light** gives the shaded side a bounce tint: the darker a face, the more its colour leans
+  to the sand's own hue at the same luminance. One gain, fitted once on one still (Sahara, sunlit,
+  the fuller glass: the whole sand as bright as the flat), holds for all others.
+- **The march** takes a floor step from the stretch's length (a ray skimming the surface no longer
+  runs out of steps), and a ray that ends at the glass after skimming is a hit. A card texel is the
+  body's (not drawn on the card) only from 4.5 to 6 cells above it.
+
+Round 2's colour and light stay reachable (header fields `colour` and `bounce` 0). Debug modes in
+the header draw exhausted rays, card pixels and step counts. Off, nothing of this is compiled.
+
