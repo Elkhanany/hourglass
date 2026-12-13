@@ -846,6 +846,8 @@ fn sbGrainColour3(F: SbFrame, b: u32, g: SbGrain, kd: f32) -> vec3f {
 
 /** The body's brightness against the flat sand, once the bounce tint is on (fitted once: Sahara, sunlit, the fuller glass). */
 const SB_GAIN: f32 = 1.07;
+/** The glass's pale reflection of the room over sand that lies against it, as a share of the room's light on a face toward the eye (measured: 0.066 sunlit, 0.078 moonlit; half of that over the sand's open surface; 0.014 to 0.016 where it mirrors the frame's base). */
+const SB_VEIL: f32 = 0.06;
 
 /** The body at a hit, lit by the set's sun or moon and the room (encoded): Real sand's colour, shaded round, relative to a face toward the eye. */
 fn sbShade(gs: GlassSample, ls: u32) -> vec3f {
@@ -890,20 +892,33 @@ fn sbShade(gs: GlassSample, ls: u32) -> vec3f {
   let ngr = normalize(nq + 0.85 * dl);
   let gl = (0.5 + 0.5 * max(dot(ngr, Lq), 0.0)) / (0.5 + 0.5 * max(dot(nq, Lq), 0.0));
   let tone = 0.93 + 0.14 * f32((g.h >> 22u) & 255u) / 255.0;
-  let fac = clamp(gl, 0.7, 1.35) * mix(1.0, 0.6, g.edge) * tone;
+  let glc = clamp(gl, 0.7, 1.35);
+  let fac = glc * mix(1.0, 0.6, g.edge) * tone;
   let aLin = srgbDecode(c);
   var lin = aLin * rel * fac;
+  let Y3 = vec3f(0.2126, 0.7152, 0.0722);
   if (hd.w > 0.5) {
     // light that reaches a shaded grain has mostly come off other grains: the shade and the gaps take the sand's
     // own colour once more (its colour at luminance 1 raised to a power, the luminance kept), never grey
-    let Y3 = vec3f(0.2126, 0.7152, 0.0722);
     let Ya = max(dot(aLin, Y3), 1e-4);
     let tint = max(aLin / Ya, vec3f(1e-3));
-    let shade = 1.0 - clamp(dot(rel, Y3), 0.0, 1.0);
+    // (the shade is the face's own: the body's light there times the grain's, so a grain's lit face keeps its colour)
+    let shade = 1.0 - clamp(dot(rel, Y3) * glc, 0.0, 1.0);
     let gam = min(1.6 * shade + 0.5 * g.edge, 0.6);
     var tb = pow(tint, vec3f(gam));
     tb /= max(dot(aLin * tb, Y3) / Ya, 1e-4);
     lin = aLin * rel * fac * tb * SB_GAIN;
+  }
+  if (hd.w > 0.5 || hd.z > 0.5) {
+    // The glass lays a pale reflection of the room over the sand: about SB_VEIL of the room's light on a face toward
+    // the eye where the sand lies against the glass, half of that over its open surface. Where it mirrors something
+    // dark instead (the frame's base, low on the top bulb) that veil is missing, and on the body's even colour the
+    // hole stood out as a round patch with a sharp edge. A look choice, not physics: the body gives the missing
+    // part back (what the front walls will let through of it), so over the sand the glass shows at least the
+    // room's veil. (With round 2's colour rule and no bounce the body is round 2's, untouched.)
+    let veil = SB_VEIL * select(0.5, 1.0, gs.bodyWall > 0.5 && !stream);
+    let miss = max(veil - dot(gs.reflFront, Y3) / max(dot(aF, Y3), 1e-6), 0.0);
+    lin += vec3f(toneMap(miss * aF, ls)) / max(gs.tCard, vec3f(0.5));
   }
   if (sbDbg == 5u) { lin = aLin; }
   return clamp(vec3f(srgbEncode(vec3<hf>(min(lin, vec3f(1.0))))), vec3f(0.0), vec3f(1.0));
