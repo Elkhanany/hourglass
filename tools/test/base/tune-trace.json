@@ -1,5 +1,5 @@
 {
-  "from": "222cfaa3c76941488af75fc2b40440422c2db0cd",
+  "from": "efee073f54d53d8e01813eacf6ba0359c5120e6d",
   "what": "What every control that changes a setting saves, calls on the engines and buzzes, in order: in its own tap (now) and after it (later) (tools/test/lib/trace.js)",
   "controls": [
     {
@@ -644,21 +644,34 @@
       "later": []
     },
     {
-      "name": "headphones, spatial: on",
+      "name": "headphones: around (from off, the glass arrives)",
       "now": [
         ["audio.unlock"],
-        ["save",{"spatial":true}],
-        ["audio.setSpatial",true],
+        ["save",{"spatial":true,"spatialDrift":false}],
+        ["audio.setDrift",false],
+        ["audio.setSpatial",true,{"arrive":true}],
         ["buzz",8]
       ],
       "later": []
     },
     {
-      "name": "headphones, spatial: off",
+      "name": "headphones: drift",
+      "now": [
+        ["audio.unlock"],
+        ["save",{"spatialDrift":true}],
+        ["audio.setDrift",true],
+        ["audio.setSpatial",true,{"arrive":false}],
+        ["buzz",8]
+      ],
+      "later": []
+    },
+    {
+      "name": "headphones: off (drift kept)",
       "now": [
         ["audio.unlock"],
         ["save",{"spatial":false}],
-        ["audio.setSpatial",false],
+        ["audio.setDrift",true],
+        ["audio.setSpatial",false,{"arrive":false}],
         ["buzz",8]
       ],
       "later": []
@@ -1012,6 +1025,7 @@
         ["audio.chimeEnabled =",true],
         ["audio.ambience =","none"],
         ["audio.ambLevel =",0.7],
+        ["audio.setDrift",true],
         ["new Motion",{"sign":0}],
         ["get","hourglass.openNow"],
         ["remove","hourglass.openNow"],
@@ -1065,6 +1079,7 @@
         ["audio.chimeEnabled =",true],
         ["audio.ambience =","none"],
         ["audio.ambLevel =",0.7],
+        ["audio.setDrift",true],
         ["new Motion",{"sign":0}],
         ["get","hourglass.openNow"],
         ["remove","hourglass.openNow"],
@@ -1110,6 +1125,7 @@
         ["audio.chimeEnabled =",true],
         ["audio.ambience =","none"],
         ["audio.ambLevel =",0.7],
+        ["audio.setDrift",true],
         ["new Motion",{"sign":0}],
         ["get","hourglass.openNow"],
         ["sim.reset",17947],
@@ -1154,6 +1170,7 @@
         ["audio.chimeEnabled =",true],
         ["audio.ambience =","none"],
         ["audio.ambLevel =",0.7],
+        ["audio.setDrift",true],
         ["new Motion",{"sign":0}],
         ["get","hourglass.openNow"],
         ["sim.reset",35856],
@@ -1197,6 +1214,7 @@
         ["audio.chimeEnabled =",true],
         ["audio.ambience =","none"],
         ["audio.ambLevel =",0.7],
+        ["audio.setDrift",true],
         ["new Motion",{"sign":0}],
         ["get","hourglass.openNow"],
         ["sim.reset",8948],
@@ -1261,5 +1279,5 @@
       ]
     }
   ],
-  "saved": "{\"theme\":\"sahara\",\"character\":\"asmr\",\"volume\":0.8,\"muted\":false,\"chime\":true,\"tilt\":false,\"zenFull\":false,\"haptics\":true,\"keepAwake\":true,\"frame\":true,\"layers\":false,\"ambience\":\"none\",\"ambienceLevel\":0.5,\"breath\":false,\"breathPattern\":\"calm\",\"durationMs\":600000,\"restMs\":0,\"rounds\":1,\"motionSign\":0,\"mendNotes\":0,\"hintCrack\":false,\"hintZen\":0,\"grain\":0,\"hintMotion\":0,\"realSand\":false,\"realSandFails\":0,\"realSandWhy\":\"\",\"realSandNa\":\"\",\"realSandNaAt\":0,\"realSandBuild\":\"12\",\"v\":3,\"tuneTab\":\"time\",\"sand\":\"sahara\",\"sandColor\":\"330.6,0.447,0.553\",\"finish\":\"walnut\",\"shape\":\"classic\",\"sandLevel\":1,\"bowlLevel\":1,\"bowlRings\":\"once\",\"ambFade\":0,\"silentRing\":true,\"quick\":\"2,5,10,15,30,60\",\"endsAt\":false,\"background\":\"dark\",\"sandLight\":\"sunlit\",\"spatial\":false}"
+  "saved": "{\"theme\":\"sahara\",\"character\":\"asmr\",\"volume\":0.8,\"muted\":false,\"chime\":true,\"tilt\":false,\"zenFull\":false,\"haptics\":true,\"keepAwake\":true,\"frame\":true,\"layers\":false,\"ambience\":\"none\",\"ambienceLevel\":0.5,\"breath\":false,\"breathPattern\":\"calm\",\"durationMs\":600000,\"restMs\":0,\"rounds\":1,\"motionSign\":0,\"mendNotes\":0,\"hintCrack\":false,\"hintZen\":0,\"grain\":0,\"hintMotion\":0,\"realSand\":false,\"realSandFails\":0,\"realSandWhy\":\"\",\"realSandNa\":\"\",\"realSandNaAt\":0,\"realSandBuild\":\"12\",\"v\":3,\"tuneTab\":\"time\",\"sand\":\"sahara\",\"sandColor\":\"330.6,0.447,0.553\",\"finish\":\"walnut\",\"shape\":\"classic\",\"sandLevel\":1,\"bowlLevel\":1,\"bowlRings\":\"once\",\"ambFade\":0,\"silentRing\":true,\"quick\":\"2,5,10,15,30,60\",\"endsAt\":false,\"background\":\"dark\",\"sandLight\":\"sunlit\",\"spatial\":false,\"spatialDrift\":true}"
 }

@@ -84,9 +84,10 @@ deep-water teal.
   (once, three times, or until a tap), and optional water behind it (a brook,
   rain, the ocean, a waterfall, or drips in a grotto) that can fade out before
   the end, each at its own level, all synthesised, nothing recorded. With
-  **Headphones: Spatial** (Tune's Sound tab, off as the app comes) the glass
-  is heard in front of you on headphones and earbuds, its sounds moving with
-  it as it leans and turns, the bowl out in the room.
+  **Headphones: Off, Around or Drift** (Tune's Sound tab, Off as the app
+  comes) Around places the sand, the bowl and the ambience around you; Drift
+  also lets the water move slowly. Made for headphones and earbuds; turn off
+  the device's own spatial audio for this app.
 - **Zen.** Spread two fingers on the screen, tap the Zen button (four corners),
   or double-click the background with a mouse, and the controls fade while the
   glass grows to fill the window. Pinch, `Esc` or another double-click to come

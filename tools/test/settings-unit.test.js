@@ -872,9 +872,9 @@ function timeProblems(store) {
   var out = [], keys = store.KEYS, dflt = {};
   store.RECORDS.forEach(function (r) { dflt[r.id] = r.default; });
   var at = keys.indexOf('quick');
-  // (they were the last two until the background came after them, in 1.19.0: section 4e; then the sand's light, section 4f; and Headphones: Spatial after it, section 4g)
-  if (at < 0 || keys[at + 1] !== 'endsAt' || at !== keys.indexOf('silentRing') + 1 || keys.indexOf('silentRing') !== keys.indexOf('shape') + 5 || keys[at + 2] !== 'background' || keys[at + 3] !== 'sandLight' || keys[at + 4] !== 'spatial' || at + 5 !== keys.length)
-    out.push('the two records are not quick then endsAt, right after the shape and the Sound tab\'s five (silentRing), and then only the background, the sand\'s light and Headphones: Spatial: ' + keys.slice(-9).join(', '));
+  // (they were the last two until the background came after them, in 1.19.0: section 4e; then the sand's light, section 4f; and Headphones' two records after it, sections 4g and 4h)
+  if (at < 0 || keys[at + 1] !== 'endsAt' || at !== keys.indexOf('silentRing') + 1 || keys.indexOf('silentRing') !== keys.indexOf('shape') + 5 || keys[at + 2] !== 'background' || keys[at + 3] !== 'sandLight' || keys[at + 4] !== 'spatial' || keys[at + 5] !== 'spatialDrift' || at + 6 !== keys.length)
+    out.push('the two records are not quick then endsAt, right after the shape and the Sound tab\'s five (silentRing), and then only the background, the sand\'s light and Headphones\' two (spatial, spatialDrift): ' + keys.slice(-10).join(', '));
   if (dflt.quick !== QUICK_DEFAULT) out.push('quick\'s default is ' + show(dflt.quick));
   if (dflt.endsAt !== false) out.push('endsAt\'s default is ' + show(dflt.endsAt));
   // a save from before them: both defaults, every other setting as it gives it
@@ -921,15 +921,16 @@ check(tpAny.length >= QUICK_BAD.length - 8 && tpPart.length >= 3 && tpOrder.leng
   '... and a store that keeps any quick string, one that keeps a set of six with some bad counts in it, one with endsAt before quick, one whose endsAt is on by default, and one with the two before the Sound tab\'s five are each found out (control)',
   [tpAny.length, tpPart.length, tpOrder.length, tpOff.length, tpBefore.length].join(', ') + ' problems');
 
-/* ---- 4g. Headphones: Spatial --------------------------------------------------------------- */
-// The last record (the 46th), after the sand's light: `spatial`, false by default (the sound as it always was; the app
-// never turns it on). A save from before it comes up false, every other setting as it gives it;
+/* ---- 4g. Headphones: the stage on (spatial) ----------------------------------------------- */
+// The 46th record, after the sand's light (only Headphones' Drift after it, section 4h): `spatial`, false by default
+// (the sound as it always was; the app never turns it on). A save from before it comes up false, every other setting as it gives it;
 // true and false are kept; anything else (a word, a number, null) is false, and saved so.
 var SPL_BAD = [['true', 'a word'], ['on', 'another word'], [1, 'a number'], [0, 'a nought'], [null, 'null'], [[true], 'an array'], [{ on: true }, 'an object']];
 function spatialProblems(store) {
   var out = [], keys = store.KEYS, dflt = {};
   store.RECORDS.forEach(function (r) { dflt[r.id] = r.default; });
-  if (keys[keys.length - 1] !== 'spatial' || keys[keys.length - 2] !== 'sandLight') out.push('spatial is not the last record, right after the sand\'s light: ' + keys.slice(-4).join(', '));
+  if (keys.indexOf('spatial') !== 45 || keys[keys.indexOf('spatial') - 1] !== 'sandLight' || keys[keys.indexOf('spatial') + 1] !== 'spatialDrift' || keys.length !== 47)
+    out.push('spatial is not the 46th record, right after the sand\'s light and before only spatialDrift: ' + keys.length + ' records, ' + keys.slice(-4).join(', '));
   if (dflt.spatial !== false) out.push('its default is ' + show(dflt.spatial));
   [[SAVE_1_13, 'a save of 1.13.0'], [SAVE_1_10, 'a save of 1.10.0'], [Object.assign({}, SAVE_1_13, { shape: 'delta', sand: 'garnet', quick: '25,5,50,10,90,3', endsAt: true, background: 'light', silentRing: false }), 'a save of 1.20.0'],
     [Object.assign({}, SAVE_1_13, { v: 3, shape: 'delta', sand: 'garnet', quick: '25,5,50,10,90,3', endsAt: true, background: 'light', silentRing: false, sandLight: 'soft' }), 'a save of 1.22.1']].forEach(function (c) {
@@ -951,7 +952,7 @@ function spatialProblems(store) {
 }
 var splp = spatialProblems(S);
 check(splp.length === 0,
-  'Headphones: Spatial: the 46th and last record, after the sand\'s light, off by default; a save of 1.13.0, 1.10.0, 1.20.0 and 1.22.1 comes up with it off, every other setting as it gives it; on and off are kept; ' +
+  'Headphones, the stage on (spatial): the 46th record, after the sand\'s light and before only spatialDrift, off by default; a save of 1.13.0, 1.10.0, 1.20.0 and 1.22.1 comes up with it off, every other setting as it gives it; on and off are kept; ' +
   SPL_BAD.length + ' other values (a word, a number, null, an array, an object) are off, and saved so',
   splp.slice(0, 4).join('; ') + (splp.length > 4 ? ' (' + splp.length + ' in all)' : ''));
 var splOn = spatialProblems(variant(function (o) { o.records[recAt(o, 'spatial')].default = true; }));
@@ -961,6 +962,52 @@ var splBeforeLight = spatialProblems(variant(function (o) { var r = o.records.sp
 check(splOn.length >= 3 && splFirst.length >= 1 && splBeforeLight.length >= 1 && splNone.length >= 3,
   '... and a store with it on by default, one with it before the background, one with it before the sand\'s light, and one without the record are each found out (control)',
   [splOn.length, splFirst.length, splBeforeLight.length, splNone.length].join(', ') + ' problems');
+
+/* ---- 4h. Headphones: Drift (spatialDrift) ------------------------------------------------- */
+// The 47th and last record, right after `spatial`: `spatialDrift`, true by default (with the stage on, the water moves
+// slowly; the row "Headphones" shows Off, Around or Drift from the two). A save from before it comes up true, every other
+// setting as it gives it, so a save of 1.23.0 with the stage on shows Drift; true and false are kept, with the stage on
+// or off (Off leaves it as it was); anything else (a word, a number, null) is true, and saved so. No version step.
+var SPD_BAD = [['false', 'a word'], ['off', 'another word'], [0, 'a nought'], [1, 'a number'], [null, 'null'], [[false], 'an array'], [{ on: false }, 'an object']];
+function driftProblems(store) {
+  var out = [], keys = store.KEYS, dflt = {};
+  store.RECORDS.forEach(function (r) { dflt[r.id] = r.default; });
+  if (keys.length !== 47 || keys[46] !== 'spatialDrift' || keys[45] !== 'spatial') out.push('spatialDrift is not the 47th and last record, right after spatial: ' + keys.length + ' records, ' + keys.slice(-4).join(', '));
+  if (dflt.spatialDrift !== true) out.push('its default is ' + show(dflt.spatialDrift));
+  if (store.VERSION !== S.VERSION) out.push('the settings version is ' + show(store.VERSION) + ', not ' + show(S.VERSION));
+  [[SAVE_1_13, 'a save of 1.13.0'], [SAVE_1_10, 'a save of 1.10.0'],
+    [Object.assign({}, SAVE_1_13, { v: 3, shape: 'delta', sand: 'garnet', quick: '25,5,50,10,90,3', endsAt: true, background: 'light', silentRing: false, sandLight: 'soft' }), 'a save of 1.22.1'],
+    [Object.assign({}, SAVE_1_13, { v: 3, shape: 'delta', sand: 'garnet', quick: '25,5,50,10,90,3', endsAt: true, background: 'light', silentRing: false, sandLight: 'soft', spatial: true }), 'a save of 1.23.0 with the stage on'],
+    [Object.assign({}, SAVE_1_13, { v: 3, sandLight: 'soft', spatial: false }), 'a save of 1.23.0 with the stage off']].forEach(function (c) {
+    var old = quickLoad(store, c[0]), off = quickLoad(store, Object.assign({}, c[0], { spatialDrift: false })), on = quickLoad(store, Object.assign({}, c[0], { spatialDrift: true }));
+    if (old.spatialDrift !== true) out.push(c[1] + ' came up with spatialDrift ' + show(old.spatialDrift));
+    if (off.spatialDrift !== false) out.push(c[1] + ' with it off came up with ' + show(off.spatialDrift));
+    if (on.spatialDrift !== true) out.push(c[1] + ' with it on came up with ' + show(on.spatialDrift));
+    if (old.spatial !== (c[0].spatial === true)) out.push(c[1] + ' came up with spatial ' + show(old.spatial));
+    keys.forEach(function (k) {
+      if (k !== 'spatialDrift' && !Object.is(old[k], off[k])) out.push(c[1] + ': ' + k + ' ' + show(old[k]) + ' without it, ' + show(off[k]) + ' with it off');
+    });
+  });
+  SPD_BAD.forEach(function (c) {
+    var st = Storage(JSON.stringify({ v: 3, spatial: true, spatialDrift: c[0], volume: 0.3 }), 'ok'), v = store.load(st.reach, '', REG_ALL);
+    store.save(v);
+    if (v.spatialDrift !== true || JSON.parse(st.data[KEY]).spatialDrift !== true) out.push(c[1] + ' (' + JSON.stringify(c[0]) + ') came up as ' + show(v.spatialDrift));
+    if (v.volume !== 0.3 || v.spatial !== true) out.push(c[1] + ': the other settings of that save were not kept');
+  });
+  return out;
+}
+var spdp = driftProblems(S);
+check(spdp.length === 0,
+  'Headphones, Drift (spatialDrift): the 47th and last record, right after spatial, on by default, no version step; a save of 1.13.0, 1.10.0, 1.22.1 and 1.23.0 (the stage on, and off) comes up with it on, every other setting as it gives it ' +
+  '(so 1.23.0\'s stage on shows Drift); on and off are kept; ' + SPD_BAD.length + ' other values (a word, a number, null, an array, an object) are on, and saved so',
+  spdp.slice(0, 4).join('; ') + (spdp.length > 4 ? ' (' + spdp.length + ' in all)' : ''));
+var spdOff = driftProblems(variant(function (o) { o.records[recAt(o, 'spatialDrift')].default = false; }));
+var spdBefore = driftProblems(variant(function (o) { var r = o.records.splice(recAt(o, 'spatialDrift'), 1); o.records.splice.apply(o.records, [recAt(o, 'spatial'), 0].concat(r)); }));
+var spdNone = driftProblems(variant(function (o) { o.records.splice(recAt(o, 'spatialDrift'), 1); }));
+var spdWord = driftProblems(variant(function (o) { o.records[recAt(o, 'spatialDrift')].default = 'on'; }));
+check(spdOff.length >= 3 && spdBefore.length >= 1 && spdNone.length >= 3 && spdWord.length >= 3,
+  '... and a store with it off by default, one with it before spatial, one without the record, and one whose record is not a boolean (\'on\' by default, so a word is kept) are each found out (control)',
+  [spdOff.length, spdBefore.length, spdNone.length, spdWord.length].join(', ') + ' problems');
 
 /* ---- 4e. the background ------------------------------------------------------------------ */
 // One record after the Time tab's two, the last (the 44th): `background`, 'dark' by default (every
@@ -974,9 +1021,9 @@ var BG_BAD = [['Light', 'another case'], ['auto', 'another word'], ['night', 'an
 function bgProblems(store) {
   var out = [], keys = store.KEYS, dflt = {};
   store.RECORDS.forEach(function (r) { dflt[r.id] = r.default; });
-  // (it was the last until the sand's light came after it: section 4f; and Headphones: Spatial after that, section 4g)
-  if (keys.length !== 46 || keys[43] !== 'background' || keys[42] !== 'endsAt' || keys[44] !== 'sandLight' || keys[45] !== 'spatial')
-    out.push('the background is not the 44th record, right after endsAt and before only the sand\'s light and Headphones: Spatial: ' + keys.length + ' records, ' + keys.slice(-3).join(', '));
+  // (it was the last until the sand's light came after it: section 4f; and Headphones' two records after that, sections 4g and 4h)
+  if (keys.length !== 47 || keys[43] !== 'background' || keys[42] !== 'endsAt' || keys[44] !== 'sandLight' || keys[45] !== 'spatial' || keys[46] !== 'spatialDrift')
+    out.push('the background is not the 44th record, right after endsAt and before only the sand\'s light and Headphones\' two (spatial, spatialDrift): ' + keys.length + ' records, ' + keys.slice(-4).join(', '));
   if (dflt.background !== 'dark') out.push('the background\'s default is ' + show(dflt.background));
   [[SAVE_1_13, 'a save of 1.13.0'], [SAVE_1_10, 'a save of 1.10.0'], [Object.assign({}, SAVE_1_13, { shape: 'delta', sand: 'garnet', finish: 'copper', quick: '25,5,50,10,90,3', endsAt: true }), 'a save of 1.18.0']].forEach(function (c) {
     var old = quickLoad(store, c[0]), withBg = quickLoad(store, Object.assign({}, c[0], { background: 'hours' }));
@@ -1000,7 +1047,7 @@ function bgProblems(store) {
 }
 var bgp = bgProblems(S);
 check(bgp.length === 0,
-  'the background: the 44th record, after endsAt (only the sand\'s light and Headphones: Spatial after it), \'dark\' by default; a save of 1.13.0, 1.10.0 and 1.18.0 comes up dark, every other setting as it gives it; ' + BG_GOOD.join(', ') +
+  'the background: the 44th record, after endsAt (only the sand\'s light and Headphones\' two records after it), \'dark\' by default; a save of 1.13.0, 1.10.0 and 1.18.0 comes up dark, every other setting as it gives it; ' + BG_GOOD.join(', ') +
   ' kept as they are; ' + BG_BAD.length + ' other values (another case or word, empty, a name every object has, not a string) are dark, and saved so',
   bgp.slice(0, 4).join('; ') + (bgp.length > 4 ? ' (' + bgp.length + ' in all)' : ''));
 var bgAny = bgProblems(withValid('background', undefined));
@@ -1012,7 +1059,7 @@ check(bgAny.length >= 5 && bgLight.length >= 3 && bgFirst.length >= 1 && bgLoose
   [bgAny.length, bgLight.length, bgFirst.length, bgLoose.length].join(', ') + ' problems');
 
 /* ---- 4f. the sand's light ------------------------------------------------------------------ */
-// The 45th record, right after the background (only Headphones: Spatial after it, section 4g): `sandLight`, 'sunlit' by default (the sand lit by
+// The 45th record, right after the background (only Headphones' two records after it, sections 4g and 4h): `sandLight`, 'sunlit' by default (the sand lit by
 // one key light, as the app comes from 1.21.0), else 'soft' (the even light of before). A save from
 // before it comes up sunlit, every other setting as it gives it; any other value is sunlit, and saved so.
 var SL_BAD = [['Soft', 'another case'], ['sun', 'another word'], ['', 'an empty string'], ['toString', 'a name every object has'],

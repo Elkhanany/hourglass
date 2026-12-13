@@ -16,7 +16,7 @@
  *        and at the network through a route, also after a run, Tune, a theme, layered sand and a
  *        Reset; NOGPU's same route is the control), no engine, the CPU Sim is the sim; Tune offers
  *        no choice of sand (no row, switch or note for Real sand; Grain right after Layered sand;
- *        16 rows, with Headphones: Spatial), the colophon followed by the version line at the Sand tab's foot, and nothing
+ *        16 rows, with Headphones), the colophon followed by the version line at the Sand tab's foot, and nothing
  *        else after the colophon (no line, no "Copy a report", nothing by any other name); Grain
  *        and Real motion's crack sentence shown.
  *  NOGPU Real sand on, the real engine, in this Chromium (navigator.gpu, but no adapter): the
@@ -42,7 +42,7 @@
  *          ledger releases, landings come after the fall from the neck to the heap, events
  *          within their ranges, poured sand lands in the top bulb, and of the bed, in a glass
  *          that is not moved, nothing: no thumps, slams or slides, no landing buzz; and the
- *          sound's stage (Headphones: Spatial, 1.23.0) fed from the GPU sand as from the classic:
+ *          sound's stage (Headphones, 1.23.0) fed from the GPU sand as from the classic:
  *          the turn, the upper bulb's share, the slide's bulb, flat, the rush and leak in the
  *          glass, each landing in the glass's own frame (control: the tree of 1.22.1, --root);
  *        - census every 15 frames through the engine's audit(), no errors.
@@ -439,7 +439,7 @@ async function testOff(s, env) {
           !document.getElementById('fallback-why') && !document.getElementById('realsand-report') && window.__sandFoot().length === 0, foot: window.__sandFoot(),
         rows: document.querySelectorAll('#sheet-settings .row').length };
     });
-    // (until 1.22.0 the row "Real sand", a switch, sat here between Layered sand and Grain; Tune had 16 rows then, and has again from 1.23.0, with Headphones: Spatial)
+    // (until 1.22.0 the row "Real sand", a switch, sat here between Layered sand and Grain; Tune had 16 rows then, and has again from 1.23.0, with Headphones)
     s.check('OFF: Tune offers no choice of sand: no row, switch or note for Real sand, no row that names Real sand or the classic sand; Grain and its choices right after Layered sand; ' +
             'at the Sand tab\'s foot the colophon and then the version line, and nothing else after the colophon (no line for the classic sand standing in, from 1.22.1, nor anything by any other name); Tune has 16 rows (the Sand tab\'s Light, the Sound tab\'s three, the Time tab\'s Show when it ends and the Glass tab\'s Background among them)',
             !ui.switch && !ui.row && !ui.note && !ui.named && ui.grainNext && ui.footClear && ui.rows === 16, JSON.stringify(ui));
@@ -519,7 +519,7 @@ async function testMock(s, env) {
         tailMin: 1, fillMax: 0, buzz10: 0, stage: { frames: 0, bad: 0, evG: 0, first: null } };
       A.update = function (st) {
         var now = performance.now(), f = Hg.sim.frame;
-        // the stage's feeds (Headphones: Spatial, 1.23.0), in the glass's own frame, from the GPU sand as from the classic
+        // the stage's feeds (Headphones, 1.23.0), in the glass's own frame, from the GPU sand as from the classic
         var G = R.stage, why = '', sm = Hg.sim, k = Math.cos(st.turn);
         G.frames++;
         if (!(typeof st.turn === 'number' && isFinite(st.turn) && Math.abs(st.turn - (sm.angle + sm.tilt)) < 1e-9)) why += ' turn ' + st.turn;
@@ -624,7 +624,7 @@ async function testMock(s, env) {
             snd.ev > 100 && snd.evBad === 0 && snd.tailMin < 0.2 && Math.abs(snd.fillMax - snd.full) < 0.002,
             JSON.stringify({ ev: snd.ev, bad: snd.evBad, tailMin: snd.tailMin, fillMax: snd.fillMax, allBelow: snd.full }));
     s.check('SOUND: poured sand lands in the top bulb (its events marked so)', snd.evTop > 0, snd.evTop + ' events');
-    s.check('SOUND: the sound\'s stage is fed from the GPU sand as from the classic (Headphones: Spatial, 1.23.0): every frame the glass\'s turn, its upper bulb\'s share, the sliding sand\'s bulb, whether the phone lies flat, the rush and the leak in the glass, and each landing in the glass\'s own frame (the place heard, turned back)',
+    s.check('SOUND: the sound\'s stage is fed from the GPU sand as from the classic (Headphones, 1.23.0): every frame the glass\'s turn, its upper bulb\'s share, the sliding sand\'s bulb, whether the phone lies flat, the rush and the leak in the glass, and each landing in the glass\'s own frame (the place heard, turned back)',
             snd.stage.frames > 300 && snd.stage.evG > 100 && snd.stage.bad === 0, JSON.stringify(snd.stage));
     s.check('SOUND: a glass that is not moved: nothing for the bed\'s thumps, slams and slides, no landing buzz (SOUNDS has the glass that is)',
             snd.thump === 0 && snd.slam === 0 && snd.slides === 0 && snd.buzz10 === 0, JSON.stringify({ thump: snd.thump, slam: snd.slam, slides: snd.slides, buzz: snd.buzz10 }));
