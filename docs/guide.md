@@ -360,8 +360,11 @@ one chosen; the arrow keys, `Home` and `End` choose another in it.
   and the glow eases back to rest when the glass is paused, finished or
   reset. It works in Zen and Full Zen; with *Reduce Motion* the glow only
   brightens and dims. A Calm pattern (see *Patterns* below) lights the glow
-  in its own rhythm, or keeps it off, without changing this switch or its
-  pace; touch either and the pattern ends, and they rule again.
+  in its own rhythm, or keeps it off. While it does, the switch shows what
+  the glow does, with *Set by the pattern* and the pattern's name under it,
+  but your own setting and pace are kept. Touch either and the pattern ends,
+  and they rule again; the switch pressed asks for the other of what it
+  showed (on under Coherent breathing: off; off under a Quiet sit: on).
 - **Full Zen**: Zen hides the controls completely instead of dimming them
   (a pinch, `Esc` or a double-click of the background still brings them back).
 - **Touch: Haptics**: a light tick from taps on the glass, buttons and
@@ -704,19 +707,21 @@ when a rest begins, and when it ends the glass does not turn: the sand fades
 away below and returns above, in the same time.
 
 The first time a rest begins after the app is opened, a note says *Resting.
-Flip to start the next round*. In a rest:
+Flip to start the next round* (in the last rest or the long break, *Resting.
+Flip to start again*). In a rest:
 
 - **Flip**, a turn of the glass by hand, or the phone turned over (*Real
-  motion*) is back to work at once, running: the next round begins, with no
-  bowl. In the last rest or the long break the whole sequence begins again
-  at round 1, with no completion bowl. By **Flip** or by hand the readout
-  rolls from the rest's time to the work's as the glass turns; turned by the
-  phone, it steps to it. A paused rest goes back to work running too: a
-  rest is the one place where turning the phone sets a glass running. A
-  hand that takes the glass past half a turn and brings it back leaves the
-  rest and its time as they were.
+  motion*) is back to work at once: the next round begins, with no bowl. In
+  the last rest or the long break the whole sequence begins again at round
+  1, with no completion bowl. By **Flip** or by hand the readout rolls from
+  the rest's time to the work's as the glass turns; turned by the phone, it
+  steps to it. By **Flip** or by hand the next work runs, even out of a
+  paused rest, but Pause pressed while the glass turns leaves it paused.
+  Turning the phone over in a rest starts the next round, and a paused glass
+  stays paused. A hand that takes the glass past half a turn and brings it
+  back leaves the rest and its time as they were.
 - **Sand** adds none: a tap or a hold on it says *Resting until the next
-  round*.
+  round* (in the last rest or the long break, *Resting until time is up*).
 - Pause stops the rest's clock and Start takes it up again. **Reset** goes
   back to the start of the sequence, not started. *Keep screen awake* holds
   through a rest, and *Show when it ends* gives the rest's end (*Rest · 1 of

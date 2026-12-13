@@ -784,17 +784,20 @@ alone: the glass stands with its sand below and no sand is metered
 few grains still above as the rest begins fall through, and the neck is
 then shut; Real sand is shown a paused glass with no end (`Tview`), so the
 graphics chip idles. In a rest the rules above have their exceptions. A
-turn, by the Flip button, a hand or the phone, is back to work at once,
-running, whether the rest ran or was paused (`seqSwapped`: the next round,
-and from the last rest or the long break round 1 of a new run, with no
-bowl): the one place where the phone's turn sets a glass running. The time
+turn, by the Flip button, a hand or the phone, is back to work at once
+(`seqSwapped`: the next round, and from the last rest or the long break
+round 1 of a new run, with no bowl). By the Flip button or a hand it is
+running, whether the rest ran or was paused, unless Pause was pressed while
+the glass turned (`flip.paused`): then paused. The phone's turn starts
+nothing: a paused rest goes on to the next work paused (`tiltSwap`). The time
 is not swapped with the glass (`swapEnds` and `tiltSwap` leave `T.rem` as
 it is in a rest), so a hand that takes the glass past half a turn and
 brings it back leaves the rest's time as it was; as the glass turns on the
 screen the readout rolls from the rest's time to the next work's
 (`turnedMs`). A phone on its side does not stop a rest's clock: no sand is
 waiting to fall. **Sand** pours none and says *Resting until the next
-round* (30 ms buzz, once a hold). And nothing is re-timed (below), since no
+round* (in the last rest or the long break, *Resting until time is up*:
+`lastRest`; 30 ms buzz, once a hold). And nothing is re-timed (below), since no
 sand runs. The sequence's own turn comes only after a rest, as its bowl
 blooms; a work phase's end has none (until 1.25.0 it had, and the rest ran
 as sand).

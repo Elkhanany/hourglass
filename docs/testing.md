@@ -812,8 +812,29 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   sit keeps it off with the switch on, new parts on a glow that is
   breathing begin again), SIGH (half at 2.5 s, full at 3.5 s, at rest at
   10 s), PACES (Calm, Box and 4-7-8 part by part as 9426982 breathes them),
-  BEGIN and HALF (`#breath.half`: opacity 0.75 and scale 1.07, no scale with
-  Reduce Motion). `app-realsand`'s REAL-REST checks the GPU sand's view of the
+  BEGIN (the person's paces back-dated by the parts before the first
+  out-breath; a pattern's light at its glass's own time) and HALF
+  (`#breath.half`: opacity 0.75 and scale 1.07, no scale with Reduce
+  Motion). The fix round's timing has its own cases, their controls
+  84f5fe1's `app.js` (1.25.0 before it) where it shows the fault, and one
+  change that undoes the fix: TURN-REST (Pause pressed while the
+  Flip turns a rest over lands the next work paused; the phone's turn of a
+  paused rest leaves the next work paused, of the last rest round 1 paused,
+  no completion bowl; of a running rest, running), WISH (a pattern chosen
+  150 or 600 ms after a quick pill on a running glass, and under Reduce
+  Motion: the new glass waits), IN-STEP (a pattern's light where its glass
+  is, to 120 ms, at the start and after a reload, a pause, a time hidden
+  and a turn; Box ends as its breath out ends, 4-7-8 after its fourth),
+  LAST-REST (a one-round glass's rest and the long break say "Resting. Flip
+  to start again" and, to a hold, "Resting until time is up"; a first rest
+  as before; the once-only toast on screen 3.6 to 4.6 s), HALF-ON (the
+  person's pace pressed over Cyclic sighing's half-swelled glow: no jump),
+  SWITCH (Tune's breathing switch under a Calm pattern shows what the light
+  does, with "Set by the pattern: <name>" under it; one press ends the
+  pattern and asks for the other, the four cases; the line takes no room
+  otherwise and is the description's colour in both looks) and IDS (the
+  app's nine pattern ids are the settings store's, and no other).
+  `app-realsand`'s REAL-REST checks the GPU sand's view of the
   clock through a rest (`Tview`: running at 00:00 for the bowl and the
   settle, then paused with no end, asleep).
   `app-realsand` covers Real sand in this harness, which has no WebGPU
