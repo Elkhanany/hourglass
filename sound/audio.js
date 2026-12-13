@@ -3844,9 +3844,11 @@
     this._restOn = on;
     if (!this.ready || this.ctx.state !== 'running') return;
     var t = this.ctx.currentTime, birds = this.restSound === 'birds', at = inS >= 0 ? t + inS : -1, R = this._rp, w = this._restWant;
-    var q = at < 0 ? -1 : Math.round(at * 4);        // (a schedule a quarter second later or sooner is the same one)
-    if (w && w.on === on && w.mode === this.restSound && w.at === q && w.lv === this.ambLevel) return;   // (nothing new for the collector, every frame)
-    this._restWant = { on: on, mode: this.restSound, at: q, lv: this.ambLevel };
+    // A schedule within a quarter second of the one that stands is the same one: measured from that one, not on a
+    // grid (the page's clock and the context's differ by milliseconds, and a grid's edge would tell them apart).
+    var same = w && w.on === on && w.mode === this.restSound && w.lv === this.ambLevel && (at < 0 ? w.at < 0 : w.at >= 0 && Math.abs(at - w.at) < 0.25);
+    if (same) return;                                // (nothing new for the collector, every frame)
+    this._restWant = { on: on, mode: this.restSound, at: at, lv: this.ambLevel };
     var two = function (p, inV, tIn, tOut) {
       var segs = [[t, on ? inV : 0, on ? tIn : tOut]];
       if (at >= 0) segs.push([at, on ? 0 : inV, on ? tOut : tIn]);

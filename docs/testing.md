@@ -648,7 +648,9 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   low-passed at 900 Hz comes in at -10 dB (τ 1.5 s in, 0.8 s back), set
   again at once when the context runs again, the same with no
   `cancelAndHoldAtTime`, Birds chosen mid-rest heard at once, a change said
-  ahead (a hidden page) at its time, ten calls what one makes. BIRDS: under
+  ahead (a hidden page) at its time, ten calls what one makes, and the same
+  end said again from a clock a few milliseconds off (the page's against the
+  context's) sets nothing again wherever it falls. BIRDS: under
   8 MB, never on the stage with Headphones: Spatial on, fades τ 1.0 s in and
   0.5 s out then exactly 0, Pause closes their course, the Ambience slider
   moves them, eleven phrases all different. BIRD-GATE: in 450 s never two

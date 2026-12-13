@@ -78,6 +78,8 @@ var COPIES = {
   NoRestNow: [['      this._restNow();                 // (the rest', '      // (the rest']],
   // a schedule ahead ignored
   NoAhead: [['      if (at >= 0) segs.push([at, on ? 0 : inV, on ? tOut : tIn]);', '']],
+  // the memo's schedule told apart on a quarter-second grid (not from the one that stands): an edge of it and two clocks a few ms apart
+  Grid: [['Math.abs(at - w.at) < 0.25', 'Math.round(at * 4) === Math.round(w.at * 4)']],
   // the birds put on the stage's room when it is on
   BirdsOnStage: [['var bW = this._birdWet = G(BIRD.wet); this.birdEnd.connect(bW); bW.connect(this.conv);',
                   'var bW = this._birdWet = G(BIRD.wet); this.birdEnd.connect(bW); bW.connect(this.conv); this.__bw = bW;'],
@@ -521,6 +523,29 @@ async function main() {
       return { d1: (await s(1)).reads, d10: (await s(10)).reads };
     });
     control(!tenOk(mmT), 'SOFT: ten calls the same as one (ten calls that each start the glide again, later each time)', JSON.stringify(mmT.d10.map(function (q) { return +q.duck.toFixed(6); })));
+    // the same end said eleven times as a hidden page's interval says it (every 0.4 s, each from a clock a few ms off the
+    // context's: 18 ms between the least and the most, as measured in app-patterns' HIDDEN), counted on the gains themselves
+    var memo = function (E) {
+      return P.evaluate(function (E) {
+        var J = [0.007, 0.002, -0.001, 0.017, -0.004, 0.009, -0.002, 0.004, -0.006, 0.012, 0.001];
+        var run = function (endAt, jit) {
+          var n = 0, x = Object.create(window[E].prototype), i, t, out = [];
+          var param = function () { var p = {}; ['setValueAtTime', 'setTargetAtTime', 'cancelScheduledValues', 'cancelAndHoldAtTime'].forEach(function (m) { p[m] = function () { n++; }; }); return p; };
+          var course = function () { return { g: param(), v: 0, t: 0, seg: [[0, 0, 0.001]] }; };
+          x.ready = true; x.ctx = { state: 'running', currentTime: 2 }; x.restSound = 'soft'; x.ambLevel = 0.5; x._restWant = null;
+          x._rp = { duck: course(), soft: course(), bird: course() };
+          for (i = 0; i < 11; i++) { t = 2 + 0.4 * i; x.ctx.currentTime = t; x.setRest(true, endAt + jit[i % jit.length] - t); out.push(n); }
+          return out;
+        };
+        return { edge: run(11.875, J), mid: run(11.75, J), moved: run(11.75, [0, 0, 0, 0, 0, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4]) };
+      }, E);
+    };
+    var memoOk = function (m) { return m.edge[0] > 0 && m.edge[10] === m.edge[0] && m.mid[10] === m.mid[0] && m.moved[4] === m.moved[0] && m.moved[5] > m.moved[4] && m.moved[10] === m.moved[5]; };
+    var memoSay = function (m) { return 'calls on the gains after each: an end at 11.875 s (a quarter-second edge) ' + m.edge.join(' ') + '; at 11.75 s ' + m.mid.join(' ') + '; moved 0.4 s at the sixth ' + m.moved.join(' '); };
+    var mo = await memo('HourglassAudio');
+    check(memoOk(mo), 'SOFT: the same end said again from a clock a few ms off sets nothing again, wherever it falls; an end moved 0.4 s is set once more', memoSay(mo));
+    var moG = await memo('HourglassAudioGrid');
+    control(!memoOk(moG), 'SOFT: the same end said again (a copy that tells schedules apart on a quarter-second grid)', memoSay(moG));
 
     /* BIRDS */
     var bm = await birdsCase(P, 'HourglassAudio');
