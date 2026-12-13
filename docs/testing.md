@@ -653,9 +653,15 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   context's) sets nothing again wherever it falls. BIRDS: under
   8 MB, never on the stage with Headphones: Spatial on, fades τ 1.0 s in and
   0.5 s out then exactly 0, Pause closes their course, the Ambience slider
-  moves them, eleven phrases all different. BIRD-GATE: in 450 s never two
-  phrases at once, starts 6, 9 or 12 s apart, nothing the same again before
-  429 s, two renders the same samples. BIRD-LVL: the birds' 50 ms peak 12 ±
+  moves them, eleven phrases all different, the first and last 0.1 s of
+  every slot silent (both seams of the loop among them), none made before
+  the engine is ready and any made set playing once it is (84f5fe1's engine
+  as its control). BIRD-GATE: in 450 s never two phrases at once, each where
+  the plan puts it in its slot (within 0.1 s) and the heard slots 2, 3 or 4
+  apart, the gaps from start to start over five minutes no cycle (more than
+  four values, no period of 1 to 8 gaps; its control has every phrase 0.3 s
+  in, as before), the whole order the same again only at 429 s, two renders
+  the same samples. BIRD-LVL: the birds' 50 ms peak 12 ±
   2 dB under the waters' median long-term level, centroid 1.5 to 6 kHz,
   nothing above 7 kHz within 30 dB of the peak, the phrases made at
   22.05 kHz and at 44.1 kHz alike within 1 dB below 7 kHz (nothing folded).
@@ -785,8 +791,20 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   end, and both), LEGACY (sessions saved before 1.25.0), TOASTS and RM,
   and the sound of a rest in the app: SOFT (the frame says the rest), HIDDEN
   (a hidden page, no frames: the change set ahead for the clock's own ends,
-  the settle not waited for; paused in the rest it stays) and BIRDS (Tune's
-  *At rest*, nothing made at a launch, made at a Start, let go with Softer).
+  the settle not waited for; paused in the rest it stays), END (the end of a
+  sequence's last rest: the dry water never comes back above where it was
+  at the end, Softer and Birds, shown and hidden, a long break, and past the
+  moment the rest's sound ends; the next Start or a reset puts the rest's
+  gains back at exactly 0) and BIRDS (Tune's *At rest*, nothing made at a
+  launch, made at a Start, let go with Softer; a running sequence found at a
+  launch makes no birds before a touch and plays them in its rest after one,
+  heard above 1.5 kHz; Birds pressed in Tune heard for about 8 s, the water
+  as it was, then let go with a plain glass, and Softer ends it; with no
+  water the Ambience level row is there with Birds). SOFT's checks in a
+  work and in the next one have controls of their own (the frame saying a
+  rest all through, the gains left on their asymptote); the next one is read
+  at 8.5τ by the context's clock, since past 10τ Chromium puts a setTarget on
+  its target by itself and that control could not fail.
   Every check there has a control that must fail: 9426982's `app.js`
   served in place of the tree's, or a fault put into it (`--nocontrol`
   skips them). The same suite holds the Patterns pill, each case with its

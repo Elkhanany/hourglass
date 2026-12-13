@@ -14,17 +14,20 @@
  *  BIRDS      the birds' PCM (≤ 8 MB, the ambience's cap); routed to the compressor and the room,
  *             never to the stage, with Headphones: Spatial on; their fade in (63 % at 1.0 s) and out
  *             (37 % at 0.5 s); Pause in a rest takes their course to 0, as the ambience's; the
- *             Ambience slider moves them; the eleven phrases all differ
- *  BIRD-GATE  450 s of the birds: never two phrases at once, starts 6, 9 or 12 s apart, nothing
- *             the same again before 429 s, and two renders the same samples
+ *             Ambience slider moves them; the eleven phrases all differ; the first and last 0.1 s
+ *             of every slot silent; none made before the engine is ready, and any made set playing
+ *             once it is (asked for before: made then)
+ *  BIRD-GATE  450 s of the birds: never two phrases at once, each where the plan puts it in its slot
+ *             and the heard slots 2, 3 or 4 apart, the gaps from start to start no cycle over 5
+ *             minutes, the whole order the same again only at 429 s, and two renders the same samples
  *  BIRD-LVL   their 50 ms peak 12 ± 2 dB under the median of the five waters' long-term level at the
  *             same Ambience level; their phrases' spectral centroid 1.5 to 6 kHz; nothing above 7 kHz
  *             within 30 dB of their peak; the phrases made at 22.05 kHz and at 44.1 kHz agree within
  *             1 dB below 7 kHz (nothing folded down)
  *
- * Each check has a control: 9426982's engine (where it has no rest at all), or a copy of this one
- * with one change that undoes the part checked; the same check must fail on it ("control failed as
- * expected").
+ * Each check has a control: 9426982's engine (where it has no rest at all), 84f5fe1's (the birds
+ * before this round's fixes), or a copy of this one with one change that undoes the part checked;
+ * the same check must fail on it ("control failed as expected").
  *
  *   node tools/test/audio-rest.test.js [--port <n>] [--measure]      (default $PORT, else 8803)
  *                                     --measure: print the levels only (for setting BIRD.K)
@@ -43,6 +46,7 @@ for (var ai = 0; ai < argv.length; ai++) {
 }
 var ORIGIN = 'http://127.0.0.1:' + PORT;
 var OLD = '9426982';
+var PRE = '84f5fe1';                 // the engine before the sound round's fixes (the birds made before the engine was ready)
 
 var count = 0, failures = 0;
 function check(ok, what, detail) {
@@ -85,14 +89,18 @@ var COPIES = {
                   'var bW = this._birdWet = G(BIRD.wet); this.birdEnd.connect(bW); bW.connect(this.conv); this.__bw = bW;'],
                  ['    this._ambWet.disconnect(this.conv); this._ambWet.connect(S.conv);', '    this._ambWet.disconnect(this.conv); this._ambWet.connect(S.conv); if (this.__bw) { this.__bw.disconnect(this.conv); this.__bw.connect(S.conv); }']],
   // the birds' fades twice as slow
-  SlowFade: [["tauIn: 1.0, tauOut: 0.5\n", "tauIn: 2.0, tauOut: 1.0\n"]],
+  SlowFade: [["tauIn: 1.0, tauOut: 0.5,\n", "tauIn: 2.0, tauOut: 1.0,\n"]],
   // the birds' course left open on Pause (the bus not followed)
   NoCourse: [["    if (this.birdCourse) this._set('birdC'", "    if (this.birdCourse && bo) this._set('birdC'"]],
   // the birds' level fixed, whatever the slider
-  FixedLevel: [['two(R.bird, birds ? BIRD.K * this._ambGain() : 0', 'two(R.bird, birds ? BIRD.K * 0.389 : 0']],
+  FixedLevel: [['var kb = birds ? BIRD.K * this._ambGain() : 0;', 'var kb = birds ? BIRD.K * 0.389 : 0;']],
   // two phrases the same
-  SamePhrase: [['    for (k = 0; k < BIRD.phrases; k++) birdPhrase(sr, plan, k, L, R, Math.round((k * BIRD.slot + BIRD.at) * sr));',
-                '    plan[3] = plan[1];\n    for (k = 0; k < BIRD.phrases; k++) birdPhrase(sr, plan, k, L, R, Math.round((k * BIRD.slot + BIRD.at) * sr));']],
+  SamePhrase: [['    for (k = 0; k < BIRD.phrases; k++) birdPhrase(sr, plan, k, L, R, Math.round((k * BIRD.slot + plan[k].at) * sr));',
+                '    plan[3] = plan[1];\n    for (k = 0; k < BIRD.phrases; k++) birdPhrase(sr, plan, k, L, R, Math.round((k * BIRD.slot + plan[k].at) * sr));']],
+  // every phrase at the same place in its slot (0.3 s in, as until this round): the gaps from start to start a cycle of four
+  FixedAt: [['    out[k].at = U(BIRD.room, BIRD.slot - BIRD.room - (last.t + last.d));', '    out[k].at = 0.3;']],
+  // each phrase pushed to the end of its slot: its last note runs into the slot's last 0.1 s (and the loop's seam)
+  NoRoom: [['    out[k].at = U(BIRD.room, BIRD.slot - BIRD.room - (last.t + last.d));', '    out[k].at = BIRD.slot - 0.02 - (last.t + last.d);']],
   // the gate open in two slots side by side
   Adjacent: [['on: [0, 2, 5, 9]', 'on: [0, 1, 5, 9]']],
   // the gate as long as the phrases' loop: the same sequence every 33 s
@@ -341,10 +349,52 @@ async function birdsCase(P, E) {
         envs.push(e.join(','));
       }
       out.phrases = envs;
+      // what sounds in the first and the last 0.1 s of each slot (the loop's two seams among them): the largest sample
+      var edge = Math.round(0.1 * B.sr), loud = 0;
+      for (k = 0; k < B.phrases; k++) for (i = 0; i < edge; i++) [k * per + i, (k + 1) * per - 1 - i].forEach(function (q) { loud = Math.max(loud, Math.abs(song[0][q]), Math.abs(song[1][q])); });
+      out.edges = loud;
     }
     out.errs = window.__errs.slice();
     return out;
   }, E);
+}
+
+/** The birds and the engine being ready (S1): asked for before, made after; made before, wired after; made and not playing, wired when asked. */
+async function readyCase(P, E) {
+  return P.evaluate(async function (E) {
+    var out = {}, A = window[E], S = A._birdSynth;
+    window.__errs = [];
+    var fresh = function () { var a = new A(); a.ctx = new OfflineAudioContext(2, 48000, 48000); a.volume = 0.8; a._finishPrep(); return a; };
+    var state = function (a) { var b = a._birds; return b ? (b.srcs ? 'playing' + (b.srcs.length === 2 ? '' : ' (' + b.srcs.length + ' sources)') : b.raw ? 'made, not playing' : 'being made') : 'none'; };
+    var settle = async function (a) { for (var n = 0; n < 200 && a._birds && a._birds.job; n++) await new Promise(function (r) { setTimeout(r, 20); }); };
+    try {
+      // asked for before the engine is ready (a running sequence found at a launch, before any touch)
+      var a = fresh();
+      a.setRestSound('birds'); a.prepareRest(true);
+      await new Promise(function (r) { setTimeout(r, 200); });
+      out.before = state(a);
+      a._build(); await settle(a);
+      out.after = state(a);
+      // made before the engine was (as a test makes them at once), then the engine built
+      var b = fresh();
+      b.setRestSound('birds'); b._birdsNow();
+      out.early = state(b);
+      b._build();
+      out.earlyAfter = state(b);
+      // made and not playing, the engine ready: asked for again
+      var c = fresh();
+      c._build(); c.setRestSound('birds');
+      c._birds = { raw: { song: S.song(S.BIRD.sr, S.BIRD.seed), gate: S.gate(S.BIRD.gateSr) } };
+      c.prepareRest(true);
+      out.raw = state(c);
+    } catch (e) { out.thrown = String(e && e.message || e); }
+    out.errs = window.__errs.slice();
+    return out;
+  }, E);
+}
+function readyOk(m) {
+  return { ok: !m.thrown && m.before === 'none' && m.after === 'playing' && m.earlyAfter === 'playing' && m.raw === 'playing' && m.errs.length === 0,
+           detail: m.thrown || ('asked before the engine was ready: ' + m.before + ', then once it is: ' + m.after + '; made before it: ' + m.early + ', then once it is: ' + m.earlyAfter + '; made, not playing, asked again: ' + m.raw + (m.errs.length ? '; ' + m.errs.join(' | ') : '')) };
 }
 
 async function gateCase(P, E, twice) {
@@ -356,6 +406,9 @@ async function gateCase(P, E, twice) {
     var env = window.__env(x), pk = -200, i;
     for (i = 0; i < env.length; i++) if (env[i] > pk) pk = env[i];
     var out = { t0: t0, peak: pk, n: env.length, env: Array.prototype.slice.call(env) };
+    // where the plan puts each phrase in its slot (s; none in an engine without it)
+    var S = window[E]._birdSynth;
+    out.at = S ? S.plan(S.BIRD.seed).map(function (p) { return p.at; }) : null;
     if (a[1]) {
       var y = await R(E, o), same = true;
       for (i = 0; i < x.L.length && same; i++) if (x.L[i] !== y.L[i] || x.R[i] !== y.R[i]) same = false;
@@ -383,9 +436,23 @@ function gateOk(m) {
   // phrases (several notes) are one onset per slot: the first run in each slot
   var bySlot = {};
   onsets.forEach(function (t) { var k = Math.floor((t - m.t0 + 0.06) / 3); if (!(k in bySlot)) bySlot[k] = t; });
-  var starts = Object.keys(bySlot).map(Number).sort(function (a, b) { return a - b; }).map(function (k) { return bySlot[k]; });
+  var slots = Object.keys(bySlot).map(Number).sort(function (a, b) { return a - b; });
+  var starts = slots.map(function (k) { return bySlot[k]; });
   for (i = 1; i < starts.length; i++) gaps.push(+(starts[i] - starts[i - 1]).toFixed(2));
-  var badGap = gaps.filter(function (g) { return !(Math.abs(g - 6) <= 0.1 || Math.abs(g - 9) <= 0.1 || Math.abs(g - 12) <= 0.1); });
+  // each phrase where the plan puts it (slot k holds phrase k mod 11, `at` s in; ±0.1 s: 50 ms frames, a soft first note),
+  // and the heard slots 2, 3 or 4 apart
+  var offAt = [], badStep = [];
+  slots.forEach(function (k, j) {
+    var want = m.at ? m.t0 + 3 * k + m.at[k % 11] : NaN;
+    if (!(Math.abs(starts[j] - want) <= 0.1)) offAt.push('slot ' + k + ' at ' + starts[j].toFixed(2) + ' s, not ' + (m.at ? want.toFixed(2) : '?'));
+    if (j && [2, 3, 4].indexOf(k - slots[j - 1]) < 0) badStep.push(slots[j - 1] + '→' + k);
+  });
+  // the gaps from start to start over 5 minutes: no cycle (more than four values, told apart at 0.1 s, and no period of 1 to 8 gaps)
+  var g5 = gaps.filter(function (g, j) { return starts[j + 1] < m.t0 + 6 + 300; });
+  var kinds = [];
+  g5.forEach(function (g) { if (!kinds.some(function (v) { return Math.abs(v - g) <= 0.1; })) kinds.push(g); });
+  var periods = [];
+  for (var pp = 1; pp <= 8; pp++) { var same = g5.length > 2 * pp; for (var q = 0; same && q + pp < g5.length; q++) if (Math.abs(g5[q] - g5[q + pp]) > 0.1) same = false; if (same) periods.push(pp); }
   // no period below 429 s: the envelope against itself shifted by every whole number of slots below it
   var per = 60, sh, worst = null, n = m.env.length, e = m.env;
   function diff(sh) {
@@ -397,7 +464,8 @@ function gateOk(m) {
   var at429 = diff(Math.round(429 / 0.05));
   return {
     one: { ok: runs.length > 20 && inOne.length === 0 && m.errs.length === 0, detail: runs.length + ' stretches of sound above ' + thr.toFixed(1) + ' dBFS (40 dB under the peak), ' + (inOne.length ? 'across two slots: ' + inOne.slice(0, 4).join(', ') : 'each within one slot') },
-    spacing: { ok: starts.length >= 40 && badGap.length === 0, detail: starts.length + ' phrases; spacings ' + gaps.filter(function (g, k, all) { return all.indexOf(g) === k; }).sort().join(', ') + ' s' + (badGap.length ? '; OFF: ' + badGap.slice(0, 5).join(', ') : '') },
+    spacing: { ok: starts.length >= 40 && offAt.length === 0 && badStep.length === 0, detail: starts.length + ' phrases; ' + (offAt.length ? 'OFF the plan: ' + offAt.slice(0, 3).join('; ') : 'each within 0.1 s of where the plan puts it') + '; ' + (badStep.length ? 'slots not 2 to 4 apart: ' + badStep.slice(0, 5).join(', ') : 'the heard slots 2, 3 or 4 apart') },
+    gaps: { ok: g5.length >= 25 && kinds.length > 4 && periods.length === 0, detail: g5.length + ' gaps in 5 minutes, ' + kinds.length + ' values (told apart at 0.1 s, ' + kinds.slice().sort(function (a, b) { return a - b; }).map(function (v) { return v.toFixed(2); }).join(' ') + ')' + (periods.length ? '; REPEATING every ' + periods.join(', ') + ' gaps' : '; no period of 1 to 8 gaps') + ': ' + g5.slice(0, 12).join(' ') + ' …' },
     period: { ok: worst && worst[1] > 3 && at429 < 0.5, detail: 'the closest shift below 429 s is ' + (worst ? worst[0] + ' s, ' + worst[1].toFixed(2) + ' dB apart on average' : 'none') + '; at 429 s ' + at429.toFixed(3) + ' dB' }
   };
 }
@@ -458,7 +526,7 @@ async function main() {
   var browser = await chromium.launch();
   var errors = [];
   try {
-    var scripts = { '/__base-audio.js': named(base.show(OLD, AUDIO), 'HourglassAudioBase') };
+    var scripts = { '/__base-audio.js': named(base.show(OLD, AUDIO), 'HourglassAudioBase'), '/__pre-audio.js': named(base.show(PRE, AUDIO), 'HourglassAudioPre') };
     Object.keys(COPIES).forEach(function (k) { scripts['/__' + k + '.js'] = copy('HourglassAudio' + k, COPIES[k]); });
     var P = await browser.newPage();
     P.on('pageerror', function (e) { errors.push(e.message); });
@@ -581,15 +649,26 @@ async function main() {
     check(phrOk(bm) && bm.errs.length === 0, 'BIRDS: the eleven phrases all differ (no two with the same 50 ms envelope)', bm.phrases ? bm.phrases.length + ' phrases, ' + bm.phrases.filter(function (p, i, all) { return all.indexOf(p) === i; }).length + ' different' : 'none');
     var bmP = await birdsCase(P, 'HourglassAudioSamePhrase');
     control(!phrOk(bmP), 'BIRDS: the phrases differ (a copy with two the same)', bmP.phrases ? bmP.phrases.filter(function (p, i, all) { return all.indexOf(p) === i; }).length + ' different' : 'none');
+    var edgeOk = function (m) { return m.edges === 0; };
+    check(edgeOk(bm), 'BIRDS: the first and last 0.1 s of every slot are digital silence (each phrase inside its slot; both seams of the loop silent)', 'the largest sample there: ' + bm.edges);
+    var bmR = await birdsCase(P, 'HourglassAudioNoRoom');
+    control(!edgeOk(bmR), 'BIRDS: silence at the slots\' ends (a copy with each phrase pushed to the end of its slot)', 'the largest sample there: ' + bmR.edges);
+    var rd = readyOk(await readyCase(P, 'HourglassAudio'));
+    check(rd.ok, 'BIRDS: none are made before the engine is ready; asked for before, they are made and playing once it is; any made are set playing', rd.detail);
+    var rdP = readyOk(await readyCase(P, 'HourglassAudioPre'));
+    control(!rdP.ok, 'BIRDS: the birds and the engine being ready (84f5fe1\'s engine)', rdP.detail);
 
     /* BIRD-GATE */
     var gm = await gateCase(P, 'HourglassAudio', true), go = gateOk(gm);
     check(go.one.ok, 'BIRD-GATE: in 450 s of the birds, never two phrases at once (each stretch of sound within one 3 s slot)', go.one.detail);
-    check(go.spacing.ok, 'BIRD-GATE: the phrases start 6, 9 or 12 s apart (±0.1 s)', go.spacing.detail);
-    check(go.period.ok, 'BIRD-GATE: nothing the same again before 429 s (7 min 9 s), and the same at 429 s', go.period.detail);
+    check(go.spacing.ok, 'BIRD-GATE: each phrase starts where the plan puts it in its slot (±0.1 s), and the heard slots are 2, 3 or 4 apart', go.spacing.detail);
+    check(go.gaps.ok, 'BIRD-GATE: over 5 minutes the gaps from start to start are no cycle (more than four values, no period of 1 to 8 gaps)', go.gaps.detail);
+    check(go.period.ok, 'BIRD-GATE: the whole order of phrases and silences comes round again only at 429 s (7 min 9 s): no shift below it matches', go.period.detail);
     check(gm.same === true, 'BIRD-GATE: two renders are the same samples', gm.same ? 'the same' : 'they differ');
     var goA = gateOk(await gateCase(P, 'HourglassAudioAdjacent', false));
     control(!goA.spacing.ok, 'BIRD-GATE: the spacing (a copy with the gate open in two slots side by side)', goA.spacing.detail);
+    var goF = gateOk(await gateCase(P, 'HourglassAudioFixedAt', false));
+    control(!goF.gaps.ok, 'BIRD-GATE: no cycle of gaps (a copy with every phrase 0.3 s into its slot, as before this round)', goF.gaps.detail);
     var goS = gateOk(await gateCase(P, 'HourglassAudioShortGate', false));
     control(!goS.period.ok, 'BIRD-GATE: no early repeat (a copy whose gate is as long as the phrases\' loop)', goS.period.detail);
 

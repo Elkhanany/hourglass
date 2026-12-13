@@ -61,11 +61,19 @@
  *  RM        Reduce Motion: no fade at a work's end, the fade at a rest's end as before.
  *  SOFT      the sound of a rest in the app (Softer): the ambience's soft path follows the glass
  *            standing for its rest, and is exactly as it was again once the next work has begun.
+ *  END       the end of a sequence's last rest: the dry water never comes back above where it was at
+ *            the end while the ambience recedes under the bowl (Softer and Birds, shown and hidden, a
+ *            long break, and past the moment the rest's sound ends); the next Start or a reset brings
+ *            the rest's gains back to exactly 0.
  *  HIDDEN    hidden a second before a work's end (no frames): the softening is scheduled for that
  *            end and the return for the rest's end (no settle); the interval's calls add nothing;
  *            shown again and paused in the rest, the sound stays at the rest's level.
  *  BIRDS     Tune's "At rest": Softer | Birds, saved and told; the birds are never made at a launch,
- *            made at the Start of a sequence with Birds chosen, and let go with Softer.
+ *            made at the Start of a sequence with Birds chosen, and let go with Softer. A running
+ *            sequence found at a launch: no birds before a touch, and after one they play in its rest
+ *            (heard above 1.5 kHz). Birds pressed in Tune is heard for about 8 s, the water as it was,
+ *            then let go with a plain glass; Softer ends it. With no water the Ambience level row is
+ *            there while Birds is chosen.
  *
  * The fix round's timing (against 84f5fe1's app.js, 1.25.0 before it, where that shows the fault, and
  * against one change that undoes the fix):
@@ -91,7 +99,7 @@
  * which the same check must fail.
  *
  *   (--record-paces prints PACE_FIXTURE again from 9426982's app.js.)
- *   node tools/test/app-patterns.test.js [--root <dir>] [--port <n>] [--only fit|pill|menu|q|hover|esc|scroll|choose|keep|untouched|light|sigh|paces|begin|half|stand|pour|fliprest|side|long|customh|away|legacy|toasts|rm|soft|hidden|birds|turnrest|wish|instep|lastrest|halfon|switch|ids] [--nocontrol]
+ *   node tools/test/app-patterns.test.js [--root <dir>] [--port <n>] [--only fit|pill|menu|q|hover|esc|scroll|choose|keep|untouched|light|sigh|paces|begin|half|stand|pour|fliprest|side|long|customh|away|legacy|toasts|rm|soft|end|hidden|birds|turnrest|wish|instep|lastrest|halfon|switch|ids] [--nocontrol]
  */
 'use strict';
 var fs = require('fs'), path = require('path');
@@ -749,7 +757,7 @@ async function rm(env, routes) {
 
 
 /* ---------------------------------------------------------------------- */
-/* The sound of a rest (sound/audio.js setRest; app.js restSounding, nextRestChangeS, restSoon) */
+/* The sound of a rest (sound/audio.js setRest, prepareRest, auditionBirds; app.js restSounding, nextRestChangeS) */
 var D_REST = Math.pow(10, -10 / 20) - 1;          // restDuck in a rest of Softer: the dry water at −10 dB
 function gains(t) {
   return t.eval(function () {
@@ -774,12 +782,22 @@ async function softApp(env, routes) {
     var r = await gains(t);
     await jumpTo(t, 1500);
     await until(t, function () { var H = window.Hourglass; return H.seq.phase === 2 && !H.seq.gap && !H.flip.active; }, 15000);
-    await sleep(7000);
-    var b = await gains(t);
+    // read 8.5τ after the rest's sound was ended (by the context's clock, as the engine set it), in the page: before
+    // 10τ, where Chromium puts a setTarget on its target of itself, so that a copy with no exact value can fail
+    var b = await t.eval(function () {
+      return new Promise(function (done) {
+        var a = window.Hourglass.audio, p = a._rp.duck, at = p.t + 8.5 * a.constructor.REST.tauOut;
+        (function look() {
+          if (a.ctx.currentTime < at) { setTimeout(look, 10); return; }
+          done({ duck: a.restDuck.gain.value, soft: a.restSoft.gain.value, running: a.isRunning(), phase: window.Hourglass.seq.phase,
+                 flip: window.Hourglass.flip.active, ctx: a.ctx.currentTime, since: +(a.ctx.currentTime - p.t).toFixed(3) });
+        })();
+      });
+    });
     out.push(result('work', 'in a work the soft path is shut: restDuck and restSoft exactly 0', w.running && w.duck === 0 && w.soft === 0, JSON.stringify(w)));
     out.push(result('rest', 'the glass standing for its rest: the dry water going down to −10 dB (restDuck past 60 % of the way to ' + D_REST.toFixed(3) + ' 3 s in) and the soft copy up',
       r.phase === 1 && r.duck < 0.6 * D_REST && r.soft > 0.6 * (1 + D_REST), JSON.stringify(r)));
-    out.push(result('back', 'in the next work, 8τ after its turn began: both exactly 0 again', b.phase === 2 && b.duck === 0 && b.soft === 0, JSON.stringify(b)));
+    out.push(result('back', 'in the next work, 8τ after its turn began (read at 8.5τ): both exactly 0 again', b.phase === 2 && b.duck === 0 && b.soft === 0, JSON.stringify(b)));
   } finally { await t.close(); }
   return out;
 }
@@ -839,7 +857,8 @@ async function birdsApp(env, routes) {
   var t = await env.open({ init: pageInit, routes: routes, storage: st });
   try {
     await sleep(2500);
-    var a = await t.eval(function () { var A = window.Hourglass.audio; return { mode: A.restSound, birds: A._birds, rest: window.Hourglass.seq.rest }; });
+    var a = await t.eval(function () { var A = window.Hourglass.audio, B = A._birds;   // (named, not the buffers: printed whole they are megabytes)
+      return { mode: A.restSound, birds: B ? (B.srcs ? 'playing' : B.job ? 'being made' : B.raw ? 'made, not playing' : 'made') : null, rest: window.Hourglass.seq.rest }; });
     out.push(result('boot', 'a launch with Birds and a sequence stored makes no birds (the mode only)', a.mode === 'birds' && a.rest === 300000 && a.birds === null, JSON.stringify(a)));
     await t.eval(function () { window.Hourglass.audio.unlock(); window.Hourglass.start(); });   // (as a first touch would: the sound engine made)
     var made = await until(t, function () { var b = window.Hourglass.audio._birds; return !!(b && b.srcs); }, 6000);
@@ -871,6 +890,182 @@ async function birdsApp(env, routes) {
       r2.on === 'soft' && r2.saved === 'soft' && r2.mode === 'soft' && !r2.birds,
       JSON.stringify({ before: r0, birds: r1, soft: r2 })));
   } finally { await t.close(); }
+  return out;
+}
+
+/** The birds as the engine has them, and their gains: (in the page) */
+function birdState(t) {
+  return t.eval(function () {
+    var a = window.Hourglass.audio, b = a._birds, H = window.Hourglass, S = a.constructor._birdSynth;
+    return { ready: !!a.ready, birds: b ? (b.srcs ? (b.srcs.length === 2 ? 'playing' : b.srcs.length + ' sources') : b.raw ? 'made, not playing' : 'being made') : 'none',
+             bird: a.birdBus ? a.birdBus.gain.value : null, course: a.birdCourse ? a.birdCourse.gain.value : null,
+             duck: a.restDuck ? a.restDuck.gain.value : null, soft: a.restSoft ? a.restSoft.gain.value : null,
+             kb: S && a.ready ? S.BIRD.K * a._ambGain() : null, state: H.timer.state, phase: H.seq.phase };
+  });
+}
+/**
+ * BIRDS, more (the sound round's fixes): a running sequence found at a launch with Birds makes nothing
+ * before a touch, and its birds play in its rest after one (heard above 1.5 kHz); Birds pressed in Tune
+ * is heard for about 8 s and let go after it with a plain glass; Softer ends that; the Ambience level
+ * row is there with Birds and no water.
+ */
+async function birdsMore(env, routes) {
+  var out = [], t, errs = [];
+  // a running sequence with Birds and no water, found at a launch
+  t = await env.open({ init: pageInit, routes: routes, storage: store({ ambience: 'none', restSound: 'birds', chime: false, durationMs: 20000, restMs: 30000, rounds: 2 }) });
+  try {
+    await sleep(1500);
+    await t.eval(function () { window.Hourglass.audio.unlock(); window.Hourglass.start(); });
+    await sleep(2500);
+    await t.eval(function () { window.dispatchEvent(new Event('pagehide')); });
+    await sleep(200);
+    await t.reload();
+    await sleep(3000);
+    var L = await birdState(t);
+    out.push(result('launch', 'a running sequence with Birds found at a launch: before any touch the engine is not made and no birds are', L.state === 'running' && !L.ready && L.birds === 'none', JSON.stringify(L)));
+    await t.eval(function () { window.Hourglass.audio.unlock(); });                      // (the first touch)
+    await until(t, function () { var b = window.Hourglass.audio._birds; return !!(b && b.srcs); }, 6000);
+    // the output above 1.5 kHz (two 2nd-order highpasses), its level every 100 ms
+    await t.eval(function () {
+      var a = window.Hourglass.audio, c = a.ctx, h1 = c.createBiquadFilter(), h2 = c.createBiquadFilter(), an = c.createAnalyser(), buf = new Float32Array(2048), lv = window.__hi = [];
+      h1.type = h2.type = 'highpass'; h1.frequency.value = h2.frequency.value = 1500; an.fftSize = 2048;
+      a.out.connect(h1); h1.connect(h2); h2.connect(an);
+      window.__hiIv = setInterval(function () { an.getFloatTimeDomainData(buf); var s = 0; for (var i = 0; i < buf.length; i++) s += buf[i] * buf[i]; lv.push([window.Hourglass.seq.phase, s > 0 ? 10 * Math.log10(s / buf.length) : -200]); }, 100);
+      window.__jump(window.Hourglass.timer.rem - 1500);
+    });
+    await until(t, function () { return window.Hourglass.seq.phase === 1; }, 9000);
+    await sleep(5000);
+    var R = await birdState(t);
+    await sleep(15000);
+    var hi = await t.eval(function () { clearInterval(window.__hiIv); return window.__hi.filter(function (q) { return q[0] === 1; }).map(function (q) { return q[1]; }); });
+    var rest = hi.slice(40).sort(function (x, y) { return x - y; });                    // (4 s into the rest on: the birds faded in)
+    var med = rest.length ? rest[Math.floor(rest.length / 2)] : -200, top = rest.length ? rest[rest.length - 1] : -200, over = rest.filter(function (v) { return v >= med + 12; }).length;
+    out.push(result('restored', 'after the first touch, in its rest: the birds made and playing, their gain open to their level (within 2 %) and their course open; heard above 1.5 kHz (the loudest 100 ms at least 12 dB over the median, three times or more, and over −90 dBFS)',
+      R.phase === 1 && R.birds === 'playing' && R.kb > 0 && Math.abs(R.bird - R.kb) <= 0.02 * R.kb && R.course > 0.99 && rest.length >= 100 && top >= med + 12 && over >= 3 && top > -90,
+      JSON.stringify({ rest: R, above1k5: { readings: rest.length, median: +med.toFixed(1), loudest: +top.toFixed(1), over12: over } })));
+  } finally { errs = errs.concat(t.errors); await t.close(); }
+  // Birds pressed in Tune, a plain glass (a brook running): heard for about 8 s, the water as it was, then let go
+  t = await env.open({ init: pageInit, routes: routes, storage: store({ ambience: 'brook' }) });
+  try {
+    await sleep(1200);
+    await tune.tap(t, '[data-rest-sound="birds"]');
+    var A = [];
+    for (var i = 0; i < 28; i++) { await sleep(500); A.push(await birdState(t)); }
+    var open = A.filter(function (q) { return q.kb > 0 && q.bird >= 0.95 * q.kb && q.course > 0.99; }).length;
+    var dry = A.every(function (q) { return q.duck === 0 && q.soft === 0; }), last = A[A.length - 1];
+    out.push(result('audition', 'Birds pressed in Tune with a plain glass: their gain opens to their level (95 %) with their course, the water not softened (restDuck and restSoft exactly 0); 14 s on the gain is exactly 0 and the birds let go',
+      open >= 4 && dry && last.bird === 0 && last.birds === 'none',
+      JSON.stringify({ open: open + ' of ' + A.length + ' readings', level: A[0].kb, water: dry ? 'as it was' : 'softened', each: A.filter(function (q, k) { return k % 4 === 3; }).map(function (q) { return [q.birds, +(q.bird || 0).toFixed(4), +(q.course || 0).toFixed(3)]; }), last: last })));
+  } finally { errs = errs.concat(t.errors); await t.close(); }
+  // Birds pressed, then Softer 3 s on: the audition ends, the birds let go
+  t = await env.open({ init: pageInit, routes: routes, storage: store({ ambience: 'brook' }) });
+  try {
+    await sleep(1200);
+    await tune.tap(t, '[data-rest-sound="birds"]');
+    await sleep(3000);
+    var s0 = await birdState(t);
+    await tune.tap(t, '[data-rest-sound="soft"]');
+    await sleep(5000);
+    var s1 = await birdState(t);
+    out.push(result('softer', 'Softer pressed during that audition: it ends (their gain exactly 0 within 5 s) and the birds are let go',
+      s0.kb > 0 && s0.bird >= 0.9 * s0.kb && s1.bird === 0 && s1.birds === 'none', JSON.stringify({ birds: s0, softer: s1 })));
+  } finally { errs = errs.concat(t.errors); await t.close(); }
+  // the Ambience level row: with no water, there while Birds is chosen
+  t = await env.open({ init: pageInit, routes: routes, storage: store({ ambience: 'none', restSound: 'birds' }) });
+  try {
+    await sleep(1200);
+    var shown = function () { return t.eval(function () { var r = document.getElementById('amb-row'); return !r.hidden && r.getClientRects().length > 0 ? 'shown' : (r.hidden ? 'hidden' : 'no box'); }); };
+    var w0 = await t.eval(function () { return document.getElementById('amb-row').hidden ? 'hidden' : 'shown'; });
+    await tune.tap(t, '[data-rest-sound="soft"]');
+    await sleep(300);
+    var w1 = await shown();
+    await tune.tap(t, '[data-rest-sound="birds"]');
+    await sleep(300);
+    var w2 = await shown();
+    out.push(result('level-row', 'no water chosen: the Ambience level row is there with Birds (at a launch, and Birds pressed again) and not with Softer',
+      w0 === 'shown' && w1 === 'hidden' && w2 === 'shown', JSON.stringify({ launch: w0, softer: w1, birds: w2 })));
+  } finally { errs = errs.concat(t.errors); await t.close(); }
+  out.push(result('errors', 'no page or console errors', errs.length === 0, errs.slice(0, 3).join(' | ')));
+  return out;
+}
+
+/**
+ * END (the sound round's fixes): the end of a sequence's last rest. The dry water (ambBus × ambEnd ×
+ * (1 + restDuck)) never comes back above where it was at the end while the ambience recedes under the
+ * bowl, Softer and Birds, the page shown and hidden, and a long break; the next Start or a reset brings
+ * the rest's gains back to exactly 0.
+ */
+async function endVariant(env, routes, v) {
+  var t = await env.open({ init: pageInit, initArg: v.hidden ? { freeze: true } : undefined, routes: routes,
+                           storage: store({ ambience: 'brook', ambienceLevel: 0.5, chime: false, restSound: v.mode, longMs: v.long || 0 }) });
+  try {
+    await t.eval(function (n) { window.Hourglass.setDuration(10000, 10000, n); }, v.rounds);
+    await sleep(1400);
+    await t.eval(function () { window.Hourglass.audio.unlock(); window.Hourglass.start(); });
+    for (var k = 0; k < 60; k++) {                                              // into the last rest, a work's end at a time
+      await sleep(800);
+      var ph = await t.eval(function () { var H = window.Hourglass; return [H.seq.phase, H.seq.gap, H.flip.active, H.timer.state]; });
+      if (ph[0] === 2 * v.rounds - 1 && !ph[1] && !ph[2]) break;
+      if (!ph[1] && !ph[2] && ph[3] === 'running') await t.eval(function () { var T = window.Hourglass.timer; if (T.rem > 1600) window.__jump(T.rem - 1500); });
+    }
+    await sleep(3000);
+    await t.eval(function (hid) {
+      var Hg = window.Hourglass, a = Hg.audio, log = window.__end = [];
+      window.__endIv = setInterval(function () {
+        log.push([Date.now(), Hg.timer.state, a.ambBus.gain.value * a.ambEnd.gain.value * (1 + a.restDuck.gain.value)]);
+      }, 20);
+      window.__jump(Hg.timer.rem - 1500);
+      if (hid) window.__hide(true);
+    }, !!v.hidden);
+    await sleep(1500 + v.watch * 1000);
+    var log = await t.eval(function () { return window.__end.slice(); });
+    var A = await t.eval(function () { var a = window.Hourglass.audio; return a._ambGain() * a.ambEnd.gain.value; });   // (the water's own level)
+    if (v.hidden) await t.eval(function () { window.__hide(false); });
+    var res = { name: v.name, back: null };
+    var iE = -1;
+    for (var j = 0; j < log.length; j++) if (log[j][1] === 'done') { iE = j; break; }
+    if (iE < 0) { res.ok = false; res.say = 'never done'; }
+    else {
+      // (above: more than 2 % over the end's value and more than 80 dB under the water's own level; the dry water is
+      // exactly 0 at the end of a long rest with Birds)
+      var vE = log[iE][2], after = log.slice(iE), mx = after[0], at5 = null, lim = vE * 1.02 + 1e-4 * A;
+      after.forEach(function (q) { if (q[2] > mx[2]) mx = q; if (at5 === null && q[0] - log[iE][0] >= 5000) at5 = q[2]; });
+      res.ok = A > 0 && mx[2] <= lim && at5 !== null && at5 <= 0.5 * vE;
+      var g = function (x) { return x === null ? '?' : x.toPrecision(3); };
+      res.say = 'at the end ' + g(vE) + ', highest after ' + g(mx[2]) + ' (' + ((mx[0] - log[iE][0]) / 1000).toFixed(2) + ' s on' + (mx[2] > lim ? ', ABOVE ' + g(lim) : '') +
+                '), 5 s on ' + g(at5) + ', watched ' + ((log[log.length - 1][0] - log[iE][0]) / 1000).toFixed(1) + ' s (the water\'s level ' + g(A) + ')';
+    }
+    if (v.then) {
+      await t.eval(function (how) { if (how === 'start') window.Hourglass.start(); else window.Hourglass.reset(); }, v.then);
+      await sleep(7500);                                                          // (8τ of the slowest, restDuck's 0.8 s, and some)
+      res.back = await t.eval(function () { var a = window.Hourglass.audio; return { duck: a.restDuck.gain.value, soft: a.restSoft.gain.value, bird: a.birdBus.gain.value, state: window.Hourglass.timer.state, phase: window.Hourglass.seq.phase }; });
+      res.back.how = v.then;
+    }
+    await t.eval(function () { clearInterval(window.__endIv); });
+    res.errors = t.errors.slice();
+    return res;
+  } finally { await t.close(); }
+}
+async function endCase(env, routes) {
+  var V = [
+    { name: 'Softer, shown', mode: 'soft', rounds: 1, watch: 8, then: 'start' },
+    { name: 'Birds, shown, past the end of the rest\'s sound', mode: 'birds', rounds: 1, watch: 23 },
+    { name: 'Softer, hidden', mode: 'soft', rounds: 1, watch: 8, hidden: true, then: 'reset' },
+    { name: 'Birds, hidden', mode: 'birds', rounds: 1, watch: 8, hidden: true, then: 'start' },
+    { name: 'Softer, a long break', mode: 'soft', rounds: 2, long: 10000, watch: 8 }
+  ];
+  var R = await Promise.all(V.map(function (v) { return endVariant(env, routes, v); }));
+  var say = function (r) { return r.name + ': ' + r.say; };
+  var out = [];
+  out.push(result('soft', 'a one-round glass with Softer, shown: the dry water never above its level at the glass\'s end (2 %, and 80 dB under the water\'s own level counted as silence), and receding (half of it at most 5 s on)', R[0].ok, say(R[0])));
+  out.push(result('birds', 'the same with Birds, watched 23 s: past the moment the rest\'s sound ends (20.75 s after the end) the dry water still never comes back up', R[1].ok, say(R[1])));
+  out.push(result('hidden', 'the same with the page hidden through the end (no frames), Softer and Birds', R[2].ok && R[3].ok, say(R[2]) + '; ' + say(R[3])));
+  out.push(result('long', 'the same at the end of a long break', R[4].ok, say(R[4])));
+  var backs = [R[0], R[2], R[3]].map(function (r) { return r.back; });
+  out.push(result('back', 'the next Start (Softer shown, Birds hidden) or a reset (Softer hidden) within the rest\'s sound: 7.5 s on restDuck, restSoft and the birds\' gain are exactly 0',
+    backs.every(function (b) { return b && b.duck === 0 && b.soft === 0 && b.bird === 0; }), JSON.stringify(backs)));
+  var errs = [].concat.apply([], R.map(function (r) { return r.errors || []; }));
+  out.push(result('errors', 'no page or console errors', errs.length === 0, errs.slice(0, 3).join(' | ')));
   return out;
 }
 
@@ -2006,14 +2201,30 @@ async function idsCase(env, routes) {
       { name: 'a fault: the rule for a work\'s end read for a rest\'s end too', route: fault([['if (seq.rest && !(ph & 1) && ph < 2 * seq.rounds - 1 && rem <= 0', 'if (seq.rest && ph < 2 * seq.rounds - 1 && rem <= 0']]), checks: ['g', 'h'] }]],
     ['toasts', 'TOASTS', toasts, [OLD_APP]],
     ['rm', 'RM', rm, [OLD_APP]],
-    ['soft', 'SOFT', softApp, [{ name: 'a fault: the frame never says the glass stands for a rest', route: fault([['AU.rest = restSounding();', 'AU.rest = false;']]), checks: ['rest'] }]],
+    ['soft', 'SOFT', softApp, [
+      { name: 'a fault: the frame never says the glass stands for a rest', route: fault([['AU.rest = restSounding();', 'AU.rest = false;']]), checks: ['rest'] },
+      { name: 'a fault: the frame says a rest all through a sequence', route: fault([['AU.rest = restSounding();', 'AU.rest = !!seq.rest;']]), checks: ['work', 'back'] },
+      { name: 'a fault: the rest\'s gains left on their asymptote (sound/audio.js: no exact value 8τ on)', route: faultIn('sound/audio.js', [['      if (!nx || end < nx[0]) g.setValueAtTime(s[1], Math.max(end, t));\n', '']]), checks: ['back'] }]],
+    ['end', 'END', endCase, [
+      { name: PRE_APP.name, route: PRE_APP.route, checks: ['soft', 'birds', 'hidden', 'long'] },
+      { name: 'a fault: the sound of the last rest not ended by a Start or a reset', route: fault([['      if (flip.active || resetting) restTail = 0;\n', ''],
+        ['    restTail = 0;\n    if (!(T.state === \'running\'', '    if (Date.now() < restTail) return true;\n    if (!(T.state === \'running\'']]), checks: ['back'] }]],
     ['hidden', 'HIDDEN', hiddenRest, [
       { name: 'a fault: nothing set for a hidden page', route: fault([['audio.setRest(restSounding(), nextRestChangeS());', '']]), checks: ['ahead', 'quiet'] },
-      { name: 'a fault: paused, the rest no longer sounds', route: fault([["if (!seq.rest || !(T.state === 'running' || T.state === 'paused')) return false;", "if (!seq.rest || T.state !== 'running') return false;"]]), checks: ['held'] }]],
+      { name: 'a fault: paused, the rest no longer sounds', route: fault([["    if (!(T.state === 'running' || T.state === 'paused')) return false;", "    if (T.state !== 'running') return false;"]]), checks: ['held'] }]],
     ['birds', 'BIRDS', birdsApp, [
-      { name: 'a fault: the birds made at the launch', route: fault([['audio.setRestSound(settings.restSound);              //', 'audio.setRestSound(settings.restSound); audio.prepareRest(true); //']]), checks: ['boot'] },
-      { name: 'a fault: nothing made at a Start', route: fault([['if (seq.rest) audio.prepareRest(true);              //', '//']]), checks: ['start'] },
+      // (the app asking at the launch is not enough since the sound round's fixes: the engine makes nothing before it is ready)
+      { name: 'a fault: the birds made at the launch (the app asks then, and the engine makes them before it is ready)', route: function (env) {
+        return [faultIn('app.js', [['audio.setRestSound(settings.restSound);              //', 'audio.setRestSound(settings.restSound); audio.prepareRest(true); //']])(env),
+                faultIn('sound/audio.js', [["if (this.restSound !== 'birds' || !this.ready) return;", "if (this.restSound !== 'birds') return;"]])(env)]; }, checks: ['boot'] },
+      { name: 'a fault: nothing made at a Start', route: fault([['    if (seq.rest) audio.prepareRest(true);\n', '']]), checks: ['start'] },
       { name: OLD_APP.name, route: OLD_APP.route, checks: ['row'] }]],
+    ['birds', 'BIRDS', birdsMore, [
+      { name: PRE + '\'s sound/audio.js', route: function (env) { return serveType(env, 'sound/audio.js', base.show(PRE, 'sound/audio.js')); }, checks: ['launch', 'restored', 'audition', 'softer'] },
+      { name: 'a fault: birds asked for before the engine was ready never made once it is (sound/audio.js)', route: faultIn('sound/audio.js', [['    else if (this._restSet) this.prepareRest(true);\n', '']]), checks: ['restored'] },
+      { name: PRE_APP.name, route: PRE_APP.route, checks: ['audition', 'softer', 'level-row'] },
+      { name: 'a fault: the audition\'s birds never let go (sound/audio.js)', route: faultIn('sound/audio.js', [['      if (self._birdPreview === pv && !self._restSet) self._birdsRelease();', '']]), checks: ['audition'] },
+      { name: 'a fault: the level row with a water only', route: fault([["ambRow.hidden = settings.ambience === 'none' && settings.restSound !== 'birds';", "ambRow.hidden = settings.ambience === 'none';"]]), checks: ['level-row'] }]],
     // the fix round's timing (84f5fe1: 1.25.0 before it)
     ['turnrest', 'TURN-REST', turnRest, [PRE_APP,
       { name: 'a fault: a turn out of a rest always back to work running', route: F_APP("return paused ? 'paused' : 'running'; }", "return 'running'; }"), checks: ['pause'] }]],
