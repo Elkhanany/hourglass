@@ -10,26 +10,35 @@
  * One tap: the 3D pipeline is made first, nothing drawn with it (no shader compile is timed); then flat, 3D,
  * 3D, flat (the order cancels warming and drift; the first and second run of each are listed, so throttling
  * shows as a gap between them). Each part: the sand refilled; the drawing's first frame alone, the live
- * loop held (over FIRST_MAX_MS: not drawn again at this size); SETTLE to settle; MEASURE of the live glass;
+ * loop held (over FIRST_MAX_MS: not gone on with at this size); SETTLE to settle; MEASURE of the live glass;
  * then the cost. Two figures per part, because requestAnimationFrame is capped at the display's rate
  * (60 Hz in an iPhone's Safari) and a 3D that costs more can still show 60:
- *  1. as the app would run: frames a second, the median and 95th percentile frame time, the sand's speed,
- *     and each frame's submit to done (Real sand's solver and the light);
- *  2. what it costs, uncapped, by pairs: never more than 2 frames in flight, each group awaited before the
- *     next (WebKit ends its graphics process when a command buffer has not completed within 3 s, and it
- *     may count the time a buffer waits in the queue). Rounds of one frame with the sand's occupancy due
- *     (T_occ), then four times one frame alone (T1) and two back to back (T2): A = median(T2) - median(T1),
- *     E = median(T_occ) - median(T1), a frame A + E / 30 (the occupancy every 30th frame). The light alone
- *     (the solver stopped), then Real sand's frame (8 substeps, its grains) with the light; plus the GPU's
- *     own pass times where timestamp-query is offered (one frame a submit).
- * A guard: one frame over SLOW_MS (or three in a row in the live glass) and the drawing is too slow to
- * measure at this size. A run stopped by a lost device shows what it measured before; the next measure
- * waits 20 s after a loss, and a button reloads the page at half the size. The light's `now` in the
- * cost steps STEP_MS a frame; the live frames' `now` is carried past it (shift), so it only goes forward.
+ *  1. as the app would run: frames a second, the median and 95th percentile frame time, the window's ms a
+ *     frame (window ms over frames drawn), the sand's speed, and each frame's true time;
+ *  2. what it costs, uncapped, with nothing else in flight, in rounds: one frame with the sand's occupancy
+ *     due (T_occ), then four times one frame alone (T1) and two back to back (T2), each group awaited.
+ *     A = the mean of T2 - T1 pair by pair, E = the mean of T_occ - its round's T1 (six or more: the largest
+ *     and the smallest dropped); the occupancy comes due every 500 ms of the light's clock, so a frame in the
+ *     live glass costs A + E x T / 500 with T = max(the display's frame, A / (1 - E / 500)); the medians'
+ *     figure is kept beside it (pairCost). The light alone (the solver stopped), then Real sand's frame (8
+ *     substeps, its grains) with the light; plus the GPU's own pass times where timestamp-query is offered.
+ * What may be in flight is one rule (the constants below, FLIGHT_MAX to FIRST_MAX_MS): WebKit ends its
+ * graphics process when a command buffer has not completed 3 s after its commit, the wait in the queue
+ * counted, so everything in flight is kept to about 1 s. Two frames in flight only while a frame's true time
+ * is under 450 ms; one from 450 to 1000 ms (the cost then by single frames); over 1000 ms for one measured
+ * frame, or three in a row in the live glass, the drawing is too slow to measure at this size; a first frame
+ * goes alone and is awaited. A flat sand too slow: nothing later is drawn at that size. With only the live
+ * window's figure (?bursts=0) the light is called too slow only when frames were skipped or a frame took over
+ * 1.1 display frames (liveSlow). A run stopped by a lost device shows what it measured before; a loss at any
+ * time is written (the next measure waits 20 s after it), and a result already on screen stays; a button
+ * reloads the page at half the size. The light's `now` in the cost steps STEP_MS a frame; the live frames'
+ * `now` is carried past it (shift), so it only goes forward.
  *
  * ?still=1: the solver stopped once the sand has settled on the shut neck (sandMoved false): the cost at
  * rest, the cost too. ?quick=1: every phase in seconds and the drawing at a tenth of the
- * screen's pixels (the smoke run's on a computer without a GPU; its figures mean nothing). ?offscreen=1: the
+ * screen's pixels (the smoke run's on a computer without a GPU; its figures mean nothing); the limits of the rule
+ * are then off, but with ?guards=1 (on, and four pairs a round: tools/test/light-sand3d-fps.test.js), or for one
+ * drawing with ?slow=flat or ?slow=3d (its frames counted as at least 1300 ms, or ?slowms=N). ?offscreen=1: the
  * light draws into a texture, not the canvas (headless browsers lose the device presenting one). ?tier=N: passed
  * to the 3D quality as sand3d.tier (round 2's setQuality accepts a key it does not read; round 3 reads it).
  *
@@ -42,7 +51,7 @@
  * Only a run whose four parts all finished gives a verdict; a light switched off by a failure counts as an interruption.
  * Each run says the sand's speed (sand seconds over wall seconds: the pace cuts substeps when the GPU is behind, so frames
  * a second can stay at 60 while a frame is too slow); a slope that is not positive is left out and said; two runs of a
- * drawing more than 25 % apart are said. ?quick=1 adds a test hook, window.__fps.loseDevice.
+ * drawing more than 25 % apart are said. ?quick=1 adds test hooks (window.__fps.loseDevice, step, pairCost, liveSlow, liveCost, ledger, flight, trips).
  *
  * Hosts read nothing of the light but its API (tools/test/light-unit.test.js, hostPeeks). This page
  * imports test-gpu.mjs for the device (openDevice) and the pass timer (passTimer), read only.
@@ -59,7 +68,7 @@ import * as G from './test-gpu.mjs';
 import { buildGlass } from '../../realsand/glass.mjs';
 import { Solver, ShaderLibrary, MATERIALS } from '../../realsand/solver.mjs';
 import { palette } from '../../realsand/palette.mjs';
-import { newPace, paceReset, paceSkip, paceBudget, paceFrame, paceSubmit, paceDone, paceValve, QUEUE_DEFAULT } from '../../realsand/pace.mjs';
+import { newPace, paceReset, paceSkip, paceBudget, paceFrame, paceSubmit, paceDone, paceValve } from '../../realsand/pace.mjs';
 import { PPC, makeFill, packParticles } from '../../realsand/fill.mjs';
 import { GrainRenderer, FLIGHT, exposure } from '../../realsand/grains.mjs';
 import { ALLOW_SHUT, NECK_ON } from '../../realsand/valve.mjs';
@@ -81,21 +90,40 @@ let drawScale = SCALE;
 /** The phases' times, ms (?quick=1: seconds in all). */
 const SETTLE = QUICK ? 600 : 2000, MEASURE = QUICK ? 2000 : 8000;
 /** The cost by pairs (M4): rounds of one frame with the occupancy due, then reps x (one frame alone; two back to back), each group awaited; until budget ms or max rounds, at least min. */
-const PAIRS = QUICK ? { reps: 1, min: 1, max: 1, budget: 0 } : { reps: 4, min: 3, max: 12, budget: 4000 };
-/** The guards (M2, M3): one frame over SLOW_MS, or a drawing's first frame over FIRST_MAX_MS, and the drawing is not asked for again at this size. */
-const SLOW_MS = 400, FIRST_MAX_MS = 1500;
+const PAIRS = QUICK ? { reps: Q.get('guards') === '1' ? 4 : 1, min: 1, max: 1, budget: 0 } : { reps: 4, min: 3, max: 12, budget: 4000 };
+/**
+ * What may be in flight: the one rule, for the live glass and the cost alike. f is a frame's true time: from the frame
+ * before it done to it done while the queue was busy, from its submit to done when nothing else was in flight (never a
+ * submit to done behind another frame: that is two frames).
+ *  - never more than FLIGHT_MAX frames of this page in flight, whatever realsand/pace.mjs's valve lets go, at boot too;
+ *  - two in flight only while f is under PAIR_MAX_MS (all in flight then completes within about 0.9 s);
+ *  - one in flight while f is PAIR_MAX_MS to SINGLE_MAX_MS (the cost is then measured by single frames);
+ *  - too slow to measure at this size (the trip): one measured frame over SINGLE_MAX_MS, or three frames in a row of
+ *    the live glass over it;
+ *  - a first frame (boot's, each drawing's, the first after a pause) goes alone and is awaited before anything else is
+ *    submitted; after it one in flight until one normal frame under PAIR_MAX_MS has been seen. A drawing's first frame
+ *    over FIRST_MAX_MS: the drawing is not gone on with at this size;
+ *  - a frame with the sand's occupancy due is drawn alone and held to SINGLE_MAX_MS.
+ * WebKit ends its graphics process when a command buffer has not completed 3 s after its commit, the wait in the queue counted.
+ */
+const FLIGHT_MAX = 2, PAIR_MAX_MS = 450, SINGLE_MAX_MS = 1000, FIRST_MAX_MS = 1500;
+/** The sand's occupancy comes due by the light's clock every this many ms while the sand moves (engine/light.mjs SAND_SHADOW_MS). */
+const OCC_MS = 500;
+/** ?quick=1 turns the limits above off (a software adapter's frames mean nothing); ?quick=1&guards=1 keeps them on, with four pairs a round (the page's own suite). */
+const GUARDS = !QUICK || Q.get('guards') === '1';
 /** After a lost device the next measure waits this long (M8: two crashes of the graphics process more than 30 s apart). */
 const LOSS_WAIT_MS = 20000;
-/** ?quick=1&slow=3d (or flat): every frame of that drawing counted as 500 ms, for the guards' smoke. */
+/** ?quick=1&slow=3d (or flat): every frame of that drawing counted as at least 1300 ms (?slowms=N: as N), its limits on, for the guards' smoke. */
 const SLOW_HOOK = QUICK ? Q.get('slow') : null;
+const SLOW_HOOK_MS = Q.has('slowms') && +Q.get('slowms') > 0 ? +Q.get('slowms') : 1300;
 /** The light's clock in a burst, ms a frame: a frame at 60 a second, a little over (30 of them pass the occupancy's 500 ms). */
 const STEP_MS = 16.7;
 /** Real sand's substeps in a burst's frame (480 a second at 60 frames a second). */
 const SUBSTEPS = 8;
 /** ?quick=1: the drawing at this share of the screen's pixels (a software adapter's composite costs seconds a frame at full size). */
 const QUICK_SCALE = 0.1;
-/** ?still=1: the solver runs this long (sand seconds, the neck shut) after a fill, then stops. */
-const STILL_S = 1.5;
+/** ?still=1: the solver runs this long (sand seconds, the neck shut) after a fill, then stops (?quick=1: it does not run at all, the sand left as filled). */
+const STILL_S = QUICK ? 0 : 1.5;
 /** The verdict's lines, ms a frame of Real sand and the light with the 3D sand. */
 const FITS_MS = 12, FRAME_MS = 1000 / 60;
 /** The display's frame at or above this (ms): drawing at 30 a second, as Low Power Mode makes an iPhone. */
@@ -134,9 +162,27 @@ const canvas = $('scene');
 const sandCanvas = { width: 1, height: 1, getContext: () => null };
 const view = { w: 390, h: 844, dpr: 1, s0: 1, cx: 195, cy: 422 };
 const live = { on: false, acc: 0, lastNow: 0, lastSteps: 0, simTime: 0, gateUntil: 0, raf: [], kfHold: 1, litFrame: 0, fresh: true,
-  slices: Infinity, sink: null, drawn: 0, firstDone: false, lightOn: true, kind: 'flat', over: 0, guardOn: false, gsink: null };
+  slices: Infinity, sink: null, drawn: 0, firstSent: false, firstDone: false, lightOn: true, kind: 'flat', over: 0, guardOn: false, gsink: null,
+  cap: 1, normal: 0 };
 const pace = newPace();
 let busy = false;
+/** This page's own frames in flight (the rule above): n now, the most ever, when the last one was done. */
+const fl = { n: 0, max: 0, lastDone: 0 };
+/**
+ * A frame was just submitted: in flight until its work is done. Resolves with its true time f, ms: from the later of its
+ * submit and the frame before it done, until it is done.
+ */
+function inFlight() {
+  const tSub = nowMs();
+  fl.n++; fl.max = Math.max(fl.max, fl.n);
+  return device.queue.onSubmittedWorkDone().then(() => { const t = nowMs(), f = t - Math.max(tSub, fl.lastDone); fl.n = Math.max(0, fl.n - 1); fl.lastDone = t; return f; },
+    e => { fl.n = Math.max(0, fl.n - 1); throw e; });
+}
+/** Until none of this page's frames is in flight. */
+async function drained() {
+  for (let i = 0; i < 400 && fl.n > 0; i++) { await guard(device.queue.onSubmittedWorkDone()); if (fl.n > 0) await wait(5); }
+  if (fl.n > 0) throw new Error('frames still in flight');
+}
 /** The light's clock: the live frames' now plus shift, carried past the bursts' (bnow) so it only goes forward. */
 let shift = 0, bnow = 0;
 const errors = [];
@@ -171,7 +217,9 @@ const say = s => { const t = s && runOn && wakeNote ? s + ' ' + wakeNote : s; $(
 
 /* ---- what the page did and asked, for the report: the step log, the breadcrumb, the ledger ---- */
 let tapAt = null, lastLine = '', plainNow = 'starting the page', stepNow = 'boot', runIndex = -1, qualityNow = 'flat';
-let lostKind = null, selfDestroyed = false, everHidden = false, lostInfo = null, lostIn = '', leaving = false;
+let selfDestroyed = false, everHidden = false, lostInfo = null, lostIn = '', leaving = false;
+/** What is on the result screen now: 'result', 'stopped' or null (R3: a loss after it leaves it there). */
+let onScreen = null;
 /** The step log: { t (ms since the page loaded), tap (ms since the tap, or null), what }; the first 40 kept and the newest. */
 const STEPS = [], STEP_MAX = 600;
 function step(what, plain) {
@@ -191,26 +239,53 @@ function crumbWrite() {
     scale: SCALE, figures: rowsBrief(curRuns), lostAt: lostInfo ? lostAtMs : null, bytes: led.bytes, peak: led.peak, submits: led.submits, maxFlight: led.maxFlight })); } catch (e) { /* (storage refused) */ }
 }
 function crumbClear() { try { localStorage.removeItem(CRUMB); } catch (e) { /* (storage refused) */ } }
-function crumbRead() { try { const v = localStorage.getItem(CRUMB); return v ? JSON.parse(v) : null; } catch (e) { return null; } }
+/** Storage may hold anything (another build's value, a broken one): every value read is brought to its type first. */
+const str = (v, d = '') => typeof v === 'string' ? v : d;
+const num = (v, d = 0) => typeof v === 'number' && Number.isFinite(v) ? v : d;
+/** A lost device's time (ms since 1970), or null: one more than a minute in the future is not believed. */
+const lostOk = v => typeof v === 'number' && Number.isFinite(v) && v > 0 && v <= Date.now() + 60000 ? v : null;
+function crumbRead() {
+  try {
+    const v = JSON.parse(localStorage.getItem(CRUMB) || 'null');
+    if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
+    return { when: str(v.when, 'not known'), runAt: str(v.runAt), step: str(v.step), plain: str(v.plain), run: num(v.run, -1), quality: str(v.quality, 'not known'), scale: num(v.scale, 1),
+      figures: str(v.figures, 'none'), lostAt: lostOk(v.lostAt), bytes: num(v.bytes), peak: num(v.peak), submits: num(v.submits), maxFlight: num(v.maxFlight) };
+  } catch (e) { return null; }
+}
 /** An earlier open's run that did not finish (its breadcrumb), or null. */
 const prevRun = crumbRead();
 /** The last three attempts (M7: when, the scale, where each stopped, its figures, when its device was lost), kept in localStorage. */
 const ATTEMPTS = 'hourglass-sand3d-fps:attempts';
-function attemptsRead() { try { const v = JSON.parse(localStorage.getItem(ATTEMPTS) || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; } }
+function attemptsRead() {
+  try {
+    const v = JSON.parse(localStorage.getItem(ATTEMPTS) || '[]');
+    return (Array.isArray(v) ? v : []).filter(a => a && typeof a === 'object').map(a => ({ when: str(a.when, 'not known'), scale: num(a.scale, 1), stoppedAt: str(a.stoppedAt, 'not known'),
+      verdict: str(a.verdict), figures: str(a.figures, 'none'), lostAt: lostOk(a.lostAt) }));
+  } catch (e) { return []; }
+}
 function attemptsWrite(list) { try { localStorage.setItem(ATTEMPTS, JSON.stringify(list.slice(-3))); } catch (e) { /* (storage refused) */ } }
-// (a run whose page went away mid-run becomes an attempt, its breadcrumb then cleared; prevRun keeps it for this open's line)
-if (prevRun) { attemptsWrite([...attemptsRead(), { when: prevRun.when, scale: prevRun.scale || 1, stoppedAt: `${prevRun.plain} (the page went away)`, figures: prevRun.figures || 'none', lostAt: prevRun.lostAt || null }]); crumbClear(); }
+/** When the graphics were last lost (R3): written by the device.lost handler itself, whatever the page was doing. */
+const LOST = 'hourglass-sand3d-fps:lostAt';
+function lostWrite(at) { try { localStorage.setItem(LOST, JSON.stringify(at)); } catch (e) { /* (storage refused) */ } }
+function lostRead() { try { return lostOk(JSON.parse(localStorage.getItem(LOST) || 'null')); } catch (e) { return null; } }
+// (a run whose page went away mid-run becomes an attempt, once: the run itself may have written it as the page closed; its
+//  breadcrumb then cleared; prevRun keeps it for this open's line. A breadcrumb that is not one is cleared too.)
+if (prevRun) {
+  const list = attemptsRead(), at = prevRun.runAt || prevRun.when;
+  if (!list.some(a => a.when === at)) attemptsWrite([...list, { when: at, scale: prevRun.scale, stoppedAt: `${prevRun.plain || 'not known'} (the page went away)`, figures: prevRun.figures, lostAt: prevRun.lostAt }]);
+}
+crumbClear();
 const attemptsAtBoot = attemptsRead();
-/** M8: no measure before 20 s after the last lost device. */
-const readyAt = Math.max(0, ...attemptsAtBoot.map(a => a.lostAt ? a.lostAt + LOSS_WAIT_MS : 0));
+/** M8: no measure before 20 s after the last lost device (never a longer wait than that). */
+const readyAt = Math.min(Date.now() + LOSS_WAIT_MS, Math.max(0, (lostRead() || 0) + LOSS_WAIT_MS, ...attemptsAtBoot.map(a => a.lostAt ? a.lostAt + LOSS_WAIT_MS : 0)));
 let attemptVerdict = '', lostAtMs = 0;
 /** This run as an attempt, kept for the next opens. */
 function attemptDone() {
   if (!runOn) return;
-  const stoppedAt = stopWhy ? plainNow : 'finished';
+  const stoppedAt = stopWhy ? plainNow + (leaving ? ' (the page went away)' : '') : 'finished';
   attemptsWrite([...attemptsRead(), { when: runAt, scale: SCALE, stoppedAt, verdict: attemptVerdict, figures: rowsBrief(curRuns), lostAt: lostInfo ? lostAtMs : null }]);
 }
-const prevSays = () => prevRun ? `The run before this one stopped at: ${prevRun.step} (${prevRun.plain}), ${prevRun.when}; run ${prevRun.run + 1}, quality ${prevRun.quality}; ${mb(prevRun.bytes)} alive (peak ${mb(prevRun.peak)}), ${prevRun.submits} submits, at most ${prevRun.maxFlight} in flight` : '';
+const prevSays = () => prevRun ? `The run before this one stopped at: ${prevRun.step || 'not known'} (${prevRun.plain || 'not known'}), ${prevRun.when}; run ${prevRun.run + 1}, quality ${prevRun.quality}; ${mb(prevRun.bytes)} alive (peak ${mb(prevRun.peak)}), ${prevRun.submits} submits, at most ${prevRun.maxFlight} in flight` : '';
 /**
  * The ledger: what this page's device was asked for. Only this page's device object is wrapped (createTexture, createBuffer,
  * queue.submit, a buffer's mapAsync): the light and the solver are not read. Bytes are estimated (width x height x layers x
@@ -279,7 +354,7 @@ function diagLines(stepsShown = 40) {
   L.push(`Last line on screen: ${lastLine || '(none)'}`);
   L.push(`Graphics lost: ${lostInfo ? `yes, reason ${JSON.stringify(lostInfo.reason)}, message ${JSON.stringify(lostInfo.message)}${selfDestroyed ? ' (by this page\'s own test hook)' : lostInfo.reason === 'destroyed' ? ' (on WebKit: the graphics process ended)' : ''}` : 'no'}; page ever hidden: ${everHidden ? 'yes' : 'no'}; screen wake lock: ${wakeSays}${wake ? ' (held now)' : ''}`);
   L.push(`Adapter: vendor ${JSON.stringify(ai.vendor || '')}, architecture ${JSON.stringify(ai.architecture || '')}, device ${JSON.stringify(ai.device || '')}, description ${JSON.stringify(ai.description || '')}, fallback ${!!ai.fallback}; features ${gpu ? gpu.granted.join(', ') || 'none' : 'n/a'}; maxTextureDimension2D ${lim.maxTextureDimension2D}, maxBufferSize ${lim.maxBufferSize}`);
-  L.push(`Canvas: ${canvas.width} x ${canvas.height} px; the light's sand layer ${st ? st.w + ' x ' + st.h : 'not known'}; grains ${solver ? solver.count : 'n/a'}; quality now ${qualityNow}; frames in flight ${pace.inflight}; readbacks pending ${solver && solver.readbacks ? solver.readbacks.filter(r => r.pending).length : 'n/a'}`);
+  L.push(`Canvas: ${canvas.width} x ${canvas.height} px; the light's sand layer ${st ? st.w + ' x ' + st.h : 'not known'}; grains ${solver ? solver.count : 'n/a'}; quality now ${qualityNow}; frames in flight ${fl.n} (the most ever ${fl.max}); readbacks pending ${solver && solver.readbacks ? solver.readbacks.filter(r => r.pending).length : 'n/a'}`);
   L.push(ledgerSays());
   if (prevRun) L.push(prevSays());
   L.push(`Last ${Math.min(stepsShown, STEPS.length)} steps of ${STEPS.length} (ms since the page loaded / since the tap):`);
@@ -354,7 +429,9 @@ function frame(now, visible) {
   live.lastNow = now;
   paceValve(pace, t0);
   const T = displayMs(), hz = SET.hz, run = solverOn();
-  if (pace.inflight >= QUEUE_DEFAULT || (run && solver.readbacks.every(r => r.pending))) {
+  // (the rule: this page's own count, not the pace's, which its valve clears after 3 s; one in flight after a first frame and
+  //  while a frame takes PAIR_MAX_MS or more, else two)
+  if (fl.n >= Math.min(live.cap, FLIGHT_MAX) || (run && solver.readbacks.every(r => r.pending))) {
     paceSkip(pace, t0);
     const cap = capFrame();
     live.acc = Math.min(live.acc + dt, cap / hz);
@@ -387,28 +464,39 @@ function frame(now, visible) {
   let p = null;
   if (run) p = solver.run(steps, setFor(hz), k => fields[Math.min(k, fields.length - 1)], record, STILL ? SHUT() : null);
   else { const enc = device.createCommandEncoder({ label: 'sand3d-fps/frame' }); record(enc); device.queue.submit([enc.finish()]); }
-  const seq = paceSubmit(pace, nowMs()), tSub = nowMs(), kindNow = live.kind;
+  const seq = paceSubmit(pace, nowMs()), kindNow = live.kind, bootFirst = !live.firstSent;
+  live.firstSent = true;
   live.lastSteps = steps;
   live.drawn++;
   if (live.sink) live.sink.push({ t: now, drawn: true, steps });
-  device.queue.onSubmittedWorkDone().then(() => {
+  inFlight().then(f0 => {
     paceDone(pace, seq, steps, nowMs() - t0, T);
-    // (M2 in the live glass: submit to done; three frames in a row over the guard trip it)
-    const g = hooked(kindNow, nowMs() - tSub);
-    if (live.gsink) live.gsink.push(g);
-    if (runOn && live.guardOn && kindNow === live.kind) { if (g > slowLimit(kindNow)) { if (++live.over >= 3) tripIt(kindNow, g, 'three frames in a row in the live glass'); } else live.over = 0; }
-    if (!live.firstDone) { live.firstDone = true; step(`boot: the first frame done (${n(nowMs() - tSub, 0)} ms submit to done)`); afterFirst(); }
+    const f = hooked(kindNow, f0);
+    if (live.gsink) live.gsink.push(f);
+    if (bootFirst) { live.firstDone = true; step(`boot: the first frame done (${n(f0, 0)} ms, alone)`); afterFirst(); return; }
+    // a normal frame: under PAIR_MAX_MS two may be in flight, at or over it one
+    live.normal++; live.cap = f < pairLimit(kindNow) ? FLIGHT_MAX : 1;
+    // (the trip in the live glass: three frames in a row over SINGLE_MAX_MS, each its true time)
+    if (runOn && live.guardOn && kindNow === live.kind) { if (f > singleLimit(kindNow)) { if (++live.over >= 3) tripIt(kindNow, f, 'three frames in a row in the live glass', 'live'); } else live.over = 0; }
   }, () => paceDone(pace, seq, 0, 0, T));
   // (a lost device's readbacks fail a moment before the loss is told: said only if no loss follows)
   if (p) p.catch(e => setTimeout(() => { if (!gone) fail('a readback failed: ' + String(e && e.message || e)); }, 300));
 }
-function capFrame() { return Number.isFinite(pace.budget) ? Math.max(1, Math.min(SET.cap, pace.budget)) : SET.cap; }
+/** The most substeps of a frame now: the pace's budget; the frame after a first frame no more than a burst's (it is the one a slow first frame's wait would fill). */
+function capFrame() { const c = Number.isFinite(pace.budget) ? Math.max(1, Math.min(SET.cap, pace.budget)) : SET.cap; return live.normal ? c : Math.min(c, SUBSTEPS); }
 /** After the first frame: the rest of the live optics (the env, the caustics), as test.mjs makes them. */
 let afterFirstP = null;
 /** The button, once the page is ready and (M8) 20 s have passed since the last lost device. */
 function enableWhenReady() {
+  if (gone) return;
   const b = $('b-go'), left = readyAt - Date.now();
-  if (left > 0) { b.textContent = 'Wait a moment...'; b.disabled = true; window.__fps.waiting = true; setTimeout(enableWhenReady, Math.min(left, 1000)); return; }
+  if (left > 0) {
+    const sec = Math.ceil(left / 1000);
+    b.textContent = `Wait ${sec} s...`; b.disabled = true; window.__fps.waiting = true;
+    say(`The graphics stopped a moment ago. The next measurement waits ${LOSS_WAIT_MS / 1000} s after that, to be safe: ${sec} s left.`);
+    setTimeout(enableWhenReady, Math.min(left, 1000)); return;
+  }
+  if (window.__fps.waiting) say('');
   b.textContent = 'Measure'; b.disabled = false; window.__fps.waiting = false; window.__fps.ready = true;
 }
 function afterFirst() {
@@ -420,13 +508,16 @@ function afterFirst() {
 async function pauseLive() {
   step('pause begun');
   busy = true;
-  for (let i = 0; i < 200 && (pace.inflight > 0 || solver.readbacks.some(r => r.pending)); i++) { await guard(device.queue.onSubmittedWorkDone()); await wait(5); }
+  await drained();
+  for (let i = 0; i < 200 && solver.readbacks.some(r => r.pending); i++) { await guard(device.queue.onSubmittedWorkDone()); await wait(5); }
   await guard(device.queue.onSubmittedWorkDone());
   step('pause ended');
 }
 function resumeLive() {
   step('resume');
   shift = Math.max(shift, bnow + STEP_MS - nowMs());
+  // (the live loop's next frame is the first after a pause: one in flight until a normal frame under PAIR_MAX_MS is seen)
+  live.cap = 1; live.normal = 0;
   busy = false; live.lastNow = 0; paceReset(pace);
 }
 /** Until the light has no bake or caustic slices left to do, or ms pass. */
@@ -436,20 +527,30 @@ async function lightSettled(ms) {
 }
 
 /* ---- the measures ---- */
-/** A drawing too slow to measure at this size (M2, M3): thrown inside a part, which then ends; the drawing is not asked for again. */
+/** A drawing too slow to measure at this size (the rule's trip): thrown inside a part, which then ends; the drawing is not asked for again. */
 const TRIP = new Error('too slow');
-/** What tripped each drawing's guard ({ ms, how }), this run. */
+/** What tripped each drawing, this run: { ms (a true frame time, or a first frame's), how, what: 'first' | 'frame' | 'live' }. */
 const trip = { flat: null, '3d': null };
-/** The most frames of this page's own measures in one group (M1: at most 2). */
+/** The limits of the rule for a drawing (?quick=1: off, but with ?guards=1, or for ?slow='s drawing). */
+const limitsOn = kind => GUARDS || SLOW_HOOK === kind;
+const pairLimit = kind => limitsOn(kind) ? PAIR_MAX_MS : Infinity;
+const singleLimit = kind => limitsOn(kind) ? SINGLE_MAX_MS : Infinity;
+const firstLimit = kind => limitsOn(kind) ? FIRST_MAX_MS : Infinity;
+/** ?quick=1&slow=<kind>: a frame of that drawing counted as at least SLOW_HOOK_MS (the guards' smoke). */
+/** The most frames of this page's own measures in one group (never over FLIGHT_MAX). */
 let groupMax = 0;
-const slowLimit = kind => QUICK ? (SLOW_HOOK === kind ? SLOW_MS : Infinity) : SLOW_MS;
-const firstLimit = kind => QUICK ? (SLOW_HOOK === kind ? FIRST_MAX_MS : Infinity) : FIRST_MAX_MS;
-/** ?quick=1&slow=<kind>: a frame of that drawing counted as 500 ms (the guards' smoke). */
-const hooked = (kind, ms, k = 1) => SLOW_HOOK === kind ? Math.max(ms, 500 * k) : ms;
-function tripIt(kind, ms, how) {
+const hooked = (kind, ms, k = 1) => SLOW_HOOK === kind ? Math.max(ms, SLOW_HOOK_MS * k) : ms;
+function tripIt(kind, ms, how, what = 'frame') {
   if (trip[kind]) return;
-  trip[kind] = { ms, how };
-  step(`guard: a ${kind === '3d' ? '3D' : 'flat'} frame took ${n(ms, 0)} ms (${how})`);
+  trip[kind] = { ms, how, what };
+  step(`guard: ${tripSays(trip[kind], kind)} (${how})`);
+}
+/** What tripped a drawing, plainly: a first frame is named as one; any other figure is one frame's true time. */
+function tripSays(t, kind) {
+  const d = kind === '3d' ? '3D' : 'flat';
+  return t.what === 'first' ? `The first ${d} frame took ${n(t.ms, 0)} ms`
+    : t.what === 'live' ? `Three ${d} frames in a row took over ${SINGLE_MAX_MS} ms each (the last ${n(t.ms, 0)} ms)`
+    : `One ${d} frame took ${n(t.ms, 0)} ms`;
 }
 /** A burst's target: a texture of the canvas's size, the light's format. */
 function makeTarget() {
@@ -472,64 +573,107 @@ function jobFrame(job, target, pose) {
   };
 }
 /**
- * A group (M1): k frames (1 or 2) submitted back to back and one await, raced against an interruption; nothing is submitted
- * before the group before it is done. occ: the light's clock jumped 600 ms first (the sand's occupancy due). ms, guarded (M2).
- * The one place this page submits frames of its own outside the live loop.
+ * A group: k frames (1 or 2) submitted back to back and one await, raced against an interruption; nothing of this page is
+ * in flight when it begins. occ: the light's clock jumped 600 ms past the live loop's first (the sand's occupancy due).
+ * Returns its ms, submit to done. One frame alone (the occupancy's too) over SINGLE_MAX_MS trips; of two, half their time
+ * is a frame's. The one place this page submits frames of its own outside the live loop (with firstFrame and passTimes).
  */
 async function group(k, rec, kind, what, occ = false) {
+  if (k > FLIGHT_MAX) throw new Error(`a group of ${k} frames`);
+  await drained();
   if (occ) bnow = Math.max(bnow, nowMs() + shift) + 600;
   step(`${what}: ${k} frame${k > 1 ? 's' : ''} begun`);
   const t0 = nowMs();
-  for (let i = 0; i < k; i++) { if (stopWhy) throw STOP; rec(bnow); bnow += STEP_MS; }
+  let p = null;
+  for (let i = 0; i < k; i++) { if (stopWhy) throw STOP; rec(bnow); bnow += STEP_MS; p = inFlight(); p.catch(() => {}); }
   groupMax = Math.max(groupMax, k);
-  await guard(device.queue.onSubmittedWorkDone());
+  await guard(p);
   const ms = hooked(kind, nowMs() - t0, k);
   await settledLoss();
   step(`${what}: ended, ${n(ms, 1)} ms`);
-  if (ms / k > slowLimit(kind)) { tripIt(kind, ms / k, what); throw TRIP; }
+  if (ms / k > singleLimit(kind)) { tripIt(kind, ms / k, what, 'frame'); throw TRIP; }
   return ms;
 }
-/**
- * The pairs' arithmetic (M4), pure: T_occ one frame with the occupancy due, T1 one plain frame, T2 two back to back, each
- * submit to done. A = median(T2) - median(T1) (the await's fixed part drops out), E = median(T_occ) - median(T1) (the
- * occupancy's extra), and a frame A + E / 30 (the occupancy comes every 30th frame). Fewer than min rounds: not measured.
- */
-function pairCost(occ, t1, t2, rounds, min = PAIRS.min) {
-  const m1 = M.median(t1), m2 = M.median(t2), mo = M.median(occ), single = !t2.length;
-  if (!(rounds >= min)) return { ms: NaN, A: NaN, E: NaN, rounds, m1, m2, mo, occ, t1, t2, single, short: true };
-  // (single frames only, the 1 s rule: A is then one frame alone, its submit's fixed part in it)
-  const A = single ? m1 : m2 - m1, E = mo - m1;
-  return { ms: A + E / 30, A, E, rounds, m1, m2, mo, occ, t1, t2, single };
+/** The mean of a list; with six or more values the largest and the smallest dropped first. */
+function trimmedMean(a) {
+  const v = a.filter(x => typeof x === 'number' && Number.isFinite(x)).sort((x, y) => x - y), w = v.length >= 6 ? v.slice(1, -1) : v;
+  return w.length ? w.reduce((q, x) => q + x, 0) / w.length : NaN;
 }
-/** No group may hold more than about this much GPU work (WebKit's watchdog ends the graphics process at 3 s, counting the queue). */
-const GROUP_MAX_MS = 1000;
-/** A job's cost by pairs, in rounds (M4): until PAIRS.budget ms or PAIRS.max rounds, at least PAIRS.min; 13 frames a round. */
+/**
+ * A frame's cost in the live glass from a plain frame's A and the occupancy's extra E: the occupancy comes due every OCC_MS
+ * of the light's clock, so once every OCC_MS / T frames when a frame takes T: A + E x T / OCC_MS, with
+ * T = max(the display's frame, A / (1 - E / OCC_MS)) (a frame cannot come sooner than the display's; an E of OCC_MS or
+ * more: the occupancy at every frame). { ms, T }.
+ */
+function liveCost(A, E, disp) {
+  if (!(typeof A === 'number' && Number.isFinite(A)) || !(typeof E === 'number' && Number.isFinite(E))) return { ms: NaN, T: NaN };
+  const e = Math.max(0, E), k = e / OCC_MS;
+  if (k >= 1) return { ms: A + e, T: A + e };
+  const T = Math.max(disp, A / (1 - k));
+  return { ms: A + e * T / OCC_MS, T };
+}
+/**
+ * The pairs' arithmetic, pure: T_occ one frame with the occupancy due, T1 one plain frame alone, T2 two back to back (t2[i]
+ * right after t1[i]), each submit to done. A = the mean of T2 - T1 pair by pair (the await's fixed part drops out; by
+ * single frames, fewer pairs than half the T1: the mean of T1, the fixed part in it), E = the mean of T_occ minus its
+ * round's mean T1; with six or more values the largest and the smallest dropped (trimmedMean). The frame: liveCost(A, E,
+ * disp). The medians' figure (A = median(T2) - median(T1), E = median(T_occ) - median(T1)) is kept beside it: where the
+ * browser reports work done at the display's refresh every time sits on a multiple of its frame, and the medians' A can
+ * then be off by a whole one; the mean of the pairs is right once the times fall on more than one multiple. quantised: every
+ * pair gave the same difference on such multiples (A is then no finer than a display frame, by either figure). Fewer than
+ * min rounds: not measured.
+ */
+function pairCost(occ, t1, t2, rounds, min = PAIRS.min, disp = FRAME_MS) {
+  const m1 = M.median(t1), m2 = M.median(t2), mo = M.median(occ), single = !(t2.length >= 1 && 2 * t2.length >= t1.length);
+  const base = { rounds, m1, m2, mo, occ, t1, t2, single };
+  if (!(rounds >= min) || !t1.length) return { ms: NaN, T: NaN, A: NaN, E: NaN, medians: { ms: NaN, A: NaN, E: NaN }, quantised: false, short: true, ...base };
+  const d = t2.map((v, i) => v - t1[i]), per = occ.length && t1.length % occ.length === 0 ? t1.length / occ.length : 0;
+  const A = single ? trimmedMean(t1) : trimmedMean(d);
+  const E = trimmedMean(occ.map((v, r) => v - trimmedMean(per ? t1.slice(r * per, (r + 1) * per) : t1)));
+  const Am = single ? m1 : m2 - m1, Em = mo - m1, c = liveCost(A, E, disp), cm = liveCost(Am, Em, disp);
+  const onGrid = v => Math.abs(v / disp - Math.round(v / disp)) * disp < 0.75;
+  const quantised = !single && d.length > 1 && d.every(v => Math.abs(v - d[0]) < 0.75) && t1.concat(t2).every(onGrid);
+  return { ms: c.ms, T: c.T, A, E, medians: { ms: cm.ms, A: Am, E: Em }, quantised, ...base };
+}
+/**
+ * A job's cost in rounds: until PAIRS.budget ms or PAIRS.max rounds, at least PAIRS.min. A round: one frame with the
+ * occupancy due, alone; then PAIRS.reps times one frame alone (T1) and, only while that frame and a pair's frames stay under
+ * PAIR_MAX_MS, two back to back (T2); at or over it, single frames from there on. The first frame of a job is the
+ * occupancy's, on the live loop's clock (no frame of a job gets a clock behind it).
+ */
 async function pairsOf(job, kind, target, pose, pre) {
   const rec = jobFrame(job, target, pose), occ = [], t1 = [], t2 = [];
-  // one frame alone first: a pair only if two frames stay well inside the watchdog (2 x T1 < GROUP_MAX_MS), else single frames only
-  const probe = await group(1, rec, kind, `${pre}: ${job}, one frame alone first`);
-  const pairs = 2 * probe < GROUP_MAX_MS;
-  step(`${pre}: ${job}: ${pairs ? 'pairs' : 'single frames only (two would pass ' + GROUP_MAX_MS + ' ms)'}`);
+  bnow = Math.max(bnow, nowMs() + shift);
   const t0 = nowMs();
-  let rounds = 0;
+  let rounds = 0, pairs = true;
+  const singles = ms => { pairs = false; step(`${pre}: ${job}: single frames from here (a frame took ${n(ms, 0)} ms; two in flight only under ${PAIR_MAX_MS} ms)`); };
   while (rounds < PAIRS.max && (rounds < PAIRS.min || nowMs() - t0 < PAIRS.budget)) {
-    const w = `${pre}: ${job} ${pairs ? 'pairs' : 'singles'}, round ${rounds + 1}`;
-    occ.push(await group(1, rec, kind, w + ', occupancy', true));
-    for (let r = 0; r < PAIRS.reps; r++) { t1.push(await group(1, rec, kind, w + ', one')); if (pairs) t2.push(await group(2, rec, kind, w + ', two')); }
+    const w = `${pre}: ${job}, round ${rounds + 1}`;
+    occ.push(await group(1, rec, kind, w + ', one frame with the occupancy due', true));
+    for (let r = 0; r < PAIRS.reps; r++) {
+      const a = await group(1, rec, kind, w + ', one frame');
+      t1.push(a);
+      if (!pairs) continue;
+      if (!(a < pairLimit(kind))) { singles(a); continue; }
+      const b = await group(2, rec, kind, w + ', two frames');
+      t2.push(b);
+      if (!(b / 2 < pairLimit(kind))) singles(b / 2);
+    }
     rounds++;
   }
   if (job === 'frame') for (let i = 0; i < 100 && solver.readbacks.some(x => x.pending); i++) await wait(5);
-  return pairCost(occ, t1, t2, rounds);
+  return pairCost(occ, t1, t2, rounds, PAIRS.min, displayMs());
 }
-/** A drawing's first frame (M3), alone, the live loop held: ms from its submit until it is done. Its step is in the breadcrumb first. */
+/** A drawing's first frame, alone, the live loop held: ms from its submit until it is done. Its step is in the breadcrumb first. */
 async function firstFrame(kind, target, pose, pre) {
   step(`${pre}: the first ${kind === '3d' ? '3D' : 'flat'} frame`, `${pre}: drawing the first ${LOWER[kind]} frame`);
   const rec = jobFrame('frame', target, pose);
+  await drained();
   bnow = Math.max(bnow, nowMs() + shift) + 600;
   const t0 = nowMs();
   rec(bnow); bnow += STEP_MS;
-  groupMax = Math.max(groupMax, 1);
-  await guard(device.queue.onSubmittedWorkDone());
+  const p = inFlight(); p.catch(() => {});
+  await guard(p);
   const ms = hooked(kind, nowMs() - t0);
   await settledLoss();
   step(`${pre}: the first frame done, ${n(ms, 1)} ms`);
@@ -542,12 +686,14 @@ async function passTimes(target, pose) {
   for (let i = 0; i < 3; i++) {
     const pt = G.passTimer(device, 64);
     try {
+      await drained();
       const enc = device.createCommandEncoder({ label: 'sand3d-fps/timestamps' }), w = pt.wrap(enc);
       bnow = Math.max(bnow, nowMs() + shift) + 600;
       encodeLight(w, target, pose, bnow);
       pt.resolveInto(enc);
       device.queue.submit([enc.finish()]);
-      await guard(device.queue.onSubmittedWorkDone());
+      const p = inFlight(); p.catch(() => {});
+      await guard(p);
       await settledLoss();
       for (const p of await guard(pt.read())) (by[p.label] = by[p.label] || []).push(p.ms);
     } finally { pt.destroy(); }
@@ -555,7 +701,7 @@ async function passTimes(target, pose) {
   step('pass times ended');
   return Object.entries(by).map(([label, ms]) => ({ label, ms: M.median(ms), n: ms.length }));
 }
-/** The animation frames of a window: frames drawn a second, the median and 95th percentile time between drawn frames; the sand's speed; submit to done. */
+/** The animation frames of a window: frames drawn a second, the median and 95th percentile time between drawn frames; the sand's speed; each frame's true time (gs). */
 function rafFigures(rows, ms, sim, gs) {
   const drawn = rows.filter(r => r.drawn).map(r => r.t), d = M.intervalsOf(drawn), all = M.intervalsOf(rows.map(r => r.t));
   const steps = rows.filter(r => r.drawn).map(r => r.steps);
@@ -575,8 +721,10 @@ async function waitPart(ms, kind) {
 const PLAN = (ONLY_FLAT ? [['flat', 1], ['flat', 2]] : [['flat', 1], ['3d', 1], ['3d', 2], ['flat', 2]]).map(([kind, ord]) => ({ kind, ord, quality: kind === '3d' ? D3 : FLAT, scale: SCALE }));
 const NAME = { flat: 'Flat sand', '3d': '3D sand' }, LOWER = { flat: 'flat sand', '3d': '3D sand' };
 const ORD = { 1: 'first run', 2: 'second run' };
-/** This run's parts, kept as each part ends (M5); and the drawing being asked for now ('3d' while preparing it), for M6. */
-let curRuns = [], atKind = null;
+/** This run's parts, kept as each part ends (M5); prep3d: the 3D sand is being prepared (before the first part), for M6. */
+let curRuns = [], prep3d = false;
+/** The drawing the run was at (M6), from the plan's running index, whatever a finally block has cleared since: '3d', 'flat' or null. */
+const kindAt = () => runIndex >= 0 && PLAN[runIndex] ? PLAN[runIndex].kind : prep3d ? '3d' : null;
 
 /**
  * One part of a run, driven by its rung: { kind ('flat' | '3d'), ord, quality (setQuality's), scale (the drawing's size, set
@@ -584,10 +732,11 @@ let curRuns = [], atKind = null;
  */
 async function runPart(row, rung, pre, i, ts) {
   const kind = rung.kind;
-  if (trip[kind]) { row.tooSlow = trip[kind]; row.skipped = true; step(`${pre}: not drawn (too slow at this size)`); return; }
+  // (a tripped flat sand: nothing later is drawn at this size; a tripped drawing is not drawn again)
+  const tripped = trip[kind] ? kind : trip.flat ? 'flat' : null;
+  if (tripped) { row.skipped = tripped; step(`${pre}: not drawn (the ${LOWER[tripped]} was too slow at this size)`); return; }
   say(`Measuring ${i + 1} of ${PLAN.length}: ${LOWER[kind]}. Do not touch the phone.`);
   await pauseLive();
-  atKind = kind;
   if (rung.scale !== drawScale) { step(`${pre}: size ${rung.scale}`); await setDrawScale(rung.scale); }
   step(`${pre}: setQuality asked`, `${pre}: setting it up`);
   await guard(light.setQuality(rung.quality)); qualityNow = kind; live.kind = kind; step(`${pre}: setQuality answered`);
@@ -595,7 +744,7 @@ async function runPart(row, rung, pre, i, ts) {
   const target = makeTarget(), pose = poseNow();
   try {
     row.first = await firstFrame(kind, target, pose, pre);
-    if (row.first > firstLimit(kind)) { tripIt(kind, row.first, 'its first frame'); throw TRIP; }
+    if (row.first > firstLimit(kind)) { tripIt(kind, row.first, 'its first frame, alone', 'first'); throw TRIP; }
     resumeLive(); live.over = 0; live.guardOn = true;
     step(`${pre}: settle begun`, `${pre}: letting the sand settle`);
     await waitPart(SETTLE, kind);
@@ -635,7 +784,6 @@ async function runPart(row, rung, pre, i, ts) {
   } finally {
     live.guardOn = false; live.sink = null; live.gsink = null;
     target.destroy();
-    atKind = null;
     if (busy && !gone) resumeLive();
   }
 }
@@ -648,9 +796,9 @@ async function setDrawScale(scale) {
 
 async function run(wakeP) {
   if (runOn || !live.on || gone || !live.lightOn || !afterFirstP || Date.now() < readyAt) { if (wakeP) wakeP.then(dropWake); return; }
-  runOn = true; stopWhy = null; trip.flat = null; trip['3d'] = null; groupMax = 0; atKind = null;
+  runOn = true; stopWhy = null; trip.flat = null; trip['3d'] = null; prep3d = false; onScreen = null;
   stopped = new Promise((_, j) => { stopNow = j; }); stopped.catch(() => {});
-  $('start').hidden = true; $('result').hidden = true; $('intro').hidden = true;
+  $('start').hidden = true; $('result').hidden = true; $('intro').hidden = true; $('after').hidden = true;
   const ts = gpu.granted.includes('timestamp-query'), runs = curRuns = [];
   const t0 = nowMs();
   tapAt = t0; runIndex = -1;
@@ -667,10 +815,10 @@ async function run(wakeP) {
     if (!ONLY_FLAT) {
       say('Preparing the 3D sand...');
       await pauseLive();
-      atKind = '3d';
+      prep3d = true;
       step('prepare 3D: setQuality asked (made, not drawn)', 'preparing the 3D sand');
       await guard(light.setQuality(D3)); qualityNow = '3d'; step('prepare 3D: setQuality answered');
-      await guard(light.setQuality(FLAT)); qualityNow = 'flat'; atKind = null; step('prepare 3D: back to the flat sand');
+      await guard(light.setQuality(FLAT)); qualityNow = 'flat'; prep3d = false; step('prepare 3D: back to the flat sand');
       resumeLive();
     }
     await lightSettled(QUICK ? 2000 : 5000);
@@ -685,26 +833,33 @@ async function run(wakeP) {
     step('the run ended with a result', 'showing the result');
     resultText = show(runs, nowMs() - t0);
   } catch (e) {
-    if (e !== STOP && !stopWhy) { fail('the measure stopped: ' + String(e && e.message || e)); stopWhy = 'failed'; }
+    if (e !== STOP && !stopWhy) {
+      // (a lost device's errors come a moment before the loss is told: it is waited for before another cause is named)
+      await Promise.race([device.lost, sleep(300)]);
+      if (!stopWhy) { fail('the measure stopped: ' + String(e && e.message || e)); stopWhy = 'failed'; }
+    }
   } finally {
     live.sink = null; live.gsink = null; live.guardOn = false;
     dropWake();
+    // (the same for a light that failed, or an error named before the loss was told: the loss is the cause)
+    if (stopWhy === 'light' || stopWhy === 'failed') { await Promise.race([device.lost, sleep(300)]); if (gone) stopWhy = 'lost'; }
     if (stopWhy) showStopped(stopWhy);
     attemptDone();
-    if (!leaving) crumbClear();
+    // (the breadcrumb stays only for a run the closing page cut short: the next open says so)
+    if (!(leaving && stopWhy)) crumbClear();
     stopped = null; stopNow = null;
     if (busy && !gone) resumeLive();
     if (!gone) { light.setQuality(FLAT).catch(() => {}); qualityNow = 'flat'; live.kind = 'flat'; }
-    runOn = false; wakeNote = ''; atKind = null;
+    runOn = false; wakeNote = '';
     if (!gone) say('');
   }
 }
 
 /* ---- the result ---- */
 const mean = a => { const v = a.filter(x => typeof x === 'number' && Number.isFinite(x)); return v.length ? v.reduce((s, x) => s + x, 0) / v.length : NaN; };
-/** A drawing's figure (key 'light' or 'frame'): the mean of its runs' positive costs; dropped: how many were not positive; apart: the two differ by more than RUNS_APART. */
-function msOf(runs, kind, key) {
-  const all = runs.filter(r => r.kind === kind && r[key] && !r[key].short).map(r => r[key].ms), ok = all.filter(v => fin(v) && v > 0);
+/** A drawing's figure (key 'light' or 'frame'; pick: which of a cost's figures): the mean of its runs' positive costs; dropped: how many were not positive; apart: the two differ by more than RUNS_APART. */
+function msOf(runs, kind, key, pick = c => c.ms) {
+  const all = runs.filter(r => r.kind === kind && r[key] && !r[key].short).map(r => pick(r[key])), ok = all.filter(v => fin(v) && v > 0);
   const apart = ok.length === 2 && Math.abs(ok[0] - ok[1]) > RUNS_APART * Math.min(ok[0], ok[1]);
   return { ms: mean(ok), dropped: all.length - ok.length, apart };
 }
@@ -715,45 +870,63 @@ function verdictOf(y) {
   if (y <= FRAME_MS) return { cls: 'tight', says: 'The 3D sand is tight', word: 'tight' };
   return { cls: 'nofit', says: 'The 3D sand does not fit in a frame', word: 'does not fit' };
 }
+/** A drawing's live windows: ms a frame (window ms over frames drawn), the display's frame, the share of animation frames skipped. */
+function liveOf(runs, kind) {
+  const w = runs.filter(r => r.kind === kind && r.raf).map(r => r.raf), drawn = w.reduce((q, r) => q + r.drawn, 0), skipped = w.reduce((q, r) => q + r.skipped, 0);
+  return { ms: mean(w.map(r => r.perFrame)), display: mean(w.map(r => r.display)), skipped: drawn + skipped ? skipped / (drawn + skipped) : NaN };
+}
+/**
+ * With only the live window's figure (the cost not measured): the light is called too slow only when frames were skipped
+ * (over SKIPPED_SLOW of the animation frames: the odd one is the browser's) or a frame took over LIVE_SLOW display frames.
+ * The window's ms a frame can never be under the display's own, so a phone at a perfect 60 reads 16.7 and is not slow.
+ */
+const SKIPPED_SLOW = 0.02, LIVE_SLOW = 1.1;
+function liveSlow(w) { return fin(w.ms) && ((fin(w.skipped) && w.skipped > SKIPPED_SLOW) || (fin(w.display) && w.ms > LIVE_SLOW * w.display)); }
 /** The size drawn at, in plain words (M7). */
 function sizeSays(scale = SCALE, w = canvas.width, h = canvas.height) {
   return scale === 1 ? `drawn at full size (${w} x ${h} px)` : scale === 0.5 ? `drawn at half size: ${w} x ${h} px` : `drawn at ${n(100 * scale, 0)} % size each way: ${w} x ${h} px`;
 }
 const scaleWord = s => s === 1 ? 'full size' : s === 0.5 ? 'half size' : `${n(100 * s, 0)} % size`;
+const fpsUnit = v => Math.round(v) === 1 ? 'frame a second' : 'frames a second';
+const msa = (v, dd = 1) => fin(v) ? n(v, dd) + ' ms a frame' : 'not measured';
+const lowerFirst = t => t.charAt(0).toLowerCase() + t.slice(1);
 /** A run's parts in a few words, for the breadcrumb and the earlier attempts. */
 function rowsBrief(runs) {
   return runs.map(r => {
     const a = [`${r.kind === '3d' ? '3D' : 'flat'} ${r.ord}`];
-    if (r.tooSlow) a.push(`too slow (${n(r.tooSlow.ms, 0)} ms)`);
+    if (r.skipped) a.push(`not drawn (the ${LOWER[r.skipped]} too slow)`);
+    if (r.tooSlow) a.push(`too slow (${lowerFirst(tripSays(r.tooSlow, r.kind))})`);
     if (fin(r.first)) a.push(`first frame ${n(r.first, 0)} ms`);
     if (r.raf) a.push(`${n(r.raf.fps, 0)} fps`, `speed ${n(100 * r.raf.speed, 0)} %`);
     if (r.light && fin(r.light.ms)) a.push(`light ${n(r.light.ms, 2)} ms`);
     if (r.frame && fin(r.frame.ms)) a.push(`sand and light ${n(r.frame.ms, 2)} ms`);
-    if (!r.done && !r.tooSlow) a.push('not finished');
+    if (!r.done && !r.tooSlow && !r.skipped) a.push('not finished');
     return a.join(', ');
   }).join('; ') || 'none';
 }
-/** The cards of a run's parts on screen (only those with something measured, or too slow). */
+/** The cards of a run's parts on screen (only those with something measured, too slow, or not drawn). */
 function renderRows(runs, heading) {
   const box = $('rows'); box.innerHTML = '';
   if (heading) { const h = document.createElement('h2'); h.className = 'head'; h.textContent = heading; box.append(h); }
   for (const r of runs) {
-    if (!r.raf && !r.tooSlow) continue;
+    if (!r.raf && !r.tooSlow && !r.skipped) continue;
     const d = document.createElement('div'); d.className = 'row';
     const h = document.createElement('h2'); h.textContent = `${NAME[r.kind]}, ${ORD[r.ord]}`;
     const b = document.createElement('div'); b.className = 'big';
     const fps = r.raf && r.raf.fps;
-    if (r.tooSlow) b.textContent = `Too slow at this size: one frame took ${n(r.tooSlow.ms, 0)} ms`;
-    else if (fin(fps)) b.innerHTML = `${n(fps, 0)} <span class="unit">frames a second</span>`; else b.textContent = 'Frames a second: not measured';
+    if (r.skipped) b.textContent = `Not drawn: the ${LOWER[r.skipped]} was too slow at this size`;
+    else if (r.tooSlow) b.textContent = 'Too slow to measure at this size';
+    else if (fin(fps)) b.innerHTML = `${n(fps, 0)} <span class="unit">${fpsUnit(fps)}</span>`; else b.textContent = 'Frames a second: not measured';
     const ul = document.createElement('ul'); ul.className = 'facts';
     const li = t => { const e = document.createElement('li'); e.textContent = t; ul.append(e); };
     const ms = (v, dd) => fin(v) ? n(v, dd) + ' ms' : 'not measured';
+    const cost = c => c && fin(c.ms) && c.ms > 0 ? `${n(c.ms, 2)} ms a frame${c.single ? ' (by single frames)' : ''}` : 'not measured';
+    if (r.tooSlow) li(tripSays(r.tooSlow, r.kind) + '.');
     if (r.raf) {
       li(`A usual frame ${ms(r.raf.median, 1)}; the slow ones ${ms(r.raf.p95, 1)}`);
-      li(`From the live glass: ${fin(r.raf.perFrame) ? n(r.raf.perFrame, 1) + ' ms a frame' : 'not measured'} (${r.raf.drawn} frames in ${n(r.raf.windowMs / 1000, 1)} s)`);
+      li(`From the live glass: ${fin(r.raf.perFrame) ? n(r.raf.perFrame, 1) + ' ms a frame' : 'not measured'} (${r.raf.drawn} ${r.raf.drawn === 1 ? 'frame' : 'frames'} in ${n(r.raf.windowMs / 1000, 1)} s)`);
       if (!STILL) li(`The sand at ${fin(r.raf.speed) ? n(100 * r.raf.speed, 0) + ' %' : 'not measured'} of its speed`);
-      li(`The light's own work: ${r.light && fin(r.light.ms) && r.light.ms > 0 ? n(r.light.ms, 2) + ' ms a frame' : 'not measured'}`);
-      li(`Sand and light together: ${r.frame && fin(r.frame.ms) && r.frame.ms > 0 ? n(r.frame.ms, 2) + ' ms a frame' : 'not measured'}`);
+      if (!NO_BURSTS) { li(`The light's own work: ${cost(r.light)}`); li(`Sand and light together: ${cost(r.frame)}`); }
     }
     d.append(h, b, ul); box.append(d);
   }
@@ -762,14 +935,14 @@ function renderRows(runs, heading) {
 function rowsText(runs) {
   const L = [], arr = a => (a || []).map(t => n(t, 2)).join(' ');
   for (const r of runs) {
-    L.push(`${NAME[r.kind]}, ${ORD[r.ord]}:${r.skipped ? ' not drawn (too slow at this size)' : r.done ? '' : r.tooSlow ? '' : ' not finished'}`);
-    if (r.tooSlow) L.push(`  too slow to measure at this size: one frame took ${n(r.tooSlow.ms, 1)} ms (${r.tooSlow.how})`);
+    L.push(`${NAME[r.kind]}, ${ORD[r.ord]}:${r.skipped ? ` not drawn (the ${LOWER[r.skipped]} was too slow at this size)` : r.done ? '' : r.tooSlow ? '' : ' not finished'}`);
+    if (r.tooSlow) L.push(`  too slow to measure at this size: ${lowerFirst(tripSays(r.tooSlow, r.kind))} (${r.tooSlow.how}; ${r.tooSlow.what === 'first' ? 'a first frame, the limit ' + FIRST_MAX_MS : 'a frame\'s true time, the limit ' + SINGLE_MAX_MS} ms)`);
     if (fin(r.first)) L.push(`  the first frame, alone: ${n(r.first, 1)} ms`);
-    if (r.raf) L.push(`  as the app runs: ${n(r.raf.fps, 1)} frames a second (${r.raf.drawn} drawn, ${r.raf.skipped} skipped; the window ${n(r.raf.windowMs, 0)} ms / ${r.raf.drawn} drawn = ${n(r.raf.perFrame, 1)} ms a frame), frame median ${n(r.raf.median, 2)} ms, p95 ${n(r.raf.p95, 2)} ms, display ${n(r.raf.display, 2)} ms; submit to done median ${n(r.raf.gpuMedian, 2)} ms, slowest ${n(r.raf.gpuMax, 2)} ms; sand speed ${STILL ? 'n/a (still)' : n(100 * r.raf.speed, 1) + ' % of real time'}, substeps a frame (median) ${n(r.raf.steps, 0)}`);
+    if (r.raf) L.push(`  as the app runs: ${n(r.raf.fps, 1)} frames a second (${r.raf.drawn} drawn, ${r.raf.skipped} skipped; the window ${n(r.raf.windowMs, 0)} ms / ${r.raf.drawn} drawn = ${n(r.raf.perFrame, 1)} ms a frame), frame median ${n(r.raf.median, 2)} ms, p95 ${n(r.raf.p95, 2)} ms, display ${n(r.raf.display, 2)} ms; a frame's true time (done to done while the queue was busy, else submit to done) median ${n(r.raf.gpuMedian, 2)} ms, slowest ${n(r.raf.gpuMax, 2)} ms; sand speed ${STILL ? 'n/a (still)' : n(100 * r.raf.speed, 1) + ' % of real time'}, substeps a frame (median) ${n(r.raf.steps, 0)}`);
     for (const [key, what] of [['light', 'light alone'], ['frame', 'sand and light']]) {
       const c = r[key];
       if (!c) continue;
-      L.push(`  ${what}: ${c.short ? 'not measured (fewer than ' + PAIRS.min + ' rounds)' : n(c.ms, 3) + ' ms a frame'}${c.single ? ' by single frames only (two would pass ' + GROUP_MAX_MS + ' ms; A is one frame alone)' : ''} (A ${n(c.A, 3)} ms, E ${n(c.E, 3)} ms, ${c.rounds} rounds; medians T1 ${n(c.m1, 2)}, T2 ${n(c.m2, 2)}, T_occ ${n(c.mo, 2)} ms; raw T1 ${arr(c.t1)} / T2 ${arr(c.t2)} / T_occ ${arr(c.occ)})`);
+      L.push(`  ${what}: ${c.short ? 'not measured (fewer than ' + PAIRS.min + ' rounds)' : n(c.ms, 3) + ' ms a frame in the live glass'} (${c.single ? 'by single frames: A is one frame alone, its submit\'s fixed part in it' : 'by pairs'}; A ${n(c.A, 3)} ms, E ${n(c.E, 3)} ms, a frame every ${n(c.T, 1)} ms; ${c.rounds} rounds; by the medians ${n(c.medians.ms, 3)} ms a frame (A ${n(c.medians.A, 3)}, E ${n(c.medians.E, 3)})${c.quantised ? '; every pair gave the same difference on whole display frames: A is no finer than one of them' : ''}; medians T1 ${n(c.m1, 2)}, T2 ${n(c.m2, 2)}, T_occ ${n(c.mo, 2)} ms; raw T1 ${arr(c.t1)} / T2 ${arr(c.t2)} / T_occ ${arr(c.occ)})`);
     }
     if (r.passes === null) L.push('  GPU pass times: not offered (no timestamp-query)');
     else if (typeof r.passes === 'string') L.push(`  GPU pass times: ${r.passes}`);
@@ -782,6 +955,13 @@ function attemptsText() {
   if (!attemptsAtBoot.length) return ['Earlier attempts: none'];
   return ['Earlier attempts:', ...attemptsAtBoot.map(a => `  ${a.when}, ${scaleWord(a.scale)}: ${a.stoppedAt}${a.verdict ? '; verdict ' + a.verdict : ''}; ${a.figures}`)];
 }
+/** How the run measured, for the copied text: what it did, not what it would have done (?bursts=0: no pairs). */
+function methodSays() {
+  const flight = `In flight: a first frame alone, then one until a frame under ${PAIR_MAX_MS} ms is seen, two only under it, never more than ${FLIGHT_MAX}; a drawing is left at this size after one measured frame over ${SINGLE_MAX_MS} ms, three in a row in the live glass, or a first frame over ${FIRST_MAX_MS} ms${GUARDS ? '' : SLOW_HOOK ? ` (a quick run: these limits on for the ${LOWER[SLOW_HOOK] || SLOW_HOOK} only, each of its frames counted as ${SLOW_HOOK_MS} ms)` : ' (a quick run: these limits off)'}; the most in flight since the page loaded ${fl.max}, in one group ${groupMax}`;
+  if (NO_BURSTS) return [`Method: settle ${SETTLE} ms, then ${MEASURE} ms of the live glass. The cost by pairs was not measured (?bursts=0): every ms a frame here is the live window's time over the frames it drew, which cannot be under the display's own frame.`, flight];
+  return [`Method: settle ${SETTLE} ms, then ${MEASURE} ms of the live glass; then the cost, nothing else in flight, in rounds (${PAIRS.min} to ${PAIRS.max}, ${PAIRS.budget} ms): one frame with the sand's occupancy due (T_occ), then ${PAIRS.reps} x one frame alone (T1) and two back to back (T2), each group awaited; two only while a frame is under ${PAIR_MAX_MS} ms, else single frames. ` +
+    `A = the mean of T2 - T1 pair by pair (by single frames: of T1), E = the mean of T_occ - its round's T1, the largest and the smallest dropped when there are six or more. The occupancy comes due every ${OCC_MS} ms of the light's clock, so a frame in the live glass costs A + E x T / ${OCC_MS}, with T = max(the display's frame, A / (1 - E / ${OCC_MS})). The medians' figure is beside it. A plain frame of the light can carry one caustic slice (a compute pass) beside the composite.`, flight];
+}
 /** The header every copied text starts with. */
 function headText(title) {
   let st = null; try { st = light && light.sandTarget(); } catch (e) { /* (said as not known) */ }
@@ -791,53 +971,78 @@ function headText(title) {
     `Device: ${navigator.userAgent}`,
     `Screen: ${screen.width} x ${screen.height} points; pixel ratio ${view.dpr} (window ${view.w} x ${view.h} CSS px); ${sizeSays()}; the light's sand layer ${st ? st.w + ' x ' + st.h : 'not known'} texels`,
     `Sand: ${STILL ? 'still (?still=1: the solver stopped, sandMoved false, the cost too)' : 'moving (an hour\'s glass flowing freely, refilled at each run; the cost with sandMoved true)'}`,
-    `Quick run: ${QUICK ? 'yes (?quick=1: figures mean nothing)' : 'no'}${OFFSCREEN ? '; drawn offscreen (?offscreen=1)' : ''}; switches: ${switchesSay()}`,
+    `Quick run: ${QUICK ? `yes (?quick=1: figures mean nothing${Q.get('guards') === '1' ? '; ?guards=1: the limits on' : ''})` : 'no'}${OFFSCREEN ? '; drawn offscreen (?offscreen=1)' : ''}; switches: ${switchesSay()}`,
     `3D quality: ${JSON.stringify(D3)}; flat: ${JSON.stringify(FLAT)}`,
     `Builds: light ${LIGHT_BUILD}, Real sand ${BUILD}`,
     `Adapter: ${[ai.vendor, ai.architecture, ai.device, ai.description].filter(Boolean).join(' / ') || 'not said'}${ai.fallback ? ' (a fallback adapter)' : ''}; timestamp-query ${gpu && gpu.granted.includes('timestamp-query') ? 'yes' : 'no'}; format ${format}`,
-    `Method: settle ${SETTLE} ms, window ${MEASURE} ms; the cost by pairs (one frame with the occupancy due, then ${PAIRS.reps} x one frame and two frames, each group awaited; a pair only when one frame alone took under ${GROUP_MAX_MS / 2} ms, else single frames only; rounds ${PAIRS.min} to ${PAIRS.max}, ${PAIRS.budget} ms), a frame A + E / 30; guards: one frame over ${SLOW_MS} ms, a first frame over ${FIRST_MAX_MS} ms; at most ${groupMax} frames a group`];
+    ...methodSays()];
+}
+/**
+ * What a too-slow screen offers next: the page again at half the size each way (not under 0.25); at 0.25, when the 3D sand
+ * was the slow one, with the flat sand only; else nothing but the same again. { label, url, says } or null.
+ */
+function nextStep(for3d) {
+  const p = new URLSearchParams(location.search);
+  if (SCALE > 0.25) {
+    p.set('scale', String(Math.max(0.25, SCALE / 2)));
+    return { label: SCALE === 1 ? 'Measure again at half size' : 'Measure again at half this size', url: location.pathname + '?' + p.toString(),
+      says: `The button below measures again at half ${SCALE === 1 ? 'size' : 'this size'}: a quarter of the pixels, so a frame should take about a third of the time.` };
+  }
+  if (for3d && !ONLY_FLAT) {
+    p.set('only', 'flat');
+    return { label: 'Measure again with the flat sand only', url: location.pathname + '?' + p.toString(), says: 'The drawing is already at a quarter of the size, the smallest. The button below measures the flat sand only.' };
+  }
+  return null;
 }
 function show(runs, ms) {
   const l3 = msOf(runs, '3d', 'light'), lf = msOf(runs, 'flat', 'light'), f3 = msOf(runs, '3d', 'frame'), ff = msOf(runs, 'flat', 'frame');
   const x = l3.ms - lf.ms, y = f3.ms, yf = ff.ms;
   const slow3 = trip['3d'], slowF = trip.flat;
-  // a frame's time of each drawing: its cost by pairs, or else what the live window says (window ms / frames drawn)
-  const winOf = kind => mean(runs.filter(r => r.kind === kind && r.raf).map(r => r.raf.perFrame));
-  const flatMs = fin(yf) ? yf : winOf('flat'), d3Ms = fin(y) ? y : winOf('3d');
-  // the flat sand itself over a frame: the light's own cost, not the 3D sand's; the 3D then said as a share
-  const lightSlow = !slowF && fin(flatMs) && flatMs > FRAME_MS;
-  const share = fin(flatMs) && fin(d3Ms) && flatMs > 0 ? ` 3D adds ${n(100 * (d3Ms / flatMs - 1), 0)} %.` : '';
+  // a frame's time of each drawing: its cost by pairs (pf, p3: measured), and what the live window says (window ms / frames drawn)
+  const wf = liveOf(runs, 'flat'), w3 = liveOf(runs, '3d'), pf = fin(yf), p3 = fin(y);
+  const flatMs = pf ? yf : wf.ms, d3Ms = p3 ? y : w3.ms;
+  // the flat sand itself over a frame: the light's own cost, not the 3D sand's; the 3D then said as a share. With the live
+  // window's figure only, liveSlow decides (that figure is never under the display's frame).
+  const lightSlow = !slowF && (pf ? yf > FRAME_MS : liveSlow(wf));
+  const share = pf === p3 && fin(flatMs) && fin(d3Ms) && flatMs > 0 ? `3D adds ${n(100 * (d3Ms / flatMs - 1), 0)} %${pf ? '' : ' in the live glass'}.` : '';
+  const costNot = NO_BURSTS ? 'The cost was not measured (?bursts=0).' : 'The cost was not measured.';
+  const live2 = `In the live glass: flat sand ${msa(wf.ms)}${ONLY_FLAT || !fin(w3.ms) ? '' : ', 3D sand ' + msa(w3.ms)}.`;
   const v = slowF ? { cls: 'nofit', says: 'The flat sand is too slow to measure at this size', word: 'flat too slow' }
     : lightSlow ? { cls: 'nofit', says: 'The light is too slow on this phone at this size', word: 'the light too slow (the flat sand does not fit)' }
     : ONLY_FLAT ? { cls: '', says: 'Flat sand only: no 3D sand to compare', word: 'none (?only=flat)' }
     : slow3 ? { cls: 'nofit', says: 'The 3D sand does not fit in a frame', word: 'does not fit (3D too slow to measure)' }
-    : NO_BURSTS ? { cls: '', says: 'Frames a second only: no verdict', word: 'none (?bursts=0)' } : verdictOf(y);
+    : !pf || !p3 ? { cls: '', says: 'Frames a second only: no verdict on the cost', word: NO_BURSTS ? 'none (?bursts=0)' : 'none (the cost was not measured)' } : verdictOf(y);
+  const next = slowF || slow3 || lightSlow ? nextStep(!!slow3 && !slowF && !lightSlow) : null, hint = next ? ' ' + next.says : '';
   const disp = M.median(runs.filter(r => r.raf).map(r => r.raf.display)), lowPower = lowBefore || (fin(disp) && disp >= LOW_POWER_MS);
   const dropped = l3.dropped + lf.dropped + f3.dropped + ff.dropped, apart = l3.apart || lf.apart || f3.apart || ff.apart;
   const notes = [];
   if (dropped) notes.push(`${dropped === 1 ? 'One figure' : dropped + ' figures'} that came out zero or below ${dropped === 1 ? 'was' : 'were'} left out.`);
   if (apart && !slow3 && !slowF) notes.push('The two runs differ by more than 25 %: the phone may have warmed up. Measure again.');
   $('low').textContent = lowPower ? LOW_SAYS : ''; $('low').hidden = !lowPower;
-  const plain = slowF ? `One flat frame took ${n(slowF.ms, 0)} ms at this size.`
-    : lightSlow ? `Flat sand: ${n(flatMs, 1)} ms a frame. ${ONLY_FLAT ? '' : `3D sand: ${slow3 ? 'too slow to measure (one frame ' + n(slow3.ms, 0) + ' ms)' : fin(d3Ms) ? n(d3Ms, 1) + ' ms a frame' : 'not measured'}. `}A frame has 16.7 ms.${ONLY_FLAT || slow3 ? '' : share}`
-    : slow3 && !ONLY_FLAT ? `One 3D frame took ${n(slow3.ms, 0)} ms at this size.`
-    : ONLY_FLAT ? (NO_BURSTS ? 'The cost was not measured (?bursts=0).' : `Real sand and the light take ${n(yf, 1)} ms a frame with the flat sand. At 60 frames a second a frame has 16.7 ms.`)
-    : NO_BURSTS ? 'The cost was not measured (?bursts=0). The frames a second of each run are below.'
-    : fin(x) && fin(y)
-    ? `3D adds ${x >= 0.05 ? n(x, 1) + ' ms a frame' : 'no time that shows (' + n(x, 2) + ' ms a frame)'}. At 60 frames a second a frame has 16.7 ms; Real sand and the light take ${n(y, 1)} ms with the 3D sand.`
+  const d3Says = slow3 ? `too slow to measure (${lowerFirst(tripSays(slow3, '3d'))})` : msa(d3Ms);
+  const plain = slowF ? `${tripSays(slowF, 'flat')} at this size.${ONLY_FLAT ? '' : ' The 3D sand was not drawn.'}${hint}`
+    : lightSlow && pf ? `Flat sand: ${n(yf, 1)} ms a frame. ${ONLY_FLAT ? '' : `3D sand: ${d3Says}. `}A frame has 16.7 ms.${ONLY_FLAT || slow3 || !share ? '' : ' ' + share} ${live2}${hint}`
+    : lightSlow ? `In the live glass the flat sand takes ${n(wf.ms, 1)} ms a frame${fin(wf.skipped) && wf.skipped > SKIPPED_SLOW ? `, and ${n(100 * wf.skipped, 0)} % of the display's frames were skipped` : ''}; the display's frame is ${n(wf.display, 1)} ms. ${ONLY_FLAT ? '' : `3D sand: ${d3Says}. `}${ONLY_FLAT || slow3 || !share ? '' : share + ' '}${costNot}${hint}`
+    : slow3 && !ONLY_FLAT ? `${tripSays(slow3, '3d')} at this size. Flat sand: ${n(flatMs, 1)} ms a frame${pf ? '' : ' in the live glass'}.${hint}`
+    : ONLY_FLAT ? (pf ? `Real sand and the light take ${n(yf, 1)} ms a frame with the flat sand. At 60 frames a second a frame has 16.7 ms. ${live2}` : `This run gives frames a second only. ${costNot} ${live2}`)
+    : !pf || !p3 ? `This run gives frames a second only, and no verdict on the cost. ${costNot} ${live2} The display's frame is ${n(disp, 1)} ms.`
+    : fin(x)
+    ? `3D adds ${x >= 0.05 ? n(x, 1) + ' ms a frame' : 'no time that shows (' + n(x, 2) + ' ms a frame)'}. At 60 frames a second a frame has 16.7 ms; Real sand and the light take ${n(y, 1)} ms with the 3D sand, ${n(yf, 1)} ms with the flat sand. ${live2}`
     : 'The measure did not give its figures: measure again.';
-  $('verdict').textContent = v.says; $('verdict').className = v.cls; $('where').textContent = '';
+  $('verdict').textContent = v.says; $('verdict').className = v.cls; $('where').textContent = ''; $('after').hidden = true;
   $('plain').textContent = plain;
   $('notes').textContent = notes.join(' '); $('speed').textContent = STILL ? '' : SPEED_SAYS;
   renderRows(runs);
   $('about').textContent = `${STILL ? 'Sand at rest' : 'Sand flowing'}, ${sizeSays()}${QUICK ? ', a quick run (its figures mean nothing)' : ''}. ` +
-    'A usual frame and the slow ones (1 in 20) are the time between frames on screen; the light\'s own work and sand and light together are what the graphics chip needs a frame, without the screen\'s cap. Copy the result has every figure.';
+    'A usual frame and the slow ones (1 in 20) are the time between frames on screen; from the live glass is the window\'s time over the frames it drew' +
+    (NO_BURSTS ? '. Copy the result has every figure.' : '; the light\'s own work and sand and light together are what the graphics chip needs a frame, without the screen\'s cap. Copy the result has every figure.');
   const L = headText(slow3 || slowF ? 'a drawing too slow to measure at this size' : 'a result');
   L.push(`Display: ${n(disp, 2)} ms a frame (${n(fin(disp) && disp > 0 ? 1000 / disp : NaN, 1)} a second), the median of the runs' animation frames; before the tap ${lowBefore ? 'at 30 a second' : 'not at 30 a second'}${lowPower ? '. ' + LOW_SAYS + ' The cost was then measured on a throttled phone.' : ''}`);
   L.push(`Screen wake lock: ${wakeSays}`);
   L.push(`Verdict: ${v.word}`);
   L.push(plain);
-  L.push(`X (3D light - flat light, ms a frame): ${n(x, 2)}; Y (sand and light with 3D, ms a frame): ${n(y, 2)}; the same with flat: ${n(yf, 2)}; from the live windows: flat ${n(winOf('flat'), 1)} ms a frame, 3D ${n(winOf('3d'), 1)} ms a frame`);
+  L.push(`X (3D light - flat light, ms a frame): ${n(x, 2)}; Y (sand and light with 3D, ms a frame): ${n(y, 2)}; the same with flat: ${n(yf, 2)}; by the medians: Y ${n(msOf(runs, '3d', 'frame', c => c.medians.ms).ms, 2)}, flat ${n(msOf(runs, 'flat', 'frame', c => c.medians.ms).ms, 2)}; ` +
+    `from the live windows: flat ${n(wf.ms, 1)} ms a frame (${n(100 * wf.skipped, 1)} % of animation frames skipped), 3D ${n(w3.ms, 1)} ms a frame (${n(100 * w3.skipped, 1)} % skipped)`);
   if (notes.length) L.push(`Notes: ${notes.join(' ')} (left out: light 3D ${l3.dropped}, flat ${lf.dropped}; sand and light 3D ${f3.dropped}, flat ${ff.dropped}; more than 25 % apart: light 3D ${l3.apart}, flat ${lf.apart}; sand and light 3D ${f3.apart}, flat ${ff.apart})`);
   if (!STILL) L.push(SPEED_SAYS);
   L.push(...rowsText(runs));
@@ -848,9 +1053,9 @@ function show(runs, ms) {
   for (const s of STEPS.slice(-12)) L.push(`  ${n(s.t, 0)} / ${s.tap === null ? '-' : n(s.tap, 0)}  ${s.what}`);
   const text = L.join('\n');
   $('text').value = text; $('text').hidden = true; $('copied').textContent = ''; $('b-copy').hidden = false;
-  if (slow3 || slowF) offerHalf(); else { const b = $('b-again'); b.textContent = 'Measure again'; b.onclick = againClick; }
+  offerNext(next);
   $('result').hidden = false; $('result').scrollTop = 0; $('b-again').hidden = false; $('start').hidden = true;
-  attemptVerdict = v.word;
+  attemptVerdict = v.word; onScreen = 'result';
   window.__fps.text = text; window.__fps.stopped = null; window.__fps.done = true;
   return text;
 }
@@ -859,7 +1064,7 @@ function show(runs, ms) {
  * that measures again at half size; lost during the flat sand, Reload; hidden, measure again; in every case the parts done.
  */
 function showStopped(why) {
-  const lost = why === 'lost' || !!gone, during3d = lost && runOn && lostKind === '3d';
+  const lost = why === 'lost' || !!gone, during3d = lost && runOn && kindAt() === '3d';
   const done = curRuns.filter(r => r.raf || r.tooSlow);
   const says = !runOn && lost ? 'The graphics stopped. Reload the page.'
     : during3d ? 'The 3D sand stopped this phone\'s graphics.'
@@ -867,10 +1072,11 @@ function showStopped(why) {
     : why === 'light' || !live.lightOn ? 'The light stopped working during the measurement. Reload the page and tap again.'
     : why === 'failed' ? 'The measurement failed. Tap to measure again.'
     : 'The screen went off during the measurement. Tap to measure again.';
+  const next = during3d ? nextStep(true) : null;
   say('');
   $('verdict').textContent = says; $('verdict').className = 'stopped';
-  $('plain').textContent = ''; $('about').textContent = ''; $('copied').textContent = ''; $('notes').textContent = ''; $('speed').textContent = '';
-  $('low').hidden = true; $('text').hidden = true;
+  $('plain').textContent = next ? next.says : ''; $('about').textContent = ''; $('copied').textContent = ''; $('notes').textContent = ''; $('speed').textContent = '';
+  $('low').hidden = true; $('text').hidden = true; $('after').hidden = true;
   $('where').textContent = runOn && !(lost && !during3d) ? `It stopped while: ${plainNow}.` : '';
   if (during3d) renderRows(curRuns.filter(r => r.kind === 'flat'), done.some(r => r.kind === 'flat') ? 'Flat sand, measured before the stop' : '');
   else renderRows(curRuns, done.length ? 'Measured before the stop' : '');
@@ -882,11 +1088,23 @@ function showStopped(why) {
   L.push(...attemptsText());
   resultText = L.join('\n');
   $('b-copy').hidden = false;
-  if (during3d) offerHalf();
+  if (next) offerNext(next);
   else offerReload(lost || !live.lightOn);
   $('result').hidden = false; $('result').scrollTop = 0;
-  attemptVerdict = '';
+  attemptVerdict = ''; onScreen = 'stopped';
   window.__fps.stopped = lost ? 'lost' : why; window.__fps.text = resultText; window.__fps.done = true;
+}
+/**
+ * The graphics lost with a result (or a stopped run) already on screen: it stays, verdict, plain line and copied text; one
+ * line is added, and the buttons turn to Reload.
+ */
+function lostAfter() {
+  const says = `The graphics stopped after this ${onScreen === 'result' ? 'result' : 'run'}. Reload the page before measuring again.`;
+  $('after').textContent = says; $('after').hidden = false;
+  resultText += `\nAfter it: ${says} (reason ${JSON.stringify(lostInfo && lostInfo.reason)}, ${new Date(lostAtMs).toISOString()}, during the step: ${lostIn})`;
+  $('text').value = resultText; $('copied').textContent = '';
+  offerReload(true);
+  window.__fps.text = resultText; window.__fps.lostAfter = true; window.__fps.next = null;
 }
 /** Measure again, or (the graphics gone, the light off) Reload in its place; the start button likewise. */
 function offerReload(dead) {
@@ -897,15 +1115,13 @@ function offerReload(dead) {
   if (!dead) { $('b-again').textContent = 'Measure again'; $('b-again').onclick = againClick; }
   $('b-again').hidden = false;
 }
-/** After a loss or a tripped guard (M7): the page again at half the size (not under 0.25; at 0.25 with the flat sand only). */
-function offerHalf() {
-  const p = new URLSearchParams(location.search), b = $('b-again');
-  if (SCALE > 0.25) { p.set('scale', String(Math.max(0.25, SCALE / 2))); b.textContent = 'Measure again at half size'; }
-  else { p.set('only', 'flat'); b.textContent = 'Measure again with the flat sand only'; }
-  const url = location.pathname + '?' + p.toString();
-  b.onclick = () => { location.href = url; };
+/** After a loss or a tripped guard (M7): the button nextStep found (the page again, smaller or with less); none: Measure again. */
+function offerNext(next) {
+  const b = $('b-again');
+  window.__fps.next = next ? next.url : null;
+  if (!next) { offerReload(!!gone); return; }
+  b.textContent = next.label; b.onclick = () => { location.href = next.url; };
   b.disabled = false; b.hidden = false;
-  window.__fps.next = url;
   if (gone) { const g = $('b-go'); g.textContent = 'Reload'; g.disabled = false; g.onclick = () => location.reload(); }
 }
 function copy() {
@@ -951,8 +1167,10 @@ async function boot() {
     if (document.hidden) { everHidden = true; step('the page was hidden'); interrupt('hidden'); }
     else if (runOn && wakeSays === 'held' && !wake) takeWake();
   });
-  addEventListener('pagehide', () => { leaving = true; everHidden = true; step('the page was closed (pagehide)'); interrupt('hidden'); });
-  if (prevRun) { $('prev').textContent = `The last run did not finish: it stopped while ${prevRun.plain}.`; $('prev').hidden = false; }
+  // (pagehide: the page may be going away, or only into the back/forward cache; pageshow: it is back, and a run that ended since left no breadcrumb)
+  addEventListener('pagehide', () => { if (runOn) leaving = true; everHidden = true; step('the page was closed (pagehide)'); interrupt('hidden'); });
+  addEventListener('pageshow', () => { leaving = false; if (!runOn) crumbClear(); });
+  if (prevRun) { $('prev').textContent = prevRun.plain ? `The last run did not finish: it stopped while ${prevRun.plain}.` : 'The last run did not finish.'; $('prev').hidden = false; }
   if (!navigator.gpu) { noWebGPU(); return; }
   step('boot: adapter and device asked', 'starting the page: opening the graphics');
   try { gpu = await G.openDevice(); }
@@ -964,17 +1182,21 @@ async function boot() {
   wrapDevice(device);
   step(`boot: device opened (adapter ${n(gpu.adapterMs, 0)} ms, device ${n(gpu.deviceMs, 0)} ms)`, 'starting the page');
   // (?quick=1 only, for the smoke run: the device lost as a phone can lose it)
-  if (QUICK) { window.__fps.loseDevice = () => { selfDestroyed = true; device.destroy(); }; window.__fps.step = () => stepNow; window.__fps.pairCost = pairCost; window.__fps.ledger = () => ({ groupMax, encoders: led.encoders, submitted: led.buffers, heldMax: led.heldMax }); }
+  if (QUICK) { window.__fps.loseDevice = () => { selfDestroyed = true; device.destroy(); }; window.__fps.step = () => stepNow; window.__fps.pairCost = pairCost; window.__fps.ledger = () => ({ groupMax, encoders: led.encoders, submitted: led.buffers, heldMax: led.heldMax });
+    window.__fps.flight = () => ({ n: fl.n, max: fl.max, cap: live.cap }); window.__fps.liveSlow = liveSlow; window.__fps.liveCost = liveCost; window.__fps.trips = () => ({ ...trip }); }
   device.addEventListener('uncapturederror', e => fail('a GPU error: ' + String(e && e.error && e.error.message || e).slice(0, 160)));
   device.lost.then(info => {
     gone = info || {};
-    lostInfo = { reason: info && info.reason, message: info && info.message }; lostIn = `${stepNow} (${plainNow})`; lostAtMs = Date.now(); lostKind = atKind;
+    lostInfo = { reason: info && info.reason, message: info && info.message }; lostIn = `${stepNow} (${plainNow})`; lostAtMs = Date.now();
+    lostWrite(lostAtMs);                   // (whatever the page was doing: the next open waits LOSS_WAIT_MS from it)
     step(`the graphics were lost: ${info && info.reason}`);
     interrupt('lost');
     fail('the graphics stopped: ' + String(info && info.message || info && info.reason || ''));
     if (runOn) return;                     // (the run says it: showStopped)
     say('');
-    if (live.on) showStopped('lost'); else bootFailed('The graphics stopped while the page was starting. Reload the page.');
+    if (!live.on) bootFailed('The graphics stopped while the page was starting. Reload the page.');
+    else if (onScreen) lostAfter();        // (a result on screen stays)
+    else showStopped('lost');
   });
   try {
     if (!OFFSCREEN) ctx = HW.sceneContext(canvas, device, format);
@@ -990,6 +1212,7 @@ async function boot() {
     light.setInputs({ edge: EDGE, alpha: { glass: 1, sand: 1, spill: 1, shadow: 1 }, sandTurned: false });
     glass = glassFor();
     layout();
+    if (SCALE !== 1) { $('size').textContent = `This run is ${sizeSays()}.`; $('size').hidden = false; }
     await light.setGlass(glass.geo, P.profile);
     step('boot: glass set');
     await light.setSize(HW.lightSize(lightView(), view.s0));
