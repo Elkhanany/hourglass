@@ -27,7 +27,8 @@
  *            light already breathing begin again.
  *  SIGH      the physiological sigh's three parts: half a breath in, the rest of it, a long out.
  *  PACES     calm, box and deep as recorded from 9426982, part by part (the three paces unchanged).
- *  BEGIN     a light begun mid-cycle is back-dated by the parts before its first out-breath.
+ *  BEGIN     a light begun mid-cycle: the person's paces back-dated by the parts before the first
+ *            out-breath; a pattern's light at its glass's own time.
  *  HALF      .half: three quarters of the light, scaled 1.07; no scale under Reduce Motion.
  *
  * The standing rest and the long break:
@@ -36,8 +37,9 @@
  * stands with its sand below, the neck shut, and only the clock counts the rest. When the rest runs
  * out the bowl rings and the glass turns itself over into the next work; the last rest (or the long
  * break) ends the sequence with the completion bowl. In a rest no sand is poured, a Flip, a hand turn
- * or the phone's turn is back to work, running (in the last rest: round 1 again, no completion bowl),
- * and the phone laid on its side does not stop its clock. A sequence may end with a long break in
+ * or the phone's turn is back to work, running (in the last rest: round 1 again, no completion bowl;
+ * paused where Pause was pressed while it turned, or the phone turned a paused rest over), and the
+ * phone laid on its side does not stop its clock. A sequence may end with a long break in
  * place of its last rest. Until 1.25.0 the glass turned itself over after a work too, and ran the
  * rest as sand.
  *
@@ -65,12 +67,31 @@
  *  BIRDS     Tune's "At rest": Softer | Birds, saved and told; the birds are never made at a launch,
  *            made at the Start of a sequence with Birds chosen, and let go with Softer.
  *
+ * The fix round's timing (against 84f5fe1's app.js, 1.25.0 before it, where that shows the fault, and
+ * against one change that undoes the fix):
+ *
+ *  TURN-REST Pause pressed while the Flip turns a running rest over: the next work, paused. The phone
+ *            turned over in a paused rest: the next work, paused (the last rest: round 1, paused, no
+ *            completion bowl); in a running rest: running, as before.
+ *  WISH      a pattern chosen 150 or 600 ms after a quick pill on a running glass (and under Reduce
+ *            Motion): the new glass waits, the latest wish.
+ *  IN-STEP   a pattern's light keeps to its glass: at the start, after a reload, a pause, a time
+ *            hidden and a turn; Box ends as its breath out ends, 4-7-8 after four whole breaths.
+ *  LAST-REST a rest with no next round (a one-round glass's, the long break): "Resting. Flip to start
+ *            again", a hold "Resting until time is up"; a first rest as before; the toast about 4 s.
+ *  HALF-ON   the person's pace pressed over Cyclic sighing's half-swelled glow: no jump.
+ *  SWITCH    Tune's breathing switch under a Calm pattern shows what the light does, with "Set by
+ *            the pattern: <name>" under it; one press ends the pattern and asks for the other; the
+ *            line takes no room otherwise, and is the description's colour in both looks.
+ *  IDS       the nine pattern ids of the app are the settings store's, and no other.
+ *
  * Every check has a control, run in the suite and reported as "control failed as expected": 9426982's
- * app.js served in place of app.js (the app before the standing rest), or a copy of app.js with one
- * change that undoes the part checked (a fault), under which the same check must fail.
+ * app.js served in place of app.js (the app before the standing rest), 84f5fe1's (before the fix
+ * round's timing), or a copy of a file with one change that undoes the part checked (a fault), under
+ * which the same check must fail.
  *
  *   (--record-paces prints PACE_FIXTURE again from 9426982's app.js.)
- *   node tools/test/app-patterns.test.js [--root <dir>] [--port <n>] [--only fit|pill|menu|q|hover|esc|scroll|choose|keep|untouched|light|sigh|paces|begin|half|stand|pour|fliprest|side|long|customh|away|legacy|toasts|rm|soft|hidden|birds] [--nocontrol]
+ *   node tools/test/app-patterns.test.js [--root <dir>] [--port <n>] [--only fit|pill|menu|q|hover|esc|scroll|choose|keep|untouched|light|sigh|paces|begin|half|stand|pour|fliprest|side|long|customh|away|legacy|toasts|rm|soft|hidden|birds|turnrest|wish|instep|lastrest|halfon|switch|ids] [--nocontrol]
  */
 'use strict';
 var fs = require('fs'), path = require('path');
@@ -135,6 +156,10 @@ function fault(pairs) {
   };
 }
 var OLD_APP = { name: '9426982\'s app.js', route: oldApp };
+/** 84f5fe1's app.js in place of app.js: 1.25.0 before its fix round's timing fixes (TURN-REST to IDS). */
+var PRE = '84f5fe1', preSrc = null;
+function preApp(env) { if (preSrc === null) preSrc = base.show(PRE, 'app.js'); return serve(env, 'app.js', preSrc); }
+var PRE_APP = { name: PRE + '\'s app.js', route: preApp };
 
 /* ---- page helpers -------------------------------------------------------------------------- */
 function until(t, fn, ms, arg) {
@@ -1435,8 +1460,9 @@ async function beginCase(env, routes) {
       got[k] = { back: r && r[1], cls: rec[rec.length - 1][1] };
     } finally { await t.close(); }
   }
-  out.push(result('begin', 'begun again from a swelled glow (1 s into the in-breath): back-dated by the parts before the first out-step, 4000, 8000, 11000 and 3500 ms for calm, box, deep and sigh',
-    got.calm.back === 4000 && got.box.back === 8000 && got.deep.back === 11000 && got.sigh.back === 3500, JSON.stringify(got)));
+  // (a Calm pattern's light is the glass's own: Cyclic sighing, begun again 1 s into its glass, is 1000 ms in, where its glass is)
+  out.push(result('begin', 'begun again from a swelled glow (1 s into the in-breath): the person\'s paces back-dated by the parts before the first out-step, 4000, 8000 and 11000 ms for calm, box and deep; Cyclic sighing (a pattern) 1000 ms, its glass\'s own time',
+    got.calm.back === 4000 && got.box.back === 8000 && got.deep.back === 11000 && got.sigh.back === 1000, JSON.stringify(got)));
   return out;
 }
 /* HALF */
@@ -1525,6 +1551,383 @@ async function lightCase(env, routes) {
   return out;
 }
 
+/* ---------------------------------------------------------------------- */
+/* The fix round's timing (TURN-REST to IDS): each control is 84f5fe1's app.js (PRE_APP), and where it helps a fault */
+
+/* TURN-REST: Pause pressed while the Flip turns a running rest over */
+async function turnRest(env, routes) {
+  var t = await env.open({ init: pageInit, routes: routes });
+  var WORK = 60000, REST = 60000, out = [];
+  try {
+    await t.eval(function (a) { window.Hourglass.setDuration(a[0], a[1], 3); }, [WORK, REST]);
+    await sleep(1400);
+    await record(t);
+    await t.eval(function () { window.Hourglass.start(); });
+    await sleep(600);
+    await jumpTo(t, 1500);
+    await until(t, function () { return window.Hourglass.seq.phase === 1; }, 8000);
+    await sleep(1000);
+    var a0 = await read(t);
+    await t.page.tap('#btn-flip');
+    await until(t, function () { return window.Hourglass.flip.active; }, 3000);
+    await sleep(400);
+    await t.page.tap('#btn-play');                       // Pause, while it turns
+    var a1 = await read(t);
+    await until(t, function () { var H = window.Hourglass; return !H.flip.active && H.body.mode === 'rest' && H.sim.angle === 0; }, 9000);
+    await sleep(1200);
+    var a2 = await read(t);
+    out.push(result('pause', 'Pause pressed while the Flip turns a running rest over: the next work, paused ("Work · 2 of 3 · paused"), its whole time, its sand above, no bowl',
+      a0.phase === 1 && a0.state === 'running' && a1.flip && a2.phase === 2 && a2.state === 'paused' && a2.status === 'Work · 2 of 3 · paused' &&
+      near(a2.rem, WORK, 50) && a2.top > 0.9 * a2.total && a2.chimes.length === a0.chimes.length,
+      JSON.stringify({ before: [a0.phase, a0.state], turning: a1.flip, after: [a2.phase, a2.state, a2.status, Math.round(a2.rem), a2.top, a2.total], bowls: a2.chimes.length - a0.chimes.length })));
+    out.push(result('errors', 'no page or console errors', t.errors.length === 0, t.errors.slice(0, 3).join(' | ')));
+  } finally { await t.close(); }
+  return out;
+}
+/* ... and the phone's own turn in a rest: a paused rest, a running one, the last (paused) */
+async function phoneRest(env, routes) {
+  var t = await env.open({ init: pageInit, routes: routes, motionStub: true, storage: { 'hourglass.settings.v1': { tilt: true } } });
+  var WORK = 20000, out = [];
+  function bowls(a, b) { return b.chimes.slice(a.chimes.length).map(function (q) { return q.soft ? 'soft' : 'full'; }); }
+  try {
+    await sleep(800);
+    await t.eval(function (w) { window.Hourglass.setDuration(w, 10000, 3); }, WORK);
+    await sleep(1400);
+    await record(t);
+    await t.eval(function () { window.Hourglass.start(); });
+    await sleep(600);
+    // (a) the first rest, paused; the phone turned over
+    await jumpTo(t, 1500);
+    await until(t, function () { return window.Hourglass.seq.phase === 1; }, 8000);
+    await sleep(1500);
+    await t.eval(function () { window.Hourglass.pause(); });
+    await sleep(300);
+    var a = await read(t);
+    await phoneTo(t, Math.PI, 2600);
+    var b = await read(t);
+    out.push(result('paused', 'the phone turned over in a paused rest: the next work, paused ("Work · 2 of 3 · paused"), its whole time, its sand above, no bowl',
+      a.phase === 1 && a.state === 'paused' && b.phase === 2 && b.state === 'paused' && b.status === 'Work · 2 of 3 · paused' && near(b.rem, WORK, 50) &&
+      b.top > 0.85 * b.total && bowls(a, b).length === 0,
+      JSON.stringify({ before: [a.phase, a.state], after: [b.phase, b.state, b.status, Math.round(b.rem), b.top, b.total], bowls: bowls(a, b) })));
+    // (b) the second rest, running; the phone turned back
+    await t.eval(function () { window.Hourglass.start(); });
+    await sleep(600);
+    await jumpTo(t, 1500);
+    await until(t, function () { return window.Hourglass.seq.phase === 3; }, 8000);
+    await sleep(1500);
+    var c = await read(t);
+    await phoneTo(t, 0, 2600);
+    var d = await read(t);
+    out.push(result('running', 'the phone turned over in a running rest: the next work, running ("Work · 3 of 3"), no bowl',
+      c.phase === 3 && c.state === 'running' && d.phase === 4 && d.state === 'running' && d.status === 'Work · 3 of 3' && d.top > 0.85 * d.total && bowls(c, d).length === 0,
+      JSON.stringify({ before: [c.phase, c.state], after: [d.phase, d.state, d.status, d.top, d.total], bowls: bowls(c, d) })));
+    // (c) the last rest, paused: round 1 again, paused, and no completion bowl
+    await jumpTo(t, 1500);
+    await until(t, function () { return window.Hourglass.seq.phase === 5; }, 8000);
+    await sleep(1500);
+    await t.eval(function () { window.Hourglass.pause(); });
+    await sleep(300);
+    var e = await read(t);
+    await phoneTo(t, Math.PI, 2600);
+    await sleep(800);
+    var f = await read(t);
+    out.push(result('last', 'the phone turned over in the last rest, paused: round 1 again, paused ("Work · 1 of 3 · paused"), its whole time, no completion bowl',
+      e.phase === 5 && e.state === 'paused' && f.phase === 0 && f.state === 'paused' && f.status === 'Work · 1 of 3 · paused' && near(f.rem, WORK, 50) && bowls(e, f).length === 0,
+      JSON.stringify({ before: [e.phase, e.state], after: [f.phase, f.state, f.status, Math.round(f.rem)], bowls: bowls(e, f) })));
+    out.push(result('errors', 'no page or console errors', t.errors.length === 0, t.errors.slice(0, 3).join(' | ')));
+    await t.eval(function () { window.Hourglass.pause(); window.__motion.heading = 0; });
+    await sleep(1500);
+  } finally { await t.close(); }
+  return out;
+}
+
+/* WISH: a pattern chosen while the glass of a quick pill is still being made: it waits (the latest wish) */
+async function wishCase(env, routes) {
+  var out = [], got = {}, bad = [];
+  // [quick pill, ms after it, Reduce Motion]: the sweep's first half and its second; the cross-fade early and late
+  for (var v of [['10', 150, false], ['5', 600, false], ['10', 150, true], ['10', 300, true]]) {
+    var t = await env.open({ init: pageInit, routes: routes, reducedMotion: v[2] });
+    try {
+      await t.eval(function () { window.Hourglass.setDuration(600000); });
+      await sleep(1500);
+      await t.eval(function () { window.Hourglass.start(); });
+      await sleep(1200);
+      await t.eval(function (a) { document.querySelector('#durations .pill[data-min="' + a[0] + '"]').click(); }, v);
+      await sleep(v[1]);
+      await t.eval(function () { window.Hourglass.choosePattern('box'); });
+      await sleep(2500);
+      var r = await read(t), s = await settingsOf(t), lit = await t.eval(function () { return window.Hourglass.breath.on; });
+      var k = v[0] + ' then ' + v[1] + ' ms' + (v[2] ? ', Reduce Motion' : '');
+      got[k] = [r.state, r.shown, s.pattern, lit];
+      if (!(r.state === 'idle' && r.rem === 300000 && r.shown === '05:00.0' && s.pattern === 'box' && !lit && t.errors.length === 0)) bad.push(k);
+    } finally { await t.close(); }
+  }
+  out.push(result('wait', 'Box chosen 150 ms and 600 ms after a quick pill on a running glass (and 150 and 300 ms under Reduce Motion): it waits at 05:00.0, Box, the light still',
+    bad.length === 0, (bad.length ? 'not waiting: ' + bad.join(', ') + '; ' : '') + JSON.stringify(got)));
+  return out;
+}
+
+/* IN-STEP: a pattern's light keeps to its glass (light minus glass, folded into the cycle) */
+function lightVsGlass(t, cycle) {
+  return t.eval(function (c) {
+    var H = window.Hourglass, T = H.timer, now = Date.now(), el = document.getElementById('breath');
+    var g = T.durationMs - T.rem + (T.state === 'running' && !H.flip.active ? now - T.lastTick : 0), l = now - H.breath.t0;
+    var d = ((l - g) % c + c) % c; if (d >= c / 2) d -= c;
+    return { d: Math.round(d), glass: Math.round(g), left: Math.round(T.durationMs - g), cls: el.classList.contains('in') ? 'in' : el.classList.contains('half') ? 'half' : '', state: T.state, on: H.breath.on };
+  }, cycle);
+}
+/** where in `parts` (ms) the glass's time g falls: what is left of that part */
+function partLeft(parts, g) {
+  var cycle = parts.reduce(function (a, b) { return a + b; }, 0), e = g % cycle, i = 0;
+  while (e >= parts[i]) { e -= parts[i]; i++; }
+  return parts[i] - e;
+}
+async function inStep(env, routes) {
+  var out = [], BOX = 16000, ok = function (r) { return r.on && r.state === 'running' && Math.abs(r.d) <= 120; };
+  var t = await env.open({ init: pageInit, routes: routes, storage: store({ breath: false }) });
+  try {
+    await t.eval(function () { window.Hourglass.choosePattern('box'); });
+    await sleep(1500);
+    await t.eval(function () { window.Hourglass.start(); });
+    await sleep(1000);
+    var r0 = await lightVsGlass(t, BOX);
+    await sleep(4000);
+    await t.reload();
+    await sleep(1200);
+    var r1 = await lightVsGlass(t, BOX);
+    out.push(result('reload', 'Box: at the start, and after a reload 5 s in, the light is where its glass is (to 120 ms)', ok(r0) && ok(r1), JSON.stringify({ start: r0, reload: r1 })));
+    await t.eval(function () { window.Hourglass.pause(); });
+    await sleep(1600);
+    await t.eval(function () { window.Hourglass.start(); });
+    await sleep(300);
+    var r2 = await lightVsGlass(t, BOX);
+    await t.eval(function () { window.__hide(true); });
+    await sleep(500);
+    await t.eval(function () { window.__jump(7000); });
+    await sleep(400);
+    await t.eval(function () { window.__hide(false); });
+    await sleep(300);
+    var r3 = await lightVsGlass(t, BOX);
+    out.push(result('resume', '... paused 1.6 s and resumed, then hidden 7 s and back: the light where its glass is, each time', ok(r2) && ok(r3), JSON.stringify({ resume: r2, hidden: r3 })));
+    await t.page.tap('#btn-flip');
+    await until(t, function () { return window.Hourglass.flip.active; }, 3000);
+    await until(t, function () { return !window.Hourglass.flip.active; }, 9000);
+    await sleep(4600);                                    // (the next part has begun: Box's parts are 4 s)
+    var r4 = await lightVsGlass(t, BOX);
+    out.push(result('turn', '... turned over by the Flip button (its time turned with it): by the next part the light is where its glass is', ok(r4) && r4.glass > 200000, JSON.stringify(r4)));
+    await t.eval(function () { window.__hide(true); });
+    await jumpTo(t, 2000);
+    await sleep(100);
+    await t.eval(function () { window.__hide(false); });
+    await sleep(200);
+    var r5 = await lightVsGlass(t, BOX), left5 = partLeft([4000, 4000, 4000, 4000], r5.glass);
+    out.push(result('box-end', '... and 2 s before its end the light breathes out, and that breath out ends as the glass does (to 120 ms)',
+      ok(r5) && r5.cls === '' && Math.abs(left5 - r5.left) <= 120, JSON.stringify({ at: r5, partLeft: left5 })));
+    out.push(result('errors', 'no page or console errors', t.errors.length === 0, t.errors.slice(0, 3).join(' | ')));
+  } finally { await t.close(); }
+  // 4-7-8: four whole breaths, its last out-breath ending with the glass (paused once on the way)
+  var DEEP = 19000, t2 = await env.open({ init: pageInit, routes: routes, storage: store({ breath: false }) });
+  try {
+    await t2.eval(function () { window.Hourglass.choosePattern('478'); });
+    await sleep(1500);
+    await t2.eval(function () { window.Hourglass.start(); });
+    await sleep(2500);
+    await t2.eval(function () { window.Hourglass.pause(); });
+    await sleep(1500);
+    await t2.eval(function () { window.Hourglass.start(); });
+    await sleep(500);
+    await t2.eval(function () { window.__hide(true); });
+    await jumpTo(t2, 2000);
+    await sleep(100);
+    await t2.eval(function () { window.__hide(false); });
+    await sleep(200);
+    var q = await lightVsGlass(t2, DEEP), leftQ = partLeft([4000, 7000, 8000, 0], q.glass);
+    out.push(result('deep-end', '4-7-8 (76 s), paused once: 2 s before its end the light breathes out, and that fourth breath out ends as the glass does (to 120 ms)',
+      ok(q) && q.cls === '' && Math.abs(leftQ - q.left) <= 120, JSON.stringify({ at: q, partLeft: leftQ })));
+  } finally { await t2.close(); }
+  return out;
+}
+
+/* LAST-REST: what a rest with no next round says (a one-round glass's rest, the long break); a first rest as before */
+async function lastRestCase(env, routes) {
+  var out = [], AGAIN = 'Resting. Flip to start again', UP = 'Resting until time is up';
+  async function hold(t) {
+    var b = await t.eval(function () { var r = document.getElementById('btn-sand').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
+    await t.touch.down(b.x, b.y); await sleep(900); await t.touch.up(); await sleep(400);
+  }
+  function said(r, from) { return r.toasts.slice(from || 0); }
+  // (a) a one-round glass with a rest: its rest is the last; and the toast's time on screen
+  var t = await env.open({ init: pageInit, routes: routes });
+  var one, shown = NaN;
+  try {
+    await t.eval(function () { window.Hourglass.setDuration(10000, 20000, 1); });
+    await sleep(1400);
+    await t.eval(function () { window.Hourglass.start(); });
+    await sleep(600);
+    await jumpTo(t, 1500);
+    await until(t, function () { return window.Hourglass.seq.phase === 1; }, 8000);
+    if (await until(t, function () { return document.getElementById('toast').classList.contains('show'); }, 3000)) {
+      var t0 = Date.now();
+      if (await until(t, function () { return !document.getElementById('toast').classList.contains('show'); }, 8000)) shown = Date.now() - t0;
+    }
+    await hold(t);
+    one = await read(t);
+  } finally { await t.close(); }
+  // (b) the long break (2 rounds): reached in one page load (said at the first rest already), then said again after a reload
+  var st = {}; st[KEY] = { durationMs: 10000, restMs: 10000, rounds: 2, longMs: 60000 };
+  var t2 = await env.open({ init: pageInit, routes: routes, storage: st });
+  var first, lng;
+  try {
+    await sleep(1200);
+    await t2.eval(function () { window.Hourglass.start(); });
+    await sleep(600);
+    await jumpTo(t2, 1500);
+    await until(t2, function () { return window.Hourglass.seq.phase === 1; }, 8000);
+    await sleep(1000);
+    await hold(t2);
+    first = await read(t2);
+    await jumpTo(t2, 1500);
+    await until(t2, function () { var H = window.Hourglass; return H.seq.phase === 2 && !H.flip.active; }, 12000);
+    await jumpTo(t2, 1500);
+    await until(t2, function () { return window.Hourglass.seq.phase === 3; }, 8000);
+    await sleep(800);
+    await t2.reload();
+    await sleep(1800);
+    await hold(t2);
+    lng = await read(t2);
+  } finally { await t2.close(); }
+  out.push(result('one', 'a one-round glass\'s rest says "' + AGAIN + '" (once) and a hold of + Sand "' + UP + '"',
+    one.phase === 1 && JSON.stringify(said(one)) === JSON.stringify([AGAIN, UP]), JSON.stringify({ phase: one.phase, said: said(one) })));
+  out.push(result('long', 'the long break, after a reload, says "' + AGAIN + '" and a hold "' + UP + '"; the first rest of two, before it, "' + REST_SAY + '" and "' + POUR_SAY + '" as ever',
+    first.phase === 1 && JSON.stringify(said(first)) === JSON.stringify([REST_SAY, POUR_SAY]) && lng.phase === 3 && lng.status === 'Long break' &&
+    JSON.stringify(said(lng)) === JSON.stringify([AGAIN, UP]), JSON.stringify({ first: [first.phase, said(first)], long: [lng.phase, lng.status, said(lng)] })));
+  out.push(result('time', 'that once-only toast stays about 4 s (3.6 to 4.6 s)', shown >= 3600 && shown <= 4600, shown + ' ms'));
+  return out;
+}
+
+/* HALF-ON: Cyclic sighing half swelled, the person's pace pressed: the glow swells on from where it is */
+async function halfOnCase(env, routes) {
+  var out = [];
+  var t = await env.open({ routes: routes, storage: store({ breath: true, breathPattern: 'calm' }) });
+  try {
+    await sleep(400);
+    await t.eval(function () { window.Hourglass.choosePattern('sigh'); });
+    await sleep(1500);
+    await t.eval(function () { window.Hourglass.start(); });
+    await sleep(1500);                                   // (1.5 s into its first in-breath: half swelled over 2.5 s)
+    var r = await t.eval(function () {
+      var el = document.getElementById('breath'), o = { before: +getComputedStyle(el).opacity, cls: el.className };
+      document.querySelector('#breaths button[data-breath="calm"]').click();
+      o.after = +getComputedStyle(el).opacity;
+      return o;
+    });
+    await sleep(100);
+    r.at100 = await t.eval(function () { return +getComputedStyle(document.getElementById('breath')).opacity; });
+    await sleep(1000);
+    r.at1100 = await t.eval(function () { return +getComputedStyle(document.getElementById('breath')).opacity; });
+    r.pattern = (await settingsOf(t)).pattern;
+    out.push(result('on', 'Calm pressed over Cyclic sighing\'s half-swelled glow: the pattern ends, and the glow swells on from where it is (no jump: within .03 at once, .05 at 0.1 s, higher at 1.1 s, below full)',
+      r.cls === 'half' && r.before > 0.2 && r.before < 0.7 && Math.abs(r.after - r.before) <= 0.03 && Math.abs(r.at100 - r.before) <= 0.05 &&
+      r.at1100 > r.before + 0.02 && r.at1100 < 0.95 && r.pattern === '', JSON.stringify(r)));
+    out.push(result('errors', 'no page or console errors', t.errors.length === 0, t.errors.slice(0, 3).join(' | ')));
+  } finally { await t.close(); }
+  return out;
+}
+
+/* SWITCH: Tune's breathing switch under a Calm pattern shows what the light does; one press ends it, asking the other */
+async function switchCase(env, routes) {
+  var out = [], shows = [], press = [], got = {};
+  function look(t) {
+    return t.eval(function (k) {
+      var H = window.Hourglass, s = JSON.parse(localStorage.getItem(k) || '{}'), line = document.getElementById('breath-set');
+      return { shown: document.getElementById('opt-breath').checked, own: s.breath, pattern: s.pattern, lit: H.breath.on, line: line && !line.hidden ? line.textContent : '' };
+    }, KEY);
+  }
+  for (var v of [[false, 'coherent', 'Coherent breathing'], [true, 'coherent', 'Coherent breathing'], [true, 'sit', 'Quiet sit'], [false, 'sit', 'Quiet sit']]) {
+    var t = await env.open({ routes: routes, storage: store({ breath: v[0], breathPattern: 'calm' }) });
+    var k = 'own ' + (v[0] ? 'on' : 'off') + ' + ' + v[1], lights = v[1] !== 'sit';
+    try {
+      await sleep(400);
+      await t.eval(function (p) { window.Hourglass.choosePattern(p); }, v[1]);
+      await sleep(1500);
+      await t.eval(function () { window.Hourglass.start(); });
+      await sleep(600);
+      var a = await look(t);
+      await tune.tap(t, '#opt-breath');
+      await sleep(500);
+      var b = await look(t);
+      got[k] = { before: a, after: b };
+      if (!(a.shown === lights && a.lit === lights && a.line === 'Set by the pattern: ' + v[2] && a.own === v[0] && a.pattern === v[1])) shows.push(k);
+      // the press asks for the other: the pattern ended, the person's own switch the opposite of what was shown, the light with it
+      if (!(b.pattern === '' && b.own === !lights && b.shown === !lights && b.lit === !lights && b.line === '' && t.errors.length === 0)) press.push(k);
+    } finally { await t.close(); }
+  }
+  out.push(result('shows', 'under Coherent the switch shows on, under Quiet sit off, whatever the person\'s own; and under it "Set by the pattern: <its name>"',
+    shows.length === 0, (shows.length ? 'wrong: ' + shows.join(', ') + '; ' : '') + JSON.stringify(got)));
+  out.push(result('press', 'one press ends the pattern and sets the person\'s own to the other: own off or on + Coherent: off, light off; own on or off + Quiet sit: on, light on; the line gone',
+    press.length === 0, (press.length ? 'wrong: ' + press.join(', ') + '; ' : '') + JSON.stringify(got)));
+  // the line takes no room unless a Calm pattern holds the light; and it is the description's colour in each look
+  var rows = {}, cols = {};
+  for (var bg of ['dark', 'light']) {
+    var t2 = await env.open({ routes: routes, storage: store({ background: bg, breath: false }) });
+    try {
+      await sleep(400);
+      await tune.show(t2, '#opt-breath');
+      await sleep(400);
+      var m = function () {
+        return t2.eval(function () {
+          // the row's words: its name and its description, one gap between them; the line, shown, adds itself and a gap
+          var sp = document.getElementById('opt-breath').closest('.row').querySelector('span'), line = document.getElementById('breath-set');
+          var gap = parseFloat(getComputedStyle(sp).rowGap) || 0, two = sp.querySelector('b').getBoundingClientRect().height + sp.querySelector('small').getBoundingClientRect().height + gap;
+          return { h: sp.getBoundingClientRect().height, two: two, gap: gap, lineH: line ? line.getBoundingClientRect().height : -1, line: line ? getComputedStyle(line).color : '', desc: getComputedStyle(sp.querySelector('small')).color };
+        });
+      };
+      var none = await m();
+      await t2.eval(function () { window.Hourglass.choosePattern('52-17'); }); await sleep(300);
+      var focus = await m();
+      await t2.eval(function () { window.Hourglass.choosePattern('box'); }); await sleep(300);
+      var calm = await m();
+      var r1 = function (x) { return Math.round(x * 10) / 10; };
+      rows[bg] = { none: [r1(none.h), r1(none.two)], focus: [r1(focus.h), r1(focus.two)], calm: [r1(calm.h), r1(calm.two + calm.gap + calm.lineH)], line: [none.lineH, focus.lineH, calm.lineH] };
+      cols[bg] = { line: calm.line, desc: calm.desc };
+    } finally { await t2.close(); }
+  }
+  out.push(result('room', 'with no pattern or a Focus one the line takes no room (the words as tall as the name and the description alone); under Box it shows and has its own room; both looks',
+    ['dark', 'light'].every(function (b) {
+      var r = rows[b];
+      return r && near(r.none[0], r.none[1], 0.5) && near(r.focus[0], r.focus[1], 0.5) && r.line[0] === 0 && r.line[1] === 0 && r.line[2] > 8 && near(r.calm[0], r.calm[1], 0.5);
+    }), JSON.stringify(rows)));
+  out.push(result('look', 'the line is the description\'s colour in the dark look and in the light look, and the two looks differ',
+    cols.dark && cols.light && cols.dark.line === cols.dark.desc && cols.light.line === cols.light.desc && cols.dark.line !== cols.light.line && cols.dark.line !== '',
+    JSON.stringify(cols)));
+  return out;
+}
+
+/* IDS: the patterns the app offers and the ids the settings store takes are the same nine */
+async function idsCase(env, routes) {
+  var out = [];
+  var t = await env.open({ routes: routes });
+  try {
+    await sleep(400);
+    await openMenu(t);
+    var r = await t.eval(async function () {
+      var rec = window.HourglassSettings.RECORDS.filter(function (x) { return x.id === 'pattern'; })[0];
+      var app = Object.keys(window.Hourglass.patterns).sort();
+      var rows = [].map.call(document.querySelectorAll('.pat-pick'), function (b) { return b.dataset.pattern; }).sort();
+      // the store's own list, read from the file the page was given
+      var src = await (await fetch('app/settings.js', { cache: 'no-store' })).text();
+      var m = /var PATTERN_IDS = \[([^\]]*)\]/.exec(src), store = m ? m[1].split(',').map(function (x) { return x.trim().replace(/^'|'$/g, ''); }).filter(Boolean).sort() : null;
+      var near = ['', 'Pomodoro', 'box ', ' box', 'calm', 'deep', 'custom', '52/17', '4-7-8', 'Quiet sit', 'constructor', 'toString', '__proto__', 'hasOwnProperty', 0, null, true];
+      return { app: app, rows: rows, store: store, refused: app.filter(function (id) { return !rec.valid(id); }), taken: near.filter(function (v) { return rec.valid(v); }).map(String) };
+    });
+    out.push(result('ids', 'every pattern the app offers (its table and the sheet\'s nine rows) passes the store\'s test, the store\'s list is those nine and no other, and near-misses are refused',
+      r.app.length === 9 && JSON.stringify(r.rows) === JSON.stringify(r.app) && JSON.stringify(r.store) === JSON.stringify(r.app) && r.refused.length === 0 && r.taken.length === 0,
+      JSON.stringify(r)));
+    out.push(result('errors', 'no page or console errors', t.errors.length === 0, t.errors.slice(0, 3).join(' | ')));
+  } finally { await t.close(); }
+  return out;
+}
+
 (async function main() {
   var s = new H.Suite('app-patterns');
   var env = await H.start();
@@ -1579,7 +1982,8 @@ async function lightCase(env, routes) {
       { name: OLD_CSS.name, route: OLD_CSS.route, checks: ['half'] },
       { name: 'a fault: .half scaled under Reduce Motion', route: F_CSS('#breath, #breath.in, #breath.half { transform: none; }', '#breath, #breath.in { transform: none; }'), checks: ['half'] }]],
     ['begin', 'BEGIN', beginCase, [
-      { name: 'a fault: only a full glow is back-dated', route: F_APP("curCls() !== '' ? toOut", "curCls() === 'in' ? toOut"), checks: ['begin'] },
+      { name: 'a fault: the glass\'s own time read as 0 (a pattern\'s light begun anew, as until this round\'s fixes)', route: F_APP('    return T.durationMs - T.rem + live;\n', '    return 0;\n'), checks: ['begin'] },
+      { name: PRE_APP.name, route: PRE_APP.route, checks: ['begin'] },
       { name: 'a fault: back-dated by the first part only', route: F_APP("P[k][1] !== ''; k++", 'k < 1; k++'), checks: ['begin'] }]],
     ['stand', 'STAND', stand, [
       { name: OLD_APP.name, route: OLD_APP.route, checks: ['end', 'drain', 'count'] },
@@ -1609,7 +2013,36 @@ async function lightCase(env, routes) {
     ['birds', 'BIRDS', birdsApp, [
       { name: 'a fault: the birds made at the launch', route: fault([['audio.setRestSound(settings.restSound);              //', 'audio.setRestSound(settings.restSound); audio.prepareRest(true); //']]), checks: ['boot'] },
       { name: 'a fault: nothing made at a Start', route: fault([['if (seq.rest) audio.prepareRest(true);              //', '//']]), checks: ['start'] },
-      { name: OLD_APP.name, route: OLD_APP.route, checks: ['row'] }]]
+      { name: OLD_APP.name, route: OLD_APP.route, checks: ['row'] }]],
+    // the fix round's timing (84f5fe1: 1.25.0 before it)
+    ['turnrest', 'TURN-REST', turnRest, [PRE_APP,
+      { name: 'a fault: a turn out of a rest always back to work running', route: F_APP("return paused ? 'paused' : 'running'; }", "return 'running'; }"), checks: ['pause'] }]],
+    ['turnrest', 'TURN-REST', phoneRest, [
+      { name: PRE_APP.name, route: PRE_APP.route, checks: ['paused', 'last'] },
+      { name: 'a fault: a turn out of a rest always back to work running', route: F_APP("return paused ? 'paused' : 'running'; }", "return 'running'; }"), checks: ['paused', 'last'] },
+      { name: 'a fault: the phone\'s turn out of a rest always lands paused', route: F_APP("seqSwapped(stateAfterSwap(was, false), was === 'paused')", 'seqSwapped(stateAfterSwap(was, false), true)'), checks: ['running'] }]],
+    ['wish', 'WISH', wishCase, [PRE_APP,
+      { name: 'a fault: a new glass\'s wish not taken while it is being made (only another duration is)', route: F_APP('      if (!asIs) {\n', '      if (false) {\n'), checks: ['wait'] }]],
+    // (under 84f5fe1 a turn moves the glass's time and leaves the light's, so the gap after it depends
+    // on when the turn came, and it fell within 120 ms once (-80 ms); the turn and the end are checked
+    // by the fault alone)
+    ['instep', 'IN-STEP', inStep, [
+      { name: PRE_APP.name, route: PRE_APP.route, checks: ['reload', 'resume', 'deep-end'] },
+      { name: 'a fault: a pattern\'s light never counted from its glass again at a step', route: F_APP('if (Math.abs(g - breath.t0) > 250) {', 'if (false) {'), checks: ['turn', 'box-end'] }]],
+    ['lastrest', 'LAST-REST', lastRestCase, [PRE_APP,
+      { name: 'a fault: the first rest taken for the last', route: F_APP('function lastRest() { return seq.phase === 2 * seq.rounds - 1; }', 'function lastRest() { return seq.phase === 1; }'), checks: ['long'] },
+      { name: 'a fault: the once-only toast for the usual time', route: F_APP("'Resting. Flip to start the next round', 4000);", "'Resting. Flip to start the next round');"), checks: ['time'] }]],
+    ['halfon', 'HALF-ON', halfOnCase, [PRE_APP,
+      { name: 'a fault: a half-swelled glow begun again from rest', route: F_APP("breathStep(c === 'half' ? 'glide' : undefined);", 'breathStep();'), checks: ['on'] }]],
+    ['switch', 'SWITCH', switchCase, [
+      { name: PRE_APP.name, route: PRE_APP.route, checks: ['shows', 'press', 'room'] },
+      { name: 'a fault: the switch shows the person\'s own setting', route: F_APP('optBreath.checked = calm ? lightOn() : settings.breath;', 'optBreath.checked = settings.breath;'), checks: ['shows', 'press'] },
+      { name: 'a fault: the line never shown', route: F_APP('breathSet.hidden = !calm;', 'breathSet.hidden = true;'), checks: ['shows', 'room'] },
+      { name: 'a fault: the line always there (empty with no Calm pattern)', route: F_APP('breathSet.hidden = !calm;', 'breathSet.hidden = false;'), checks: ['room'] },
+      { name: 'a fault: the line one colour in both looks', route: F_CSS('.row small {', '#breath-set { color: #8a8580; }\n.row small {'), checks: ['look'] }]],
+    ['ids', 'IDS', idsCase, [
+      { name: 'a fault: the store without Quiet sit', route: function (env) { return faultIn('app/settings.js', [["'sigh', 'sit'];", "'sigh'];"]])(env); }, checks: ['ids'] },
+      { name: 'a fault: the store takes one id more', route: function (env) { return faultIn('app/settings.js', [["'sigh', 'sit'];", "'sigh', 'sit', 'calm'];"]])(env); }, checks: ['ids'] }]]
   ];
   for (var i = 0; i < cases.length; i++) {
     var c = cases[i];

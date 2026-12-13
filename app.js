@@ -595,18 +595,27 @@
   // last of its sand lands. With Reduce Motion, or unseen, it is a cross-fade.
   var SWEEP_OUT = 380, SWEEP_IN = 620;                  // ms: the old sand goes, the new comes
   var sweep = null;                                     // { phase: 1 | 2, t0, keep }
-  var swapKeep = false;                                 // the cross-fade's (Reduce Motion, unseen): the new glass runs as it lands
-  function reset(keepRunning) {
+  var swapKeep = false;                                 // the cross-fade's keep (Reduce Motion, unseen): the new glass runs as it lands
+  /**
+   * A new glass. `keepRunning`: it runs as it lands, else it waits. `asIs` (setDuration with no say of its
+   * own: a quick pill, Custom): only another duration, the glass doing what it was doing.
+   */
+  function reset(keepRunning, asIs) {
     if (resetting) {
-      // asked again while a new glass is being made: the latest wish wins (a pattern chosen meanwhile
-      // waits for Start, whatever the glass before it was to do), and a Start pressed before it is taken back
-      pendingStart = false;
-      if (!sweep) { swapKeep = !!keepRunning; return; }
-      sweep.keep = !!keepRunning;
-      // another duration, chosen while the sand of the last was being poured: that one next
-      if (sweep.phase === 2 && T.durationMs !== sweep.ms) sweep.redo = true;
-      // the same, its sand already poured: it runs or waits as now asked (sweepTurn set it as asked before)
-      else if (sweep.phase === 2 && T.state !== (sweep.keep ? 'running' : 'idle')) setState(sweep.keep ? 'running' : 'idle');
+      // Asked again while a new glass is being made: the latest wish wins. Asked to wait (Reset, a pattern:
+      // P3) it waits, and a Start pressed meanwhile is taken back; given only another duration, it does what
+      // the glass being made was to do (until 1.25.0 the wish was dropped in the sweep's first half).
+      if (!asIs) {
+        if (sweep) sweep.keep = !!keepRunning; else swapKeep = !!keepRunning;
+        if (!keepRunning) pendingStart = false;
+      }
+      if (sweep && sweep.phase === 2) {
+        // another duration, chosen while the sand of the last was being poured: that one next
+        if (T.durationMs !== sweep.ms) sweep.redo = true;
+        // the same, its sand already poured: it waits, or runs as it lands, as now asked (sweepTurn set it before)
+        else if (!sweep.keep && T.state === 'running') setState('idle');
+        else if (sweep.keep && T.state !== 'running') pendingStart = true;
+      }
       return;
     }
     resetting = true;
@@ -707,8 +716,9 @@
     save();
     audio.prepareRest(seq.rest > 0);                    // (Birds: made now for a glass with a rest, let go for one without)
     syncPills();
+    showBreath();                                       // (Tune's breathing switch shows what a Calm pattern does with the light)
     lightApply();
-    reset(keep === undefined ? T.state === 'running' : keep);
+    reset(keep === undefined ? T.state === 'running' : keep, keep === undefined);
   }
 
   /* ======================================================================
@@ -2503,12 +2513,16 @@
   function lightKey() {
     return PATTERN_PARTS[settings.pattern] || settings.breathPattern;
   }
-  /** A Calm pattern lights the glow: its breaths are timed by the glass (lightFromGlass), so that it ends as the pattern says. */
+  /** A Calm pattern lights the glow: its breaths keep to the glass (glassRunMs), so that it ends as the pattern says. */
   function patternLit() { return PATTERN_PARTS.hasOwnProperty(settings.pattern); }
-  /** The ms the glass has run (its clock, to this moment): where a pattern's breaths begin from. */
+  /**
+   * The glass's own time, to this moment: its whole time less what is left (below 0 when sand was added past
+   * full). A pattern's breaths are counted from it, so that at the glass's end the light ends as the pattern
+   * says (Box as an out-breath ends, 4-7-8 four whole breaths), whatever paused, turned or reloaded it.
+   */
   function glassRunMs() {
     var live = T.state === 'running' && !sweep && !seq.gap && !flip.active ? Math.max(0, Date.now() - T.lastTick) : 0;
-    return Math.max(0, T.durationMs - T.rem + live);
+    return T.durationMs - T.rem + live;
   }
   function lightParts() { return PARTS[lightKey()]; }
   /** The glow's class now: 'in', 'half' or ''. */
@@ -2525,6 +2539,13 @@
     if (!breath.on || document.hidden) return;         // (no timers while away)
     var P = lightParts(), L = P.length, cycle = 0, k;
     for (k = 0; k < L; k++) cycle += P[k][0];
+    // A pattern's breaths keep to the glass. Where its time moved on its own (a turn, sand added, a new glass
+    // that runs on, the glass on its side) they are counted from it again at the next step, gliding on from
+    // where the glow is (back from away: put where the glass says, as any breath is).
+    if (patternLit()) {
+      var g = Date.now() - glassRunMs();
+      if (Math.abs(g - breath.t0) > 250) { breath.t0 = g; breath.n = NaN; if (back !== true) back = 'glide'; }
+    }
     var e = Date.now() - breath.t0, c = Math.floor(e / cycle), i = 0;
     e -= c * cycle;
     while (e >= P[i][0]) { e -= P[i][0]; i++; }        // (a part of 0 ms is passed over)
@@ -2540,6 +2561,7 @@
         setCls(from);
         void getComputedStyle(breathEl).opacity;       // (styles only, no layout)
       }
+      if (glide) breathHold();                         // (stopped where it is: what follows starts from there)
       st.transition = '';
       if (glide) {
         st.transitionDuration = (P[i][0] - e) + 'ms';
@@ -2567,26 +2589,21 @@
   }
   /**
    * From rest a breath begins by swelling; a new pace chosen mid-breath goes on from where the glow is.
-   * A Calm pattern's breaths are the glass's own: counted from its start, so that at a start, a resume,
-   * a return to the page or a launch that finds it running the light is where the glass says (Box ends
-   * as an out-breath ends, 4-7-8 is four whole breaths), whatever the glow was doing.
+   * A Calm pattern's breaths are the glass's own (glassRunMs): at a start, a resume or a launch that finds
+   * the glass running they begin where the glass is, gliding there from where the glow is (until 1.25.0's
+   * fixes they began anew from each start, so a pause or a reload put them out of step with the glass).
    */
   function breathBegin() {
     var P = lightParts(), toOut = 0, c = curCls();
     breathHold();
     breath.n = NaN;
-    // (each from where the glow is, gliding to where its part ends: no jump)
     if (patternLit()) { breath.t0 = Date.now() - glassRunMs(); breathStep('glide'); return; }
     // a glow swelled goes on from the first step out: back-dated by the parts before it; one half swelled
-    // (Cyclic sighing's first in-breath, its pace just given up for the person's own) swells on from where it is
+    // (Cyclic sighing's first in-breath, its pattern just given up for the person's own pace) swells on
+    // from where it is, with no jump to full
     for (var k = 0; k < P.length && P[k][1] !== ''; k++) toOut += P[k][0];
     breath.t0 = Date.now() - (c === 'in' ? toOut : 0);
     breathStep(c === 'half' ? 'glide' : undefined);
-  }
-  /** Back to the page: a pattern's breaths taken from the glass again, the person's own from where the clock says. */
-  function breathBack() {
-    if (breath.on && !document.hidden && patternLit()) breath.t0 = Date.now() - glassRunMs();
-    breathStep(true);
   }
   /** Breathing only while the sand is running; otherwise the glow eases back to rest. */
   function breathSync() {
@@ -4399,15 +4416,26 @@
     if (e.target && e.target.classList && e.target.classList.contains('switch')) buzz(8);
   });
   // breathing pace: the switch, and under it the pattern (hidden while it is off)
-  var optBreath = $('opt-breath'), breathRow = $('breath-row'), breathHide = 0;
+  var optBreath = $('opt-breath'), breathRow = $('breath-row'), breathSet = $('breath-set'), breathHide = 0;
+  /**
+   * While a Calm pattern decides the light, the switch shows what the light does (on for the four that
+   * breathe, off for a Quiet sit), with a quiet line under it naming the pattern; one press ends the
+   * pattern and sets the person's own switch to the other (the change handler). The pattern never writes
+   * the person's own breathing; the paces under the switch stay theirs (shown while their own is on).
+   */
   function showBreath() {
-    optBreath.checked = settings.breath;
+    var p = patternOf(settings.pattern), calm = !!p && p.group === 'calm';
+    optBreath.checked = calm ? lightOn() : settings.breath;
+    breathSet.hidden = !calm;
+    breathSet.textContent = calm ? 'Set by the pattern: ' + p.name : '';
     breathRow.hidden = !settings.breath;
     var b = document.querySelectorAll('#breaths button');
     for (var i = 0; i < b.length; i++) b[i].setAttribute('aria-checked', b[i].dataset.breath === settings.breathPattern ? 'true' : 'false');
   }
   optBreath.addEventListener('change', function (e) {
-    endCalm();                                          // (the person's own breathing takes over from a Calm pattern's)
+    // the person's own breathing takes over from a Calm pattern's: the switch said what the pattern did with
+    // the light, and the press asks for the other (Coherent's light on: off; a Quiet sit's off: on)
+    endCalm();
     settings.breath = e.target.checked; save();
     showBreath();
     if (settings.breath) {
@@ -4832,7 +4860,7 @@
       lastFrame = performance.now(); acc = 0; dirty = true;
       motion.reset();                  // stale sensor history is not felt on return
     }
-    breathBack();                      // away: no timers; back: the breath the clock says it is (a pattern's: the glass's)
+    breathStep(true);                  // away: no timers; back: the breath the clock says it is
     syncWakeLock();
   });
   window.addEventListener('pagehide', saveSession);
