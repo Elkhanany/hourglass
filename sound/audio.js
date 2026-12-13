@@ -3379,6 +3379,9 @@
     return Promise.resolve(false);
   };
 
+  // Drift (Headphones' third step): the water moves slowly around the listener. A seam the Drift build fills in.
+  HourglassAudio.prototype.setDrift = function (on) { this._drift = !!on; };
+
   /**
    * Build the stage beside the graph, silent and fed by nothing (x: 0); when its room is made,
    * the chosen water rendered and its speakers heard, cross over to it (_stageIn).

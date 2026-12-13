@@ -150,7 +150,8 @@
   audio.bowlLevel = settings.bowlLevel;
   audio.silentRing = settings.silentRing;
   if (!settings.silentRing) audio.setSilentRing(false);   // the audio session follows the ringer switch from the launch on
-  if (settings.spatial) audio.setSpatial(true);           // Headphones: Spatial, as it was left (the stage is built with the sound, at the first tap)
+  audio.setDrift(settings.spatialDrift);                  // Headphones: Off, Around or Drift, as it was left (whether the water may move first,
+  if (settings.spatial) audio.setSpatial(true);           // then the stage, built with the sound at the first tap; no arrival at a start)
   // The phone's own motion: what it feels, how it turns, where down is.
   // Its sign convention differs between engines; once learned it is kept.
   var motion = new window.HourglassMotion({ sign: settings.motionSign });
@@ -3738,13 +3739,28 @@
     settings.silentRing = e.target.checked; save();
     audio.setSilentRing(settings.silentRing);
   });
-  // Headphones: Spatial: the sound engine's stage (the glass heard in front of the listener). The
-  // engine crosses over by itself, once its room is made; off as the app comes, and only this turns it on.
-  var optSpatial = $('opt-spatial');
-  function showSpatial() { if (optSpatial) optSpatial.checked = settings.spatial; }
-  if (optSpatial) optSpatial.addEventListener('change', function (e) {
-    settings.spatial = e.target.checked; save();
-    audio.setSpatial(settings.spatial);
+  // Headphones: Off, Around or Drift: the sound engine's stage (the sound placed all around the listener),
+  // and with Drift the water moving slowly in it. Two records: spatial (the stage on) and spatialDrift (the
+  // water may move), which Off leaves as it was. The engine crosses over by itself, once its room is made;
+  // Off as the app comes, and only this turns it on. Switched on from Off, the glass arrives.
+  var spatialEl = $('spatial');
+  function spatialStep() { return settings.spatial ? (settings.spatialDrift ? 'drift' : 'around') : 'off'; }
+  function showSpatial() {
+    if (!spatialEl) return;
+    var step = spatialStep(), b = spatialEl.querySelectorAll('button');
+    for (var i = 0; i < b.length; i++) b[i].setAttribute('aria-checked', b[i].dataset.spatial === step ? 'true' : 'false');
+  }
+  if (spatialEl) spatialEl.addEventListener('click', function (e) {
+    var b = e.target.closest('button');
+    if (!b) return;
+    var step = b.dataset.spatial, was = settings.spatial;
+    settings.spatial = step !== 'off';
+    if (step !== 'off') settings.spatialDrift = step === 'drift';
+    save();
+    audio.setDrift(settings.spatialDrift);
+    audio.setSpatial(settings.spatial, { arrive: !was && settings.spatial });
+    showSpatial();
+    buzz(8);
   });
   $('opt-ends').addEventListener('change', function (e) {
     settings.endsAt = e.target.checked; save();
@@ -3975,7 +3991,7 @@
   // second one within three seconds; the second puts the look and the sound back as a new
   // install has them: the sand, the frame and its finish, layered sand, the sand's light (Sunlit), the background (dark), the volume, the sand's sound
   // and its level, the ambience, its level and its fade before the end, the bowl, its rings and its
-  // level, and Headphones: Spatial (off). Everything else is kept: the grain, the durations and a sequence,
+  // level, and Headphones (Off, its Drift on as it comes). Everything else is kept: the grain, the durations and a sequence,
   // breathing, Zen, the screen kept awake, haptics, Real motion, sound in silent mode (how the
   // phone treats the app: put back on, it could ring in a quiet room), the mute button, what the
   // app has learned and hinted. Nothing is loaded again, and the running
@@ -4002,7 +4018,8 @@
     var was = {
       theme: settings.theme, sand: settings.sand, finish: settings.finish, frame: settings.frame, layers: settings.layers, background: settings.background, volume: settings.volume, sandLight: settings.sandLight,
       character: settings.character, ambience: settings.ambience, ambienceLevel: settings.ambienceLevel, chime: settings.chime,
-      sandLevel: settings.sandLevel, bowlLevel: settings.bowlLevel, bowlRings: settings.bowlRings, ambFade: settings.ambFade, spatial: settings.spatial
+      sandLevel: settings.sandLevel, bowlLevel: settings.bowlLevel, bowlRings: settings.bowlRings, ambFade: settings.ambFade, spatial: settings.spatial,
+      spatialDrift: settings.spatialDrift
     };
     // (each by its name: the settings store's check follows every settings.<name> in this file)
     settings.theme = settingDefault('theme'); settings.sand = settingDefault('sand'); settings.finish = settingDefault('finish');
@@ -4014,7 +4031,7 @@
     settings.chime = settingDefault('chime');
     settings.sandLevel = settingDefault('sandLevel'); settings.bowlLevel = settingDefault('bowlLevel');
     settings.bowlRings = settingDefault('bowlRings'); settings.ambFade = settingDefault('ambFade');
-    settings.spatial = settingDefault('spatial');
+    settings.spatial = settingDefault('spatial'); settings.spatialDrift = settingDefault('spatialDrift');
     // (Sound in silent mode is kept: it is how the phone treats the app, and putting it back on could ring in a quiet room)
     save();
     // the look, behind one cross-fade
@@ -4036,7 +4053,9 @@
     if (was.bowlRings !== settings.bowlRings) ringsStop();
     showBowl();
     if (was.ambFade !== settings.ambFade) showAmbFade();
-    if (was.spatial !== settings.spatial) { audio.setSpatial(settings.spatial); showSpatial(); }
+    if (was.spatial !== settings.spatial || was.spatialDrift !== settings.spatialDrift) {
+      audio.setDrift(settings.spatialDrift); audio.setSpatial(settings.spatial); showSpatial();
+    }
   }
   if (tuneReset && resetText) {
     tuneReset.addEventListener('click', function () {
