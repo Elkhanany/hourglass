@@ -3624,30 +3624,30 @@
     pomodoro: { group: 'focus', name: POMODORO_ROW, work: 1500000, rest: 300000, rounds: 4, long: 900000, fig: '×4+15', len: '',
       aka: 'Known as the Pomodoro Technique®',
       ev: 'Tested in small studies',
-      text: '25 minutes of work, a 3–5 minute break; after four, a longer 15–30 minute break. Devised by Francesco Cirillo as a student in the late 1980s; described in his 2006 paper. Small student studies give mixed results against breaks taken at will.',
+      text: '25 minutes of work, a 3–5 minute break (here 5); after four, a longer 15–30 minute break (here 15). Devised by Francesco Cirillo as a student in the late 1980s; described in his 2006 paper. Small student studies give mixed results against breaks taken at will.',
       caution: 'Pomodoro Technique® is a trademark claimed by Francesco Cirillo. This app is not affiliated with or endorsed by him.',
       src: 'Cirillo, The Pomodoro Technique, 2006' },
     '52-17': { group: 'focus', name: '52/17', work: 3120000, rest: 1020000, rounds: 1, long: 0, fig: '', len: '',
       ev: 'A company\'s own data',
-      text: '52 minutes of work, 17 off. In 2014 DeskTime, a time-tracking company, reported this as the average rhythm of its top 10% of users, ranked by its own app-based score. Not peer-reviewed; its later data gave 112/26 (2021) and 75/33 (2025).',
-      src: 'DeskTime user data, 2014 (not peer-reviewed)' },
+      text: '52 minutes of work, 17 off. In 2014 DeskTime, a time-tracking company, reported this as the rhythm of its top 10% of users, ranked by its own app-based score. Not peer-reviewed; its later data gave 112/26 (2021) and 75/33 (2025).',
+      src: 'DeskTime in The Daily Muse, 2014 (Mashable copy); DeskTime blog, 2024' },
     '50-10': { group: 'focus', name: '50/10', work: 3000000, rest: 600000, rounds: 1, long: 0, fig: '', len: '',
       ev: 'A convention, no single source',
       text: '50 minutes of work, a 10-minute break: a common rule of thumb with no single author. UK workplace guidance on screen work gives \'5–10 minutes after 50–60 minutes\' as an example of short, frequent breaks. Not tested as a timer pattern.',
-      src: 'Convention; cf. HSE screen-work guidance (L26), 2003' },
+      src: 'Convention; example from HSE screen-work guidance, 2003' },
     '90-20': { group: 'focus', name: '90/20', work: 5400000, rest: 1200000, rounds: 1, long: 0, fig: '', len: '',
       ev: 'An idea from research, not tested as a timer',
-      text: '90 minutes of work, 20 of rest. Drawn from Kleitman\'s idea of a 90-minute rest–activity cycle, clear in sleep but unconfirmed when awake, and turned into a break rule by Rossi (1991). Not tested as a timer.',
-      src: 'Kleitman, 1982; Rossi & Nimmons, The 20-Minute Break, 1991' },
+      text: '90 minutes of work, 20 of rest. Drawn from Kleitman\'s idea of a roughly 90-minute rest–activity cycle, clear in sleep but disputed when awake, and turned into a break rule by Rossi (1991). Not tested as a timer.',
+      src: 'Kleitman, 1982 (abstract); Kirkus review of Rossi & Nimmons, 1991' },
     coherent: { group: 'calm', name: 'Coherent breathing', work: 300000, rest: 0, rounds: 1, long: 0, fig: '4·6', len: '5 min', say: 'in 4, out 6',
       ev: 'Tested in trials, mostly with biofeedback',
       text: 'Slow breathing at about six breaths a minute, here in for 4 seconds and out for 6. From heart-rhythm biofeedback research by Vaschillo and Lehrer. Trials, mostly with biofeedback and weeks of practice, show modest drops in stress and anxiety. Breathe gently; stop if dizzy.',
       src: 'Lehrer, Vaschillo & Vaschillo, 2000; Lehrer et al. meta-analysis, 2020' },
     box: { group: 'calm', name: 'Box breathing', work: 300000, rest: 0, rounds: 1, long: 0, fig: '4·4·4·4', len: '5 min', say: 'in 4, hold 4, out 4, hold 4',
       ev: 'Tested in small studies',
-      text: 'Breathe in 4, hold 4, out 4, hold 4. Used for stress in police and military training, and named "box breathing" by former Navy SEAL Mark Divine. Small studies only; in one trial it did no better than brief meditation.',
+      text: 'Breathe in 4, hold 4, out 4, hold 4. Used for stress in police and military training, and taught as "box breathing" by former Navy SEAL Mark Divine. Small studies only; in one trial it did no better than brief meditation.',
       caution: 'Shorten all counts if straining. Stop if dizzy.',
-      src: 'Divine, Unbeatable Mind; Balban et al., Cell Rep Med 2023' },
+      src: 'Divine, Time, 2016; Balban et al., Cell Reports Medicine, 2023' },
     '478': { group: 'calm', name: '4-7-8 breathing', work: 76000, rest: 0, rounds: 1, long: 0, fig: '×4', len: '', say: 'four breaths',
       ev: 'Tested in small studies',
       text: 'In through the nose for 4, hold for 7, out through the mouth for 8, four times. Taught by physician Andrew Weil. A few small studies, mixed results. Weil suggests no more than four breaths at a time at first.',
@@ -3660,7 +3660,7 @@
       src: 'Balban et al., Cell Reports Medicine, 2023' },
     sit: { group: 'calm', name: 'Quiet sit', work: 600000, rest: 0, rounds: 1, long: 0, fig: '', len: '10 min',
       ev: 'Taught programmes tested in trials',
-      text: 'Sit quietly for 10 or 20 minutes; the light stays off. Taught meditation programmes show small-to-moderate drops in anxiety, depression and pain in randomised trials. A plain silent sit is less studied. Stop if it brings up distress.',
+      text: 'Sit quietly for 10 or 20 minutes; the light stays off. Taught meditation programmes show small-to-moderate drops in anxiety, depression and pain in randomised trials. A plain silent sit is less studied. Stop if it brings up distress. Not a treatment.',
       src: 'Goyal et al., JAMA Internal Medicine, 2014' }
   };
   var PATTERN_ORDER = ['pomodoro', '52-17', '50-10', '90-20', 'coherent', 'box', '478', 'sigh', 'sit'];
@@ -3668,7 +3668,7 @@
     { id: 'focus', name: 'Focus',
       note: 'Short breaks tend to leave people less tired and more energetic, but their effect on how much gets done is small or unclear. In small student studies, fixed breaks and breaks taken at will have each come out ahead; no schedule is proven best.' },
     { id: 'calm', name: 'Calm',
-      note: 'Breathing exercises have been tested in small randomised trials. Pooled, they show a small-to-moderate drop in reported stress, but the patterns are rarely compared with each other, and none is a treatment.' }
+      note: 'Breathing exercises have been tested in small randomised trials. Taken together, they show a small-to-moderate drop in reported stress, but the patterns are rarely compared with each other, and none is a treatment.' }
   ];
   function patternOf(id) { return Object.prototype.hasOwnProperty.call(PATTERNS, id) ? PATTERNS[id] : null; }
   /** Whether the glass's figures are still pattern p's: a Focus one all four (work, rest, rounds, long break); a Calm one no rest, any length. */

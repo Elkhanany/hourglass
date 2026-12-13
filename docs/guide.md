@@ -476,8 +476,9 @@ the end of this section.
 - *A convention, no single source* (50/10): a common rule of thumb with no
   single author, not tested as a timer pattern.
 - *An idea from research, not tested as a timer* (90/20): drawn from an idea
-  of a 90-minute rest–activity cycle that is clear in sleep but unconfirmed
-  when awake. The break rule made from it has not been tested as a timer.
+  of a roughly 90-minute rest–activity cycle that is clear in sleep but
+  disputed when awake. The break rule made from it has not been tested as a
+  timer.
 - *Tested in trials, mostly with biofeedback* (Coherent breathing): trials
   show modest drops in stress and anxiety, but mostly with biofeedback and
   weeks of practice. A fixed pace without biofeedback, as here, is less
@@ -494,8 +495,9 @@ the end of this section.
   student studies, fixed breaks and breaks taken at will have each come out
   ahead; no schedule is proven best."
 - *Calm*: "Breathing exercises have been tested in small randomised trials.
-  Pooled, they show a small-to-moderate drop in reported stress, but the
-  patterns are rarely compared with each other, and none is a treatment."
+  Taken together, they show a small-to-moderate drop in reported stress, but
+  the patterns are rarely compared with each other, and none is a
+  treatment."
 
 **Custom afterwards.** A pattern only fills **Custom** in, and Custom still
 changes anything. A Focus pattern stays the glass's while its four figures
@@ -519,10 +521,10 @@ which ends a Calm pattern (the glass keeps its time).
 ### Sources
 
 For each pattern, the work its card names and the studies its label rests
-on. Each was opened when the cards were written and read in full or as its
-abstract, except where its line says otherwise: three works that a card
-names were not at hand and are marked *not opened*, and one paper has no
-abstract.
+on. Each was read in full or as its abstract, except where its line says
+otherwise: one book was not opened and is known from its 1991 review, one
+paper was read only as its one-sentence abstract, and one 2014 article was
+read in another site's republication.
 
 *25/5*
 
@@ -545,14 +547,17 @@ abstract.
 
 *52/17*
 
-- Gifford J (DeskTime). The original article on the 52/17 finding, The Daily
-  Muse, 2014 (exact title not confirmed; not opened).
+- The Daily Muse. The Odd Work-Break Ratio That's Great for Productivity.
+  Mashable, 1 Aug 2014 (Mashable's republication of DeskTime's Daily Muse
+  article).
+- DeskTime. Article on the 52/17 finding. The Daily Muse, 2014 (not
+  opened: the site refused the request; read in the republication above).
 - Gifford J. Does the 52-17 rule really hold up? DeskTime blog, 2024.
 - Strelca A. Productivity research, experiments and statistics: DeskTime's
   best findings. DeskTime blog, 2021.
 - Udinmwen E. Some employers won't like this: the most productive staff are
   working shorter sprints and taking longer breaks. TechRadar Pro, 2025.
-- DeskTime. 10 productivity research studies from 2025 you should know.
+- Sipola I. 10 productivity research studies from 2025 you should know.
   DeskTime blog, 2025.
 
 *50/10*
@@ -570,9 +575,19 @@ abstract.
 *90/20*
 
 - Kleitman N. Basic rest-activity cycle - 22 years later. Sleep
-  1982;5(4):311-317. doi:10.1093/sleep/5.4.311 (its PubMed record alone
-  was read: it has no abstract).
-- Rossi EL, Nimmons D. The 20-Minute Break. Tarcher, 1991 (not opened).
+  1982;5(4):311-317. doi:10.1093/sleep/5.4.311 (abstract only: the
+  one-sentence summary on the publisher's page; the full text is behind a
+  paywall and was not opened).
+- Kirkus Reviews. The 20-Minute Break, by Ernest Lawrence Rossi with David
+  Nimmons (review). Kirkus Reviews, 1 Aug 1991.
+- Rossi EL, with Nimmons D. The 20-minute break. Los Angeles: J.P. Tarcher,
+  1991 (not opened; known from the review above).
+- Rossi E, Lippincott B. The Wave Nature of Being: Ultradian Rhythms and
+  Mind-Body Communication. In: Lloyd D, Rossi E, eds. Ultradian Rhythms in
+  Life Processes. Springer-Verlag, 1992:371-402 (read in part, in the
+  author's own posted copy: the passages on the cycle and the rest period).
+- Rossi EL. The Symptom Path to Enlightenment (interview). ernestrossi.com,
+  1996, updated 2002 (two answers read in full).
 - Ericsson KA, Krampe RT, Tesch-Römer C. The role of deliberate practice in
   the acquisition of expert performance. Psychological Review
   1993;100(3):363-406. doi:10.1037/0033-295X.100.3.363
@@ -582,6 +597,12 @@ abstract.
 - Lavie P. Ultradian rhythms in arousal - the problem of masking.
   Chronobiology International 1989;6(1):21-28.
   doi:10.3109/07420528909059139
+- Garcia-Rill E, Luster B, Mahaffey S, et al. Pedunculopontine Gamma Band
+  Activity and Development. Brain Sci 2015;5(4):546.
+  doi:10.3390/brainsci5040546 (the open full text, its section on the cycle).
+- Schulz P. Biological clocks and the practice of psychiatry. Dialogues Clin
+  Neurosci 2007;9(3):237-255. doi:10.31887/DCNS.2007.9.3/pschulz (the open
+  full text, its section on ultradian rhythms).
 
 *Coherent breathing*
 
@@ -618,7 +639,11 @@ abstract.
 
 *Box breathing*
 
-- Divine M. Unbeatable Mind. 2015 (not opened).
+- Divine M. The Breathing Technique a Navy SEAL Uses to Stay Calm and
+  Focused. Time, 4 May 2016 (read in full, but only through a page-fetch
+  tool; it could not be downloaded directly).
+- Divine M. Be Aware! The 4th mountain of SEALFIT. SEALFIT blog, 14 Aug
+  2012.
 - Ryan G. Box Breathing. Police Magazine, 2017.
 - Balban MY, Neri E, Kogon MM, et al. Brief structured respiration practices
   enhance mood and reduce physiological arousal. Cell Rep Med

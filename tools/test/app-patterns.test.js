@@ -954,25 +954,25 @@ var ROWS = [
 ];
 var CARDS = {
   pomodoro: [['pat-aka', 'Known as the Pomodoro Technique®'], ['pat-ev', 'Tested in small studies'],
-    ['pat-text', '25 minutes of work, a 3–5 minute break; after four, a longer 15–30 minute break. Devised by Francesco Cirillo as a student in the late 1980s; described in his 2006 paper. Small student studies give mixed results against breaks taken at will.'],
+    ['pat-text', '25 minutes of work, a 3–5 minute break (here 5); after four, a longer 15–30 minute break (here 15). Devised by Francesco Cirillo as a student in the late 1980s; described in his 2006 paper. Small student studies give mixed results against breaks taken at will.'],
     ['pat-caution', 'Pomodoro Technique® is a trademark claimed by Francesco Cirillo. This app is not affiliated with or endorsed by him.'],
     ['pat-src', 'Cirillo, The Pomodoro Technique, 2006']],
   '52-17': [['pat-ev', 'A company\'s own data'],
-    ['pat-text', '52 minutes of work, 17 off. In 2014 DeskTime, a time-tracking company, reported this as the average rhythm of its top 10% of users, ranked by its own app-based score. Not peer-reviewed; its later data gave 112/26 (2021) and 75/33 (2025).'],
-    ['pat-src', 'DeskTime user data, 2014 (not peer-reviewed)']],
+    ['pat-text', '52 minutes of work, 17 off. In 2014 DeskTime, a time-tracking company, reported this as the rhythm of its top 10% of users, ranked by its own app-based score. Not peer-reviewed; its later data gave 112/26 (2021) and 75/33 (2025).'],
+    ['pat-src', 'DeskTime in The Daily Muse, 2014 (Mashable copy); DeskTime blog, 2024']],
   '50-10': [['pat-ev', 'A convention, no single source'],
     ['pat-text', '50 minutes of work, a 10-minute break: a common rule of thumb with no single author. UK workplace guidance on screen work gives \'5–10 minutes after 50–60 minutes\' as an example of short, frequent breaks. Not tested as a timer pattern.'],
-    ['pat-src', 'Convention; cf. HSE screen-work guidance (L26), 2003']],
+    ['pat-src', 'Convention; example from HSE screen-work guidance, 2003']],
   '90-20': [['pat-ev', 'An idea from research, not tested as a timer'],
-    ['pat-text', '90 minutes of work, 20 of rest. Drawn from Kleitman\'s idea of a 90-minute rest–activity cycle, clear in sleep but unconfirmed when awake, and turned into a break rule by Rossi (1991). Not tested as a timer.'],
-    ['pat-src', 'Kleitman, 1982; Rossi & Nimmons, The 20-Minute Break, 1991']],
+    ['pat-text', '90 minutes of work, 20 of rest. Drawn from Kleitman\'s idea of a roughly 90-minute rest–activity cycle, clear in sleep but disputed when awake, and turned into a break rule by Rossi (1991). Not tested as a timer.'],
+    ['pat-src', 'Kleitman, 1982 (abstract); Kirkus review of Rossi & Nimmons, 1991']],
   coherent: [['pat-ev', 'Tested in trials, mostly with biofeedback'],
     ['pat-text', 'Slow breathing at about six breaths a minute, here in for 4 seconds and out for 6. From heart-rhythm biofeedback research by Vaschillo and Lehrer. Trials, mostly with biofeedback and weeks of practice, show modest drops in stress and anxiety. Breathe gently; stop if dizzy.'],
     ['pat-src', 'Lehrer, Vaschillo & Vaschillo, 2000; Lehrer et al. meta-analysis, 2020']],
   box: [['pat-ev', 'Tested in small studies'],
-    ['pat-text', 'Breathe in 4, hold 4, out 4, hold 4. Used for stress in police and military training, and named "box breathing" by former Navy SEAL Mark Divine. Small studies only; in one trial it did no better than brief meditation.'],
+    ['pat-text', 'Breathe in 4, hold 4, out 4, hold 4. Used for stress in police and military training, and taught as "box breathing" by former Navy SEAL Mark Divine. Small studies only; in one trial it did no better than brief meditation.'],
     ['pat-caution', 'Shorten all counts if straining. Stop if dizzy.'],
-    ['pat-src', 'Divine, Unbeatable Mind; Balban et al., Cell Rep Med 2023']],
+    ['pat-src', 'Divine, Time, 2016; Balban et al., Cell Reports Medicine, 2023']],
   '478': [['pat-ev', 'Tested in small studies'],
     ['pat-text', 'In through the nose for 4, hold for 7, out through the mouth for 8, four times. Taught by physician Andrew Weil. A few small studies, mixed results. Weil suggests no more than four breaths at a time at first.'],
     ['pat-caution', 'Light-headedness may occur at first; stop if dizzy.'],
@@ -982,10 +982,10 @@ var CARDS = {
     ['pat-caution', 'Exhale slowly without forcing; stop if dizzy.'],
     ['pat-src', 'Balban et al., Cell Reports Medicine, 2023']],
   sit: [['pat-ev', 'Taught programmes tested in trials'],
-    ['pat-text', 'Sit quietly for 10 or 20 minutes; the light stays off. Taught meditation programmes show small-to-moderate drops in anxiety, depression and pain in randomised trials. A plain silent sit is less studied. Stop if it brings up distress.'],
+    ['pat-text', 'Sit quietly for 10 or 20 minutes; the light stays off. Taught meditation programmes show small-to-moderate drops in anxiety, depression and pain in randomised trials. A plain silent sit is less studied. Stop if it brings up distress. Not a treatment.'],
     ['pat-src', 'Goyal et al., JAMA Internal Medicine, 2014']],
   focus: [['pat-text', 'Short breaks tend to leave people less tired and more energetic, but their effect on how much gets done is small or unclear. In small student studies, fixed breaks and breaks taken at will have each come out ahead; no schedule is proven best.']],
-  calm: [['pat-text', 'Breathing exercises have been tested in small randomised trials. Pooled, they show a small-to-moderate drop in reported stress, but the patterns are rarely compared with each other, and none is a treatment.']]
+  calm: [['pat-text', 'Breathing exercises have been tested in small randomised trials. Taken together, they show a small-to-moderate drop in reported stress, but the patterns are rarely compared with each other, and none is a treatment.']]
 };
 
 async function openMenu(t) {
@@ -1842,6 +1842,8 @@ async function lightCase(env, routes) {
       { name: OLD_APP.name, route: OLD_APP.route, checks: ['menu', 'bare', 'cards', 'folded'] },
       { name: 'a fault: one evidence label not as checked', route: F_APP("ev: 'Tested in one small trial'", "ev: 'Tested in a small trial'"), checks: ['cards'] },
       { name: 'a fault: the trademark line without "claimed"', route: F_APP('is a trademark claimed by Francesco Cirillo.', 'is a trademark of Francesco Cirillo.'), checks: ['cards'] },
+      { name: 'a fault: the Calm note as it was before revision 2', route: F_APP('trials. Taken together, they show', 'trials. Pooled, they show'), checks: ['cards'] },
+      { name: 'a fault: the Quiet sit card without its last words (revision 2)', route: F_APP('Stop if it brings up distress. Not a treatment.', 'Stop if it brings up distress.'), checks: ['cards'] },
       { name: patOld(['app.js']).name, route: patOld(['app.js']).route, checks: ['menu', 'breath', 'cards'] }]],
     ['menu', 'CARDS', srcCase, [{ name: patOld(['styles.css']).name, route: patOld(['styles.css']).route, checks: ['src'] }]],
     ['q', 'Q', qCase, [

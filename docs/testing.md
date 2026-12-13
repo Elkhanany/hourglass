@@ -825,7 +825,10 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   all eleven and back, each its own, wholly inside the sheet; hidden from
   screen readers until a press; no fade under Reduce Motion) and CUSTOM-H's
   *with 2 rounds or more* (shown and described while the long break cannot
-  be set, the sheet still). `app-realsand`'s REAL-REST checks the GPU sand's
+  be set, the sheet still). MENU's card words are those of the checked
+  data's second revision and the 25/5 line *a trademark claimed by*; their
+  controls are 84f5fe1's `app.js` and three faults that put an old string
+  back. `app-realsand`'s REAL-REST checks the GPU sand's
   view of the clock through a rest (`Tview`: running at 00:00 for the bowl
   and the settle, then paused with no end, asleep).
   `app-realsand` covers Real sand in this harness, which has no WebGPU
