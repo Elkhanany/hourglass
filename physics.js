@@ -172,7 +172,7 @@
    * when these fields first take fractions. So they take their double form
    * here, before anything is compiled, as the slugs' U and Z do.
    */
-  var SIM_DOUBLES = ['angle', 'tilt', 'gx', 'gy', 'mAx', 'mAy', 'mW', 'mAl', 'mLam', 'mGz', 'relCap', 'dMax', '_iz', '_lrng', '_layNeed'];
+  var SIM_DOUBLES = ['angle', 'tilt', 'gx', 'gy', 'mAx', 'mAy', 'mW', 'mAl', 'mLam', 'mGz', 'relCap', 'dMax', '_iz', '_lrng', '_layNeed', '_ubNeed'];
   function asDoubles(o, keys) {
     for (var k = 0; k < keys.length; k++) {
       var v = o[keys[k]];
@@ -269,6 +269,20 @@
     this._layNeed = 0;        // ... and how many make the layer
     this._layWait = 0;        // calm steps to wait before the next one begins
     this._layUp = 0;          // the tone that stays on top in this layer; the other sifts down
+    this._ub = new Int16Array(W);  // the pile above the neck: its surface when the layer laid on it began
+    this._ubNeed = 0;         // … how deep that layer may grow
+    this._ubWait = 1;         // … calm steps to wait before the next one begins (0: one is being laid)
+    this._ubUp = 0;           // … and the tone that stays on top in it
+    this._la = new Int16Array(W);  // a layer being sorted: each column's top row …
+    this._lz = new Int16Array(W);  // … and its bottom row
+    this._bE = []; this._bA = []; this._bK = []; this._bP = [];   // bands: each seam's depth, sway, wave number, phase
+    this._bT0 = 0;            // the tone of the first band
+    this._mix = 0;            // 1: a turn has tumbled the sand and it has yet to come to rest; 2: it is settling into strata
+    this._tr = null;          // … by these trades (pairs of cells: one grain of each tone), made a few per step
+    this._trN = 0; this._trAt = 0;       // how many trades, and the steps since they began
+    this._tb = new Int32Array(34);       // … band by band: [first trade, stride] of each, then the end of the list
+    this._tbT = new Float64Array(32);    // … [step it begins at, steps it takes]
+    this._tbN = 0;
 
     this._buildVessel();
     this._initMotion();
@@ -611,7 +625,7 @@
     this.quiet = 0;
     this.nev = 0;
     this._newGlass();
-    this._layN = -1; this._pourLeft = 0;
+    this._layN = -1; this._pourLeft = 0; this._mix = 0; this._ubWait = 1;
     if (this.layers) this._strata();
   };
 
@@ -2079,6 +2093,7 @@
     this.angle = 0;
     this.flipping = false;
     this._pourLeft = 0; this._layN = -1; // sand poured or falling now lands on another surface
+    if (this.layers && LAY.settle > 0) { this._mix = 1; this._layWait = LAY.wait; }   // … and what tumbled over settles into strata, once calm (_settle)
     this.wakeAll();
     this._flipState();
   };
@@ -2161,6 +2176,7 @@
     this._landAll();
     this._izAt = -1;
     if (this.layers && this._layN < 0) this._layer();
+    if (this.layers && this._mix !== 0) this._settle(true);   // nobody saw the tumbled sand settle: it has
     var W = this.W, cell = this.cell, seed = this.seed;
     var gy0 = this.gateY, below = (gy0 + 1) * W, moved = 0, guard = 0;
     var span = this.gateX1 - this.gateX0 + 1;
@@ -2804,6 +2820,16 @@
    *  Bands, layers and sifting draw on a random stream of their own.
    * ---------------------------------------------------------------- */
 
+  /** A stride near 0.618·n that shares no factor with n: i·stride mod n visits 0 … n − 1 once each, well spread. */
+  function spreadStride(n) {
+    var k = Math.floor(n * 0.6180339887) | 1, a, b, t;
+    for (;;) {
+      for (a = k, b = n; b; ) { t = a % b; a = b; b = t; }
+      if (a === 1) return k;
+      k += 2;
+    }
+  }
+
   /** Layered-sand tunables. Change values in place; the object is shared. */
   var LAY = Sim.LAYERS = {
     share: 0.4,          // the companion tone's share of sand that has no bands to go by
@@ -2812,6 +2838,7 @@
     pSide: 128,          // /256 chance per visit that it sifts down sideways instead
     reach: 32,           // grains above the layer's floor that sifting looks at
     wait: 30,            // calm steps before a layer begins on sand that was turned or shaken
+    settle: 300,         // steps over which sand tumbled by a turn settles into strata again (0: it stays a blend)
     pour: 420            // grains in a poured layer: pour … 2·pour
   };
 
@@ -2824,7 +2851,7 @@
     on = !!on;
     if (on === this.layers) return;
     this.layers = on;
-    this._pourLeft = 0;
+    this._pourLeft = 0; this._mix = 0;
     if (on) { this._strata(); return; }
     var cell = this.cell, seed = this.seed, N = cell.length, salt = glassHash(this.rng ^ 0x3C6EF372), i;
     for (i = 0; i < N; i++) if (cell[i] >= REST) seed[i] = (seed[i] & 127) | (glassHash(i ^ salt) & 128);
@@ -2839,6 +2866,37 @@
   };
 
   /**
+   * Draw the bands for a bed `deep` grains deep: n0 … n0 + 4 of them (fewer
+   * in a shallow bed), of unequal thickness, a little different every time.
+   * Seam k lies under band k and wanders by less than a third of the
+   * thinner band beside it (_seam). Returns how many bands; _bT0 is the tone
+   * of the first.
+   */
+  Sim.prototype._bands = function (deep, n0) {
+    var edge = this._bE, amp = this._bA, k, sum = 0, at = 0;
+    var nb = n0 + ((this._lrand() * 5) | 0);
+    this._bT0 = this._lrand() < 0.5 ? 0 : 1;
+    if (nb > deep / 6) nb = Math.max(1, Math.floor(deep / 6));
+    for (k = 0; k < nb; k++) { edge[k] = 0.55 + this._lrand(); sum += edge[k]; }
+    for (k = 0; k < nb; k++) {
+      var th = edge[k] * deep / sum, a = 1.2 + 1.8 * this._lrand();
+      at += th;
+      edge[k] = at;
+      amp[k] = a < 0.3 * th ? a : 0.3 * th;
+      if (k > 0 && amp[k - 1] > 0.3 * th) amp[k - 1] = 0.3 * th;
+      this._bK[k] = 2 * Math.PI / (50 + 90 * this._lrand());
+      this._bP[k] = 2 * Math.PI * this._lrand();
+    }
+    return nb;
+  };
+
+  /** How far below the top of its bed seam k lies in column x (grains). */
+  Sim.prototype._seam = function (k, x) {
+    var q = x * this._bK[k], p = this._bP[k];
+    return this._bE[k] + this._bA[k] * (Math.sin(q + p) + 0.35 * Math.sin(q * 2.7 + 1.9 * p));
+  };
+
+  /**
    * Lay the sand in the glass in strata. Above the neck: five to nine
    * bands of unequal thickness, their seams gently wavy and a grain or so
    * ragged, a little different every time, following the surface of the
@@ -2849,9 +2907,10 @@
    */
   Sim.prototype._strata = function () {
     var W = this.W, cell = this.cell, seed = this.seed, x0 = this._bx0, x1 = this._bx1;
-    var lo = this.colLo[0], hi = this.colHi[0], edge = [], amp = [], kx = [], ph = [];
+    var lo = this.colLo[0], hi = this.colHi[0];
     var x, y, i, k, s, last, deep = 0, n0 = 0, n1 = 0;
     var salt = this._lrng = glassHash(this.rng ^ 0x51ED270B) || 0x6D2B79F5;
+    this._mix = 0; this._trN = 0; this._ubWait = 1;
     // how deep the sand lies: each column from its surface (its first grain that rests on another)
     for (x = x0; x <= x1; x++) {
       s = -1; last = -1;
@@ -2862,19 +2921,7 @@
       }
       if (s >= 0 && last - s + 1 > deep) deep = last - s + 1;
     }
-    var nb = 5 + ((this._lrand() * 5) | 0), sum = 0, at = 0, t0 = this._lrand() < 0.5 ? 0 : 1;
-    if (nb > deep / 6) nb = Math.max(1, Math.floor(deep / 6));
-    for (k = 0; k < nb; k++) { edge[k] = 0.55 + this._lrand(); sum += edge[k]; }
-    for (k = 0; k < nb; k++) {
-      // seam k lies under band k; it wanders by less than a third of the thinner band beside it
-      var th = edge[k] * deep / sum, a = 1.2 + 1.8 * this._lrand();
-      at += th;
-      edge[k] = at;
-      amp[k] = a < 0.3 * th ? a : 0.3 * th;
-      if (k > 0 && amp[k - 1] > 0.3 * th) amp[k - 1] = 0.3 * th;
-      kx[k] = 2 * Math.PI / (50 + 90 * this._lrand());
-      ph[k] = 2 * Math.PI * this._lrand();
-    }
+    var nb = this._bands(deep, 5), t0 = this._bT0;
     for (x = x0; x <= x1; x++) {
       s = -1;
       for (y = lo[x]; y <= hi[x]; y++) {
@@ -2882,9 +2929,7 @@
         if (cell[i] < REST) continue;
         if (s < 0 && (y === hi[x] || cell[i + W] >= REST)) s = y;
         var d = (s < 0 ? 0 : y - s) + ((glassHash(i ^ salt) >>> 8) / 16777216 - 0.5) * 1.6;
-        for (k = 0; k < nb - 1; k++) {
-          if (d < edge[k] + amp[k] * (Math.sin(x * kx[k] + ph[k]) + 0.35 * Math.sin(x * kx[k] * 2.7 + 1.9 * ph[k]))) break;
-        }
+        for (k = 0; k < nb - 1; k++) if (d < this._seam(k, x)) break;
         k = (k + t0) & 1;
         if (k) n1++; else n0++;
         seed[i] = (seed[i] & 127) | (k << 7);
@@ -2910,15 +2955,15 @@
   };
 
   /**
-   * A new layer begins on the lower heap: note where its surface is now
-   * (each column's first grain that rests on another, the floor where there
-   * is none; a pit or a stray grain is not the surface, so each column takes
-   * the median of five) and how much sand makes the layer. Sand above the
-   * noted surface is the fresh layer; the tone that sifts down changes.
+   * Note where the surface of the sand in bulb `b` is now, in lb: each
+   * column's first grain that rests on another, the floor where there is
+   * none. A pit or a stray grain is not the surface, so each column takes
+   * the median of five. Returns how many columns have sand.
    */
-  Sim.prototype._layer = function () {
-    var W = this.W, cell = this.cell, lb = this._lb, raw = this._lbRaw, lo = this.colLo[1], hi = this.colHi[1];
-    var x0 = this._bx0, x1 = this._bx1, top = this._sandRow(this.gateY + 1, this._botY, 1), wide = 0, x, y, s;
+  Sim.prototype._surface = function (b, lb) {
+    var W = this.W, cell = this.cell, raw = this._lbRaw, lo = this.colLo[b], hi = this.colHi[b];
+    var x0 = this._bx0, x1 = this._bx1, wide = 0, x, y, s;
+    var top = b ? this._sandRow(this.gateY + 1, this._botY, 1) : this._sandRow(this.topY, this.gateY - 1, 1);
     if (top < 0) top = this.H;
     for (x = x0; x <= x1; x++) {
       s = hi[x] + 1;
@@ -2942,30 +2987,71 @@
       }
       lb[x] = m > hi[x] + 1 ? hi[x] + 1 : m;
     }
+    return wide;
+  };
+
+  /**
+   * A new layer begins on the lower heap: note where its surface is now and
+   * how much sand makes the layer. Sand above the noted surface is the
+   * fresh layer; the tone that sifts down changes.
+   */
+  Sim.prototype._layer = function () {
+    var wide = this._surface(1, this._lb);
     this._layN = this.total - this.nTop;
     this._layNeed = (LAY.min + LAY.span * this._lrand()) * (wide > 24 ? wide : 24);
     this._layUp ^= 1;
   };
 
   /**
-   * One step of sifting on the lower heap (upright and calm only: a glass
-   * being turned or shaken mixes its sand, and the next layer starts from
-   * wherever that leaves it). Every eighth column is visited, from the
-   * layer's floor up: a grain of the tone that is sinking, lying on one of
-   * the other, may trade places with it, or with the one diagonally below.
+   * The same above the neck. Sand is seldom laid there (the pile only
+   * sinks as it runs out), but a pile that a turn left leaning slides to
+   * rest, and what slides is laid on its foot and on the far flank. That is
+   * a fresh layer too: it lasts until it lies _ubNeed grains deep somewhere.
+   */
+  Sim.prototype._layerTop = function () {
+    this._surface(0, this._ub);
+    this._ubNeed = LAY.min + LAY.span * this._lrand();
+    this._ubUp ^= 1;
+    this._ubWait = 0;
+  };
+
+  /**
+   * One step of sifting (upright and calm only: a glass being turned or
+   * shaken mixes its sand, and the next layer starts from wherever that
+   * leaves it), on the lower heap and on whatever has been laid on the pile
+   * above the neck. Sand that is being poured in is left alone: it arrives
+   * in layers of its own.
    */
   Sim.prototype._sift = function () {
-    if (this.flipping || this.gy <= 0.7 || this.agit[1] > 0.05 || this.slug[1].air) {
+    var a = this.agit, sl = this.slug;
+    if (this.flipping || this.gy <= 0.7 || a[0] > 0.05 || a[1] > 0.05 || sl[0].air || sl[1].air) {
       this._layN = -1; this._layWait = LAY.wait;
+      if (this._ubWait < 1) this._ubWait = 1;
+      if (this._mix === 2) this._mix = 1;              // (what was planned is stale: plan again once calm)
       return;
     }
     if (this._layN < 0) {
       if (this._layWait > 0) { this._layWait--; return; }
       this._layer();
     } else if (this.total - this.nTop - this._layN >= this._layNeed) this._layer();
-    var W = this.W, cell = this.cell, seed = this.seed, lb = this._lb, x1 = this._bx1;
-    var s = this._lrng, up = this._layUp, pSift = LAY.pSift, pSide = LAY.pSide, reach = LAY.reach;
-    var i, j, n, t, u, v, y, d;
+    if (this._mix !== 0) this._settle(false);
+    this._siftOn(this._lb, this._layUp);
+    if (this._ubWait > 0) {
+      if (--this._ubWait === 0) this._layerTop();
+    } else if (this._siftOn(this._ub, this._ubUp) >= this._ubNeed) this._layerTop();
+  };
+
+  /**
+   * Sift the layer that lies on the surface noted in lb. Every eighth column
+   * is visited, from the layer's floor up: a grain of the tone that is
+   * sinking (not `up`), lying on one of the other, may trade places with it,
+   * or with the one diagonally below. Returns how deep the layer lies in the
+   * deepest column visited.
+   */
+  Sim.prototype._siftOn = function (lb, up) {
+    var W = this.W, cell = this.cell, seed = this.seed, x1 = this._bx1;
+    var s = this._lrng, pSift = LAY.pSift, pSide = LAY.pSide, reach = LAY.reach;
+    var i, j, n, t, u, v, y, d, deep = 0;
     for (var x = this._bx0 + (this.steps & 7); x <= x1; x += 8) {
       y = lb[x] - 1;
       i = y * W + x;
@@ -2989,8 +3075,10 @@
         }
         i = j; t = u;
       }
+      if (n > deep) deep = n;
     }
     this._lrng = s;
+    return deep;
   };
 
   /**
@@ -3000,27 +3088,138 @@
    * other, turn and turn about. Then the next layer begins.
    */
   Sim.prototype._siftAll = function () {
-    var W = this.W, cell = this.cell, seed = this.seed, lb = this._lb, x0 = this._bx0, x1 = this._bx1;
-    var cut = [], tmp = [], x, y, k, n, q, sum = 0, cols = 0;
+    var W = this.W, cell = this.cell, lb = this._lb, la = this._la, lz = this._lz, deep = this._lbRaw;
+    var x0 = this._bx0, x1 = this._bx1, cut = [], x, y, k, n, sum = 0, cols = 0;
     for (x = x0; x <= x1; x++) {
       for (y = lb[x] - 1, n = 0; cell[y * W + x] >= REST; y--) n++;
+      deep[x] = n;
+      lz[x] = lb[x] - 1;
       if (n) { sum += n; cols++; }
     }
     var K = cols ? Math.max(1, Math.round(sum / cols / (LAY.min + LAY.span / 2))) : 0, at = 0;
     for (k = 0, sum = 0; k < K; k++) { cut[k] = 0.55 + this._lrand(); sum += cut[k]; }
-    for (k = 0; k < K; k++) { at += cut[k] / sum; cut[k] = at; }
-    for (x = x0; x <= x1 && K; x++) {
-      for (y = lb[x] - 1, n = 0; cell[y * W + x] >= REST; y--) n++;
-      var yb = lb[x] - 1;                              // each layer runs from yb up to ya
-      for (k = 0; k < K && n; k++) {
-        var ya = k === K - 1 ? lb[x] - n : lb[x] - Math.round(n * cut[k]), dn = (k + this._layUp) & 1;
-        for (y = yb, q = 0; y >= ya; y--) if ((seed[y * W + x] >> 7) === dn) tmp[q++] = seed[y * W + x];
-        for (y = yb; y >= ya; y--) if ((seed[y * W + x] >> 7) !== dn) tmp[q++] = seed[y * W + x];
-        for (y = yb, q = 0; y >= ya; y--) seed[y * W + x] = tmp[q++];
-        yb = ya - 1;
-      }
+    for (k = 0; k < K; k++) {
+      at += cut[k] / sum;                              // each layer runs from lz up to la
+      for (x = x0; x <= x1; x++) la[x] = lb[x] - (k === K - 1 ? deep[x] : Math.round(deep[x] * at));
+      this._sortLayer((k + this._layUp) & 1, false);
+      for (x = x0; x <= x1; x++) lz[x] = la[x] - 1;
     }
     this._layer();
+  };
+
+  /**
+   * Sort one layer of sand into two strata: tone `dn` under the other. The
+   * layer is rows _la[x] … _lz[x] of each column. Every column takes the
+   * layer's own share of `dn` at its foot (what rounding leaves is carried
+   * to the next column, so the seam between the strata runs smooth), and
+   * each grain in the wrong stratum is paired with one of the other tone
+   * that is, too. A pair trades places: the trades are made at once, or
+   * (later) added to the list _settle works through.
+   */
+  Sim.prototype._sortLayer = function (dn, later) {
+    var W = this.W, cell = this.cell, seed = this.seed, la = this._la, lz = this._lz, tr = this._tr;
+    var x0 = this._bx0, x1 = this._bx1, x, y, i, m, q, tot = 0, cnt = 0;
+    if (tr === null) tr = this._tr = new Int32Array(2 * this.maxTotal + 8);
+    for (x = x0; x <= x1; x++) {
+      for (y = lz[x]; y >= la[x]; y--) {
+        i = y * W + x;
+        if (cell[i] >= REST) { tot++; if ((seed[i] >> 7) === dn) cnt++; }
+      }
+    }
+    if (cnt === 0 || cnt === tot) return;
+    // a pair is kept as [the cell with a grain of tone 1, the cell with one of tone 0]
+    var f = cnt / tot, carry = 0, p0 = later ? this._trN : 0, a = p0, b = p0, want;
+    for (x = x0; x <= x1; x++) {
+      for (y = lz[x], m = 0; y >= la[x]; y--) if (cell[y * W + x] >= REST) m++;
+      if (m === 0) continue;
+      want = Math.round(f * m + carry);
+      if (want < 0) want = 0; else if (want > m) want = m;
+      carry += f * m - want;
+      for (y = lz[x], q = 0; y >= la[x]; y--) {
+        i = y * W + x;
+        if (cell[i] < REST) continue;
+        if (q++ < want) { if ((seed[i] >> 7) !== dn) tr[2 * b++ + dn] = i; }
+        else if ((seed[i] >> 7) === dn) tr[2 * a++ + 1 - dn] = i;
+      }
+    }
+    if (b < a) a = b;
+    if (later) { this._trN = a; return; }
+    for (q = p0; q < a; q++) {
+      i = tr[2 * q]; y = tr[2 * q + 1];
+      m = seed[i]; seed[i] = seed[y]; seed[y] = m;
+    }
+  };
+
+  /**
+   * Sand that a turn has tumbled comes to rest as a blend of the two tones
+   * (what is left of its strata, smeared). Once the glass is calm it
+   * settles into strata again. Both beds (below the neck: the sand under
+   * the layer being laid) are cut into four to eight level bands with
+   * gently wavy seams, and each band is sorted into two strata (_sortLayer).
+   * The trades are made over about two and a half seconds, band after band
+   * from the foot of each bed up, each band's in an order that spreads them
+   * along it: the strata rise through the sand like sediment coming to
+   * rest. With Reduce Motion, and for a glass nobody was watching (`now`),
+   * they are all made at once. Only grains of the two tones trade places,
+   * so each tone's count holds.
+   */
+  Sim.prototype._settle = function (now) {
+    var W = this.W, cell = this.cell, seed = this.seed, x0 = this._bx0, x1 = this._bx1;
+    var la = this._la, lz = this._lz, tb = this._tb, tt = this._tbT, T = LAY.settle;
+    var x, y, i, j, k, n, q, b;
+    if (this._mix === 1) {
+      this._trN = 0;
+      this._layerTop();
+      for (b = 0, q = 0; b < 2; b++) {
+        var lo = this.colLo[b], hi = this.colHi[b], lb = b ? this._lb : this._ub, yT = this.H, yB = -1;
+        for (x = x0; x <= x1; x++) {
+          y = lb[x] > lo[x] ? lb[x] : lo[x];           // (what lies above the noted surface is a fresh layer: _sift's)
+          while (y <= hi[x] && cell[y * W + x] < REST) y++;
+          if (y > hi[x]) continue;
+          if (y < yT) yT = y;
+          for (y = hi[x]; cell[y * W + x] < REST; y--) { /* down to the column's lowest grain */ }
+          if (y > yB) yB = y;
+        }
+        if (yB < 0) continue;
+        var nb = this._bands(yB - yT + 1, 4), t0 = this._bT0;
+        for (k = nb - 1; k >= 0; k--, q++) {           // from the lowest band up: the order they settle in
+          for (x = x0; x <= x1; x++) {                 // band k is rows la … lz: from seam k − 1 down to seam k
+            i = lb[x] > lo[x] ? lb[x] : lo[x];
+            y = k > 0 ? yT + Math.round(this._seam(k - 1, x)) : i;
+            la[x] = y < i ? i : y;
+            y = k < nb - 1 ? yT + Math.round(this._seam(k, x)) - 1 : hi[x];
+            lz[x] = y > hi[x] ? hi[x] : y;
+          }
+          n = this._trN;
+          this._sortLayer((k + t0) & 1, true);
+          tb[2 * q] = n;                               // the band's trades: where they begin in the list,
+          tb[2 * q + 1] = spreadStride(this._trN - n); // … the stride that spreads them,
+          tt[2 * q] = (nb - 1 - k) * T / (nb + 1);     // … the step they begin at
+          tt[2 * q + 1] = 2 * T / (nb + 1);            // … and how many steps they take (half of them with the next band's)
+        }
+      }
+      tb[2 * q] = this._trN;
+      this._tbN = q;
+      this._trAt = 0;
+      this._mix = 2;
+    }
+    var tr = this._tr, t = this._trAt++, all = now || this.reduced || t + 1 >= T;
+    for (q = 0; q < this._tbN; q++) {
+      var p0 = tb[2 * q], by = tb[2 * q + 1], cnt = tb[2 * q + 2] - p0;
+      i = Math.floor(cnt * (t - tt[2 * q]) / tt[2 * q + 1]);                   // the band's trades made before this step …
+      j = all ? cnt : Math.floor(cnt * (t + 1 - tt[2 * q]) / tt[2 * q + 1]);   // … and by the end of it
+      if (i < 0) i = 0;
+      if (j > cnt) j = cnt;
+      for (; i < j; i++) {
+        k = 2 * (p0 + (i * by) % cnt);
+        x = tr[k]; y = tr[k + 1];
+        // (sand that has moved since may have left a cell empty, or put the other tone there: then the trade is off)
+        if (cell[x] >= REST && cell[y] >= REST && seed[x] > 127 && seed[y] < 128) {
+          n = seed[x]; seed[x] = seed[y]; seed[y] = n;
+        }
+      }
+    }
+    if (all) { this._mix = 0; this._trN = 0; }
   };
 
   /**
@@ -3044,6 +3243,7 @@
     }
     this._pourLeft -= n;
     this._pourAt = this.steps;
+    this._ubWait = 120;                                // (_sift leaves the pile alone until this sand has landed)
     return this._pourTone << 7;
   };
 

@@ -17,6 +17,12 @@
  *   the sand's random stream are the same, step for step, as with layers
  *   off (which sim-identity.test.js proves identical to f446085)
  *   the heap settles into strata; without sifting it would be a blend
+ *   a fast-forward keeps the tones of grains in the air too, and the seams
+ *   of the strata it leaves run smooth
+ *   sand tumbled by a turn settles into strata again within a few seconds
+ *   (at once with Reduce Motion), by trades between grains of the two tones
+ *   alone; so does a glass flipped part-way, above and below the neck; and
+ *   what the leaning pile lays on its far flank in the next run is sifted
  *   turned off, the tones are forgotten; turned on, the sand is laid in
  *   strata where it lies
  *   with layers off the renderer's colour table is the one it always built
@@ -97,18 +103,43 @@ function bands(s) {
   }
   return runs;
 }
-/** The share of grains lying on a grain of the other tone, in bulb b: about 0.5 in a blend, low in strata. */
-function unlike(s, b) {
-  var W = s.W, y0 = b ? s.gateY + 1 : s.topY, y1 = b ? s.H - 2 : s.gateY - 2, n = 0, d = 0, x, y, i;
+/**
+ * The share of grains lying on a grain of the other tone, in bulb b: about
+ * 0.5 in a blend, low in strata. With `beside`: of grains with one of the
+ * other tone to their right (low where the seams of the strata run smooth).
+ */
+function unlike(s, b, beside) {
+  var W = s.W, y0 = b ? s.gateY + 1 : s.topY, y1 = b ? s.H - 2 : s.gateY - 2, n = 0, d = 0, x, y, i, o = beside ? 1 : W;
   for (y = y0; y <= y1; y++) {
     for (x = 1; x < W - 1; x++) {
       i = y * W + x;
-      if (s.cell[i] < REST || s.cell[i + W] < REST) continue;
+      if (s.cell[i] < REST || s.cell[i + o] < REST) continue;
       n++;
-      if ((s.seed[i] ^ s.seed[i + W]) & 128) d++;
+      if ((s.seed[i] ^ s.seed[i + o]) & 128) d++;
     }
   }
   return n ? d / n : 0;
+}
+/** The Flip button: one unhurried half turn, as app.js makes it (the clock T, if any, swaps with the ends). */
+function flipOver(s, T) {
+  var tn = new H.Turner(s), k = 0;
+  tn.flip();
+  while (tn.busy() && k < 4000) {
+    if ((k & 1) === 0) s.beginFrame();
+    tn.step();
+    if (tn.swapped && T) T.rem = T.remAt(s.nTop);
+    s.step();
+    k++;
+  }
+  ok(tn.swaps === 1, 'the Flip button turned the glass ' + tn.swaps + ' times');
+  s.setMotion(0, 0, 0, 0, 0, 0);
+}
+/** How many grains carry each of the 256 colour seeds (trades leave this as it is). */
+function seedCounts(s) {
+  var h = new Int32Array(256), i;
+  for (i = 0; i < s.cell.length; i++) if (s.cell[i] >= REST) h[s.seed[i]]++;
+  for (i = 0; i < s.np; i++) h[s.pseed[i]]++;
+  return h;
 }
 /** Strata down the axis of the lower heap (runs of one tone at least two grains thick, majority of 5 columns). */
 function strata(s) {
@@ -314,9 +345,29 @@ test('a fast-forward keeps each tone\'s count and leaves strata', function () {
   rest(s, 300);
   same(s, t0, 'settled');
   census(s);
-  var u = unlike(s, 1), n = strata(s);
+  var u = unlike(s, 1), n = strata(s), side = unlike(s, 1, true);
   ok(u < 0.3 && n >= 4, 'the heap is a blend: unlike ' + u.toFixed(2) + ', ' + n + ' strata');
-  return '6000 grains moved in bulk: ' + t0.join(' + ') + ' kept; the heap has ' + n + ' strata down its axis (unlike ' + u.toFixed(2) + ')';
+  // a seam that steps up and down from column to column puts unlike grains side by side (0.18 to 0.20 when each column was sorted by itself)
+  ok(side < 0.13, 'the seams are comb-toothed: ' + side.toFixed(2) + ' of the grains have the other tone beside them');
+  return '6000 grains moved in bulk: ' + t0.join(' + ') + ' kept; the heap has ' + n + ' strata down its axis (unlike ' + u.toFixed(2) +
+    ', beside ' + side.toFixed(2) + ': smooth seams)';
+});
+
+test('a fast-forward with the stream in the air keeps each tone\'s count', function () {
+  var out = [];
+  [72, 73, 74].forEach(function (seed) {
+    var s = layered(seed, 60000), T = new Clock(s, 60000);
+    T.start();
+    flow(s, T, 1200, 0);
+    s.pour(200);
+    var air = s.np, t0 = s.tones();
+    ok(air > 100, 'grains in the air: ' + air);
+    ok(s.fastForward(2000) === 2000, 'moved');
+    same(s, t0, 'seed ' + seed + ', after the fast-forward');
+    census(s);
+    out.push(air);
+  });
+  return out.join(', ') + ' grains in the air when 2000 were moved in bulk: every tone kept';
 });
 
 /* ---- the sand itself never looks at a tone ---- */
@@ -404,6 +455,113 @@ test('the heap settles into strata; without sifting it would be a blend', functi
     out.push(n + ' strata, unlike ' + ua.toFixed(2) + ' (unsifted ' + ub.toFixed(2) + ')');
   });
   return 'a 1-minute glass run out, three seeds: ' + out.join('; ');
+});
+
+/* ---- a turn ---- */
+test('sand tumbled by a turn settles into strata again, by trades alone; at once with Reduce Motion', function () {
+  var LAY = Sim.LAYERS, out = [];
+  /** A glass that has run out, then flipped (settle false: its sand is left the blend the turn made). */
+  function turned(seed, settle, reduced) {
+    var keep = LAY.settle;
+    if (!settle) LAY.settle = 0;
+    var s = layered(seed);
+    s.reduced = !!reduced;
+    s.fastForward(s.nTop);
+    rest(s, 300);
+    flipOver(s);
+    LAY.settle = keep;
+    return s;
+  }
+  [11, 44].forEach(function (seed) {
+    var a = turned(seed, true), b = turned(seed, false), t0 = a.tones(), u0 = unlike(a, 0), k, u, began = -1, done = -1;
+    ok(u0 > 0.28, 'seed ' + seed + ': the turn should leave a blend above the neck (unlike ' + u0.toFixed(2) + ')');
+    for (k = 0; k < 900; k++) {
+      if ((k & 1) === 0) { a.beginFrame(); b.beginFrame(); }
+      a.step(); b.step();
+      if (k % 10 === 9) {
+        same(a, t0, 'seed ' + seed + ', ' + (k + 1) + ' steps after the turn');
+        u = unlike(a, 0);
+        if (began < 0 && u < u0 - 0.03) began = k;
+        if (done < 0 && u < 0.15) done = k;
+      }
+    }
+    var ua = unlike(a, 0), ub = unlike(b, 0), i;
+    ok(ua < 0.15, 'seed ' + seed + ': still a blend 7.5 s after the turn (unlike ' + ua.toFixed(2) + ')');
+    ok(ub > 0.28, 'seed ' + seed + ': left alone the sand is no blend (unlike ' + ub.toFixed(2) + ')? the measure is wrong');
+    ok(done - began >= 100 && done - began <= 300, 'seed ' + seed + ': it settled in ' + (done - began) + ' steps (it should take a second or two)');
+    // settling only trades colour seeds: the same sand in the same cells, the same grains, the same random stream
+    for (i = 0; i < a.cell.length; i++) ok(a.cell[i] === b.cell[i], 'seed ' + seed + ': settling moved the lattice at ' + i);
+    ok(a.rng === b.rng, 'seed ' + seed + ': settling drew on the sand\'s random stream');
+    var ha = seedCounts(a), hb = seedCounts(b);
+    for (i = 0; i < 256; i++) ok(ha[i] === hb[i], 'seed ' + seed + ': ' + ha[i] + ' grains of seed ' + i + ', ' + hb[i] + ' when left alone');
+    census(a);
+    // Reduce Motion: no slow change; the strata are there from one step to the next
+    var r = turned(seed, true, true), prev = unlike(r, 0), at = -1;
+    for (k = 0; k < 600 && at < 0; k++) {
+      if ((k & 1) === 0) r.beginFrame();
+      r.step();
+      u = unlike(r, 0);
+      if (u < 0.15) { at = k; ok(prev > 0.28, 'seed ' + seed + ', Reduce Motion: it settled slowly (' + prev.toFixed(2) + ' a step before ' + u.toFixed(2) + ')'); }
+      prev = u;
+    }
+    ok(at >= 0, 'seed ' + seed + ', Reduce Motion: still a blend after 5 s (unlike ' + prev.toFixed(2) + ')');
+    same(r, t0, 'seed ' + seed + ', Reduce Motion');
+    out.push('unlike ' + u0.toFixed(2) + ' → ' + ua.toFixed(2) + ' over ' + (done - began) + ' steps (left alone ' + ub.toFixed(2) +
+             '; Reduce Motion: in one step, ' + (at + 1) + ' after the turn)');
+  });
+  return 'a run-out glass, flipped: ' + out.join('; ');
+});
+
+test('a glass flipped part-way settles above and below the neck; a sleep or another turn meanwhile keeps every tone', function () {
+  var s = layered(5), T = new Clock(s, 300000), t0 = s.tones(), k;
+  T.start();
+  flow(s, T, 14400, 0);
+  flipOver(s, T);
+  var a0 = unlike(s, 0), a1 = unlike(s, 1);
+  ok(a0 > 0.3 && a1 > 0.3, 'the turn should leave both beds a blend: unlike ' + a0.toFixed(2) + ' / ' + a1.toFixed(2));
+  for (k = 0; k < 14; k++) { rest(s, 30); same(s, t0, 'settling, ' + (k + 1) * 30 + ' steps'); }
+  census(s);
+  var b0 = unlike(s, 0), b1 = unlike(s, 1);
+  ok(b0 < 0.24 && b1 < 0.2, 'not in strata: unlike ' + b0.toFixed(2) + ' above, ' + b1.toFixed(2) + ' below');
+  // turned again, and the page sleeps while the sand is still settling: it has settled when it wakes
+  flipOver(s, T);
+  rest(s, 150);
+  same(s, t0, 'turned again');
+  T.state = 'running';
+  T.rem -= 6000;
+  var moved = s.fastForward(Math.max(0, s.nTop - Math.ceil(T.topAt(T.rem))));
+  ok(moved > 100, 'the sleep should move sand: ' + moved);
+  same(s, t0, 'after the sleep');
+  var c0 = unlike(s, 0);
+  ok(c0 < 0.24, 'still settling after the sleep: unlike ' + c0.toFixed(2) + ' above');
+  // and turned a third time in the middle of settling
+  flipOver(s, T);
+  rest(s, 100);
+  flipOver(s, T);
+  rest(s, 600);
+  same(s, t0, 'turned twice more');
+  census(s);
+  ok(unlike(s, 0) < 0.24 && unlike(s, 1) < 0.24, 'after the last turn: unlike ' + unlike(s, 0).toFixed(2) + ' / ' + unlike(s, 1).toFixed(2));
+  return 'flipped at 40 %: unlike ' + a0.toFixed(2) + ' / ' + a1.toFixed(2) + ' → ' + b0.toFixed(2) + ' / ' + b1.toFixed(2) +
+    ' (above / below); ' + moved + ' grains moved in a sleep mid-settle, two more turns: ' + t0.join(' + ') + ' throughout';
+});
+
+test('the run after a turn: strata above, strata below, and what slides onto the far flank is sifted', function () {
+  var s = layered(12), T = new Clock(s, 300000), t0 = s.tones();
+  s.fastForward(s.nTop);
+  rest(s, 300);
+  T.rem = 0; T.state = 'done';
+  flipOver(s, T);
+  T.state = 'running';
+  flow(s, T, 18000, 0);
+  same(s, t0, 'half-way through the second run');
+  census(s);
+  var u0 = unlike(s, 0), u1 = unlike(s, 1), n = strata(s);
+  ok(s.nTop > 0.4 * s.total && s.nTop < 0.6 * s.total, 'half-way: ' + s.nTop + ' of ' + s.total + ' above');
+  // (0.43 to 0.46 above the neck when the tumbled sand was left a blend)
+  ok(u0 < 0.3, 'the pile above the neck is a blend: unlike ' + u0.toFixed(2));
+  ok(u1 < 0.3 && n >= 4, 'the heap is a blend: unlike ' + u1.toFixed(2) + ', ' + n + ' strata');
+  return 'a 5-minute glass, flipped, 150 s on: unlike ' + u0.toFixed(2) + ' above the neck, ' + u1.toFixed(2) + ' below (' + n + ' strata down the axis)';
 });
 
 test('turned off, the tones are forgotten; turned on, the sand is laid in strata where it lies', function () {

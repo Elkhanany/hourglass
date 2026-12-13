@@ -7,9 +7,13 @@
  *   - turned on: behind the cross-fade the sand in the glass is laid in two
  *     tones where it lies (the lattice, the timer and the sand's count are
  *     untouched), the companion tone never most of it; the setting is saved
+ *   - two changes tapped within one cross-fade (the switch and Frame, the
+ *     switch and a material) are both made
  *   - it survives a reload; a new glass is filled in bands; running, poured
  *     into and flipped, every grain keeps its tone (the census holds)
  *   - a restored session rebuilds its bands
+ *   - a glass turned over: the tumbled sand settles into strata again,
+ *     above and below the neck, and every grain keeps its tone
  *   - turned off: one tone again, and the colour table is the plain one
  *   - Reduce Motion: the same, without errors
  *
@@ -46,6 +50,27 @@ async function closeTune(t) {
   await sleep(600);
 }
 
+/** Click `first`, and `second` 150 ms later (in the page, so the gap is exact); what the page says once the cross-fade is over. */
+function twoTaps(t, first, second) {
+  return t.eval(function (a) {
+    return new Promise(function (resolve) {
+      document.querySelector(a.first).click();
+      setTimeout(function () {
+        document.querySelector(a.second).click();
+        setTimeout(function () {
+          var Hg = window.Hourglass, Ph = window.HourglassPhysics, saved = JSON.parse(localStorage.getItem('hourglass.settings.v1')), theme = null;
+          for (var id in Ph.THEMES) if (Ph.THEMES[id] === Hg.renderer.theme) theme = id;
+          resolve({
+            checked: document.getElementById('opt-layers').checked, sim: Hg.sim.layers, ren: Hg.renderer.layers, frame: Hg.renderer.frame, theme: theme,
+            savedLayers: saved.layers, savedFrame: saved.frame, savedTheme: saved.theme,
+            fading: document.getElementById('assembly').classList.contains('fade')
+          });
+        }, 1200);
+      }, 150);
+    });
+  }, { first: first, second: second });
+}
+
 async function testSwitch(s, env) {
   var t = await env.open({ motionStub: true });
   var ui = await t.eval(function () {
@@ -66,7 +91,9 @@ async function testSwitch(s, env) {
   s.check('OFF by default: no layers in the sim or the renderer, nothing saved as on', !p0.checked && p0.sim === false && p0.ren === false && !p0.saved, JSON.stringify(p0));
 
   // the row at the widths of small and large phones
-  for (var w of [360, 430]) {
+  var widths = [360, 430];
+  for (var wi = 0; wi < widths.length; wi++) {
+    var w = widths[wi];
     await t.page.setViewportSize({ width: w, height: 800 });
     await sleep(500);
     await openTune(t);
@@ -92,6 +119,17 @@ async function testSwitch(s, env) {
   s.check('ON: two tones, the companion never most of the sand', p1.tones[0] > 0 && p1.tones[1] > 0.2 * p1.total && p1.tones[1] <= p1.tones[0] && p1.tones[0] + p1.tones[1] === p1.total, p1.tones.join(' + '));
   s.check('ON: the sand itself is untouched (lattice, count, timer)', p1.cell === p0.cell && p1.total === p0.total && p1.state === p0.state && p1.rem === p0.rem && p1.census, JSON.stringify({ cell: [p0.cell, p1.cell], total: [p0.total, p1.total] }));
   s.check('ON: the colour table has changed', p1.lut !== p0.lut);
+
+  // two changes within one cross-fade (the second 150 ms after the first, while the glass is still fading out): both are made
+  var r1 = await twoTaps(t, '#opt-layers', '#opt-frame');
+  s.check('QUICK TAPS: Layered sand off, then Frame off: neither change is lost',
+          r1.checked === false && r1.sim === false && r1.ren === false && r1.frame === false && r1.savedLayers === false && r1.savedFrame === false && !r1.fading, JSON.stringify(r1));
+  var r2 = await twoTaps(t, '#opt-layers', '#themes .card[data-theme-id="lapis"]');
+  s.check('QUICK TAPS: Layered sand on, then a material: the sand is layered and the material is drawn',
+          r2.checked === true && r2.sim === true && r2.ren === true && r2.theme === 'lapis' && r2.savedTheme === 'lapis' && !r2.fading, JSON.stringify(r2));
+  var r3 = await twoTaps(t, '#themes .card[data-theme-id="sahara"]', '#opt-frame');
+  s.check('QUICK TAPS: a material, then Frame on: the material is drawn and the frame is back',
+          r3.theme === 'sahara' && r3.frame === true && r3.sim === true && r3.ren === true && r3.savedFrame === true && !r3.fading, JSON.stringify(r3));
   await closeTune(t);
 
   // a reload keeps it; a new glass is filled in bands; running, pouring and a flip keep every tone
@@ -140,6 +178,60 @@ async function testSwitch(s, env) {
   await t.close();
 }
 
+/** How blended each bed is: the share of grains lying on one of the other tone, above and below the neck (about 0.4 in a blend, low in strata). */
+function blend(t) {
+  return t.eval(function () {
+    var Hg = window.Hourglass, sim = Hg.sim, W = sim.W, out = [0, 0];
+    for (var b = 0; b < 2; b++) {
+      var y0 = b ? sim.gateY + 1 : sim.topY, y1 = b ? sim.H - 2 : sim.gateY - 2, n = 0, d = 0;
+      for (var y = y0; y <= y1; y++) {
+        for (var x = 1; x < W - 1; x++) {
+          var i = y * W + x;
+          if (sim.cell[i] < 2 || sim.cell[i + W] < 2) continue;
+          n++;
+          if ((sim.seed[i] ^ sim.seed[i + W]) & 128) d++;
+        }
+      }
+      out[b] = n > 200 ? d / n : 0;
+    }
+    return { u: out, turning: Hg.flip.active, tones: sim.tones(), state: Hg.timer.state, nTop: sim.nTop, total: sim.total };
+  });
+}
+
+async function testTurn(s, env) {
+  var t = await env.open({ motionStub: true, storage: { 'hourglass.settings.v1': { layers: true, muted: true, durationMs: 60000 } } });
+  await sleep(600);
+  await t.page.tap('#btn-play');
+  for (var k = 0; k < 150; k++) {                      // until a third of the sand has run (20 s, longer on a slow machine)
+    await sleep(200);
+    var run = await blend(t);
+    if (run.nTop < 0.67 * run.total) break;
+  }
+  await t.page.tap('#btn-play');                       // paused: the glass keeps its sand while it is turned and watched
+  await sleep(500);
+  var a = await blend(t);
+  s.check('TURN: before it, bands above and strata below', a.state === 'paused' && a.nTop < 0.7 * a.total && a.u[0] < 0.2 && a.u[1] < 0.3,
+          JSON.stringify(a));
+  await t.page.tap('#btn-flip');
+  var peak = [0, 0], b = null, t0 = Date.now(), turned = 0;
+  while (Date.now() - t0 < 30000) {
+    await sleep(120);
+    b = await blend(t);
+    if (b.turning) continue;
+    if (!turned) turned = Date.now();
+    if (b.u[0] > peak[0]) peak[0] = b.u[0];
+    if (b.u[1] > peak[1]) peak[1] = b.u[1];
+    if (b.u[0] < 0.25 && b.u[1] < 0.25 && Date.now() - turned > 1500) break;
+  }
+  s.check('TURN: the tumbled sand settles into strata again, above and below the neck', !b.turning && b.u[0] < 0.25 && b.u[1] < 0.25,
+          'unlike ' + b.u[0].toFixed(2) + ' above, ' + b.u[1].toFixed(2) + ' below, ' + ((Date.now() - turned) / 1000).toFixed(1) + ' s after the turn');
+  s.note('TURN: the blend the turn left', 'unlike up to ' + peak[0].toFixed(2) + ' above, ' + peak[1].toFixed(2) + ' below (about 0.4 when it is left alone)');
+  s.check('TURN: every grain keeps its tone; the glass is still paused', b.tones[0] === a.tones[0] && b.tones[1] === a.tones[1] && b.state === 'paused',
+          a.tones.join(' + ') + ' → ' + b.tones.join(' + ') + ', ' + b.state);
+  await H.invariants(s, t, 'turn');
+  await t.close();
+}
+
 async function testReduced(s, env) {
   var t = await env.open({ motionStub: true, reducedMotion: true, storage: { 'hourglass.settings.v1': { layers: true, muted: true } } });
   await sleep(600);
@@ -159,6 +251,7 @@ async function testReduced(s, env) {
   var s = new H.Suite('app-layers');
   try {
     await testSwitch(s, env);
+    await testTurn(s, env);
     await testReduced(s, env);
   } catch (e) {
     s.check('the suite ran to its end', false, String(e && e.stack || e));

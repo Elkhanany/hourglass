@@ -1729,13 +1729,20 @@
   btnZen.addEventListener('click', function () { buzz(8); zenNow(); });
 
   var THEME_ORDER = ['sahara', 'volcanic', 'moonstone', 'lapis', 'rosequartz', 'seaglass'];
-  /** Change something about the instrument behind a slow cross-fade. */
-  var softTimer = 0;
+  /**
+   * Change something about the instrument behind a slow cross-fade. A second
+   * change that arrives while the glass is still fading out joins the first:
+   * both are made, in order, behind the one fade (never one instead of the other).
+   */
+  var softTimer = 0, softFns = [];
   function softSwap(fn) {
+    softFns.push(fn);
     clearTimeout(softTimer);
     assembly.classList.add('fade');
     softTimer = setTimeout(function () {
-      fn();
+      var fns = softFns;
+      softFns = [];
+      for (var i = 0; i < fns.length; i++) fns[i]();
       dirty = true;
       requestAnimationFrame(function () { assembly.classList.remove('fade'); });
     }, 380);
