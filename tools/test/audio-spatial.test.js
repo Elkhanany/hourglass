@@ -37,8 +37,9 @@
  *         right: ITD 150 µs or more half a second in, settled by 3.5 s, its room 3 dB lower at
  *         first; CLICK: no step over -40 dBFS under a steady tone. Controls: switched on without
  *         it; the steps of the way in set, not ramped.
- *   NOSELF (sand) a steady glass's level difference moves 1 dB or less over 90 s, autocorrelation
- *         under 0.3. Control: the glass swept slowly (0.05 Hz, 20 degrees).
+ *   NOSELF (sand) a steady glass's level difference moves 1 dB or less over 90 s at each of five seeds,
+ *         and the five seeds' autocorrelations averaged lag by lag stay under 0.3. Controls: the glass
+ *         swept slowly (0.05 Hz, 20 degrees); the landings alone swayed (sabotage, 9 s).
  *   PLACE a lone grain at +0.6 across the glass is heard right (ITD over +20 µs, ILD 2-4 kHz over
  *         +1 dB) and at -0.6 left, the two mirrors within 1 dB; the glass leaned ±0.6 rad moves
  *         the landings by over 80 µs and 4 dB; and THE TURN: where the classic sand's moving
@@ -363,17 +364,18 @@ function harness() {
     for (t = t0; t + w <= t1 + 1e-9; t += step) { var a = Math.floor(t * SR), b = Math.floor((t + w) * SR); x.push(db(pw(r, a, b)) - db(pw(l, a, b))); }
     var mn = Math.min.apply(null, x), mx = Math.max.apply(null, x), m = 0;
     x.forEach(function (v) { m += v / x.length; });
-    var y = x.map(function (v) { return v - m; }), worst = -1, at = 0, nl = 0;
+    var y = x.map(function (v) { return v - m; }), worst = -1, at = 0, nl = 0, cs = [];
     for (k = Math.round(2 / step); k <= Math.round(30 / step) && k < y.length - 4; k++) {
       var lag = k * step;
-      if ((loops || []).some(function (L) { var j = Math.round(lag / L); return j > 0 && Math.abs(lag - j * L) <= w; })) continue;
+      if ((loops || []).some(function (L) { var j = Math.round(lag / L); return j > 0 && Math.abs(lag - j * L) <= w; })) { cs.push(null); continue; }
       nl++;
       var s = 0, e1 = 0, e2 = 0;
       for (i = 0; i + k < y.length; i++) { s += y[i] * y[i + k]; e1 += y[i] * y[i]; e2 += y[i + k] * y[i + k]; }
       var c = s / Math.sqrt(e1 * e2 + 1e-30);
+      cs.push(c);
       if (c > worst) { worst = c; at = lag; }
     }
-    return { range: r2(mx - mn), ac: r2(worst), lag: r2(at), n: x.length, lags: nl };
+    return { range: r2(mx - mn), ac: r2(worst), lag: r2(at), n: x.length, lags: nl, cs: cs, lag0: Math.round(2 / step) * step, step: step };
   };
   /** Where an impulse begins in x[a .. b): its first sample at or above a tenth of `pk` (else of its own peak there), or -1. */
   window.__onset = function (x, a, b, pk) {
@@ -1911,19 +1913,48 @@ async function main() {
     }
     if (want('sandstill')) {
     /* ---- NOSELF (sand): a steady glass stands still -------------------------------------------- */
-    var ss = await job('sand noself', async function () {
+    // One 90 s series holds about 44 independent 2 s values, and the largest of ~112 chance
+    // autocorrelations of 44 values is about 0.35..0.4: one seed reads chance. So five seeds are
+    // rendered and, at every lag, their autocorrelations are averaged: a motion the stage makes by
+    // itself has a period that does not depend on the seed and stays in the mean at its lag; chance
+    // peaks fall at different lags and shrink. The range holds for every seed.
+    var NS_SEEDS = [9, 10, 11, 12, 13], NS_SWAY = 6;
+    var ss = await job('sand noself', async function (arg) {
       var S = window.HourglassAudio._stage.STAGE;
-      var sc = function (sweep) {
-        return window.__scene({ dur: 90, rate: 60, spatial: true, seed: 9, frame: function () { return { bottom: 2400 }; }, each: function (a, t) {
-          // (the control: the glass swept by 20 degrees either way, once in 20 s)
-          if (sweep && a._stage && a._stage.x && Math.abs(t * 4 - Math.round(t * 4)) < 1e-6) { a._stage.opt.az = 20 * Math.sin(2 * Math.PI * 0.05 * t); a._stageAt(0, 0.4, 0.5, -1, 0, S.tau, false); }
+      var sc = function (seed, how) {
+        return window.__scene({ dur: 90, rate: 60, spatial: true, seed: seed, frame: function () { return { bottom: 2400 }; }, each: function (a, t) {
+          // (the controls: the glass swept by 20 degrees either way, once in 20 s; or the landings alone
+          // swayed by arg.sway degrees either way, once in 9 s)
+          if (how && a._stage && a._stage.x && Math.abs(t * 4 - Math.round(t * 4)) < 1e-6) {
+            if (how === 'sweep') a._stage.opt.az = 20 * Math.sin(2 * Math.PI * 0.05 * t);
+            else a._stage.opt.land = arg.sway * Math.sin(2 * Math.PI * t / 9);
+            a._stageAt(0, 0.4, 0.5, -1, 0, S.tau, false);
+          }
         } });
       };
-      return { on: window.__ildSeries(await sc(false), 2000, 8000, 3, 90, 2, 0.25, []), sweep: window.__ildSeries(await sc(true), 2000, 8000, 3, 90, 2, 0.25, []) };
-    }, null, 600000);
-    var nsOk2 = function (v) { return v.range <= 1 && v.ac < 0.3; };
-    report(nsOk2(ss.on), 'NOSELF: a steady glass stands still: its level difference (2..8 kHz, 2 s) moves 1 dB or less over 90 s, with no autocorrelation of 0.3 or more', 'range ' + ss.on.range + ' dB, autocorrelation ' + ss.on.ac + ' (lag ' + ss.on.lag + ' s)');
-    report(!nsOk2(ss.sweep), 'CONTROL: the glass swept slowly (0.05 Hz, 20 degrees either way) is found out', 'range ' + ss.sweep.range + ' dB, autocorrelation ' + ss.sweep.ac + ' (lag ' + ss.sweep.lag + ' s)');
+      var five = async function (how) {
+        var per = [], cs = null, lag0 = 0, step = 0;
+        for (var k = 0; k < arg.seeds.length; k++) {
+          var v = window.__ildSeries(await sc(arg.seeds[k], how), 2000, 8000, 3, 90, 2, 0.25, []);
+          per.push({ seed: arg.seeds[k], range: v.range, ac: v.ac, lag: v.lag });
+          if (!cs) cs = v.cs.map(function () { return 0; });
+          v.cs.forEach(function (c, i) { cs[i] += c / arg.seeds.length; });
+          lag0 = v.lag0; step = v.step;
+        }
+        var best = -1, at = 0;
+        cs.forEach(function (c, i) { if (c > best) { best = c; at = lag0 + i * step; } });
+        return { per: per, mean: Math.round(best * 100) / 100, lag: at, range: Math.max.apply(null, per.map(function (p) { return p.range; })) };
+      };
+      return { on: await five(null), sweep: await five('sweep'), sway: await five('sway') };
+    }, { seeds: NS_SEEDS, sway: NS_SWAY }, 1800000);
+    var nsOk2 = function (v) { return v.range <= 1 && v.mean < 0.3; };
+    var nsText = function (v) {
+      return v.per.map(function (p) { return 'seed ' + p.seed + ': range ' + p.range + ' dB, peak ' + p.ac + ' at ' + p.lag + ' s'; }).join('; ') +
+             '; the mean of the five: peak ' + v.mean + ' at ' + v.lag + ' s';
+    };
+    report(nsOk2(ss.on), 'NOSELF: a steady glass stands still: its level difference (2..8 kHz, 2 s) moves 1 dB or less over 90 s at each of five seeds, and the five seeds\' autocorrelations, averaged lag by lag (2..30 s), stay under 0.3', nsText(ss.on));
+    report(!nsOk2(ss.sweep), 'CONTROL: the glass swept slowly (0.05 Hz, 20 degrees either way) is found out', nsText(ss.sweep));
+    report(!nsOk2(ss.sway), 'CONTROL (sabotage): the landings alone swayed by ' + NS_SWAY + ' degrees either way, once in 9 s, are found out (the smallest of 2, 4, 6, 8 and 12 degrees a probe found out, by the mean, not by the range: a sway of the landings of 4 degrees at this period it does not see, mean 0.22)', nsText(ss.sway));
 
     }
     if (want('start')) {

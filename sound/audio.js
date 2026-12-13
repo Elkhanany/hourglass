@@ -3782,7 +3782,7 @@
         var gx = (side ? br.w : -br.w) * s, gy = y[key];
         var sx = GW * gx * c + gy * sn, sy = -GW * gx * sn + gy * c;
         if (flat) sy = (1 - flat) * sy + flat * (-0.6 + 0.3 * sy);   // laid on the desk: lower, flatter
-        var az = az0 + STAGE.az * kb * sx, el = STAGE.el * sy;
+        var az = az0 + STAGE.az * kb * sx + (key === 'land' && S.opt.land || 0), el = STAGE.el * sy;   // (S.opt.land: a test's, the landings alone)
         var e = side ? br.R : br.L;
         if (steps) for (k = 0; k < steps.length; k++) stageGains(az + steps[k][1], el, path[k]);
         else stageGains(az, el, g);
@@ -4797,7 +4797,8 @@
     // where it fell, give or take: each grain its own place in a narrow cone in front (the stage:
     // across the whole glass, so that single grains land left and right of it)
     var p = this._spatial ? STAGE.land[0] * (x === x && x ? x : 0) + STAGE.land[1] * gauss(rnd) : (x === x && x ? x : 0) * 0.45 + 0.16 * gauss(rnd);
-    p = this._spatial ? (p < -1 ? -1 : (p > 1 ? 1 : p)) : (p < -0.6 ? -0.6 : (p > 0.6 ? 0.6 : p));
+    // (the stage: held inside the bar by a smooth curve, not cut at its ends: no pile of grains at either end)
+    p = this._spatial ? Math.tanh(p) : (p < -0.6 ? -0.6 : (p > 0.6 ? 0.6 : p));
     if (ctx.createStereoPanner) {
       var pn = ctx.createStereoPanner();
       pn.pan.value = p;
