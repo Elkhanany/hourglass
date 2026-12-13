@@ -3551,16 +3551,22 @@
     }
     pillCustom.setAttribute('aria-pressed', hit ? 'false' : 'true');
     customLabel.textContent = hit ? 'Custom' : (seq.rest ? seqBrief(T.durationMs, seq.rest, seq.rounds, seq.long) : fmt(T.durationMs)[0]);
+    if (!hit && seq.rest && seq.long) {                 // the long break's minutes after its "+": a bar of 340 px or less shows the "+" alone (styles.css)
+      var lm = document.createElement('span');
+      lm.className = 'long-min'; lm.textContent = Math.round(seq.long / 60000);
+      customLabel.appendChild(lm);
+    }
     pillCustom.setAttribute('aria-label', 'Custom duration' + (seq.rest ? ': ' + seqSpoken(T.durationMs, seq.rest, seq.rounds, seq.long) : ''));
     pillCustom.classList.toggle('seq', seq.rest > 0);
     app.classList.toggle('seq', seq.rest > 0);
     pillCustom.classList.toggle('long', customLabel.textContent.length > 9);
+    pillCustom.classList.toggle('longest', seq.long > 0 && customLabel.textContent.length > 11);   // ("99:59·60 ×12+60": its own rules, styles.css)
     // the Patterns pill: its ring and glyph in the accent while a pattern is the glass's (Custom keeps the figures)
     var pat = PATTERNS[settings.pattern];
     pillPatterns.classList.toggle('cur', !!pat);
     pillPatterns.setAttribute('aria-label', pat ? 'Patterns: ' + pat.name : 'Patterns');
   }
-  /** A sequence in a few characters, for the Custom pill: "25·5 ×4" (minutes; with seconds, "1:30·5"); with a long break "25·5 ×4+". */
+  /** A sequence in a few characters, for the Custom pill: "25·5 ×4" (minutes; with seconds, "1:30·5"); with a long break "25·5 ×4+" (its minutes follow in a span of their own: syncPills). */
   function seqBrief(work, rest, rounds, long) {
     function brief(ms) { return ms % 60000 ? Math.floor(ms / 60000) + ':' + pad2(Math.round(ms / 1000) % 60) : '' + ms / 60000; }
     return brief(work) + '·' + brief(rest) + (rounds > 1 ? ' ×' + rounds : '') + (long > 0 ? '+' : '');

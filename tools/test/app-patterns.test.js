@@ -49,7 +49,7 @@
  *  FLIPREST  the Flip button in a rest, running and paused, and in the last rest; the phone's turn;
  *            a hand turn past half a turn and back keeps the rest's time; the readout's roll.
  *  SIDE      the phone on its side: in a rest the clock counts, in a work it stands (as ever).
- *  LONG      a long break: "25·5 ×4+", spoken ", then a long break of 15 minutes", "Long break",
+ *  LONG      a long break: "25·5 ×4+15", spoken ", then a long break of 15 minutes", "Long break",
  *            its length, the completion bowl at its end.
  *  CUSTOM-H  Custom's sheet keeps its height with rest Off, rest at one round and at four; the Long
  *            break row cannot be set at one round, and says "with 2 rounds or more" then; Set writes
@@ -460,8 +460,8 @@ async function longCase(env, routes) {
   try {
     await sleep(1200);
     var a = await read(t);
-    out.push(result('label', 'the Custom pill reads "25·5 ×4+" and says ", then a long break of 15 minutes"',
-      a.label === '25·5 ×4+' && a.aria === 'Custom duration: 25 minutes, then rest 5 minutes, 4 rounds, then a long break of 15 minutes',
+    out.push(result('label', 'the Custom pill reads "25·5 ×4+15" and says ", then a long break of 15 minutes"',
+      a.label === '25·5 ×4+15' && a.aria === 'Custom duration: 25 minutes, then rest 5 minutes, 4 rounds, then a long break of 15 minutes',
       '"' + a.label + '" / "' + a.aria + '"'));
     await record(t);
     await t.eval(function () { window.Hourglass.start(); });
@@ -555,8 +555,8 @@ async function customH(env, routes) {
     await t.page.tap('#custom-set');
     await sleep(1100);
     var s1 = await t.eval(function (k) { var st = JSON.parse(localStorage.getItem(k)); return [st.restMs, st.rounds, st.longMs, document.getElementById('custom-label').textContent]; }, KEY);
-    out.push(result('set', 'Set writes the long break with four rounds ("5·5 ×4+", 3 min, shown again when Custom is opened) and 0 with one round',
-      s4.join() === '300000,4,180000,5·5 ×4+' && reopened.long === '3 min' && s1.join() === '300000,1,0,5·5',
+    out.push(result('set', 'Set writes the long break with four rounds ("5·5 ×4+3", 3 min, shown again when Custom is opened) and 0 with one round',
+      s4.join() === '300000,4,180000,5·5 ×4+3' && reopened.long === '3 min' && s1.join() === '300000,1,0,5·5',
       JSON.stringify({ four: s4, reopened: reopened.long, one: s1 })));
   } finally { await t.close(); }
   return out;
@@ -1005,19 +1005,58 @@ async function fitCase(env, routes) {
             else if (typeof l[1] === 'string') H.choosePattern(l[1]);
             else H.setDuration(l[1][0], l[1][1], l[1][2]);
             var d = document.getElementById('durations'), row = document.getElementById('duration-row'), c = document.getElementById('pill-custom');
-            return { label: document.getElementById('custom-label').textContent, over: d.scrollWidth - d.clientWidth,
+            return { label: document.getElementById('custom-label').innerText, over: d.scrollWidth - d.clientWidth,   // (what the pill shows)
                      out: Math.round((c.getBoundingClientRect().right - row.getBoundingClientRect().right) * 10) / 10 };
           }, { l: ls[i], q: quick });
           n++;
-          if (m.label !== ls[i][0] || m.over !== 0 || m.out > 0.5) bad.push(w + ' ' + look + ' ' + quick.slice(0, 2) + ' ' + JSON.stringify(m));
+          var want = ls[i][1] === 'pomodoro' && w > 340 ? '25·5 ×4+15' : ls[i][0];   // (the long break's minutes on any bar wider than 340 px)
+          if (m.label !== want || m.over !== 0 || m.out > 0.5) bad.push(w + ' ' + look + ' ' + quick.slice(0, 2) + ' ' + JSON.stringify(m));
         }
         if (t.errors.length) bad.push(w + ' errors ' + t.errors[0]);
       } catch (e) { bad.push(w + ' ' + String(e.message || e).split('\n')[0]); } finally { await t.close(); }
     }
   }
-  out.push(result('fit', 'the six, the Patterns pill and Custom with no scroll at 393, 360, 320, 600, 768 and 1280 px (both looks at 393, 320 and 1280), both quick lists, five labels and at 393 and 360 the longest',
+  out.push(result('fit', 'the six, the Patterns pill and Custom with no scroll at 393, 360, 320, 600, 768 and 1280 px (both looks at 393, 320 and 1280), both quick lists, five labels ("25·5 ×4+15", at 320 "25·5 ×4+") and at 393 and 360 the longest',
     bad.length === 0 && n === 96, n + ' rows measured; ' + (bad.slice(0, 4).join(' | ') || 'all whole')));
   return out;
+}
+/** FIT, the long break: 25/5's "25·5 ×4+15" above 340 px and "+" alone at 320, and the longest figures with a long break, with no scroll. */
+async function fitLongCase(env, routes) {
+  var bad = [], maxBad = [], n = 0, nMax = 0;
+  var SAY = 'Custom duration: 25 minutes, then rest 5 minutes, 4 rounds, then a long break of 15 minutes';
+  function measure(t) {
+    return t.eval(function () {
+      var d = document.getElementById('durations'), row = document.getElementById('duration-row'), c = document.getElementById('pill-custom');
+      return { label: document.getElementById('custom-label').innerText, aria: c.getAttribute('aria-label'), over: d.scrollWidth - d.clientWidth, rowOver: row.scrollWidth - row.clientWidth,
+               out: Math.round((c.getBoundingClientRect().right - row.getBoundingClientRect().right) * 10) / 10 };
+    });
+  }
+  for (var w of [430, 393, 360, 320, 1280]) for (var look of ['dark', 'light']) for (var quick of ['1,5,10,15,30,60', '99,99,99,99,99,99']) {
+    // the longest a sequence can be, ending on the longest break (99:59, rest 60, ×12, long 60), saved and loaded
+    var t = await env.open({ viewport: { width: w, height: w > 1000 ? 800 : 740 }, routes: routes,
+                             storage: store({ quick: quick, background: look, durationMs: 5999000, restMs: 3600000, rounds: 12, longMs: 3600000 }) });
+    try {
+      await sleep(500);
+      var tag = w + ' ' + look + ' ' + quick.slice(0, 2) + ' ';
+      if (w !== 320) {   // (at 320 px even "99:59·60 ×12", with no long break, has never fitted)
+        var x = await measure(t);
+        nMax++;
+        if (x.label.indexOf('99:59·60 ×12+') !== 0 || x.over !== 0 || x.rowOver !== 0 || x.out > 0.5) maxBad.push(tag + JSON.stringify(x));
+      }
+      await t.eval(function () { window.Hourglass.choosePattern('pomodoro'); });
+      await sleep(100);
+      var m = await measure(t);
+      n++;
+      if (m.label !== (w > 340 ? '25·5 ×4+15' : '25·5 ×4+') || m.aria !== SAY || m.over !== 0 || m.rowOver !== 0 || m.out > 0.5) bad.push(tag + JSON.stringify(m));
+      if (t.errors.length) bad.push(tag + 'errors ' + t.errors[0]);
+    } catch (e) { bad.push(w + ' ' + String(e.message || e).split('\n')[0]); } finally { await t.close(); }
+  }
+  return [
+    result('fit25', '25/5 chosen: "25·5 ×4+15" on the pill at 430, 393, 360 and 1280 px and "25·5 ×4+" at 320, said in full as before, the row and the durations with no scroll, Custom inside (both looks, both quick lists)',
+      bad.length === 0 && n === 20, n + ' bars; ' + (bad.slice(0, 3).join(' | ') || 'all whole')),
+    result('fitmax', 'the longest figures with a long break (99:59, rest 60, ×12, long 60) with no scroll at 430, 393, 360 and 1280 px (both looks, both quick lists)',
+      maxBad.length === 0 && nMax === 16, nMax + ' bars; ' + (maxBad.slice(0, 3).join(' | ') || 'all whole'))
+  ];
 }
 
 /* PILL */
@@ -1769,7 +1808,11 @@ async function lightCase(env, routes) {
   var F_APP = function (from, to) { return faultIn('app.js', [[from, to]]); }, F_CSS = function (from, to) { return faultIn('styles.css', [[from, to]]); };
   var WATCHED_END = 'if (watched && !(seq.phase & 1)) {';
   var cases = [
-    ['fit', 'FIT', fitCase, [{ name: OLD_CSS.name, route: OLD_CSS.route, checks: ['fit'] }]],
+    ['fit', 'FIT', fitCase, [{ name: OLD_CSS.name, route: OLD_CSS.route, checks: ['fit'] }, { name: patOld(['app.js']).name, route: patOld(['app.js']).route, checks: ['fit'] }]],
+    ['fit', 'FIT', fitLongCase, [
+      { name: patOld(['app.js']).name, route: patOld(['app.js']).route, checks: ['fit25', 'fitmax'] },
+      { name: 'a fault: the long break\'s minutes shown on a bar of 340 px or less', route: F_CSS('  #duration-row .pill-custom .long-min { display: none; }', ''), checks: ['fit25'] },
+      { name: 'a fault: the longest label keeps its minutes on a row under 340 px', route: F_CSS('  #duration-row .pill-custom.longest .long-min { display: none; }\n', ''), checks: ['fitmax'] }]],
     ['pill', 'PILL', pillCase, [
       { name: OLD_APP.name, route: OLD_APP.route, checks: ['label', 'cur-dark', 'cur-light'] },
       { name: OLD_CSS.name, route: OLD_CSS.route, checks: ['word', 'cur-dark', 'cur-light'] },

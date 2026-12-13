@@ -438,7 +438,8 @@ pattern and waits for Start or a tap, whatever it was doing (a running glass
 gives way to it, as to any new duration). Nothing starts by itself. While a
 pattern is the glass's, the pill's strokes and its ring take the sand's
 accent colour. It is not filled: the figures stay where they always are, on
-**Custom** (`25·5 ×4+`, `52·17`, `01:16`) or on the quick pill of that
+**Custom** (`25·5 ×4+15`, `52·17`, `01:16`; `25·5 ×4+` on a phone 340 px
+wide or less) or on the quick pill of that
 length (Coherent breathing's five minutes, a Quiet sit's ten). A screen
 reader hears the pill as *Patterns: 25/5*, and in the sheet the pattern in
 use is marked by its name alone, in the accent colour. The pattern is saved
@@ -689,7 +690,8 @@ pair is repeated, 1 to 12, and **Long break** (Off, or 1 to 60 minutes; from
 then the row says so: *with 2 rounds or more*). The
 Set button and the Custom pill say what is set: `Set 25:00, rest 5, ×4` and
 `25·5 ×4`; with a long break, `Set 25:00, rest 5, ×4, long 15` and
-`25·5 ×4+`. The Focus patterns of the **Patterns** pill (above) are such
+`25·5 ×4+15` (`25·5 ×4+` on a phone 340 px wide or less). The Focus
+patterns of the **Patterns** pill (above) are such
 glasses, set in one tap.
 
 A sequence is rounds × (work, then rest). The readout counts down the phase

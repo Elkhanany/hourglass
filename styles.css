@@ -493,7 +493,15 @@ html[data-look="light"] #duration-row .pill-patterns.cur { color: var(--accent-t
   #duration-row .pill-custom.seq { padding: 0 8px; }
   #duration-row .pill-custom.long { padding: 0 4px; font-size: 11.5px; }
 }
+/* the longest labels with a long break ("99:59·60 ×12+60", more than 11 characters): no icon on a wide bar,
+   and on a bar under 340 px their "+" alone, a little smaller, so the row never scrolls */
+#duration-row .pill-custom.longest .ic { display: none; }
+@container (max-width: 339px) {
+  #duration-row .pill-custom.longest { font-size: 10.5px; }
+  #duration-row .pill-custom.longest .long-min { display: none; }
+}
 @media (max-width: 340px) {
+  #duration-row .pill-custom .long-min { display: none; }   /* "25·5 ×4+": the long break's minutes ("+15") only where there is room */
   #durations .pill { min-width: 27px; padding: 0 3px; }
   #duration-row .pill-patterns { width: 30px; }
   #duration-row .pill-custom { padding: 0 7px; font-size: 13px; }
