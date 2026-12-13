@@ -4631,10 +4631,12 @@
     $('seq-hint').hidden = draft.rest > 0;              // Rounds and Long break take the hint's place: nothing in the sheet moves
     $('rounds-row').hidden = !draft.rest;
     $('long-row').hidden = !draft.rest;
+    $('long-why').hidden = longOn;                      // "with 2 rounds or more" under the name while the long break cannot be set (it fits the row's height)
     var b = document.querySelectorAll('#seq button');
     for (var i = 0; i < b.length; i++) {
       var p = b[i].dataset.seq.split(':');
       b[i].setAttribute('aria-disabled', (p[0] === 'long' && !longOn) || draft[p[0]] === DRAFT_LIM[p[0]][+p[1] < 0 ? 0 : 1] ? 'true' : 'false');
+      if (p[0] === 'long') { if (longOn) b[i].removeAttribute('aria-describedby'); else b[i].setAttribute('aria-describedby', 'long-why'); }
     }
     previewCustom();
   }

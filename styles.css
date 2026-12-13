@@ -1003,6 +1003,11 @@ input[type="range"]::-moz-range-thumb {
 #seq { margin: 0 0 14px; }
 #seq .row { min-height: 52px; padding: 6px 8px 6px 14px; }
 #seq #seq-hint { min-height: 104px; }   /* the hint holds the place of Rounds and Long break (two rows): nothing in the sheet moves */
+/* "with 2 rounds or more" under Long break while it cannot be set: one line, whatever the width, so the row
+   keeps its height (on the narrowest phones it may run a few px into the room before the stepper) */
+#long-row span { min-width: 0; }
+#long-why { white-space: nowrap; }
+@media (max-width: 340px) { #long-why { font-size: 12px; } }
 .stepper { display: flex; align-items: center; }
 .stepper button {
   width: 44px; height: 40px; border-radius: 12px;

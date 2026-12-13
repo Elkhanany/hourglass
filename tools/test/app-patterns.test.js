@@ -52,7 +52,8 @@
  *  LONG      a long break: "25·5 ×4+", spoken ", then a long break of 15 minutes", "Long break",
  *            its length, the completion bowl at its end.
  *  CUSTOM-H  Custom's sheet keeps its height with rest Off, rest at one round and at four; the Long
- *            break row cannot be set at one round; Set writes the long break only with two or more.
+ *            break row cannot be set at one round, and says "with 2 rounds or more" then; Set writes
+ *            the long break only with two or more.
  *  AWAY      hidden through a work end, a rest end, and both: the phase, the sand, the time (to 50
  *            ms), the turns, one bowl, the toast once.
  *  LEGACY    sessions saved by 1.23.0, (a) to (h) (spec 7.6).
@@ -559,6 +560,47 @@ async function customH(env, routes) {
       JSON.stringify({ four: s4, reopened: reopened.long, one: s1 })));
   } finally { await t.close(); }
   return out;
+}
+
+/** CUSTOM-H, the word: "with 2 rounds or more" in the Long break row (and its steppers' description) while it cannot be set, with no jump in the sheet. */
+async function customWhy(env, routes) {
+  var why = [], still = [];
+  for (var vp of [[393, 852], [360, 780], [320, 568]]) {
+    var t = await env.open({ routes: routes, viewport: { width: vp[0], height: vp[1] } });
+    try {
+      await sleep(400);
+      await t.page.tap('#pill-custom');
+      await sleep(800);
+      var state = function () {
+        return t.eval(function () {
+          var w = document.getElementById('long-why'), set = document.getElementById('custom-set').getBoundingClientRect(), sheet = document.getElementById('sheet-custom').getBoundingClientRect();
+          var row = document.getElementById('long-row'), d = [].map.call(document.querySelectorAll('#seq [data-seq^="long:"]'), function (b) {
+            var id = b.getAttribute('aria-describedby'), el = id && document.getElementById(id);
+            return el ? el.textContent : '';
+          });
+          return { shown: !!w && !w.hidden && !row.hidden && w.getBoundingClientRect().height > 0, text: w ? w.textContent : null, desc: d.join('|'),
+                   setY: Math.round(set.top * 10) / 10, top: Math.round(sheet.top * 10) / 10, h: Math.round(sheet.height * 10) / 10, rowH: row.hidden ? 0 : Math.round(row.getBoundingClientRect().height * 10) / 10 };
+        });
+      };
+      var tap = function (k) { return t.eval(function (q) { document.querySelector('#seq [data-seq="' + q + '"]').click(); }, k); };
+      var s0 = await state();                                   // rest Off
+      await tap('rest:1'); await sleep(150); var s1 = await state();   // rest 1, one round: cannot be set
+      await tap('rounds:1'); await sleep(150); var s2 = await state(); // two rounds: it can
+      await tap('long:1'); await sleep(150); var s3 = await state();   // long 1
+      await tap('rounds:-1'); await sleep(150); var s4 = await state(); // one round again
+      var W = 'with 2 rounds or more', S = [s0, s1, s2, s3, s4];
+      if (!(s1.shown && s1.text === W && s1.desc === W + '|' + W && !s2.shown && s2.desc === '|' && !s3.shown && s4.shown && s4.desc === W + '|' + W))
+        why.push(vp[0] + ' ' + JSON.stringify(S.map(function (x) { return [x.shown, x.desc]; })));
+      if (!S.every(function (x) { return x.setY === s0.setY && x.top === s0.top && x.h === s0.h; }) || !S.slice(1).every(function (x) { return x.rowH === s1.rowH; }))
+        still.push(vp[0] + ' ' + JSON.stringify(S.map(function (x) { return [x.setY, x.top, x.h, x.rowH]; })));
+    } finally { await t.close(); }
+  }
+  return [
+    result('why', 'with a rest at one round the Long break row says "with 2 rounds or more" (and its two steppers are described by it); at two rounds the word goes, at one again it is back (393, 360 and 320 px)',
+      why.length === 0, why.join(' | ') || 'as said'),
+    result('still', 'the sheet does not jump: the Set button, the sheet\'s top and height the same with rest Off, rest at one round, two rounds, a long break and one round again, the Long break row one height (393, 360 and 320 px)',
+      still.length === 0, still.join(' | ') || 'still')
+  ];
 }
 
 /* ---------------------------------------------------------------------- */
@@ -1795,6 +1837,9 @@ async function lightCase(env, routes) {
       { name: 'a fault: on its side the clock never stands', route: fault([['(!resting() && grav.on && sim.gy < 0.7)', '(false && grav.on && sim.gy < 0.7)']]), checks: ['work'] }]],
     ['long', 'LONG', longCase, [{ name: OLD_APP.name, route: OLD_APP.route, checks: ['label', 'state', 'end'] }]],
     ['customh', 'CUSTOM-H', customH, [{ name: OLD_APP.name, route: OLD_APP.route, checks: ['height', 'row', 'set'] }]],
+    ['customh', 'CUSTOM-H', customWhy, [
+      { name: patOld(['app.js', 'index.html']).name, route: patOld(['app.js', 'index.html']).route, checks: ['why'] },
+      { name: 'a fault: the word may wrap', route: F_CSS('#long-why { white-space: nowrap; }', '#long-why { }'), checks: ['still'] }]],
     ['away', 'AWAY', away, [
       { name: OLD_APP.name, route: OLD_APP.route, checks: ['work', 'both'] },
       { name: 'a fault: a work landed in unseen gets its sand below', route: fault([['turnedUnseen(at[2], isRest(at[0]));', 'turnedUnseen(at[2], true);']]), checks: ['rest'] }]],
