@@ -1,42 +1,40 @@
 #!/usr/bin/env node
 /*
- * The sand frame-rate page (lab/light/sand3d-fps.html), headless, with WebGPU in software (SwiftShader), in
- * ?quick=1&offscreen=1. It checks the page's rule for what may be in flight, its limits, its arithmetic and its
- * texts; never what anything costs (SwiftShader is not a phone). Browser runs go one at a time; run-all runs this
+ * The sand frame-rate page (lab/light/sand3d-fps.html, page 5), headless, with WebGPU in software (SwiftShader), in
+ * ?quick=1&offscreen=1. It checks the page's rule for what may be in flight, its ladder, its losses, its arithmetic and
+ * its texts; never what anything costs (SwiftShader is not a phone). Browser runs go one at a time; run-all runs this
  * only when its filter names "light".
  *
- * The phone is modelled from the test's side, before the page's script: GPUQueue.prototype.submit and
- * onSubmittedWorkDone are wrapped so that a frame of the page (a command buffer from an encoder labelled
- * "lab frame", Real sand's, or "sand3d-fps/...") completes a set time after the frame before it, one at a time,
- * as a phone's queue does; onSubmittedWorkDone answers at that time, whatever SwiftShader has really done. The
- * model counts the frames in flight itself (the page's own count is not asked). ?guards=1 keeps the page's limits
- * on in the quick run.
+ * The phone is modelled from the test's side, before the page's script (phoneQueue): GPUQueue.prototype.submit and
+ * onSubmittedWorkDone are wrapped so that a frame of the page (a command buffer from an encoder labelled "lab frame",
+ * Real sand's, or "sand3d-fps/...") completes a set time after the one before it, one at a time, as a phone's queue
+ * does; onSubmittedWorkDone answers at that time, whatever SwiftShader has really done. The model counts what is in
+ * flight itself (the page's own count is not asked) and takes a frame's cost from where the page says its run is
+ * (the sand alone, a rung and a drawing, the parts list). The model does not give the page's frames to SwiftShader (a
+ * run submits over a thousand, and SwiftShader takes about 75 ms for each; the page reads no pixel of them), and its
+ * runs keep the sand at rest (?still=1: Real sand's readbacks would wait for frames never drawn). Two runs without the
+ * model really draw: a short one with the real moving sand (1b), and a whole one with the sand at rest (1c). A second wrapper (watchGpu) notes every call on a GPU object made
+ * after the device's loss is told.
  *
- *  1 phone    the owner's iPhone at full size (flat 195 ms a frame, 3D 235 ms): the four parts finish, by pairs,
- *             "3D adds K %" with K from 17 to 24, never more than two frames in flight, nothing "too slow to
- *             measure"; the copied text's Method line gives the live cost's formula; a pagehide before the tap:
- *             the finished run is listed once at the next open, which does not say a run did not finish
- *  2 singles  frames of 600 ms: measured by single frames, one in flight from boot to the end, the run finishes
- *             and its card says so; boot's first frame (3.5 s here) is alone: nothing submitted until it is done
- *  3 slow     frames of 1300 ms: the flat sand trips with a true frame time (one measured frame over 1000 ms),
- *             the 3D sand is not drawn after it, the half-size button is offered and said; every frame counted
- *             as 1300 ms (?slow=flat): the trip of three in a row in the live glass; a first frame counted as
- *             2 s (?slow=flat&slowms=2000): named as a first frame
- *  4 losses   the graphics lost before the tap, while the page starts, and with a result on screen: when it was
- *             lost is written each time; before the tap the next open waits and says why; the result stays
- *             (verdict, plain line, copied text) with one line added and Reload
- *  5 sixty    a phone at a perfect 60 with ?bursts=0 (a frame done in 2 ms): no "too slow", "no verdict on the
- *             cost"; and the rule itself on made-up windows (control: 16.7 ms a frame against a display's
- *             16.7 is not slow, 19 is, 5 % of frames skipped is)
- *  6 storage  attempts "[null]", a time of loss far in the future, a breadcrumb that is not one: the page
- *             starts, Measure can be tapped, nothing says "undefined"; a half-size open says its size at once
- *  7 pairs    the arithmetic on made-up numbers: A and E from the pairs' differences, the live cost
- *             A + E x T / 500; times told at the display's refresh, the work wandering (control: the medians'
- *             figure is off by more than 3 ms, the pairs' mean within 1.5); every pair alike on whole display
- *             frames is said (quantised); single frames; too few rounds
+ *  1 full     the whole run on a modelled phone: every part of the copied text, no NaN; nothing in flight at a
+ *             setQuality, a setSize or the start of a group; at most 2 in flight in a window, 12 in a rung's group,
+ *             96 in a parts group; a pagehide before the tap leaves a finished run listed once
+ *  1b sand    a short run with the real moving sand, no model: it ends, no NaN, never over 2 in flight
+ *  1c drawn   the whole run really drawn, no model (the time limits off): no GPU error, the pass times trusted,
+ *             every part of the light's list measured but the f16 ones (SwiftShader has no shader-f16)
+ *  2 losses   the device lost (window.__fps.loseAt) in a sand-alone window, at rung 0's first frame, in a 3D window,
+ *             in a TN, in a pass-time frame and in a parts item (these two keep the verdict), at boot and at idle:
+ *             the stopped screen's lines, when it was lost stored, no GPU call after the loss is told; after a reload
+ *             no device for 20 s, then the run that leaves the step out and says so; the run after leaves nothing out
+ *  3 slow     ?slow=0,3d,500 (the rung ends, the dearer rungs are not tried), 0,3d,1600 (a first frame: not
+ *             measured), 0,3d,500,c (three in a row in the live loop), 0,3d,500,d (T1)
+ *  4 kept     page 4's cases that still apply (boot's first frame alone, a loss with a result on screen, broken
+ *             values in storage), the time running out, and a resize in a run (ignored) and at idle
+ *  5 pure     the arithmetic on made-up numbers (window.__fps.calc), each with its control
  *
  *   node tools/test/light-sand3d-fps.test.js [--port 9841] [--root <dir>] [--only 1,3]
- *     --root: serve another tree (the page as it was at an earlier commit: each check's control)
+ *     --only: sections (1 runs 1, 1b and 1c), or one of them (1b, 1c), or one loss (2.1 to 2.6; 2.7: at boot and at idle)
+ *     --root: serve another tree (a broken copy of the page: each check's control)
  */
 'use strict';
 var srv = require('./lib/static-server.js');
@@ -47,7 +45,7 @@ var PORT = parseInt(arg('--port', process.env.PORT || '9841'), 10);
 var ROOT = arg('--root', require('./lib/paths.js').ROOT);
 var ONLY = arg('--only', '').split(',').filter(Boolean);
 var BASE = 'http://127.0.0.1:' + PORT + '/lab/light/sand3d-fps.html?quick=1&offscreen=1';
-var ATTEMPTS = 'hourglass-sand3d-fps:attempts', CRUMB = 'hourglass-sand3d-fps:run', LOST = 'hourglass-sand3d-fps:lostAt';
+var ATTEMPTS = 'hourglass-sand3d-fps:attempts', CRUMB = 'hourglass-sand3d-fps:run', LOST = 'hourglass-sand3d-fps:lostAt', SKIP = 'hourglass-sand3d-fps:skip';
 var count = 0, failures = 0;
 function check(ok, what, detail) {
   count++; if (!ok) failures++;
@@ -61,249 +59,426 @@ function within(p, ms, what) {
 }
 
 /**
- * The phone's queue, in the page before its script. cfg: { flat, d3 (ms a frame of each drawing), lightFlat, lightD3 (the
- * light alone, in the cost; default the frame's), bootFirst (the page's very first frame) }. window.__q: { frames: [{ sub,
- * done, label, kind }], max (the most in flight) }.
+ * The phone's queue, in the page before its script. cfg: ms each: { idle (a frame outside a run), sand (the sand
+ * alone), rungs: [{ flat, d3 }], pass, light (the light's frame alone, in the parts list), unit (a unit of a part),
+ * bootFirst (the page's very first frame), draw (true: the frames are really submitted too) }. window.__q.frames: [{ sub, done, label, phase, rung, drawing }].
  */
 function phoneQueue(cfg) {
-  var log = window.__q = { frames: [], max: 0 };
+  var log = window.__q = { frames: [] };
   if (!self.GPUQueue || !self.GPUCommandEncoder) return;
   var labels = new WeakMap(), fin = GPUCommandEncoder.prototype.finish, sub = GPUQueue.prototype.submit;
-  var tail = 0, open = [], seen = false;
+  var tail = 0, seen = false;
   GPUCommandEncoder.prototype.finish = function (d) { var b = fin.call(this, d); try { labels.set(b, this.label || ''); } catch (e) { /* (not counted) */ } return b; };
-  function kindNow() { var s = ''; try { s = window.__fps && window.__fps.step ? window.__fps.step() : ''; } catch (e) { /* (flat) */ } return /\(3D sand\)/.test(s) ? 'd3' : 'flat'; }
+  function whereNow() { try { return window.__fps && window.__fps.where ? window.__fps.where() : null; } catch (e) { return null; } }
   GPUQueue.prototype.submit = function (bufs) {
-    var r = sub.call(this, bufs), now = performance.now(), lab = '';
+    var now = performance.now(), lab = '';
     Array.prototype.forEach.call(bufs || [], function (b) { var l = labels.get(b) || ''; if (l === 'lab frame' || l.indexOf('sand3d-fps/') === 0) lab = l; });
-    if (!lab) return r;
-    var kind = kindNow(), alone = lab === 'sand3d-fps/light' || lab === 'sand3d-fps/timestamps';
-    var cost = kind === 'd3' ? (alone && cfg.lightD3 || cfg.d3) : (alone && cfg.lightFlat || cfg.flat);
+    // (a frame of the page is not given to SwiftShader, which would take about 75 ms for each and fall a minute behind the model: the page reads no pixel of it)
+    if (!lab || cfg.draw) sub.call(this, bufs);
+    if (!lab) return undefined;
+    var w = whereNow() || {}, cost = cfg.idle || 8;
+    if (lab === 'sand3d-fps/unit') cost = cfg.unit || 2;
+    else if (lab === 'sand3d-fps/light') cost = cfg.light || 5;
+    else if (w.on && /^sand/.test(w.phase || '')) cost = cfg.sand || 4;
+    else if (w.on && w.phase === 'rung' && cfg.rungs && cfg.rungs[w.rung]) cost = cfg.rungs[w.rung][w.drawing === '3d' ? 'd3' : 'flat'];
+    else if (w.on && w.phase === 'pass') cost = cfg.pass || 8;
     if (!seen && cfg.bootFirst) cost = cfg.bootFirst;
     seen = true;
     tail = Math.max(tail, now) + cost;
-    open = open.filter(function (f) { return f.done > now; });
-    var f = { sub: now, done: tail, label: lab, kind: kind };
-    open.push(f); log.frames.push(f); log.max = Math.max(log.max, open.length);
-    return r;
+    log.frames.push({ sub: now, done: tail, label: lab, phase: w.on ? w.phase || '' : '', rung: w.rung, drawing: w.drawing });
+    return undefined;
   };
   GPUQueue.prototype.onSubmittedWorkDone = function () {
     var at = tail;
     return new Promise(function (res) { (function w() { var left = at - performance.now(); if (left <= 0) res(); else setTimeout(w, left); })(); });
   };
 }
-/** The result screen as the owner reads it. */
+/**
+ * Every call on a GPU object after the device's loss is told (window.__w.after), and every adapter asked for
+ * (window.__w.adapters). Not counted: a buffer's getMappedRange and unmap (Real sand's own, for a readback that landed).
+ */
+function watchGpu() {
+  var w = window.__w = { told: 0, after: [], adapters: 0 };
+  if (!self.GPUDevice || !navigator.gpu) return;
+  var ra = navigator.gpu.requestAdapter;
+  navigator.gpu.requestAdapter = function () { w.adapters++; return ra.apply(this, arguments); };
+  var d = Object.getOwnPropertyDescriptor(GPUDevice.prototype, 'lost'), marked = new WeakSet();
+  Object.defineProperty(GPUDevice.prototype, 'lost', { configurable: true, get: function () {
+    var p = d.get.call(this);
+    if (!marked.has(this)) { marked.add(this); p.then(function () { w.told = performance.now(); }); }
+    return p;
+  } });
+  var skip = { GPUBuffer: ['getMappedRange', 'unmap'] };
+  ['GPUDevice', 'GPUQueue', 'GPUBuffer', 'GPUTexture', 'GPUCommandEncoder', 'GPUComputePassEncoder', 'GPURenderPassEncoder', 'GPUQuerySet', 'GPUCanvasContext'].forEach(function (cls) {
+    var proto = self[cls] && self[cls].prototype;
+    if (!proto) return;
+    Object.getOwnPropertyNames(proto).forEach(function (name) {
+      var pd = Object.getOwnPropertyDescriptor(proto, name);
+      if (name === 'constructor' || !pd || typeof pd.value !== 'function' || (skip[cls] || []).indexOf(name) >= 0) return;
+      var f = pd.value;
+      proto[name] = function () { if (w.told) w.after.push(cls + '.' + name); return f.apply(this, arguments); };
+    });
+  });
+}
+/** window.__fps.loseAt set before the page's script, once (not again after a reload). */
+function armLoss(at) {
+  if (sessionStorage.getItem('armed')) return;
+  sessionStorage.setItem('armed', '1');
+  window.__fps = { loseAt: at };
+}
+/** The screens as the owner reads them. */
 function screenOf() {
   var $ = function (id) { return document.getElementById(id); }, t = function (id) { var e = $(id); return e ? e.textContent : null; };
   var shown = function (id) { var e = $(id); return !!e && !e.hidden && getComputedStyle(e).display !== 'none'; };
-  return { verdict: t('verdict'), plain: t('plain'), where: t('where'), after: shown('after') ? t('after') : null, line: t('line'), prev: shown('prev') ? t('prev') : null,
-    size: shown('size') ? t('size') : null, intro: shown('intro') ? t('intro') : null,
+  var c = $('scene');
+  return { verdict: t('verdict'), cls: $('verdict').className, plain: t('plain'), where: t('where'), notes: t('notes'), always: t('always'), low: shown('low') ? t('low') : null,
+    after: shown('after') ? t('after') : null, stands: shown('stands') ? t('stands') : null, line: t('line'), prev: shown('prev') ? t('prev') : null, intro: shown('intro') ? t('intro') : null,
     go: $('b-go') ? { text: t('b-go'), disabled: $('b-go').disabled } : null, again: t('b-again'), result: shown('result'),
-    cards: Array.prototype.map.call(document.querySelectorAll('#rows .row'), function (r) { return r.textContent; }),
-    text: window.__fps ? window.__fps.text : '', next: window.__fps ? window.__fps.next : null, q: window.__q ? { max: window.__q.max, frames: window.__q.frames } : null };
+    heads: Array.prototype.map.call(document.querySelectorAll('#rows h2.head'), function (r) { return r.textContent; }),
+    cards: Array.prototype.map.call(document.querySelectorAll('#rows .row'), function (r) { return Array.prototype.map.call(r.querySelectorAll('h2, li'), function (e) { return e.textContent; }).join(' / '); }),
+    all: $('result').innerText, canvas: [c.width, c.height], cssBox: [c.style.width, c.style.height],
+    text: window.__fps ? window.__fps.text : '', large: window.__fps ? window.__fps.large : null, steps: window.__fps && window.__fps.steps ? window.__fps.steps() : [],
+    flight: window.__fps && window.__fps.flight ? window.__fps.flight() : null, q: window.__q ? window.__q.frames : [], w: window.__w || null };
 }
 function stored() {
   var j = function (k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return 'unreadable'; } };
-  return { attempts: j('hourglass-sand3d-fps:attempts'), crumb: j('hourglass-sand3d-fps:run'), lost: j('hourglass-sand3d-fps:lostAt') };
+  return { attempts: j('hourglass-sand3d-fps:attempts'), crumb: j('hourglass-sand3d-fps:run'), lost: j('hourglass-sand3d-fps:lostAt'), skip: j('hourglass-sand3d-fps:skip') };
 }
-/** When a loss was written: the page's own key, or an attempt's. */
-function lostAtOf(s) {
-  var a = Array.isArray(s.attempts) ? s.attempts.filter(function (x) { return x && typeof x.lostAt === 'number'; }).map(function (x) { return x.lostAt; }) : [];
-  return typeof s.lost === 'number' ? s.lost : a.length ? a[a.length - 1] : null;
+/** How many of the model's frames were in flight at time t (submitted before it, done after it). */
+function inFlightAt(q, t, labelOk) {
+  return q.filter(function (f) { return (!labelOk || labelOk(f.label)) && f.sub < t - 0.5 && f.done > t + 0.5; }).length;
 }
+/** The most of the model's frames in flight at any submit among those that pass ok. */
+function mostInFlight(q, ok) {
+  var most = 0;
+  q.forEach(function (f) { if (!ok(f)) return; var k = q.filter(function (g) { return g.sub <= f.sub && g.done > f.sub + 0.5; }).length; if (k > most) most = k; });
+  return most;
+}
+var isFrame = function (l) { return l === 'lab frame' || l === 'sand3d-fps/frame'; };
+var PHONE = { idle: 8, sand: 4, rungs: [{ flat: 6, d3: 8 }, { flat: 7, d3: 9 }, { flat: 8, d3: 30 }], pass: 8, light: 5, unit: 2 };
+var WAIT = 'Wait 20 seconds, then reload and measure again. The page will leave out the step that stopped.';
 
 async function main() {
   var server = srv.start(PORT, ROOT);
   var allErrors = [], browsers = [];
   /**
    * A page in a browser of its own (its own storage, and its own graphics process: a model's run leaves SwiftShader work
-   * queued that would slow the next page): the model set, the storage seeded, then opened.
+   * queued that would slow the next page). o: { model, seed (localStorage), loseAt, dpr, w, h }.
    */
-  async function open(query, model, seed) {
+  async function open(query, o) {
+    o = o || {};
     var browser = await playwright.chromium.launch({ channel: 'chromium', args: ['--enable-unsafe-webgpu', '--use-webgpu-adapter=swiftshader'] });
     browsers.push(browser);
-    var ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
+    var ctx = await browser.newContext({ viewport: { width: o.w || 240, height: o.h || 520 }, deviceScaleFactor: o.dpr || 1 });
     var page = await ctx.newPage(), errs = [];
     page.on('pageerror', function (e) { errs.push(e.message); allErrors.push(query + ': ' + e.message); });
-    if (model) await page.addInitScript(phoneQueue, model);
-    if (seed) await page.addInitScript(function (s) { if (sessionStorage.getItem('seeded')) return; sessionStorage.setItem('seeded', '1'); Object.keys(s).forEach(function (k) { localStorage.setItem(k, s[k]); }); }, seed);
+    if (o.model) await page.addInitScript(phoneQueue, o.model);
+    await page.addInitScript(watchGpu);
+    if (o.loseAt) await page.addInitScript(armLoss, o.loseAt);
+    if (o.seed) await page.addInitScript(function (s) { if (sessionStorage.getItem('seeded')) return; sessionStorage.setItem('seeded', '1'); Object.keys(s).forEach(function (k) { localStorage.setItem(k, s[k]); }); }, o.seed);
     await page.goto(BASE + query);
     return { page: page, errs: errs, close: function () { return within(browser.close(), 15000, 'closing the browser').catch(function () {}); } };
   }
-  var ready = function (pg, ms) { return pg.waitForFunction(function () { return window.__fps && (window.__fps.ready || window.__fps.failed || window.__fps.waiting); }, null, { timeout: ms || 90000, polling: 100 }).then(function () { return true; }, function () { return false; }); };
-  var done = function (pg, ms) { return pg.waitForFunction(function () { return window.__fps && window.__fps.done; }, null, { timeout: ms || 150000, polling: 100 }).then(function () { return true; }, function () { return false; }); };
+  var ready = function (pg, ms) { return pg.waitForFunction(function () { return window.__fps && (window.__fps.ready || window.__fps.failed || window.__fps.done); }, null, { timeout: ms || 120000, polling: 100 }).then(function () { return true; }, function () { return false; }); };
+  var done = function (pg, ms) { return pg.waitForFunction(function () { return window.__fps && window.__fps.done; }, null, { timeout: ms || 240000, polling: 100 }).then(function () { return true; }, function () { return false; }); };
+  var tap = async function (pg, ms) { var first = await pg.evaluate(function () { window.__fps.done = false; return !document.getElementById('start').hidden; }); await pg.click(first ? '#b-go' : '#b-again'); return done(pg, ms); };
   var want = function (k) { return !ONLY.length || ONLY.indexOf(String(k)) >= 0; };
-  var K = function (plain) { var m = /3D adds (-?\d+) %/.exec(plain || ''); return m ? +m[1] : NaN; };
+  var bad = function (s) { return /NaN|undefined|Infinity|\[object/.test(s || ''); };
   try {
-    /* ---- 1 the phone at full size ---- */
-    if (want(1)) {
-      var a = await open('&guards=1&still=1', { flat: 195, d3: 235 });
-      check(await ready(a.page), '1 the phone at full size (195 and 235 ms a frame): the page starts');
+    /* ---- 1 the whole run on a modelled phone ---- */
+    if (want(1) || want('1a')) {
+      var a = await open('&guards=1&still=1', { model: PHONE, dpr: 2 });
+      check(await ready(a.page), '1 a modelled phone (the 3D sand slow at today\'s light only): the page starts');
+      var i1 = await a.page.evaluate(screenOf);
+      check(/It takes about a minute and a quarter, at most a minute and a half\./.test(i1.intro || '') && i1.go.text === 'Measure', '1 the first screen says how long it takes', i1.intro);
       await a.page.evaluate(function () { window.dispatchEvent(new Event('pagehide')); });
-      await a.page.click('#b-go');
-      var ok1 = await done(a.page), s1 = await a.page.evaluate(screenOf), k1 = K(s1.plain), seen = [s1.verdict, s1.plain].concat(s1.cards).join(' | ');
-      console.log('      verdict: ' + s1.verdict + ' | ' + s1.plain);
-      check(ok1 && s1.cards.length === 4 && s1.cards.every(function (c) { return /frames? a second/.test(c) && !/Not drawn|Too slow/.test(c); }),
-        '1 the run finishes all four parts, each with its frames a second', s1.cards.join(' | ') || s1.verdict);
-      check(k1 >= 17 && k1 <= 24, '1 it says "3D adds K %" with K from 17 to 24 (235 / 195: 20.5)', 'K ' + k1 + ': ' + s1.plain);
-      check(!/too slow to measure/i.test(seen), '1 nothing is "too slow to measure"', seen);
-      check(s1.q && s1.q.max >= 1 && s1.q.max <= 2, '1 never more than two frames in flight', 'the most in flight: ' + (s1.q && s1.q.max));
-      check((s1.text.match(/sand and light: [\d.]+ ms a frame in the live glass \(by pairs; A /g) || []).length === 4 && !/\(by single frames: A is/.test(s1.text) && !/not finished/.test(s1.text) && s1.cards.every(function (c) { return !/by single frames/.test(c); }), '1 the cost is measured by pairs');
-      check(/A \+ E x T \/ 500/.test(s1.text) && /by the medians/.test(s1.text), '1 the copied text gives the live cost\'s formula and the medians\' figure beside it');
+      var ok1 = await tap(a.page), s1 = await a.page.evaluate(screenOf);
+      console.log('      ' + s1.verdict + ' | ' + s1.plain);
+      console.log('      ' + s1.cards.join('\n      '));
+      check(ok1 && s1.verdict === 'The 3D sand costs frame rate' && s1.large === 1, '1 the large line: the 3D sand costs frame rate', s1.verdict);
+      check(/^With today's light \(\d+ x \d+ pixels\) the flat sand keeps up with the screen and the 3D sand does not: with it a frame takes [\d.]+ ms\. A frame has 16\.7 ms\.$/.test(s1.plain || ''), '1 ... with its sentences, the setting named with its own size', s1.plain);
+      check(s1.cards.length === 3 && /^Light turned down, small, \d+ x \d+ pixels \/ Flat sand: keeps up, [\d.]+ ms a frame \/ 3D sand: keeps up, [\d.]+ ms a frame \/ The 3D sand adds /.test(s1.cards[0]) &&
+        /^Today's light, \d+ x \d+ pixels \/ Flat sand: keeps up, .* \/ 3D sand: does not keep up, [\d.]+ ms a frame/.test(s1.cards[2]), '1 a card a rung: its name and size, each drawing\'s class and ms a frame, what the 3D sand adds', s1.cards.join(' | '));
+      var size0 = /small, (\d+) x (\d+) pixels/.exec(s1.cards[0] || '') || [], size1 = /^Light turned down, (\d+) x (\d+) pixels/.exec(s1.cards[1] || '') || [];
+      check(+size0[1] === Math.round(240 * 0.6 * 0.1) && +size0[2] === Math.round(520 * 0.6 * 0.1) && +size1[1] === 24 && +size1[2] === 52, '1 rung 0 is drawn at k 0.6 and rung 1 at k 1 (a tenth of each in a quick run)', size0.slice(1) + ' and ' + size1.slice(1));
+      check(/The app draws 480 x 1040 pixels today, 400 times as many as the 24 x 52 here\./.test(s1.always || '') && /The sand alone, with no light, takes [\d.]+ ms a frame \(its work: about [\d.]+ ms\)\. With the app's own sand layer \(\d+ x \d+\): [\d.]+ ms \(its work: about [\d.]+ ms\)\./.test(s1.always || '') && /Every frame here does the sand's full 8 steps\./.test(s1.always || ''),
+        '1 the lines every result ends with: the app\'s pixels, the sand alone twice, the 8 steps', s1.always);
+      check(!bad(s1.all) && !bad(s1.text), '1 no NaN, undefined or Infinity on screen or in the copied text', (/.{0,60}(NaN|undefined|Infinity|\[object).{0,40}/.exec(s1.all + '\n' + s1.text) || [''])[0]);
+      var must = ['frame-rate page 5', 'Method: every frame does the sand\'s full 8 substeps', 'T1 is coarse on an iPhone. Windows and costs hold no caustic slice.', 'Sand alone 1:', 'Sand alone 2 (the app\'s own sand layer): the sand layer', 'Sand alone 3:',
+        'Rung 0: Light turned down, small: canvas ', 'quality, flat: {"shadowSize":256', 'quality, 3D: {"shadowSize":512', '"optics":"step2","precision":"f32","sand3d":{"tiltDeg":0', 'GPU pass times (one frame each', 'What each part of the light costs (ms each',
+        'one slice of the light through the glass, today\'s light [caustic-slice', 'Step log:'];
+      var miss = must.filter(function (m) { return s1.text.indexOf(m) < 0; });
+      check(miss.length === 0, '1 the copied text has the method, every raw figure, and each rung\'s canvas, sand layer and quality', 'missing: ' + miss.join(' | '));
+      check((s1.text.match(/rounds T1 [\d.]+ \/ TN [\d.]+ \(N \d+\), T1 [\d.]+ \/ TN [\d.]+ \(N \d+\)/g) || []).length >= 15 && (s1.text.match(/; N \d+; T1 [\d.]+ \/ TN [\d.]+, T1 /g) || []).length === 11, '1 ... with T1, TN and N of every round', '');
+      // what was in flight, by the model's own count
+      var q1 = s1.q, st1 = s1.steps;
+      var quiet = st1.filter(function (x) { return /setQuality asked|setSize asked|: \d+ begun$/.test(x.what); });
+      var loud = quiet.filter(function (x) { return inFlightAt(q1, x.t) > 0; });
+      check(quiet.length > 150 && loud.length === 0, '1 nothing in flight at a setQuality, a setSize, a part\'s first frame or the start of any group (no submit before the group before is done)', quiet.length + ' such steps; in flight at: ' + loud.slice(0, 3).map(function (x) { return x.what; }).join(' | '));
+      var wins = [], open1 = null;
+      st1.forEach(function (x) { if (/: settle begun$/.test(x.what)) open1 = x.t; else if (/: window ended/.test(x.what) && open1 !== null) { wins.push([open1, x.t]); open1 = null; } });
+      var inWin = function (f) { return isFrame(f.label) && wins.some(function (w) { return f.sub >= w[0] && f.sub <= w[1]; }); };
+      var mWin = mostInFlight(q1, inWin), mGroup = mostInFlight(q1, function (f) { return isFrame(f.label); }), mUnit = mostInFlight(q1, function (f) { return f.label === 'sand3d-fps/unit'; });
+      check(wins.length === 15 && mWin === 2, '1 at most 2 frames in flight in the live loop of a part (15 parts)', wins.length + ' live loops, the most in flight ' + mWin);
+      check(mGroup === 12 && mUnit === 96, '1 at most 12 frames in flight in a rung\'s group and 96 units in a parts group', 'frames ' + mGroup + ', units ' + mUnit);
       await a.page.reload();
       await ready(a.page);
-      var st1 = await a.page.evaluate(stored), sc1 = await a.page.evaluate(screenOf);
-      check(Array.isArray(st1.attempts) && st1.attempts.length === 1 && st1.attempts[0].stoppedAt === 'finished' && sc1.prev === null,
-        '1 after a pagehide before the tap the finished run is listed once, and the next open does not say a run did not finish', JSON.stringify({ attempts: st1.attempts && st1.attempts.map(function (x) { return x && x.stoppedAt; }), prev: sc1.prev }));
+      var sto1 = await a.page.evaluate(stored), sc1 = await a.page.evaluate(screenOf);
+      check(Array.isArray(sto1.attempts) && sto1.attempts.length === 1 && sto1.attempts[0].stoppedAt === 'finished' && sc1.prev === null && sto1.attempts[0].verdict === 'The 3D sand costs frame rate',
+        '1 after a pagehide before the tap the finished run is listed once, and the next open does not say a run did not finish', JSON.stringify({ attempts: sto1.attempts && sto1.attempts.map(function (x) { return x && x.stoppedAt; }), prev: sc1.prev }));
       await a.close();
     }
 
-    /* ---- 2 single frames; boot's first frame alone ---- */
-    if (want(2)) {
-      var b = await open('&guards=1&only=flat&still=1', { flat: 600, d3: 600, bootFirst: 3500 });
-      check(await ready(b.page), '2 frames of 600 ms, boot\'s first frame 3.5 s: the page starts');
-      var qb = await b.page.evaluate(function () { return window.__q; });
-      check(qb.frames.length >= 2 && qb.frames[1].sub >= qb.frames[0].done - 2, '2 boot\'s first frame is alone: the second is submitted only once it is done',
-        qb.frames.slice(0, 3).map(function (f) { return Math.round(f.sub) + '-' + Math.round(f.done); }).join(', '));
-      check(qb.max <= 2, '2 at boot never more than two frames in flight (a first frame over the pace\'s 3 s valve)', 'the most in flight: ' + qb.max);
-      await b.page.click('#b-go');
-      var ok2 = await done(b.page), s2 = await b.page.evaluate(screenOf);
-      console.log('      verdict: ' + s2.verdict + ' | ' + s2.plain);
-      check(ok2 && s2.cards.length === 2 && s2.cards.every(function (c) { return /frames? a second/.test(c) && !/Not drawn|Too slow/.test(c); }), '2 the run finishes', s2.cards.join(' | ') || s2.verdict);
-      check((s2.text.match(/sand and light: [\d.]+ ms a frame in the live glass \(by single frames: A is/g) || []).length === 2 && s2.cards.every(function (c) { return /by single frames/.test(c); }), '2 the cost is measured by single frames, and the cards say so', s2.cards.join(' | '));
-      check(s2.q.max === 1, '2 one frame in flight, from boot to the end', 'the most in flight: ' + s2.q.max);
-      check(/2 frames a second|1 frame a second/.test(s2.cards.join(' ')) && !/\b1 frames/.test(s2.cards.join(' ') + s2.text), '2 a count of one is not "1 frames"', s2.cards[0]);
+    /* ---- 1b the real moving sand, no model ---- */
+    if (want('1b') || want(1)) {
+      var b = await open('&only=flat&cost=0', {});
+      check(await ready(b.page), '1b the real moving sand (8 substeps a frame, no model): the page starts');
+      var ok1b = await tap(b.page, 400000), s1b = await b.page.evaluate(screenOf);
+      console.log('      ' + s1b.verdict + ' | ' + s1b.cards.join(' | '));
+      check(ok1b && !!s1b.verdict && s1b.cards.length >= 1 && !bad(s1b.all) && !bad(s1b.text), '1b the run ends with a result and no NaN', s1b.verdict);
+      check(s1b.flight && s1b.flight.max >= 1 && s1b.flight.max <= 2 && /flat sand only, no 3D sand \(\?only=flat\)/.test(s1b.text) && /no cost: no frames back to back, no pass times, no list of parts \(\?cost=0\)/.test(s1b.text) && !/3D sand/.test(s1b.cards.join(' ')),
+        '1b never over 2 frames in flight (the page\'s own count); ?only=flat and ?cost=0 are said in the text', JSON.stringify(s1b.flight));
       await b.close();
     }
 
-    /* ---- 3 too slow ---- */
-    if (want(3)) {
-      var c = await open('&guards=1&still=1', { flat: 1300, d3: 1300 });
-      check(await ready(c.page), '3 frames of 1300 ms: the page starts');
-      await c.page.click('#b-go');
-      var ok3 = await done(c.page), s3 = await c.page.evaluate(screenOf), m3 = /^One flat frame took (\d+) ms at this size/.exec(s3.plain || ''), ms3 = m3 ? +m3[1] : NaN;
-      console.log('      verdict: ' + s3.verdict + ' | ' + s3.plain);
-      check(ok3 && s3.verdict === 'The flat sand is too slow to measure at this size', '3 the flat sand is too slow to measure at this size', s3.verdict);
-      check(ms3 > 1200 && ms3 < 1500, '3 with a true frame time (one measured frame of 1300 ms, not two frames\' 2600)', s3.plain);
-      var d3Frames = s3.q.frames.filter(function (f) { return f.kind === 'd3'; }).length;
-      check(d3Frames === 0 && s3.cards.length === 4 && s3.cards.filter(function (x) { return /Not drawn: the flat sand was too slow at this size/.test(x); }).length === 3 && /The 3D sand was not drawn/.test(s3.plain),
-        '3 a tripped flat sand: no 3D frame is drawn, and the cards and the plain line say so', d3Frames + ' 3D frames; ' + s3.cards.join(' | '));
-      check(s3.again === 'Measure again at half size' && /scale=0\.5/.test(s3.next || '') && /half size: a quarter of the pixels/.test(s3.plain), '3 the half-size button is offered and what it does is said', s3.again + ' | ' + s3.next);
-      check(s3.q.max === 1, '3 one frame in flight throughout', 'the most in flight: ' + s3.q.max);
-      await c.close();
-
-      var c2 = await open('&only=flat&still=1&slow=flat', null);
-      await ready(c2.page);
-      await c2.page.click('#b-go');
-      await done(c2.page);
-      var s3b = await c2.page.evaluate(screenOf);
-      check(/^Three flat frames in a row took over 1000 ms each \(the last 1300 ms\) at this size/.test(s3b.plain || ''), '3 every frame counted as 1300 ms (?slow=flat): the trip of three frames in a row in the live glass, said as that', s3b.verdict + ' | ' + s3b.plain);
-      await c2.close();
-
-      var c3 = await open('&only=flat&slow=flat&slowms=2000', null);
-      await ready(c3.page);
-      await c3.page.click('#b-go');
-      await done(c3.page);
-      var s3c = await c3.page.evaluate(screenOf);
-      check(/^The first flat frame took \d+ ms at this size/.test(s3c.plain || '') && /Too slow to measure at this size/.test(s3c.cards[0] || '') && /Not drawn/.test(s3c.cards[1] || '') && !/took/.test(s3c.cards[1] || ''),
-        '3 a first frame over 1500 ms is named as a first frame; the run not drawn after it does not repeat the figure', s3c.plain + ' | ' + s3c.cards.join(' | '));
-      await c3.close();
+    /* ---- 1c the whole run really drawn, no model ---- */
+    if (want('1c') || want(1)) {
+      var c1 = await open('&still=1&cap=30', {});
+      check(await ready(c1.page), '1c the whole run really drawn by SwiftShader (no model, the time limits times 30): the page starts');
+      var ok1c = await tap(c1.page, 900000), s1c = await c1.page.evaluate(screenOf);
+      console.log('      ' + s1c.verdict + ' | ' + s1c.cards.join(' | '));
+      check(ok1c && s1c.cards.length === 3 && s1c.cls !== 'stopped' && !bad(s1c.all) && !bad(s1c.text) && /\nErrors: none\n/.test(s1c.text), '1c the run ends with three rungs, no NaN and no GPU error', s1c.verdict + ' | ' + (/\nErrors: [^\n]*/.exec(s1c.text) || [''])[0]);
+      var tr = (s1c.text.match(/wall [\d.]+ ms, trusted: /g) || []).length, un = (s1c.text.match(/wall [\d.]+ ms, not trusted: /g) || []).length;
+      check(tr === 7 && un === 0 && /rung 2, 3D sand: wall [\d.]+ ms, trusted: [^\n]*light\/composite [\d.]+/.test(s1c.text), '1c the GPU\'s own pass times of the sand alone and of each rung\'s two drawings are read and trusted', tr + ' trusted, ' + un + ' not');
+      var got = (s1c.text.match(/\]: [\d.]+ ms; the light's frame alone [\d.]+; N \d+; T1 /g) || []).length, f16 = (s1c.text.match(/\]: not available \(this device has no shader-f16\)/g) || []).length;
+      check(got === 11 && f16 === 2 && /\[caustic-slice, today, flat\]: [\d.]+ ms/.test(s1c.text) && /\[composite, today {"optics":"step3"}, 3d\]: [\d.]+ ms/.test(s1c.text), '1c every part of the light\'s list is measured, but the two in f16 (not available here, and said)', got + ' measured, ' + f16 + ' not available');
+      await c1.close();
     }
 
-    /* ---- 4 losses ---- */
-    if (want(4)) {
-      var d = await open('&only=flat&bursts=0', null);
-      check(await ready(d.page), '4 a loss before the tap: the page starts');
-      var t4 = Date.now();
+    /* ---- 2 losses ---- */
+    if (want(2) || ONLY.some(function (k) { return /^2\./.test(k); })) {
+      /**
+       * One loss in a run and what follows. c: { name, query, at (loseAt), stands, cards (complete rungs on the stopped
+       * screen), left (what the next run says it left out), next (a check of the next run's screen), realWait, third }.
+       */
+      var lossN = 0;
+      var lossCase = async function (c) {
+        if (!want(2) && !want('2.' + (++lossN))) return;
+        var p = await open(c.query, { model: PHONE, loseAt: c.at });
+        check(await ready(p.page), '2 ' + c.name + ': the page starts');
+        var t0 = Date.now(), okL = await tap(p.page), s = await p.page.evaluate(screenOf), sto = await p.page.evaluate(stored);
+        console.log('      ' + [s.stands, s.verdict, s.where, s.plain, s.after].filter(Boolean).join(' | '));
+        var whereSays = c.stands ? s.after : s.where;
+        if (c.stands) check(okL && s.stands === 'The graphics stopped in the extra measurements. The result stands.' && s.verdict === 'The 3D sand costs frame rate' && /^With today's light/.test(s.plain || '') && s.cards.length === 3,
+          '2 ' + c.name + ': the result stands, with the large line, its sentences and the cards', [s.stands, s.verdict, s.cards.length].join(' | '));
+        else check(okL && s.verdict === 'The graphics stopped during the measurement.' && s.cls === 'stopped' && s.stands === null && s.plain === WAIT, '2 ' + c.name + ': "The graphics stopped during the measurement.", no verdict, and what to do', s.verdict + ' | ' + s.plain);
+        check(/It stopped while: [^.]+\./.test(whereSays || '') && (!c.stands || (s.after || '').indexOf(WAIT) > 0) && s.again === 'Reload', '2 ... where it stopped, and Reload', whereSays + ' | ' + s.again);
+        if (!c.stands) check(s.cards.length === c.cards && (c.cards || /The sand alone, with no light/.test(s.always || '') ? s.heads[0] === 'Measured before the stop:' : s.heads.length === 0) && (c.sand === undefined || c.sand.test(s.always || '')),
+          '2 ... "Measured before the stop:" with the ' + c.cards + ' complete rungs\' cards and the sand alone', s.heads.join() + ' | ' + s.cards.length + ' cards | ' + s.always);
+        check(typeof sto.lost === 'number' && Math.abs(sto.lost - Date.now()) < 120000 && sto.skip && sto.skip.phase === c.phase && Array.isArray(sto.attempts) && sto.attempts.length === 1 && typeof sto.attempts[0].lostAt === 'number' && sto.attempts[0].where && sto.attempts[0].where.phase === c.phase && /step/.test(JSON.stringify(sto.attempts[0].where)),
+          '2 ... when it was lost is stored, and where (the rung, the drawing, the run, the step) in the attempt', JSON.stringify({ lost: sto.lost, skip: sto.skip }).slice(0, 300));
+        check(s.w && s.w.told > 0 && s.w.after.length === 0, '2 ... no call on the device or its objects after the loss is told', s.w ? s.w.after.slice(0, 8).join(', ') + ' (' + s.w.after.length + ')' : 'no watcher');
+        check(!bad(s.all) && !bad(s.text) && /Lost during the step: /.test(s.text) && /Graphics lost: yes/.test(s.text), '2 ... the copied text says the step it was lost in; no NaN', '');
+        // the reload: no device for 20 s after the loss (here the stored time is moved back, but for one case)
+        if (!c.realWait) await p.page.evaluate(function (k) { localStorage.setItem(k, JSON.stringify(Date.now() - 25000)); var a = JSON.parse(localStorage.getItem('hourglass-sand3d-fps:attempts')); a.forEach(function (x) { if (x.lostAt) x.lostAt = Date.now() - 25000; }); localStorage.setItem('hourglass-sand3d-fps:attempts', JSON.stringify(a)); }, LOST);
+        await p.page.reload();
+        if (c.realWait) {
+          await p.page.waitForFunction(function () { return window.__fps && window.__fps.waiting; }, null, { timeout: 15000, polling: 50 }).catch(function () {});
+          var sw = await p.page.evaluate(screenOf);
+          check(sw.go.disabled && /^Wait \d+ s/.test(sw.go.text) && /graphics stopped a moment ago/.test(sw.line || '') && sw.w.adapters === 0, '2 ... after the reload the page waits, says why, and makes no device meanwhile', JSON.stringify(sw.go) + ' | ' + sw.line + ' | adapters asked ' + sw.w.adapters);
+          await ready(p.page);
+          var waited = Date.now() - t0, sw2 = await p.page.evaluate(screenOf);
+          check(sw2.w.adapters === 1 && waited >= 19000, '2 ... then it starts, 20 s after the loss', 'ready ' + Math.round(waited / 1000) + ' s after the tap that lost it; adapters asked ' + sw2.w.adapters);
+        } else await ready(p.page);
+        var s2 = await p.page.evaluate(screenOf);
+        check(s2.go.text === 'Measure' && !s2.go.disabled && /^Last time the graphics stopped while: .+\. This run will leave out: /.test(s2.prev || '') && (s2.prev || '').indexOf(c.left) > 0, '2 ... the first screen says what this run will leave out; measuring needs the tap', s2.prev);
+        var okN = await tap(p.page), s3 = await p.page.evaluate(screenOf), sto3 = await p.page.evaluate(stored);
+        console.log('      next run: ' + s3.verdict + ' | ' + s3.notes.replace(/\n/g, ' | '));
+        check(okN && s3.cls !== 'stopped' && s3.notes.indexOf('Not tried: ' + c.left + ' (the graphics stopped there last time).') >= 0 && c.next(s3), '2 ... the next run leaves the step out and says so', s3.notes + ' | ' + s3.cards.length + ' cards');
+        check(sto3.skip === null && !bad(s3.all) && !bad(s3.text), '2 ... once: nothing is left to leave out after it', JSON.stringify(sto3.skip));
+        if (c.third) {
+          var okT = await tap(p.page), s4 = await p.page.evaluate(screenOf);
+          check(okT && s4.verdict === 'The 3D sand costs frame rate' && s4.cards.length === 3 && !/Not tried/.test(s4.notes) && /What each part of the light costs \(ms each/.test(s4.text) && /GPU pass times \(one frame each/.test(s4.text), '2 ... the run after it leaves nothing out', s4.verdict + ' | ' + s4.notes);
+        }
+        await p.close();
+      };
+      var none = function (s, re) { return !re.test(s.text); };
+      await lossCase({ name: 'lost in a sand-alone window', query: '&guards=1&still=1', at: 'sand alone 1: window begun', phase: 'sand1', cards: 0, realWait: true, third: true,
+        left: 'anything past the lightest setting, and the costs',
+        next: function (s) { return s.cards.length === 1 && /^Light turned down, small/.test(s.cards[0]) && /rounds none/.test(s.text) && none(s, /rounds T1/) && /What each part of the light costs: not run/.test(s.text); } });
+      await lossCase({ name: 'lost at rung 0\'s first frame', query: '&guards=1&still=1', at: 'rung 0, flat sand, run 1: first frame alone: 1 begun', phase: 'rung', cards: 0, sand: /The sand alone, with no light, takes [\d.]+ ms a frame \(its work: about [\d.]+ ms\)\./,
+        left: 'anything past the lightest setting, and the costs', next: function (s) { return s.cards.length === 1 && none(s, /rounds T1/); } });
+      await lossCase({ name: 'lost in a 3D window (rung 1)', query: '&guards=1&still=1&cost=0', at: 'rung 1, 3D sand, run 1: window begun', phase: 'rung', cards: 1, sand: /The sand alone, with no light, takes/,
+        left: 'Light turned down from its 3D sand (run 1) on, and what follows',
+        next: function (s) { return s.cards.length === 2 && /^Light turned down, \d+ x \d+ pixels \/ Flat sand: keeps up, [\d.]+ ms a frame \/ 3D sand: not measured/.test(s.cards[1]) && none(s, /Rung 2/) && /Sand alone 3: not run/.test(s.text); } });
+      await lossCase({ name: 'lost in a TN (rung 2)', query: '&guards=1&still=1', at: 'rung 2, flat sand, run 1: round 1, TN', phase: 'rung', cards: 2, sand: /The sand alone, with no light, takes/,
+        left: 'Today\'s light from its flat sand (run 1) on, and what follows', next: function (s) { return s.cards.length === 2 && none(s, /Rung 2/) && s.verdict === 'The 3D sand fits in a frame'; } });
+      await lossCase({ name: 'lost in a pass-time frame', query: '&guards=1&still=1', at: 'pass times: rung 0, flat sand: timed frame begun', phase: 'pass', stands: true,
+        left: 'the graphics chip\'s own pass times', next: function (s) { return s.cards.length === 3 && /GPU pass times: left out/.test(s.text) && /What each part of the light costs \(ms each/.test(s.text) && s.verdict === 'The 3D sand costs frame rate'; } });
+      await lossCase({ name: 'lost in an item of the parts list', query: '&guards=1&still=1', at: 'parts: item 3 (composite, down, flat): round 1, TN', phase: 'parts', stands: true,
+        left: 'the list of what each part of the light costs from the picture, the light turned down, flat sand on',
+        next: function (s) { return s.cards.length === 3 && (s.text.match(/not tried \(the graphics stopped there last time\)/g) || []).length === 11 && /the picture, today's light, 3D sand \[composite, today, 3d\]: [\d.]+ ms/.test(s.text); } });
+
+      // at boot, and at idle before the tap
+      if (want(2) || want('2.7')) {
+      var e = await open('&guards=1&still=1', { loseAt: 'boot: the light made' });
+      await e.page.waitForFunction(function () { return window.__fps && (window.__fps.failed || window.__fps.done || window.__fps.ready); }, null, { timeout: 60000, polling: 50 }).catch(function () {});
+      var s2e = await e.page.evaluate(screenOf), st2e = await e.page.evaluate(stored);
+      check(s2e.verdict === 'The graphics stopped while the page was starting. Reload the page.' && typeof st2e.lost === 'number' && st2e.skip === null && s2e.again === 'Reload', '2 lost while the page starts: said, when it was lost is stored, nothing to leave out', s2e.verdict + ' | ' + JSON.stringify(st2e).slice(0, 160));
+      check(s2e.w.told > 0 && s2e.w.after.length === 0, '2 ... no call on the device or its objects after the loss is told', s2e.w.after.slice(0, 8).join(', '));
+      await e.close();
+      var d = await open('&guards=1&still=1', { model: PHONE });
+      await ready(d.page);
       await d.page.evaluate(function () { window.__fps.loseDevice(); });
       await done(d.page, 20000);
-      var s4 = await d.page.evaluate(screenOf), st4 = await d.page.evaluate(stored), l4 = lostAtOf(st4);
-      check(s4.verdict === 'The graphics stopped. Reload the page.' && s4.go.text === 'Reload', '4 lost before the tap: the page says so and offers Reload', s4.verdict + ' | ' + s4.go.text);
-      check(l4 !== null && Math.abs(l4 - t4) < 15000, '4 ... and when it was lost is written', JSON.stringify(st4).slice(0, 200));
-      await d.page.reload();
-      await ready(d.page);
-      var s4r = await d.page.evaluate(screenOf);
-      check(s4r.go.disabled && /^Wait \d+ s/.test(s4r.go.text) && /graphics stopped a moment ago/.test(s4r.line || ''), '4 ... the next open waits before Measure, and says why', JSON.stringify(s4r.go) + ' | ' + s4r.line);
+      await d.page.waitForTimeout(500);
+      var s2d = await d.page.evaluate(screenOf), st2d = await d.page.evaluate(stored);
+      check(s2d.verdict === 'The graphics stopped. Reload the page.' && s2d.go.text === 'Reload' && typeof st2d.lost === 'number' && st2d.skip === null, '2 lost at idle, before the tap: said, Reload, when it was lost is stored', s2d.verdict + ' | ' + s2d.go.text);
+      check(s2d.w.told > 0 && s2d.w.after.length === 0, '2 ... no call on the device or its objects after the loss is told', s2d.w.after.slice(0, 8).join(', '));
       await d.close();
-
-      var e = await open('&only=flat&bursts=0', null);
-      await e.page.waitForFunction(function () { return window.__fps && window.__fps.loseDevice; }, null, { timeout: 60000, polling: 5 });
-      await e.page.evaluate(function () { window.__fps.loseDevice(); });
-      await e.page.waitForFunction(function () { return window.__fps.failed || window.__fps.done || window.__fps.ready; }, null, { timeout: 60000, polling: 50 }).catch(function () {});
-      var s4b = await e.page.evaluate(screenOf), st4b = await e.page.evaluate(stored);
-      check(/The graphics stopped/.test(s4b.verdict || '') && lostAtOf(st4b) !== null, '4 lost while the page starts: said, and when it was lost is written', s4b.verdict + ' | ' + JSON.stringify(st4b).slice(0, 160));
-      await e.close();
-
-    }
-
-    /* ---- 5 a perfect 60 with ?bursts=0 ---- */
-    if (want(5)) {
-      var g = await open('&guards=1&only=flat&bursts=0&still=1', { flat: 2, d3: 2 });
-      check(await ready(g.page), '5 a frame done in 2 ms, ?bursts=0: the page starts');
-      await g.page.click('#b-go');
-      await done(g.page);
-      var s5 = await g.page.evaluate(screenOf), seen5 = [s5.verdict, s5.plain].join(' | ');
-      console.log('      verdict: ' + seen5);
-      check(!/too slow/i.test(seen5) && /This run gives frames a second only/.test(s5.plain || ''), '5 a phone at 60 with ?bursts=0 is not called too slow; the run says it gives frames a second only', seen5);
-      check(/The cost by pairs was not measured \(\?bursts=0\)/.test(s5.text) && !/A \+ E x T/.test(s5.text) && s5.cards.every(function (x) { return !/own work|together/.test(x); }),
-        '5 with ?bursts=0 the Method line and the cards do not describe a cost that was not measured');
-      var r5 = await g.page.evaluate(function () {
-        var f = window.__fps.liveSlow;
-        return f ? { sixty: f({ ms: 16.7, display: 16.67, skipped: 0 }), thirty: f({ ms: 33.4, display: 33.3, skipped: 0 }), slow: f({ ms: 19, display: 16.67, skipped: 0 }), skips: f({ ms: 17.5, display: 16.67, skipped: 0.05 }), none: f({ ms: NaN, display: 16.67, skipped: NaN }) } : null;
-      });
-      check(r5 && r5.sixty === false && r5.thirty === false && r5.none === false, '5 the rule: 16.7 ms a frame on a 60 a second display is not slow, nor 33.4 on one at 30', JSON.stringify(r5));
-      check(r5 && r5.slow === true && r5.skips === true, '5 ... and 19 ms a frame is, and 5 % of the frames skipped is (control)', JSON.stringify(r5));
-      // (4, on this page: the graphics lost with this result on screen)
-      var f = g, s4c = s5;
-      await f.page.evaluate(function () { window.__fps.done = false; window.__fps.loseDevice(); });
-      await f.page.waitForFunction(function () { return window.__fps.lostAfter || window.__fps.done; }, null, { timeout: 20000, polling: 50 }).catch(function () {});
-      var s4d = await f.page.evaluate(screenOf), st4d = await f.page.evaluate(stored);
-      check(s4c.verdict && s4d.verdict === s4c.verdict && s4d.plain === s4c.plain && s4d.text.indexOf(s4c.text) === 0 && s4d.cards.length === s4c.cards.length,
-        '4 lost with a result on screen: the verdict, the plain line, the cards and the copied text stay', s4c.verdict + ' -> ' + s4d.verdict);
-      check(/graphics stopped after this result\. Reload the page before measuring again/.test(s4d.after || '') && s4d.again === 'Reload' && /After it: The graphics stopped after this result/.test(s4d.text),
-        '4 ... with one line added, on screen and in the copied text, and Reload', s4d.after + ' | ' + s4d.again);
-      check(lostAtOf(st4d) !== null, '4 ... and when it was lost is written', JSON.stringify(st4d).slice(0, 160));
-      await g.close();
-    }
-
-    /* ---- 6 storage ---- */
-    if (want(6)) {
-      var seeds = [['attempts "[null]"', (function () { var o = {}; o[ATTEMPTS] = '[null]'; return o; })()],
-        ['a time of loss far in the future and a breadcrumb that is not one', (function () { var o = {}; o[ATTEMPTS] = JSON.stringify([{ when: 'x', lostAt: Date.now() + 1e9 }, 7, 'a']); o[LOST] = String(Date.now() + 1e9); o[CRUMB] = '{"foo":1}'; return o; })()]];
-      var last6 = null;
-      for (var i = 0; i < seeds.length; i++) {
-        var h = await open('&only=flat&bursts=0' + (i === 0 ? '&scale=0.5' : ''), null, seeds[i][1]);
-        var up = await h.page.waitForFunction(function () { return window.__fps && window.__fps.ready; }, null, { timeout: 60000, polling: 100 }).then(function () { return true; }, function () { return false; });
-        var s6 = await h.page.evaluate(screenOf);
-        check(up && s6.go.text === 'Measure' && !s6.go.disabled && !h.errs.length && !/undefined|null|NaN/.test([s6.prev, s6.line, s6.intro].join(' ')),
-          '6 ' + seeds[i][0] + ': the page starts, Measure can be tapped, nothing says "undefined"', JSON.stringify(s6.go) + ' | ' + s6.prev + ' | ' + h.errs.join(' | '));
-        if (i === 0) check(/^This run is drawn at half size: \d+ x \d+ px\.$/.test(s6.size || '') && /about two minutes at full size/.test(s6.intro || ''), '6 a half-size open says its size on the first screen, and the time is a slow phone\'s', s6.size + ' | ' + s6.intro);
-        if (i === 1) check(s6.size === null && s6.prev === 'The last run did not finish.', '6 ... and the breadcrumb without a step is said without one', s6.prev);
-        if (i < seeds.length - 1 || !want(7)) await h.close(); else last6 = h;
       }
     }
 
-    /* ---- 7 the pair arithmetic ---- */
-    if (want(7)) {
-      var p = (want(6) && last6) || await open('&only=flat&bursts=0', null);
-      await p.page.waitForFunction(function () { return window.__fps && window.__fps.pairCost; }, null, { timeout: 60000, polling: 50 });
-      var r7 = await p.page.evaluate(function () {
-        var pc = window.__fps.pairCost, rep = function (v, k) { var a = []; for (var i = 0; i < k; i++) a.push(v); return a; };
-        var D = 1000 / 60, q = function (v) { return Math.ceil(v / D - 1e-9) * D; }, t1 = [], t2 = [];
-        // (a frame's true cost 25 ms: one frame's work 20 ms and two frames' 45 ms, each wandering over a display frame, and told done at the refresh after it)
-        for (var i = 0; i < 12; i++) { var u = (i + 0.5) * D / 12 - D / 2; t1.push(q(20 + u)); t2.push(q(45 + u)); }
-        return { plain: pc([60, 60, 60], rep(50, 12), rep(70, 12), 3, 3, D), phone: pc([225, 225, 225], rep(200, 12), rep(395, 12), 3, 3, D),
-          wander: pc([60, 60, 60], t1, t2, 3, 3, D), grid: pc([50, 50, 50], rep(2 * D, 4), rep(3 * D, 4), 3, 3, D),
-          single: pc([650, 650, 650], rep(600, 12), [], 3, 3, D), few: pc([60], rep(50, 4), rep(70, 4), 1, 3, D), every: pc([700, 700, 700], rep(100, 12), rep(200, 12), 3, 3, D) };
+    /* ---- 3 slow ---- */
+    if (want(3)) {
+      var slowCase = async function (slow, name, test) {
+        var p = await open('&still=1&slow=' + slow, { model: PHONE });
+        await ready(p.page);
+        var okS = await tap(p.page), s = await p.page.evaluate(screenOf);
+        console.log('      ' + s.verdict + ' | ' + s.cards.join(' | ') + ' | ' + s.notes.replace(/\n/g, ' | '));
+        check(okS && s.cards.length === 1 && test(s), '3 ?slow=' + slow + ': ' + name, s.verdict + ' | ' + s.cards.join(' | ') + ' | ' + s.notes);
+        check(/Not tried: Light turned down \(the setting before it was too slow\)\.\nNot tried: Today's light \(the setting before it was too slow\)\.\nNot tried: the list of what each part of the light costs \(the setting before it was too slow\)\./.test(s.notes) && !/Rung 1/.test(s.text) && !bad(s.all) && !bad(s.text),
+          '3 ... the rung ends, the dearer rungs and the parts list are not tried, and each is said', s.notes);
+        check(new RegExp('the guards read \\d+ ms at rung 0, drawing 3d, step [^(]+\\(\\?slow=' + slow.replace(/,/g, ',') + '\\)').test(s.text), '3 ... the switch is said in the text', (/switches: [^\n]*/.exec(s.text) || [''])[0]);
+        await p.close();
+        return s;
+      };
+      await slowCase('0,3d,500', 'a second frame of 500 ms: the 3D sand is too slow to measure, which costs frame rate', function (s) {
+        return s.verdict === 'The 3D sand costs frame rate' && /3D sand: too slow to measure, 500\.0 ms a frame/.test(s.cards[0]) && /Flat sand: keeps up/.test(s.cards[0]) && /trip M2 \(its second frame, alone: 500\.0 ms\)/.test(s.text) &&
+          /the flat sand keeps up with the screen and the 3D sand does not: with it a frame takes 500\.0 ms\./.test(s.plain); });
+      await slowCase('0,3d,1600', 'a first frame of 1600 ms: not measured, never a blame', function (s) {
+        return s.verdict === 'Could not tell: measure again' && /3D sand: not measured, its first frame took 1600 ms/.test(s.cards[0]) && /trip M3 \(its first frame, alone: 1600\.0 ms\)/.test(s.text); });
+      await slowCase('0,3d,500,c', 'three frames in a row over 400 ms in the live loop', function (s) {
+        return s.verdict === 'The 3D sand costs frame rate' && /3D sand: too slow to measure, 500\.0 ms a frame/.test(s.cards[0]) && /trip M2 \(three frames in a row in the live loop: 500\.0 ms\)/.test(s.text); });
+      await slowCase('0,3d,500,d', 'a T1 of 500 ms: no frames back to back (N 0)', function (s) {
+        return s.verdict === 'The 3D sand costs frame rate' && /trip M2 \(one frame alone \(T1\): 500\.0 ms\)/.test(s.text) && /3D sand, run 1: first frame alone [\d.]+ ms, second [\d.]+ ms; window \d+ animation frames/.test(s.text); });
+    }
+
+    /* ---- 4 page 4's cases that still apply; the time; a resize ---- */
+    if (want(4)) {
+      var f = await open('&guards=1&still=1&only=flat&cost=0', { model: Object.assign({}, PHONE, { bootFirst: 3500 }) });
+      check(await ready(f.page), '4 boot\'s first frame 3.5 s: the page starts');
+      var s4 = await f.page.evaluate(screenOf);
+      check(s4.q.length >= 2 && s4.q[1].sub >= s4.q[0].done - 2 && mostInFlight(s4.q, function () { return true; }) <= 2, '4 boot\'s first frame is alone: the second is submitted only once it is done',
+        s4.q.slice(0, 3).map(function (x) { return Math.round(x.sub) + '-' + Math.round(x.done); }).join(', '));
+      var boot4 = s4.steps.filter(function (x) { return /optics after the first frame asked/.test(x.what); });
+      check(boot4.length === 1 && inFlightAt(s4.q, boot4[0].t + 1) === 0 && s4.canvas[0] === 24 && s4.canvas[1] === 52 && s4.cssBox[0] === '240px', '4 the page boots at k 1, and nothing is in flight when boot sets its quality', s4.canvas + ' ' + s4.cssBox);
+      // a resize at idle: pause, the new size awaited, resume
+      await f.page.setViewportSize({ width: 300, height: 600 });
+      await f.page.waitForFunction(function () { return document.getElementById('scene').width === 30 && window.__fps.steps().some(function (x) { return /a resize/.test(x.what); }) && /^resume/.test(window.__fps.step()); }, null, { timeout: 20000, polling: 50 }).catch(function () {});
+      await f.page.waitForTimeout(400);
+      var s4r = await f.page.evaluate(screenOf), i4 = s4r.steps.map(function (x) { return x.what; }).lastIndexOf('a resize'), after4 = s4r.steps.slice(i4), ask4 = after4.filter(function (x) { return /setSize asked/.test(x.what); })[0];
+      check(s4r.canvas[0] === 30 && s4r.canvas[1] === 60 && s4r.cssBox[0] === '300px' && ask4 && inFlightAt(s4r.q, ask4.t) === 0 && /pause begun/.test(after4[1].what) && s4r.q[s4r.q.length - 1].sub > after4[after4.length - 1].t,
+        '4 a resize at idle: the loop paused, nothing in flight at the setSize, the canvas at the new size, the loop on again', s4r.canvas + ' | ' + after4.map(function (x) { return x.what; }).join(' > ').slice(0, 300));
+      // a resize in a run: ignored; the run's end reads the window again
+      await f.page.evaluate(function () { window.__fps.done = false; });
+      await f.page.click('#b-go');
+      await f.page.waitForFunction(function () { return /^rung 1/.test(window.__fps.step()); }, null, { timeout: 120000, polling: 20 }).catch(function () {});
+      await f.page.setViewportSize({ width: 240, height: 520 });
+      await done(f.page);
+      await f.page.waitForFunction(function () { return window.__fps.step() === 'idle again'; }, null, { timeout: 20000, polling: 50 }).catch(function () {});
+      var s4m = await f.page.evaluate(screenOf), tapI = s4m.steps.map(function (x) { return x.what; }).lastIndexOf('the tap'), run4 = s4m.steps.slice(tapI).map(function (x) { return x.what; });
+      check(/Rung 1: Light turned down: canvas 30 x 60 px/.test(s4m.text) && /Rung 2: Today's light: canvas 30 x 60 px/.test(s4m.text) && run4.indexOf('a resize') < 0, '4 a resize in a run is ignored: the rungs keep the size the run began with', (/Rung 2[^\n]*/.exec(s4m.text) || [''])[0]);
+      var end4 = run4.slice(run4.indexOf('the run ended with a result'));
+      check(s4m.canvas[0] === 24 && s4m.canvas[1] === 52 && s4m.cssBox[0] === '240px' && /setSize asked \(k 1: 24 x 52/.test(end4.join('\n')) && end4[end4.length - 1] === 'idle again',
+        '4 ... and after the run the page reads the window again: back at k 1, today\'s light, the loop on', s4m.canvas + ' | ' + end4.join(' > ').slice(0, 300));
+      // (the graphics lost with this result on screen)
+      await f.page.evaluate(function () { window.__fps.loseDevice(); });
+      await f.page.waitForFunction(function () { return window.__fps.lostAfter; }, null, { timeout: 20000, polling: 50 }).catch(function () {});
+      var s4d = await f.page.evaluate(screenOf), st4d = await f.page.evaluate(stored);
+      check(s4m.verdict && s4d.verdict === s4m.verdict && s4d.plain === s4m.plain && s4d.text.indexOf(s4m.text) === 0 && s4d.cards.length === s4m.cards.length,
+        '4 lost with a result on screen: the large line, its sentences, the cards and the copied text stay', s4m.verdict + ' -> ' + s4d.verdict);
+      check(/graphics stopped after this result\. Reload the page before measuring again/.test(s4d.after || '') && s4d.again === 'Reload' && /After it: The graphics stopped after this result/.test(s4d.text) && typeof st4d.lost === 'number' && st4d.skip === null,
+        '4 ... with one line added, on screen and in the copied text, Reload, and when it was lost stored', s4d.after + ' | ' + s4d.again);
+      await f.close();
+
+      // the time ran out
+      var g = await open('&guards=1&still=1&cap=0.1', { model: PHONE });
+      await ready(g.page);
+      var okG = await tap(g.page), s4g = await g.page.evaluate(screenOf);
+      console.log('      ' + s4g.verdict + ' | ' + s4g.notes.replace(/\n/g, ' | '));
+      check(okG && /Not tried: Today's light \(the time ran out\)\./.test(s4g.notes) && /the time limits times 0\.1 \(\?cap=0\.1\)/.test(s4g.text) && s4g.cards.length >= 1 && s4g.cards.length < 3 && !bad(s4g.all) && !bad(s4g.text),
+        '4 the time limits a tenth as long (?cap=0.1): the dearest rung is not begun, "the time ran out"', s4g.notes);
+      await g.close();
+
+      // storage
+      var seeds = [['attempts "[null]", a skip that is not one', (function () { var o = {}; o[ATTEMPTS] = '[null]'; o[SKIP] = '[7]'; return o; })()],
+        ['a time of loss far in the future and a breadcrumb that is not one', (function () { var o = {}; o[ATTEMPTS] = JSON.stringify([{ when: 'x', lostAt: Date.now() + 1e9 }, 7, 'a']); o[LOST] = String(Date.now() + 1e9); o[CRUMB] = '{"foo":1}'; o[SKIP] = '{"phase":7}'; return o; })()]];
+      for (var i = 0; i < seeds.length; i++) {
+        var h = await open('&only=flat&cost=0&still=1', { seed: seeds[i][1], model: PHONE });
+        var up = await h.page.waitForFunction(function () { return window.__fps && window.__fps.ready; }, null, { timeout: 60000, polling: 100 }).then(function () { return true; }, function () { return false; });
+        var s6 = await h.page.evaluate(screenOf);
+        check(up && s6.go.text === 'Measure' && !s6.go.disabled && !h.errs.length && !/undefined|null|NaN/.test([s6.prev, s6.line, s6.intro].join(' ')),
+          '4 ' + seeds[i][0] + ': the page starts, Measure can be tapped, nothing says "undefined"', JSON.stringify(s6.go) + ' | ' + s6.prev + ' | ' + h.errs.join(' | '));
+        if (i === 1) check(s6.prev === 'The last run did not finish.', '4 ... and the breadcrumb without a step is said without one', s6.prev);
+        await h.close();
+      }
+    }
+
+    /* ---- 5 the arithmetic ---- */
+    if (want(5)) {
+      var p5 = await open('&only=flat&cost=0&still=1', { model: PHONE });
+      await p5.page.waitForFunction(function () { return window.__fps && window.__fps.calc; }, null, { timeout: 60000, polling: 50 });
+      var r = await p5.page.evaluate(function () {
+        var c = window.__fps.calc, rep = function (v, k) { var a = []; for (var i = 0; i < k; i++) a.push(v); return a; };
+        var win = function (ms, display) { return { ms: ms, display: display, held: c.held(ms, display), frames: 120, drawn: 100 }; };
+        var part = function (ms, display, rounds, trip) { return { win: trip ? null : win(ms, display), rounds: rounds || [], trip: trip || null }; };
+        var D = function (ms, display, rounds, trip) { return c.drawingOf([part(ms, display, rounds, trip), part(ms, display, rounds, trip)]); };
+        var rounds = function (T1, TN, N) { return rep({ T1: T1, TN: TN, N: N }, 2); };
+        var fits = D(17.0, 17.0, rounds(10, 100, 12)), fits3 = D(17.0, 17.0, rounds(12, 122, 12)), same3 = D(17.0, 17.0, rounds(10.5, 100.9, 12));
+        var nofit = D(21, 17.0, rounds(21, 250, 12)), nofit3 = D(25, 17.0, rounds(25, 300, 12)), edge3 = D(17.9, 17.0), over3 = D(18.1, 17.0);
+        var slow3 = D(0, 0, [], { kind: 'M2', ms: 500, how: 'x' }), m3 = D(0, 0, [], { kind: 'M3', ms: 1600, how: 'x' });
+        var one3 = c.drawingOf([part(17.0, 17.0), part(19.5, 17.0)]);
+        var rows = []; for (var i = 0; i < 121; i++) rows.push({ t: 1000 + i * 16.7, drawn: i % 2 === 0 });
+        var two = [{ t: 0, drawn: true }, { t: 16.7, drawn: true }]; for (var j = 2; j < 36; j++) two.push({ t: j * 16.7, drawn: false });
+        var L = function (o) { var x = c.largeLine(o); return x.id + ' ' + x.says + ' @' + x.rung; };
+        return {
+          n: [8, 30, 100, 400, 401, NaN].map(c.nFor),
+          cost: c.costOf(rep({ T1: 33.3, TN: 250, N: 9 }, 3), true), costNotHeld: c.costOf(rep({ T1: 33.3, TN: 250, N: 9 }, 3), false), costTwo: c.costOf(rep({ T1: 33.3, TN: 250, N: 9 }, 2), true),
+          costSand: c.costOf(rep({ T1: 9, TN: 53, N: 12 }, 3), false, false), costNeg: c.costOf(rep({ T1: 50, TN: 40, N: 12 }, 3), true),
+          held: [c.held(17.5, 17.0), c.held(17.6, 17.0), c.held(17.1, 16.0), c.held(17.3, 16.0), c.held(33.4, 33.3), c.held(NaN, 17)],
+          window: c.windowOf(rows), windowTwo: c.windowOf(two),
+          cls: [fits.cls, nofit.cls, edge3.cls + (edge3.edge ? ' edge' : ''), over3.cls + (over3.over ? ' over' : ''), slow3.cls, m3.cls, one3.cls + (one3.over ? ' over' : '') + ' ' + one3.heldN],
+          adds: [c.addsOf(nofit, nofit3), c.addsOf(fits, fits3), c.addsOf(fits, same3), c.addsOf(fits, edge3), c.addsOf(fits, slow3)],
+          sandSlow: L({ sand: nofit, rungs: [{ flat: fits, d3: fits3 }], lowPower: false }), sandOk: L({ sand: fits, rungs: [{ flat: fits, d3: fits3 }], lowPower: false }),
+          flatNofit: L({ sand: fits, rungs: [{ flat: nofit, d3: nofit3 }, { flat: nofit, d3: slow3 }], lowPower: false }),
+          costs: L({ sand: fits, rungs: [{ flat: fits, d3: fits3 }, { flat: fits, d3: over3 }, { flat: fits, d3: slow3 }], lowPower: false }),
+          edge: L({ sand: fits, rungs: [{ flat: fits, d3: fits3 }, { flat: fits, d3: edge3 }], lowPower: false }), over: L({ sand: fits, rungs: [{ flat: fits, d3: over3 }], lowPower: false }),
+          m3: L({ sand: fits, rungs: [{ flat: fits, d3: m3 }], lowPower: false }), slow: L({ sand: fits, rungs: [{ flat: fits, d3: slow3 }], lowPower: false }),
+          one: L({ sand: fits, rungs: [{ flat: fits, d3: one3 }], lowPower: false }),
+          low: L({ sand: fits, rungs: [{ flat: fits, d3: fits3 }], lowPower: true }), mixed: L({ sand: fits, rungs: [{ flat: fits, d3: fits3 }, { flat: nofit, d3: nofit3 }], lowPower: false }),
+          trust: [c.passTrusted([5, 6, 7], 20), c.passTrusted([5, -1], 20), c.passTrusted([5, NaN], 20), c.passTrusted([1, 1], 200), c.passTrusted([200, 200], 20), c.passTrusted([], 20)]
+        };
       });
+      await p5.close();
       var near = function (v, w, tol) { return typeof v === 'number' && Math.abs(v - w) <= (tol || 0.01); };
-      await p.close();
-      check(near(r7.plain.A, 20) && near(r7.plain.E, 10) && near(r7.plain.ms, 20 + 10 * (20 / 0.98) / 500, 0.001), '7 A = T2 - T1, E = T_occ - T1, a frame A + E x T / 500 with T = A / (1 - E / 500)', JSON.stringify({ A: r7.plain.A, E: r7.plain.E, ms: r7.plain.ms }));
-      check(near(r7.phone.A, 195) && near(r7.phone.E, 25) && near(r7.phone.ms, 195 / 0.95, 0.01) && r7.phone.ms > 195 + 25 / 30 + 5, '7 at 195 ms a frame the occupancy comes every third frame, not every 30th (control: A + E / 30 is 195.8)', 'ms ' + r7.phone.ms);
-      check(near(r7.wander.A, 25, 1.5) && r7.wander.medians && Math.abs(r7.wander.medians.A - 25) > 3 && r7.wander.quantised === false, '7 times told at the display\'s refresh, the work wandering: the pairs\' mean is within 1.5 ms of the true 25 (control: the medians\' figure is over 3 ms off)',
-        'A ' + r7.wander.A + ', by the medians ' + (r7.wander.medians && r7.wander.medians.A));
-      check(r7.grid.quantised === true && r7.plain.quantised === false && near(r7.grid.A, 1000 / 60, 0.01), '7 every pair alike on whole display frames (T1 33.3, T2 50): said, A no finer than a display frame', JSON.stringify({ q: r7.grid.quantised, A: r7.grid.A }));
-      check(r7.single.single === true && near(r7.single.A, 600) && r7.plain.single === false, '7 no pairs: by single frames, A the mean of one frame alone', JSON.stringify({ single: r7.single.single, A: r7.single.A }));
-      check(r7.few.short === true && typeof r7.few.ms !== 'string' && !(r7.few.ms > 0) && near(r7.every.ms, 700), '7 fewer rounds than the least: not measured; an occupancy dearer than its 500 ms: at every frame', JSON.stringify({ few: r7.few.ms, every: r7.every.ms }));
+      check(r.n.join() === '12,10,3,2,0,0', '5 N for T1 8, 30, 100, 400, 401 ms: 12, 10, 3, 2, 0 (and 0 for no figure)', r.n.join());
+      check(near(r.cost.A, 27.09, 0.005) && near(r.cost.cost, 27.3, 0.01) && r.cost.has === true && near(r.cost.E, 6.2125, 0.001) && near(r.cost.S, 16.7 / 8, 0.001), '5 T1 33.3, TN 250, N 9: A 27.09, E 6.21, cost 27.3, step S 2.09', JSON.stringify(r.cost));
+      check(r.costNotHeld.has === false && r.costTwo.has === false && r.costNeg.has === false && near(r.costSand.cost, 4) && r.costSand.E === 0 && r.costSand.has === true,
+        '5 no cost: over 16.7 with no window held, under 3 rounds, A not above 0 (controls: the same rounds with a window held have one); the sand alone\'s cost is A', JSON.stringify([r.costNotHeld.has, r.costTwo.has, r.costNeg.has, r.costSand.cost]));
+      check(r.held.join() === 'false,true,false,true,false,false', '5 held: over max(17.2, display / 0.97): 17.5 on a 17.0 display is not, 17.6 is; 17.1 on a 16.0 display is not, 17.3 is; 33.4 at 30 a second is not', r.held.join());
+      check(near(r.window.ms, 33.4) && near(r.window.display, 16.7) && r.window.held === true && r.window.drawn === 61 && r.windowTwo.held === true && r.windowTwo.few === true && r.windowTwo.ms > 200,
+        '5 a window: ms a frame = (last drawn - first drawn) / (drawn - 1); two frames sent one after the other and no more are not a rate of 16.7 (control: by the formula they would be)', JSON.stringify([r.window, r.windowTwo]));
+      check(r.cls.join() === 'fits,nofit,nofit edge,nofit over,slow,notmeasured,nofit 1', '5 the classes: keeps up, does not, at the edge (held by under 1.0 ms), held by over it, too slow (M2), not measured (M3)', r.cls.join());
+      check(r.adds[0].by === 'frames' && near(r.adds[0].ms, 4) && near(r.adds[0].pct, 19.05, 0.01) && r.adds[1].by === 'work' && r.adds[1].none === false && near(r.adds[1].ms, 1.824, 0.005) &&
+        r.adds[2].by === 'work' && r.adds[2].none === true && near(r.adds[2].S, 16.7 / 11, 0.001) && r.adds[3] === null && r.adds[4] === null,
+        '5 3D adds: by the frames drawn when both do not keep up; else by the work alone; under the step S: none that shows; no cost: not measured', JSON.stringify(r.adds));
+      check(r.sandSlow === '0 The sand alone is too slow on this phone @-1' && /^2 /.test(r.sandOk), '5 the sand alone does not keep up: line (0) (control: with it keeping up, line (2))', r.sandSlow + ' | ' + r.sandOk);
+      check(r.flatNofit === '3 The light is too slow on this phone @0' && r.costs === '1 The 3D sand costs frame rate @1', '5 the flat sand not keeping up at every rung is never (1): the light is too slow (control: flat keeps up, 3D held by over 1.0 ms: (1), at the lightest such rung)', r.flatNofit + ' | ' + r.costs);
+      check(r.edge === '2 The 3D sand fits in a frame @1' && r.over === '1 The 3D sand costs frame rate @0', '5 a 3D sand held by under 1.0 ms gives (2), at the dearest rung (control: held by 1.1 ms gives (1))', r.edge + ' | ' + r.over);
+      check(r.m3 === '4 Could not tell: measure again @-1' && r.slow === '1 The 3D sand costs frame rate @0' && /^4 /.test(r.one), '5 a first frame over its limit (M3) is never (1) (control: a slow second frame, M2, is); held in one window of two is not (1) either', r.m3 + ' | ' + r.slow + ' | ' + r.one);
+      check(r.low === '4 Could not tell: measure again @-1' && r.mixed === '2 The 3D sand fits in a frame @0', '5 Low Power Mode gives (4) (control: the same without it, (2)); both fit at rung 0 and neither at rung 1: (2) at rung 0', r.low + ' | ' + r.mixed);
+      check(r.trust.join() === 'true,false,false,false,false,false', '5 a pass-time frame is trusted only with finite times not below 0 whose sum fits the wall time', r.trust.join());
     }
     check(allErrors.length === 0, 'no page error in the whole run', allErrors.slice(0, 3).join(' | '));
   } catch (e) {
