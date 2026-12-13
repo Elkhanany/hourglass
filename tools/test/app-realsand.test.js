@@ -16,7 +16,7 @@
  *        and at the network through a route, also after a run, Tune, a theme, layered sand and a
  *        Reset; NOGPU's same route is the control), no engine, the CPU Sim is the sim; Tune offers
  *        no choice of sand (no row, switch or note for Real sand; Grain right after Layered sand;
- *        16 rows, with Headphones), the colophon followed by the version line at the Sand tab's foot, and nothing
+ *        17 rows, with Headphones and At rest), the colophon followed by the version line at the Sand tab's foot, and nothing
  *        else after the colophon (no line, no "Copy a report", nothing by any other name); Grain
  *        and Real motion's crack sentence shown.
  *  NOGPU Real sand on, the real engine, in this Chromium (navigator.gpu, but no adapter): the
@@ -439,10 +439,10 @@ async function testOff(s, env) {
           !document.getElementById('fallback-why') && !document.getElementById('realsand-report') && window.__sandFoot().length === 0, foot: window.__sandFoot(),
         rows: document.querySelectorAll('#sheet-settings .row').length };
     });
-    // (until 1.22.0 the row "Real sand", a switch, sat here between Layered sand and Grain; Tune had 16 rows then, and has again from 1.23.0, with Headphones)
+    // (until 1.22.0 the row "Real sand", a switch, sat here between Layered sand and Grain; Tune had 16 rows then, and has again from 1.23.0, with Headphones; 17 with At rest)
     s.check('OFF: Tune offers no choice of sand: no row, switch or note for Real sand, no row that names Real sand or the classic sand; Grain and its choices right after Layered sand; ' +
-            'at the Sand tab\'s foot the colophon and then the version line, and nothing else after the colophon (no line for the classic sand standing in, from 1.22.1, nor anything by any other name); Tune has 16 rows (the Sand tab\'s Light, the Sound tab\'s three, the Time tab\'s Show when it ends and the Glass tab\'s Background among them)',
-            !ui.switch && !ui.row && !ui.note && !ui.named && ui.grainNext && ui.footClear && ui.rows === 16, JSON.stringify(ui));
+            'at the Sand tab\'s foot the colophon and then the version line, and nothing else after the colophon (no line for the classic sand standing in, from 1.22.1, nor anything by any other name); Tune has 17 rows (the Sand tab\'s Light, the Sound tab\'s four, the Time tab\'s Show when it ends and the Glass tab\'s Background among them)',
+            !ui.switch && !ui.row && !ui.note && !ui.named && ui.grainNext && ui.footClear && ui.rows === 17, JSON.stringify(ui));
     s.check('OFF: the hidden switch off (the tests\' classic sand, state off): nothing after the Sand tab\'s colophon but the version line (no line); Grain shown with its note, and Real motion\'s crack sentence; no "Copy a report" link',
             st.dstate === 'off' && !st.shown && st.reason === '' && st.grainShown && st.crackShown &&
             st.grainNote === 'Finer sand is more grains, and more work for the phone' && st.report === null,
@@ -1157,10 +1157,13 @@ async function lifeFinalBack(s, env) {
 
 /*
  * RESIDUE: points stuck on the funnel's wall after the end are moved by the residue rule, also
- * when the end comes with a fill made at 00:00.0: a 1-round sequence whose rest ends while the page
- * is hidden (the unseen turn's fill is made on return, after the catch-up). Before the fix that
+ * when the end comes with a fill made at 00:00.0: a 2-round sequence whose last rest ends while the
+ * page is hidden (the unseen turn's fill, the one after its first rest, is made on return, after the
+ * catch-up; until 1.25.0 a 1-round sequence had that turn, between its work and its rest). Before the fix that
  * fill turned the rule off: nTop read 2 for good, the GPU never slept, Play ran a 2-grain glass.
- * The control: the same stuck points on a glass that ends in view.
+ * From 1.25.0 a sequence's last rest stands with its sand below, so that fill holds none above
+ * and nothing is left stuck: the case checks that, and that the GPU then sleeps; the rule after a
+ * fill at 00:00.0 is checked in realsand-valve. The control: stuck points on a glass that ends in view.
  */
 async function testResidue(s, env) {
   var t = await openMock(env, { seed: 31, plant: { stuck: 3 } }, { durationMs: 10000 });
@@ -1173,27 +1176,107 @@ async function testResidue(s, env) {
     s.check('RESIDUE (control): 3 points stuck above at the end of a glass in view: the residue rule moves them, nTop 0 within 4 s',
             c.top === 0 && c.residues >= 1 && c.above === 0, JSON.stringify(c));
   } finally { await t.close(); }
-  t = await openMock(env, { seed: 31, plant: { stuck: 3 } }, { durationMs: 10000, restMs: 10000, rounds: 1 });
+  t = await openMock(env, { seed: 31, plant: { stuck: 3 } }, { durationMs: 10000, restMs: 10000, rounds: 2 });
   try {
     await waitLive(t);
     await t.eval(function () { window.Hourglass.start(); });
     await sleep(1500);
     await t.eval(function () { window.__hide(true); });
-    await sleep(21000);
+    await sleep(46000);                // (8.5 s of work, 10 of rest, the turn's 3.8, 10 of work and 10 of rest, and some)
+    var back = Date.now();
     await t.eval(function () { window.__hide(false); });
     await waitFor(t, function () { return window.Hourglass.sim.nTop === 0; }, 6000).catch(function () {});
     var a = await t.eval(function () {
-      var Hg = window.Hourglass, rs = Hg.realSand, st = rs.stats();
+      var Hg = window.Hourglass, rs = Hg.realSand, st = rs.stats(), pl = window.__mockEnv.solver.plant;
       return { state: Hg.timer.state, top: Hg.sim.nTop, live: Hg.sim === rs, residues: st.n.residues, deferred: st.n.deferred,
-        above: window.__mockEnv.solver.plant.above, audit: rs.audit() && rs.audit().ok };
+        above: pl.above, stuck: pl.stuck, audit: rs.audit() && rs.audit().ok };
     });
-    await sleep(3000);
+    a.ms = Date.now() - back;
+    await sleep(Math.max(0, 4500 - (Date.now() - back)));
     var m = await t.eval(function () { return window.Hourglass.realSand.modes.mode; });
-    s.check('RESIDUE: a sequence ended while hidden (its last fill made on return, at 00:00.0): the stuck points are moved by the residue rule, nTop 0 within 6 s; then the GPU sand sleeps',
-            a.state === 'done' && a.top === 0 && a.live && a.residues >= 1 && a.deferred >= 1 && a.above === 0 && a.audit !== false && m === 'asleep',
-            JSON.stringify(a) + ', mode 3 s on: ' + m);
+    // (from 1.25.0 the last rest stands with its sand below: the fill made on return, at 00:00.0, holds
+    // none above, so no point is left stuck and the residue rule has nothing to move; it is exercised
+    // after a fill at 00:00.0 by realsand-valve, and on a glass that ends in view by the control above)
+    s.check('RESIDUE: a sequence ended while hidden (its last fill made on return, at 00:00.0, its rest standing): the fill holds no sand above, so none is stuck and no residue is needed, nTop 0 at once (within 1 s); then the GPU sand sleeps (4.5 s after the return)',
+            a.state === 'done' && a.top === 0 && a.live && a.residues === 0 && a.stuck === 0 && a.deferred >= 1 && a.above === 0 && a.audit !== false && a.ms <= 1000 && m === 'asleep',
+            JSON.stringify(a) + ', mode 4.5 s on: ' + m);
     await H.invariants(s, t, 'RESIDUE');
   } finally { await t.close(); }
+}
+
+/*
+ * REAL-REST (1.25.0): a sequence's rest stands, its sand below, and the GPU sand is given a view of
+ * the clock (app.js Tview): for the first 1.95 s of the rest (the bowl and the settle) what a work's
+ * end has always shown it, the time run out with the glass running, so the valve lets the last
+ * grains through; then a paused glass with no end, so it asks for no tail or start and idles
+ * (asleep) through the rest; the pace (rate) read through the view. When the rest ends the view is
+ * the clock again and the glass turns as ever. Controls: app.js giving the engine the clock itself
+ * (the rest then reads as a running glass: no pause, a tail at its end), a view that hides the
+ * work's end from the start of the rest (rem Infinity at once), and 9426982's app.js (the glass
+ * turned over at the work's end, its rest run with sand above).
+ */
+async function testRealRest(s, env) {
+  async function run(routes) {
+    var t = await openMock(env, { seed: 41 }, { durationMs: 10000, restMs: 10000, rounds: 2 }, { routes: routes || [] });
+    try {
+      await waitLive(t);
+      await t.eval(function () {
+        var Hg = window.Hourglass, rs = Hg.realSand, log = window.__rr = [];
+        (function f() {
+          if (Hg.seq.phase === 1 || Hg.seq.phase === 2) {
+            var rem = rs.T.rem;
+            log.push([Date.now(), Hg.seq.phase, Hg.seq.gap ? 1 : 0, rs.T.state, rem === Infinity ? 'inf' : Math.round(rem), rs.modes.mode, rs.modes.why,
+                      Hg.sim.nTop, Hg.flip.active ? 1 : 0, rs.T.rate === Hg.timer.rate ? 1 : 0, Hg.timer.state, Math.round(Hg.timer.rem)]);
+          }
+          requestAnimationFrame(f);
+        })();
+      });
+      await t.eval(function () { window.Hourglass.start(); });
+      await waitFor(t, function () { var Hg = window.Hourglass; return Hg.seq.phase === 2 && !Hg.flip.active; }, 40000).catch(function () {});
+      await sleep(700);
+      var log = await t.eval(function () { return window.__rr.slice(); });
+      var errors = t.errors.slice();
+      return { log: log, errors: errors };
+    } finally { await t.close(); }
+  }
+  function judge(r) {
+    var L = r.log, rest = L.filter(function (q) { return q[1] === 1 && !q[2]; }), tE = rest.length ? rest[0][0] : NaN, DRAIN = 750 + 1200;
+    var empty = rest.filter(function (q) { return q[7] === 0; })[0];
+    var early = rest.filter(function (q) { return q[0] - tE < DRAIN - 50; }), late = rest.filter(function (q) { return q[0] - tE > DRAIN + 50; });
+    var w2 = L.filter(function (q) { return q[1] === 2 && !q[8]; });
+    return {
+      drain: { ok: rest.length > 100 && !!empty && empty[0] - tE <= 2000 && late.every(function (q) { return q[7] === 0; }),
+               detail: (empty ? 'the top empty ' + (empty[0] - tE) + ' ms into the rest' : 'the top never empty in the rest') + '; ' + late.filter(function (q) { return q[7] > 0; }).length + ' later frames with sand above' },
+      view: { ok: early.length > 10 && early.every(function (q) { return q[3] === 'running' && q[4] === 0; }) && late.length > 100 &&
+                  late.every(function (q) { return q[3] === 'paused' && q[4] === 'inf'; }) && !late.some(function (q) { return q[6] === 'tail' || q[6] === 'start'; }) &&
+                  late.some(function (q) { return q[5] === 'asleep'; }) && L.every(function (q) { return q[9] === 1; }),
+              detail: 'first 1.9 s: ' + JSON.stringify(early.slice(0, 2).map(function (q) { return [q[3], q[4]]; })) + ' ... ; after: states ' +
+                      JSON.stringify(late.map(function (q) { return q[3] + '/' + q[4]; }).filter(function (x, i, a) { return a.indexOf(x) === i; })) +
+                      ', asked for ' + JSON.stringify(late.map(function (q) { return q[6]; }).filter(function (x, i, a) { return x && a.indexOf(x) === i; })) +
+                      ', modes ' + JSON.stringify(late.map(function (q) { return q[5]; }).filter(function (x, i, a) { return a.indexOf(x) === i; })) +
+                      ', rate read through the view on ' + L.filter(function (q) { return q[9]; }).length + ' of ' + L.length + ' frames' },
+      turn: { ok: L.some(function (q) { return q[1] === 1 && q[2] && q[8]; }) && w2.length > 5 && w2.every(function (q) { return q[3] === q[10] && q[4] === q[11]; }) &&
+                  w2[0][10] === 'running' && r.errors.length === 0,
+              detail: 'turned at the rest\'s end: ' + L.some(function (q) { return q[1] === 1 && q[2] && q[8]; }) + '; in the next work the view is the clock on ' +
+                      w2.filter(function (q) { return q[3] === q[10] && q[4] === q[11]; }).length + ' of ' + w2.length + ' frames' + (r.errors.length ? '; ' + r.errors.slice(0, 2).join(' | ') : '') }
+    };
+  }
+  var a = judge(await run());
+  s.check('REAL-REST: a watched work\'s end with the GPU sand: its last grains above are through within 2 s, and none is above for the rest of the rest', a.drain.ok, a.drain.detail);
+  s.check('REAL-REST: ... the engine sees the clock run out (running, 00:00) for the bowl and the settle, then a paused glass with no end: no tail and no start asked for, and it sleeps; the pace read through the view',
+          a.view.ok, a.view.detail);
+  s.check('REAL-REST: ... and at the rest\'s end the glass turns into the next work, the view the clock again', a.turn.ok, a.turn.detail);
+  var bare = appWithout(env, [['timer: Tview', 'timer: T']]);
+  var b = judge(await run([bare.route]));
+  s.check('REAL-REST (control): app.js that gives the engine the clock itself fails the second check (the rest read as a running glass)', bare.found && !b.view.ok, b.view.detail);
+  var hid = appWithout(env, [['(restDraining() ? 0 : Infinity)', 'Infinity']]);
+  var c = judge(await run([hid.route]));
+  s.check('REAL-REST (control): a view that hides the work\'s end from the start of the rest fails the second check', hid.found && !c.view.ok, c.view.detail);
+  // (the mock's valve lets the last grains through all the same, so the first check is shown failing on
+  // 9426982's app.js, whose glass turns itself over at the work's end and runs its rest with sand above)
+  var file = require('./lib/paths.js').script('app.js', env.root), old = require('./lib/base.js').show('9426982', 'app.js');
+  var d = judge(await run([{ url: '**/' + file, handler: function (route) { route.fulfill({ status: 200, contentType: 'text/javascript; charset=utf-8', body: old }); } }]));
+  s.check('REAL-REST (control): 9426982\'s app.js (the glass turned at the work\'s end) fails the first check', !!old && !d.drain.ok, d.drain.detail);
 }
 
 /*
@@ -2862,7 +2945,7 @@ async function main() {
   try {
     var only = env.args.only;
     var cases = { off: testOff, nogpu: testNoGpu, mock: testMock, fail: testFail, stamp: testStamp, again: testAgain,
-      slow: testSlow, wake: testWake, life: testLife, norebuild: testNoRebuild, crash: testCrash, residue: testResidue, asleep: testAsleep,
+      slow: testSlow, wake: testWake, life: testLife, norebuild: testNoRebuild, crash: testCrash, residue: testResidue, realrest: testRealRest, asleep: testAsleep,
       quiet: testQuiet, sounds: testSounds, defaultna: testDefaultNa, defaultmock: testDefaultMock, migrate: testMigrate, build: testBuild, hang: testHang,
       restart: testRestart, light: testLight, waits: testWaits, colophon: testColophon, gone: testGone };
     for (var k in cases) {

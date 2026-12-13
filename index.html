@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
   <title>Hourglass</title>
   <!-- this page's release: sw.js's VERSION names the same (check-release); Tune's last line shows it -->
-  <meta name="hourglass-version" content="1.24.0">
+  <meta name="hourglass-version" content="1.25.0">
   <meta name="description" content="A hyper-realistic sand hourglass timer. Every grain is simulated; every sound is synthesised live.">
   <meta name="theme-color" content="#0b0c0e">
   <meta name="color-scheme" content="dark">
@@ -122,6 +122,11 @@
           <button class="pill" type="button" role="radio" aria-checked="false" data-quick="4"></button>
           <button class="pill" type="button" role="radio" aria-checked="false" data-quick="5"></button>
         </div>
+        <!-- named patterns (Focus, Calm): a menu, outside the durations' radio group -->
+        <button class="pill pill-patterns" id="pill-patterns" type="button" aria-haspopup="dialog" aria-label="Patterns">
+          <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M1.5 8h5M8.5 16h2.5M13 8h5M20 16h2.5"/></svg>
+          <span class="pat-word">Patterns</span>
+        </button>
         <button class="pill pill-custom" id="pill-custom" type="button" aria-pressed="false" aria-haspopup="dialog" aria-label="Custom duration">
           <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="7.2"/><path d="M12 9v4.2l2.6 1.6M9.5 3.2h5"/></svg>
           <span id="custom-label">Custom</span>
@@ -343,7 +348,7 @@
         <h3>End of the glass</h3>
         <div class="rows">
           <label class="row" for="opt-chime">
-            <span><b>Completion bowl</b><small>A soft singing-bowl bloom when the last grain falls</small></span>
+            <span><b>Completion bowl</b><small>A soft singing-bowl bloom when time is up</small></span>
             <input id="opt-chime" class="switch" type="checkbox" role="switch" checked>
           </label>
           <!-- how often it rings, and how loud (hidden while the bowl is off) -->
@@ -372,6 +377,18 @@
               <button type="button" role="radio" aria-checked="true" data-spatial="off" aria-label="Off">Off</button>
               <button type="button" role="radio" aria-checked="false" data-spatial="around" aria-label="Around: everything placed, nothing moves by itself">Around</button>
               <button type="button" role="radio" aria-checked="false" data-spatial="drift" aria-label="Drift: placed, and the water moves slowly">Drift</button>
+            </div>
+          </div>
+        </div>
+        <!-- the sound while the glass stands for a rest (work and rest): a group of its own, after the end's -->
+        <div class="rows" id="rest-sound-rows">
+          <div class="row" id="row-rest-sound">
+            <span><b id="rest-sound-name">At rest</b><small>How the sound changes while the glass stands for a rest</small></span>
+          </div>
+          <div class="sub">
+            <div id="rest-sound" class="segmented two" role="radiogroup" aria-labelledby="rest-sound-name">
+              <button type="button" role="radio" data-rest-sound="soft" aria-checked="true">Softer</button>
+              <button type="button" role="radio" data-rest-sound="birds" aria-checked="false">Birds</button>
             </div>
           </div>
         </div>
@@ -408,7 +425,7 @@
         <h3>While it runs</h3>
         <div class="rows">
           <label class="row" for="opt-breath">
-            <span><b>Breathing pace</b><small>The glow swells as you breathe in and fades as you breathe out</small></span>
+            <span><b>Breathing pace</b><small>The glow swells as you breathe in and fades as you breathe out</small><small id="breath-set" hidden></small></span>
             <input id="opt-breath" class="switch" type="checkbox" role="switch">
           </label>
           <div id="breath-row" class="sub" hidden>
@@ -479,7 +496,7 @@
             <button type="button" data-seq="rest:1" aria-label="One minute more rest"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7v10M7 12h10"/></svg></button>
           </div>
         </div>
-        <div class="row" id="seq-hint"><small>Add a rest and the glass turns itself over</small></div>
+        <div class="row" id="seq-hint"><small>Add a rest: the glass stands still through it, then turns itself over. Rounds and a long break come with it.</small></div>
         <div class="row" id="rounds-row" hidden>
           <span><b id="rounds-name">Rounds</b></span>
           <div class="stepper" role="group" aria-labelledby="rounds-name">
@@ -488,9 +505,29 @@
             <button type="button" data-seq="rounds:1" aria-label="One round more"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7v10M7 12h10"/></svg></button>
           </div>
         </div>
+        <div class="row" id="long-row" hidden>
+          <span><b id="long-name">Long break</b><small id="long-why" hidden>with 2 rounds or more</small></span>
+          <div class="stepper" role="group" aria-labelledby="long-name">
+            <button type="button" data-seq="long:-1" aria-label="One minute less long break" aria-disabled="true"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 12h10"/></svg></button>
+            <output id="long-out" class="off" aria-live="polite">Off</output>
+            <button type="button" data-seq="long:1" aria-label="One minute more long break"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7v10M7 12h10"/></svg></button>
+          </div>
+        </div>
       </div>
       <button id="custom-set" class="cta" type="button">Set <span id="custom-preview">05:00</span></button>
     </div>
+  </section>
+
+  <!-- the named patterns: app.js fills the body on the first open (a pick and a "?" per row, the cards folded) -->
+  <section id="sheet-patterns" class="sheet" role="dialog" aria-modal="true" aria-labelledby="patterns-title" hidden>
+    <div class="grab" aria-hidden="true"></div>
+    <div class="sheet-head">
+      <h2 id="patterns-title">Patterns</h2>
+      <button class="icon-btn sheet-close" type="button" aria-label="Close">
+        <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg>
+      </button>
+    </div>
+    <div class="sheet-body pat-body"></div>
   </section>
 
   <div id="toast" role="status" aria-live="polite"></div>

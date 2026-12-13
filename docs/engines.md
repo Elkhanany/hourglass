@@ -749,7 +749,8 @@ its sand below; a glass that waits (never started since Reset, or since the
 app opened with nothing running) or has run out is `idle` afterwards,
 whichever bulb its sand is in. Only a turn that is a start runs the glass:
 Start pressed on a glass whose sand is all below (it turns the glass over on
-the screen), and a work and rest sequence's own turn between two phases.
+the screen), a work and rest sequence's own turn from a rest to the next
+work, and any turn in a rest (below).
 `idle` with the sand above is the glass as Reset leaves it. `idle` with the
 sand below is the state in between two turns: the time left is that of the sand above the neck, none
 (`T.rem` 0), but the readout shows the time the glass will run when started, as with its sand
@@ -776,6 +777,30 @@ turned over, waits at its first glass; from its end it is timed as that
 glass (`calibrate`, in `finish()` and when a session finds it finished), so
 as it turns its readout rolls to that glass's time and lands there (until
 1.22.1 it rolled to the last phase's and stepped as it landed).
+
+A rest of a work and rest sequence (from 1.25.0) is timed by the clock
+alone: the glass stands with its sand below and no sand is metered
+(`resting()` in `app.js`: an odd phase that is not between two phases). The
+few grains still above as the rest begins fall through, and the neck is
+then shut; Real sand is shown a paused glass with no end (`Tview`), so the
+graphics chip idles. In a rest the rules above have their exceptions. A
+turn, by the Flip button, a hand or the phone, is back to work at once
+(`seqSwapped`: the next round, and from the last rest or the long break
+round 1 of a new run, with no bowl). By the Flip button or a hand it is
+running, whether the rest ran or was paused, unless Pause was pressed while
+the glass turned (`flip.paused`): then paused. The phone's turn starts
+nothing: a paused rest goes on to the next work paused (`tiltSwap`). The time
+is not swapped with the glass (`swapEnds` and `tiltSwap` leave `T.rem` as
+it is in a rest), so a hand that takes the glass past half a turn and
+brings it back leaves the rest's time as it was; as the glass turns on the
+screen the readout rolls from the rest's time to the next work's
+(`turnedMs`). A phone on its side does not stop a rest's clock: no sand is
+waiting to fall. **Sand** pours none and says *Resting until the next
+round* (in the last rest or the long break, *Resting until time is up*:
+`lastRest`; 30 ms buzz, once a hold). And nothing is re-timed (below), since no
+sand runs. The sequence's own turn comes only after a rest, as its bowl
+blooms; a work phase's end has none (until 1.25.0 it had, and the rest ran
+as sand).
 
 A shaken neck falls behind, so while shaking
 is recent a backlog drains as a slightly thicker thread instead of a clump,
@@ -943,7 +968,8 @@ grain:
 
 An optional **ambience** plays behind the sand while it runs, bypassing the
 character's tone shaping. It keeps flowing through the last grain, then
-recedes under the bowl.
+recedes under the bowl. Through a rest of a work and rest sequence it goes
+on, changed (*At rest*, below).
 
 **Coming in** (release 1.20.1). When a glass is set running the app tells
 the engine: `begin(seconds, resumed)`, from `setState` in `app.js` whenever
@@ -952,7 +978,7 @@ or from finished by any way, a resume after a pause), and for a new glass
 that runs on (another duration picked while it ran). A resume is a glass
 that has run and was paused; one that stands paused without having run
 (given sand after it ran out, or found paused at a launch) starts. A turn of a running
-glass and a sequence's own turn between two phases change no state and
+glass, a sequence's own turn between two phases and a rest's beginning change no state and
 tell it nothing. Coming back to a running glass is a start (from 1.22.1):
 when the engine's context runs again after it stopped (`onstate`: the lock
 screen, a call or another app stopped it after it had run) the app calls
@@ -1044,7 +1070,95 @@ runs sounds as in release 1.20.0, to the last bits.
 - *Waterfall*: a small fall from a few metres away. A coloured rush (weight from 160 Hz to 1 kHz, then 3 dB less per octave; the ears share its lows, not its highs) that spits and splashes in short bursts of band-passed noise, over a plunge pool that gurgles with low bubbles. Three loops (12.1, 13.9 and 31.3 s) that line up again after six days.
 - *Drips*: drops falling one at a time into a still pool in a small stone grotto. A drop is the bubble it drags under: a short tone that curls upward as it closes, a plop if the drop was big, a plink if small, often with a second, smaller bubble after it. The stone gives every drop back as about 800 dulled copies a second, fading over 1.6 s, so the room rings on at the drop's own pitch. Ten drops on three loops (21.7, 18.5 and 15.3 s) that meet differently every time round, over a faint trickle far off. It is quiet by nature: its loudest drops peak where the brook does, but its level over time is about 13 dB lower.
 
-All are synthesised into seamless loops in short steps, the saved one while the page settles after loading, another the first time it is chosen. The ocean, the waterfall and the drips are made in slices of a few milliseconds (40 to 80 of them, 0.1 to 0.25 s of work spread over one to three seconds); the brook and the rain in a dozen longer ones. Only the chosen ambience holds any sound: at most 8 MB of PCM, kept small by giving each loop no higher a sample rate than its sound needs (8 to 24 kHz for the new ones). Choosing another lets the previous one go once it has faded. Where a browser makes no buffer below 22.05 kHz (WebKit before iOS 14.5), those loops are drawn out to a whole multiple of their rate, which plays as the same sound and costs about twice the memory (a little more for the ocean). Chosen in Tune, an ambience plays long enough to be heard, counted from the moment it sounds: five seconds of brook, rain or waterfall; one whole wave of the ocean (twelve seconds, from where its swell comes up); nine seconds of drips, at least three drops.
+All are synthesised into seamless loops in short steps, the saved one while the page settles after loading, another the first time it is chosen. The ocean, the waterfall and the drips are made in slices of a few milliseconds (40 to 80 of them, 0.1 to 0.25 s of work spread over one to three seconds); the brook and the rain in a dozen longer ones. Only the chosen ambience holds any sound: at most 8 MB of PCM, kept small by giving each loop no higher a sample rate than its sound needs (8 to 24 kHz for the new ones). The cap is for each sound, not for all: with *Birds* chosen (*At rest*, below) the birds hold about 7.1 MB more of their own while a glass with a rest is set. Choosing another lets the previous one go once it has faded. Where a browser makes no buffer below 22.05 kHz (WebKit before iOS 14.5), those loops are drawn out to a whole multiple of their rate, which plays as the same sound and costs about twice the memory (a little more for the ocean). Chosen in Tune, an ambience plays long enough to be heard, counted from the moment it sounds: five seconds of brook, rain or waterfall; one whole wave of the ocean (twelve seconds, from where its swell comes up); nine seconds of drips, at least three drops.
+
+**At rest** (release 1.25.0). While the glass of a work and rest sequence
+stands for a rest, no sand falls and the sand is silent; the ambience goes
+on, changed as Tune's *At rest* says (the setting `restSound`). The app
+tells the engine four things: the mode (`setRestSound('soft' | 'birds')`),
+that a glass with a rest is set or one without (`prepareRest(on)`), with
+every frame whether the glass stands for a rest (`rest` in what `update` is
+given; `setRest(on, inS)` underneath, which a hidden page calls with the
+seconds until the clock alone will change it, so a rest that begins or ends
+unseen changes the sound at its time), and that *Birds* was pressed in Tune
+(`auditionBirds()`). The rules and the numbers are one block in
+`sound/audio.js`, under `REST` and `BIRD`:
+
+- *Softer*, as the app comes. Two paths stand beside the ambience, after
+  its fade before the end (`ambEnd`), and both are silent outside a rest:
+  `restDuck`, a gain that takes the ambience's level down (its value is the
+  dry level less 1, so 0 outside a rest), and `restSoft`, a copy of the
+  ambience through a low-pass at 900 Hz (`restLP`). In a rest the ambience
+  is at −10 dB with the muffled copy beside it, also at −10 dB. They glide
+  in with a time constant of 1.5 s as the rest begins and back with 0.8 s
+  as the turn to the next work begins; eight time constants after that
+  both gains are set to exactly 0. Outside a rest every sound is therefore what
+  it was before 1.25.0, sample for sample (`tools/audio-identity.js`, and
+  `audio-rest`'s SOFT). Nothing of the old graph is taken apart for it.
+- *Birds*. The water moves further off (the dry ambience out, only the
+  muffled copy, at −18 dB) and two birds sing far away, coming in with a
+  time constant of 1 s and going with 0.5 s. With no ambience the birds
+  sing alone; with *Softer* and no ambience a rest is silent.
+
+The last rest of a sequence (or its long break) keeps its sound after the
+glass has run out, while the ambience recedes under the bowl: 20 s from the
+bowl, ten of the recession's time constants of 2 s (app.js `restSounding`,
+`restTail`). So the dry water never comes back up as it goes. A turn, a
+reset or another glass ends it at once. A hidden page sets no end for the
+last rest either (`nextRestChangeS` gives -1 there). Until this was fixed
+the rest's sound ended with the glass, and the water rose by 4 to 21 dB in
+the second before the bowl.
+
+The birds are synthesised, as everything is, from a seed of their own
+(never from the engine's run of random numbers, so every other sound is
+made as before). They are two loops that start together. The phrases: 11
+slots of 3 s at 22.05 kHz, one phrase in each, at most 2.4 s long; the even
+ones a low fluting at 1.5 to 3 kHz that falls at its end, the odd ones a
+quick trickle at 3 to 6 kHz. Each phrase is at least 0.1 s from both ends
+of its slot, and where it starts in its slot is drawn from the seed too. The gate: 13 slots of 3 s, open in slots 0, 2,
+5 and 9, with 30 ms edges, played as the gain of the phrases. What is heard
+in slot n is phrase n mod 11 when slot n mod 13 is open: never two at once,
+the heard slots 2, 3 or 4 apart, and the same order again only after 143
+slots, 7 minutes 9 seconds. The starts are 6, 9 or 12 s apart, give or take
+where each phrase sits in its slot (from 4.8 to 13.5 s in the first five
+minutes, 18 different gaps), so the gaps make no cycle; until this round
+every phrase began 0.3 s into its slot and the gaps went 6, 9, 12, 12 over
+and over. Each partial is a sine with its own pitch line and
+vibrato, none above 7.2 kHz, lowered with its pitch as distance lowers it
+(a roll-off from 4.5 kHz, written as its magnitude so that it is the same
+at any sample rate); after the loops a 4th-order low-pass at 7 kHz takes
+away what the change of rate leaves above it, and a little of the room is
+added. Their level is one number against the ambience's own level (`BIRD.K`
+0.083, so the Ambience slider moves them too): their loudest 50 ms sit 12
+dB under the median of the five waters' level over time (measured: 11.9
+dB), their phrases' spectral centroid near 2.6 kHz.
+
+The birds are no ambience: they have no card, are in neither registry, and
+are never on the stage of *Headphones* (Around or Drift; plain stereo, one bird a
+little left, one a little right, into the compressor and the room). They
+have gains of their own in a row: the rest's fade and their level
+(`birdBus`), the ambience's course (`birdCourse`: a pause, the end, a
+hidden page), and the fade before the end (`birdEnd`). They hold 7.07 MB
+of PCM once made, under the ambience's cap of 8 MB (the engine's file
+throws as it loads if they are ever more). Nothing is made as the app opens, nor
+before the sound engine is made (by a first touch): asked for before then,
+the wish is kept, and they are made as the engine is built. They are made
+in short slices the first time they are wanted (`prepareRest(true)` with
+*Birds* chosen: a glass with a rest set or started), and set playing once
+made, at once silent. They are made at a Start on purpose, not when a rest
+comes near: a rest that begins on a hidden page or a locked phone has no
+frame to make them in, and only birds that already play can be scheduled to
+come in. They are let go, after their fade, when *Softer* is chosen or a
+glass without a rest is set.
+
+Pressed in Tune, *Birds* is heard for about 8 s (`auditionBirds()`,
+`BIRD.audition`), with the engine running and the sound on: made first if
+they are not, the birds' gain opens to their rest level with the rest's
+glides and closes after; the water is not softened. *Softer*, a pause or a
+reset ends it; *Mute* silences it and the Ambience level sets it, as in a
+rest. In a running rest it adds nothing. After it, with no glass with a
+rest set, the birds are let go. The birds were set by measurement and have
+not been tuned by ear, which is why *Softer* is the default.
 
 The sand was built against recordings of falling sand and grit (a continuous
 pour of fine sand, fine sugar poured close to the microphone, a rainstick,
@@ -1969,10 +2083,13 @@ and the rest stays by hand in the controller. In order:
    lines and each file's `from` line, and nothing else.
 7. The row count: six suites count Tune's rows (`app-regression`,
    `e2e-calm`, `app-breath`, `app-sequence`, `app-realsand`, and `app-tune`'s
-   reset place check), 15 since Real sand's switch went in 1.22.0, and
+   reset place check), 17 since *At rest* came in 1.25.0, and
    `app-grain` holds that Grain follows Layered sand, so a new row changes
    those on purpose (`check-harness` finds every suite that counts them named
-   here).
+   here). Five of them count the bar under the glass too (13 buttons with
+   the Patterns pill: `app-regression`, `e2e-calm`, `app-breath`,
+   `app-sequence` and `app-layers`). `app-patterns` counts its own sheet's
+   nine rows, not Tune's.
 
 `settings-unit` needs no change for a record after the old ones: it holds
 the store's first 31 records to the app before the store, and leaves newer

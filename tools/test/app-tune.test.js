@@ -40,9 +40,9 @@
  *             goes with it
  *   RESET     "Put the look and sound back as they came": the first tap only asks (and gives
  *             up after 3 s, when another tab is shown, when Tune is closed; a double tap is one
- *             tap); the second puts back the seventeen settings it names and no other (the sand
+ *             tap); the second puts back the eighteen settings it names and no other (the sand
  *             and its finish among them, the sand's light, the background, the Sand and Bowl levels, the Rings, the fade before
- *             the end and Headphones (Off, its Drift on); the custom sand's colour is kept, and so is Sound in silent mode), tells the
+ *             the end, Headphones (Off, its Drift on) and At rest; the custom sand's colour is kept, and so is Sound in silent mode), tells the
  *             engines what differed and nothing else, in order, rings no bowl, says so above the
  *             sheet, and loads nothing again; the first tap's question is said to a screen reader
  *             through a polite status drawn nowhere, emptied when the link gives up or answers
@@ -88,9 +88,9 @@ var TOP_AT = { '390 x 844': 454, '375 x 667': 365, '430 x 932': 502 };   // the 
 var ASK = 'Put the look and sound back as they came', SURE = 'Tap again to put them back', DONE = 'Look and sound put back';
 // what the reset puts back: a new install's values
 var BACK = { theme: 'sahara', sand: 'sahara', finish: 'walnut', frame: true, layers: false, background: 'dark', sandLight: 'sunlit', volume: 0.8, character: 'asmr', ambience: 'none', ambienceLevel: 0.5, chime: true,
-             sandLevel: 1, bowlLevel: 1, bowlRings: 'once', ambFade: 0, spatial: false, spatialDrift: true };
-// (Headphones is one of the seventeen the reset names, held in two records: the stage on, and Drift)
-var BACK_NAMED = 17;
+             sandLevel: 1, bowlLevel: 1, bowlRings: 'once', ambFade: 0, spatial: false, spatialDrift: true, restSound: 'soft' };
+// (Headphones is one of the eighteen the reset names, held in two records: the stage on, and Drift)
+var BACK_NAMED = 18;
 
 /* ---- a copy with something broken, for a control ---------------------------------------- */
 /** A route that hands the page a file of the tree with `change` made to it (text → text). */
@@ -972,12 +972,12 @@ function focusOk(m) {
 // has learned and hinted). Real motion is left off: left on, it has a life of its own at the boot.
 var CHANGED = {
   theme: 'lapis', sand: 'garnet', sandColor: '185,0.5,0.5', finish: 'copper', frame: false, layers: true, background: 'light', sandLight: 'soft', volume: 0.35, character: 'bamboo', ambience: 'rain', ambienceLevel: 0.7, chime: false,
-  sandLevel: 0.4, bowlLevel: 1.6, bowlRings: 'tap', ambFade: 600000, silentRing: false, spatial: true, spatialDrift: false,
+  sandLevel: 0.4, bowlLevel: 1.6, bowlRings: 'tap', ambFade: 600000, silentRing: false, spatial: true, spatialDrift: false, restSound: 'birds',
   muted: true, grain: 1, zenFull: true, keepAwake: false, breath: true, breathPattern: 'box', durationMs: 600000, restMs: 120000, rounds: 3,
   motionSign: -1, mendNotes: 2, hintCrack: true, hintZen: 3, hintMotion: 3, tuneTab: 'time',
   quick: '2,25,3,45,90,99', endsAt: true                // (the Time tab's: kept, as the durations are)
 };
-/** The reset link, the saved settings as text, and what the page and the engines show of the eight. */
+/** The reset link, the saved settings as text, and what the page and the engines show of the nine. */
 function resetState(t) {
   return t.eval(function (key) {
     var Hg = window.Hourglass, el = document.getElementById('tune-reset'), q = document.getElementById('toast'), a = Hg.audio;
@@ -996,9 +996,11 @@ function resetState(t) {
                bowlLevel: [document.getElementById('bowl-level').value, document.getElementById('bowl-level-out').textContent], bowlSub: !document.getElementById('bowl-sub').hidden,
                rings: (document.querySelector('#rings [aria-checked="true"]') || {}).getAttribute ? document.querySelector('#rings [aria-checked="true"]').dataset.rings : null,
                fade: document.getElementById('opt-ambfade').checked, fadeRows: !document.getElementById('ambfade-rows').hidden, silent: document.getElementById('opt-silent').checked,
-               spatial: (function () { var c = document.querySelector('#spatial [aria-checked="true"]'), n = document.querySelectorAll('#spatial [aria-checked="true"]').length; return c && n === 1 ? c.dataset.spatial : null; })() },
+               spatial: (function () { var c = document.querySelector('#spatial [aria-checked="true"]'), n = document.querySelectorAll('#spatial [aria-checked="true"]').length; return c && n === 1 ? c.dataset.spatial : null; })(),
+               restSound: (document.querySelector('#rest-sound [aria-checked="true"]') || { dataset: {} }).dataset.restSound },
       engines: { frame: Hg.renderer.frame, layers: [Hg.sim.layers, Hg.renderer.layers], volume: a.volume, muted: a.muted, character: a.character, ambience: a.ambience,
-                 ambLevel: a.ambLevel, chime: a.chimeEnabled, sandLevel: a.sandLevel, bowlLevel: a.bowlLevel, silentRing: a.silentRing, spatial: a._spatialWant, spatialDrift: a._drift },
+                 ambLevel: a.ambLevel, chime: a.chimeEnabled, sandLevel: a.sandLevel, bowlLevel: a.bowlLevel, silentRing: a.silentRing, spatial: a._spatialWant, spatialDrift: a._drift,
+                 restSound: a.restSound },
       toast: q.classList.contains('show') ? q.textContent : '',
       // (the polite status only a screen reader hears: its words, its role, where it is and how big it is drawn)
       say: say ? { text: say.textContent, role: say.getAttribute('role'), live: say.getAttribute('aria-live'), inSheet: !!say.closest('#sheet-settings'),
@@ -1093,7 +1095,7 @@ function resetOk(m, save) {
   var quiet = function (st) { return names(st.events).filter(function (n) { return n !== 'buzz'; }).length === 0; };
   // 1. the first tap
   var ask = {
-    ok: !!m.place && m.place.tag === 'BUTTON' && m.place.type === 'button' && !m.place.row && m.place.panel === 'panel-time' && m.place.last && m.place.rows === 16 &&
+    ok: !!m.place && m.place.tag === 'BUTTON' && m.place.type === 'button' && !m.place.row && m.place.panel === 'panel-time' && m.place.last && m.place.rows === 17 &&
         m.idle.link.join('|') === 'idle|' + ASK && m.asked.link.join('|') === 'armed|' + SURE && untouched(m.asked) && JSON.stringify(m.asked.events) === '[["buzz",8]]' &&
         m.gaveUp.link.join('|') === 'idle|' + ASK && untouched(m.gaveUp) && m.gaveUp.events.length === 0 && m.waited >= 2900 && m.waited < 5500,
     detail: JSON.stringify(m.place) + '; ' + m.idle.link.join(': ') + ' → ' + m.asked.link.join(': ') + ' ' + JSON.stringify(m.asked.events) + (untouched(m.asked) ? '' : ' AND THE SAVE CHANGED') +
@@ -1116,7 +1118,7 @@ function resetOk(m, save) {
   };
   var kept = {
     ok: lost.length === 0 && Object.keys(was).length >= 32 && m.done.alive && m.later.alive && m.done.state === m.idle.state && m.done.rem === m.idle.rem && m.later.saved === m.done.saved,
-    detail: lost.length ? 'changed besides the seventeen: ' + lost.map(function (k) { return k + ' ' + JSON.stringify(was[k]) + ' → ' + JSON.stringify(now[k]); }).join(', ')
+    detail: lost.length ? 'changed besides the eighteen: ' + lost.map(function (k) { return k + ' ' + JSON.stringify(was[k]) + ' → ' + JSON.stringify(now[k]); }).join(', ')
                         : (Object.keys(was).length - keys.length) + ' other keys as they were (muted ' + now.muted + ', grain ' + now.grain + ', breath ' + now.breath + ' ' + now.breathPattern +
                           ', zenFull ' + now.zenFull + ', keepAwake ' + now.keepAwake + ', silentRing ' + now.silentRing + ', tuneTab ' + now.tuneTab + '); the page not loaded again: ' + (m.done.alive && m.later.alive) +
                           '; the glass ' + m.done.state
@@ -1126,14 +1128,15 @@ function resetOk(m, save) {
   var told = { background: ['renderer.setPaper', false], volume: ['audio.setVolume', BACK.volume], character: ['audio.setCharacter', BACK.character], ambience: ['audio.setAmbience', BACK.ambience, false],
                ambienceLevel: ['audio.setAmbienceLevel', BACK.ambienceLevel, false], chime: ['audio.setChimeEnabled', BACK.chime],
                sandLevel: ['audio.setSandLevel', BACK.sandLevel], bowlLevel: ['audio.setBowlLevel', BACK.bowlLevel] };
-  // (Headphones' two records are one row: if either differed, Drift and then the stage, last)
-  var toldSpatial = [['audio.setDrift', BACK.spatialDrift], ['audio.setSpatial', BACK.spatial]];
+  // (Headphones' two records are one row: if either differed, Drift and then the stage; then At rest, last)
+  var toldSpatial = [['audio.setDrift', BACK.spatialDrift], ['audio.setSpatial', BACK.spatial]], toldRest = ['audio.setRestSound', BACK.restSound];
   // (the sand, its finish and the material are one look: one call, Sahara Quartz over walnut, the renderer's own bundle)
   var faded = { look: [['renderer.setTheme', BACK.theme]], frame: [['renderer.setFrame', BACK.frame]], layers: [['sim.setLayers', BACK.layers], ['renderer.setLayers', BACK.layers]] };
   var change = {}, wantNow, wantLater = [];
   differ.forEach(function (k) { change[k] = BACK[k]; });
   wantNow = [['save', change]].concat(Object.keys(told).filter(function (k) { return differ.indexOf(k) >= 0; }).map(function (k) { return told[k]; }));
   if (differ.indexOf('spatial') >= 0 || differ.indexOf('spatialDrift') >= 0) wantNow = wantNow.concat(toldSpatial);
+  if (differ.indexOf('restSound') >= 0) wantNow.push(toldRest);
   if (!('haptics' in save) || save.haptics) wantNow.push(['buzz', 12]);
   Object.keys(faded).forEach(function (k) {
     if (k === 'look' ? differ.some(function (d) { return d === 'theme' || d === 'sand' || d === 'finish'; }) : differ.indexOf(k) >= 0) wantLater = wantLater.concat(faded[k]);
@@ -1153,7 +1156,8 @@ function resetOk(m, save) {
         en.ambLevel === BACK.ambienceLevel && en.chime === BACK.chime && en.muted === !!save.muted &&
         sh.sandLevel.join() === '100,100' && sh.bowlLevel.join() === '50,50' && sh.bowlSub === BACK.chime && sh.rings === BACK.bowlRings && sh.fade === false && sh.fadeRows === false &&
         en.sandLevel === BACK.sandLevel && en.bowlLevel === BACK.bowlLevel &&
-        sh.silent === ('silentRing' in save ? save.silentRing : true) && en.silentRing === sh.silent && sh.spatial === 'off' && en.spatial === BACK.spatial && en.spatialDrift === BACK.spatialDrift,
+        sh.silent === ('silentRing' in save ? save.silentRing : true) && en.silentRing === sh.silent && sh.spatial === 'off' && en.spatial === BACK.spatial && en.spatialDrift === BACK.spatialDrift &&
+        sh.restSound === BACK.restSound && en.restSound === BACK.restSound,
     detail: JSON.stringify(sh) + ' ' + JSON.stringify(en)
   };
   var says = {
@@ -1789,9 +1793,9 @@ function failing(v) { return Object.keys(v).filter(function (k) { return !v[k].o
       var v = resetOk(m);
       s.check('RESET: the link is a button at the end of the Time tab, no row; its first tap only asks ("' + SURE + '", one buzz, nothing set or saved) and after 3 s it has given up', v.ask.ok, v.ask.detail);
       s.check('RESET: it gives up at once when another tab is shown and when Tune is closed; a double tap is one tap and still only asks', v.gives.ok, v.gives.detail);
-      s.check('RESET: the second tap puts back the seventeen it names (the sand, the material that follows it, the finish, frame, layered sand, the sand\'s light, the background, volume, sand sound and the Sand level, ambience, its level and its fade before the end, bowl, its Rings and the Bowl level, Headphones, its two records: the stage Off and Drift on), each to a new install\'s value', v.back.ok, v.back.detail);
+      s.check('RESET: the second tap puts back the eighteen it names (the sand, the material that follows it, the finish, frame, layered sand, the sand\'s light, the background, volume, sand sound and the Sand level, ambience, its level and its fade before the end, bowl, its Rings and the Bowl level, Headphones, its two records: the stage Off and Drift on, At rest), each to a new install\'s value', v.back.ok, v.back.detail);
       s.check('RESET: ... and keeps every other saved setting byte for byte (the custom sand\'s colour too, for its swatch; Sound in silent mode as it was set, off here; the six quick durations and "Show when it ends" as they were set), loads nothing again and leaves the glass as it is', v.kept.ok, v.kept.detail);
-      s.check('RESET: saved once, then the sound engine told its nine in order (Headphones: Drift, then the stage, last) and one buzz, inside the tap; the look (one call for sand and finish), the frame and the layers behind one cross-fade; the bowl is not rung', v.engines.ok, v.engines.detail);
+      s.check('RESET: saved once, then the sound engine told its ten in order (Headphones: Drift, then the stage; then At rest, last) and one buzz, inside the tap; the look (one call for sand and finish), the frame and the layers behind one cross-fade; the bowl is not rung', v.engines.ok, v.engines.detail);
       s.check('RESET: the controls and the engines show it (the mute button left as it was)', v.shown.ok, v.shown.detail);
       s.check('RESET: the link is as it was, and "' + DONE + '" is said just above the sheet', v.says.ok, v.says.detail);
       s.check('RESET: with nothing left to put back it saves once, tells no engine, and says so again', v.again.ok, v.again.detail);

@@ -8,7 +8,7 @@ sound work is in [How it works](engines.md).
 ## Project structure
 
 ```
-index.html  styles.css      the page and its look (one screen, two sheets)
+index.html  styles.css      the page and its look (one screen, three sheets)
 app.js                      the controller: clock, gestures, Zen, settings, sessions
 app/settings.js             the settings store: a record for every saved key, load and save
 glass/                      the hourglass (pieces of HourglassPhysics, below)
@@ -157,26 +157,49 @@ starts as the last of its sand lands. Another duration chosen during the pour
 is poured next; a page hidden in the middle has its glass made at once. With
 Reduce Motion it is the cross-fade it was.
 
-A work and rest sequence is the rest's length, the number of rounds and the
-index of the running phase (even: work, odd: rest); the glass is still sized
-for the work time. Each phase is calibrated when it begins, so that the
-grains then above the neck last exactly its length. When the clock of a phase
-that is not the last reaches zero, `phaseEnd` opens a gap if it is watched:
-the bowl at 0.75 s, the scripted turn at 1.2 s (as soon as no hand holds the
-glass), and the next phase from the end of that turn. Unwatched (the page
-hidden, or back from a sleep), it walks the wall clock through the phases and
-turns that have passed, 3.8 s for each turn, lays the sand in the upper bulb
-again with the glass's cracks turned as often, and goes on from there. The
+A work and rest sequence is the rest's length, the number of rounds, the
+long break (0 for none; it is the length of the last rest, `phaseMs`) and
+the index of the running phase (even: work, odd: rest); the glass is still
+sized for the work time. Each work phase is calibrated when it begins, so
+that the grains then above the neck last exactly its length. A rest
+calibrates nothing: from 1.25.0 the glass stands through it, its sand below,
+and only the clock counts (`resting()`: an odd phase that is not between two
+phases; until 1.25.0 the glass turned itself over after a work phase too and
+ran the rest as sand). When the clock of a phase that is not the last
+reaches zero, `phaseEnd` goes by whether it is watched. Watched, a work
+phase: `beginRest` begins the rest at once, less the time already past, and
+the bowl sounds at 0.75 s; nothing turns. Watched, a rest: it opens a gap
+(`seq.gap`): the bowl at 0.75 s, the scripted turn at 1.2 s (as soon as no
+hand holds the glass), and the next work from the end of that turn.
+Unwatched (the page hidden, or back from a sleep), it walks the wall clock
+through the phases that have passed (`seqAt`), 3.8 s for the turn after each
+rest and nothing after a work phase, lays the sand in the upper bulb again
+with the glass's cracks turned as often, runs it through if the phase it
+comes to is a rest (`turnedUnseen`), and goes on from there, with one soft
+bowl at most. A glass turned over in a rest, by the Flip button, a hand or
+the phone, begins the next work at once, running, and from the last rest the
+first work of a new run (`seqSwapped`). Real sand reads the clock through a
+view of it (`Tview`): in a rest, once the work's last grains have had 1.95 s
+to fall through, it is shown a paused glass with no end, so its valve meters
+nothing and the graphics chip idles until the rest is over. The
 session stores the sequence, its phase and whether the glass stands between
 two phases (from 1.22.1: a glass paused before a grain fell and then turned
 over also stands paused at 00:00 with its sand below, and is not; a session
-saved before, which cannot say, is taken to be between them, as it was); a
-reload walks the clock the same way.
+saved before, which cannot say, is taken to be between them, as it was), and
+from 1.25.0 the long break as a fifth item where one is set; a reload walks
+the clock the same way. A session saved by a version before 1.25.0 in its
+turn after a work phase is read as the rest that began when it was saved,
+and one saved in the middle of a rest, its sand running then, as a standing
+rest with the time it had. A session whose long break is not the settings'
+is another sequence, and is not restored.
 
 Breathing pace is more of the ambient light on a layer of its own (`#breath`,
 inside `#ambient`, tinted through `--glow` like the rest; it exists only while
-the switch is on and is clear at rest). Each part of a breath (in, hold, out,
-hold) is one CSS transition of that layer's opacity and scale on a sine ease,
+the light is on and is clear at rest). A pace is a cycle of parts (`PARTS`),
+each the time it takes and the glow's class at its end: `in` (full), `half`
+(half swelled, the first breath in of cyclic sighing) or none (at rest); a
+part that ends in the class it began with holds. Each part of a breath (in,
+hold, out, hold) is one CSS transition of that layer's opacity and scale on a sine ease,
 so the compositor does the breathing: nothing is laid out or painted again
 and no script runs per frame; a timer only begins the next part. (Chromium
 still recomputes the layer's style on each frame it draws while a breath is
@@ -188,7 +211,17 @@ says. When the glass is paused, finished or reset, the glow is stopped where
 it is and eases back to rest in 2.4 s. On a wide screen the layer's three
 pools of light take their width from the height (`--b1` to `--b3`), so the
 swell stays a halo round the glass instead of a band across the screen. A
-saved pattern this version does not know falls back to Calm.
+saved pattern this version does not know falls back to Calm. Whether the
+glow breathes, and in whose parts, is asked in one place (`lightOn`,
+`lightKey`): a Calm pattern of the Patterns pill has its own say (Coherent
+breathing the parts of Calm, Box breathing of Box, 4-7-8 breathing of 4-7-8,
+Cyclic sighing its own, which no pace of Tune has; a Quiet sit keeps the
+glow off), and otherwise the person's switch and pace (`breath`,
+`breathPattern`), which no pattern ever writes. `lightApply` is called
+wherever that answer may have changed (a pattern chosen or ended, Tune's
+switch or one of its paces): it shows the layer at once or hides it 2.6 s
+later, when the glow has eased back, and on a glow that is breathing it
+begins the new parts from where the glow is.
 
 Tune (`#sheet-settings`) is four tabs, Sand, Glass, Sound and Time, at one
 height. Its top edge sits 44 px under the neck of the glass as it is drawn:
@@ -232,7 +265,7 @@ second tap sooner than 0.4 s, half of a double tap, is not an answer); the
 second sets the sand (with the material that follows it), the frame's
 finish, the frame, layered sand, the volume, the sand's sound, the ambience
 and its level and its fade before the end, the completion bowl, its rings
-and its level, the sand's level and Headphones (Off, with Drift on) to their records' defaults (the custom
+and its level, the sand's level, Headphones (Off, with Drift on) and At rest to their records' defaults (the custom
 sand's colour is kept, for its swatch; the six quick durations and Show when
 it ends are kept, as the durations are), saves once, and tells the engines only what differed, the look
 behind one cross-fade. Everything else is kept, Sound in silent mode among it
@@ -263,7 +296,22 @@ settings: `spatial`, off as the app comes, and `spatialDrift`, on) is the
 sound engine's stage: `app.js` only tells the engine (`audio.setDrift`,
 then `audio.setSpatial`), at the launch and when the row's choice changes;
 the engine builds the stage, renders the water for the step, waits for its
-room and crosses over by itself (docs/engines.md, "The stage").
+room and crosses over by itself (docs/engines.md, "The stage"). At rest
+(the setting `restSound`, Softer as the app comes, or Birds; a row in a
+group of its own under the stage's) is the sound engine's too. `app.js`
+says three things: the mode (`audio.setRestSound`, at the launch and when
+the row is tapped; nothing is made by it); that a glass with a rest is set,
+or one without (`audio.prepareRest`, when a duration is set, at a start
+and when the row is tapped: with Birds
+the engine then makes its birds, and lets them go for a glass without a
+rest); and, with every frame,
+whether the glass stands for a rest (`rest` in what `update` is given:
+`restSounding()`, from the moment the rest begins until the turn back to
+work begins). A hidden page draws no frame, so `backgroundHold` hands the
+engine the change the clock will bring as well (`audio.setRest(now,
+seconds)`: a rest's beginning or its end), and holds the ambience on
+through a rest (`audio.hold`'s third argument). What the engine does with
+them is in docs/engines.md, "At rest".
 
 The Time tab opens with the six quick durations (the setting `quick`,
 "1,5,10,15,30,60" as the app comes), then "The clock": Show when it ends
@@ -285,6 +333,35 @@ from a screen reader (the state line is a polite live region, and an end
 that moves, a glass on its side, would be read out every minute); the
 time's own label carries it instead.
 
+The Patterns pill (`#pill-patterns`, from 1.25.0) stands between the six
+quick pills and Custom, outside their radio group: a button that opens a
+sheet (`#sheet-patterns`), never a duration itself. The nine patterns are a
+table in `app.js` (`PATTERNS`, in the order of `PATTERN_ORDER`, in the two
+groups of `PATTERN_GROUPS`): each its name, its figures (work, rest, rounds
+and long break, in ms), what its row shows on the right, and the words of
+its card, typed there from checked sources and never loaded (the guide
+lists the sources in full). The sheet is built from the table the first
+time it opens (`buildPatterns`): under each group's heading a row for each
+pattern, a button that chooses it and, beside it, a "?" that folds its card
+open under the row (one card at a time; a press holds it open, a mouse or a
+pen resting 220 ms on the "?" opens it for as long as it stays). The sheet
+keeps the height it opened at, so an opening card scrolls inside it and
+moves nothing from under the pointer (`patHold`). Choosing
+(`choosePattern`) writes the long break and the pattern's id (the setting
+`pattern`) and calls `setDuration` with the rest of its figures and `keep`
+false, so the glass is filled and waits, even if one was running. The
+pattern is only ever cleared, in one place (`checkPattern`, called by
+`setDuration` and once at the boot): a Focus pattern when any of its four
+figures no longer holds, a Calm one when a rest is set (its length is
+free). A quick pill clears it outright, and Tune's breathing switch or one
+of its paces ends a Calm pattern (`endCalm`), the glass keeping its time.
+`syncPills` gives the pill its accent ring and its name for a screen
+reader ("Patterns: 25/5") while a pattern is the glass's; the figures stay
+on Custom or on the quick pill of that length. The Custom sheet's Long
+break row (`#long-row`: Off, or 1 to 60 minutes) is shown with a rest and
+steps only with two rounds or more; Set writes the setting `longMs` before
+it calls `setDuration`, which keeps it only with a rest and two rounds.
+
 At the top of the Glass tab, a tap on a shape only shows it; "Use this
 shape" saves the setting `shape` and the session, and loads the page again,
 as another grain does. Before it reloads it puts `glass` in
@@ -303,7 +380,7 @@ controls.
 
 What the app keeps from one launch to the next is one JSON object in
 `localStorage`, under `hourglass.settings.v1`. The settings store holds it as
-a table of records, one for every saved key (44 today), in the order the
+a table of records, one for every saved key (49 today), in the order the
 keys are saved:
 
 - `id`, the key;
@@ -346,11 +423,18 @@ by one key light) or 'soft' (the even light of before); any other value, and
 a save from before it, is 'sunlit', and the reset link puts it back to that.
 The 46th (1.23.0) is `spatial` (false): Headphones on, the sound engine's
 stage. A save from before it comes up with it off, the app never sets it by
-itself, and the reset link turns it off. The last, the 47th (1.24.0), is
+itself, and the reset link turns it off. The 47th (1.24.0) is
 `spatialDrift` (true): with the stage on, Drift rather than Around. It has
 no version step: a save from before it comes up with it on, so 1.23.0's
 stage on shows Drift; Off leaves it as it was, and the reset link puts it
-back on.
+back on. Three came with 1.25.0. The 48th is `longMs` (0): the long break
+in ms, 0 for none, else whole minutes from 1 to 60; anything else is 0. The
+49th is `restSound` ('soft'): how the sound changes while the glass stands
+for a rest, 'soft' or 'birds'; any other value, and a save from before it,
+is 'soft', and the reset link puts it back to that. The last, the 50th, is
+`pattern` (''): the id of the pattern the glass was set from, one of the
+nine of `app.js`'s `PATTERNS` (the store keeps the same nine names,
+`PATTERN_IDS`), or nothing; a name that is none of them is nothing.
 
 `HourglassSettings.load(storage, search, reg)` gives the values: the
 defaults; over them the saved values of the right type; the version step
@@ -359,8 +443,8 @@ with Real sand on, once, and the values then say version 3); the checks; and the
 repairs that read two keys (`?t=300` sets the duration and ends a saved
 sequence; once it has been applied, `app.js` takes `t=` out of the address
 with `history.replaceState`, every other item kept (`unpreset(search)`), so
-that a reload is a plain launch and keeps the running glass; a rest out of range is no rest; without a rest there is one
-round; a custom sand without a colour is its material's sand). `save(values)` writes them back. Storage that throws, or cannot be
+that a reload is a plain launch and keeps the running glass; `?t=` also takes the long break and the pattern away; a rest out of range is no rest; without a rest there is one
+round; without a rest and two rounds or more there is no long break; a custom sand without a colour is its material's sand). `save(values)` writes them back. Storage that throws, or cannot be
 reached at all (private mode, storage blocked), runs with the defaults and
 saves nothing. When the load could not read the storage (`getItem` threw)
 but writing works, `save()` first reads it again: while that throws too,

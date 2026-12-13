@@ -200,7 +200,7 @@ one chosen; the arrow keys, `Home` and `End` choose another in it.
   after a fresh launch a small tilt icon waits in the top bar: tap it and
   allow, or leave it and the glass stands still that time.
 - At the foot (the last two lines of the Sand tab), how many grains there
-  are, and the version: "Version 1.24.0" when the copy installed for offline use is that same release. "Offline
+  are, and the version: "Version 1.25.0" when the copy installed for offline use is that same release. "Offline
   copy not installed yet" after it means the app does not yet work offline
   (open it once more with a connection); "update ... ready: close and
   reopen" means a newer release has arrived, and the next launch runs it;
@@ -239,7 +239,8 @@ one chosen; the arrow keys, `Home` and `End` choose another in it.
 - **Sound**: the volume (the speaker at the top of the screen mutes it).
 - **Ambience**: None, Brook, Rain, Ocean, Waterfall or Drips behind the
   sand (the one you tap plays long enough to be heard), and its own level
-  under the cards while one is chosen.
+  under the cards while one is chosen, or while *At rest* is *Birds* (it sets
+  the birds' level too).
   When a glass starts, the sand is heard first: its sound comes up over
   about a second and a half. The ambience stays silent for about two
   seconds, then comes in slowly over about eight more, so it is at its
@@ -259,8 +260,9 @@ one chosen; the arrow keys, `Home` and `End` choose another in it.
   the lock, cut off). On a computer, where a window put behind
   others keeps its sound playing, there is nothing to come back from and
   nothing changes. A glass turned
-  over while it runs, and the turns of work and rest, are no start: the
-  ambience goes on through them as it is.
+  over while it runs, and the turn after a rest of work and rest, are no
+  start: the ambience goes on through them (softer while the glass stands
+  for a rest: *At rest*, below).
 - **Fade out before the end** (while an ambience is chosen): the ambience
   falls away over the glass's last minute, last 5 minutes or last 10 minutes
   (turned on, it starts at 5), so the glass ends in quiet; the sand and the
@@ -268,8 +270,9 @@ one chosen; the arrow keys, `Home` and `End` choose another in it.
   sand added or the glass turned brings it back up, softly. A glass shorter
   than twice the stretch fades over its last half instead (a 4-minute glass
   set to 5 minutes fades over its last 2), so it is heard whole for at least
-  its first half. In work and rest only the very end fades: between the
-  phases the ambience goes on as it is.
+  its first half. In work and rest only the very end fades, the end of the
+  last rest or of the long break: before it the ambience goes on, softer
+  through each rest.
 - **Sand sound**: six voicings of the falling sand.
 - **Sand**: how loud the sand's own sounds are (the stream, its grains, the
   glass ringing, thumps, slides and the slosh, with either sand), from 0 to
@@ -277,8 +280,10 @@ one chosen; the arrow keys, `Home` and `End` choose another in it.
   crack and its growth, a chip, the mend's hum and the air of a turning
   glass, so at 0 no creak warns of a crack. 100 is the sand as it has always
   been; the bowl and the ambience keep their own levels.
-- **End of the glass: Completion bowl**, a soft singing-bowl bloom when the
-  last grain falls. While it is on:
+- **End of the glass: Completion bowl**, a soft singing-bowl bloom when
+  time is up: as a glass's last grain falls and, in work and rest, also
+  when a rest runs out, where no grain falls (from 1.25.0; see *Work and
+  rest*). While it is on:
   - **Rings**: *Once* (as it always was), *Three times* (again about 8.5 s
     and 17 s later) or *Until a tap* (again every 8.5 s, for 10 minutes at
     most). While the bowl is still to ring again, the first tap anywhere, or
@@ -314,6 +319,11 @@ one chosen; the arrow keys, `Home` and `End` choose another in it.
   the sound around you on headphones or earbuds with both in, everything in
   its place; Drift also lets the water move slowly (see *Headphones* below,
   and its line for AirPods).
+- **At rest** (from 1.25.0): how the sound changes while the glass stands
+  for a rest of work and rest. *Softer* (as the app comes): the ambience is
+  heard lower and muffled. *Birds*: the water moves further away and two
+  distant birds sing now and then; tapping it lets you hear them for about
+  8 seconds. See *Work and rest* below.
 
 **Time**
 
@@ -352,7 +362,12 @@ one chosen; the arrow keys, `Home` and `End` choose another in it.
   hold 7, out 8). A breath begins with the in-breath when the glass starts,
   and the glow eases back to rest when the glass is paused, finished or
   reset. It works in Zen and Full Zen; with *Reduce Motion* the glow only
-  brightens and dims.
+  brightens and dims. A Calm pattern (see *Patterns* below) lights the glow
+  in its own rhythm, or keeps it off. While it does, the switch shows what
+  the glow does, with *Set by the pattern* and the pattern's name under it,
+  but your own setting and pace are kept. Touch either and the pattern ends,
+  and they rule again; the switch pressed asks for the other of what it
+  showed (on under Coherent breathing: off; off under a Quiet sit: on).
 - **Full Zen**: Zen hides the controls completely instead of dimming them
   (a pinch, `Esc` or a double-click of the background still brings them back).
 - **Touch: Haptics**: a light tick from taps on the glass, buttons and
@@ -364,11 +379,12 @@ one chosen; the arrow keys, `Home` and `End` choose another in it.
   Quartz; a colour of your own is kept for its swatch), the frame and its
   finish (walnut), layered sand, the sand's light (Sunlit), the background (Dark), the volume, the sand sound and the Sand level
   (100), the ambience, its level and its fade before the end (off), the
-  completion bowl, its Rings (Once) and the Bowl level (50), and Headphones
-  (Off) go back to how the
+  completion bowl, its Rings (Once) and the Bowl level (50), Headphones
+  (Off) and *At rest* (Softer) go back to how the
   app came; everything else stays as you set it (the grain, the
   glass's shape, the durations and the six quick durations, *Show when it
-  ends*, work and rest, breathing, Zen, the screen, haptics, Real motion,
+  ends*, work and rest with its long break, a pattern, breathing, Zen, the
+  screen, haptics, Real motion,
   Sound in silent mode, the mute button), and the running glass carries on.
   Sound in silent mode is kept because it is how the phone treats the app:
   put back on, it could make the phone ring in a quiet room.
@@ -385,52 +401,433 @@ launch with a connection fills the copy again. With a connection it says
 *Hourglass is updating. Open it again in a moment.*: the new release is
 on its way in. Close the app and open it again a little later.
 
+## Patterns
+
+Between the quick durations and **Custom** there is one more pill,
+**Patterns** (from 1.25.0): a rhythm on two levels, long high and short low,
+twice, on a phone; with its word in a wide window. It opens a sheet of nine
+named patterns in two groups. Each is a glass you could set yourself in
+**Custom**; the pill sets it in one tap, and under a **?** it says what the
+pattern is, where it comes from and how well it is supported. A row shows
+the pattern's name and, on the right, its timing in figures (`×4+15` for
+25/5; `4·6` and `5 min` for Coherent breathing; `×4` for 4-7-8 breathing),
+left empty where the name is the timing. A screen reader hears the timing in
+words: *Coherent breathing, in 4, out 6, 5 minutes*; *Box breathing, in 4,
+hold 4, out 4, hold 4, 5 minutes*; *4-7-8 breathing, four breaths, 1 minute
+16 seconds*.
+
+**Focus**, work and then rest (see *Work and rest* below):
+
+- *25/5*: 25 minutes of work and 5 of rest, four rounds, the last rest a
+  long break of 15 minutes. The row is called by its figures, like its
+  neighbours. It is known as the Pomodoro Technique®. Pomodoro Technique® is
+  a trademark claimed by Francesco Cirillo; this app is not affiliated with
+  or endorsed by him, and its card says so.
+- *52/17*: 52 minutes of work, then 17 of rest.
+- *50/10*: 50 minutes, then 10.
+- *90/20*: 90 minutes, then 20.
+
+**Calm**, one glass with no rest and a light of its own:
+
+- *Coherent breathing*: 5 minutes; the glow swells for 4 s and fades for 6.
+- *Box breathing*: 5 minutes; in 4 s, hold 4, out 4, hold 4. The five
+  minutes end as an out-breath ends.
+- *4-7-8 breathing*: 1 minute 16 seconds: four breaths of in 4 s, hold 7,
+  out 8.
+- *Cyclic sighing*: 5 minutes; the glow swells halfway in 2.5 s, to the full
+  in 1 s more (the top-up), and fades over 6.5 s. This timing is the app's
+  own, as its card says.
+- *Quiet sit*: 10 minutes, with the glow off.
+
+**Choosing.** Tap a name: the sheet closes, and the glass is filled with the
+pattern and waits for Start or a tap, whatever it was doing (a running glass
+gives way to it, as to any new duration). Nothing starts by itself. While a
+pattern is the glass's, the pill's strokes and its ring take the sand's
+accent colour. It is not filled: the figures stay where they always are, on
+**Custom** (`25·5 ×4+15`, `52·17`, `01:16`; `25·5 ×4+` on a phone 340 px
+wide or less) or on the quick pill of that
+length (Coherent breathing's five minutes, a Quiet sit's ten). A screen
+reader hears the pill as *Patterns: 25/5*, and in the sheet the pattern in
+use is marked by its name alone, in the accent colour. The pattern is saved
+with the glass: closed and opened again, the app still has it, started or
+not.
+
+**The ?.** Every row, and each group's heading, has a small **?** of its
+own. It never chooses anything. A press folds a short card open under the
+row and keeps it open; a second press folds it away, and opening another
+folds the first. With a mouse or a pen, resting on any **?** for a fifth of
+a second shows that row's card for as long as the pointer stays on the **?**
+or on the card. It is laid over the list beside its row, clear of the **?**
+column, so nothing under the pointer moves, the sheet does not scroll and a
+card held open stays open; a press on that **?** holds it. A finger never
+hovers, it presses, and a keyboard or a screen reader uses the press alone.
+`Esc` folds an open card first and
+closes the sheet the next time. On a short screen the sheet scrolls inside
+itself, and a card opened by a press is brought into view. A card gives, in
+this order: how well the pattern is supported (one of the seven labels
+below), a few sentences on what it is and who it comes from, a caution where
+one is due, and its source by name. 25/5 has one more line at the top.
+There are no links in a card; the full references are under *Sources* at
+the end of this section.
+
+**What the labels mean.** Each says no more than its pattern's record does.
+
+- *Tested in small studies* (25/5, Box breathing, 4-7-8 breathing): the
+  pattern itself has been tested, but only in a few small studies. For 25/5
+  and 4-7-8 breathing their results are mixed; in one trial Box breathing
+  did no better than brief meditation.
+- *A company's own data* (52/17): the figures are what one time-tracking
+  company reported of its own users, ranked by its own score. They are not
+  peer-reviewed, and its later data gave other figures.
+- *A convention, no single source* (50/10): a common rule of thumb with no
+  single author, not tested as a timer pattern.
+- *An idea from research, not tested as a timer* (90/20): drawn from an idea
+  of a roughly 90-minute rest–activity cycle that is clear in sleep but
+  disputed when awake. The break rule made from it has not been tested as a
+  timer.
+- *Tested in trials, mostly with biofeedback* (Coherent breathing): trials
+  show modest drops in stress and anxiety, but mostly with biofeedback and
+  weeks of practice. A fixed pace without biofeedback, as here, is less
+  studied.
+- *Tested in one small trial* (Cyclic sighing): one small trial, in 2023.
+- *Taught programmes tested in trials* (Quiet sit): what the randomised
+  trials tested were taught meditation programmes. A plain silent sit is
+  less studied.
+
+**The two groups' notes**, as their **?** gives them:
+
+- *Focus*: "Short breaks tend to leave people less tired and more energetic,
+  but their effect on how much gets done is small or unclear. In small
+  student studies, fixed breaks and breaks taken at will have each come out
+  ahead; no schedule is proven best."
+- *Calm*: "Breathing exercises have been tested in small randomised trials.
+  Taken together, they show a small-to-moderate drop in reported stress, but
+  the patterns are rarely compared with each other, and none is a
+  treatment."
+
+**Custom afterwards.** A pattern only fills **Custom** in, and Custom still
+changes anything. A Focus pattern stays the glass's while its four figures
+(work, rest, rounds and long break) are as it set them. A Calm pattern stays
+at any length, as long as no rest is added: ten minutes of Coherent
+breathing or a twenty-minute sit are set in Custom, and the pattern and its
+light stay. A quick pill, a link that sets the time (`?t=`), or a Custom
+**Set** that breaks this ends the pattern, and the pill's ring is plain
+again; the glass is then one of your own, as 25/5 with a long break of 30
+minutes is.
+
+**The light.** Coherent breathing, Box breathing, 4-7-8 breathing and Cyclic
+sighing light the breathing glow (Tune, Time, *Breathing pace*) in their own
+rhythm while the glass runs, whether your own switch is on or off. A Quiet
+sit keeps the glow off, whether it is on or off. A Focus pattern leaves the
+glow to your own setting. Your own switch and pace are never changed by a
+pattern: they are in Tune as you left them, and they rule again when the
+pattern ends, or as soon as you touch the switch or one of its three paces,
+which ends a Calm pattern (the glass keeps its time). While a Calm pattern
+runs, the *Breathing pace* switch in Tune shows the pattern's light, with the
+line *Set by the pattern:* and the pattern's name under it, and one press of
+the switch ends the pattern.
+
+### Sources
+
+For each pattern, the work its card names and the studies its label rests
+on. Each was read in full or as its abstract, except where its line says
+otherwise: one book was not opened and is known from its 1991 review, one
+paper was read only as its one-sentence abstract, and one 2014 article was
+read in another site's republication.
+
+*25/5*
+
+- Cirillo F. The Pomodoro Technique. Self-published paper, 2006 (read:
+  version 1.3, 2007, English translation).
+- Cirillo F. Pomodoro® Trademark Guidelines. pomodorotechnique.com.
+- Biwer F, Wiradhany W, Oude Egbrink MGA, de Bruin ABH. Understanding effort
+  regulation: Comparing 'Pomodoro' breaks and self-regulated breaks. Br J
+  Educ Psychol 2023;93(Suppl 2):353-367. doi:10.1111/bjep.12593
+- Smits EJC, Wenzel N, de Bruin A. Investigating the Effectiveness of
+  Self-Regulated, Pomodoro, and Flowtime Break-Taking Techniques Among
+  Students. Behav Sci 2025;15(7):861. doi:10.3390/bs15070861
+- Göksu A, Wiradhany W, de Bruin ABH. When to Take a Break: Comparing
+  Effects of Systematic Short (Pomodoro) and Self-Regulated Breaks on
+  Subjective Experience and Actual Learning. Behav Sci 2026;16(7):1158.
+  doi:10.3390/bs16071158
+- Ogut E. Assessing the efficacy of the Pomodoro technique in enhancing
+  anatomy lesson retention during study sessions: a scoping review. BMC
+  Medical Education 2025;25(1):1440. doi:10.1186/s12909-025-08001-0
+
+*52/17*
+
+- The Daily Muse. The Odd Work-Break Ratio That's Great for Productivity.
+  Mashable, 1 Aug 2014 (Mashable's republication of DeskTime's Daily Muse
+  article).
+- DeskTime. Article on the 52/17 finding. The Daily Muse, 2014 (not
+  opened: the site refused the request; read in the republication above).
+- Gifford J. Does the 52-17 rule really hold up? DeskTime blog, 2024.
+- Strelca A. Productivity research, experiments and statistics: DeskTime's
+  best findings. DeskTime blog, 2021.
+- Udinmwen E. Some employers won't like this: the most productive staff are
+  working shorter sprints and taking longer breaks. TechRadar Pro, 2025.
+- Sipola I. 10 productivity research studies from 2025 you should know.
+  DeskTime blog, 2025.
+
+*50/10*
+
+- Health and Safety Executive. Work with display screen equipment: Guidance
+  on Regulations (L26), 2nd edition, 2003, paragraph 62.
+- Galinsky TL, Swanson NG, Sauter SL, Hurrell JJ, Schleifer LM. A field
+  study of supplementary rest breaks for data-entry operators. Ergonomics
+  2000;43(5):622-638. doi:10.1080/001401300184297
+- Galinsky T, Swanson N, Sauter S, Dunkin R, Hurrell J, Schleifer L.
+  Supplementary breaks and stretching exercises for data entry operators: a
+  follow-up field study. Am J Ind Med 2007;50(7):519-527.
+  doi:10.1002/ajim.20472
+
+*90/20*
+
+- Kleitman N. Basic rest-activity cycle - 22 years later. Sleep
+  1982;5(4):311-317. doi:10.1093/sleep/5.4.311 (abstract only: the
+  one-sentence summary on the publisher's page; the full text is behind a
+  paywall and was not opened).
+- Kirkus Reviews. The 20-Minute Break, by Ernest Lawrence Rossi with David
+  Nimmons (review). Kirkus Reviews, 1 Aug 1991.
+- Rossi EL, with Nimmons D. The 20-minute break. Los Angeles: J.P. Tarcher,
+  1991 (not opened; known from the review above).
+- Rossi E, Lippincott B. The Wave Nature of Being: Ultradian Rhythms and
+  Mind-Body Communication. In: Lloyd D, Rossi E, eds. Ultradian Rhythms in
+  Life Processes. Springer-Verlag, 1992:371-402 (read in part, in the
+  author's own posted copy: the passages on the cycle and the rest period).
+- Rossi EL. The Symptom Path to Enlightenment (interview). ernestrossi.com,
+  1996, updated 2002 (two answers read in full).
+- Ericsson KA, Krampe RT, Tesch-Römer C. The role of deliberate practice in
+  the acquisition of expert performance. Psychological Review
+  1993;100(3):363-406. doi:10.1037/0033-295X.100.3.363
+- Neubauer AC, Freudenthaler HH. Ultradian rhythms in cognitive performance:
+  no evidence for a 1.5-h rhythm. Biological Psychology 1995;40(3):281-298.
+  doi:10.1016/0301-0511(95)05121-p
+- Lavie P. Ultradian rhythms in arousal - the problem of masking.
+  Chronobiology International 1989;6(1):21-28.
+  doi:10.3109/07420528909059139
+- Garcia-Rill E, Luster B, Mahaffey S, et al. Pedunculopontine Gamma Band
+  Activity and Development. Brain Sci 2015;5(4):546.
+  doi:10.3390/brainsci5040546 (the open full text, its section on the cycle).
+- Schulz P. Biological clocks and the practice of psychiatry. Dialogues Clin
+  Neurosci 2007;9(3):237-255. doi:10.31887/DCNS.2007.9.3/pschulz (the open
+  full text, its section on ultradian rhythms).
+
+*Coherent breathing*
+
+- Lehrer PM, Vaschillo E, Vaschillo B. Resonant frequency biofeedback
+  training to increase cardiac variability: rationale and manual for
+  training. Appl Psychophysiol Biofeedback 2000;25(3):177-191.
+  doi:10.1023/a:1009554825745
+- Lehrer PM, Gevirtz R. Heart rate variability biofeedback: how and why does
+  it work? Front Psychol 2014;5:756. doi:10.3389/fpsyg.2014.00756
+- Vaschillo EG, Vaschillo B, Lehrer PM. Characteristics of resonance in
+  heart rate variability stimulated by biofeedback. Appl Psychophysiol
+  Biofeedback 2006;31(2):129-142. doi:10.1007/s10484-006-9009-3
+- Lehrer P, Kaur K, Sharma A, et al. Heart Rate Variability Biofeedback
+  Improves Emotional and Physical Health and Performance: A Systematic
+  Review and Meta Analysis. Appl Psychophysiol Biofeedback
+  2020;45(3):109-129. doi:10.1007/s10484-020-09466-z
+- Goessl VC, Curtiss JE, Hofmann SG. The effect of heart rate variability
+  biofeedback training on stress and anxiety: a meta-analysis. Psychol Med
+  2017;47(15):2578-2586. doi:10.1017/S0033291717001003
+- Steffen PR, Austin T, DeBarros A, Brown T. The Impact of Resonance
+  Frequency Breathing on Measures of Heart Rate Variability, Blood Pressure,
+  and Mood. Front Public Health 2017;5:222. doi:10.3389/fpubh.2017.00222
+- Van Diest I, Verstappen K, Aubert AE, et al. Inhalation/Exhalation ratio
+  modulates the effect of slow breathing on heart rate variability and
+  relaxation. Appl Psychophysiol Biofeedback 2014;39(3-4):171-180.
+  doi:10.1007/s10484-014-9253-x
+- Birdee G, Nelson K, Wallston K, et al. Slow breathing for reducing stress:
+  The effect of extending exhale. Complement Ther Med 2023;73:102937.
+  doi:10.1016/j.ctim.2023.102937
+- Marchant J, Khazan I, Cressman M, Steffen P. Comparing the Effects of
+  Square, 4-7-8, and 6 Breaths-per-Minute Breathing Conditions on Heart Rate
+  Variability, CO2 Levels, and Mood. Appl Psychophysiol Biofeedback
+  2025;50(2):261-276. doi:10.1007/s10484-025-09688-z
+
+*Box breathing*
+
+- Divine M. The Breathing Technique a Navy SEAL Uses to Stay Calm and
+  Focused. Time, 4 May 2016 (read in full, but only through a page-fetch
+  tool; it could not be downloaded directly).
+- Divine M. Be Aware! The 4th mountain of SEALFIT. SEALFIT blog, 14 Aug
+  2012.
+- Ryan G. Box Breathing. Police Magazine, 2017.
+- Balban MY, Neri E, Kogon MM, et al. Brief structured respiration practices
+  enhance mood and reduce physiological arousal. Cell Rep Med
+  2023;4(1):100895. doi:10.1016/j.xcrm.2022.100895
+- Röttger S, Theobald DA, Abendroth J, Jacobsen T. The Effectiveness of
+  Combat Tactical Breathing as Compared with Prolonged Exhalation. Appl
+  Psychophysiol Biofeedback 2021;46(1):19-28. doi:10.1007/s10484-020-09485-w
+- Marchant et al. 2025, as above.
+
+*4-7-8 breathing*
+
+- Weil A. 4-7-8 Breath (patient handout). Andrew Weil Center for Integrative
+  Medicine, University of Arizona.
+- Aktaş GK, İlgin VE. The Effect of Deep Breathing Exercise and 4-7-8
+  Breathing Techniques Applied to Patients After Bariatric Surgery on
+  Anxiety and Quality of Life. Obes Surg 2023;33(3):920-929.
+  doi:10.1007/s11695-022-06405-1
+- Vierra J, Boonla O, Prasertsri P. Effects of sleep deprivation and 4-7-8
+  breathing control on heart rate variability, blood pressure, blood
+  glucose, and endothelial function in healthy young adults. Physiol Rep
+  2022;10(13):e15389. doi:10.14814/phy2.15389
+- Marchant et al. 2025, as above.
+
+*Cyclic sighing*
+
+- Balban MY, Neri E, Kogon MM, Weed L, Nouriani B, Jo B, Holl G, Zeitzer JM,
+  Spiegel D, Huberman AD. Brief structured respiration practices enhance
+  mood and reduce physiological arousal. Cell Rep Med 2023;4(1):100895.
+  doi:10.1016/j.xcrm.2022.100895
+
+*Quiet sit*
+
+- Goyal M, Singh S, Sibinga EMS, et al. Meditation programs for
+  psychological stress and well-being: a systematic review and
+  meta-analysis. JAMA Intern Med 2014;174(3):357-368.
+  doi:10.1001/jamainternmed.2013.13018
+- Basso JC, McHale A, Ende V, Oberlin DJ, Suzuki WA. Brief, daily meditation
+  enhances attention, memory, mood, and emotional regulation in
+  non-experienced meditators. Behav Brain Res 2019;356:208-220.
+  doi:10.1016/j.bbr.2018.08.023
+- Farias M, Maraldi E, Wallenkampf KC, Lucchetti G. Adverse events in
+  meditation practices and meditation-based therapies: a systematic review.
+  Acta Psychiatr Scand 2020;142(5):374-393. doi:10.1111/acps.13225
+
+*The Focus note*
+
+- Albulescu P, Macsinga I, Rusu A, Sulea C, Bodnaru A, Tulbure BT. "Give me
+  a break!" A systematic review and meta-analysis on the efficacy of
+  micro-breaks for increasing well-being and performance. PLoS One
+  2022;17(8):e0272460. doi:10.1371/journal.pone.0272460
+- The three student studies listed under 25/5 (Biwer 2023, Smits 2025, Göksu
+  2026).
+
+*The Calm note*
+
+- Fincham GW, Strauss C, Montero-Marin J, Cavanagh K. Effect of breathwork
+  on stress and mental health: A meta-analysis of randomised-controlled
+  trials. Sci Rep 2023;13(1):432. doi:10.1038/s41598-022-27247-y
+- Laborde S, Allen MS, Borges U, et al. Effects of voluntary slow breathing
+  on heart rate and heart rate variability: A systematic review and a
+  meta-analysis. Neurosci Biobehav Rev 2022;138:104711.
+  doi:10.1016/j.neubiorev.2022.104711
+
 ## Work and rest
 
-The Custom duration sheet has two more rows under the dial. **Then rest** adds
+The Custom duration sheet has more rows under the dial. **Then rest** adds
 a rest of 1 to 60 minutes after the dial's time (Off by default; hold + or −
 to run through the numbers). Once a rest is set, **Rounds** says how often the
-pair is repeated, 1 to 12. The Set button and the Custom pill say what is set:
-`Set 25:00, rest 5, ×4` and `25·5 ×4`.
+pair is repeated, 1 to 12, and **Long break** (Off, or 1 to 60 minutes; from
+1.25.0) can take the place of the last rest, with two rounds or more (until
+then the row says so: *with 2 rounds or more*). The
+Set button and the Custom pill say what is set: `Set 25:00, rest 5, ×4` and
+`25·5 ×4`; with a long break, `Set 25:00, rest 5, ×4, long 15` and
+`25·5 ×4+15` (`25·5 ×4+` on a phone 340 px wide or less). The Focus
+patterns of the **Patterns** pill (above) are such
+glasses, set in one tap.
 
 A sequence is rounds × (work, then rest). The readout counts down the phase
 that is running, and the line under it names it: *Work · 2 of 4*, *Rest · 2 of
-4* (just *Work* and *Rest* for a single round). When a phase that is not the
-last runs out, a soft bowl sounds as its last grain lands (the completion
-bowl, lighter and shorter, and only with *Completion bowl* on), the glass
-turns itself over with the Flip button's unhurried half turn, and the next
-phase starts as the turn ends. It is the same sand, timed to the new length:
-through a 5 minute rest it runs five times as fast as through the 25 minutes
-before it. The last phase ends as any glass does. The turn leaves the view
-as it is, in Zen or out of it. With *Reduce Motion* the glass does
-not turn: the sand fades away below and returns above, in the same time.
+4* (just *Work* and *Rest* for a single round), and *Long break* for the
+last rest where one is set.
 
-Pause and resume work inside a phase; paused between two phases, the turn
-waits, and turned over there, by hand or by **Flip**, the glass goes on to
-the next phase (paused, as it was), its time rolling up from `00:00.0` to
-that phase's as it turns (from 1.22.1 by hand too; before, a hand's turn
-jumped at half a turn to the time of the phase that had ended, and back as
-it landed). **Flip**, or a turn by hand, swaps the time within the phase as on any
-glass and skips nothing; **Sand** adds time to the phase. **Reset** goes back
-to the start of the sequence, not started. A finished sequence turned over, by
-hand, by **Flip** or by the phone (*Real motion*), goes back to its first glass
-and waits there for Start or a tap. Turned by hand or by **Flip**, its time
-rolls up to the first glass's as it turns and lands there (from 1.22.1;
-before, it rolled to the last phase's time and jumped to the first glass's
-as the turn landed); turned by the phone, it steps to it, as before. A preset, or a
-custom time with rest Off, ends the sequence.
+**The standing glass** (from 1.25.0). When a work phase runs out, a soft bowl
+sounds as its last grain lands (the completion bowl, lighter and shorter, and
+only with *Completion bowl* on) and the rest begins at once. The glass does
+not turn: it stands with its sand below, nothing falls, and only the readout
+counts the rest. (Until 1.25.0 the glass turned itself over here and ran the
+rest as sand too, the same sand at another pace.) When the rest runs out the
+soft bowl sounds again, the glass turns itself over with the Flip button's
+unhurried half turn, and the next work starts as the turn ends. The last
+rest, or the long break in its place, ends as any glass does, with the
+completion bowl and its *Rings*; its sand is below already. The turn leaves
+the view as it is, in Zen or out of it. With *Reduce Motion* nothing moves
+when a rest begins, and when it ends the glass does not turn: the sand fades
+away below and returns above, in the same time.
+
+The first time a rest begins after the app is opened, a note says *Resting.
+Flip to start the next round* (in the last rest or the long break, *Resting.
+Flip to start again*). In a rest:
+
+- **Flip**, a turn of the glass by hand, or the phone turned over (*Real
+  motion*) is back to work at once: the next round begins, with no bowl. In
+  the last rest or the long break the whole sequence begins again at round
+  1, with no completion bowl. By **Flip** or by hand the readout rolls from
+  the rest's time to the work's as the glass turns; turned by the phone, it
+  steps to it. By **Flip** or by hand the next work runs, even out of a
+  paused rest, but Pause pressed while the glass turns leaves it paused.
+  Turning the phone over in a rest starts the next round, and a paused glass
+  stays paused. A hand that takes the glass past half a turn and brings it
+  back leaves the rest and its time as they were.
+- **Sand** adds none: a tap or a hold on it says *Resting until the next
+  round* (in the last rest or the long break, *Resting until time is up*).
+- Pause stops the rest's clock and Start takes it up again. **Reset** goes
+  back to the start of the sequence, not started. *Keep screen awake* holds
+  through a rest, and *Show when it ends* gives the rest's end (*Rest · 1 of
+  4 · ends 14:40*).
+- A phone lying on its side (*Real motion*) stops a work phase's clock, as it
+  stops any glass's, but not a rest's: no sand is waiting to fall.
+
+**The sound of a rest** (from 1.25.0). No sand falls in a rest, so the sand
+is silent. The ambience goes on, changed as *At rest* in Tune's Sound tab
+says:
+
+- *Softer* (as the app comes): the ambience is heard lower and muffled. It
+  sinks over a few seconds as the rest begins and comes back as the glass
+  turns for the next work.
+- *Birds*: the water moves further away, and two distant birds sing now and
+  then, one low and fluting, one high and quick, a phrase at a time with
+  silences of several seconds between. With no ambience chosen the birds
+  sing alone. Like every sound of the app they are synthesised on the
+  device, the first time they are needed (a glass with a rest set or
+  started while *Birds* is chosen, or *Birds* tapped in Tune) and never as
+  the app opens, nor before your first touch. They were set by measurement,
+  not yet by ear, which is why *Softer* is how the app comes.
+
+With *Softer* and no ambience a rest is silent. After the last rest the
+rest's sound stays while the ambience fades away under the bowl, so the
+water never comes back up as the glass ends. With the page hidden, some
+browsers slow a page that makes no sound, and the bowl at the end of such a
+rest can then come a little late. The fade before the end, the mute button,
+the volume and a pause act on a rest's sound as on any other, and a rest
+that begins or ends while the page is hidden changes the sound at its time,
+where the browser keeps the page's sound playing.
+
+Outside a rest the glass is as it was. Pause and resume work inside a phase.
+**Flip**, or a turn by hand, swaps the time within a work phase as on any
+glass and skips nothing; **Sand** adds time to it. Paused between a rest and
+the next work, after the bowl and before the turn, the turn waits; turned
+over there, by hand or by **Flip**, the glass goes on to the next work
+(paused, as it was), its time rolling up from `00:00.0` to that work's as it
+turns (from 1.22.1 by hand too; before, a hand's turn jumped at half a turn
+to the time of the phase that had ended, and back as it landed). A finished
+sequence turned over, by hand, by **Flip** or by the phone (*Real motion*),
+goes back to its first glass and waits there for Start or a tap. Turned by
+hand or by **Flip**, its time rolls up to the first glass's as it turns and
+lands there (from 1.22.1; before, it rolled to the last phase's time and
+jumped to the first glass's as the turn landed); turned by the phone, it
+steps to it, as before. A quick pill, or a custom time with rest Off, ends
+the sequence, and so does a link that sets the time (`?t=`), which also
+takes the long break away.
 
 The wall clock stays the master here too. If the page was hidden or the phone
 asleep through one or more phase ends, no turn is replayed: on return the
-glass is in the right phase with the right time left and its sand in place,
-and at most one soft bowl sounds, only if the last phase end was a few seconds
-ago. A reload restores a running or paused sequence the same way, also a
-glass paused before a grain fell and then turned over, at its whole time
-(from 1.22.1; before, a reload took it to be between two phases, and Start
-went on to the next). On an iPhone
-a locked screen stops the page, so the bowl between phases is heard only while
-the app is on screen (*Keep screen awake* is on by default while the sand is
-flowing).
+glass is in the right phase with the right time left and its sand in place
+(below, if that phase is a rest), and at most one soft bowl sounds, only if
+the last phase end was a few seconds ago. A reload restores a running or
+paused sequence the same way, a rest as a standing rest; also a glass paused
+before a grain fell and then turned over, at its whole time (from 1.22.1;
+before, a reload took it to be between two phases, and Start went on to the
+next). A session saved by a version before 1.25.0 in the middle of a rest,
+its sand still running then, comes back as a standing rest with the time it
+had; one saved as the glass turned after a work comes back as the rest that
+began at that moment. On an iPhone a locked screen stops the page, so the
+bowl between phases is heard only while the app is on screen (*Keep screen
+awake* is on by default while the glass runs).
 
 ## Playing with the glass
 
