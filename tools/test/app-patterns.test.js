@@ -2501,7 +2501,7 @@ async function idsCase(env, routes) {
     ['pour', 'POUR', pourCase, [OLD_APP]],
     ['fliprest', 'FLIPREST', flipRest, [
       { name: OLD_APP.name, route: OLD_APP.route, checks: ['r', 'roll', 'rp', 'last'] },
-      { name: 'a fault: swapEnds swaps the time in a rest too', route: fault([['if (!resting()) T.rem = there;', 'T.rem = there;']]), checks: ['back'] }]],
+      { name: 'a fault: swapEnds swaps the time in a rest too', route: fault([['    if (!resting()) T.rem = there;\n    flip.swapped = !flip.swapped;', '    T.rem = there;\n    flip.swapped = !flip.swapped;']]), checks: ['back'] }]],
     ['fliprest', 'FLIPREST', tiltRest, [{ name: OLD_APP.name, route: OLD_APP.route, checks: ['tilt'] }]],
     ['side', 'SIDE', side, [
       { name: 'a fault: on its side the clock stands in a rest too', route: fault([['(!resting() && grav.on && sim.gy < 0.7)', '(grav.on && sim.gy < 0.7)']]), checks: ['rest'] },
