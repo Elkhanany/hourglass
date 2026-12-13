@@ -331,6 +331,8 @@ var DRIVE = [
   ['sound in silent mode: on', click('#opt-silent')],
   ['headphones, spatial: on', click('#opt-spatial')],
   ['headphones, spatial: off', click('#opt-spatial')],
+  ['at rest: birds', click('#rest-sound [data-rest-sound="birds"]')],
+  ['at rest: softer', click('#rest-sound [data-rest-sound="soft"]')],
   ['quick duration 1: its dial opened', click('#quick [data-quick="0"]')],
   ['quick duration 1: the dial turned to 2 minutes', dial('#wheel-min', 2)],
   ['quick duration 1: set to 2 minutes', click('#custom-set')],
