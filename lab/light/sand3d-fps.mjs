@@ -69,6 +69,11 @@ const QUICK = Q.get('quick') === '1', STILL = Q.get('still') === '1';
 /** ?offscreen=1: the light draws into a texture, the canvas left unconfigured (a headless browser loses its device presenting one; test.mjs's switch). */
 const OFFSCREEN = Q.get('offscreen') === '1';
 const TIER = Q.has('tier') && Number.isFinite(+Q.get('tier')) ? +Q.get('tier') : null;
+/** Switches for narrowing a failure down by hand, each said in the report: ?only=flat (the 3D sand never asked for: two flat runs),
+ *  ?bursts=0 (no bursts: frames a second only), ?scale=0.25-1 (the drawing at that share of the screen's pixels each way),
+ *  ?ledger=0 (this page's device not wrapped: nothing counted). */
+const ONLY_FLAT = Q.get('only') === 'flat', NO_BURSTS = Q.get('bursts') === '0', LEDGER = Q.get('ledger') !== '0';
+const SCALE = Q.has('scale') && Number.isFinite(+Q.get('scale')) ? Math.max(0.25, Math.min(1, +Q.get('scale'))) : 1;
 /** The phases' times, ms (?quick=1: seconds in all). */
 const SETTLE = QUICK ? 600 : 2000, MEASURE = QUICK ? 2000 : 8000;
 /** The bursts: small and big frames (big = small + 30: the occupancy's period), rounds of each after one of each to warm. */
@@ -86,7 +91,7 @@ const FITS_MS = 12, FRAME_MS = 1000 / 60;
 /** The display's frame at or above this (ms): drawing at 30 a second, as Low Power Mode makes an iPhone. */
 const LOW_POWER_MS = 25;
 /** This page's own stamp, in the copied text: raised whenever what it measures or how changes. */
-const PAGE_STAMP = 'frame-rate page 2';
+const PAGE_STAMP = 'frame-rate page 3';
 /** Per drawing, the two runs differ by more than this share: said (the phone may have warmed up). */
 const RUNS_APART = 0.25;
 const LOW_SAYS = 'This phone is drawing at 30 frames a second: Low Power Mode may be on. Turn it off and measure again.';
@@ -149,7 +154,108 @@ let wakeNote = '';
 /** The display drew at 30 a second before the tap (M.cadence of the last frames: Low Power Mode). */
 let lowBefore = false, runAt = '';
 const fail = s => { errors.push(s); console.warn('sand3d-fps: ' + s); };
-const say = s => { $('line').textContent = s && runOn && wakeNote ? s + ' ' + wakeNote : s; };
+const say = s => { const t = s && runOn && wakeNote ? s + ' ' + wakeNote : s; $('line').textContent = t; if (t) lastLine = t; };
+
+/* ---- what the page did and asked, for the report: the step log, the breadcrumb, the ledger ---- */
+let tapAt = null, lastLine = '', plainNow = 'starting the page', stepNow = 'boot', runIndex = -1, qualityNow = 'flat';
+let everHidden = false, lostInfo = null, lostIn = '', leaving = false;
+/** The step log: { t (ms since the page loaded), tap (ms since the tap, or null), what }; the first 40 kept and the newest. */
+const STEPS = [], STEP_MAX = 600;
+function step(what, plain) {
+  try {
+    if (plain) plainNow = plain;
+    stepNow = what;
+    const t = nowMs();
+    STEPS.push({ t, tap: tapAt === null ? null : t - tapAt, what });
+    if (STEPS.length > STEP_MAX) STEPS.splice(40, STEPS.length - STEP_MAX);
+    if (runOn) crumbWrite();
+  } catch (e) { /* (the log never breaks the run) */ }
+}
+/** The breadcrumb (localStorage): the newest state of a run under way, kept if the tab is killed; read at the next open. */
+const CRUMB = 'hourglass-sand3d-fps:run';
+function crumbWrite() {
+  try { localStorage.setItem(CRUMB, JSON.stringify({ stamp: PAGE_STAMP, when: new Date().toISOString(), runAt, step: stepNow, plain: plainNow, run: runIndex, quality: qualityNow,
+    bytes: led.bytes, peak: led.peak, submits: led.submits, maxFlight: led.maxFlight })); } catch (e) { /* (storage refused) */ }
+}
+function crumbClear() { try { localStorage.removeItem(CRUMB); } catch (e) { /* (storage refused) */ } }
+function crumbRead() { try { const v = localStorage.getItem(CRUMB); return v ? JSON.parse(v) : null; } catch (e) { return null; } }
+/** An earlier open's run that did not finish (its breadcrumb), or null. */
+const prevRun = crumbRead();
+const prevSays = () => prevRun ? `The run before this one stopped at: ${prevRun.step} (${prevRun.plain}), ${prevRun.when}; run ${prevRun.run + 1}, quality ${prevRun.quality}; ${mb(prevRun.bytes)} alive (peak ${mb(prevRun.peak)}), ${prevRun.submits} submits, at most ${prevRun.maxFlight} in flight` : '';
+/**
+ * The ledger: what this page's device was asked for. Only this page's device object is wrapped (createTexture, createBuffer,
+ * queue.submit, a buffer's mapAsync): the light and the solver are not read. Bytes are estimated (width x height x layers x
+ * bytes a texel, x 4/3 with mips, x samples); destroy() and the garbage collector subtract. All in try/catch; ?ledger=0: off.
+ */
+const led = { on: LEDGER, bytes: 0, peak: 0, made: 0, alive: new Map(), submits: 0, maps: 0, seq: 0, doneSeq: 0, maxFlight: 0, errors: 0 };
+const BPP = { r8unorm: 1, rg8unorm: 2, r16float: 2, depth16unorm: 2, stencil8: 1, rgba8unorm: 4, 'rgba8unorm-srgb': 4, bgra8unorm: 4, 'bgra8unorm-srgb': 4,
+  rgb10a2unorm: 4, rg11b10ufloat: 4, r32float: 4, r32uint: 4, r32sint: 4, rg16float: 4, depth24plus: 4, 'depth24plus-stencil8': 4, depth32float: 4,
+  rgba16float: 8, rgba16uint: 8, rg32float: 8, rg32uint: 8, rgba32float: 16, rgba32uint: 16 };
+const mb = b => n((+b || 0) / 1048576, 1) + ' MB';
+function texBytes(d) {
+  const z = d.size, a = Array.isArray(z) || (z && typeof z.length === 'number');
+  const w = a ? z[0] : z.width, h = a ? (z[1] || 1) : (z.height || 1), l = a ? (z[2] || 1) : (z.depthOrArrayLayers || 1);
+  return w * h * l * (BPP[d.format] || 4) * ((d.mipLevelCount || 1) > 1 ? 4 / 3 : 1) * (d.sampleCount || 1);
+}
+let ledId = 0;
+const ledGone = typeof FinalizationRegistry === 'function' ? new FinalizationRegistry(id => ledDrop(id)) : null;
+function ledDrop(id) { const r = led.alive.get(id); if (r) { led.bytes -= r.bytes; led.alive.delete(id); } }
+function ledTrack(o, kind, label, bytes, format) {
+  const id = ++ledId, rec = { kind, label: label || '(no label)', bytes: +bytes || 0, format: format || '' };
+  led.alive.set(id, rec); led.bytes += rec.bytes; led.peak = Math.max(led.peak, led.bytes); led.made++;
+  if (ledGone) ledGone.register(o, id);
+  const d = o.destroy.bind(o);
+  o.destroy = function () { try { ledDrop(id); } catch (e) { led.errors++; } return d(); };
+}
+function wrapDevice(dev) {
+  if (!led.on) return;
+  try {
+    const ct = dev.createTexture.bind(dev), cb = dev.createBuffer.bind(dev), q = dev.queue, sub = q.submit.bind(q), osd = q.onSubmittedWorkDone.bind(q);
+    dev.createTexture = function (d) { const t = ct(d); try { ledTrack(t, 'texture', d && d.label, texBytes(d), d && d.format); } catch (e) { led.errors++; } return t; };
+    dev.createBuffer = function (d) {
+      const b = cb(d);
+      try { ledTrack(b, 'buffer', d && d.label, d && d.size, ''); const m = b.mapAsync.bind(b); b.mapAsync = function (...a) { led.maps++; return m(...a); }; } catch (e) { led.errors++; }
+      return b;
+    };
+    q.submit = function (c) {
+      const r = sub(c);
+      try { led.submits++; const id = ++led.seq; led.maxFlight = Math.max(led.maxFlight, led.seq - led.doneSeq); osd().then(() => { led.doneSeq = Math.max(led.doneSeq, id); }, () => {}); } catch (e) { led.errors++; }
+      return r;
+    };
+  } catch (e) { led.errors++; }
+}
+function ledgerSays() {
+  if (!led.on) return 'Ledger: off (?ledger=0)';
+  const top = [...led.alive.values()].sort((a, b) => b.bytes - a.bytes).slice(0, 5).map(r => `${r.label} (${r.kind}${r.format ? ' ' + r.format : ''}) ${mb(r.bytes)}`);
+  return `Ledger: ${led.made} textures and buffers made, ${led.alive.size} alive, ${mb(led.bytes)} alive now (peak ${mb(led.peak)}); ${led.submits} submits, ${led.maps} mapAsync, ` +
+    `${led.seq - led.doneSeq} in flight now (most ever ${led.maxFlight})${led.errors ? `; ${led.errors} counting errors` : ''}; the largest alive: ${top.join(', ') || 'none'}`;
+}
+/** The switches in use, plainly. */
+function switchesSay() {
+  const a = [];
+  if (ONLY_FLAT) a.push('flat sand only, no 3D sand (?only=flat)');
+  if (NO_BURSTS) a.push('no cost bursts, frames a second only (?bursts=0)');
+  if (SCALE !== 1) a.push(SCALE === 0.5 ? 'drawn at half size (?scale=0.5)' : `drawn at ${n(100 * SCALE, 0)} % size each way (?scale=${SCALE})`);
+  if (!LEDGER) a.push('nothing counted (?ledger=0)');
+  return a.join('; ') || 'none';
+}
+/** What every report carries about where the page was and what it had asked of the graphics. */
+function diagLines(stepsShown = 40) {
+  const L = [], ai = gpu && gpu.info || {}, lim = device && device.limits || {};
+  let st = null; try { st = light && light.sandTarget(); } catch (e) { /* (not known) */ }
+  L.push(`Page: ${PAGE_STAMP}; parameters: ${location.search || 'none'}; switches: ${switchesSay()}`);
+  if (lostIn) L.push(`Lost during the step: ${lostIn}`);
+  L.push(`Step: ${stepNow} (${plainNow}); ${tapAt === null ? 'before the tap' : n((nowMs() - tapAt) / 1000, 1) + ' s after the tap'}; ${n(nowMs() / 1000, 1)} s after the page loaded`);
+  L.push(`Last line on screen: ${lastLine || '(none)'}`);
+  L.push(`Graphics lost: ${lostInfo ? `yes, reason ${JSON.stringify(lostInfo.reason)}, message ${JSON.stringify(lostInfo.message)}` : 'no'}; page ever hidden: ${everHidden ? 'yes' : 'no'}; screen wake lock: ${wakeSays}${wake ? ' (held now)' : ''}`);
+  L.push(`Adapter: vendor ${JSON.stringify(ai.vendor || '')}, architecture ${JSON.stringify(ai.architecture || '')}, device ${JSON.stringify(ai.device || '')}, description ${JSON.stringify(ai.description || '')}, fallback ${!!ai.fallback}; features ${gpu ? gpu.granted.join(', ') || 'none' : 'n/a'}; maxTextureDimension2D ${lim.maxTextureDimension2D}, maxBufferSize ${lim.maxBufferSize}`);
+  L.push(`Canvas: ${canvas.width} x ${canvas.height} px; the light's sand layer ${st ? st.w + ' x ' + st.h : 'not known'}; grains ${solver ? solver.count : 'n/a'}; quality now ${qualityNow}; frames in flight ${pace.inflight}; readbacks pending ${solver && solver.readbacks ? solver.readbacks.filter(r => r.pending).length : 'n/a'}`);
+  L.push(ledgerSays());
+  if (prevRun) L.push(prevSays());
+  L.push(`Last ${Math.min(stepsShown, STEPS.length)} steps of ${STEPS.length} (ms since the page loaded / since the tap):`);
+  for (const x of STEPS.slice(-stepsShown)) L.push(`  ${n(x.t, 0)} / ${x.tap === null ? '-' : n(x.tap, 0)}  ${x.what}`);
+  return L;
+}
 
 /* ---- the glass ---- */
 function glassFor() {
@@ -176,7 +282,8 @@ function layout() {
   Object.assign(view, { w: v.w, h: v.h, dpr: v.dpr, cx: v.w / 2, cy: v.h / 2 });
   if (glass) view.s0 = Math.min(0.94 * v.w / glass.geo.AW, 0.86 * v.h / glass.geo.AH);
   HW.fitCanvas(canvas, view);
-  if (QUICK) { canvas.width = Math.max(1, Math.round(canvas.width * QUICK_SCALE)); canvas.height = Math.max(1, Math.round(canvas.height * QUICK_SCALE)); }
+  const k = (QUICK ? QUICK_SCALE : 1) * SCALE;
+  if (k !== 1) { canvas.width = Math.max(1, Math.round(canvas.width * k)); canvas.height = Math.max(1, Math.round(canvas.height * k)); }
   if (OFFSCREEN && device && (!offTex || offTex.width !== canvas.width || offTex.height !== canvas.height)) { offTex?.destroy(); offTex = makeTarget(); }
   if (light) light.setSize(HW.lightSize(view, glass ? view.s0 : 0)).catch(e => fail('resize: ' + (e && e.message || e)));
 }
@@ -202,6 +309,7 @@ const solverOn = () => !STILL || live.simTime < STILL_S;
 function lightOff(e) {
   if (!live.lightOn) return;
   live.lightOn = false;
+  step('the light failed and was switched off');
   fail('the light failed and was switched off: ' + String(e && e.message || e));
   interrupt('light');
 }
@@ -253,24 +361,29 @@ function frame(now, visible) {
   if (live.sink) live.sink.push({ t: now, drawn: true, steps });
   device.queue.onSubmittedWorkDone().then(() => {
     paceDone(pace, seq, steps, nowMs() - t0, T);
-    if (!live.firstDone) { live.firstDone = true; afterFirst(); }
+    if (!live.firstDone) { live.firstDone = true; step('boot: the first frame done'); afterFirst(); }
   }, () => paceDone(pace, seq, 0, 0, T));
-  if (p) p.catch(e => { if (!gone) fail('a readback failed: ' + String(e && e.message || e)); });
+  // (a lost device's readbacks fail a moment before the loss is told: said only if no loss follows)
+  if (p) p.catch(e => setTimeout(() => { if (!gone) fail('a readback failed: ' + String(e && e.message || e)); }, 300));
 }
 function capFrame() { return Number.isFinite(pace.budget) ? Math.max(1, Math.min(SET.cap, pace.budget)) : SET.cap; }
 /** After the first frame: the rest of the live optics (the env, the caustics), as test.mjs makes them. */
 let afterFirstP = null;
 function afterFirst() {
+  step('boot: the optics after the first frame asked');
   afterFirstP = light.setQuality(FLAT).catch(e => fail('the live optics after the first frame: ' + String(e && e.message || e)));
-  afterFirstP.then(() => { if (gone) return; const b = $('b-go'); b.textContent = 'Measure'; b.disabled = false; window.__fps.ready = true; });
+  afterFirstP.then(() => { step('boot: the optics after the first frame answered'); if (gone) return; const b = $('b-go'); b.textContent = 'Measure'; b.disabled = false; window.__fps.ready = true; });
 }
 /** The live loop stopped, nothing of it in flight (the bursts have the GPU to themselves). */
 async function pauseLive() {
+  step('pause begun');
   busy = true;
   for (let i = 0; i < 200 && (pace.inflight > 0 || solver.readbacks.some(r => r.pending)); i++) { await guard(device.queue.onSubmittedWorkDone()); await wait(5); }
   await guard(device.queue.onSubmittedWorkDone());
+  step('pause ended');
 }
 function resumeLive() {
+  step('resume');
   shift = Math.max(shift, bnow + STEP_MS - nowMs());
   busy = false; live.lastNow = 0; paceReset(pace);
 }
@@ -278,6 +391,7 @@ function resumeLive() {
 async function framesDrawn(k, ms) {
   const a = live.drawn, t0 = nowMs();
   while (live.drawn - a < k && nowMs() - t0 < ms && !gone) await wait(20);
+  step(`frames drawn: ${live.drawn - a} in ${n(nowMs() - t0, 0)} ms`);
 }
 /** Until the light has no bake or caustic slices left to do, or ms pass. */
 async function lightSettled(ms) {
@@ -291,18 +405,21 @@ function makeTarget() {
   return device.createTexture({ label: 'sand3d-fps/burst target', size: [canvas.width, canvas.height], format, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING });
 }
 /** k frames, each encoded by rec(enc) and submitted alone, back to back; ms from the first submit's start until all are done. */
-async function framesBurst(k, rec) {
+async function framesBurst(k, rec, what) {
   bnow = Math.max(bnow, nowMs() + shift) + 600;          // (the sand's occupancy due at the burst's first frame)
+  step(`burst ${what}: ${k} frames begun`);
   const t0 = nowMs();
   for (let i = 0; i < k; i++) { if (stopWhy) throw STOP; rec(bnow); bnow += STEP_MS; }
   await guard(device.queue.onSubmittedWorkDone());
-  return nowMs() - t0;
+  const ms = nowMs() - t0;
+  step(`burst ${what}: ${k} frames ended, ${n(ms, 1)} ms`);
+  return ms;
 }
 /** The burst method: BURST.small and BURST.big frames, one of each to warm, then rounds; ms a frame (the slope) and the fixed part. */
-async function burstOf(rec) {
-  await framesBurst(BURST.small, rec); await framesBurst(BURST.big, rec);
+async function burstOf(rec, what) {
+  await framesBurst(BURST.small, rec, what + ', warm'); await framesBurst(BURST.big, rec, what + ', warm');
   const a = [], b = [];
-  for (let r = 0; r < BURST.rounds; r++) { a.push(await framesBurst(BURST.small, rec)); b.push(await framesBurst(BURST.big, rec)); }
+  for (let r = 0; r < BURST.rounds; r++) { a.push(await framesBurst(BURST.small, rec, `${what}, round ${r + 1}`)); b.push(await framesBurst(BURST.big, rec, `${what}, round ${r + 1}`)); }
   return { ...M.burstOf(a, b, BURST.small, BURST.big), rawSmall: a, rawBig: b };
 }
 const encodeLight = (enc, target, pose, now) => {
@@ -314,7 +431,7 @@ function lightBurst(target, pose) {
     const enc = device.createCommandEncoder({ label: 'sand3d-fps/light' });
     encodeLight(enc, target, pose, now);
     device.queue.submit([enc.finish()]);
-  });
+  }, 'light');
 }
 /** Real sand's frame (SUBSTEPS substeps, its grains) with the light, one submit a frame as the live loop (?still=1: no substeps). */
 async function frameBurst(target, pose) {
@@ -323,13 +440,14 @@ async function frameBurst(target, pose) {
     const rec = enc => { grainsL.encode(enc, solver.count, look); encodeLight(enc, target, pose, now); };
     if (!STILL) { const p = solver.run(SUBSTEPS, set, () => f, rec, null); if (p) p.catch(() => {}); }
     else { const enc = device.createCommandEncoder({ label: 'sand3d-fps/frame' }); rec(enc); device.queue.submit([enc.finish()]); }
-  });
+  }, 'frame');
   for (let i = 0; i < 100 && solver.readbacks.some(x => x.pending); i++) await wait(5);
   return r;
 }
 /** The GPU's own pass times of three light frames, each with the sand's occupancy due (timestamp-query only): [{ label, ms, n }]. */
 async function passTimes(target, pose) {
   const pt = G.passTimer(device, 64);
+  step('pass times begun');
   try {
     const enc = device.createCommandEncoder({ label: 'sand3d-fps/timestamps' }), w = pt.wrap(enc);
     for (let i = 0; i < 3; i++) { bnow = Math.max(bnow, nowMs() + shift) + 600; encodeLight(w, target, pose, bnow); }
@@ -338,6 +456,7 @@ async function passTimes(target, pose) {
     await guard(device.queue.onSubmittedWorkDone());
     const by = {};
     for (const p of await guard(pt.read())) (by[p.label] = by[p.label] || []).push(p.ms);
+    step('pass times ended');
     return Object.entries(by).map(([label, ms]) => ({ label, ms: M.median(ms), n: ms.length }));
   } finally { pt.destroy(); }
 }
@@ -351,7 +470,7 @@ function rafFigures(rows, ms, sim) {
     speed: STILL ? NaN : sim / (ms / 1000), steps: M.median(steps) };
 }
 
-const PLAN = [['flat', 1], ['3d', 1], ['3d', 2], ['flat', 2]];
+const PLAN = ONLY_FLAT ? [['flat', 1], ['flat', 2]] : [['flat', 1], ['3d', 1], ['3d', 2], ['flat', 2]];
 const NAME = { flat: 'Flat sand', '3d': '3D sand' }, LOWER = { flat: 'flat sand', '3d': '3D sand' };
 const ORD = { 1: 'first run', 2: 'second run' };
 
@@ -362,47 +481,66 @@ async function run(wakeP) {
   $('start').hidden = true; $('result').hidden = true; $('intro').hidden = true;
   const ts = gpu.granted.includes('timestamp-query'), runs = [];
   const t0 = nowMs();
+  tapAt = t0; runIndex = -1;
+  step('the tap', 'starting the measurement');
   runAt = new Date().toISOString();
   lowBefore = M.cadence(M.intervalsOf(live.raf.slice(-120))).lowPower;
   try {
     wakeSays = await guard(wakeP || takeWake());
+    step('wake lock: ' + wakeSays);
     wakeNote = wakeSays === 'held' ? '' : M.SCREEN_MAY_LOCK;
     if (document.hidden) interrupt('hidden');
     await guard(afterFirstP);
     // the 3D pipeline made first, and each drawing drawn a moment, so that no compile is timed
-    say('Preparing the 3D sand...');
-    await guard(light.setQuality(D3)); fill();
-    await framesDrawn(QUICK ? 3 : 30, QUICK ? 20000 : 4000);
+    if (!ONLY_FLAT) {
+      say('Preparing the 3D sand...');
+      step('prepare 3D: setQuality asked', 'preparing the 3D sand');
+      await guard(light.setQuality(D3)); qualityNow = '3d'; step('prepare 3D: setQuality answered'); fill();
+      await framesDrawn(QUICK ? 3 : 30, QUICK ? 20000 : 4000);
+    }
     say('Preparing the flat sand...');
-    await guard(light.setQuality(FLAT)); fill();
+    step('prepare flat: setQuality asked', 'preparing the flat sand');
+    await guard(light.setQuality(FLAT)); qualityNow = 'flat'; step('prepare flat: setQuality answered'); fill();
     await framesDrawn(QUICK ? 3 : 30, QUICK ? 20000 : 4000);
     await lightSettled(QUICK ? 2000 : 5000);
+    step('prepare flat: the light settled');
     for (let i = 0; i < PLAN.length; i++) {
       if (stopWhy) throw STOP;
       const [kind, ord] = PLAN[i], row = { kind, ord };
       runs.push(row);
+      runIndex = i;
+      const pre = `run ${i + 1} of ${PLAN.length} (${LOWER[kind]})`;
       say(`Measuring ${i + 1} of ${PLAN.length}: ${LOWER[kind]}. Do not touch the phone.`);
-      await guard(light.setQuality(kind === '3d' ? D3 : FLAT));
-      fill();
+      step(`${pre}: setQuality asked`, `${pre}: setting it up`);
+      await guard(light.setQuality(kind === '3d' ? D3 : FLAT)); qualityNow = kind; step(`${pre}: setQuality answered`);
+      fill(); step(`${pre}: fill`);
+      step(`${pre}: settle begun`, `${pre}: letting the sand settle`);
       await wait(SETTLE);
       await lightSettled(QUICK ? 1000 : 2000);
       const rows = [], tw = nowMs(), sim0 = live.simTime;
+      step(`${pre}: window begun`, `${pre}: counting frames a second`);
       live.sink = rows;
       await wait(MEASURE);
       live.sink = null;
       if (stopWhy) throw STOP;
       row.raf = rafFigures(rows, nowMs() - tw, live.simTime - sim0);
+      step(`${pre}: window ended, ${row.raf.drawn} drawn, ${row.raf.skipped} skipped`);
+      if (NO_BURSTS) continue;
       say(`Measuring ${i + 1} of ${PLAN.length}: ${LOWER[kind]}, its cost...`);
       await pauseLive();
       const target = makeTarget(), pose = poseNow();
       try {
+        step(`${pre}: light bursts`, `${pre}: measuring the light's cost`);
         row.light = await lightBurst(target, pose);
+        step(`${pre}: frame bursts`, `${pre}: measuring the cost of the sand and the light`);
         row.frame = await frameBurst(target, pose);
+        if (ts) step(`${pre}: pass times`, `${pre}: reading the graphics chip's own times`);
         row.passes = ts ? await passTimes(target, pose).catch(e => { if (e === STOP) throw e; return 'n/a: ' + String(e && e.message || e); }) : null;
-      } finally { target.destroy(); resumeLive(); }
+      } finally { target.destroy(); if (!gone) resumeLive(); }
       if (stopWhy) throw STOP;
     }
     if (stopWhy) throw STOP;
+    step('the run ended with a result', 'showing the result');
     resultText = show(runs, nowMs() - t0);
   } catch (e) {
     if (e !== STOP && !stopWhy) { fail('the measure stopped: ' + String(e && e.message || e)); stopWhy = 'failed'; }
@@ -410,9 +548,10 @@ async function run(wakeP) {
     live.sink = null;
     dropWake();
     if (stopWhy) showStopped(stopWhy);
+    if (!leaving) crumbClear();
     stopped = null; stopNow = null;
     if (busy && !gone) resumeLive();
-    if (!gone) light.setQuality(FLAT).catch(() => {});
+    if (!gone) { light.setQuality(FLAT).catch(() => {}); qualityNow = 'flat'; }
     runOn = false; wakeNote = '';
     if (!gone) say('');
   }
@@ -435,7 +574,9 @@ function verdictOf(y) {
 }
 function show(runs, ms) {
   const l3 = msOf(runs, '3d', 'light'), lf = msOf(runs, 'flat', 'light'), f3 = msOf(runs, '3d', 'frame'), ff = msOf(runs, 'flat', 'frame');
-  const x = l3.ms - lf.ms, y = f3.ms, yf = ff.ms, v = verdictOf(y);
+  const x = l3.ms - lf.ms, y = f3.ms, yf = ff.ms;
+  const v = ONLY_FLAT ? { cls: '', says: 'Flat sand only: no 3D sand to compare', word: 'none (?only=flat)' }
+    : NO_BURSTS ? { cls: '', says: 'Frames a second only: no verdict', word: 'none (?bursts=0)' } : verdictOf(y);
   const disp = M.median(runs.filter(r => r.raf).map(r => r.raf.display)), lowPower = lowBefore || (fin(disp) && disp >= LOW_POWER_MS);
   const dropped = l3.dropped + lf.dropped + f3.dropped + ff.dropped, apart = l3.apart || lf.apart || f3.apart || ff.apart;
   const notes = [];
@@ -443,10 +584,12 @@ function show(runs, ms) {
   if (apart) notes.push('The two runs differ by more than 25 %: the phone may have warmed up. Measure again.');
   $('low').textContent = lowPower ? LOW_SAYS : ''; $('low').hidden = !lowPower;
   $('b-copy').hidden = false;
-  const plain = fin(x) && fin(y)
+  const plain = ONLY_FLAT ? (NO_BURSTS ? 'The cost was not measured (?bursts=0).' : `Real sand and the light take ${n(yf, 1)} ms a frame with the flat sand. At 60 frames a second a frame has 16.7 ms.`)
+    : NO_BURSTS ? 'The cost was not measured (?bursts=0). The frames a second of each run are below.'
+    : fin(x) && fin(y)
     ? `3D adds ${x >= 0.05 ? n(x, 1) + ' ms a frame' : 'no time that shows (' + n(x, 2) + ' ms a frame)'}. At 60 frames a second a frame has 16.7 ms; Real sand and the light take ${n(y, 1)} ms with the 3D sand.`
     : 'The measure did not give its figures: measure again.';
-  $('verdict').textContent = v.says; $('verdict').className = v.cls;
+  $('verdict').textContent = v.says; $('verdict').className = v.cls; $('where').textContent = '';
   $('plain').textContent = plain;
   $('notes').textContent = notes.join(' '); $('speed').textContent = STILL ? '' : SPEED_SAYS;
   const box = $('rows'); box.innerHTML = '';
@@ -475,7 +618,7 @@ function show(runs, ms) {
   let st = null; try { st = light.sandTarget(); } catch (e) { /* (said as not known) */ }
   L.push(`Screen: ${screen.width} x ${screen.height} points; pixel ratio ${view.dpr} (window ${view.w} x ${view.h} CSS px, drawn at ${canvas.width} x ${canvas.height} px); the light's sand layer ${st ? st.w + ' x ' + st.h : 'not known'} texels`);
   L.push(`Sand: ${STILL ? 'still (?still=1: the solver stopped, sandMoved false, the bursts too)' : 'moving (an hour\'s glass flowing freely, refilled at each run; bursts with sandMoved true)'}`);
-  L.push(`Quick run: ${QUICK ? 'yes (?quick=1: figures mean nothing)' : 'no'}${OFFSCREEN ? '; drawn offscreen (?offscreen=1)' : ''}`);
+  L.push(`Quick run: ${QUICK ? 'yes (?quick=1: figures mean nothing)' : 'no'}${OFFSCREEN ? '; drawn offscreen (?offscreen=1)' : ''}; switches: ${switchesSay()}`);
   L.push(`3D quality: ${JSON.stringify(D3)}; flat: ${JSON.stringify(FLAT)}`);
   L.push(`Builds: light ${LIGHT_BUILD}, Real sand ${BUILD}`);
   const ai = gpu && gpu.info || {};
@@ -499,6 +642,10 @@ function show(runs, ms) {
     else if (r.passes) L.push(`  GPU pass times (ms, median of ${r.passes.length ? r.passes[0].n : 0}): ${r.passes.map(p => `${p.label} ${n(p.ms, 3)}`).join(', ')}`);
   }
   L.push(`Errors: ${errors.length ? errors.join(' | ') : 'none'}`);
+  L.push(ledgerSays());
+  if (prevRun) L.push(prevSays());
+  L.push(`Step log: ${STEPS.length} steps, ${n(ms / 1000, 0)} s from the tap; the last 12:`);
+  for (const x of STEPS.slice(-12)) L.push(`  ${n(x.t, 0)} / ${x.tap === null ? '-' : n(x.tap, 0)}  ${x.what}`);
   const text = L.join('\n');
   $('text').value = text; $('text').hidden = true; $('copied').textContent = '';
   $('result').hidden = false; $('result').scrollTop = 0; $('b-again').hidden = false; $('start').hidden = true;
@@ -517,9 +664,12 @@ function showStopped(why) {
   $('plain').textContent = ''; $('rows').innerHTML = ''; $('about').textContent = ''; $('copied').textContent = ''; $('notes').textContent = ''; $('speed').textContent = '';
   $('low').hidden = true; $('text').hidden = true;
   // (no figures; Copy the result carries only what happened and the errors, for a failure worth sending)
+  $('where').textContent = runOn ? `It stopped while: ${plainNow}.` : '';
   resultText = [`Sand frame rate (lab/light/sand3d-fps.html, ${PAGE_STAMP}): stopped, no figures`, `When: ${new Date().toISOString()} (UTC)`, `Why: ${says}`,
-    `Device: ${navigator.userAgent}`, `Screen: ${screen.width} x ${screen.height} points; pixel ratio ${view.dpr}`, `Errors: ${errors.length ? errors.join(' | ') : 'none'}`].join('\n');
-  $('b-copy').hidden = why === 'hidden';
+    runOn ? `It stopped while: ${plainNow}.` : 'It stopped before any measurement.',
+    `Device: ${navigator.userAgent}`, `Screen: ${screen.width} x ${screen.height} points; pixel ratio ${view.dpr}`, `Errors: ${errors.length ? errors.join(' | ') : 'none'}`,
+    ...diagLines()].join('\n');
+  $('b-copy').hidden = false;
   offerReload(dead);
   $('result').hidden = false; $('result').scrollTop = 0;
   window.__fps.stopped = lost ? 'lost' : why; window.__fps.text = resultText; window.__fps.done = true;
@@ -551,8 +701,10 @@ function bootFailed(says) {
   say(''); $('start').hidden = true; $('intro').hidden = true;
   $('verdict').textContent = says; $('verdict').className = 'stopped';
   $('plain').textContent = ''; $('rows').innerHTML = ''; $('about').textContent = ''; $('notes').textContent = ''; $('speed').textContent = ''; $('low').hidden = true;
+  $('where').textContent = `It stopped while: ${plainNow}.`;
   resultText = [`Sand frame rate (lab/light/sand3d-fps.html, ${PAGE_STAMP}): did not start`, `When: ${new Date().toISOString()} (UTC)`, `Why: ${says}`,
-    `Device: ${navigator.userAgent}`, `Screen: ${screen.width} x ${screen.height} points`, `Errors: ${errors.length ? errors.join(' | ') : 'none'}`].join('\n');
+    `It stopped while: ${plainNow}.`, `Device: ${navigator.userAgent}`, `Screen: ${screen.width} x ${screen.height} points`, `Errors: ${errors.length ? errors.join(' | ') : 'none'}`,
+    ...diagLines()].join('\n');
   $('b-copy').hidden = false;
   offerReload(true);
   $('result').hidden = false;
@@ -569,22 +721,28 @@ async function boot() {
   $('b-go').onclick = () => { run(takeWake()); };
   $('b-again').onclick = () => { $('intro').hidden = true; run(takeWake()); };
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) interrupt('hidden');
+    if (document.hidden) { everHidden = true; step('the page was hidden'); interrupt('hidden'); }
     else if (runOn && wakeSays === 'held' && !wake) takeWake();
   });
-  addEventListener('pagehide', () => interrupt('hidden'));
+  addEventListener('pagehide', () => { leaving = true; everHidden = true; step('the page was closed (pagehide)'); interrupt('hidden'); });
+  if (prevRun) { $('prev').textContent = `The last run did not finish: it stopped while ${prevRun.plain}.`; $('prev').hidden = false; }
   if (!navigator.gpu) { noWebGPU(); return; }
+  step('boot: adapter and device asked', 'starting the page: opening the graphics');
   try { gpu = await G.openDevice(); }
   catch (e) {
     if (e && (e.code === 'noadapter' || e.code === 'nogpu')) { noWebGPU(); return; }
     bootFailed('The graphics could not be opened: ' + String(e && e.message || e)); return;
   }
   device = gpu.device; format = navigator.gpu.getPreferredCanvasFormat();
+  wrapDevice(device);
+  step(`boot: device opened (adapter ${n(gpu.adapterMs, 0)} ms, device ${n(gpu.deviceMs, 0)} ms)`, 'starting the page');
   // (?quick=1 only, for the smoke run: the device lost as a phone can lose it)
-  if (QUICK) window.__fps.loseDevice = () => device.destroy();
+  if (QUICK) { window.__fps.loseDevice = () => device.destroy(); window.__fps.step = () => stepNow; }
   device.addEventListener('uncapturederror', e => fail('a GPU error: ' + String(e && e.error && e.error.message || e).slice(0, 160)));
   device.lost.then(info => {
     gone = info || {};
+    lostInfo = { reason: info && info.reason, message: info && info.message }; lostIn = `${stepNow} (${plainNow})`;
+    step(`the graphics were lost: ${info && info.reason}`);
     interrupt('lost');
     fail('the graphics stopped: ' + String(info && info.message || info && info.reason || ''));
     if (runOn) return;                     // (the run says it: showStopped)
@@ -596,22 +754,26 @@ async function boot() {
     const lib = new ShaderLibrary(new URL('../../realsand/shaders/', import.meta.url));
     grainsL = new GrainRenderer(device, sandCanvas, { offscreen: true });
     [solver, light] = await Promise.all([
-      Solver.create(device, lib),
-      createLight({ device, format, features: gpu.granted, onError: s => fail(s), quality: { optics: FLAT.optics, precision: FLAT.precision } })
+      Solver.create(device, lib).then(x => { step('boot: the solver made'); return x; }),
+      createLight({ device, format, features: gpu.granted, onError: s => fail(s), quality: { optics: FLAT.optics, precision: FLAT.precision } }).then(x => { step('boot: the light made'); return x; })
     ]);
     await light.setScene(SCENE);
+    step('boot: scene set');
     light.setLights(SUN, MOON, 0);
     light.setInputs({ edge: EDGE, alpha: { glass: 1, sand: 1, spill: 1, shadow: 1 }, sandTurned: false });
     glass = glassFor();
     layout();
     await light.setGlass(glass.geo, P.profile);
+    step('boot: glass set');
     await light.setSize(HW.lightSize(view, view.s0));
+    step('boot: size set');
     grainsL.format = light.sandTarget().format;
     await grainsL.init(solver.shaders);
     const g = glass.g;
     solver.configure(g, Math.ceil(glass.points * 1.05) + 1024, Math.max(72, SET.cap, SUBSTEPS));
     grainsL.bind(solver.buffers.particles); grainsL.setWarp(g.warp, g.cx, g.cy, halfRows(g), g.W); grainsL.setPalette(palette('coarse')); grainsL.setTones(TONES);
     fill();
+    step('boot: the sand filled; frames begin');
     addEventListener('resize', () => { if (!runOn) layout(); });
     live.on = true; window.__fps.started = true;
     HW.frames(frame);
