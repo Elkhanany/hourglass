@@ -47,6 +47,7 @@ var ROOT = path.join(__dirname, '..', '..');
 var near = function (a, b, e) { return Math.abs(a - b) <= e; };
 
 /** A results object with every field filled, as a phone's would be (the schema in one place: measure.mjs newResults). */
+function slowLeft0(M) { var r = sample(M); r.costs.submits = 'n/a: too slow to measure safely here (one took 500 ms)'; return r; }
 function sample(M) {
   var r = M.newResults();
   Object.assign(r.meta, { light: 'optics-1', lightKind: 'engine', sand: '11', sandExpected: '11', sandLight: 'sunlit, as the app draws it by default', ua: 'Mozilla/5.0 (iPhone; CPU iPhone OS 26_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.1 Mobile/15E148 Safari/604.1',
@@ -81,6 +82,7 @@ function sample(M) {
 (async function () {
   var M = await import(path.join(ROOT, 'lab', 'light', 'measure.mjs'));
   var HW = await import(path.join(ROOT, 'lab', 'light', 'host-web.mjs'));
+  var TG = await import(path.join(ROOT, 'lab', 'light', 'test-gpu.mjs'));
   var T = await import(path.join(ROOT, 'lab', 'sand', 'timer.mjs'));
   var MODES = (await import(path.join(ROOT, 'realsand', 'modes.mjs'))).MODES;
 
@@ -536,7 +538,7 @@ function sample(M) {
   // this round's 5: the stamps cannot drift. A hash of the page's own files is kept here beside PAGE_BUILD: when any of them
   // changes, PAGE_BUILD is raised (and with it the meta, test.css's and each module's: the check above), and this record
   // written again (the reviewer's run 3: four of the page's files changed, no stamp raised, a silent mix of old and new)
-  var PAGE_FILES = { build: '6', sha256: 'cf9f0cbc63f07804f763f81de72e419357c764b7c95820d26b39cdcba585a556' };
+  var PAGE_FILES = { build: '6', sha256: 'ad5a91391274f1becee1e6e58cf5a52f4b32000e1a8482f933e4882184df2e2c' };
   var PAGE_LIST = ['index.html', 'test.css', 'test.mjs', 'measure.mjs', 'test-gpu.mjs', 'host-web.mjs'], crypto = require('crypto');
   var filesHash = function (read) { var h = crypto.createHash('sha256'); PAGE_LIST.forEach(function (f) { h.update(f + '\n' + read(f) + '\n'); }); return h.digest('hex'); };
   var buildRule = function (read, kept) {
@@ -874,6 +876,173 @@ function sample(M) {
   var secHeight = function (css) { var m = /#sections > section \{([^}]*)\}/.exec(css); return m ? ((/min-height:\s*([^;]+);/.exec(m[1]) || [])[1] || '').trim() : ''; };
   check(secHeight(CSS) === '100%' && secHeight(CSS.replace('min-height: 100%;', 'min-height: 100svh;')) === '100svh',
     'a section is as tall as #sections, the window (100%), not a viewport unit, which measured 56 px over the window in this iPhone\'s Home Screen app (control: 262bd20\'s 100svh is told apart)', secHeight(CSS));
+
+  /* ---- page 6: a slow phone. A browser can end its graphics process when a command buffer is not done 3 s after its submit
+   *      (an iPhone's does, and counts the wait in the queue): no burst holds more than 0.8 s by the page's own timing of a unit ---- */
+  var planKey = function (p) { return p.by === 'single frames' ? 'single x' + p.rounds : p.small + '/' + p.big + ' x' + p.rounds; };
+  var table = [2, 25, 26, 83, 103, 190, 232, 400, 401, 1501].map(function (u) { return u + ': ' + planKey(M.burstPlan(u, M.BURST)); }).join(', ');
+  check(table === '2: 8/32 x10, 25: 8/32 x10, 26: 8/30 x6, 83: 2/9 x6, 103: 2/7 x6, 190: 1/4 x6, 232: 1/3 x6, 400: 1/2 x5, 401: single x3, 1501: single x3' &&
+        M.burstPlan(25, M.BURST).reduced === false && M.burstPlan(26, M.BURST).reduced === true && M.burstPlan(232, M.BURST).by === 'bursts' && M.burstPlan(401, M.BURST).by === 'single frames' &&
+        planKey(M.burstPlan(50, M.SWEEP_BURST)) === '4/16 x5' && planKey(M.burstPlan(51, M.SWEEP_BURST)) === '4/15 x5' && planKey(M.burstPlan(8, M.SUBSTEP_BURST)) === '24/96 x10' && planKey(M.burstPlan(9, M.SUBSTEP_BURST)) === '22/88 x6' &&
+        planKey(M.burstPlan(266, { small: 1, big: 3, rounds: 2 })) === '1/3 x2' && planKey(M.burstPlan(267, { small: 1, big: 3, rounds: 2 })) === '1/2 x2' && planKey(M.burstPlan(NaN, M.BURST)) === 'single x3' &&
+        M.BURST_BUDGET_MS === 800 && M.UNIT_MAX_MS === 1500,
+    'a burst\'s sizes by one unit\'s time: 25 ms or less gets 8 against 32, ten rounds, as before; a slow phone\'s composite at 3x (232 ms) 1 against 3, six rounds; over 400 ms single frames; the sweep\'s, the substep\'s and the quick run\'s sizes the same way', table);
+  var worst = { hold: 0, at: 0, row: 0, rowAt: 0, bad: [] };
+  [M.BURST, M.SWEEP_BURST, M.SUBSTEP_BURST, { small: 1, big: 3, rounds: 2 }].forEach(function (want) {
+    for (var u = 0.5; u <= 3000; u += 0.5) {
+      var p = M.burstPlan(u, want), hold = (p.by === 'single frames' ? 1 : p.big) * u, row = p.by === 'single frames' ? 3 * u : 2 * u + (p.rounds + 1) * (p.small + p.big) * u;
+      if (p.by === 'bursts' && hold > worst.hold) { worst.hold = hold; worst.at = u; }
+      if (p.reduced && p.by === 'bursts' && row > worst.row) { worst.row = row; worst.rowAt = u; }
+      if (p.by === 'bursts' && (hold > 800 || p.small >= p.big || p.small < 1 || p.rounds < Math.min(3, want.rounds) || p.rounds > want.rounds || p.big > want.big)) worst.bad.push(u + ' ' + planKey(p));
+      if (p.by === 'single frames' && u <= 400) worst.bad.push(u + ' single');
+      if (!p.reduced && (p.small !== want.small || p.big !== want.big || p.rounds !== want.rounds)) worst.bad.push(u + ' not want');
+    }
+  });
+  var page5Holds = M.BURST.big * 232;                         // (page 5: the sizes whatever the unit; 32 composites of 232 ms in one command buffer)
+  check(worst.bad.length === 0 && worst.hold <= 800 && worst.row <= 8000 && page5Holds > 3000,
+    'for a unit of 0.5 to 3000 ms and the four sets of sizes: no burst holds over 800 ms (the most ' + worst.hold.toFixed(0) + ' ms, at ' + worst.at + ' ms a unit), the small one is under the big one, and a row with smaller bursts takes at most 8 s (' + (worst.row / 1000).toFixed(2) + ' s at ' + worst.rowAt + ' ms); control: page 5\'s 32 units of 232 ms hold ' + page5Holds + ' ms, over the 3000 a browser allows',
+    worst.bad.slice(0, 5).join(', '));
+  // safeBurst (test-gpu.mjs) on a stand-in device: what it submits, counted. time(record, units): a command buffer of units, u ms each
+  var fakeRun = async function (u, want, how) {
+    var log = [], inFlight = 0, most = 0, fixed = 3;
+    var time = async function (record, units) {
+      inFlight++; most = Math.max(most, inFlight);
+      var enc = { n: 0 }; record(enc);
+      await new Promise(function (r) { setTimeout(r, 0); });
+      inFlight--;
+      log.push(enc.n);
+      return fixed + (typeof u === 'function' ? u(enc.n, log.length) : enc.n * u);
+    };
+    var one = function (enc) { enc.n++; }, out = null, err = null;
+    try {
+      out = how === 'page5' ? await (async function () {                 // (page 5's burst, test-gpu.mjs burst as it stands, through the same clock)
+        var rec = function (n) { return function (enc) { for (var k = 0; k < n; k++) one(enc, k); }; }, a = [], b = [];
+        await time(rec(want.small)); await time(rec(want.big));
+        for (var r = 0; r < want.rounds; r++) { a.push(await time(rec(want.small))); b.push(await time(rec(want.big))); }
+        return { smallMs: a, bigMs: b };
+      })() : await TG.safeBurst({}, want, one, 'x', M.burstPlan, { time: time, unitMax: M.UNIT_MAX_MS, burstMax: 2 * M.BURST_BUDGET_MS });
+    } catch (e) { err = String(e && e.message || e); }
+    return { log: log, most: most, out: out, err: err, held: Math.max.apply(null, log.map(function (k) { return fixed + (typeof u === 'function' ? 0 : k * u); })) };
+  };
+  var fFast = await fakeRun(2, M.BURST), f232 = await fakeRun(232, M.BURST), f500 = await fakeRun(500, M.BURST), f2000 = await fakeRun(2000, M.BURST), fOld = await fakeRun(232, M.BURST, 'page5');
+  var fGrow = await fakeRun(function (k, i) { return i <= 2 ? k * 100 : k * 400; }, M.BURST);      // (a device that slows after the calibration: 100 ms a unit, then 400)
+  var row232 = f232.out ? M.burstRow(f232.out) : {}, row500 = f500.out ? M.burstRow(f500.out) : {}, rowFast = fFast.out ? M.burstRow(fFast.out) : {};
+  check(fFast.log.join() === '1,1,8,32' + ',8,32'.repeat(10) && rowFast.reduced === false && near(rowFast.ms, 2, 1e-9) && near(rowFast.fixed, 3, 1e-9) &&
+        f232.log.join() === '1,1,1,3' + ',1,3'.repeat(6) && f232.most === 1 && f232.held <= 800 && near(row232.ms, 232, 1e-9) && row232.small === 1 && row232.big === 3 && row232.rounds === 6 && row232.by === 'bursts' && row232.reduced === true,
+    'safeBurst on a stand-in device: a fast unit (2 ms) gets two single units, then page 5\'s own 8 against 32, warm pair and ten rounds, and the same number; a 232 ms unit 1 against 3, six rounds, at most 3 units in a command buffer (' + f232.held + ' ms held), one burst in flight at a time',
+    JSON.stringify({ fast: fFast.log.slice(0, 6), slow: f232.log, row: row232 }));
+  check(f500.log.join() === '1,1,1' && f500.out.plan.by === 'single frames' && near(row500.ms, 503, 1e-9) && row500.fixed === undefined && row500.by === 'single frames' &&
+        f2000.log.join() === '1' && f2000.err === 'too slow to measure safely here (one took 2003 ms)' && f2000.out === null &&
+        /^a burst of 7 took 2803 ms: too slow to go on safely$/.test(fGrow.err || '') && fGrow.log.join() === '1,1,2,7',
+    'safeBurst: a 500 ms unit is measured by three single units (their median, a submit\'s fixed part in it, so no fixed part is given); a 2000 ms unit is submitted once and never again ("' + f2000.err + '"); a burst that takes over 1.6 s ends its measure ("' + fGrow.err + '")',
+    JSON.stringify({ single: f500.log, slow: f2000.log, grow: fGrow.log }));
+  check(fOld.log.join() === '8,32' + ',8,32'.repeat(10) && fOld.held > 3000,
+    'control: page 5\'s burst at 232 ms a unit puts 32 units in one command buffer, ' + fOld.held + ' ms held: over the 3000 ms after which an iPhone\'s browser ends its graphics', String(fOld.held));
+  // the results say how each row was measured, only where it was not by the usual sizes
+  var usual = sample(M), U = { small: 8, big: 32, rounds: 10, by: 'bursts', reduced: false };
+  usual.costs.composite = usual.costs.composite.map(function (x) { return Object.assign({}, x, U); }); Object.assign(usual.costs.bakeSlice, U); Object.assign(usual.costs.grains, U); Object.assign(usual.costs.submits, U);
+  usual.long.bursts = usual.long.bursts.map(function (x) { return Object.assign({}, x, U); });
+  var cut = function (t) { return t.split('\n').filter(function (l) { return !/^\{/.test(l); }).join('\n'); };
+  var slow = sample(M), S3 = { small: 1, big: 3, rounds: 6, by: 'bursts', reduced: true }, SF = { small: 1, big: 1, rounds: 3, by: 'single frames', reduced: true };
+  slow.costs.composite = [Object.assign({ scale: 3, precision: 'f32', optics: 'step2', ms: 232, mpx: 3.6 }, S3), Object.assign({ scale: 3, precision: 'f16', optics: 'step2', ms: 510, mpx: 3.6 }, SF),
+    { scale: 3, precision: 'f32', optics: 'step3', ms: 'n/a: too slow to measure safely here (one would take about 2100 ms)', mpx: 3.6 }, Object.assign({ scale: 2, precision: 'f32', optics: 'step2', ms: 103, mpx: 1.6 }, { small: 2, big: 7, rounds: 6, by: 'bursts', reduced: true })];
+  Object.assign(slow.costs.shadow, { small: 4, big: 16, rounds: 6, by: 'bursts', reduced: true }); Object.assign(slow.costs.bakeSlice, U);
+  Object.assign(slow.costs.submits, { one: 250, two: 252, extraPct: 0.8 }, S3); Object.assign(slow.costs.substep, { reduced: false, by: 'bursts', rounds: 10 });
+  slow.costs.sweep = [Object.assign({ scale: 3, iterations: 0, ms: 60, mpx: 3.6 }, { small: 3, big: 13, rounds: 5, by: 'bursts', reduced: true }), { scale: 3, iterations: 32, ms: 0.6, mpx: 3.6, small: 4, big: 16, rounds: 5, by: 'bursts', reduced: false }];
+  slow.long.bursts = [Object.assign({ phase: 'owner', t: 0, used: 3, ms: 231 }, S3), { phase: 'owner', t: 300, used: 3, ms: 'n/a: too slow to measure safely here (one would take about 1800 ms)' }];
+  var sUsual = M.summaryText(usual), sSlow = M.summaryText(slow), rSlow = M.costRows(slow.costs).map(function (x) { return x.join(' | '); }), rUsual = M.costRows(usual.costs).map(function (x) { return x.join(' | '); });
+  check(sUsual === M.summaryText(sample(M)) && rUsual.join('\n') === M.costRows(sample(M).costs).map(function (x) { return x.join(' | '); }).join('\n') && sUsual.indexOf('Costs (bursts of 8 and 32 in one command buffer, 10 rounds, the median difference; ms each):') > 0,
+    'rows measured by the usual sizes (a fast device): the summary and section 3\'s rows are word for word what page 5 wrote, which kept no sizes');
+  var wantSlow = ['\nCosts (bursts sized to this device so that none holds the graphics over 0.8 s; the composite at 3x: 1 against 3 in one command buffer, 6 rounds, the median difference; ms each):',
+    '  composite: 3x f32 step2 232.000 (1 against 3), 3x f16 step2 510.000 (single frames), 3x f32 step3 n/a: too slow to measure safely here (one would take about 2100 ms), 2x f32 step2 103.000 (2 against 7)',
+    '  a bake slice 0.300, a caustic slice 0.400, the shadow map 0.200 (4 against 16)', 'in two 252.000: 0.8 % more (1 against 3)', '  synthetic sweep: 3x 0 60.000 (3 against 13), 3x 32 0.600;',
+    'owner 0 min 231.000 ms (1 against 3), owner 5 min n/a: too slow to measure safely here (one would take about 1800 ms)', '(33000 points (24 against 96 substeps)'].filter(function (w) { return sSlow.indexOf(w.replace('(33000 points (', '33000 points (')) < 0; });
+  check(wantSlow.length === 0 && rSlow.indexOf('composite 3x f32 step2 | 232.000 ms (1 against 3)') >= 0 && rSlow.indexOf('composite 3x f16 step2 | 510.000 ms (single frames)') >= 0 && rSlow.indexOf('a bake slice | 0.300 ms') >= 0 &&
+        rSlow.indexOf('the shadow map | 0.200 ms (4 against 16)') >= 0 && rSlow.indexOf('one submit a frame / two | 250.000 ms / 252.000 ms: 0.8 % more (1 against 3)') >= 0 && sSlow.indexOf('Costs (bursts of 8 and 32') < 0 && /\nCosts \(bursts/.test(sSlow),
+    'rows measured with smaller bursts (a slow phone): the summary\'s line says the bursts were sized to this device and names the composite\'s at 3x; each such row says its sizes after its number, a row by the usual sizes nothing; section 3\'s rows the same',
+    wantSlow.join(' | ') + ' // ' + rSlow.slice(0, 3).join('; '));
+  var allSingle = sample(M); allSingle.costs.composite = [Object.assign({ scale: 3, precision: 'f32', optics: 'step2', ms: 510, mpx: 3.6 }, SF)];
+  var allNa = sample(M); allNa.costs.composite = [{ scale: 3, precision: 'f32', optics: 'step2', ms: 'n/a: too slow to measure safely here (one would take about 2000 ms)', mpx: 3.6 }];
+  check(M.summaryText(allSingle).indexOf('\nCosts (bursts sized to this device so that none holds the graphics over 0.8 s; the composite at 3x: single frames, the median of 3; ms each):') > 0 &&
+        M.summaryText(allNa).indexOf('\nCosts (bursts sized to this device so that none holds the graphics over 0.8 s; ms each):') > 0 && M.planSays(U) === '' && M.planSays({ ms: 1 }) === '' && M.planSays(S3) === '1 against 3' && M.planSays(SF) === 'single frames' &&
+        M.slowSays(S3) === ' (slow here: 1 against 3)' && M.slowSays(SF) === ' (slow here: single frames)' && M.slowSays(U) === '' && M.tooSlowSays(2003.4) === 'too slow to measure safely here (one took 2003 ms)' && M.tooSlowSays(2000, false, '4 substeps') === 'too slow to measure safely here (4 substeps took 2000 ms)' &&
+        M.verdicts(allNa).R1.ok === null && M.verdicts(allNa).R1.says === 'n/a: the composite at 3x was not measured: too slow to measure safely here (one would take about 2000 ms)' && M.verdicts(slowLeft0(M)).R9.says === 'n/a: one submit against two was not measured: too slow to measure safely here (one took 500 ms)',
+    '... a composite at 3x by single frames, or too slow to measure, says so in that line (and R1 and R9 say "was not measured", not "failed"); the bar adds "' + M.slowSays(S3) + '" only for smaller bursts (control: the usual sizes add nothing)');
+  // the rules on a slow phone's rows
+  var vSlow = M.verdicts(slow), vUsual = M.verdicts(usual), bothSingle = sample(M);
+  bothSingle.costs.composite = [Object.assign({ scale: 3, precision: 'f32', optics: 'step2', ms: 600, mpx: 3.6 }, SF), Object.assign({ scale: 3, precision: 'f16', optics: 'step2', ms: 450, mpx: 3.6 }, SF)];
+  var vBoth = M.verdicts(bothSingle);
+  check(vSlow.R1.ok === false && / \(measured by bursts of 1 against 3\)$/.test(vSlow.R1.says) && vBoth.R1.ok === false && / \(measured by single frames: a submit's fixed part is in it\)$/.test(vBoth.R1.says) &&
+        vSlow.R2.ok === null && vSlow.R2.says === 'n/a: f32 was measured by bursts and f16 by single frames here (too slow for the same): not compared' && vBoth.R2.ok === true && /^f16 25 % faster than f32/.test(vBoth.R2.says) &&
+        vSlow.R9.ok === true && /: the light gets its own command buffer \(measured by 1 against 3 frames in a row\)$/.test(vSlow.R9.says) &&
+        JSON.stringify(vUsual) === JSON.stringify(M.verdicts(sample(M))),
+    'the rules on a slow phone\'s rows: R1 says how it was measured; R2 is not judged when f32 and f16 were not measured the same way (both by single frames: judged); R9 names its sizes; rows by the usual sizes are judged word for word as page 5\'s (control)', [vSlow.R1.says, vSlow.R2.says, vSlow.R9.says].join(' | '));
+  // R7: the graphics stopped during the long run's own burst (page 5's at t = 0 on a slow phone): "with the light off" would not help
+  var lostBurst = sample(M); lostBurst.crash.lost = { at: '2026-12-01T15:00:00Z', during: 'in the long run, at minute 0 (your glass)', reason: 'unknown', message: 'GPU process ended', dropped: 'the long run\'s burst at minute 0' };
+  var lostSeg = sample(M); lostSeg.crash.lost = Object.assign({}, lostBurst.crash.lost, { during: 'in the long run, at minute 12 (your glass)', dropped: 'the long run\'s segment and minute under way' });
+  var v7b = M.verdicts(lostBurst).R7, v7s = M.verdicts(lostSeg).R7;
+  check(v7b.ok === false && v7b.says === 'the graphics stopped by themselves in the long run, at minute 0 (your glass), while the page was timing the light (its burst every 5 minutes), not while the glass ran: that timing runs with the light off too, so turning the light off would not help. Send these results' &&
+        !/repeat the run with the light off/.test(v7b.says) && v7s.ok === false && v7s.says === 'the graphics stopped by themselves in the long run, at minute 12 (your glass): repeat the run with the light off',
+    'R7, the graphics stopped while the long run\'s burst was under way: it says so, and not "repeat the run with the light off" (page 5\'s advice there, wrong: the burst runs with the light off too); stopped while the glass ran, the advice is as it was (control)', v7b.says);
+  // the live loop's guard, the wait after the graphics stopped, the thirty minutes' warning, the pass timers' composites
+  var g = function (ms, o) { var x = M.liveGuard(ms, o); return x.queue + (x.off ? ' off' : ''); };
+  check(g(200) === '2' && g(750) === '2' && g(751) === '1' && g(1500) === '1' && g(1501) === '1 off' && g(1501, { light: false }) === '1' && g(1501, { whole: true }) === '1' && g(null) === '2' && g(NaN) === '2' && g(900, { usual: 3 }) === '1' && g(100, { usual: 3 }) === '3' &&
+        M.lightSlowSays(1620.4) === 'the light was switched off: one frame with it took 1620 ms, too slow to be safe; Real sand carries on',
+    'the live loop\'s guard: two frames in flight as before up to 0.75 s a frame, one after a slower frame, and the light switched off after a frame with it over 1.5 s (not for a frame of sand alone, nor a whole first frame); a time not known changes nothing', [200, 751, 1501].map(function (x) { return x + ': ' + g(x); }).join(', '));
+  var T0 = Date.UTC(2026, 11, 1, 15, 0, 0), lossText = function (iso) { return 'Light test (page 5) ...\n\n{"meta":{},"crash":{"lastRun":"none","lost":{"at":"' + iso + '","during":"during Costs"}}}'; };
+  var keptLoss = [{ key: 'a', rec: { stamp: stamp5, opened: 'a', saved: new Date(T0 - 50000).toISOString(), text: lossText(new Date(T0 - 50000).toISOString()) } },
+    { key: 'b', rec: { stamp: stamp6, opened: 'b', saved: new Date(T0 - 20000).toISOString(), text: lossText(new Date(T0 - 20000).toISOString()), copiedAt: 'x' } },
+    { key: 'c', rec: { stamp: stamp6, opened: 'c', saved: new Date(T0 - 5000).toISOString(), text: 'Light test ...\n\n{"crash":{"lastRun":"none","lost":"none"}}' } }, { key: 'd', rec: 'garbage' },
+    { key: 'e', rec: { stamp: stamp6, opened: 'e', saved: new Date(T0).toISOString(), text: lossText(new Date(T0 + 90000).toISOString()) } }];
+  var lostAtT = M.lastLossAt(keptLoss, T0);
+  check(lostAtT === T0 - 20000 && M.coolLeft(lostAtT, T0) === 40000 && M.coolLeft(lostAtT, T0 + 39999) === 1 && M.coolLeft(lostAtT, T0 + 40000) === 0 && M.coolLeft(null, T0) === 0 && M.coolLeft(T0 + 5000, T0) === 60000 &&
+        M.lastLossAt([keptLoss[2], keptLoss[3]], T0) === null && M.lastLossAt([], T0) === null && M.lastLossAt([keptLoss[0]], T0) === T0 - 50000 && M.COOL_MS === 60000 &&
+        M.coolSays(40000) === 'The graphics stopped a moment ago. To be safe, wait 40 s before you measure again.' && M.coolSays(300) === 'The graphics stopped a moment ago. To be safe, wait 1 s before you measure again.',
+    'after the graphics stopped by themselves the next open\'s measures wait a minute, counted from the stop as the kept results tell it (the newest, whichever page kept it, copied or not; a time after now is not counted): 20 s ago leaves 40 s ("' + M.coolSays(40000) + '"); no stop kept, or one a minute old, no wait (control)', String(lostAtT - T0));
+  var w200 = M.longWarnSays(200), w1200 = M.longWarnSays(1200);
+  check(w200 === 'This device draws the light in 200 ms a frame (about 5 a second). The thirty minutes would measure a glass that cannot keep up. The parts with sand only are still worth having: tap Start anyway to run them, or tap Copy results at the top and send what you have.' &&
+        /in 1200 ms a frame \(about 0\.8 a second\)/.test(w1200) && M.longWarnSays(100) === '' && M.longWarnSays(16) === '' && M.longWarnSays(NaN) === '' && M.LONG_WARN_MS === 100,
+    'the thirty minutes on a slow device: a live frame with the light over 100 ms (under 10 a second) is said first, with what to do; at 100 ms or less, or not known, nothing (control)', w200);
+  check(M.timerUnits(2) === 4 && M.timerUnits(200) === 4 && M.timerUnits(232) === 3 && M.timerUnits(401) === 1 && M.timerUnits(1400) === 1 && M.timerUnits(NaN) === 4,
+    'the pass timers\' one command buffer holds 4 composites at 3x as before, or as many as fit 0.8 s (3 at 232 ms, 1 over 400 ms); a time not known, 4');
+  // test.mjs is wired so (the smoke counts the command buffers on the page; here, that no burst goes round the rule)
+  var slowWiring = function (src) {
+    var out = [], code = src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
+    if (/G\.burst\(/.test(code)) out.push('a burst of fixed sizes (G.burst)');
+    if ((code.match(/safeBurst\((B|SW), /g) || []).length < 4) out.push('the composite, the slices, the grains, the sweep or the long burst not through safeBurst');
+    if (!/unitMax: lim\.unitMax, burstMax: 2 \* lim\.budget/.test(code) || !/M\.burstPlan\(u, w, lim\.budget, /.test(code)) out.push('safeBurst not on measure.mjs\'s plan and the limits');
+    // (the limits are measure.mjs's for every device but a software adapter, which is no phone's; a pretended device is held to them)
+    if (!/const free = !!\(gpu && gpu\.info\.fallback\) && !pretend;\n  return \{ budget: free \? Infinity : M\.BURST_BUDGET_MS, unitMax: free \? Infinity : M\.UNIT_MAX_MS \};/.test(code)) out.push('the limits are not measure.mjs\'s for every adapter but a software one');
+    if (!/const plan = M\.burstPlan\(t4 \/ 4, SB, LIM\.budget\);/.test(code)) out.push('the substep\'s bursts not sized by 4 substeps alone');
+    if (!/plan = M\.burstPlan\(unit, B, LIM\.budget, M\.ROW_MS \/ 2\);/.test(code) || /frames\(frame(One|Two), B\.(small|big)\)/.test(code)) out.push('the frames submitted back to back not sized by one frame alone');
+    if (!/k4 = M\.timerUnits\(unitAt3\(\), LIM\.budget\)/.test(code) || /for \(let i = 0; i < 4; i\+\+\) light\.bench\(w, /.test(code)) out.push('the pass timers\' composites not within the budget');
+    if (!/if \(would > LIM\.unitMax\) \{ if \(first\) unit3 = would; throw tooSlow\(would, true\); \}/.test(code)) out.push('a 3x composite submitted without one at 2x first');
+    if (!/if \(pace\.inflight >= liveQueue\(\) \|\| /.test(code) || /pace\.inflight >= QUEUE_DEFAULT/.test(code)) out.push('the live loop\'s queue not guarded');
+    if (!/if \(ep === visEpoch && !document\.hidden\) liveSeen\(ms, row\.mode === 'light', whole\);/.test(code) || !/\n    visEpoch\+\+;\n/.test(code)) out.push('a frame done after the page was hidden counts for the guard');
+    if (!/const COOL_MS = QUICK \? Math\.max\(0, \+Q\.get\('cool'\) \|\| 0\) \* 1000 : M\.COOL_MS;/.test(code) || !/if \(cooling\(\)\) return;/.test(code)) out.push('no wait after the graphics stopped');
+    if (!/let pretend = null;/.test(code) || !/if \(QUICK\) Object\.assign\(window\.__light, \{[\s\S]*\n  pretend\(o\) \{/.test(src) || /pretend\(o\)[\s\S]*if \(QUICK\) Object\.assign\(window\.__light/.test(src)) out.push('the pretended device is not ?quick=1\'s alone');
+    return out;
+  };
+  var asPage5Loop = TEST.replace('pace.inflight >= liveQueue()', 'pace.inflight >= QUEUE_DEFAULT'), asPage5Timers = TEST.replace('for (let i = 0; i < k4; i++) light.bench(w, ', 'for (let i = 0; i < 4; i++) light.bench(w, ');
+  var asPage5Grains = TEST.replace("const r = await safeBurst(B, enc => grainsL.encode(enc, solver.count, look), 'light-test/grains', { onPlan: planSeen });", "const r = await G.burst(device, B, enc => grainsL.encode(enc, solver.count, look), 'light-test/grains');");
+  var hiddenCounts = TEST.replace("if (ep === visEpoch && !document.hidden) liveSeen(", "liveSeen(");
+  var freeAll = TEST.replace('const free = !!(gpu && gpu.info.fallback) && !pretend;', 'const free = !pretend;');
+  var asPage5Slices = TEST.replace("const r = await safeBurst(B, (enc, i) => light.bench(enc, tg.tex, job,", "const r = await G.safeBurst(device, B, (enc, i) => light.bench(enc, tg.tex, job,");
+  check(slowWiring(TEST).length === 0 && asPage5Loop !== TEST && slowWiring(asPage5Loop).join() === 'the live loop\'s queue not guarded' && asPage5Timers !== TEST && slowWiring(asPage5Timers).join() === 'the pass timers\' composites not within the budget' &&
+        hiddenCounts !== TEST && slowWiring(hiddenCounts).join() === 'a frame done after the page was hidden counts for the guard' &&
+        freeAll !== TEST && slowWiring(freeAll).join() === 'the limits are not measure.mjs\'s for every adapter but a software one' &&
+        M.timerUnits(232, Infinity) === 4 && M.burstPlan(5000, M.BURST, Infinity).reduced === false &&
+        asPage5Grains !== TEST && slowWiring(asPage5Grains)[0] === 'a burst of fixed sizes (G.burst)' && asPage5Slices !== TEST && slowWiring(asPage5Slices).join() === 'the composite, the slices, the grains, the sweep or the long burst not through safeBurst',
+    'test.mjs sizes every burst through safeBurst and measure.mjs\'s plan (the substep\'s and the back-to-back frames\' by their own unit), puts no 3x composite on the GPU before one at 2x, keeps the pass timers within the budget, guards the live loop\'s queue (a frame done after the page was hidden, as behind a locked screen, is not counted) and waits after a stop; only a software adapter (no phone\'s: the smoke\'s) is left to the sizes asked for; the pretended device is ?quick=1\'s alone (controls: page 5\'s queue, its 4 composites, a burst of fixed sizes and limits lifted for every adapter are each caught)', slowWiring(TEST).join('; '));
+  var slowLeft = sample(M); slowLeft.costs.composite[0].ms = 'n/a: too slow to measure safely here (one would take about 2000 ms)'; slowLeft.costs.submits = 'n/a: too slow to measure safely here (one would take about 2000 ms)';
+  var slowAndBad = sample(M); slowAndBad.costs.composite[0].ms = 'n/a: too slow to measure safely here (one took 1800 ms)'; slowAndBad.costs.bakeSlice = { ms: 'n/a: mapAsync failed' };
+  var lSlow = M.leftSays(M.missing(slowLeft), { failed: M.failedOf(slowLeft) }), lBoth = M.leftSays(M.missing(slowAndBad), { failed: M.failedOf(slowAndBad) });
+  check(lSlow === 'Every field is filled; 2 measures were too slow to make safely on this device: see 3 Costs. They are in the results: carry on.' &&
+        lBoth === 'Every field is filled; 1 measure failed: see 3 Costs. It is in the results: carry on. 1 measure was too slow to make safely on this device: see 3 Costs. It is in the results: carry on.' && M.leftSays(M.missing(oneFail), { failed: M.failedOf(oneFail) }) === l1,
+    'section 7 says a measure too slow to make safely here apart from one that failed (it did not fail): "' + lSlow + '"; a failed one is said as before (control)', lBoth);
+  check(HTML.indexOf('Bursts of each job (8 and 32, ten rounds; fewer on a slow phone, so that none holds the graphics for more than 0.8 s); then the app\'s panel') > 0 && HTML.indexOf('<p id="long-warn" class="warn"></p>') > 0 && HTML.indexOf('Bursts of 8 and 32 of each job, ten rounds;') < 0 &&
+        /say\('long-warn', warn\); say\('b-long', 'Start anyway \(30 minutes\)'\);/.test(TEST),
+    'section 3 says the bursts are fewer on a slow phone, and section 4 has the line for its warning, which the first tap of Start fills ("Start anyway (30 minutes)" then)');
 
   console.log('light-page: ' + (count - failures) + '/' + count + ' passed');
   if (failures) process.exitCode = 1;

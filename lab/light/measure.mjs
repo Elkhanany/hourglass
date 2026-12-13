@@ -5,6 +5,9 @@
  *  - the costs by a burst, as the sand lab measures them (lab/sand/timer.mjs burstCost: the median
  *    of a big burst less the median of a small one, over the difference, which removes a submit's
  *    fixed latency), and what the synthetic sweep says (pixel- or arithmetic-bound);
+ *  - a burst's sizes on this device (burstPlan: no burst holds the graphics for more than 0.8 s, by the
+ *    page's own timing of one unit), the live loop's guard, the wait after the graphics stopped, and what
+ *    the page says on a slow device;
  *  - the heat guard's count (realsand/modes.mjs: slower than 0.6 of real time for 20 s in a row);
  *  - the long run's schedule (sand only and sand with the light by turns, a Flip and a burst due);
  *  - the first open of a build (cold) against a later one (warm);
@@ -74,7 +77,10 @@ export function cadence(intervals) {
 /* ---------------------------------------------------------------------------------------- *
  *  Costs by a burst
  * ---------------------------------------------------------------------------------------- */
-/** The sand lab's bursts for the composite and the slices (plan B.8 Brief B 3): 8 against 32 in one command buffer, 10 rounds. */
+/**
+ * The sand lab's bursts for the composite and the slices (plan B.8 Brief B 3): 8 against 32 in one command buffer, 10 rounds.
+ * These three are the sizes a fast device gets; a device whose unit is slower gets fewer (burstPlan).
+ */
 export const BURST = Object.freeze({ small: 8, big: 32, rounds: 10 });
 /**
  * The synthetic sweep's bursts: 4 against 16, 5 rounds. A pass of 512 loop iterations at 3x is
@@ -92,6 +98,96 @@ export function burstOf(smallMs, bigMs, small, big) {
   const ms = burstCost(smallMs, bigMs, small, big), sm = median(smallMs), bm = median(bigMs);
   return { ms, fixed: sm - small * ms, smallMs: sm, bigMs: bm, small, big, rounds: Math.min(smallMs.length, bigMs.length) };
 }
+/**
+ * The most GPU time one burst may hold, ms. A browser can end its graphics process when a command buffer is not done 3 s
+ * after its submit (an iPhone's does, and counts the wait in the queue): a burst stays well under that.
+ */
+export const BURST_BUDGET_MS = 800;
+/** A single unit that took longer than this (ms) is not submitted again: its row says it is too slow to measure safely. */
+export const UNIT_MAX_MS = 1500;
+/** About what a row's rounds may take, ms, when its bursts are made smaller. */
+export const ROW_MS = 6000;
+/**
+ * A burst's sizes on this device, from the time of ONE unit alone (unitMs) and the sizes asked for (want: { small, big, rounds }):
+ * want itself where its big burst fits the budget (a unit of 25 ms or less gets 8 against 32, as before); else the most units
+ * that fit as the big burst, a quarter of them as the small one, and the rounds that fit rowMs (3 at least, want's at most);
+ * where two units do not fit, single units ('single frames': 3 of them, their median). { small, big, rounds, by, reduced }:
+ * by 'bursts' or 'single frames'; reduced, true when the sizes are not want's.
+ */
+export function burstPlan(unitMs, want, budgetMs = BURST_BUDGET_MS, rowMs = ROW_MS) {
+  const u = Math.max(fin(unitMs) ? unitMs : Infinity, 1e-3), fit = Math.floor(budgetMs / u);
+  if (fit >= want.big) return { small: want.small, big: want.big, rounds: want.rounds, by: 'bursts', reduced: false };
+  if (fit < 2) return { small: 1, big: 1, rounds: 3, by: 'single frames', reduced: true };
+  const big = fit, small = Math.max(1, Math.round(big / 4)), lo = Math.min(3, want.rounds);
+  return { small, big, rounds: Math.max(lo, Math.min(want.rounds, Math.floor(rowMs / ((small + big) * u)))), by: 'bursts', reduced: true };
+}
+/** A plan's fields as a row keeps them (how it was measured): { small, big, rounds, by, reduced }. */
+export function planOf(p) { return { small: p.small, big: p.big, rounds: p.rounds, by: p.by, reduced: !!p.reduced }; }
+/**
+ * A safe burst's result (test-gpu.mjs safeBurst: { smallMs, bigMs, singles, plan }) as a row keeps it: the slope and the fixed
+ * part of its bursts, or, by single frames, their median (a submit's fixed part is in it, so none is given); and its plan.
+ */
+export function burstRow(r) {
+  if (r.plan.by === 'single frames') return { ms: median(r.singles), ...planOf(r.plan) };
+  const b = burstOf(r.smallMs, r.bigMs, r.plan.small, r.plan.big);
+  return { ms: b.ms, fixed: b.fixed, ...planOf(r.plan) };
+}
+/** The fields a row keeps of its plan, and its fixed part: a row that failed or was dropped keeps none of them. */
+export const PLAN_FIELDS = Object.freeze(['fixed', 'small', 'big', 'rounds', 'by', 'reduced']);
+/** A row measured otherwise than by the usual sizes, in a few words: '1 against 3', 'single frames'; '' for the usual ones (or a row of an older page, which kept none). */
+export function planSays(x) { return !x || typeof x !== 'object' || !x.reduced ? '' : x.by === 'single frames' ? 'single frames' : `${x.small} against ${x.big}`; }
+/** The note after a row's number: ' (1 against 3)', ' (single frames)', or nothing. */
+const planNote = x => (planSays(x) ? ` (${planSays(x)})` : '');
+/** What the busy bar adds once a measure's bursts were made smaller here: ' (slow here: 1 against 3)'; else nothing. */
+export function slowSays(plan) { return planSays(plan) ? ` (slow here: ${planSays(plan)})` : ''; }
+/** What stands in place of a measure whose single unit (what: 'one', or '4 substeps') took too long to be submitted again (or would, by an earlier row's time). */
+export function tooSlowSays(ms, would = false, what = 'one') { return `too slow to measure safely here (${what} ${would ? 'would take about' : 'took'} ${Math.round(ms)} ms)`; }
+/** The composites in the pass timers' one command buffer: 4, or as many as fit the budget (1 at least). unitMs: one composite at 3x. */
+export function timerUnits(unitMs, budgetMs = BURST_BUDGET_MS) { return fin(unitMs) && unitMs > 0 ? Math.max(1, Math.min(4, Math.floor(budgetMs / unitMs))) : 4; }
+
+/* ---- the live loop's guard, the wait after the graphics stopped, the thirty minutes' warning ---- */
+/** A live frame that took longer than this on the GPU (ms): only one frame is in flight after it, not two. */
+export const LIVE_ONE_MS = 750;
+/** A live frame with the light that took longer than this (ms): the light is switched off (the sand carries on). */
+export const LIVE_OFF_MS = 1500;
+/**
+ * The live loop's guard, from the last drawn frame's GPU time (ms, submit to done; null: not known yet): { queue (the frames
+ * that may be in flight: usual, or 1), off (switch the light off: a frame with the light, not a whole first one, took too long) }.
+ */
+export function liveGuard(gpuMs, { light = true, whole = false, usual = 2 } = {}) {
+  const slow = fin(gpuMs) && gpuMs > LIVE_ONE_MS;
+  return { queue: slow ? 1 : usual, off: fin(gpuMs) && gpuMs > LIVE_OFF_MS && light && !whole };
+}
+/** Why the light was switched off by the guard (the results' errors and the log). */
+export function lightSlowSays(ms) { return `the light was switched off: one frame with it took ${Math.round(ms)} ms, too slow to be safe; Real sand carries on`; }
+/** After the graphics stopped by themselves, the measures wait this long at the next open (three stops within half a minute make a browser close every page). */
+export const COOL_MS = 60000;
+/**
+ * When the graphics last stopped by themselves, by the results kept from earlier opens (list: [{ key, rec }], of any page
+ * build; a kept text carries its crash.lost.at): ms since 1970, or null. A time after now (a clock set back) is not counted.
+ */
+export function lastLossAt(list, now) {
+  let last = null;
+  for (const x of list || []) {
+    const m = keptOk(x.rec) ? /"lost":\{"at":"([^"]+)"/.exec(x.rec.text) : null, t = m ? new Date(m[1]).getTime() : NaN;
+    if (fin(t) && t <= now && (last === null || t > last)) last = t;
+  }
+  return last;
+}
+/** The wait left (ms, 0 for none) at now after a stop at lostAt (ms since 1970, or null). */
+export function coolLeft(lostAt, now, coolMs = COOL_MS) { return fin(lostAt) ? Math.max(0, Math.min(coolMs, lostAt + coolMs - now)) : 0; }
+/** What the measure buttons say while they wait. */
+export function coolSays(ms) { return `The graphics stopped a moment ago. To be safe, wait ${Math.max(1, Math.ceil(ms / 1000))} s before you measure again.`; }
+/** A live frame with the light slower than this (ms; under 10 frames a second): the thirty minutes say so first. */
+export const LONG_WARN_MS = 100;
+/** The thirty minutes' warning on a slow device, or '' (ms: a live frame with the light, submit to done). */
+export function longWarnSays(ms) {
+  if (!fin(ms) || ms <= LONG_WARN_MS) return '';
+  const per = 1000 / ms;
+  return `This device draws the light in ${Math.round(ms)} ms a frame (about ${per >= 2 ? Math.round(per) : per.toFixed(1)} a second). The thirty minutes would measure a glass that cannot keep up. ` +
+    'The parts with sand only are still worth having: tap Start anyway to run them, or tap Copy results at the top and send what you have.';
+}
+
 /**
  * A burst's target: the window (cssW x cssH CSS px) at scale device pixels a CSS px, times k (?quick=1's
  * share), within the device's largest texture (max, its maxTextureDimension2D): { w, h, asked, used }, used
@@ -445,9 +541,11 @@ export function leftSays(paths, o = {}) {
     if (here && s.key === 'loss' && !o.ios) return name + ' (on the iPhone)';
     return name;
   });
-  // (a measure that failed, or was dropped, is in the results as such: nothing to do but go on with the steps)
-  const fsecs = [...new Set(failed.map(f => f.section))];
-  const fails = failed.length ? `${failed.length} measure${failed.length === 1 ? '' : 's'} failed: see ${fsecs.join(', ')}. ${failed.length === 1 ? 'It is' : 'They are'} in the results: carry on.` : '';
+  // (a measure that failed, or was dropped, is in the results as such: nothing to do but go on with the steps; one too slow to
+  // make safely on this device did not fail: it is said apart, in the same way)
+  const tooSlow = f => /^n\/a: too slow to measure safely here/.test(String(f.says)), slow = failed.filter(tooSlow), bad = failed.filter(f => !tooSlow(f));
+  const told = (list, what) => (list.length ? `${list.length} measure${list.length === 1 ? '' : 's'} ${what}: see ${[...new Set(list.map(f => f.section))].join(', ')}. ${list.length === 1 ? 'It is' : 'They are'} in the results: carry on.` : '');
+  const fails = [told(bad, 'failed'), told(slow, `${slow.length === 1 ? 'was' : 'were'} too slow to make safely on this device`)].filter(Boolean).join(' ');
   const line = secs.length ? `Still to do: ${secs.join(', ')}.` + (fails ? ' ' + fails : '')
     : paths && paths.length ? `Not filled: ${paths.join(', ')}.` + (fails ? ' ' + fails : '')
     : fails ? `Every field is filled; ${fails}` : 'Every field is filled.';
@@ -613,10 +711,10 @@ export function missing(r, base = newResults()) {
 }
 
 /**
- * What a rule says of a measure that stands as 'n/a: ...': dropped (the graphics stopped during it) or failed, and why; the
- * rule is not judged on it (ok: null).
+ * What a rule says of a measure that stands as 'n/a: ...': dropped (the graphics stopped during it), not measured (too slow
+ * to measure safely here) or failed, and why; the rule is not judged on it (ok: null).
  */
-const naSays = (what, v) => `n/a: ${what} ` + (v === DROPPED ? 'was dropped: the graphics stopped during it' : `failed: ${String(v).slice(5)}`);
+const naSays = (what, v) => `n/a: ${what} ` + (v === DROPPED ? 'was dropped: the graphics stopped during it' : /^n\/a: too slow to measure safely here/.test(v) ? `was not measured: ${String(v).slice(5)}` : `failed: ${String(v).slice(5)}`);
 /** The plan's rules for step 1's numbers (B.7), as far as this open's results answer them. */
 export function verdicts(r) {
   const v = {};
@@ -624,9 +722,12 @@ export function verdicts(r) {
   const c3 = row(3, 'f32', 'step2'), h3 = row(3, 'f16', 'step2');
   // (a window too large for 3x is measured at the scale that fits, recorded as used: not 3x, so not judged)
   v.R1 = c3 && fin(c3.ms) && fin(c3.used) && c3.used < 3 ? { ok: null, says: `n/a: too large for 3x here (the composite measured at ${c3.used.toFixed(2)}x: ${c3.ms.toFixed(2)} ms); measured again in a smaller browser, it is judged` }
-    : c3 && fin(c3.ms) ? { ok: c3.ms <= 1.7, says: `the composite at 3x (step 2's optics) ${c3.ms.toFixed(2)} ms: ` + (c3.ms <= 1.7 ? 'at most 1.7 ms, so traced each frame' : 'over 1.7 ms: cache the glass sample per pose if that is cheaper, else render scale 0.8') }
+    : c3 && fin(c3.ms) ? { ok: c3.ms <= 1.7, says: `the composite at 3x (step 2's optics) ${c3.ms.toFixed(2)} ms: ` + (c3.ms <= 1.7 ? 'at most 1.7 ms, so traced each frame' : 'over 1.7 ms: cache the glass sample per pose if that is cheaper, else render scale 0.8') +
+      (c3.by === 'single frames' ? ' (measured by single frames: a submit\'s fixed part is in it)' : planSays(c3) ? ` (measured by bursts of ${planSays(c3)})` : '') }
     : { ok: null, says: c3 && isNa(c3.ms) ? naSays('the composite at 3x', c3.ms) : 'not measured' };
-  v.R2 = c3 && h3 && fin(c3.ms) && fin(h3.ms) ? { ok: (c3.ms - h3.ms) / c3.ms >= 0.15, says: `f16 ${(100 * (c3.ms - h3.ms) / c3.ms).toFixed(0)} % faster than f32: ` + ((c3.ms - h3.ms) / c3.ms >= 0.15 ? 'f16 for colours and light sums' : 'f32 throughout') }
+  // (f32 and f16 are compared only when both were measured the same way: a row by single frames has a submit's fixed part in it)
+  v.R2 = c3 && h3 && fin(c3.ms) && fin(h3.ms) && (c3.by || 'bursts') !== (h3.by || 'bursts') ? { ok: null, says: `n/a: f32 was measured by ${c3.by || 'bursts'} and f16 by ${h3.by || 'bursts'} here (too slow for the same): not compared` }
+    : c3 && h3 && fin(c3.ms) && fin(h3.ms) ? { ok: (c3.ms - h3.ms) / c3.ms >= 0.15, says: `f16 ${(100 * (c3.ms - h3.ms) / c3.ms).toFixed(0)} % faster than f32: ` + ((c3.ms - h3.ms) / c3.ms >= 0.15 ? 'f16 for colours and light sums' : 'f32 throughout') }
     : { ok: null, says: r.device && r.device.features && r.device.features['shader-f16'] === false ? 'n/a: no shader-f16 here'
       : h3 && isNa(h3.ms) && h3.ms !== 'n/a: no shader-f16' ? naSays('the f16 composite at 3x', h3.ms) : c3 && isNa(c3.ms) ? naSays('the f32 composite at 3x', c3.ms) : 'not measured' };
   const lr = r.long && r.long.totals;
@@ -641,7 +742,10 @@ export function verdicts(r) {
   const rw = r.device && r.device.realWhy;
   v.R6 = rw ? { ok: !rw.stops, says: rw.stops ? `Real sand would stop here: ${rw.says}` : 'Real sand would run here' } : { ok: null, says: 'not checked' };
   const lr2 = r.crash && r.crash.lastRun, lost = r.crash && r.crash.lost && r.crash.lost !== 'none' ? r.crash.lost : null;
-  v.R7 = lost && /long run/.test(lost.during || '') ? { ok: false, says: `the graphics stopped by themselves ${lost.during}: repeat the run with the light off` }
+  // (a loss while the run's own burst was under way: the burst runs whether the light is on or off, so "with the light off" would not help)
+  v.R7 = lost && /long run/.test(lost.during || '') ? { ok: false, says: `the graphics stopped by themselves ${lost.during}` + (/burst/.test(lost.dropped || '')
+      ? ', while the page was timing the light (its burst every 5 minutes), not while the glass ran: that timing runs with the light off too, so turning the light off would not help. Send these results'
+      : ': repeat the run with the light off') }
     : lr2 ? { ok: lr2 === 'none', says: (lr2 === 'none' ? 'no run ended unexpectedly' : `the last run stopped at minute ${lr2.minute} (${lr2.phase}, ${lr2.segment}): repeat it with the light off`) + (lost ? `; the graphics stopped by themselves ${lost.during}` : '') } : { ok: null, says: 'not checked' };
   const st = r.start || {};
   if (fin(st.firstFrameMs)) {
@@ -651,7 +755,7 @@ export function verdicts(r) {
       (other ? `; the last ${other.kind} open: ${Math.round(other.firstFrameMs)} ms` : `; open it again for a ${st.kind === 'cold' ? 'warm' : 'cold'} one`) };
   } else v.R8 = { ok: null, says: isNa(st.firstFrameMs) ? naSays('the first frame', st.firstFrameMs) : 'not measured' };
   const sb = r.costs && r.costs.submits;
-  v.R9 = sb && fin(sb.extraPct) ? { ok: sb.extraPct <= 3, says: `two submits a frame cost ${moreLess(sb.extraPct)} than one: ` + (sb.extraPct <= 3 ? 'the light gets its own command buffer' : 'one command buffer, under the fence\'s rules') } : { ok: null, says: isNa(sb) ? naSays('one submit against two', sb) : 'not measured' };
+  v.R9 = sb && fin(sb.extraPct) ? { ok: sb.extraPct <= 3, says: `two submits a frame cost ${moreLess(sb.extraPct)} than one: ` + (sb.extraPct <= 3 ? 'the light gets its own command buffer' : 'one command buffer, under the fence\'s rules') + (planSays(sb) ? ` (measured by ${planSays(sb)} frames in a row)` : '') } : { ok: null, says: isNa(sb) ? naSays('one submit against two', sb) : 'not measured' };
   const bl = r.costs && r.costs.blur;
   v.R10 = bl && fin(bl.costMs) ? { ok: !(bl.costMs > 0.5 || bl.breaks), says: `the panel's blur over the live canvas: ${bl.costMs > 0 ? `about ${bl.costMs.toFixed(2)} ms a frame of GPU time` : `nothing measurable (${bl.costMs.toFixed(2)} ms)`} (estimated)` + (bl.breaks ? ', and it breaks the rhythm' : '') + ': ' + (bl.costMs > 0.5 || bl.breaks ? 'split into a still room canvas under a glass-box canvas' : 'one canvas') } : { ok: null, says: isNa(bl) ? naSays('the panel\'s blur', bl) : 'not measured' };
   return v;
@@ -695,20 +799,25 @@ export const STOPPED_BEFORE = 'stopped before it';
  */
 export function costRows(c, tooLarge = '') {
   const ms = (v, d = 3) => (typeof v === 'number' ? n(v, d) + ' ms' : v === null || v === undefined ? STOPPED_BEFORE : String(v));
-  const msIn = o => (o && typeof o === 'object' ? ms(o.ms) : ms(o));
+  const msIn = o => (o && typeof o === 'object' ? ms(o.ms) + planNote(o) : ms(o));
   const rows = [], comp = Array.isArray(c && c.composite) ? c.composite : [];
   if (!c) return [['not measured', '']];
-  for (const x of comp) rows.push([`composite ${x.scale}x${fin(x.used) && x.used < x.scale ? ` (at ${n(x.used, 2)}x)` : ''} ${x.precision} ${x.optics}`, ms(x.ms)]);
+  for (const x of comp) rows.push([`composite ${x.scale}x${fin(x.used) && x.used < x.scale ? ` (at ${n(x.used, 2)}x)` : ''} ${x.precision} ${x.optics}`, ms(x.ms) + planNote(x)]);
   if (comp.some(x => fin(x.used) && x.used < x.scale)) rows.push(['3x', tooLarge]);
   if (c.bakeSlice) rows.push(['a bake slice', msIn(c.bakeSlice)], ['a caustic slice', msIn(c.causticSlice)], ['the shadow map', msIn(c.shadow)]);
-  if (c.substep) rows.push(['Real sand\'s substep', typeof c.substep === 'object' ? `${ms(c.substep.ms)} (${c.substep.points} points)` : String(c.substep)], ['its grains drawn', msIn(c.grains)]);
-  if (c.submits) rows.push(['one submit a frame / two', typeof c.submits === 'object' ? `${ms(c.submits.one)} / ${ms(c.submits.two)}: ${moreLess(c.submits.extraPct)}` : String(c.submits)]);
+  if (c.substep) rows.push(['Real sand\'s substep', typeof c.substep === 'object' ? `${ms(c.substep.ms)} (${c.substep.points} points)` + planNote(c.substep) : String(c.substep)], ['its grains drawn', msIn(c.grains)]);
+  if (c.submits) rows.push(['one submit a frame / two', typeof c.submits === 'object' ? `${ms(c.submits.one)} / ${ms(c.submits.two)}: ${moreLess(c.submits.extraPct)}` + planNote(c.submits) : String(c.submits)]);
   if (c.blur) rows.push(['the panel\'s blur (estimated)', typeof c.blur === 'object' ? `${n(c.blur.costMs, 2)} ms a frame${c.blur.breaks ? ', breaks the rhythm' : ''}` : String(c.blur)]);
   if (c.sweepSays) rows.push(['the sweep says', c.sweepSays]);
   if (c.timestamps) rows.push(['timestamp-query', typeof c.timestamps !== 'object' ? String(c.timestamps) : c.timestamps.offered ? (c.timestamps.passes || []).map(p => `${p.label} ${n(p.ms, 3)}`).join(', ') : 'not offered']);
   return rows.length ? rows : [['not measured', '']];
 }
 
+/** Whether a run's costs were measured with bursts made smaller here (some row's plan is not the usual one, or one was too slow to measure). */
+function costsSized(co) {
+  const rows = [...(Array.isArray(co.composite) ? co.composite : []), co.bakeSlice, co.causticSlice, co.shadow, co.substep, co.grains, co.submits, ...(Array.isArray(co.sweep) ? co.sweep : [])];
+  return rows.some(x => x && typeof x === 'object' && (planSays(x) || (isNa(x.ms) && /too slow to measure safely/.test(x.ms)))) || (isNa(co.submits) && /too slow to measure safely/.test(co.submits));
+}
 /** The plain-words summary (plan B.8 Brief B 7), before the JSON. */
 export function summaryText(r) {
   const L = [], m = r.meta || {};
@@ -747,13 +856,17 @@ export function summaryText(r) {
   // 3 costs
   const co = r.costs || {};
   if (co.composite) {
-    L.push('Costs (bursts of 8 and 32 in one command buffer, 10 rounds, the median difference; ms each):');
-    L.push('  composite: ' + co.composite.map(x => `${scaleOf(x)} ${x.precision} ${x.optics} ${said(x.ms)}`).join(', '));
-    L.push(`  a bake slice ${msOf(co.bakeSlice)}, a caustic slice ${msOf(co.causticSlice)}, the shadow map ${msOf(co.shadow)}`);
-    if (co.substep) L.push(typeof co.substep === 'object' ? `  Real sand: ${said(co.substep.ms)} ms a substep on ${co.substep.points} points (${co.substep.small} against ${co.substep.big} substeps), its grains drawn ${msOf(co.grains)} ms` : `  Real sand's substep: ${co.substep}; its grains drawn ${msOf(co.grains)}`);
-    if (co.submits) L.push(typeof co.submits === 'object' ? `  a frame (8 substeps, grains, composite) in one submit ${said(co.submits.one)}, in two ${said(co.submits.two)}: ${moreLess(co.submits.extraPct)}` : `  one submit a frame against two: ${co.submits}`);
+    // (the usual sizes, or a row of an older page: the line as it always was; bursts made smaller here: it says so, and each such row its sizes)
+    const sized = costsSized(co), c3x = co.composite.find(x => x.scale === 3 && planSays(x));
+    L.push(!sized ? 'Costs (bursts of 8 and 32 in one command buffer, 10 rounds, the median difference; ms each):'
+      : `Costs (bursts sized to this device so that none holds the graphics over ${BURST_BUDGET_MS / 1000} s` +
+        (!c3x ? '' : c3x.by === 'single frames' ? '; the composite at 3x: single frames, the median of 3' : `; the composite at 3x: ${planSays(c3x)} in one command buffer, ${c3x.rounds} rounds, the median difference`) + '; ms each):');
+    L.push('  composite: ' + co.composite.map(x => `${scaleOf(x)} ${x.precision} ${x.optics} ${said(x.ms)}${planNote(x)}`).join(', '));
+    L.push(`  a bake slice ${msOf(co.bakeSlice)}${planNote(co.bakeSlice)}, a caustic slice ${msOf(co.causticSlice)}${planNote(co.causticSlice)}, the shadow map ${msOf(co.shadow)}${planNote(co.shadow)}`);
+    if (co.substep) L.push(typeof co.substep === 'object' ? `  Real sand: ${said(co.substep.ms)} ms a substep on ${co.substep.points} points (${co.substep.small} against ${co.substep.big} substeps), its grains drawn ${msOf(co.grains)} ms${planNote(co.grains)}` : `  Real sand's substep: ${co.substep}; its grains drawn ${msOf(co.grains)}`);
+    if (co.submits) L.push(typeof co.submits === 'object' ? `  a frame (8 substeps, grains, composite) in one submit ${said(co.submits.one)}, in two ${said(co.submits.two)}: ${moreLess(co.submits.extraPct)}${planNote(co.submits)}` : `  one submit a frame against two: ${co.submits}`);
     if (co.blur) L.push(typeof co.blur === 'object' ? `  the panel's blur over the live canvas: frames done ${n(co.blur.with && co.blur.with.gpuMs, 2)} ms after submit with it, ${n(co.blur.without && co.blur.without.gpuMs, 2)} without; rhythm ${n(co.blur.with && co.blur.with.rafMedian, 2)} against ${n(co.blur.without && co.blur.without.rafMedian, 2)} ms` : `  the panel's blur: ${co.blur}`);
-    if (co.sweep) L.push(Array.isArray(co.sweep) ? '  synthetic sweep: ' + co.sweep.map(x => `${scaleOf(x)} ${x.iterations} ${said(x.ms)}`).join(', ') + (co.sweepSays ? '; ' + co.sweepSays : '') : `  synthetic sweep: ${co.sweep}`);
+    if (co.sweep) L.push(Array.isArray(co.sweep) ? '  synthetic sweep: ' + co.sweep.map(x => `${scaleOf(x)} ${x.iterations} ${said(x.ms)}${planNote(x)}`).join(', ') + (co.sweepSays ? '; ' + co.sweepSays : '') : `  synthetic sweep: ${co.sweep}`);
     if (co.timestamps) L.push(typeof co.timestamps !== 'object' ? `  timestamp-query: ${co.timestamps}` : co.timestamps.offered ? '  timestamp-query (the GPU\'s own times): ' + (co.timestamps.passes || []).map(p => `${p.label} ${n(p.ms, 3)}`).join(', ') : '  timestamp-query: not offered here');
   }
   // 4 the long run (kept while it ran: where it was then; its totals come at its end), and how long the page was hidden during it
@@ -767,7 +880,7 @@ export function summaryText(r) {
       const t = lg.totals[k];
       if (t) L.push(`  ${k === 'sand' ? 'sand only' : 'sand + light'}: ${n(t.minutes, 1)} min, ${n(t.substepsPerS, 0)} substeps a second, simulated/real ${n(t.simReal, 3)}, frames skipped ${t.skipped}, rhythm ${n(t.rafMedian, 2)} ms, held below real time ${n(100 * t.heldShare, 1)} %, heat guard trips ${t.guardTrips}`);
     }
-    if (lg.bursts && lg.bursts.length) L.push('  the composite\'s burst every 5 minutes: ' + lg.bursts.map(b => `${b.phase} ${n(b.t / 60, 0)} min ` + (b.dropped ? b.dropped : `${said(b.ms)} ms`) + (fin(b.used) && b.used < 3 ? ` (at ${b.used.toFixed(2)}x)` : '')).join(', '));
+    if (lg.bursts && lg.bursts.length) L.push('  the composite\'s burst every 5 minutes: ' + lg.bursts.map(b => `${b.phase} ${n(b.t / 60, 0)} min ` + (b.dropped ? b.dropped : `${said(b.ms)}${fin(b.ms) ? ' ms' : ''}${planNote(b)}`) + (fin(b.used) && b.used < 3 ? ` (at ${b.used.toFixed(2)}x)` : '')).join(', '));
     const ge = gpuEstimate(r);
     L.push(!ge ? '  the light\'s share of the GPU: run section 3 too for an estimate'
       : ge.full ? '  the light\'s share of the GPU: no estimate, the sand fell behind real time (the GPU was full either way)'

@@ -29,7 +29,15 @@
  * ?quick=1: every section in seconds (the smoke test's); ?offscreen=1: no WebGPU canvas is shown
  * (headless browsers cannot present one), the scene is drawn into a texture (with ?quick=1 a small one).
  * The test hook: window.__light; with ?quick=1 only (never in a plain open), also loseByItself (the device
- * lost as a phone can lose it) and gpuError (a GPU error no scope catches).
+ * lost as a phone can lose it), gpuError (a GPU error no scope catches) and pretend (a slower device's times).
+ *
+ * A slow phone (page 6): a browser can end its graphics process when a command buffer is not done 3 s after its
+ * submit, and an iPhone's counts the wait in the queue. So no group of GPU work the page waits for holds more than
+ * about 0.8 s by the page's own timing of one unit (measure.mjs burstPlan, test-gpu.mjs safeBurst: each measure
+ * first times ONE unit alone), one burst is in flight at a time, the live loop keeps one frame in flight when its
+ * frames are slow and switches the light off when they are too slow, and after the graphics stopped by themselves
+ * the next open waits a minute before it measures. A software adapter, which no phone has, is left to the sizes asked
+ * for (limits).
  *
  * What the owner's time needs (the served page's review, findings 6-17): a device lost by itself ends what
  * runs at once and keeps what was measured, and the page says what to do; the results are kept in
@@ -136,7 +144,7 @@ let glass = null;                   // { shape, grain, geo, g, s, q, fine, point
 const view = { w: 390, h: 844, dpr: 1, s0: 1, cx: 195, cy: 422 };
 const live = { on: false, mode: 'light', submits: 1, lightOn: true, acc: 0, lastNow: 0, lastDrawn: 0, lastSteps: 0, simTime: 0, gateUntil: 0,
   theta: 0, flip: null, kfHold: 1, first: null, firstDone: false, frames: [], raf: [], skips: 0, onFrame: null, slices: Infinity, lastTarget: null,
-  sandLit: SAND_LIT, litFrame: 0, freshL: true, freshC: true };
+  sandLit: SAND_LIT, litFrame: 0, freshL: true, freshC: true, gpuLast: null, lightMs: [] };
 const pace = newPace();
 let busy = false;                   // a measurement has the GPU to itself: the loop draws nothing
 let afterFirst = null;              // the live optics' env and caustics, asked for once the first frame is done
@@ -178,6 +186,55 @@ async function lostNow() {
   if (!gone && device) await Promise.race([device.lost, whenGone, sleep(LOSS_TELL_MS)]);
   return !!gone;
 }
+/**
+ * ?quick=1 only (the smoke's): a slower device pretended. { ms: what one unit of a timed command buffer is said to take (at
+ * 3x; times the target's share of 3x's pixels), only: a RegExp of the labels it applies to (all without it), liveMs: what a
+ * live frame is said to take, full: the bursts' sizes asked for are a plain open's (8 against 32, ten rounds), not ?quick=1's }.
+ * The work is submitted as it is; only the time the page is told changes. Null: the real times.
+ */
+let pretend = null;
+/** ?quick=1 only: each timed command buffer's label, units and target's share of 3x's pixels, for the smoke to count ([{ label, units, share }], the last 4000). */
+const timedLog = [];
+/** The time a pretended device is said to take for units of label (weight: the target's share of 3x's pixels), or null: the real one. */
+function pretended(label, units, weight = 1) {
+  return pretend && Number.isFinite(pretend.ms) && (!pretend.only || pretend.only.test(label)) ? units * pretend.ms * weight : null;
+}
+/** A command buffer of record's work (units of it), submitted alone and timed (test-gpu.mjs timeSubmit). */
+async function timeUnits(record, units, label, weight = 1) {
+  const real = await G.timeSubmit(device, record, label);
+  if (QUICK) { timedLog.push({ label, units, share: weight }); if (timedLog.length > 4000) timedLog.shift(); }
+  return pretended(label, units, weight) ?? real;
+}
+/**
+ * A burst sized to this device (test-gpu.mjs safeBurst with measure.mjs burstPlan): one unit alone first, then bursts that
+ * hold at most 0.8 s each. o: { weight (the target's share of 3x's pixels, for ?quick=1's pretend), rowMs, onPlan(plan,
+ * unitMs): told the sizes before the bursts }. Returns safeBurst's { smallMs, bigMs, singles, plan, unitMs }.
+ */
+function safeBurst(want, one, label, o = {}) {
+  const lim = limits();
+  return G.safeBurst(device, want, one, label, (u, w) => M.burstPlan(u, w, lim.budget, o.rowMs ?? M.ROW_MS), {
+    unitMax: lim.unitMax, burstMax: 2 * lim.budget, time: (record, units, lb) => timeUnits(record, units, lb, o.weight ?? 1),
+    onPlan: o.onPlan });
+}
+/**
+ * The limits the page's GPU work keeps: { budget (the most one burst may hold, ms), unitMax (a unit over it is not submitted
+ * again) }. A software adapter (a fallback one, which the app refuses) is not held to them: no phone has one, its composite
+ * takes seconds at any size, and its browser ends nothing for that; it gets the sizes asked for, as page 5 gave every device
+ * (the smoke runs on one). ?quick=1's pretended device is held to them whatever the adapter.
+ */
+function limits() {
+  const free = !!(gpu && gpu.info.fallback) && !pretend;
+  return { budget: free ? Infinity : M.BURST_BUDGET_MS, unitMax: free ? Infinity : M.UNIT_MAX_MS };
+}
+/** An error that says a measure is too slow to make safely here (the page's own, or safeBurst's). */
+const isSlow = e => !!e && (e.slow === true || /too slow to (measure|go on) safely/.test(String(e.message)));
+/** A measure that is too slow to make safely here: said in its place ('n/a: too slow ...') and in the log, not an error of the page. */
+function tooSlow(ms, would = false, what = 'one') { return Object.assign(new Error(M.tooSlowSays(ms, would, what)), { slow: true }); }
+/** After the graphics stopped by themselves the next open's measures wait this long (?quick=1: not at all, or ?cool= seconds). */
+const COOL_MS = QUICK ? Math.max(0, +Q.get('cool') || 0) * 1000 : M.COOL_MS;
+/** Until when the measures wait (Date.now()'s ms); 0: they do not. */
+let coolUntil = 0;
+const cooling = () => Math.max(0, coolUntil - Date.now());
 /** This build's stamp (the page's, the light's and Real sand's builds): the kept results are this build's. */
 let stamp = null;
 /** The results earlier opens of this build kept, offered at the top: [{ key, says, text, copied (a Date once its Copy worked) }]. */
@@ -397,8 +454,9 @@ function frame(now, visible) {
   if (busy || !live.on) return;
   paceValve(pace, t0);
   const T = displayMs(), hz = SET.hz;
-  // the GPU is behind: skip a frame rather than queue more; the next frame drawn catches up, up to its cap
-  if (pace.inflight >= QUEUE_DEFAULT || solver.readbacks.every(r => r.pending)) {
+  // the GPU is behind: skip a frame rather than queue more; the next frame drawn catches up, up to its cap (a slow device,
+  // whose last frame took over 0.75 s: one frame in flight, not two, so that the queue never holds near the 3 s a browser allows)
+  if (pace.inflight >= liveQueue() || solver.readbacks.every(r => r.pending)) {
     paceSkip(pace, t0); live.skips++;
     const cap = capFrame(), avail = live.acc + dt;
     live.acc = Math.min(avail, cap / hz);
@@ -434,7 +492,7 @@ function frame(now, visible) {
   const useLight = live.mode === 'light' && live.lightOn;
   let target = null, two = false;
   if (useLight) { try { target = sceneTexture(); } catch (e) { lightOff(e); } }
-  const draw = useLight && target;
+  const draw = useLight && target, whole = live.slices === Infinity, ep = visEpoch;
   const tSub0 = nowMs();
   const p = solver.run(steps, setFor(hz), k => fields[Math.min(k, fields.length - 1)], enc => {
     const down = fields[fields.length - 1].gravity;
@@ -458,11 +516,45 @@ function frame(now, visible) {
   device.queue.onSubmittedWorkDone().then(() => {
     const ms = nowMs() - tSub0;
     row.gpuMs = ms;
+    // (a frame whose page was hidden before it was done says nothing of the GPU: a locked screen holds its answer back)
+    if (ep === visEpoch && !document.hidden) liveSeen(ms, row.mode === 'light', whole);
     if (!live.firstDone) { live.firstDone = true; firstFrame(ms); }
     paceDone(pace, seq, steps, ms, T);
   }, () => { paceDone(pace, seq, 0, 0, T); });
   // (a lost device's readback rejects a moment before the loss is told: that is the loss, said as such, not a failed readback)
   if (p) p.then(t => { if (t) live.tally = t; }, e => lostNow().then(lost => { if (!lost && !live.readbackErr) { live.readbackErr = String(e && e.message || e); fail('a readback failed: ' + live.readbackErr); } }));
+}
+/**
+ * The live loop's guard (measure.mjs liveGuard), from the last drawn frame's GPU time: live.gpuLast { ms, light, whole }.
+ * A software adapter (which the app refuses) is slow by nature and no phone's: it is left alone, unless ?quick=1 pretends.
+ */
+function guardNow() {
+  const g = live.gpuLast, fake = pretend && Number.isFinite(pretend.liveMs);
+  if (!g || (gpu && gpu.info.fallback && !fake)) return { queue: QUEUE_DEFAULT, off: false };
+  return M.liveGuard(g.ms, { light: g.light, whole: g.whole, usual: QUEUE_DEFAULT });
+}
+/** How many times the page was hidden or shown: a frame's GPU time counts for the guard only when none came before it was done. */
+let visEpoch = 0;
+/** The frames that may be in flight now: two, or one after a slow frame. */
+function liveQueue() { return guardNow().queue; }
+/** A drawn frame's GPU time is known (ms, submit to done): kept for the guard, which switches the light off when a frame with it was too slow. */
+function liveSeen(ms, lit, whole) {
+  const said = pretend && Number.isFinite(pretend.liveMs) ? pretend.liveMs : ms;
+  live.gpuLast = { ms: said, light: lit, whole };
+  if (lit) { live.lightMs.push(said); if (live.lightMs.length > 30) live.lightMs.shift(); }
+  if (live.lightOn && guardNow().off) {
+    live.lightOn = false;
+    fail(M.lightSlowSays(said));
+    showMode('sand');
+  }
+}
+/**
+ * A live frame with the light, ms on the GPU (the median of the last ones drawn), or NaN: none drawn yet, or a software adapter
+ * (left alone, as in guardNow: its frames take seconds and say nothing of a phone).
+ */
+function liveLightMs() {
+  const fake = pretend && Number.isFinite(pretend.liveMs);
+  return live.lightMs.length && !(gpu && gpu.info.fallback && !fake) ? M.median(live.lightMs) : NaN;
 }
 /** The sections need the page started: else they say so instead of failing on what is missing. */
 function need() { if (!live.started) throw new Error('the page did not start' + (R.errors.length ? ': ' + R.errors[R.errors.length - 1] : '')); }
@@ -509,10 +601,25 @@ function blockSections(says) {
  * that does not start is copied), the sections' buttons once the glass shows (start: true), as their labels say.
  */
 function buttonsReady(start) {
+  // (after the graphics stopped by themselves a moment ago, the sections' buttons wait, and say so: coolTick)
+  const wait = start ? cooling() : 0;
   for (const id of start ? SECTION_BUTTONS : ['b-copy-top', 'b-copy']) {
     const b = $(id);
-    if (b && b.dataset.label && !cannot()) { b.textContent = b.dataset.label; b.disabled = false; }
+    if (b && b.dataset.label && !cannot()) { b.textContent = wait ? M.coolSays(wait) : b.dataset.label; b.disabled = !!wait; }
   }
+}
+/**
+ * The wait after the graphics stopped by themselves at an earlier open (measure.mjs lastLossAt, COOL_MS): a browser that sees
+ * its graphics stop three times within half a minute closes every page, so the next open's measures wait a minute. The
+ * sections' buttons count the seconds down and cannot be tapped meanwhile; Copy results can.
+ */
+function coolStart() {
+  const now = Date.now(), left = M.coolLeft(M.lastLossAt(keptList(), now), now, COOL_MS);
+  if (!left) return;
+  coolUntil = now + left;
+  log(`the graphics stopped by themselves ${Math.round((COOL_MS - left) / 1000)} s ago, at an earlier open: the measures wait ${Math.ceil(left / 1000)} s`);
+  const tick = () => { if (live.started) buttonsReady(true); if (cooling()) setTimeout(tick, 250); };
+  tick();
 }
 const SECTION_BUTTONS = ['b-quick', 'b-loss', 'b-rhythm', 'b-costs', 'b-long', 'b-probe'];
 /**
@@ -562,6 +669,7 @@ async function boot() {
   offers = M.offersOf(keptList(), stamp, R.meta.when).map(o => ({ ...o, copied: null }));
   showOffers();
   if (offers.length) log('results kept from earlier opens are offered: ' + offers.map(o => o.says).join(' '));
+  coolStart();
   // (a long run of an earlier open that did not end: said once, and this open keeps the line, so the next open offers it)
   runJudged = judgeLastRun().catch(e => { R.crash.lastRun = 'none'; fail('the last run\'s record: ' + String(e && e.message || e)); });
   listenTabs();
@@ -914,6 +1022,8 @@ async function runRhythm(seconds = QUICK ? 1 : 10) {
 /* ---------------------------------------------------------------------------------------- *
  *  3: the costs
  * ---------------------------------------------------------------------------------------- */
+/** What the bar adds during Costs once a burst was made smaller here: the section then takes longer than its button says. */
+const SLOW_COSTS = '. This device is slow: Costs takes about 3 minutes here.';
 /** Section 3 ended by Stop, or by the device lost by itself. */
 const STOPPED = new Error('stopped');
 async function runCosts() {
@@ -922,7 +1032,8 @@ async function runCosts() {
   if (gone) return;
   section = 'Costs';
   measuring(true, 'Costs: put the phone down; about a minute');
-  const B = QUICK ? { small: 1, big: 3, rounds: 2 } : M.BURST;
+  const quickSizes = QUICK && !(pretend && pretend.full);
+  const B = quickSizes ? { small: 1, big: 3, rounds: 2 } : M.BURST;
   const pose = poseNow(), f16 = gpu.granted.includes('shader-f16'), ts = gpu.granted.includes('timestamp-query');
   const was = LIVE_QUALITY, mpx = t => t.w * t.h / 1e6;
   let targets = null, snap = null;
@@ -944,16 +1055,36 @@ async function runCosts() {
     if (err === STOPPED) throw STOPPED;
     if (err) {
       const t = 'n/a: ' + String(err && err.message || err).replace(/\s+/g, ' ').slice(0, 120);
-      fail(`costs, ${what}: ${t.slice(5)}`);
+      if (isSlow(err)) log(`costs, ${what}: ${t.slice(5)}`); else fail(`costs, ${what}: ${t.slice(5)}`);
       failed(t);
       return;
     }
     put(v);
   };
-  const one = async (label, job, target, opts = {}) => {
-    const r = await G.burst(device, B, (enc, i) => light.bench(enc, target, job, { pose, uniforms: i === 0, k: i, ...opts }), 'light-test/' + label);
-    return M.burstOf(r.smallMs, r.bigMs, B.small, B.big);
+  /** The bar's text for the measure under way (a burst made smaller here says so after it), and whether any was: Costs then takes longer. */
+  let bar = '', slowHere = false;
+  const LIM = limits();
+  const barSay = text => { bar = text; say('busy-text', text + (slowHere ? SLOW_COSTS : '')); };
+  /** A measure's sizes are known (before its bursts): made smaller here, the bar says so after its text, and that Costs takes longer. */
+  const planSeen = (plan, unitMs) => {
+    if (!plan.reduced) return;
+    if (!slowHere) { slowHere = true; log('costs: the bursts are made smaller here (a unit took ' + n(unitMs, 0) + ' ms)'); }
+    say('busy-text', bar + M.slowSays(plan) + SLOW_COSTS);
   };
+  /** A target's share of 3x's pixels (?quick=1's pretended device is slower by the pixels). */
+  const share = t => (targets ? (t.w * t.h) / (targets[3].w * targets[3].h) : 1);
+  /** job in bursts sized to this device (safeBurst): the row's { ms, fixed, small, big, rounds, by, reduced } and its unit's time. */
+  const one = async (label, job, tg, opts = {}) => {
+    const r = await safeBurst(B, (enc, i) => light.bench(enc, tg.tex, job, { pose, uniforms: i === 0, k: i, ...opts }), 'light-test/' + label, { weight: share(tg), onPlan: planSeen });
+    return { ...M.burstRow(r), unitMs: r.unitMs };
+  };
+  /** A row's fields from a measure (its number, and how it was measured); one that failed or was dropped keeps its 'n/a: ...' alone. */
+  const kept = b => { const { unitMs, ...row } = b; return row; };
+  const bare = (row, t) => { row.ms = t; for (const k of M.PLAN_FIELDS) delete row[k]; };
+  /** The composite at 3x, step 2's optics, f32: one unit's time here (ms), once known; over UNIT_MAX_MS, nothing more is submitted at 3x. */
+  let unit3 = NaN;
+  /** That time, or, while it is not known (its row failed otherwise), a live frame's with the light, which holds one such composite. */
+  const unitAt3 = () => (Number.isFinite(unit3) ? unit3 : liveLightMs());
   try {
     // the targets at 3x and 2x of the window, within the device's largest texture (used: the scale each has)
     targets = { 3: burstTarget(3, 'light-test/3x'), 2: burstTarget(2, 'light-test/2x') };
@@ -964,39 +1095,68 @@ async function runCosts() {
       if (stopNow || gone) throw STOPPED;
       const tg = targets[scale], row = { scale, used: tg.used, precision, optics, ms: null, mpx: mpx(tg) };
       rows.push(row);
-      say('busy-text', `Costs: the composite at ${scale}x, ${precision}, ${optics}`);
-      await attempt(`the composite at ${scale}x, ${precision}, ${optics}`, async () => { await light.setQuality({ optics, precision }); return one('composite', 'composite', tg.tex); },
-        b => Object.assign(row, { ms: b.ms, fixed: b.fixed }), t => { row.ms = t; delete row.fixed; });
+      barSay(`Costs: the composite at ${scale}x, ${precision}, ${optics}`);
+      const first = scale === 3 && precision === 'f32' && optics === 'step2';
+      await attempt(`the composite at ${scale}x, ${precision}, ${optics}`, async () => {
+        await light.setQuality({ optics, precision });
+        if (scale === 3) {
+          // one unit on the 2x target first: where its time, times the pixels, says a 3x unit would be too slow, none is submitted
+          // (a first unit can be slow by its first use alone: it is timed again before it is believed)
+          const t2 = targets[2], at2 = () => timeUnits(enc => light.bench(enc, t2.tex, 'composite', { pose, uniforms: true, k: 0 }), 1, 'light-test/composite', share(t2));
+          let u2 = await at2();
+          if (u2 * (mpx(tg) / mpx(t2)) > LIM.unitMax && u2 <= LIM.unitMax) u2 = Math.min(u2, await at2());
+          const would = u2 * (mpx(tg) / mpx(t2));
+          if (would > LIM.unitMax) { if (first) unit3 = would; throw tooSlow(would, true); }
+        }
+        const b = await one('composite', 'composite', tg);
+        if (first) unit3 = b.unitMs;
+        return b;
+      }, b => Object.assign(row, kept(b)), t => bare(row, t));
     }
     if (!f16) rows.push({ scale: 3, used: targets[3].used, precision: 'f16', optics: 'step2', ms: 'n/a: no shader-f16', mpx: mpx(targets[3]) });
     await attempt('the live optics again', () => light.setQuality(was), () => {}, () => {}, false);
-    say('busy-text', 'Costs: a bake slice, a caustic slice, the shadow map');
+    barSay('Costs: a bake slice, a caustic slice, the shadow map');
     for (const [key, job] of [['bakeSlice', 'bake-slice'], ['causticSlice', 'caustic-slice'], ['shadow', 'shadow']]) {
-      await attempt(job, () => one(job, job, targets[3].tex), b => { R.costs[key] = { ms: b.ms, fixed: b.fixed }; }, t => { R.costs[key] = { ms: t }; });
+      await attempt(job, () => one(job, job, targets[3]), b => { R.costs[key] = kept(b); }, t => { R.costs[key] = { ms: t }; });
     }
     // Real sand's substep on this glass, as the sand lab times it (the sand put back after)
-    say('busy-text', 'Costs: Real sand\'s substep');
-    const SB = QUICK ? { small: 4, big: 12, rounds: 2 } : M.SUBSTEP_BURST;
+    barSay('Costs: Real sand\'s substep');
+    const SB = quickSizes ? { small: 4, big: 12, rounds: 2 } : M.SUBSTEP_BURST;
     const f = M.fieldFor(live.theta, 0, 0, Gg(), lam()), set = setFor(SET.hz);
+    /** A run that took over twice the budget ends its measure: nothing as slow is submitted again. */
+    const within = (t, k) => { if (t > 2 * LIM.budget) throw tooSlow(t, false, `a burst of ${k}`); return t; };
     await attempt('Real sand\'s substep', async () => {
       snap = { data: await solver.readParticles(), n: solver.count };
-      const timeRun = async steps => { const t0 = nowMs(); solver.run(steps, set, () => f, null, SHUT()); await device.queue.onSubmittedWorkDone(); return nowMs() - t0; };
-      await timeRun(SB.small);
+      const timeRun = async steps => {
+        const t0 = nowMs(); solver.run(steps, set, () => f, null, SHUT()); await device.queue.onSubmittedWorkDone();
+        if (QUICK) timedLog.push({ label: 'light-test/substep', units: steps });
+        return pretended('light-test/substep', steps) ?? nowMs() - t0;
+      };
+      // 4 substeps alone first: a quarter of their time is a substep's, at most (a submit's fixed part is in it)
+      const t4 = await timeRun(4);
+      if (t4 > LIM.unitMax) throw tooSlow(t4, false, '4 substeps');
+      const plan = M.burstPlan(t4 / 4, SB, LIM.budget);
+      planSeen(plan, t4 / 4);
+      if (plan.by === 'single frames') return { ms: M.median([await timeRun(1), await timeRun(1), await timeRun(1)]), ...M.planOf(plan), points: snap.n };
+      within(await timeRun(plan.small), plan.small);
       const a = [], b = [];
-      for (let r = 0; r < SB.rounds; r++) { a.push(await timeRun(SB.small)); b.push(await timeRun(SB.big)); }
-      const sub = M.burstOf(a, b, SB.small, SB.big);
-      return { ms: sub.ms, fixed: sub.fixed, small: SB.small, big: SB.big, points: snap.n };
+      for (let r = 0; r < plan.rounds; r++) { a.push(within(await timeRun(plan.small), plan.small)); b.push(within(await timeRun(plan.big), plan.big)); }
+      const sub = M.burstOf(a, b, plan.small, plan.big);
+      return { ms: sub.ms, fixed: sub.fixed, ...M.planOf(plan), points: snap.n };
     }, v => { R.costs.substep = v; }, t => { R.costs.substep = t; });
     let look = null;
     await attempt('Real sand\'s grains', async () => {
       look = lookLight(syncSand(), pose, f.gravity);
-      const gr = await G.burst(device, B, enc => grainsL.encode(enc, solver.count, look), 'light-test/grains');
-      return { ms: M.burstOf(gr.smallMs, gr.bigMs, B.small, B.big).ms };
+      const r = await safeBurst(B, enc => grainsL.encode(enc, solver.count, look), 'light-test/grains', { onPlan: planSeen });
+      const { fixed, ...row } = M.burstRow(r);
+      return row;
     }, v => { R.costs.grains = v; }, t => { R.costs.grains = { ms: t }; });
     // one submit a frame against two (R9): a frame of 8 substeps, the grains and the composite
-    say('busy-text', 'Costs: one submit a frame against two');
+    barSay('Costs: one submit a frame against two');
     try {
       await attempt('one submit a frame against two', async () => {
+        // (a frame holds a composite at 3x: where one of those is too slow, no frame is submitted)
+        if (unitAt3() > LIM.unitMax) throw tooSlow(unitAt3(), true);
         const lk = look || lookLight(syncSand(), pose, f.gravity), tg = targets[3].tex;
         const frameOne = () => solver.run(8, set, () => f, enc => { grainsL.encode(enc, solver.count, lk); light.bench(enc, tg, 'composite', { pose }); }, null);
         const frameTwo = () => {
@@ -1005,13 +1165,25 @@ async function runCosts() {
           light.bench(e2, tg, 'composite', { pose });
           device.queue.submit([e2.finish()]);
         };
-        const frames = async (fn, k2) => { const t0 = nowMs(); for (let i = 0; i < k2; i++) fn(); await device.queue.onSubmittedWorkDone(); return nowMs() - t0; };
-        const o8 = [], o32 = [], t8 = [], t32 = [];
-        await frames(frameOne, B.small); await frames(frameTwo, B.small);
-        for (let r = 0; r < B.rounds; r++) { o8.push(await frames(frameOne, B.small)); o32.push(await frames(frameOne, B.big)); t8.push(await frames(frameTwo, B.small)); t32.push(await frames(frameTwo, B.big)); }
+        // k2 frames submitted back to back, then waited for once: they count as one burst, so k2 of them hold at most the budget
+        const frames = async (fn, k2) => {
+          const t0 = nowMs(); for (let i = 0; i < k2; i++) fn(); await device.queue.onSubmittedWorkDone();
+          if (QUICK) timedLog.push({ label: 'light-test/frames', units: k2 });
+          return pretended('light-test/frames', k2) ?? nowMs() - t0;
+        };
+        // one frame alone first, twice: its time sizes the bursts (two series a round, so half a row's time each)
+        const f1 = await frames(frameOne, 1);
+        if (f1 > LIM.unitMax) throw tooSlow(f1);
+        const unit = Math.min(f1, await frames(frameOne, 1)), plan = M.burstPlan(unit, B, LIM.budget, M.ROW_MS / 2);
+        planSeen(plan, unit);
+        // (two frames do not fit: the difference between one submit and two cannot be told from single frames)
+        if (plan.by === 'single frames') throw tooSlow(unit);
+        const o8 = [], o32 = [], t8 = [], t32 = [], S = plan.small, Bg = plan.big;
+        within(await frames(frameOne, S), S); within(await frames(frameTwo, S), S);
+        for (let r = 0; r < plan.rounds; r++) { o8.push(within(await frames(frameOne, S), S)); o32.push(within(await frames(frameOne, Bg), Bg)); t8.push(within(await frames(frameTwo, S), S)); t32.push(within(await frames(frameTwo, Bg), Bg)); }
         for (let i = 0; i < 50 && solver.readbacks.some(r => r.pending); i++) await sleep(5);
-        const one1 = M.burstOf(o8, o32, B.small, B.big).ms, two1 = M.burstOf(t8, t32, B.small, B.big).ms;
-        return { one: one1, two: two1, extraPct: 100 * (two1 - one1) / one1 };
+        const one1 = M.burstOf(o8, o32, S, Bg).ms, two1 = M.burstOf(t8, t32, S, Bg).ms;
+        return { one: one1, two: two1, extraPct: 100 * (two1 - one1) / one1, ...M.planOf(plan) };
       }, v => { R.costs.submits = v; }, t => { R.costs.submits = t; });
     } finally {
       // the sand put back as it was before its substep was timed, whether the measures go on or Stop ended them here (a
@@ -1019,31 +1191,40 @@ async function runCosts() {
       if (snap && !gone) { const sn = snap; snap = null; try { uploadSand(sn.data, sn.n); } catch (e) { fail('costs, the sand put back: ' + String(e && e.message || e)); } }
     }
     // the synthetic sweep
-    say('busy-text', 'Costs: the synthetic sweep');
+    barSay('Costs: the synthetic sweep');
     let sw = null;
     await attempt('the synthetic sweep', () => G.makeSweep(device, format), v => { sw = v; }, t => { R.costs.sweep = t; R.costs.sweepSays = t; });
     if (sw) {
-      const srows = [], SW = QUICK ? B : M.SWEEP_BURST;
+      const srows = [], SW = quickSizes ? B : M.SWEEP_BURST;
+      let before = null;
       try {
         for (const scale of [3, 2]) for (const it of [0, 32, 128, 512]) {
           if (stopNow || gone) throw STOPPED;
           const tg = targets[scale], row = { scale, used: tg.used, iterations: it, ms: null, mpx: mpx(tg) };
           srows.push(row);
           await attempt(`the sweep at ${scale}x, ${it} iterations`, async () => {
+            // (a pass costs about as the iterations: where the row before says this one's unit would be too slow, it is not submitted)
+            const would = before && before.scale === scale && before.it > 0 ? before.unitMs * it / before.it : 0;
+            if (would > LIM.unitMax) throw tooSlow(would, true);
             sw.set(it, tg.w, tg.h);
-            const r = await G.burst(device, SW, enc => sw.encode(enc, tg.tex), 'light-test/sweep');
-            return M.burstOf(r.smallMs, r.bigMs, SW.small, SW.big).ms;
-          }, v => { row.ms = v; }, t => { row.ms = t; });
+            const r = await safeBurst(SW, enc => sw.encode(enc, tg.tex), 'light-test/sweep', { weight: share(tg) * Math.max(1, it / 32), onPlan: planSeen });
+            before = { scale, it, unitMs: r.unitMs };
+            const { fixed, ...b } = M.burstRow(r);
+            return b;
+          }, v => Object.assign(row, v), t => bare(row, t));
         }
       } finally { R.costs.sweep = srows; R.costs.sweepSays = M.sweepSays(srows).says; sw.destroy(); }
     }
     // the GPU's own times, where offered
     if (!ts) R.costs.timestamps = { offered: false, passes: [] };
     else await attempt('timestamp-query', async () => {
+      // (ONE command buffer: as many composites at 3x as fit the budget, 4 at most; none where one is too slow)
+      if (unitAt3() > LIM.unitMax) throw tooSlow(unitAt3(), true);
       const pt = G.passTimer(device, 64);
       try {
-        const enc = device.createCommandEncoder({ label: 'light-test/timestamps' }), w = pt.wrap(enc);
-        for (let i = 0; i < 4; i++) light.bench(w, targets[3].tex, 'composite', { pose, uniforms: i === 0 });
+        const enc = device.createCommandEncoder({ label: 'light-test/timestamps' }), w = pt.wrap(enc), k4 = M.timerUnits(unitAt3(), LIM.budget);
+        if (QUICK) timedLog.push({ label: 'light-test/timestamps', units: k4 });
+        for (let i = 0; i < k4; i++) light.bench(w, targets[3].tex, 'composite', { pose, uniforms: i === 0 });
         for (const job of ['bake-slice', 'caustic-slice', 'shadow']) light.bench(w, targets[3].tex, job, { pose, uniforms: false });
         pt.resolveInto(enc);
         device.queue.submit([enc.finish()]);
@@ -1128,6 +1309,8 @@ function accOut(a, extra) {
     heldShare: a.real > 0 ? a.held / a.real : NaN, rafMedian: M.median(a.raf), rafP95: M.percentile(a.raf, 95), gpuMs: gpu.length ? M.median(gpu) : 'n/a: no frame drawn', guardTrips: a.guardTrips };
 }
 let longRun = null;
+/** The thirty minutes' warning (a slow device: measure.mjs longWarnSays) was said, and Start is now "Start anyway". */
+let longWarned = false;
 /** The long run's schedule on this open. */
 const LONG = QUICK ? M.LONG_QUICK : M.LONG_RUN;
 /** The minute of the whole run (the heaviest's minutes after the owner's): 0 to 29. */
@@ -1297,11 +1480,21 @@ async function longBurst(run, at) {
   try {
     await untilGone(pauseLive());
     if (run.over || gone) return;
-    const B = QUICK ? { small: 1, big: 3, rounds: 2 } : M.BURST, t = burstTarget(3, 'light-test/long 3x'), pose = poseNow();
+    // (a live frame with the light holds a composite at this size: where those are too slow, the burst is not submitted)
+    const lit = liveLightMs();
+    if (lit > limits().unitMax) { R.long.bursts.push({ phase: run.phase, t: at, used: 3, ms: 'n/a: ' + M.tooSlowSays(lit, true) }); log('the long run: no burst, ' + M.tooSlowSays(lit, true)); return; }
+    const B = QUICK && !(pretend && pretend.full) ? { small: 1, big: 3, rounds: 2 } : M.BURST, t = burstTarget(3, 'light-test/long 3x'), pose = poseNow();
     try {
-      const r = await untilGone(G.burst(device, B, (enc, i) => light.bench(enc, t.tex, 'composite', { pose, uniforms: i === 0 }), 'light-test/long burst'));
+      // (sized to this device, as section 3's: one unit alone first; about half a row's time, the run's clock waiting meanwhile)
+      const r = await untilGone(safeBurst(B, (enc, i) => light.bench(enc, t.tex, 'composite', { pose, uniforms: i === 0 }), 'light-test/long burst', { rowMs: M.ROW_MS / 2 }));
       if (run.over || await lostNow()) return;         // (a lost device's burst: runLost dropped it)
-      R.long.bursts.push({ phase: run.phase, t: at, used: t.used, ms: M.burstOf(r.smallMs, r.bigMs, B.small, B.big).ms });
+      const { fixed, ...row } = M.burstRow(r);
+      R.long.bursts.push({ phase: run.phase, t: at, used: t.used, ...row });
+    } catch (e) {
+      // (too slow to go on safely: the row says so, and the run goes on without this burst)
+      if (run.over || gone || await lostNow()) return;
+      R.long.bursts.push({ phase: run.phase, t: at, used: t.used, ms: 'n/a: ' + String(e && e.message || e).replace(/\s+/g, ' ').slice(0, 120) });
+      if (isSlow(e)) log('a burst in the long run: ' + String(e && e.message || e)); else fail('a burst in the long run: ' + String(e && e.message || e));
     } finally { t.tex.destroy(); }
   } catch (e) { if (!run.over && !gone) fail('a burst in the long run: ' + String(e && e.message || e)); }
   finally { run.burstAt = null; }
@@ -1571,6 +1764,7 @@ function bindUI() {
   // did not start, or the graphics stopped) the button says so, and goes to Copy results
   const measure = (id, f) => on(id, () => {
     if (cannot()) { $('s7').scrollIntoView(); return; }
+    if (cooling()) return;                           // (the graphics stopped a moment ago: the button says to wait)
     if (!live.started) { say(id, 'Still starting: wait for the glass, then tap again.'); return; }
     let p;
     try { p = f(); } catch (e) { p = Promise.reject(e); }
@@ -1581,7 +1775,13 @@ function bindUI() {
   on('b-kept-no', () => keptResolve && keptResolve('no'));
   measure('b-rhythm', () => runRhythm());
   measure('b-costs', () => runCosts());
-  measure('b-long', () => runLong());
+  // the thirty minutes on a slow device: the page says so first, and a second tap starts them all the same
+  measure('b-long', () => {
+    const warn = longWarned ? '' : M.longWarnSays(liveLightMs());
+    if (warn) { longWarned = true; say('long-warn', warn); say('b-long', 'Start anyway (30 minutes)'); log('the thirty minutes: ' + warn); return undefined; }
+    longWarned = false; say('long-warn', ''); say('b-long', $('b-long').dataset.label);
+    return runLong();
+  });
   on('b-stop', () => { stopNow = true; });
   measure('b-probe', () => runProbe());
   on('b-copy', () => copyResults());
@@ -1617,6 +1817,7 @@ function bindUI() {
   io.observe($('s5'));
   window.addEventListener('resize', () => layout());
   document.addEventListener('visibilitychange', async () => {
+    visEpoch++;
     log(document.hidden ? 'hidden' : 'shown');
     hiddenInRun(document.hidden);
     if (!document.hidden && longRun && R.long.wakeLock === 'held') { try { wake = await navigator.wakeLock.request('screen'); } catch (e) { /* (not now) */ } }
@@ -1734,6 +1935,17 @@ if (QUICK) Object.assign(window.__light, {
   loseByItself() { device.destroy(); },
   /** How many times Real sand's points were put onto the GPU (a fill, or the sand put back after section 3's sand measures). */
   sandUploads() { return sandUploads; },
+  /**
+   * A slower device pretended (the smoke's and the walk's): { ms, only (a RegExp's source, of the timed labels), liveMs }, or
+   * null for the real times again. The work is submitted as it is: only the time the page is told changes.
+   */
+  pretend(o) { pretend = o ? { ms: o.ms, only: o.only ? new RegExp(o.only) : null, liveMs: o.liveMs, full: !!o.full } : null; live.lightMs = []; live.gpuLast = null; },
+  /** The sections' buttons as they stand: [{ id, text, disabled }], and section 4's warning. */
+  buttons: () => ({ list: SECTION_BUTTONS.map(id => ({ id, text: $(id).textContent, disabled: $(id).disabled })), longWarn: $('long-warn').textContent }),
+  /** Each timed command buffer since the last call: [{ label, units }] (the units recorded into ONE command buffer, or the frames submitted back to back). */
+  timed() { return timedLog.splice(0); },
+  /** The live loop's guard now: the frames that may be in flight, and the last frame's time as the page was told it. */
+  guard: () => ({ queue: liveQueue(), last: live.gpuLast, lightMs: liveLightMs(), cooling: cooling() }),
   /** A GPU error no error scope catches (a texture larger than the device allows): the results must say it. */
   gpuError() { const m = device.limits.maxTextureDimension2D; device.createTexture({ label: 'light-test/too large (a test)', size: [m + 1, 1], format: 'rgba8unorm', usage: GPUTextureUsage.TEXTURE_BINDING }); },
   /** The light's next bench of job throws, once (a measure of section 3 that fails, as WebKit's first f16 composite might): the rest go on. */

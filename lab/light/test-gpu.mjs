@@ -97,6 +97,35 @@ export async function burst(device, { small, big, rounds }, one, label) {
   for (let r = 0; r < rounds; r++) { smallMs.push(await timeSubmit(device, rec(small), label)); bigMs.push(await timeSubmit(device, rec(big), label)); }
   return { smallMs, bigMs };
 }
+/**
+ * A burst that no slow device can be hurt by (a browser can end its graphics process when a command buffer is not done 3 s
+ * after its submit): ONE unit alone is timed first, twice (the smaller time is the unit's), and plan(unitMs, want) (the page's:
+ * measure.mjs burstPlan) then says the sizes that keep a burst within its budget. One burst is in flight at a time, as in burst.
+ *  - a first unit over o.unitMax ms is not submitted again: throws 'too slow to measure safely here (one took N ms)';
+ *  - plan.by 'single frames' (two units do not fit the budget): one more single unit, three in all: { singles };
+ *  - else the warm pair and plan.rounds rounds, as burst; a burst that took over o.burstMax ms ends it: throws.
+ * o.time(record, units, label): a command buffer's time (timeSubmit by default; the page's ?quick=1 can pretend a slower device
+ * through it). o.onPlan(plan, unitMs): told the plan before the bursts. Returns { smallMs, bigMs, singles, plan, unitMs }.
+ */
+export async function safeBurst(device, want, one, label, plan, o = {}) {
+  const time = o.time || ((record, units, lb) => timeSubmit(device, record, lb));
+  const rec = n => enc => { for (let k = 0; k < n; k++) one(enc, k); };
+  const unitMax = o.unitMax ?? 1500, burstMax = o.burstMax ?? 1600;
+  const u1 = await time(rec(1), 1, label);
+  if (u1 > unitMax) throw new Error(`too slow to measure safely here (one took ${Math.round(u1)} ms)`);
+  const u2 = await time(rec(1), 1, label), unitMs = Math.min(u1, u2), p = plan(unitMs, want);
+  if (o.onPlan) o.onPlan(p, unitMs);
+  if (p.by === 'single frames') {
+    const singles = [u1, u2];
+    if (u2 <= unitMax) singles.push(await time(rec(1), 1, label));
+    return { smallMs: [], bigMs: [], singles, plan: p, unitMs };
+  }
+  const timed = async n => { const t = await time(rec(n), n, label); if (t > burstMax) throw new Error(`a burst of ${n} took ${Math.round(t)} ms: too slow to go on safely`); return t; };
+  await timed(p.small); await timed(p.big);
+  const smallMs = [], bigMs = [];
+  for (let r = 0; r < p.rounds; r++) { smallMs.push(await timed(p.small)); bigMs.push(await timed(p.big)); }
+  return { smallMs, bigMs, singles: [u1, u2], plan: p, unitMs };
+}
 
 /**
  * The GPU's own pass times (timestamp-query, where the device has it): wrap(enc) gives an encoder
