@@ -31,7 +31,7 @@ export { median, burstCost };
  * test-gpu.mjs and host-web.mjs), so that a mix of old and new files is told (filesSay). Raised whenever any of them
  * changes: light-page keeps a hash of them beside it and fails when they change and it does not (docs/design/light.md).
  */
-export const PAGE_BUILD = '5';
+export const PAGE_BUILD = '6';
 
 /* ---------------------------------------------------------------------------------------- *
  *  Numbers

@@ -4492,13 +4492,16 @@
    *      tried again once the page is in view. One that comes after the
    *      chip was reset, lost or stopped answering in this session is not
    *      kept either (the chip may only be on its way back): the CPU sand
-   *      for the session, and the next launch tries again;
+   *      for the session, and the next launch tries again. Nor is one in
+   *      a browser where Real sand has run before (realRan, from 1.23.1):
+   *      a pause for that launch;
    *    - anything else at start: the CPU sand this session, the report
    *      says why; the next launch tries again, and after three launches
    *      in a row that failed it stops trying until another engine build;
    *    - hidden, or the graphics chip reset, while it started: again once
    *      the page is in view (iOS keeps a home-screen app alive for days,
-   *      so "the next launch" can be far off);
+   *      so "the next launch" can be far off); after a reset, by the
+   *      session's rule (realAfterLoss), and never counted as a failure;
    *    - an engine build other than the one these were found with
    *      (realSandBuild): they are forgotten, and it tries again;
    *    - a build stamp other than this script's: a mix of old and new
@@ -4506,21 +4509,32 @@
    *    - the graphics chip lost while running: the engine has brought the
    *      CPU Sim to its counts; the CPU sand takes over in this frame, and
    *      the engine comes back on its own (onBack) unless it was the second
-   *      such loss within ten minutes;
+   *      such loss within ten minutes. From 1.23.1 that is every loss the
+   *      engine did not cause, the browser's reason 'destroyed' too, and
+   *      whether the glass runs or rests; the engine asks the session's
+   *      rule (realAfterLoss) when it may make its new device;
    *    - the graphics chip no longer answering while the sand runs in view
    *      (the watchdog, below): the same, done by this script, with a new
-   *      engine after 2 s, and a third time within ten minutes is final.
+   *      engine when the session's rule allows (30 s on), and a third time
+   *      within ten minutes is final.
    *  ?offscreen=1 is for the tests only: the engine draws into a texture
    *  shown on a 2-D canvas and takes a software adapter (a headless
    *  browser's WebGPU canvas cannot be read back). ?debug=sand shows the
    *  engine's figures for a report.
    * ==================================================================== */
-  var REALSAND_BUILD = '11';          // the engine's stamp this script was written for (realsand/build.mjs)
+  var REALSAND_BUILD = '12';          // the engine's stamp this script was written for (realsand/build.mjs)
   var REAL_TEST = /[?&]offscreen=1(?:&|$)/.test(location.search);
   var realEng = null;                // the engine: starting, live (then real === realEng), lost or rebuilding
   var realCls = null, realAttached = false, realDue = false, realRetries = 0, realState = 'off';
   var realAway = false;              // the page was put away since this start began
   var realShaky = false;             // this session saw the chip reset, lost or not answering: "no adapter" may then be the chip on its way back
+  // The session's losses (every device lost or found not answering since the page loaded, whichever
+  // engine it was): no new device is made by itself within REAL_LOSS_GAP_MS of a loss, and
+  // REAL_NEW_MAX of them at most in a session (realAfterLoss). A browser that ends its graphics
+  // process may close every page once that has happened a few times within half a minute.
+  var REAL_LOSS_GAP_MS = 30000, REAL_NEW_MAX = 2;
+  var realLossAt = -Infinity, realLossN = 0, realNews = 0;
+  var REAL_NO_MORE = 'Paused after the graphics chip was reset again; it will try again next launch';
   var realStopped = null;            // the engine the watchdog stopped, kept 600 ms for the cross-fade: nothing it still says is heard
   var REAL_NA_MS = 7 * 86400000;     // how long "this browser cannot have it" is believed without another try
   var realLogLines = [];
@@ -4539,6 +4553,29 @@
     if (realLogLines.length > 200) realLogLines.splice(0, realLogLines.length - 200);
     if (dbgSand) try { console.info(s); } catch (e) {}
   }
+  /**
+   * A loss, noted for the session: how long until a new device may be made by itself, ms, or
+   * -1: none in this session (the state is then 'paused' until the next launch). A loss while
+   * the page was put away (lifecycle), with none in the half minute before it, is the phone's
+   * own housekeeping: a new device at once, not counted, as before. Any other waits half a
+   * minute from the loss and is one of the session's two.
+   */
+  function realAfterLoss(lifecycle) {
+    var now = performance.now(), last = realLossAt;
+    realLossAt = now; realLossN++;
+    if (lifecycle && now - last >= REAL_LOSS_GAP_MS) return 0;
+    if (realNews >= REAL_NEW_MAX) return -1;
+    realNews++;
+    return REAL_LOSS_GAP_MS;
+  }
+  /**
+   * Whether Real sand has run in this browser before (kept under its own key, beside the
+   * settings: it is a fact about the browser, not a choice). Where it has, "no adapter" at a
+   * launch is a pause for that launch and is not kept (realFail).
+   */
+  var REAL_RAN_KEY = 'hourglass.realSandRan';
+  function realRan() { try { return localStorage.getItem(REAL_RAN_KEY) === '1'; } catch (e) { return false; } }
+  function realRanNow() { try { if (localStorage.getItem(REAL_RAN_KEY) !== '1') localStorage.setItem(REAL_RAN_KEY, '1'); } catch (e) {} }
   function realReason(e) {
     return REAL_WHY[e && e.code] || 'an error (' + String(e && e.message || e).slice(0, 80) + ')';
   }
@@ -4628,7 +4665,7 @@
   }
   /** The engine made, started (device, pipelines, self-test) and given the CPU sand; then handed over. */
   function startReal() {
-    var eng = null;
+    var eng = null, told = null;     // told: what the session's rule said of a loss this engine told itself
     showReal('starting');
     Promise.resolve().then(function () {
       return realCls.create({
@@ -4636,6 +4673,7 @@
         offscreen: REAL_TEST, allowFallback: REAL_TEST, log: realLog,
         // (heard only from the engine in use: one the watchdog stopped still lives, to itself, until
         // it is destroyed, and may lose its device meanwhile)
+        afterLoss: function (l) { return eng && eng === realEng && eng !== realStopped ? (told = realAfterLoss(l.lifecycle)) : -1; },
         onLost: function (info) { if (eng && eng === realEng && eng !== realStopped) onRealLost(info); },
         onBack: function () { if (eng && eng === realEng && eng !== realStopped) onRealBack(); }
       });
@@ -4649,7 +4687,7 @@
       realDue = true;                // the next frame hands the sand over (once a Reset's sweep is done)
       dirty = true;
     }).catch(function (e) {
-      if (!eng || eng === realEng) realFail(e);
+      if (!eng || eng === realEng) realFail(e, told);
     });
   }
   /** A start again (after a start cut short, or the watchdog), once nothing of the last one is left. */
@@ -4667,8 +4705,8 @@
     };
     document.addEventListener('visibilitychange', on);
   }
-  /** The engine did not start (design 10.1). */
-  function realFail(e) {
+  /** The engine did not start (design 10.1). told: the session's answer to this loss, if the engine asked already. */
+  function realFail(e, told) {
     var code = (e && e.code) || 'error', why = realReason(e);
     realLog('Real sand did not start (' + code + '): ' + (e && e.message || e));
     if (code === 'lost') realShaky = true;
@@ -4683,11 +4721,13 @@
     // (a capability found missing while the page was put away is not believed: iOS may refuse an
     // adapter to a page in the background; it is tried again in view, as a start cut short)
     if (e && e.capability && realAway && realCls && realRetries < 3) code = 'hidden';
-    else if (e && e.capability && (realShaky || realAway)) {
+    else if (e && e.capability && (realShaky || realAway || (realRan() && 'gpu' in navigator))) {
       // (found after the chip was reset, lost or stopped answering in this session, or in a page
       // put away with its retries used up: the chip may only be on its way back, so it is neither
-      // remembered nor counted; the CPU sand for the session, and the next launch tries again)
-      showReal('paused', 'It could not restart; it will try again next launch');
+      // remembered nor counted; the CPU sand for the session, and the next launch tries again.
+      // The same where Real sand has run in this browser before: the adapter it had then is not
+      // gone for good, another page's crash may have taken the graphics for now)
+      showReal('paused', realShaky || realAway ? 'It could not restart; it will try again next launch' : 'No graphics adapter at this launch; it will try again next launch');
       return;
     }
     else if (e && e.capability) {
@@ -4698,7 +4738,17 @@
       showReal('na', why);
       return;
     }
-    if ((code === 'hidden' || code === 'lost') && realCls && realRetries < 3) {
+    if (code === 'lost') {
+      // the device was lost as the engine started: a loss of the session's, never counted as a
+      // failure of the engine; tried again by the session's rule, three times at most for one start
+      var wait = told != null ? told : realAfterLoss(realAway || document.hidden), at = performance.now() + wait;
+      if (wait < 0 || !realCls || realRetries >= 3) { showReal('paused', REAL_NO_MORE); return; }
+      realRetries++;
+      showReal('starting');
+      whenVisible(function () { setTimeout(startAgain, Math.max(1000, at - performance.now())); });
+      return;
+    }
+    if (code === 'hidden' && realCls && realRetries < 3) {
       realRetries++;
       showReal('starting');
       whenVisible(function () { setTimeout(startAgain, 1000); });
@@ -4729,6 +4779,7 @@
       sandLightTo(lookNow());        // (Real sand is told the light and the look it is shown in)
       app.classList.add('real');     // #c-gpu fades in over the CPU sand's canvas (styles.css)
       if (settings.realSandFails || settings.realSandWhy) { settings.realSandFails = 0; settings.realSandWhy = ''; save(); }
+      realRanNow();                  // (it has run in this browser: "no adapter" at a later launch is then not kept for a week)
       realRetries = 0;               // (the retries are a start's own: a session can have many starts, days apart)
       realWatchFrom(performance.now());
       showReal('on');
@@ -4763,8 +4814,9 @@
    * the GPU sand is the sim, the page in view and drawing, and the engine awake (an idle, paused
    * or finished glass whose sand is still sleeps and reads nothing back), no readback for 4 s of
    * wall-clock time is taken as the chip being lost: the engine's ledger to the CPU Sim, the CPU
-   * sand in this frame with the clock untouched, the toast, and a new engine after 2 s. A third
-   * time within ten minutes, the CPU sand for the rest of the session.
+   * sand in this frame with the clock untouched, the toast, and a new engine when the session's
+   * rule allows one (realAfterLoss: 30 s on). A third time within ten minutes, the CPU sand for
+   * the rest of the session.
    */
   var REAL_HANG_MS = 4000, REAL_HANG_FINAL = 3, REAL_HANG_WINDOW_MS = 600000;
   var realWatch = { at: 0, reads: -1, since: 0 }, realHangs = [];
@@ -4784,24 +4836,26 @@
     if (typeof reads !== 'number' || reads !== W.reads || st.mode === 'asleep') { W.reads = reads; W.since = now; return; }
     if (now - W.since >= REAL_HANG_MS) realHang(now);
   }
-  /** The GPU sand no longer answers: the CPU sand now, a new engine after 2 s (or not, a third time). */
+  /** The GPU sand no longer answers: the CPU sand now, a new engine by the session's rule (or not, a third time). */
   function realHang(now) {
     realHangs = realHangs.filter(function (t) { return now - t < REAL_HANG_WINDOW_MS; });
     realHangs.push(now);
-    var final = realHangs.length >= REAL_HANG_FINAL;
+    // (the session's rule for every loss decides with the watchdog's own: realAfterLoss)
+    var wait = realAfterLoss(false), thrice = realHangs.length >= REAL_HANG_FINAL, final = thrice || wait < 0;
     realLog('Real sand: no readback for ' + REAL_HANG_MS / 1000 + ' s while it ran in view: the watchdog gives the sand to the CPU' +
-      (final ? ' (the third time in ten minutes: final)' : ''));
+      (thrice ? ' (the third time in ten minutes: final)' : final ? ' (no new device in this session: final)' : ''));
     try { realEng.syncCpu(); } catch (e) { realLog('Real sand: ' + (e && e.message || e)); }   // the CPU Sim at the ledger's counts
     var stopped = realStopped = realEng;
     onRealLost({ reason: 'watchdog', lifecycle: false, final: final, why: REAL_WHY.hang,
-      message: final ? 'Real sand paused: the graphics chip stopped answering three times; it will try again next launch'
+      message: thrice ? 'Real sand paused: the graphics chip stopped answering three times; it will try again next launch'
+        : final ? 'Real sand paused: the graphics chip stopped answering; it will try again next launch'
         : 'Real sand paused: the graphics chip stopped answering' });
     // the stopped engine goes once the CPU sand's canvas has faded in over its picture
     setTimeout(function () {
       if (realEng === stopped) { try { stopped.destroy(); } catch (e) {} realEng = null; }
       if (realStopped === stopped) realStopped = null;
     }, 600);
-    if (!final) setTimeout(function () { whenVisible(startAgain); }, 2000);
+    if (!final) setTimeout(function () { whenVisible(startAgain); }, Math.max(2000, wait));
   }
   /* ---- ?debug=sand: the engine's figures, for a report ---------------- */
   var dbgSand = /[?&]debug=sand(?:&|$)/.test(location.search) ? { el: null, text: null, at: 0 } : null;
@@ -4831,7 +4885,7 @@
       at: new Date().toISOString(), ua: navigator.userAgent, standalone: !!navigator.standalone ||
         !!(window.matchMedia && window.matchMedia('(display-mode: standalone)').matches),
       build: REALSAND_BUILD, setting: settings.realSand, state: realState, why: realWhy, live: !!real,
-      watchdog: realHangs.length, na: !!settings.realSandNa,
+      watchdog: realHangs.length, losses: realLossN, newDevices: realNews, na: !!settings.realSandNa, ran: realRan(),
       timer: { state: T.state, rem: Math.round(T.rem), durationMs: T.durationMs, total: sim.total, top: sim.nTop },
       stats: st, log: realLogLines
     }, null, 1);

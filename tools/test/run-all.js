@@ -13,7 +13,7 @@
  *                                             seconds: realsand-valve, -fill, -felt, -adapter,
  *                                             -shell); "app-realsand" the Real sand
  *                                             switch in the app on a mock graphics chip
- *                                             (about 2 minutes); "realsand-gpu" the app's
+ *                                             (about 25 minutes: its loss cases wait the 30 s between a loss and a new device); "realsand-gpu" the app's
  *                                             Real sand on WebGPU in software (about an
  *                                             hour with the nine shapes, run only when
  *                                             named; see docs/testing.md)

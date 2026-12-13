@@ -18,7 +18,7 @@
 - `sw.js` VERSION: before `hourglass-v` → after `hourglass-v`
   <!-- Up whenever a shipped file changes (sw.js or any path of its SHELL); `check-release` holds the branch to it. -->
 - `index.html`'s `hourglass-version` meta: equal to VERSION
-- Engine build (only if `realsand/` changed): before → after, the same in `realsand/build.mjs`, `realsand/shaders/common.inc.wgsl`, `app.js` (REALSAND_BUILD) and `lab/sand/main.mjs` (BUILD_EXPECTED)
+- Engine build (only if `realsand/` changed): before → after, the same in `realsand/build.mjs`, `realsand/shaders/common.inc.wgsl`, `app.js` (REALSAND_BUILD), `lab/sand/main.mjs` (BUILD_EXPECTED) and `lab/light/test.mjs` (BUILD_EXPECTED, with the light test page's PAGE_BUILD)
 - A file the page loads added, moved or removed: its `<script>` tag, its line in SHELL, its row in `realsand/LICENSES.md` if the table names it
 
 ## Suites run

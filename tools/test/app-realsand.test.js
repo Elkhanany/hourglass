@@ -285,7 +285,7 @@ function mockRoute() {
   } };
 }
 function openMock(env, mock, settings, o) {
-  return env.open({ storage: { 'hourglass.settings.v1': Object.assign({ realSand: true, durationMs: 10000 }, settings || {}) },
+  return env.open({ storage: Object.assign({ 'hourglass.settings.v1': Object.assign({ realSand: true, durationMs: 10000 }, settings || {}) }, (o && o.storage) || {}),
     init: pageInit, initArg: { plant: PLANT, mock: mock || {}, wake: !!(o && o.wake), adopt: o && o.adopt },
     routes: [mockRoute()].concat((o && o.routes) || []), query: o && o.query,
     motionStub: !!(o && o.motionStub) });
@@ -328,18 +328,31 @@ function watchToasts(t) {
   });
 }
 /** The device lost now; read back after the microtasks that answer it (no frame runs between). */
-function loseNow(t, why) {
-  return t.eval(function (why) {
+function loseNow(t, why, reason) {
+  return t.eval(function (a) {
+    var why = a[0], reason = a[1];
     var Hg = window.Hourglass, rs = Hg.realSand;
     var before = { top: Hg.sim.nTop, total: Hg.sim.total, rem: Hg.timer.rem, tick: Hg.timer.lastTick, live: Hg.sim === rs };
-    window.__mockEnv.device.loseIt('unknown', why);
+    before.mode = rs ? rs.stats().mode : null;
+    window.__mockEnv.device.loseIt(reason, why);
     return Promise.resolve().then(function () {}).then(function () {}).then(function () {
       var sim = Hg.sim;
       return { before: before, cpu: sim instanceof window.HourglassPhysics.Sim, top: sim.nTop, total: sim.total, rem: Hg.timer.rem,
         tick: Hg.timer.lastTick, real: document.getElementById('app').classList.contains('real'),
         reason: JSON.parse(window.Hourglass.realSandReport()).why, rstate: JSON.parse(window.Hourglass.realSandReport()).state, said: !!(document.getElementById('fallback-line') || document.getElementById('fallback-why') || document.getElementById('realsand-report')) || /without the graphics chip|Copy a report/.test(document.getElementById('panel-sand').textContent) || window.__sandFoot().length > 0, toasts: window.__toasts.slice() };
     });
-  }, why);
+  }, [why, reason || 'unknown']);
+}
+/** realsand/app-sand.mjs with one thing undone, for a control (as appWithout is for app.js). */
+function engineWithout(env, swaps) {
+  var src = fs.readFileSync(path.join(env.root, 'realsand', 'app-sand.mjs'), 'utf8'), found = true;
+  swaps.forEach(function (sw) {
+    if (src.indexOf(sw[0]) < 0) found = false;
+    src = src.split(sw[0]).join(sw[1]);
+  });
+  return { found: found, route: { url: '**/realsand/app-sand.mjs', handler: function (route) {
+    route.fulfill({ status: 200, contentType: 'text/javascript; charset=utf-8', body: src });
+  } } };
 }
 function untouched(L) {
   return L.cpu && !L.real && L.before.live && L.top === L.before.top && L.total === L.before.total && L.rem === L.before.rem && L.tick === L.before.tick;
@@ -391,10 +404,11 @@ function endOf(rows) {
 async function waitFor(t, fn, ms, arg) {
   await t.page.waitForFunction(fn, arg, { timeout: ms || 15000, polling: 50 });
 }
-async function runToEnd(t, maxMs) {
+async function runToEnd(t, maxMs, keep) {
   await waitFor(t, function () { return window.Hourglass.timer.state === 'done' && window.Hourglass.sim.nTop === 0; }, maxMs || 20000);
   await sleep(300);
-  return endOf(await t.eval(function () { return __rec.stop(); }));
+  // (keep: only the record's last frames are sent, where a long glass's whole record is too long to send)
+  return endOf(await t.eval(function (keep) { var rows = __rec.stop(); return keep ? rows.slice(-keep) : rows; }, keep || 0));
 }
 function fmtEnd(e) {
   return 'last point ' + (e.d >= 0 ? '+' : '') + e.d.toFixed(1) + ' ms after 00:00.0; nTop 0 ' + e.frames + ' frames after the plant emptied; ' +
@@ -701,22 +715,29 @@ async function testMock(s, env) {
             L.cpu && !L.real && L.top === L.before.top && L.total === L.before.total && L.rem === L.before.rem && L.tick === L.before.tick, JSON.stringify(L));
     s.check('LOSS: the toast says Real sand paused: the graphics chip was reset; the report says lost, for that, and nothing after the Sand tab\'s colophon but the version line',
             L.toast === 'Real sand paused: the graphics chip was reset' && L.rstate === 'lost' && L.reason === 'the graphics chip was reset' && !L.said, JSON.stringify([L.toast, L.rstate, L.reason, L.said]));
-    // (and the monitor has looked since: it hooks a new sim at its next frame)
-    await waitFor(t, function () { var Hg = window.Hourglass; return Hg.sim === Hg.realSand && __mon.sim === Hg.sim; }, 8000);
+    // (and the monitor has looked since: it hooks a new sim at its next frame. From 1.23.1 the
+    // rebuild waits the session's 30 s, where it waited 2 s: this 10 s glass ends on the classic sand meanwhile)
+    var tLost = Date.now();
+    await waitFor(t, function () { var Hg = window.Hourglass; return Hg.sim === Hg.realSand && __mon.sim === Hg.sim; }, 45000);
+    var backMs = Date.now() - tLost;
     var back = await t.eval(function () {
       var Hg = window.Hourglass, st = Hg.realSand.stats();
       return { reason: JSON.parse(window.Hourglass.realSandReport()).why, rstate: JSON.parse(window.Hourglass.realSandReport()).state, real: document.getElementById('app').classList.contains('real'),
         rebuilds: st.n.rebuilds, losses: st.n.losses, hooks: __mon.hooks, creates: window.__mockEnv.creates, state: Hg.timer.state };
     });
-    s.check('LOSS: the engine rebuilds (a new device) and takes the sand back; "On"; the monitor followed the sim each way',
-            back.rstate === 'on' && back.real && back.rebuilds === 1 && back.losses === 1 && back.hooks >= 4 && back.creates === 1 && back.state === 'running', JSON.stringify(back));
-    var rows = await t.eval(function () { return __rec.out.slice(); });
-    var cpuFrames = rows.filter(function (q) { return q[7] === 0; }).length;
-    await waitFor(t, function () { return window.Hourglass.timer.state === 'done' && window.Hourglass.sim.nTop === 0; }, 20000);
+    s.check('LOSS: the engine rebuilds (a new device), 30 s after the loss (here ' + (backMs / 1000).toFixed(1) + ' s), and takes the sand back; "On"; the monitor followed the sim each way; the glass ran out on the classic sand meanwhile',
+            back.rstate === 'on' && back.real && back.rebuilds === 1 && back.losses === 1 && back.hooks >= 4 && back.creates === 1 && back.state === 'done' && backMs >= 29500 && backMs < 36000, JSON.stringify(back) + ', back after ' + backMs + ' ms');
+    // (counted in the page: half a minute of frames is too long a record to send)
+    var cpuFrames = await t.eval(function () { return __rec.stop().filter(function (q) { return q[7] === 0; }).length; });
+    // a new glass on the rebuilt engine
+    await t.eval(function () { window.Hourglass.reset(); });
+    await waitFor(t, function () { return !document.getElementById('app').classList.contains('sweep'); }, 5000);
     await sleep(300);
-    var e3 = endOf(await t.eval(function () { return __rec.stop(); }));
-    s.check('LOSS: the glass still ends on time on the GPU sand: last point within 30 ms of 00:00.0, nTop 0 within 3 frames after, never before',
-            e3.done && e3.d >= -5 && e3.d <= 30 && e3.frames >= 0 && e3.frames <= 3 && e3.early === 0, fmtEnd(e3) + '; ' + cpuFrames + ' frames on the CPU sand');
+    await record(t);
+    await t.eval(function () { window.Hourglass.start(); });
+    var e3 = await runToEnd(t, 20000);
+    s.check('LOSS: a new glass on the rebuilt engine ends on time on the GPU sand: last point within 30 ms of 00:00.0, nTop 0 within 3 frames after, never before',
+            e3.done && e3.liveAll && e3.d >= -5 && e3.d <= 30 && e3.frames >= 0 && e3.frames <= 3 && e3.early === 0, fmtEnd(e3) + '; ' + cpuFrames + ' frames on the CPU sand after the loss');
     await H.invariants(s, t, 'MOCK');
     var au = await t.eval(function () { return __mon.audits; });
     s.check('MOCK: the census ran through the engine\'s audit() (the GPU\'s readback against the ledger)', au > 20, au + ' audits');
@@ -975,7 +996,8 @@ async function testWake(s, env) {
 }
 
 async function testLife(s, env) {
-  var t = await openMock(env, { seed: 31 }, { durationMs: 30000 });
+  // (a glass long enough for the session's 30 s between a loss in view and the rebuild, from 1.23.1)
+  var t = await openMock(env, { seed: 31 }, { durationMs: 120000 });
   try {
     await waitLive(t);
     await watchToasts(t);
@@ -1000,16 +1022,16 @@ async function testLife(s, env) {
             A.reason === '' && !A.said && A.rstate === 'starting' && A.toasts.length === 0 && A2.toasts.length === 0 && !hiddenNow.live && hiddenNow.rebuilds === 0 &&
             A2.rstate === 'on' && A2.rebuilds === 1 && A2.losses === 1 && A2.devices === 2 && A2.creates === 1 && A2.run === 'running',
             JSON.stringify({ lost: [A.rstate, A.reason], hidden: hiddenNow, back: A2 }));
-    // a loss in view (not around a lock or an app switch): the toast, then rebuilt after 2 s
+    // a loss in view (not around a lock or an app switch): the toast, then rebuilt after 30 s (the session's rule; 2 s until 1.23.0)
     await sleep(1500);
     var B = await loseNow(t, 'mock: the graphics chip was reset');
     var tB = Date.now();
-    await waitLive(t, 8000);
+    await waitLive(t, 45000);
     var B2 = await t.eval(function () { var st = window.Hourglass.realSand.stats(); return { reason: JSON.parse(window.Hourglass.realSandReport()).why, said: !!(document.getElementById('fallback-line') || document.getElementById('fallback-why') || document.getElementById('realsand-report')) || /without the graphics chip|Copy a report/.test(document.getElementById('panel-sand').textContent) || window.__sandFoot().length > 0, rstate: JSON.parse(window.Hourglass.realSandReport()).state, rebuilds: st.n.rebuilds, losses: st.n.losses }; });
     var backMs = Date.now() - tB;
     s.check('LIFE: lost in view: the CPU sand in the same frame, the clock untouched, the toast says Real sand paused, and the report that it is lost (nothing after the Sand tab\'s colophon but the version line)',
             untouched(B) && B.toasts.indexOf('Real sand paused: the graphics chip was reset') >= 0 && B.rstate === 'lost' && B.reason === 'the graphics chip was reset' && !B.said, JSON.stringify(B));
-    s.check('LIFE: ... and it comes back after 2 s: "On"', B2.rstate === 'on' && B2.rebuilds === 2 && B2.losses === 2 && backMs >= 1900,
+    s.check('LIFE: ... and it comes back after 30 s: "On"', B2.rstate === 'on' && B2.rebuilds === 2 && B2.losses === 2 && backMs >= 29500 && backMs < 36000,
             JSON.stringify(B2) + ', back after ' + backMs + ' ms');
     // a second loss in view within 10 minutes: final for this session
     await sleep(1500);
@@ -1060,8 +1082,9 @@ function maxRise(rows) {
  * after 2 s and takes over; the count never jumps back up; the glass ends on time.
  */
 async function lifeLossBefore(s, env) {
-  // (a start of 1.5 s: the loss is not taken for a lock or an app switch, so the rebuild waits 2 s)
-  var t = await openMock(env, { seed: 7, startDelay: 1500 }, { durationMs: 10000 }, { adopt: 'lose' });
+  // (a start of 1.5 s: the loss is not taken for a lock or an app switch, so the rebuild waits: 30 s from 1.23.1, the
+  // session's rule, where it waited 2 s; the glass is 45 s, so that it ends on the rebuilt engine)
+  var t = await openMock(env, { seed: 7, startDelay: 1500 }, { durationMs: 45000 }, { adopt: 'lose' });
   try {
     await watchToasts(t);
     await t.eval(function () { window.Hourglass.start(); });
@@ -1075,15 +1098,23 @@ async function lifeLossBefore(s, env) {
     });
     s.check('LIFE (LOST BEFORE THE HANDOVER): the device lost after adopt(), before the handover\'s frame: the CPU sand stays the sim, the engine not ready, the note says it paused',
             a.cpu && a.lost && !a.ready && !a.real && a.rstate === 'lost' && a.reason === 'the graphics chip was reset' && !a.said, JSON.stringify(a));
-    await waitLive(t, 10000);
-    await waitFor(t, function () { var Hg = window.Hourglass; return Hg.timer.state === 'done' && Hg.sim.nTop === 0; }, 20000);
+    await waitLive(t, 45000);
+    await waitFor(t, function () { var Hg = window.Hourglass; return Hg.timer.state === 'done' && Hg.sim.nTop === 0; }, 60000);
     await sleep(300);
-    var rows = await t.eval(function () { return __rec.stop(); });
+    // (the 45 s glass's record is too long to send whole: the frames on the classic sand, about 30 s
+    // of them, are measured in the page; those from the last one before the handover on are sent)
+    var cut = await t.eval(function () {
+      var rows = __rec.stop(), k = -1;
+      for (var i = 0; i < rows.length; i++) if (rows[i][7] === 1) { k = i; break; }
+      var head = rows.slice(0, Math.max(0, k)), rise = 0;
+      for (var j = 1; j < head.length; j++) if (head[j - 1][1] === 'running' && head[j][1] === 'running' && head[j][9] === head[j - 1][9]) rise = Math.max(rise, head[j][4] - head[j - 1][4]);
+      return { k: k, headRise: rise, headLostLive: head.filter(function (r) { return r[7] === 1 && r[8] === 1; }).length, tail: k > 0 ? rows.slice(k - 1) : [] };
+    });
+    var rows = cut.tail;
     var b = await t.eval(function () { var rs = window.Hourglass.realSand, T = window.Hourglass.timer; return { n: rs.stats().n, rate: T.rate, reason: JSON.parse(window.Hourglass.realSandReport()).why, said: !!(document.getElementById('fallback-line') || document.getElementById('fallback-why') || document.getElementById('realsand-report')) || /without the graphics chip|Copy a report/.test(document.getElementById('panel-sand').textContent) || window.__sandFoot().length > 0, rstate: JSON.parse(window.Hourglass.realSandReport()).state }; });
-    var lostLive = rows.filter(function (r) { return r[7] === 1 && r[8] === 1; }).length, rise = maxRise(rows), k = -1;
-    for (var i = 0; i < rows.length; i++) if (rows[i][7] === 1) { k = i; break; }
-    var end = endOf(rows.slice(k));
-    s.check('LIFE (LOST BEFORE THE HANDOVER): no frame runs on the lost engine; rebuilt after 2 s, it takes over ("On"); nTop rises by no more than the settle\'s flow (0.4 s of the clock\'s) at the handover',
+    var lostLive = cut.headLostLive + rows.filter(function (r) { return r[7] === 1 && r[8] === 1; }).length, rise = Math.max(cut.headRise, maxRise(rows)), k = cut.k;
+    var end = rows.length > 1 ? endOf(rows.slice(1)) : { done: false, liveAll: false, d: NaN, frames: NaN, early: NaN };
+    s.check('LIFE (LOST BEFORE THE HANDOVER): no frame runs on the lost engine; rebuilt after 30 s, it takes over ("On"); nTop rises by no more than the settle\'s flow (0.4 s of the clock\'s) at the handover',
             lostLive === 0 && k > 0 && b.n.losses === 1 && b.n.rebuilds === 1 && b.rstate === 'on' && rise <= Math.max(12, Math.ceil(0.4 * b.rate)) + 1,
             JSON.stringify({ lostLive: lostLive, handoverFrame: k, rise: rise, rate: b.rate, losses: b.n.losses, rebuilds: b.n.rebuilds, reason: b.reason }));
     s.check('LIFE (LOST BEFORE THE HANDOVER): the glass ends on time on the rebuilt engine', end.done && end.liveAll && end.d >= -5 && end.d <= 30 && end.early === 0, fmtEnd(end));
@@ -1097,7 +1128,7 @@ async function lifeLossBefore(s, env) {
  * session, with the note "On": a frozen picture on a phone, and nTop stuck at 1 after the end).
  */
 async function lifeFinalBack(s, env) {
-  var t = await openMock(env, { seed: 9 }, { durationMs: 30000 });
+  var t = await openMock(env, { seed: 9 }, { durationMs: 120000 });
   try {
     await waitLive(t);
     await watchToasts(t);
@@ -1108,7 +1139,7 @@ async function lifeFinalBack(s, env) {
       rs.o.onBack = function () { back(); window.__mockEnv.device.loseIt('unknown', 'mock: reset again'); };
       window.__mockEnv.device.loseIt('unknown', 'mock: the graphics chip was reset');
     });
-    await sleep(4500);
+    await sleep(33000);                      // (the rebuild comes 30 s after the loss, from 1.23.1)
     var FINAL = 'Paused after the graphics chip was reset twice; it will try again next launch';
     var a = await t.eval(function () {
       var Hg = window.Hourglass, rs = Hg.realSand, st = rs.stats();
@@ -1269,7 +1300,7 @@ async function testQuiet(s, env) {
 }
 
 async function testNoRebuild(s, env) {
-  var t = await openMock(env, { seed: 41 }, { durationMs: 30000 });
+  var t = await openMock(env, { seed: 41 }, { durationMs: 120000 });
   try {
     await waitLive(t);
     await watchToasts(t);
@@ -1279,7 +1310,7 @@ async function testNoRebuild(s, env) {
     var L = await loseNow(t, 'mock: reset');
     // (the engine's message, as the toast says it; until 1.22.1 the line said it without "Real sand")
     var MSG = 'Real sand could not restart after the graphics chip was reset; it will try again next launch';
-    await waitFor(t, function (m) { return JSON.parse(window.Hourglass.realSandReport()).why === m; }, 8000, MSG).catch(function () {});
+    await waitFor(t, function (m) { return JSON.parse(window.Hourglass.realSandReport()).why === m; }, 45000, MSG).catch(function () {});   // (the rebuild is tried 30 s after the loss)
     var st = await state(t), n = await t.eval(function () { var Hg = window.Hourglass; return { rebuilds: Hg.realSand.stats().n.rebuilds, run: Hg.timer.state }; });
     s.check('NOREBUILD: the rebuild finds no device: the CPU sand stays (taken over in the frame of the loss), the report says it will try again next launch, and nothing says so: nothing after the Sand tab\'s colophon but the version line (no line, no "Copy a report")',
             untouched(L) && st.cpu && !st.live && !st.real && st.dstate === 'paused' && st.reason === MSG && !st.shown && st.report === null && n.rebuilds === 1 && n.run === 'running',
@@ -1755,7 +1786,7 @@ async function testRestart(s, env) {
   var run = async function (plan, hang, routes) {
     var t = await openMock(env, { seed: 71, failPlan: plan }, { durationMs: 60000 }, { routes: routes }), out = {};
     var settled = function () {
-      return waitFor(t, function () { var d = JSON.parse(window.Hourglass.realSandReport()).state; return d === 'paused' || d === 'na' || d === 'failed'; }, 20000).catch(function () {});
+      return waitFor(t, function () { var d = JSON.parse(window.Hourglass.realSandReport()).state; return d === 'paused' || d === 'na' || d === 'failed'; }, 50000).catch(function () {});
     };
     try {
       if (hang) {
@@ -1788,20 +1819,21 @@ async function testRestart(s, env) {
   };
   var asked = function (st) { return st.requested.indexOf('/realsand/boot.mjs') >= 0; };
 
-  // (a) the chip stops answering; the engine the watchdog starts 2 s later finds no adapter
+  // (a) the chip stops answering; the engine the watchdog starts 30 s later (2 s until 1.23.0) finds no adapter
   var a = await run([null, NOADAPTER], true, []);
-  s.check('RESTART: the watchdog fires, and the engine started 2 s later finds no adapter: "' + RESTART_WHY + '" (state paused, in the report; nothing after the Sand tab\'s colophon but the version line), the classic sand with Grain shown, ' +
+  s.check('RESTART: the watchdog fires, and the engine started 30 s later finds no adapter: "' + RESTART_WHY + '" (state paused, in the report; nothing after the Sand tab\'s colophon but the version line), the classic sand with Grain shown, ' +
           'nothing kept or counted, the setting on',
           hangOk(a.hang) && a.starts === 2 && nothingKept(a.after) && a.errors.length === 0, JSON.stringify({ starts: a.starts, after: kept(a.after), errors: a.errors }));
   s.check('RESTART: ... and the next launch tries again, and takes over ("On")', asked(a.next) && a.next.live && a.next.dstate === 'on' && !a.next.na, JSON.stringify(kept(a.next)));
-  // (b) the chip is reset as the engine starts ('lost'); the retry a second later finds no adapter
+  // (b) the chip is reset as the engine starts ('lost'); the retry 30 s later (a second, until 1.23.0) finds no adapter
   var b = await run([{ code: 'lost' }, NOADAPTER], false, []);
-  s.check('RESTART: a start cut short by a reset of the chip, and the retry a second later finds no adapter: the same, nothing kept or counted',
+  s.check('RESTART: a start cut short by a reset of the chip, and the retry 30 s later finds no adapter: the same, nothing kept or counted',
           b.starts === 2 && nothingKept(b.after), JSON.stringify({ starts: b.starts, after: kept(b.after) }));
   s.check('RESTART: ... and the next launch asks for the engine again', asked(b.next) && !b.next.na && b.next.dstate !== 'na', JSON.stringify(kept(b.next)));
   // control: app.js that does not mark the session (as before): "Needs WebGPU" is kept for this
   // user agent, and the next launches ask for nothing
-  var blind = appWithout(env, [["if (code === 'lost') realShaky = true;", ''], ['    realShaky = true;\n', '']]);
+  // (and, from 1.23.1, that does not know either that Real sand has run in this browser: in (a) it just did)
+  var blind = appWithout(env, [["if (code === 'lost') realShaky = true;", ''], ['    realShaky = true;\n', ''], ["(realRan() && 'gpu' in navigator)", 'false']]);
   var ca = await run([null, NOADAPTER], true, [blind.route]);
   s.check('RESTART (control): app.js that does not mark a session that saw the chip go fails the first two checks: after the watchdog, "Needs WebGPU" is kept for this user agent, ' +
           'and the next launch asks for nothing under realsand/',
@@ -1829,7 +1861,7 @@ async function testRestart(s, env) {
       await waitFor(t, function () {
         var Hg = window.Hourglass, d = JSON.parse(window.Hourglass.realSandReport()).state;
         return (!!Hg.realSand && Hg.sim === Hg.realSand) || d === 'failed' || d === 'gaveup';
-      }, 20000).catch(function () {});
+      }, 60000).catch(function () {});       // (the start after the watchdog comes 30 s on, from 1.23.1)
       await sleep(300);
       out.st = await state(t);
       out.starts = await t.eval(function () { return window.__mockEnv.starts; });
@@ -1884,29 +1916,29 @@ var HANG_MSG = 'Real sand paused: the graphics chip stopped answering';
 var HANG_FINAL = 'Real sand paused: the graphics chip stopped answering three times; it will try again next launch';
 
 async function testHang(s, env) {
-  var t = await openMock(env, { seed: 61 }, { durationMs: 60000 });
+  var t = await openMock(env, { seed: 61 }, { durationMs: 240000 });
   try {
     await waitLive(t);
     await watchToasts(t);
     await t.eval(function () { window.Hourglass.start(); });
     await sleep(2500);
-    // 1: the CPU sand within 4-5 s, the toast; a new engine after 2 s
+    // 1: the CPU sand within 4-5 s, the toast; a new engine after 30 s (the session's rule, from 1.23.1; 2 s before)
     var h1 = await hangNow(t);
     s.check('HANG: the GPU stops answering while the glass runs in view: after 4 s (here ' + (h1 ? (h1.ms / 1000).toFixed(2) : '-') + ' s) the CPU sand takes over, at the stopped engine\'s counts, the clock untouched',
             hangOk(h1), JSON.stringify(h1));
     s.check('HANG: the toast says "Real sand paused: the graphics chip stopped answering", and the report that it is lost for that (state lost), nothing after the Sand tab\'s colophon but the version line',
             !!h1 && h1.toasts.indexOf(HANG_MSG) >= 0 && h1.reason === 'the graphics chip stopped answering' && !h1.said && h1.dstate === 'lost' && !h1.grainShown, JSON.stringify(h1 && { toasts: h1.toasts, reason: h1.reason, said: h1.said, dstate: h1.dstate }));
     var c0 = await t.eval(function () { var e = window.__mockEnv; e.hold = false; return { creates: e.creates, at: performance.now() }; });
-    await waitLive(t, 15000);
+    await waitLive(t, 45000);
     var b1 = await rowState(t), back1 = await t.eval(function (at) { return performance.now() - at; }, c0.at);
-    s.check('HANG: a new engine after 2 s takes the sand back ("On"), one canvas, the stopped engine gone; the glass runs on',
-            b1.live && b1.dstate === 'on' && b1.creates === c0.creates + 1 && b1.gpus === 1 && back1 >= 1700 && b1.run === 'running' && b1.watchdog === 1 && b1.hangLog === 1,
+    s.check('HANG: a new engine after 30 s takes the sand back ("On"), one canvas, the stopped engine gone; the glass runs on',
+            b1.live && b1.dstate === 'on' && b1.creates === c0.creates + 1 && b1.gpus === 1 && back1 >= 29500 && back1 < 36000 && b1.run === 'running' && b1.watchdog === 1 && b1.hangLog === 1,
             JSON.stringify({ b: b1, backMs: back1 }));
     // 2: again, not final
     await sleep(1500);
     var h2 = await hangNow(t);
     await t.eval(function () { window.__mockEnv.hold = false; });
-    await waitLive(t, 15000);
+    await waitLive(t, 45000);
     var b2 = await rowState(t);
     s.check('HANG: a second time: the CPU sand again, not final, and a new engine again',
             hangOk(h2) && h2.dstate === 'lost' && b2.live && b2.creates === c0.creates + 2 && b2.watchdog === 2, JSON.stringify({ h: h2 && { ms: h2.ms, dstate: h2.dstate }, b: b2 }));
@@ -1939,7 +1971,7 @@ async function testHang(s, env) {
       await sleep(1000);                    // (the loss at 200 ms, the stopped engine destroyed at 600 ms)
       var a = await rowState(tl);
       await tl.eval(function () { window.__mockEnv.hold = false; });
-      await waitLive(tl, 15000).catch(function () {});
+      await waitLive(tl, 45000).catch(function () {});
       var b = await rowState(tl);
       return { h: h, a: a, b: b, errors: tl.errors.slice(0, 2) };
     } finally { await tl.close(); }
@@ -1954,7 +1986,8 @@ async function testHang(s, env) {
           deaf.found && hangOk(slc.h) && slc.a.reason !== 'the graphics chip stopped answering' && /was reset/.test(slc.a.reason), JSON.stringify({ found: deaf.found, reason: slc.a.reason, dstate: slc.a.dstate }));
 
   // the glass still ends on time after a watchdog swap and the new engine's takeover
-  var t2 = await openMock(env, { seed: 63 }, { durationMs: 14000 });
+  // (55 s, from 1.23.1: the new engine comes 30 s after the swap, and the glass must end on it)
+  var t2 = await openMock(env, { seed: 63 }, { durationMs: 55000 });
   try {
     await waitLive(t2);
     await watchToasts(t2);
@@ -1963,10 +1996,10 @@ async function testHang(s, env) {
     await sleep(2000);
     var h = await hangNow(t2);
     await t2.eval(function () { window.__mockEnv.hold = false; });
-    var e = await runToEnd(t2, 30000);
+    var e = await runToEnd(t2, 75000, 600);          // (the record's last 10 s: all on the new engine, which took over near 38 s)
     var back = await rowState(t2);
-    s.check('HANG (END): a 14 s glass with a watchdog swap at 6 s: the new engine took over and the glass ends on time on the GPU sand: last point within 30 ms of 00:00.0, nTop 0 within 3 frames after, never before',
-            hangOk(h) && back.live && e.done && e.d >= -5 && e.d <= 30 && e.frames >= 0 && e.frames <= 3 && e.early === 0, fmtEnd(e) + '; swap after ' + (h ? h.ms.toFixed(0) : '-') + ' ms');
+    s.check('HANG (END): a 55 s glass with a watchdog swap at 6 s: the new engine took over and the glass ends on time on the GPU sand: last point within 30 ms of 00:00.0, nTop 0 within 3 frames after, never before',
+            hangOk(h) && back.live && e.liveAll && e.done && e.d >= -5 && e.d <= 30 && e.frames >= 0 && e.frames <= 3 && e.early === 0, fmtEnd(e) + '; swap after ' + (h ? h.ms.toFixed(0) : '-') + ' ms');
     await H.invariants(s, t2, 'HANG (END)');
   } finally { await t2.close(); }
 
@@ -2595,7 +2628,7 @@ async function colophonRun(env, routes) {
     await watchToasts(t);
     var lost = await loseNow(t, 'mock: the graphics chip was reset with Tune open');
     var c = await read();
-    await waitLive(t, 8000);                                             // (rebuilt after 2 s, Tune still open)
+    await waitLive(t, 45000);                                            // (rebuilt after 30 s, Tune still open)
     await sleep(400);
     var d = await read();
     return { a: a, b: b, b2: b2, c: c, d: d, lost: lost, errors: t.errors.slice() };
@@ -2623,6 +2656,206 @@ async function testColophon(s, env) {
           old.found && !c.takeover.ok && !c.loss.ok, (old.found ? '' : 'the text to undo is not in app.js; ') + c.takeover.detail + ' | ' + c.loss.detail);
 }
 
+/*
+ * GONE (1.23.1): the graphics device lost whatever its reason, and the session's rule for new
+ * devices. A browser whose graphics process was ended tells device.lost with reason 'destroyed'
+ * and no message while the page lives on, the reason the device's own destroy() gives: until
+ * 1.23.0 the engine took that for its own and the app went on drawing a dead engine.
+ */
+var GONE_TOAST = 'Real sand paused: the graphics chip was reset';
+var OLD_LOST_RULE = [['if (dev !== this.dev || this.destroyed || dev.letGo) return;', "if (dev !== this.dev || this.destroyed || (info && info.reason === 'destroyed')) return;"]];
+/** A 10 s glass brought to `how` ('running', 'idle', 'paused', 'done'), then its device lost with reason 'destroyed'. */
+async function goneWhile(env, how, routes) {
+  var t = await openMock(env, { seed: 81 }, { durationMs: 10000 }, { routes: routes });
+  try {
+    await waitLive(t);
+    await watchToasts(t);
+    if (how !== 'idle') await t.eval(function () { window.Hourglass.start(); });
+    if (how === 'running') await sleep(2500);
+    if (how === 'paused') { await sleep(2000); await t.eval(function () { window.Hourglass.pause(); }); }
+    if (how === 'done') await waitFor(t, function () { return window.Hourglass.timer.state === 'done' && window.Hourglass.sim.nTop === 0; }, 20000);
+    if (how !== 'running') await waitFor(t, function () { return window.Hourglass.realSand.stats().mode === 'asleep'; }, 15000);
+    var run = await t.eval(function () { return window.Hourglass.timer.state; });
+    var L = await loseNow(t, '', 'destroyed');
+    await sleep(700);                        // (the cross-fade to the classic sand's canvas)
+    var after = await t.eval(function () {
+      var Hg = window.Hourglass, cs = getComputedStyle(document.getElementById('c-sand')), g = document.getElementById('c-gpu');
+      return { cpu: Hg.sim instanceof window.HourglassPhysics.Sim, sandOpacity: +cs.opacity, gpuOpacity: g ? +getComputedStyle(g).opacity : 0, run: Hg.timer.state,
+        errors: 0 };
+    });
+    return { L: L, run: run, after: after, errors: t.errors.slice(0, 2) };
+  } finally { await t.close(); }
+}
+/** Each new device the mock opens, and each loss the page is told of, with their times (ms of the page). */
+function watchDevices(t) {
+  return t.eval(function () {
+    var e = window.__mockEnv, D = window.__dev = { made: [], seen: e.devices, lost: [] };
+    D.made.push(0);                          // (the first device: there when the watch begins)
+    D.t0 = performance.now();
+    setInterval(function () {
+      if (e.devices !== D.seen) { D.seen = e.devices; D.made.push(Math.round(performance.now() - D.t0)); }
+    }, 20);
+  });
+}
+/**
+ * Every engine that takes over loses its sand 3 s later, the adapter always there for a new
+ * device. plan[k]: how the k-th engine loses it: 'told' (device.lost, reason 'destroyed') or
+ * 'hang' (the chip stops answering: the watchdog). Runs until Real sand is paused or ms have gone by.
+ */
+async function goneLoop(env, plan, ms, routes) {
+  var t = await openMock(env, { seed: 83 }, { durationMs: 600000 }, { routes: routes });
+  try {
+    await waitLive(t);
+    await watchToasts(t);
+    await watchDevices(t);
+    await t.eval(function () { window.Hourglass.start(); });
+    await t.eval(function (plan) {
+      var Hg = window.Hourglass, e = window.__mockEnv, D = window.__dev, since = null, k = 0, gone = null;
+      setInterval(function () {
+        var live = !!Hg.realSand && Hg.sim === Hg.realSand;
+        if (!live) { since = null; e.hold = false; return; }
+        // (a rebuilt engine is the same object with another device: each device loses its sand once)
+        if (since === null) { if (gone === e.device) return; since = performance.now(); }
+        if (performance.now() - since < 3000) return;
+        since = null; gone = e.device;
+        var how = plan[Math.min(k++, plan.length - 1)];
+        D.lost.push([Math.round(performance.now() - D.t0), how]);
+        if (how === 'hang') e.hold = true; else e.device.loseIt('destroyed', '');
+      }, 50);
+    }, plan);
+    await waitFor(t, function () { return JSON.parse(window.Hourglass.realSandReport()).state === 'paused'; }, ms).catch(function () {});
+    await sleep(3000);
+    var out = await t.eval(function () {
+      var Hg = window.Hourglass, rep = JSON.parse(Hg.realSandReport()), D = window.__dev, T = Hg.timer;
+      return { made: D.made, lost: D.lost, state: rep.state, why: rep.why, losses: rep.losses, newDevices: rep.newDevices, watchdog: rep.watchdog,
+        cpu: Hg.sim instanceof window.HourglassPhysics.Sim, run: T.state, toasts: window.__toasts.slice(),
+        fails: JSON.parse(localStorage.getItem('hourglass.settings.v1') || '{}').realSandFails | 0 };
+    });
+    out.errors = t.errors.slice(0, 2);
+    return out;
+  } finally { await t.close(); }
+}
+/** The shortest time from a loss to the next new device, and the most new devices within any 30 s. */
+function goneTimes(o) {
+  var gap = Infinity, most = 0, made = o.made.slice(1);
+  made.forEach(function (m, i) {
+    var before = o.lost.filter(function (l) { return l[0] <= m; }).pop();
+    if (before) gap = Math.min(gap, m - before[0]);
+    most = Math.max(most, made.filter(function (x) { return x >= m && x < m + 30000; }).length);
+  });
+  return { gap: gap, most: most, made: made.length };
+}
+/** A device lost as the real start() or adopt() runs (the mock's loseIn): what the page does in the next 40 s. */
+async function goneInStart(env, where, how, routes) {
+  var t = await openMock(env, { seed: 85, loseIn: where, loseHow: how }, { durationMs: 60000 }, { routes: routes });
+  try {
+    var t0 = Date.now();
+    await waitFor(t, function () { return window.__mockEnv && window.__mockEnv.devices >= 1 && window.__mockEnv.device.destroyed; }, 15000).catch(function () {});
+    await sleep(1500);
+    var a = await state(t), a2 = await t.eval(function () { var e = window.__mockEnv, r = JSON.parse(window.Hourglass.realSandReport()); return { devices: e.devices, starts: e.starts, losses: r.losses, log: (r.log || []).filter(function (l) { return /did not start/.test(l); }) }; });
+    var lostAt = Date.now();
+    await waitFor(t, function () { return window.__mockEnv.devices >= 2; }, 40000).catch(function () {});
+    var againMs = Date.now() - lostAt;
+    await waitLive(t, 10000).catch(function () {});
+    var b = await state(t), b2 = await t.eval(function () { var e = window.__mockEnv; return { devices: e.devices, starts: e.starts }; });
+    return { a: a, a2: a2, b: b, b2: b2, againMs: againMs, errors: t.errors.slice(0, 2), ms: Date.now() - t0 };
+  } finally { await t.close(); }
+}
+async function testGone(s, env) {
+  // (a), (b): lost while the glass runs, waits, is paused, has finished
+  var hows = ['running', 'idle', 'paused', 'done'];
+  var runs = await Promise.all(hows.map(function (h) { return goneWhile(env, h, []); }));
+  hows.forEach(function (h, i) {
+    var r = runs[i], L = r.L, name = h === 'done' ? 'finished' : h === 'idle' ? 'waiting (idle)' : h;
+    s.check('GONE: the device lost with reason \'destroyed\' and no message while the glass is ' + name + (h === 'running' ? '' : ', the engine asleep') +
+            ': the classic sand is the sim before another frame, at the ledger\'s counts, the clock untouched, its canvas shown and the engine\'s faded out; the toast says "' + GONE_TOAST + '", the report "lost"',
+            untouched(L) && (h === 'running' ? L.before.mode !== 'asleep' : L.before.mode === 'asleep') && L.toasts.indexOf(GONE_TOAST) >= 0 && L.rstate === 'lost' && L.reason === 'the graphics chip was reset' && !L.said &&
+            r.after.cpu && r.after.sandOpacity === 1 && r.after.gpuOpacity === 0 && r.after.run === r.run && r.errors.length === 0,
+            JSON.stringify({ mode: L.before.mode, cpu: L.cpu, real: L.real, top: [L.before.top, L.top], rem: [L.before.rem, L.rem], toasts: L.toasts, rstate: L.rstate, after: r.after, errors: r.errors }));
+  });
+  var oldRule = engineWithout(env, OLD_LOST_RULE);
+  var ctl = await Promise.all(['running', 'idle'].map(function (h) { return goneWhile(env, h, [oldRule.route]); }));
+  s.check('GONE (control): the engine of 1.23.0, for which a loss with reason \'destroyed\' is none, fails those checks: running or waiting, the dead engine stays the sim, its canvas shown, no toast',
+          oldRule.found && ctl.every(function (r) { return !r.L.cpu && r.L.real && r.L.toasts.length === 0 && r.L.rstate === 'on' && !r.after.cpu && r.after.gpuOpacity === 1; }),
+          JSON.stringify(ctl.map(function (r) { return { cpu: r.L.cpu, real: r.L.real, toasts: r.L.toasts, rstate: r.L.rstate, gpuOpacity: r.after.gpuOpacity }; })));
+
+  // (c): lost as the engine starts (its self-test) or adopts (its settle)
+  var NO_LOST = engineWithout(env, [
+    ["await Promise.race([this._startOn(perf), this._lostP.then(() => { throw startError('lost', 'The graphics chip was reset while Real sand started'); })]);", 'await this._startOn(perf);'],
+    ["if (e && e.code !== 'lost' && e.code !== 'stamp' && e.code !== 'hidden' && await this._wasLost()) e = startError('lost', 'The graphics chip was reset while Real sand started', false, e);", ''],
+    ['if (!(await this._wasLost())) throw e;', 'throw e;'],
+    ['await Promise.race([this.device.queue.onSubmittedWorkDone().catch(() => { failed = true; }), this._lostP]);', 'await this.device.queue.onSubmittedWorkDone();']]);
+  var st = await Promise.all([goneInStart(env, 'selftest', 'fail', []), goneInStart(env, 'settle', 'never', []),
+    goneInStart(env, 'selftest', 'fail', [NO_LOST.route]), goneInStart(env, 'settle', 'never', [oldRule.route])]);
+  [['its self-test runs (the dead device\'s readback fails)', st[0]], ['it settles the first bed (the dead device never answers)', st[1]]].forEach(function (c) {
+    var r = c[1];
+    s.check('GONE: the device lost (reason \'destroyed\') as ' + c[0] + ': a loss, not a failure of the engine: "starting" again, nothing counted or kept (realSandFails 0), the classic sand meanwhile; ' +
+            'a new device no sooner than 30 s after the loss (here ' + (r.againMs / 1000).toFixed(1) + ' s), and it takes over ("On")',
+            r.a.dstate === 'starting' && r.a.cpu && !r.a.fails && !r.a.na && r.a2.devices === 1 && r.a2.losses === 1 && r.a2.log.length === 1 && /\(lost\)/.test(r.a2.log[0]) &&
+            r.againMs >= 28000 && r.againMs < 36000 && r.b.live && r.b.dstate === 'on' && r.b2.devices === 2 && !r.b.fails && r.errors.length === 0,
+            JSON.stringify({ after: { dstate: r.a.dstate, fails: r.a.fails, devices: r.a2.devices, losses: r.a2.losses, log: r.a2.log }, againMs: r.againMs, then: { dstate: r.b.dstate, live: r.b.live, devices: r.b2.devices, fails: r.b.fails }, errors: r.errors }));
+  });
+  s.check('GONE (control): without the engine\'s lines for it, the loss in the self-test is a failure of the engine ("failed", its self-test, counted: realSandFails 1, no retry); and for the engine of 1.23.0 the loss in the settle, never answered, is a start that never ends ("starting" for good, no new device)',
+          NO_LOST.found && st[2].a.dstate === 'failed' && st[2].a.fails === 1 && st[2].b2.devices === 1 && !st[2].b.live &&
+          st[3].b.dstate === 'starting' && st[3].b2.devices === 1 && !st[3].b.live,
+          JSON.stringify({ selftest: { dstate: st[2].a.dstate, reason: st[2].a.reason, fails: st[2].a.fails, devices: st[2].b2.devices }, settle: { dstate: st[3].b.dstate, devices: st[3].b2.devices, live: st[3].b.live } }));
+
+  // (d): every engine that takes over loses its sand 3 s later; the adapter always comes back
+  var noGap = appWithout(env, [['var REAL_LOSS_GAP_MS = 30000, REAL_NEW_MAX = 2;', 'var REAL_LOSS_GAP_MS = 0, REAL_NEW_MAX = 2;']]);
+  var noMax = appWithout(env, [['var REAL_LOSS_GAP_MS = 30000, REAL_NEW_MAX = 2;', 'var REAL_LOSS_GAP_MS = 30000, REAL_NEW_MAX = 99;']]);
+  var MIX = ['told', 'hang', 'told', 'hang', 'told', 'hang'];
+  var loops = await Promise.all([goneLoop(env, ['told'], 150000, []), goneLoop(env, MIX, 150000, []), goneLoop(env, MIX, 60000, [noGap.route]), goneLoop(env, MIX, 125000, [noMax.route])]);
+  var d1 = loops[0], d2 = loops[1], c1 = loops[2], c2 = loops[3], g1 = goneTimes(d1), g2 = goneTimes(d2), gc1 = goneTimes(c1), gc2 = goneTimes(c2);
+  var show = function (o, g) { return JSON.stringify({ devicesAtMs: o.made, lossesAtMs: o.lost, state: o.state, why: o.why, losses: o.losses, newDevices: o.newDevices, watchdog: o.watchdog, shortestGapMs: g.gap, mostIn30s: g.most, toasts: o.toasts, errors: o.errors }); };
+  s.check('GONE: every engine loses its device (reason \'destroyed\') 3 s after it takes over, and a new device can always be had: one new device, 30 s after the first loss; the second loss is final ("Paused after the graphics chip was reset twice..."), the classic sand runs on, nothing counted',
+          g1.made === 1 && g1.gap >= 29500 && g1.most <= 1 && d1.state === 'paused' && /reset twice; it will try again next launch/.test(d1.why) && d1.cpu && d1.run === 'running' && d1.losses === 2 && d1.fails === 0 && d1.errors.length === 0,
+          show(d1, g1));
+  s.check('GONE: the same with the losses by turns told and not (the chip stops answering: the watchdog), so that no engine sees two and the watchdog not three: the session\'s rule ends it: two new devices in the session, ' +
+          'none sooner than 30 s after a loss, never two within 30 s; the third loss is final ("' + 'Real sand paused: the graphics chip was reset; it will try again next launch' + '")',
+          g2.made === 2 && g2.gap >= 29500 && g2.most <= 1 && d2.state === 'paused' && d2.why === 'Real sand paused: the graphics chip was reset; it will try again next launch' && d2.toasts.indexOf(d2.why) >= 0 &&
+          d2.newDevices === 2 && d2.losses === 3 && d2.watchdog === 1 && d2.cpu && d2.run === 'running' && d2.fails === 0 && d2.errors.length === 0,
+          show(d2, g2));
+  s.check('GONE (control): app.js whose session rule waits 0 s fails the check: a new device ' + (gc1.gap / 1000).toFixed(1) + ' s after a loss (the engine\'s and the watchdog\'s own 2 s), ' + gc1.most + ' new devices within 30 s',
+          noGap.found && gc1.gap < 5000 && gc1.most >= 2, show(c1, gc1));
+  s.check('GONE (control): app.js whose session rule allows 99 new devices fails it: a third new device is made (' + gc2.made + ' in ' + Math.round((c2.made[c2.made.length - 1] || 0) / 1000) + ' s)',
+          noMax.found && gc2.made >= 3, show(c2, gc2));
+
+  // (e): no adapter at a launch after Real sand has run in this browser
+  var NOADAPTER = { code: 'noadapter', capability: true }, NO_ADAPTER_WHY = 'No graphics adapter at this launch; it will try again next launch';
+  var noAdapter = async function (ran) {
+    var t = await openMock(env, { seed: 87, failPlan: [NOADAPTER] }, {}, ran ? { storage: { 'hourglass.realSandRan': '1' } } : {}), out = {};
+    try {
+      await waitFor(t, function () { var d = JSON.parse(window.Hourglass.realSandReport()).state; return d === 'paused' || d === 'na'; }, 20000).catch(function () {});
+      await sleep(300);
+      out.after = await state(t);
+      await t.reload();
+      await waitFor(t, function () { var d = JSON.parse(window.Hourglass.realSandReport()).state; return d === 'paused' || d === 'na'; }, 20000).catch(function () {});
+      await sleep(300);
+      out.next = await state(t);
+      out.errors = t.errors.slice(0, 2);
+    } finally { await t.close(); }
+    return out;
+  };
+  var na = await Promise.all([noAdapter(true), noAdapter(false)]), e1 = na[0], e0 = na[1];
+  var asked = function (st) { return st.requested.indexOf('/realsand/boot.mjs') >= 0; };
+  s.check('GONE: no adapter at a launch in a browser where Real sand has run before (the key hourglass.realSandRan): a pause for this launch ("' + NO_ADAPTER_WHY + '"), nothing kept for a week (no user agent stored), nothing counted, the classic sand; the next launch asks for the engine again',
+          e1.after.dstate === 'paused' && e1.after.reason === NO_ADAPTER_WHY && !e1.after.na && !e1.after.naAt && !e1.after.fails && e1.after.setting === true && e1.after.cpu && !e1.after.shown &&
+          asked(e1.next) && !e1.next.na && e1.errors.length === 0,
+          JSON.stringify({ after: { dstate: e1.after.dstate, reason: e1.after.reason, na: !!e1.after.na, fails: e1.after.fails }, next: { asked: asked(e1.next), dstate: e1.next.dstate, na: !!e1.next.na }, errors: e1.errors }));
+  s.check('GONE (control): the same where it has never run: "Needs WebGPU" is kept for this user agent, and the next launch asks for nothing under realsand/ (as before; a browser that never had an adapter is believed)',
+          e0.after.dstate === 'na' && e0.after.na === e0.after.ua && e0.next.dstate === 'na' && e0.next.requested.length === 0,
+          JSON.stringify({ after: { dstate: e0.after.dstate, na: e0.after.na === e0.after.ua }, next: { dstate: e0.next.dstate, req: e0.next.requested.length } }));
+  // ... and realSandRan is what a first takeover stores
+  var tr = await openMock(env, { seed: 89 }, {});
+  try {
+    var ran0 = await tr.eval(function () { return localStorage.getItem('hourglass.realSandRan'); });
+    await waitLive(tr);
+    await sleep(300);
+    var ran1 = await tr.eval(function () { return [localStorage.getItem('hourglass.realSandRan'), JSON.parse(window.Hourglass.realSandReport()).ran]; });
+    s.check('GONE: Real sand taking over for the first time is what stores hourglass.realSandRan (the report says so)', ran0 === null && ran1[0] === '1' && ran1[1] === true, JSON.stringify([ran0, ran1]));
+  } finally { await tr.close(); }
+}
+
 async function main() {
   var s = new H.Suite('app-realsand');
   var env = await H.start();
@@ -2631,7 +2864,7 @@ async function main() {
     var cases = { off: testOff, nogpu: testNoGpu, mock: testMock, fail: testFail, stamp: testStamp, again: testAgain,
       slow: testSlow, wake: testWake, life: testLife, norebuild: testNoRebuild, crash: testCrash, residue: testResidue, asleep: testAsleep,
       quiet: testQuiet, sounds: testSounds, defaultna: testDefaultNa, defaultmock: testDefaultMock, migrate: testMigrate, build: testBuild, hang: testHang,
-      restart: testRestart, light: testLight, waits: testWaits, colophon: testColophon };
+      restart: testRestart, light: testLight, waits: testWaits, colophon: testColophon, gone: testGone };
     for (var k in cases) {
       if (only && only !== k) continue;
       try { await cases[k](s, env); } catch (e) {
