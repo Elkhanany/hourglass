@@ -13,7 +13,7 @@
  *                                             seconds: realsand-valve, -fill, -felt, -adapter,
  *                                             -shell); "app-realsand" the Real sand
  *                                             switch in the app on a mock graphics chip
- *                                             (about 2 minutes); "realsand-gpu" the app's
+ *                                             (about 25 minutes: its loss cases wait the 30 s between a loss and a new device); "realsand-gpu" the app's
  *                                             Real sand on WebGPU in software (about an
  *                                             hour with the nine shapes, run only when
  *                                             named; see docs/testing.md)
@@ -40,6 +40,7 @@ var files = fs.readdirSync(__dirname).filter(function (f) {
   return /\.test\.js$/.test(f) && f.indexOf(filter) >= 0 &&
     (f !== 'lab-sand.test.js' || filter.indexOf('lab') >= 0) &&
     (f !== 'light-page-smoke.test.js' || filter.indexOf('light') >= 0) &&
+    (f !== 'light-sand3d-fps.test.js' || filter.indexOf('light') >= 0) &&
     (f !== 'realsand-gpu.test.js' || filter.indexOf('gpu') >= 0) && (f !== 'light-gpu.test.js' || filter.indexOf('light-gpu') >= 0);
 }).sort();
 // a filter that matches no suite (a mistyped one, or a renamed file) is a failure, not a green run of nothing

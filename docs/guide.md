@@ -618,9 +618,17 @@ A graphics chip that stops answering. If, while the glass runs on screen,
 Real sand sends nothing back for 4 seconds (its picture would freeze
 while the clock runs on), the classic sand takes over at once, at the same
 time and with the same sand above, with a note; Real sand starts again
-2 s later. The third time within ten minutes, the classic sand stays until
+30 s later. The third time within ten minutes, the classic sand stays until
 the app is opened again. A glass that is idle, paused or finished and at
 rest sends nothing back and is never taken for one that stopped.
+
+A graphics chip that is reset. If the phone takes the graphics away from
+the app (it may, for another page's fault too), the classic sand takes over
+at once, whether the glass runs or rests, with the note *Real sand paused:
+the graphics chip was reset*. Real sand comes back by itself half a minute
+later, and at most twice while the app stays open; after that the classic
+sand stays until the app is opened again. A reset while the app is put
+away is mended at once on return, unseen, as before.
 
 Moving the glass. The sand answers the phone at once: a flick, a shake,
 the hand's jitter. Real sand lives in a slowed world (a fall takes about
@@ -699,8 +707,8 @@ paused*, and why). The report (below) gives the state and the reason,
 | `failed` | it could not start this time (why); the classic sand until the next launch, which tries again |
 | `gaveup` | it did not start 3 times (why): it stops trying, until an update brings a new engine |
 | `updating` | old and new files of an update met; the next launch has the new ones |
-| `lost` | *the graphics chip was reset*: the classic sand took over at once, at the same time and with the same sand above, and Real sand comes back by itself; or *the graphics chip stopped answering*: the same, when Real sand sent nothing back for 4 s, and it starts again 2 s later |
-| `paused` | the classic sand until the app is opened again: the chip stopped answering three times, was reset twice, could not be opened again, or no graphics adapter was found right after it was reset or stopped answering (*It could not restart; it will try again next launch*: nothing is remembered or counted) |
+| `lost` | *the graphics chip was reset*: the classic sand took over at once, at the same time and with the same sand above, and Real sand comes back by itself, 30 s later; or *the graphics chip stopped answering*: the same, when Real sand sent nothing back for 4 s |
+| `paused` | the classic sand until the app is opened again: the chip stopped answering three times, was reset twice, was lost a third time since the app was opened, could not be opened again, no graphics adapter was found right after it was reset or stopped answering (*It could not restart; it will try again next launch*), or none was found at a launch on a phone where Real sand has run before (*No graphics adapter at this launch; it will try again next launch*): nothing is remembered or counted |
 
 Around a lock or a switch to another app, a reset graphics chip is
 rebuilt without a word.

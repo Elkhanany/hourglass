@@ -43,6 +43,7 @@ import { SHADOW_CAST, SHADOW_FRAME, SHADOW_RAW, SHADOW_MIP, SHADOW_SOFT } from '
 import { BAKE } from './wgsl/bake.mjs';
 import { OCCUPANCY } from './wgsl/occupancy.mjs';
 import { COMPOSITE } from './wgsl/composite.mjs';
+import { SAND_BODY, sand3dTail, sand3dHeader, sand3dPatch } from './wgsl/sand3d.mjs';
 import { ENV, ENV_SIZE, ENV_MIPS } from './wgsl/env.mjs';
 import { CAUSTIC_PHOTON, CAUSTIC_RESOLVE, CAUSTIC_TEX, SPLAT_SCALE, COUNT_SCALE, COUNTERS } from './wgsl/caustics.mjs';
 
@@ -70,11 +71,15 @@ const CAUSTIC_OUT_MS = 150, CAUSTIC_IN_MS = 400, CAUSTIC_SETTLE_MS = 150, CAUSTI
 /** The env's texel at level 0 (rad): the octahedral map's 4 pi sr over its texels. */
 const ENV_TEXEL = Math.sqrt(4 * Math.PI) / ENV_SIZE;
 
-/** A pipeline's WGSL: the shared parts and its own (f16: the composite's colours in f16). */
-export function wgslFor(kind, f16 = false) {
+/** A pipeline's WGSL: the shared parts and its own (f16: the composite's colours in f16; sand3d: the trial's body, wgsl/sand3d.mjs). */
+export function wgslFor(kind, f16 = false, sand3d = false) {
   const base = header(f16) + UNIFORMS + GROUP0 + COMMON + FULLSCREEN + LATHE + ROOM_GEOMETRY;
   switch (kind) {
-    case 'composite': return base + ROOM_LIGHT + GLASS + SHADOW_CAST + ROOM_SHADING + GLASS_TRACE + COMPOSITE;
+    case 'composite': {
+      const t = base + ROOM_LIGHT + GLASS + SHADOW_CAST + ROOM_SHADING + GLASS_TRACE + COMPOSITE;
+      return sand3d ? sand3dPatch(t) : t;
+    }
+    case 'sandBody': return base + OCCUPANCY + SAND_BODY;
     case 'shadowRaw': return base + GLASS + SHADOW_CAST + SHADOW_FRAME + SHADOW_RAW;
     case 'shadowMip': return base + SHADOW_MIP;
     case 'shadowSoft': return base + SHADOW_FRAME + SHADOW_SOFT;
@@ -275,15 +280,16 @@ class Light {
   }
 
   /** The composite for optics bits and a precision (made once, kept); raw and debug: tests and tools only. */
-  async _variant(optics, precision, raw = false, debug = 0) {
-    const bits = opticsBits(optics), key = `${bits}:${precision}${raw ? ':raw' : ''}${debug ? ':debug' + debug : ''}`, st = this.st;
+  async _variant(optics, precision, raw = false, debug = 0, sand3d = false) {
+    const bits = opticsBits(optics), key = `${bits}:${precision}${raw ? ':raw' : ''}${debug ? ':debug' + debug : ''}${sand3d ? ':sand3d' : ''}`, st = this.st;
     if (st.variants.has(key)) return st.variants.get(key);
     const f16 = precision === 'f16';
     if (precision !== 'f32' && precision !== 'f16') throw new Error(this._fail('quality', `no precision ${precision} (f32 or f16)`));
     if (f16 && !this.device.features.has('shader-f16')) throw new Error(this._fail('quality', 'f16 needs the shader-f16 feature, which this device was not given'));
     st.modules = st.modules || new Map();
-    let m = st.modules.get(precision);
-    if (!m) { m = await this._module(`composite module ${precision}`, wgslFor('composite', f16)); st.modules.set(precision, m); }
+    const mk = precision + (sand3d ? ':sand3d' : '');
+    let m = st.modules.get(mk);
+    if (!m) { m = await this._module(`composite module ${mk}`, wgslFor('composite', f16, sand3d)); st.modules.set(mk, m); }
     const pipe = await this._scoped(`composite ${key}`, () => this.device.createRenderPipelineAsync({
       label: `light/composite ${bits} ${precision}`, layout: st.plComp,
       vertex: { module: m, entryPoint: 'vsFull' },
@@ -324,6 +330,14 @@ class Light {
       // the composite's groups and the photons' (the set's occupancy) are made again with the caustics' textures in them
       if (this.glassRec) await this._refresh('caustics');
     }
+  }
+
+  /** The trial's body pass (wgsl/sand3d.mjs), made once when a quality asks for sand3d. */
+  async _sand3dParts() {
+    const st = this.st;
+    if (st.pBody) return;
+    const m = await this._module('sand body module', wgslFor('sandBody'));
+    st.pBody = await this._scoped('sand body pipeline', () => this.device.createComputePipelineAsync({ label: 'light/sand body', layout: st.plOcc, compute: { module: m, entryPoint: 'csSandBody' } }));
   }
 
   /* ---- what the host says ---------------------------------------------------------------- */
@@ -378,9 +392,11 @@ class Light {
     if (!(next.causticTexel >= 0.5 && next.causticTexel <= 16)) throw new Error(`light.setQuality: causticTexel ${next.causticTexel} (cells, 0.5-16)`);
     if (!(next.photonsPerSlice >= 1024 && next.photonsPerSlice <= (1 << 21))) throw new Error(`light.setQuality: photonsPerSlice ${next.photonsPerSlice} (1024 to 2M)`);
     if (![0, 1, 2].includes(next.debug)) throw new Error(`light.setQuality: debug ${next.debug} (0, or 1 and 2 for tools)`);
+    if (next.sand3d !== undefined && next.sand3d !== null && next.sand3d !== false && !(typeof next.sand3d === 'object' && !Array.isArray(next.sand3d))) throw new Error('light.setQuality: sand3d (a trial): null, or { tiltDeg, rev }');
     await this._opticsParts(next.optics);
-    const v = await this._variant(next.optics, next.precision, !!next.raw, next.debug);
-    const resize = next.shadowSize !== this.quality.shadowSize;
+    if (next.sand3d) await this._sand3dParts();
+    const v = await this._variant(next.optics, next.precision, !!next.raw, next.debug, !!next.sand3d);
+    const resize = next.shadowSize !== this.quality.shadowSize || !!next.sand3d !== !!this.quality.sand3d;
     this.quality = next;
     this.st.pendingVariant = v;
     if (resize) await this._refresh('quality');
@@ -433,7 +449,8 @@ class Light {
       glass: this.gen.glass,
       sand: ss ? `${ss.w}x${ss.h}:${this.sandFormat}` : '',
       shadow: this.quality.shadowSize,
-      cracks: this.inputs.cracks
+      cracks: this.inputs.cracks,
+      occ: this.quality.sand3d ? 1 : 0
     };
     const made = [];
     const nx = await this._scoped(`set (${why})`, () => {
@@ -454,15 +471,23 @@ class Light {
         { binding: 0, resource: { buffer: st.frameBuf } }, { binding: 1, resource: st.sampler },
         { binding: 2, resource: { buffer: n.lathe } }, { binding: 3, resource: { buffer: n.recs } }] });
       // the sand layer (Real sand's canvas format, 8-bit, premultiplied) and its occupancy rows
-      if (cur.keys && cur.keys.sand === keys.sand && cur.sand && !cur.sand.none) { n.sand = cur.sand; n.occBuf = cur.occBuf; keep(n.sand.texture, n.occBuf); }
+      if (cur.keys && cur.keys.sand === keys.sand && cur.sand && !cur.sand.none && cur.keys.occ === keys.occ) { n.sand = cur.sand; n.occBuf = cur.occBuf; keep(n.sand.texture, n.occBuf); }
+      else if (cur.keys && cur.keys.sand === keys.sand && cur.sand && !cur.sand.none) {
+        // (the sand3d trial switched: the same layer, its occupancy made again with or without the body's tail)
+        n.sand = cur.sand; keep(n.sand.texture);
+        const rows = 2 * ss.h + (keys.occ ? sand3dTail() : 0);
+        n.occBuf = own(d.createBuffer({ label: 'light/sand occupancy', size: Math.max(32, rows * 16), usage: U.STORAGE | U.COPY_DST }));
+        d.queue.writeBuffer(n.occBuf, 0, new Float32Array(rows * 4));
+      }
       else if (ss) {
         const tex = own(d.createTexture({ label: 'light/sand layer', size: [ss.w, ss.h], format: this.sandFormat,
           usage: T.RENDER_ATTACHMENT | T.TEXTURE_BINDING | T.COPY_DST | T.COPY_SRC }));
         n.sand = { texture: tex, view: tex.createView({ label: 'light/sand layer view' }), w: ss.w, h: ss.h, format: this.sandFormat,
           cellToTexel: { scaleX: ss.w / g.W, scaleY: ss.h / g.H, scale: (ss.w / g.W + ss.h / g.H) / 2, x0: ss.w / 2, y0: ss.h / 2 } };
         // (the rows' discs, then their mean colours: 2h vec4f)
-        n.occBuf = own(d.createBuffer({ label: 'light/sand occupancy', size: Math.max(32, ss.h * 32), usage: U.STORAGE | U.COPY_DST }));
-        d.queue.writeBuffer(n.occBuf, 0, new Float32Array(ss.h * 8));
+        const rows = 2 * ss.h + (keys.occ ? sand3dTail() : 0);
+        n.occBuf = own(d.createBuffer({ label: 'light/sand occupancy', size: Math.max(32, rows * 16), usage: U.STORAGE | U.COPY_DST }));
+        d.queue.writeBuffer(n.occBuf, 0, new Float32Array(rows * 4));
       }
       if (!n.sand) {
         // (no sand layer yet: a transparent stand-in, so that the light can draw the room alone)
@@ -537,7 +562,7 @@ class Light {
     const old = this.cur, nx = this.next;
     this.cur = nx; this.next = null; this.n.swaps++;
     if (old) this._drop(old, [nx]);
-    if (!old || old.keys.sand !== nx.keys.sand) { this.gen.sand++; this.occGen = -1; }
+    if (!old || old.keys.sand !== nx.keys.sand || old.keys.occ !== nx.keys.occ) { this.gen.sand++; this.occGen = -1; this.sand3dKey = ''; }
     if (!old || old.keys.glass !== nx.keys.glass || old.keys.shadow !== nx.keys.shadow) for (const p of this.per) p.shadowKey = '';
   }
   _ready() { return !!(this.cur && this.st && this.st.active && this.glassRec && this.lights.a && this.size); }
@@ -897,6 +922,18 @@ class Light {
       this.n.passes++;
       this.occAt = now; this.occGen = this.gen.sand; this.occCount++;
     }
+    if (this.quality.sand3d && st.pBody && c.keys.occ && !c.sand.none) {
+      // the trial's body (wgsl/sand3d.mjs): its header (the sand's gravity, the table's span), then its columns
+      const hd = sand3dHeader(this.quality.sand3d, this.glassRec, c.sand.cellToTexel.scale), key = Array.from(hd).join(',');
+      if (due.occ || key !== this.sand3dKey) {
+        this.device.queue.writeBuffer(c.occBuf, 2 * c.sand.h * 16, hd);
+        const p = enc.beginComputePass({ label: 'light/sand body' });
+        p.setPipeline(st.pBody); p.setBindGroup(0, c.group0); p.setBindGroup(1, c.occGroup);
+        p.dispatchWorkgroups(2); p.end();
+        this.n.passes++;
+        this.sand3dKey = key;
+      }
+    }
     for (const s of due.shadow) this._shadowPasses(enc, s);
     for (const b of due.bake) {
       this._bakeSlices(enc, b);
@@ -973,7 +1010,8 @@ class Light {
     this.occGen = -1; this.causOwner = -1;
     await this._build();
     await this._opticsParts(this.quality.optics);
-    this.st.active = await this._variant(this.quality.optics, this.quality.precision, !!this.quality.raw, this.quality.debug || 0);
+    if (this.quality.sand3d) await this._sand3dParts();
+    this.st.active = await this._variant(this.quality.optics, this.quality.precision, !!this.quality.raw, this.quality.debug || 0, !!this.quality.sand3d);
     if (this.glassRec) await this._refresh('rebuild');
     return true;
   }

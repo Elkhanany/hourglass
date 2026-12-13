@@ -1157,7 +1157,7 @@ function hostPeeks(text) {
   return out;
 }
 function hostChecks() {
-  var files = ['lab/light/stills.mjs', 'lab/light/test.mjs', 'lab/light/host-web.mjs', 'lab/light/test-gpu.mjs', 'lab/light/measure.mjs'], peeks = [];
+  var files = ['lab/light/stills.mjs', 'lab/light/test.mjs', 'lab/light/host-web.mjs', 'lab/light/test-gpu.mjs', 'lab/light/measure.mjs', 'lab/light/sand3d-fps.mjs'], peeks = [];
   files.forEach(function (f) { hostPeeks(fs.readFileSync(path.join(ROOT, f), 'utf8')).forEach(function (x) { peeks.push(f + ':' + x); }); });
   check(peeks.length === 0, 'the hosts (' + files.map(function (f) { return path.basename(f); }).join(', ') + ') read nothing of the light but its API (B.2; the caustics\' state and the glass\'s record through inspect())', peeks.join(', '));
   var was = 'const ins = light.inspect(), cs = light.per && light.per[0] && light.per[0].caus, fr = cs && cs.frame;\nconst rec = light.glassRec, Pr = self.HourglassLight.profile;\n';

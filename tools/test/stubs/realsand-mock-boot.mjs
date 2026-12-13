@@ -17,7 +17,12 @@
  *                              { code, capability }, if there is one: a start that fails
  *                              after one that went well, or two different failures in a row),
  *                              startDelay (ms of wall time before start() begins: a slow
- *                              cold start, as the pipelines' 2.8 s in a home-screen web app) }
+ *                              cold start, as the pipelines' 2.8 s in a home-screen web app),
+ *                              loseIn ('selftest' or 'settle': the device is lost, reason
+ *                              'destroyed', as the real start() runs its self-test or the real
+ *                              adopt() its third settle run, on the first loseTimes devices
+ *                              (default 1); loseHow 'fail': the dead device's work fails,
+ *                              else it is never answered) }
  * and reads window.__mockEnv: { V.frame, solver (its plant, runs, uploads, flips), device
  * (loseIt), creates, starts, devices (devices opened), grains (its palettes and draws),
  * paletteFromLUT, hold (true: no GPU work completes, so runs are skipped), failDevice (true:
@@ -67,7 +72,11 @@ env.pump = function () {
 function makeEngine() {
   function Device() {
     this.lost = new Promise(r => { this.loseIt = (reason, message) => r({ reason: reason || 'unknown', message: message || '' }); });
-    this.queue = { onSubmittedWorkDone: () => new Promise(r => later(1, r)) };
+    let works = 0;
+    const dies = M.loseIn && env.devices <= (M.loseTimes || 1);
+    const dead = () => (M.loseHow === 'fail' ? Promise.reject(new Error('mock: the device is lost')) : new Promise(() => {}));
+    this.dieIn = where => { if (!dies || M.loseIn !== where) return null; this.loseIt('destroyed', ''); return dead(); };
+    this.queue = { onSubmittedWorkDone: () => (++works === 3 && this.dieIn('settle')) || new Promise(r => later(1, r)) };
     this.destroy = () => { this.destroyed = true; this.loseIt('destroyed'); };
   }
   let lastRd = 0;
@@ -114,6 +123,9 @@ function makeEngine() {
   };
   Mock.prototype.run = function (steps, set, fieldAt, after, neck) {
     steps = Math.min(steps, this.cap);
+    // (the first run on a device is the self-test's)
+    const died = this.runs === 0 && this.device.dieIn && this.device.dieIn('selftest');
+    if (died) { this.runs++; return died; }
     for (let s = 0; s < Math.max(steps, 1); s++) this.lastField = fieldAt(s);
     if (after) after({});
     this.runs++;

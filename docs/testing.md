@@ -271,6 +271,9 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   the Bowl level's, and `spatial` in the last save; the reset link's second
   tap saves only what it changes, and the switch is off by then, so its
   entry is as it was. No other entry changed. Both were made again for
+  release 1.23.1, engine build 12: the stamp "12" for "11" wherever a save
+  holds it (twelve places in the boot trace, one in the Tune trace), and
+  nothing else. Both were made again for
   release 1.24.0, Headphones: Off, Around or Drift: in the boot trace one
   call more per boot, `audio.setDrift(true)` (six), and the key
   `spatialDrift` (true) at the end of the twelve full saves; in the Tune
@@ -799,7 +802,7 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   which a headless Chromium refuses), let go while hidden and taken back,
   and every gap caught up by a transfer, also one past the end; the
   graphics chip lost while hidden (silent, rebuilt on return), in view (the
-  toast, rebuilt after 2 s), and a second time within 10 minutes (the CPU
+  toast, rebuilt after 30 s, the session's rule from 1.23.1), and a second time within 10 minutes (the CPU
   sand for the session, nothing counted), lost just after the engine adopted
   the sand or just after a rebuild handed it back (never handed to the lost
   engine), and a rebuild that finds no device; the Sand tab's colophon with
@@ -839,6 +842,29 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   slow start, the look and the row changed while the engine is not ready
   break nothing, and the engine takes over with what they are by then. Its
   control is an app that never tells the engine, which stays soft.
+  Its GONE case (1.23.1) holds a lost graphics device and the session's rule
+  for new ones. The device lost with reason `destroyed` and no message (what
+  a browser tells when its graphics process was ended) while the glass
+  runs, waits, is paused or has finished: the classic sand is the sim before
+  another frame, at the ledger's counts, the clock untouched, its canvas
+  shown, with the toast; the control, the engine with 1.23.0's rule, keeps
+  the dead engine on screen. Lost as the real `start()` runs its self-test
+  or the real `adopt()` settles: "starting" again, nothing counted, a new
+  device 30 s after the loss, which takes over; the controls, the engine
+  without its lines for it, count a failed self-test, or never end the
+  start. Every engine losing its sand 3 s after it takes over, a new device
+  always to be had: told losses give one new device, 30 s on, and the second
+  is final; told and untold by turns (the watchdog), so that neither the
+  engine's rule nor the watchdog's ends it, give two new devices in the
+  session, none sooner than 30 s after a loss, and the third loss is final;
+  the controls, `app.js` with a wait of 0 s or with 99 devices allowed, make
+  them sooner or make a third. No adapter at a launch where Real sand has
+  run before (`hourglass.realSandRan`, which a first takeover stores):
+  paused for that launch, nothing kept, the next launch asks again; where it
+  never ran, kept for the user agent as ever (the control). After 1.23.1 the
+  older cases that wait for a rebuilt or a new engine (LOSS, LIFE, HANG,
+  RESTART, COLOPHON and others) wait the session's 30 s where they waited
+  2 s, on glasses long enough for it; what they hold is as it was.
   The monitor every suite runs (`stubs/page-init.js`) follows
   `Hourglass.sim` when Real sand takes over, and checks the GPU's readbacks
   against its count (`audit()`). `app-regression`'s service worker check
@@ -1316,7 +1342,23 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   at 0 as before, covers the whole frame); after a second without readbacks the
   agitation that had faded stays faded; and the same motion of the same GPU
   bed is the same sound at the phone's, a tablet's, the Fine and the Finest
-  lattice. The sand's light (`setLight`): a `RealSand` is soft until told;
+  lattice. A lost device and the bound in time (1.23.1), each with a
+  control that runs a copy of the engine's modules with one thing undone: a
+  device lost with reason `destroyed` while the glass runs, waits, is paused
+  or has finished is told at once (asleep too, with no run made), the CPU
+  Sim at the ledger's counts and the clock untouched (control: 1.23.0's
+  rule, nothing told); the engine's own `destroy()` at its four sites is no
+  loss (control: without the mark, the device let go after a failed start
+  is taken for one); the app's answer (`opts.afterLoss`) sets the wait
+  before the rebuild, or ends the tries; a device lost in the pipelines, the
+  self-test or the settle, its work failing or never answered, is `lost`
+  (control: `compile`, `selftest`, or a start that hangs); the settle
+  commits nothing while hidden and then runs 24 times 8 substeps (control:
+  all of it while hidden); on a chip whose frames are done within 250 ms the
+  bound is never set and every frame has the substeps of the engine without
+  it; on one that takes 100 ms a substep no buffer after the first two holds
+  over 300 ms of work (control: 600 ms).
+  The sand's light (`setLight`): a `RealSand` is soft until told;
   told Sunlit, the glass asleep is drawn once more with the classic sand's
   key (`KEY_LIGHT`), the look's constants with the sand's own in them as
   the Renderer gives them, and the Renderer's sunlit colour table, each
@@ -1388,7 +1430,10 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   hold is let go, the motion object's `flat` and heading plain fields
   again, `flat` true); 30 s hidden and
   caught up by one transfer; and the chip lost mid-run (the CPU sand at the
-  same counts in the same frame, the clock untouched, then back). LIT is
+  same counts in the same frame, the clock untouched, then back; from 1.23.1
+  the device is destroyed from outside the engine and tells the loss itself,
+  with the reason `destroyed`, where the case told it by hand before, and
+  the rebuild comes 30 s of the page's time on). LIT is
   the sunlit sand (Tune's Light), measured on the engine's own canvas:
   under Sunlit the sand's side toward the screen's left is the brighter by
   at least 1.2 to 1 in relative luminance, upright and at rest, in both
@@ -1530,7 +1575,24 @@ of them read `PORT`. `run-all.js` gives each suite its own port from 8811
 up, or with `--port <n>` that one port to every suite in turn. `lab-sand`
 and `realsand-gpu`, the two that need WebGPU in software and take a long
 while, run only when their name is given (`run-all.js lab-`,
-`run-all.js realsand-gpu`). Shared helpers live in `tools/test/lib`: the app's clock,
+`run-all.js realsand-gpu`). `light-sand3d-fps` is the suite of the light lab's
+sand frame-rate page (`lab/light/sand3d-fps.html`), in Chromium with WebGPU in
+software, about three minutes; like `light-page-smoke` it runs only when the
+filter names "light" (`run-all.js light-sand3d-fps`). It models the phone's
+queue from the test's side: before the page's script, `GPUQueue.prototype.submit`
+and `onSubmittedWorkDone` are wrapped so that each frame of the page completes a
+set time after the one before it (the owner's iPhone at full size: 195 ms a
+frame with the flat sand, 235 ms with the 3D sand), and the model counts the
+frames in flight itself. With that it holds the page's rule for what may be in
+flight (two frames only under 450 ms a frame, one up to 1000 ms, too slow over
+it; a first frame alone), a tripped flat sand skipping the 3D, the losses of
+the graphics before the tap, at boot and with a result on screen, a perfect 60
+with `?bursts=0`, broken values in storage, a pagehide before a finished run,
+and the pair arithmetic on made-up numbers. `--root <dir>` serves another
+checkout (the page as it was: each check's control). The model's runs keep the
+sand at rest (`?still=1`): SwiftShader's own frames are slower than the phone's,
+and with moving sand Real sand's readbacks would hold the live glass back to
+SwiftShader's pace. Shared helpers live in `tools/test/lib`: the app's clock,
 the hand and phone motion profiles with a device-event synthesiser for both
 accelerometer sign conventions, and a zero-dependency static server
 (`node tools/test/lib/static-server.js <port> [root]`).
@@ -1640,7 +1702,12 @@ the old pace, to compare: up to 3 frames in flight, no budget; a budget
 set from the measured time instead, as in 9b0a9f1, would fall to one
 substep a frame on a phone whose light frames report about a display frame
 whatever their work, as one iPhone's did, and nearly stop the sand:
-`tools/test/lab-pace.test.js` keeps that rule as its control.)
+`tools/test/lab-pace.test.js` keeps that rule as its control. The same
+suite holds the bound in time of 1.23.1, `pace.slow`: in its models of a
+chip that takes 40 ms a substep, at 30 and 60 Hz, no buffer after the first
+two holds over 0.3 s of work, where without the bound buffers of 0.8 to
+1.6 s go on for seconds; and at 0.4 to 0.6 ms a substep the bound is never
+set and every frame has the very substeps it has without it.)
 **Benchmark** and **Flow test** measure the phone, and **Copy results**
 puts a plain-text report on the clipboard to send back: it opens with the
 pace and the last two seconds (frames drawn, display rate, lag in display

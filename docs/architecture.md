@@ -551,6 +551,9 @@ the tests, the lab) needs none of this. For every change to a shipped file:
    `realsand/shaders/common.inc.wgsl`, `REALSAND_BUILD` in `app.js` and
    `BUILD_EXPECTED` in `lab/sand/main.mjs`. `realsand-shell` checks that they
    match, and that every module and shader the engine loads is in `SHELL`.
+   A fifth follows: `BUILD_EXPECTED` in `lab/light/test.mjs`, which
+   `light-page` holds to the engine's, and with it that page's own build
+   (`PAGE_BUILD`, in its six files) and the hash `light-page` keeps.
 4. **A new, moved or removed file the page loads ships only once the phone
    runs release 1.10.0 or later**, the first with the snapshot worker: Tune's
    version line shows its version with nothing after the number. Before it, an
@@ -626,7 +629,12 @@ These hold until a change says otherwise, with its reason.
   tab's colophon, "on the graphics chip" while Real sand runs, and in a
   takeover's toast. A browser that cannot have it is remembered by its user agent and
   tried again after seven days, an iOS update that changes the user agent or
-  a new engine build. The setting `realSand` stays as a hidden switch: the
+  a new engine build. One where Real sand has run before is not remembered so
+  (from 1.23.1): no adapter there is a pause for that launch. A graphics
+  device lost for any reason, the browser's own `destroyed` too, gives the
+  sand to the classic engine in that frame, running or not; no new device
+  is made by itself within 30 s of a loss, and at most two in a page
+  session ([engines](engines.md), "A lost device"). The setting `realSand` stays as a hidden switch: the
   settings' version 3 turned it on once for everyone (a save of 1.21.1 could
   hold the old switch's off), and the test harness seeds every page with a
   version-3 save with it off (`tools/test/lib/seed.js`), the classic sand,
