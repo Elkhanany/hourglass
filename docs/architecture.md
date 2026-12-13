@@ -232,7 +232,7 @@ second tap sooner than 0.4 s, half of a double tap, is not an answer); the
 second sets the sand (with the material that follows it), the frame's
 finish, the frame, layered sand, the volume, the sand's sound, the ambience
 and its level and its fade before the end, the completion bowl, its rings
-and its level, the sand's level and Headphones: Spatial to their records' defaults (the custom
+and its level, the sand's level and Headphones (Off, with Drift on) to their records' defaults (the custom
 sand's colour is kept, for its swatch; the six quick durations and Show when
 it ends are kept, as the durations are), saves once, and tells the engines only what differed, the look
 behind one cross-fade. Everything else is kept, Sound in silent mode among it
@@ -258,11 +258,12 @@ ambience slowly after it) is the engine's too: `app.js` only says when
 docs/engines.md, "Coming in"). Sound in
 silent mode is the page's audio session, which `sound/audio.js` sets when the
 sound is first unlocked and at once when the switch moves; with it off the
-app sets it at the launch too. Headphones: Spatial (the setting `spatial`,
-off as the app comes) is the sound engine's stage: `app.js` only tells the
-engine (`audio.setSpatial`), at the launch when it was left on and when the
-switch moves; the engine builds the stage, waits for its room and crosses
-over by itself (docs/engines.md, "The stage").
+app sets it at the launch too. Headphones: Off, Around or Drift (two
+settings: `spatial`, off as the app comes, and `spatialDrift`, on) is the
+sound engine's stage: `app.js` only tells the engine (`audio.setDrift`,
+then `audio.setSpatial`), at the launch and when the row's choice changes;
+the engine builds the stage, renders the water for the step, waits for its
+room and crosses over by itself (docs/engines.md, "The stage").
 
 The Time tab opens with the six quick durations (the setting `quick`,
 "1,5,10,15,30,60" as the app comes), then "The clock": Show when it ends
@@ -343,9 +344,13 @@ up dark. The reset link of Tune puts it back to 'dark' with the look. The
 45th (1.21.0) is `sandLight`: 'sunlit' (the default: the sand lit
 by one key light) or 'soft' (the even light of before); any other value, and
 a save from before it, is 'sunlit', and the reset link puts it back to that.
-The last, the 46th (1.23.0), is `spatial` (false): Headphones: Spatial, the
-sound engine's stage. A save from before it comes up with it off, the app
-never sets it by itself, and the reset link turns it off.
+The 46th (1.23.0) is `spatial` (false): Headphones on, the sound engine's
+stage. A save from before it comes up with it off, the app never sets it by
+itself, and the reset link turns it off. The last, the 47th (1.24.0), is
+`spatialDrift` (true): with the stage on, Drift rather than Around. It has
+no version step: a save from before it comes up with it on, so 1.23.0's
+stage on shows Drift; Off leaves it as it was, and the reset link puts it
+back on.
 
 `HourglassSettings.load(storage, search, reg)` gives the values: the
 defaults; over them the saved values of the right type; the version step

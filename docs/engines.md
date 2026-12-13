@@ -1075,226 +1075,159 @@ tuned by ear (the brook was matched to measurements, not by listening), so
 treat the numbers in `audio.js` (the characters' records, `BEDS`, the `MODES_*`
 sets, `WATER`, `SURF`, `FALLS`, `DRIPS`, the ambiences' records, `LEVEL`) as a starting point.
 
-## The stage: headphones, spatial (`setSpatial`)
+## The stage: headphones (`setSpatial`, `setDrift`)
 
-Tune's Sound tab switches it: *Headphones: Spatial*, the setting `spatial`,
-off as the app comes. With it off, the engine is the graph described above,
-node for node and sample for sample: nothing of the stage is made.
+Tune's Sound tab sets it: *Headphones: Off, Around or Drift*, two settings,
+`spatial` (false as the app comes) and `spatialDrift` (true): Off is
+`spatial` false; on, `spatialDrift` picks Drift or Around. The app tells the
+engine `setDrift(spatialDrift)` first, then `setSpatial(spatial)`. With the
+stage off, the engine is the graph described above, node for node and sample
+for sample (`node tools/audio-identity.js --base 9426982`: the same samples):
+nothing of the stage is made.
 
-**What it does.** On headphones the glass is heard as an object about an
-arm's length in front of the listener instead of a stereo picture between the
-ears. The sand's own faders (the hush, the grains and crackle, the vessel and
-the body, the foley, the slide and the air, the pour) feed four **bars**: a
-bar is a line across the glass whose two ends are a fader's left and right
-channels, so every pan the engine already makes (each grain's place, the
-beds' cone, the slide's side) is kept, now as a place along that line. Each
-end is placed between **ten still virtual loudspeakers**: PannerNodes with the
-browser's own head-related filters (`panningModel = 'HRTF'`), set once when
-the stage is built and never moved. Moving the glass changes only the gains
-into them. The completion bowl has a place of its own out in the room, and
-the water ambience is rendered once for four more directions (both below).
+**The two steps.** Around places everything and keeps it still: the sand in a
+small glass ahead, its single grains landing left and right of it, the bowl
+out in the room to the front right, the water around the listener. Drift is
+Around with the water moving slowly (baked into its loops, below) and the
+bowl's ring crossing from right to left as it fades. `setDrift` may be called
+before there is a context and before the stage; the engine on its own is on
+Drift (an engine never told is defined). With the stage on, a change of step
+renders the water that plays for the new step (only its moving layers: a
+layer that does not move is the same loop in both) and crosses over to it in
+`STAGE.xd` (3 s); the bowl takes the step at its next strike (while silent it
+is put where the step's strike begins); the sand does not change.
 
-| bar | carries | along the glass |
-|---|---|---|
-| neck | the hush (`gWhisper`), and the pour of a new glass (`pEnv`) | just under the neck, in the bulb below |
-| land | the grains and the crackle (`gTicks`, `gBeds`) | the top of the pile in the bulb below |
-| glass | the vessel, the body and the foley (`gModal`, `gBody`, `gFoley`) | the neck, across the whole glass |
-| rush | the slide and the air (`rPan`, `aPan`) | the bulb the sliding sand is in |
+**The sand: bars and speakers.** The sand's faders feed four **bars** (a bar
+is a line across the glass whose two ends are a fader's left and right
+channels, so every pan the engine already makes is kept as a place along it):
 
-The foley fader also carries the pour, the slide and the air, which have
-places of their own. Nothing is taken off it for that: they are fed to the
-glass's bar once more, turned over, at the fader's own gain, and so cancel
-there.
+| bar | carries | along the glass | degrees per unit across (`kb`) |
+|---|---|---|---|
+| neck | the hush (`gWhisper`), and the pour of a new glass (`pEnv`) | just under the neck | 0.98 |
+| land | the grains and the crackle (`gTicks`, `gBeds`) | the top of the pile below | 1.8 |
+| glass | the vessel, the body and the foley | the neck, across the glass | 0.71 |
+| rush | the slide and the air (`rPan`, `aPan`) | the bulb the sliding sand is in | 1.25 |
 
-**The speakers.** A ring of eight round the neck (above at elevation +15°,
-at the sides at ±40° azimuth, the four between at ±28° azimuth and ±15° elevation) and an inner
-pair at ±10°, every elevation on one of the 15° rows the browsers' data has
-(they round anything else down to a row). There is no speaker dead ahead: one
-there gives both ears the same signal, which sits inside the head, so the
-neck is a phantom between the inner pair. A point of the glass, seen, is fed
-to the two ring speakers either side of its angle, to the inner pair by its
-side, and between the two by its distance from the neck, each pair at
-constant power (the squares of the gains add up to 1). Seen, the glass is
-magnified (±40° wide, ±15° tall, its across-axis 1.3 times wider again):
-a real glass on a phone at 40 cm spans a few degrees, which the generic head
-hears as one point.
+Each end is placed between **ten still virtual loudspeakers** (PannerNodes
+with the browser's HRTF, set once and never moved): a ring of eight on three
+rows (above at +15°: 0° and ±35°; at the ear: ±60°; below at -15°: 0° and
+±35°) and an inner pair at ±12°. `stageGains(az, el)` takes the rows either
+side of el and, in each, the two speakers either side of az, at constant
+power (at most four gains are not 0). The two dead ahead (above and below)
+carry the cue that the sound is in front. Moving the glass changes only the
+gains into them, and only when a place has moved enough to hear.
 
-**What moves it.** The glass's angle with gravity (`turn`, `sim.angle +
-sim.tilt`, clockwise as drawn) turns every bar about the neck; the fill moves
-the landings up the pile; where sand falls (the hush, the landings) is the
-bulb below in the room, so those bars cross through the neck as the glass
-passes level; the slide's bar is in the bulb the app says its sand is in
-(`slideBulb()` in `app.js`); a phone lying flat, on its back or its face,
-for a second lowers the whole glass toward the desk (nearly all of every bar
-then goes to the ring's lower row). Flat is the app's own word (`flat`:
-`motion.flat`, the rule by which a flat phone leaves the glass standing,
-from 1.22.1), so the glass is heard on the desk exactly while it is seen
-standing there, and stands up again a second after the phone is held clear
-of flat (30° up); only an update without that word falls back on the pose
-(`motion.pose()`: down to within about 32° of the screen's normal lays it
-down, beyond about 53° stands it up). Placing is
-done only when one of these has moved enough to hear (a degree, 2 % of a
-bulb): a still glass schedules nothing. At the end of a turn the angle snaps
-from half a turn back to nothing while the glass's ends swap; the stage swaps
-its own with them, so nothing is heard to jump.
+**Landings.** Where a single grain lands across the glass is
+`2.5 x (its place) + 0.2 x (a normal draw)` (`STAGE.land`), held inside the
+bar by a smooth curve (`tanh`: no pile at the bar's ends; the harness's
+spread of places is wider than Real sand's, which lands over about ±25°),
+so single grains are heard left and right of the glass (ILD of 50 ms windows,
+the landings alone: 3.96 / 4.04 / 3.29 / 4.76 dB at 1/2/4/8 kHz, twice
+9426982's or more). **Lean**: the glass moves to the side its lower bulb leans
+to, at most `lean` [50, 40] degrees per unit of sin(lean); leaned ±0.6 rad
+the landings move 12.9 dB (2..8 kHz) while the compact glass's own ITD stays
+under what a place at 45° gives (271 µs against 448 µs).
 
-**Where a sound is.** As since 1.16.0, on the side where its sand is seen. The
-app gives the stage every place in the glass's own frame (the single
-landings, the thumps, a slam, a leak, the slide's side, a creak, a crack and
-its growth, a chip, a blow on the glass) beside the same places turned to the
-ears, which the engine without the stage keeps using; the stage turns the
-glass itself. The slide in a turn is put where the classic sand's moving
-grains are seen, measured in the simulation: until the glass is level they
-are in the fuller bulb, which rides up the wall and slides; past level, in
-the bulb now above, which empties through the neck (unless it holds under a
-quarter of the other's sand). So a clockwise turn of a glass whose sand is
-below is heard on the left, an anticlockwise one on the right, which is the
-other way from the engine without the stage (its slide pans by the sine of
-the angle). Real sand gives the same feeds through its adapter; its slide's
-bulb is worked out from how much sand each bulb holds, by the same rule.
+**Colour, level, room.** The ten speakers' colour is turned over by five
+filters fitted to the HRTF set's diffuse field and the crosstalk's lows
+(`STAGE.eq`, 0.13 dB rms from the target, 200 Hz..10 kHz); a level (1.63) and
+a trim per character (`STAGE.trim`, BS.1770 loudness within 1 LU of Off:
+-0.58..+0.14 LU). The sand's room (`stageRoom()`): image sources to the
+second bounce through the same HRTFs, six more reflections from beside the
+listener (the strongest 10..15 dB under the glass), a tail of 0.35 s whose
+ears agree only below 120 Hz, 0.36 s in all, each ear at unit energy. Each
+character's direct against room is set by `STAGE.drr` (6..10 dB measured),
+the direct trimmed so the two keep the level; +2 dB of room while the glass
+lies on the desk. The frontal cue slope with the glass centred: asmr 0.9,
+warm 0.88. **Arrival**: switched on by hand from Off, the glass comes in from
+35° to its right over 3 s, its room 6 dB lower at first.
 
-**Level and tone.** The ten speakers together colour the sound (about +7 dB
-round 200 Hz and -8 dB round 8 kHz against a plain panner), and each ear now
-hears both channels of every bar, which adds low end where they are alike.
-A correction EQ (five filters) takes the average back, a trim sets the level,
-a balance of 0.5 dB evens out the data's own left/right difference, and each
-character has its own trim and six octave bands from 250 Hz to 8 kHz
-(`STAGE.tone`): how much of it is in which bar, and how alike its channels
-are, colour it differently. All six characters at 60 and 300 grains a second
-are within 1 dB of their level without the stage (measured: 0.3 dB at
-worst) and every octave from 250 Hz to 8 kHz within 2.5 dB (1.5 dB at worst);
-L+R folded to one channel (one earbud, a speaker) is within 1 dB of the same
-fold without the stage (0.4 dB at worst), and at full volume nothing goes
-nearer the end of the soft clipper's curve than 4 dB. The ears of the default
-character's steady glass correlate 0.32 to 0.37 (0.30 to 0.31 without the
-stage; a single speaker ahead gives 0.99, a point in the head). A lone grain
-at 0.6 of the way to the glass's right edge is heard 46 µs and 2.6 dB (2 to
-4 kHz) to the right, its mirror within 0.3 dB; leaning the glass 0.6 rad one
-way and the other moves the landings by about 120 µs and 5 dB; the slide a
-quarter turn round is heard about 245 µs and 9 dB to its side.
+**The bowl.** One still HRTF panner at (50°, -15°), 0.8 m, its own room
+(0.42 s). One signal (the left of its beating pairs) so its place never
+beats. In Around every strike sets it there. In Drift each strike, scheduled
+at the strike in `_bell` (never from `update()`, which stops on a hidden
+page): it rings from +55° for a second, then glides to -30° over 7 s, eased
+(slow, faster, slow; at most 19 degrees a second). The glide is handed
+between two still panners (the second and two gains are made at the first
+glide): the one not heard is moved, 0.1 s after it falls silent, then the two
+cross over in a straight line, 18 steps of about 0.4 s. A panner moved while
+it is heard leaves a faint hiss above 8 kHz (about 25 dB over Around there,
+some 55 dB under the bowl); handed over, the glide adds nothing measurable
+above 8 kHz. Each param is cleared once at the strike, then given its steps
+(WebKit 230950); a strike in the middle of a crossing takes up where it ends,
+gliding back toward the far end. A second after the last ring, both panners
+are put back where the next strike begins.
 
-**The room.** The stage's sand does not pass the bus or the desk's small
-room: it goes to the output chain by a gain of its own (the Sand level, while
-the stage is on) and from there, at the character's room level, into a room
-computed when the stage is built (`stageRoom()`): a furnished room
-3.6 × 2.6 × 4.4 m, the head off centre so its walls differ, the glass 0.4 m
-ahead and a little below the eyes, a desk under it. Every image source up to
-the second bounce and the desk's own reflection, each delayed, scaled and
-darkened by its walls, is rendered offline through the same head-related
-filters from where it arrives; then a noise tail whose two ears agree below
-about 500 Hz and not above, darkening as it dies (0.3 s to -60 dB). Each ear
-is brought to unit energy, as the desk room's is, so a character's room level
-means what it meant. Nothing is recorded or downloaded. The same offline
-render makes the bowl's room and takes down what the water's four directions
-do to an impulse at either ear, so the browser's HRTF data is asked for by
-one render only.
+**The water.** Each layer's loop is rendered offline for the stage (in
+`stageWater`): a Linkwitz-Riley crossover at 300 Hz (`STAGE.xo`); below it
+each ear keeps its own channel as it always had (delayed to match), above it
+the layer is heard from its places (`STAGE.scene`: per ambience, per layer,
+[channel, azimuth, dB, low-pass, where in the loop it reads]) through HRIRs
+taken from the browser's own HRTF on a 5° grid at ear level (72 directions,
+rendered once), corrected by `STAGE.water.df` (the diffuse field turned
+over). Nothing steady within 25° of ahead, nothing loud at exactly 90°. The
+drops of the drips are one reel (`STAGE.drip`, 65..67.5 s): each drop in a
+place of its own, with its own small echo off the wall beside it. The loops
+are rendered from `lead` before their end so they close on themselves, and
+played through the same bus, fade and level as without the stage (within
+1 dB; the brook's ears correlate 0.35 -> -0.15).
 
-**The bowl.** With the stage on a bowl rings from a place of its own, front
-right (two speakers at +40° and +60°, on the row below ear level), a little
-further away than the glass (0.8 m), with its own small room: the computed
-room heard from where the bowl stands, with more tail, the two ears brought
-to unit energy together so the nearer ear keeps what the room gives it. The
-bowl's partials are slowly beating pairs, panned a little apart; sent to two
-directions as they are, each pair would beat between the two. So both
-speakers and the room get one signal, the left of the pairs, whose loudness
-beats exactly as the whole bowl's does: the place is steady (measured on its
-fundamental: 424 to 433 µs and 2.7 to 2.9 dB to the right, second by second)
-and the shimmer is kept. Its level is within 0.2 dB of the bowl without the
-stage at Bowl 50 and at 100, and the Rings ring the same way. The place is
-joined to the output chain only while a bowl rings, and leaves it a second
-after the last has rung out; its speakers take no part while it is silent.
-The small bell of a mended glass rings there too.
+**Drift's water.** A moving layer (`STAGE.drift`) is rendered `k` times its
+loop long with its path going round once in that time; a moving place feeds
+the two grid directions either side of it, its share of each in proportion
+to how near it is (in amplitude: the two are 5° apart and alike in phase, so
+this sums flat), each share's gain set 20 times a second along the path.
 
-**The water.** The ambience's loops are rendered once for the stage and then
-played exactly as they always were, through the same bus, the same fade
-before the end and the same level: nothing is added to the graph for them.
-Each loop (at its own sample rate) is rendered offline through four
-directions: its left and right from ±50° in front, and again from ±130°
-behind, where it is later (13 and 19 ms), quieter (0.6), darker (a low-pass
-at 6 kHz) and turned by two all-pass sections a side. The directions are not
-panners there but what a panner does to an impulse at either ear, taken down
-with the room and brought to the loop's rate, so no further HRTF data is
-loaded. The render starts a tenth of a second before the loop's end and what
-is kept begins with everything the end leaves ringing: the loop closes on
-itself as it did. Four filters give back the tone the directions take
-(-6 dB at 170 Hz, -2 dB at 450 Hz, -1.5 dB at 4 kHz, +8 dB above 8 kHz), and
-each loop is brought to the power it had over both ears and its whole length.
-Each ambience measures within 0.5 dB of itself without the stage and each
-octave from 250 Hz to 8 kHz within 2 dB; the ears correlate less than before
-or as little (the brook 0.35 to 0.16, the ocean 0.69 to 0.53). The rendering
-happens when the stage is switched on, and again when another ambience is
-chosen while it is on, a layer at a time away from the page's thread; on the
-page's thread each layer costs two short stretches (its two powers, then the
-copy). While the stage is on the chosen ambience holds its loops twice, as
-made and as rendered (up to 8 MB each); switched off, the rendered ones are
-let go.
+| ambience | moves | path | measured (Drift minus Around) |
+|---|---|---|---|
+| brook | the bubbles, k 6 (85.8 s) | a pair (L, R 20° further out) carried -30° -> -95° over 26 s, relayed to a fresh pair, a pause, again | the bubbles' ITD (300..700 Hz) moves 396 µs over 90 s |
+| rain | the whole scene, k 4 (31.6 s) | every place swayed 7.5 sin + 3.5 sin(2x) degrees | its level difference (2..8 kHz) moves 1.22 dB |
+| ocean | the surf's crest, k 1 (61.3 s) | each wave's crest (above 400 Hz) runs ±30° -> ±95° over 8 s on its own swell's side while the rest ducks 6 dB | each crest's ITD runs outward, -405 -> -736 µs on the left, +414 -> +733 µs on the right, all six waves |
+| waterfall | the pool, k 2 (62.6 s) | swayed 18 sin + 5 sin(2x) degrees | its tilt (2..8 kHz against 300..1500 Hz) moves 2.91 dB, the path's ends 2.69 dB apart |
+| drips | the trickle, k 7 (63.7 s) | swayed 25 sin degrees | its tilt moves 1.32 dB, the path's ends 0.39 dB apart |
 
-**The switch.** `setSpatial(true)` builds the stage beside the graph, silent
-and fed by nothing. It then waits: for one of its speakers to be heard to
-sound (a live context's HRTF panners give silence until the browser has
-loaded its data), for the offline render of the rooms, and for the chosen
-ambience's loops to be rendered (three seconds at most: after that the water
-crosses over when they are made). Then it crosses over in a third of a
-second (`STAGE.xf`): the faders are joined to the bars, the stage's gain
-comes up and the Sand level's old gain goes down, both at equal power, the
-ambience's sources hand over to sources playing the rendered loops from the
-same place in each loop, and its room send moves to the computed room. Only
-when the old gain is shut do the faders let go of it. Off is the same
-backwards, and then every node of the stage is disconnected and dropped.
-The sand's ways are never connected or disconnected while they carry sound:
-the faders join the bars before the stage's gain comes up and leave the old
-gain only once it is shut, and a bar's link to a speaker is made at no gain
-and let go only after it has been at none for a while. Two things move in
-one step. The water's room send goes from the desk's room to the computed
-one as the crossover starts (and back as it ends); its share is about 20 dB
-under the water and noise-like, and moved in one step against moved by
-30 ms glides it differs above 4 kHz by no more than -47 dBFS. And the ways
-that take the pour, the slide and the air out of the glass's bar are joined
-as one of them starts to sound and let go two seconds after the last has
-stopped. Nothing clicks: under a steady tone the switch, on and off, leaves
-nothing louder than -60 dBFS above 4 kHz (a switch without the crossfade:
--18 dBFS). One step is
-taken at a time: a switch thrown during a crossing is done when the crossing
-is over. A bowl ringing when the switch is thrown rings on where it began,
-with or without the stage, and a stage's bowl place is let go once it has
-rung out. If the browser cannot do it (no offline context, speakers that
-never sound, a render that never ends: the stage gives up after 8 s), the
-sound stays as it was; a room render that failed is not kept, and a stage
-that is wanted and not there is tried again, once as the next glass starts
-and once as the context comes back to running (never by a timer of its own,
-so a browser that cannot do it is asked twice a glass at most). What is left to do after a crossing is done by the
-next `update()` or `hold()`, and by a timer for a hidden page that calls
-neither.
+The waves and their sides are found from the surf loop itself (its level
+above 400 Hz: the six highest peaks at least 5 s apart; a wave's side from
+where its swell is louder), so the sea's synthesis is untouched. The rain's
+path repeats every 31.6 s (a longer rain at 48 kHz would not fit in 16 MB);
+every other path repeats at 61 s or more. Speeds (as rendered): the brook 2.5, the rain 2.68, the waterfall 2.6, the drips 2.47 degrees a second at most; a crest 8.67; the bowl's glide 19 (18 steps over 7 s).
 
-**Cost.** Nothing while it is off: one test of a flag where the engine
-branches for it, no node made or connected. On: ten panners, four bars of
-twenty gains each (only those reaching a speaker are linked), eleven filters,
-a second convolver; nothing per grain, no panner ever moved, nothing for the
-water, and the bowl's two speakers and its room only while it rings.
-Measured offline on a four-core PC (audio-spatial's COST: ten seconds of a
-running glass, nine rounds with the order turned each round, each render
-against its own round without the stage, the median), the stage on takes
-1.33 to 1.39 times the time alone and 1.33 to 1.38 with a brook, over four
-runs; single rounds spread from about 1.0 to 1.6. Most of what it adds is the
-room's convolver: with its send cut the stage takes about 1.16 to 1.19 times.
-Its length is not what costs (cut from 0.42 s to 0.30 s it measures the
-same); having no room at all would, and would bring the glass back inside the
-head. Nothing else that leaves the sound alone shows above the noise: in one
-probe, each variant against the stage as built in the same rounds (15
-rounds), every parameter of the stage at k-rate measured 1.30 against 1.30,
-biquads and gains at k-rate 1.38, the six tone filters gone 1.34, and the
-two ear gains folded into one 1.36; an earlier run of 11 rounds put the same
-variants anywhere from 1.23 to 1.44. The 16 glides a render schedules on the
-stage's 191 parameters do not pile up. So the stage keeps its a-rate glides,
-and it sits a little under the 1.4 the test holds, with little to spare: on
-a machine doing other work a run of the test can go over.
+**Memory.** What the stage holds for the water at its most (the loops kept,
+and what a rendering holds meanwhile), Drift alone and with the step changed
+Around -> Drift -> Around while it plays: brook 11.86 / 13.24 MB, rain 12.17 / 15.24, ocean 7.88 / 14.27, waterfall 11.05 / 14.06, drips 14.74 / 15.62 (at most 16 MB each). A
+step's loops are let go once the crossing away from them is over.
+
+**Rendering and swaps.** `ready` (what `setSpatial(true)` returns) waits for
+the water's loops. On a live context with water already playing, Drift
+renders Around first (quick), crosses over to it with the stage, then
+renders Drift's moving layers and crosses over again; offline, or with no
+water yet, the step itself. A rendering's waiters are let go after 3 s
+(10 s for Drift); it carries on and is crossed over to when done. One
+rendering at a time per ambience (a second waits for the first). Each track
+of the ambience has its own gain: between the steps, a track whose loop is
+the same in both plays on untouched and the others cross linearly over 3 s;
+dry <-> placed as before (0.33 s). A crossing asked for during one that
+involves the steps is done when it is over. Under a steady tone placed in a
+swaying layer, Off -> Around -> Drift -> Around -> Drift -> Off leaves no
+step above 4 kHz louder than -50.5 dBFS (without the crossfade: -30.0 dBFS).
+
+**Soak.** Ten minutes on Drift (the brook, a turn through Around, the rain; a
+bowl every 20 s) in the test harness: the last minute of each water rendered in 1.03 (brook) and 1.04 (rain) times its first (alone on the machine); each minute's level within 0.06 dB of the first of the same water; the same connections after each crossing; no strike left more steps to come on the bowl's panners than the first.
+
+**Cost.** Nothing while it is off. On: ten panners, four bars of gains, five
+filters, a second convolver; nothing per grain; the water's loops are plain
+buffers (no node more than without the stage; drips 2 sources where it had
+4); the bowl's panner(s) only while it rings. Measured offline
+(audio-spatial's COST: ten seconds of a running glass, nine rounds, the
+median, alone on the machine): 1.30 to 1.38 times the time without it for the glass alone and 1.22 to 1.27 times with a brook, over four runs (the gate is 1.4; the control, the water played live through four speakers of its own, 1.42 to 1.55). Rendering the water for the stage,
+on a four-core PC in the test harness: about 0.6 to 2.0 s on Around and 1.4 to 3.3 s on Drift, per ambience (brook 1.0 / 1.8, rain 0.9 / 3.3, ocean 0.6 / 1.6, waterfall 1.0 / 1.4, drips 2.0 / 2.1 s, the best of two), while the plain loop plays on. Not measured on an iPhone.
 
 **Not known without a phone.** Whether iOS spatialises a home-screen app's
-sound a second time when the listener has Spatial Audio on for AirPods (if it
-does, every sound is filtered by a head twice: boomy, smeared, wider than the
-room); what the stage costs on an iPhone; and how it sounds. Front against
-behind and height are weak cues with a generic head: some listeners will
-hear the glass inside the head, above, or behind.
+sound a second time with Spatial Audio on for AirPods; what the stage and
+Drift's renderings cost on an iPhone (the 10 s for Drift's waiters is a guess
+until then); how it sounds, and whether a panner kept moving for ten minutes
+grows gritty there (WebKit 227199: the bowl's panners move only while
+silent). Front against behind and height are weak cues with a generic head.
 
 ## Real sand in the app
 
