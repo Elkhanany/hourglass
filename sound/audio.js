@@ -2029,6 +2029,9 @@
     this._restWant = null;    // what was last scheduled (setRest: nothing again for the same)
     this._rp = null;          // the rest's three gains and their courses (_build)
     this._birds = null;       // the birds: being made ({ job }), made ({ raw }), or playing ({ srcs, nodes }); null: none
+    this._restSet = false;    // a glass with a rest is set (prepareRest), kept while the engine is not ready: the birds are made then
+    this._birdPreview = 0;    // Birds pressed in Tune: heard until this context time (auditionBirds)
+    this._birdAsk = 0;        // ... and asked for that many seconds while they are still being made
     this._raw = {};           // pre-synthesised source material
     this._prepK = 0;          // the next PREP step…
     this._job = null;         // …or the rest of the one under way
@@ -2195,15 +2198,18 @@
    *
    *  The birds are made here, from fixed seeds (never from rnd(), so the
    *  sounds made from it are as they were), only when the app asks for
-   *  them (prepareRest), and are no ambience: no card, not on the stage.
-   *  Two loops that start together: the phrases (11 slots of 3 s, one
-   *  phrase in each, 0.3 s into it and at most 2.4 s long: the even ones
-   *  a blackbird-like fluting at 1.5 to 3 kHz, falling at its end, the odd
-   *  ones a robin-like trickle at 3 to 6 kHz), and a gate (13 slots of 3
-   *  s, open in slots 0, 2, 5 and 9, with 30 ms edges) that is the gain of
-   *  the phrases. What is heard in slot n is phrase n mod 11 when n mod 13
-   *  is open: never two at once, starts 6, 9 or 12 s apart, and the same
-   *  sequence again only after 143 slots (7 min 9 s). Each partial is a
+   *  them (prepareRest) once the engine is ready, and are no ambience: no
+   *  card, not on the stage. Two loops that start together: the phrases
+   *  (11 slots of 3 s, one phrase in each, at most 2.4 s long and at least
+   *  0.1 s from both ends of its slot, where it starts drawn from the seed:
+   *  the even ones a blackbird-like fluting at 1.5 to 3 kHz, falling at its
+   *  end, the odd ones a robin-like trickle at 3 to 6 kHz), and a gate (13
+   *  slots of 3 s, open in slots 0, 2, 5 and 9, with 30 ms edges) that is
+   *  the gain of the phrases. What is heard in slot n is phrase n mod 11
+   *  when n mod 13 is open: never two at once, slots 2, 3 or 4 apart (the
+   *  starts 6, 9 or 12 s apart give or take where each phrase sits in its
+   *  slot, so the gaps are no cycle), and the same sequence again only
+   *  after 143 slots (7 min 9 s). Each partial is a
    *  sine with its own pitch line and vibrato, no partial above 7.2 kHz
    *  (the 2nd harmonic only below it), each lowered by the distance (a
    *  one-pole roll-off at 4.5 kHz, as its magnitude, so that it is the same
@@ -2212,11 +2218,12 @@
    * ---------------------------------------------------------------- */
   var REST = { lp: 900, duck: Math.pow(10, -10 / 20) - 1, soft: Math.pow(10, -10 / 20), birdsSoft: Math.pow(10, -18 / 20), tauIn: 1.5, tauOut: 0.8 };
   var BIRD = {
-    sr: 22050, slot: 3, phrases: 11, at: 0.3, most: 2.4,       // the phrases' loop: 33 s
+    sr: 22050, slot: 3, phrases: 11, room: 0.1, most: 2.4,    // the phrases' loop: 33 s (each at least `room` s from its slot's ends)
     gateSr: 8000, gateSlots: 13, on: [0, 2, 5, 9], edge: 0.03,  // the gate's: 39 s
     seed: 0xB12D5, top: 7200, far: 4500, place: [-0.35, 0.4], lp: 7000, wet: 0.2,
     K: 0.083,                                                   // their level, against the ambience's (_ambGain): BIRD-LVL
-    tauIn: 1.0, tauOut: 0.5
+    tauIn: 1.0, tauOut: 0.5,
+    audition: 8                                                 // s heard when Birds is pressed in Tune (auditionBirds)
   };
   /** The PCM the birds hold once made: the phrases' two channels and the gate's one, 32-bit. */
   function birdBytes() {
@@ -2254,6 +2261,12 @@
       }
       out.push({ bird: k & 1, notes: notes });
     }
+    // where each phrase starts in its slot (s), drawn after all the notes (so they are as they were): anywhere
+    // that leaves at least `room` before it and after its last note, so the gaps from start to start are no cycle
+    for (k = 0; k < BIRD.phrases; k++) {
+      last = out[k].notes[out[k].notes.length - 1];
+      out[k].at = U(BIRD.room, BIRD.slot - BIRD.room - (last.t + last.d));
+    }
     return out;
   }
   /** Phrase k of `plan`, written at rate `sr` into L and R from frame `o` on (both birds in their places, equal power). */
@@ -2281,7 +2294,7 @@
   /** The phrases' loop at rate `sr`, whole, from `seed`: [L, R]. */
   function birdSong(sr, seed) {
     var n = Math.round(sr * BIRD.slot * BIRD.phrases), L = new Float32Array(n), R = new Float32Array(n), plan = birdPlan(seed || BIRD.seed), k;
-    for (k = 0; k < BIRD.phrases; k++) birdPhrase(sr, plan, k, L, R, Math.round((k * BIRD.slot + BIRD.at) * sr));
+    for (k = 0; k < BIRD.phrases; k++) birdPhrase(sr, plan, k, L, R, Math.round((k * BIRD.slot + plan[k].at) * sr));
     return [L, R];
   }
   /** The gate's loop at rate `sr`: 1 in the open slots, 0 elsewhere, raised-cosine edges inside them. */
@@ -2685,9 +2698,11 @@
     var bW = this._birdWet = G(BIRD.wet); this.birdEnd.connect(bW); bW.connect(this.conv);
     var course = function (g) { return { g: g, v: 0, t: 0, seg: [[0, 0, 0.001]] }; };
     this._rp = { duck: course(rD.gain), soft: course(rS.gain), bird: course(this.birdBus.gain) };
-    if (this._birds && this._birds.raw) this._birdsWire();
 
     this.ready = true;
+    // (the birds: any made before the engine was are set playing now; asked for before it was, they are made now)
+    if (this._birds) this._birdsWire();
+    else if (this._restSet) this.prepareRest(true);
     for (var key in BEDS) if (raw[key]) this._bedReady(key);
     if (raw.pink) this._bedReady('pink');
     // the rest still to come, a slice at a time, starting after this tap
@@ -3807,8 +3822,9 @@
    */
   HourglassAudio.prototype._ambience = function (on) {
     var t = this.ctx.currentTime, r = this._rise, heard = t < this._ambPreview;
-    // (the birds' course: as the bus's, with or without a water chosen; no audition, no rise)
-    var bo = !!on || t < this._ambUntil;
+    // (the birds' course: as the bus's, with or without a water chosen, and open while the birds themselves are
+    // auditioned (auditionBirds), not while a water is; no rise)
+    var bo = !!on || t < this._ambUntil || t < this._birdPreview;
     if (this.birdCourse) this._set('birdC', this.birdCourse.gain, bo ? 1 : 0, bo ? 0.5 : (this._ambUntil && t < this._ambUntil + 1 ? 2.0 : 0.9));
     on = !!this._amb && this.ambience !== 'none' && (on || heard || t < this._ambUntil);
     if (r) {
@@ -3844,11 +3860,12 @@
     this._restOn = on;
     if (!this.ready || this.ctx.state !== 'running') return;
     var t = this.ctx.currentTime, birds = this.restSound === 'birds', at = inS >= 0 ? t + inS : -1, R = this._rp, w = this._restWant;
+    var pv = birds && !on && t < this._birdPreview ? this._birdPreview : 0;   // (Birds auditioned outside a rest, until then: auditionBirds)
     // A schedule within a quarter second of the one that stands is the same one: measured from that one, not on a
     // grid (the page's clock and the context's differ by milliseconds, and a grid's edge would tell them apart).
-    var same = w && w.on === on && w.mode === this.restSound && w.lv === this.ambLevel && (at < 0 ? w.at < 0 : w.at >= 0 && Math.abs(at - w.at) < 0.25);
+    var same = w && w.on === on && w.mode === this.restSound && w.lv === this.ambLevel && w.pv === pv && (at < 0 ? w.at < 0 : w.at >= 0 && Math.abs(at - w.at) < 0.25);
     if (same) return;                                // (nothing new for the collector, every frame)
-    this._restWant = { on: on, mode: this.restSound, at: at, lv: this.ambLevel };
+    this._restWant = { on: on, mode: this.restSound, at: at, lv: this.ambLevel, pv: pv };
     var two = function (p, inV, tIn, tOut) {
       var segs = [[t, on ? inV : 0, on ? tIn : tOut]];
       if (at >= 0) segs.push([at, on ? 0 : inV, on ? tOut : tIn]);
@@ -3856,7 +3873,10 @@
     };
     two(R.duck, birds ? -1 : REST.duck, REST.tauIn, REST.tauOut);
     two(R.soft, birds ? REST.birdsSoft : REST.soft, REST.tauIn, REST.tauOut);
-    two(R.bird, birds ? BIRD.K * this._ambGain() : 0, BIRD.tauIn, BIRD.tauOut);
+    var kb = birds ? BIRD.K * this._ambGain() : 0;
+    if (!pv) two(R.bird, kb, BIRD.tauIn, BIRD.tauOut);
+    // auditioned: in now, out as it ends (a rest that begins first, unseen, keeps them; one after it brings them again)
+    else restRamp(R.bird, t, at >= 0 && at <= pv ? [[t, kb, BIRD.tauIn]] : [[t, kb, BIRD.tauIn], [pv, 0, BIRD.tauOut]].concat(at >= 0 ? [[at, kb, BIRD.tauIn]] : []));
   };
   /** As the context runs again: each of the rest's gains at once where it should be (the output rises from silence). */
   HourglassAudio.prototype._restNow = function () {
@@ -3871,29 +3891,61 @@
     }
     this._restWant = null;
   };
-  /** 'soft' or 'birds': how a rest sounds. Only the mode: nothing is made here, and Softer lets the birds go. */
+  /** 'soft' or 'birds': how a rest sounds. Only the mode: nothing is made here, and Softer lets the birds go (and ends their audition). */
   HourglassAudio.prototype.setRestSound = function (mode) {
     this.restSound = mode === 'birds' ? 'birds' : 'soft';
-    if (this.restSound !== 'birds') this._birdsRelease();
+    if (this.restSound !== 'birds') { this._birdPreview = this._birdAsk = 0; this._birdsRelease(); }
   };
   /**
    * A glass with a rest is set (`on`), or none: the birds are made (with Birds chosen), in short
-   * slices, or let go. Made once, however often it is asked.
+   * slices, or let go (not while they are auditioned: auditionBirds lets them go after). Made once,
+   * however often it is asked, and never before the engine is: asked before, it is kept and they are
+   * made as the engine is built (_build). Made but not playing, they are set playing.
    */
   HourglassAudio.prototype.prepareRest = function (on) {
-    if (!on) { this._birdsRelease(); return; }
-    if (this.restSound !== 'birds' || this._birds) return;
+    this._restSet = !!on;
+    if (!on) { if (!this._birdAsk && !(this.ready && this.ctx.currentTime < this._birdPreview)) this._birdsRelease(); return; }
+    if (this.restSound !== 'birds' || !this.ready) return;
+    if (this._birds) this._birdsWire();
+    else this._birdsMake();
+  };
+  /** The birds made, in short slices (a phrase each), then set playing. */
+  HourglassAudio.prototype._birdsMake = function () {
     var self = this, b = this._birds = { job: { k: 0, plan: birdPlan(BIRD.seed), n: Math.round(BIRD.sr * BIRD.slot * BIRD.phrases) } };
     b.job.L = new Float32Array(b.job.n); b.job.R = new Float32Array(b.job.n);
     function next() {
       if (self._birds !== b) return;                 // let go meanwhile
       var j = b.job;
-      if (j.k < BIRD.phrases) { birdPhrase(BIRD.sr, j.plan, j.k, j.L, j.R, Math.round((j.k * BIRD.slot + BIRD.at) * BIRD.sr)); j.k++; setTimeout(next, 0); return; }
+      if (j.k < BIRD.phrases) { birdPhrase(BIRD.sr, j.plan, j.k, j.L, j.R, Math.round((j.k * BIRD.slot + j.plan[j.k].at) * BIRD.sr)); j.k++; setTimeout(next, 0); return; }
       b.raw = { song: [j.L, j.R], gate: birdGate(BIRD.gateSr) };
       b.job = null;
       self._birdsWire();
     }
     setTimeout(next, 0);
+  };
+  /**
+   * Birds pressed in Tune: they are heard now for BIRD.audition s (made first if they are not), at
+   * their rest level and with the rest's glides, over the water as it is (not softened). Only with
+   * the engine running, the sound on and Birds chosen. Softer, a pause or a reset ends it; after it,
+   * with no glass with a rest set, the birds are let go. Inside a rest it adds nothing.
+   */
+  HourglassAudio.prototype.auditionBirds = function () {
+    if (!this.ready || this.ctx.state !== 'running' || this.muted || this.restSound !== 'birds') return;
+    this._birdAsk = BIRD.audition;
+    if (!this._birds) this._birdsMake();
+    else if (this._birds.srcs) this._birdsHeard();
+    else this._birdsWire();                          // (made, not playing: wired, then heard)
+  };
+  /** The audition asked for, now the birds play: their gain opens until it ends, their course with it. */
+  HourglassAudio.prototype._birdsHeard = function () {
+    var self = this, t = this.ctx.currentTime, pv = this._birdPreview = t + this._birdAsk, c = this.birdCourse;
+    this._birdAsk = 0;
+    this._restWant = null;
+    this.setRest(this._restOn, -1);
+    if (c) this._set('birdC', c.gain, 1, 0.5);       // (as _ambience keeps it while the audition lasts, with or without frames)
+    setTimeout(function () {
+      if (self._birdPreview === pv && !self._restSet) self._birdsRelease();   // (stopped once their fade out has run)
+    }, (pv - t) * 1000 + 100);
   };
   /** The birds made at once (for tests and renders). */
   HourglassAudio.prototype._birdsNow = function () {
@@ -3916,6 +3968,7 @@
     s1.connect(g); s2.connect(g.gain); g.connect(lp1); lp1.connect(lp2); lp2.connect(this.birdBus);
     s1.start(t); s2.start(t);
     b.raw = null; b.srcs = [s1, s2]; b.nodes = [g, lp1, lp2]; b.t0 = t;
+    if (this._birdAsk) this._birdsHeard();           // (an audition waited for them: auditionBirds)
   };
   /** Let the birds go (their sound, their buffers, the work on them), once their fade out has run. */
   HourglassAudio.prototype._birdsRelease = function () {
@@ -4401,6 +4454,8 @@
     if (!this.ready) return;
     var t = this.ctx.currentTime;
     this._ambUntil = 0;
+    // (the birds auditioned in Tune fall silent too, and are let go with no glass with a rest set: auditionBirds)
+    if (this._birdAsk || t < this._birdPreview) { this._birdPreview = this._birdAsk = 0; this._restWant = null; this.setRest(this._restOn, -1); if (!this._restSet) this._birdsRelease(); }
     this._ambience(false);
     this._beds(0, 0, 0, 0, 0.12, 0.1);
     this._set('slump', this.gSlump.gain, 0, 0.1);

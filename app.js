@@ -390,7 +390,10 @@
   var sounded = false;               // the glass has run since it was made new or ran out
   function soundBegins(resumed) {
     audio.begin(T.rem / 1000, resumed);
-    if (seq.rest) audio.prepareRest(true);              // (a sequence set running: its birds, with Birds chosen)
+    // A sequence set running: its birds, with Birds chosen, made now and not when a rest is near, on
+    // purpose: a rest that begins on a hidden page or a locked phone has no frame to make them in, and
+    // only birds that already play can be scheduled to come in (sound/audio.js prepareRest, setRest).
+    if (seq.rest) audio.prepareRest(true);
   }
 
   var pendingStart = false;
@@ -426,6 +429,8 @@
     // rolled to the last phase's and stepped at the landing). Also when a session finds it finished.
     if (seq.rest) { seq.phase = 2 * seq.rounds; calibrate(phaseMs(0), sim.total); }
     endWall = Date.now();            // before setState: the wake lock covers the ending
+    // (a sequence: the sound of its last rest stays until the ambience has receded under the bowl, 10 of its τ 2 s)
+    if (seq.rest) restTail = endWall + BOWL_AT + 20000;
     // the rings are counted from the bowl as it is rung now (late, when the end was found late: after
     // a sleep), so that the next is never crowded on it; Until a tap still ends 10 minutes after the end
     bowlEnd = endWall - (over > 0 ? over : 0) + BOWL_AT;
@@ -795,23 +800,28 @@
   /**
    * The sound of a rest (sound/audio.js setRest): from the moment the glass stands, through the
    * bowl at its end and the settle, until the turn back to work begins (a turn by hand: at once).
-   * Paused, it stays (the ambience is silent then anyway).
+   * Paused, it stays (the ambience is silent then anyway). After the last rest, the sequence over,
+   * it stays while the ambience recedes under the bowl (restTail), so the water never comes back up
+   * as it goes; a turn, a reset or another glass ends it at once.
    */
+  var restTail = 0;                  // the page's time until which a finished sequence keeps the sound of its last rest (finish)
   function restSounding() {
-    if (!seq.rest || !(T.state === 'running' || T.state === 'paused')) return false;
+    if (!seq.rest) return false;
+    if (T.state === 'done') {
+      if (flip.active || resetting) restTail = 0;
+      return Date.now() < restTail;
+    }
+    restTail = 0;
+    if (!(T.state === 'running' || T.state === 'paused')) return false;
     if (resting()) return !flip.active;
     return !!seq.gap && (seq.phase & 1) === 1 && Date.now() - seq.gap < SEQ_SETTLE;
   }
   /** Seconds until the clock alone turns the sound of a rest on or off (a hidden page: no frame to say so), or -1. */
   function nextRestChangeS() {
     if (!seq.rest || T.state !== 'running' || seq.gap) return -1;
-    if (resting()) return T.rem / 1000;                 // (hidden, a rest's end has no settle: the next work begins at once)
+    if (resting()) return lastRest() ? -1 : T.rem / 1000;   // (hidden, a rest's end has no settle: the next work begins at once; the last stays: restTail)
     if (!(seq.phase & 1) && seq.phase < 2 * seq.rounds) return T.rem / 1000;   // a work, and a rest after it
     return -1;
-  }
-  /** Birds: made before they are wanted, once a rest is under a minute away (also in a rest found at a launch). */
-  function restSoon() {
-    if (seq.rest && T.state === 'running' && (resting() || (!(seq.phase & 1) && !seq.gap && T.rem < 60000))) audio.prepareRest(true);
   }
   /** The rest the glass stands in is the last of its sequence (the long break, a one-round glass's rest): no next round after it. */
   function lastRest() { return seq.phase === 2 * seq.rounds - 1; }
@@ -2101,7 +2111,6 @@
     AU.ambient = T.state === 'running';  // a running glass keeps its ambience while being turned
     AU.ambFade = ambFadeShare();
     AU.rest = restSounding();          // the glass stands for a rest: the ambience softer (or the birds)
-    restSoon();
     AU.flipping = flip.active;
     AU.spin = Math.abs(body.w);
     AU.angle = sim.angle;
@@ -4077,10 +4086,12 @@
   });
   // ambience: an optional layer behind the sand
   var ambRow = $('amb-row'), ambLevel = $('amb-level'), ambOut = $('amb-out');
+  /** The level row: shown with an ambience chosen, and with Birds at rest (their level follows it: sound/audio.js setRest). */
+  function showAmbRow() { ambRow.hidden = settings.ambience === 'none' && settings.restSound !== 'birds'; }
   function showAmbience() {
     var b = document.querySelectorAll('#ambiences button');
     for (var i = 0; i < b.length; i++) b[i].setAttribute('aria-checked', b[i].dataset.ambience === settings.ambience ? 'true' : 'false');
-    ambRow.hidden = settings.ambience === 'none';
+    showAmbRow();
     var v = Math.round(settings.ambienceLevel * 100);
     ambLevel.value = v; ambOut.textContent = v;
     ambLevel.style.setProperty('--fill', v + '%');
@@ -4224,6 +4235,7 @@
     if (!restSoundEl) return;
     var b = restSoundEl.querySelectorAll('button');
     for (var i = 0; i < b.length; i++) b[i].setAttribute('aria-checked', b[i].dataset.restSound === settings.restSound ? 'true' : 'false');
+    showAmbRow();                                      // (Birds: the ambience's level is theirs too)
   }
   if (restSoundEl) restSoundEl.addEventListener('click', function (e) {
     var b = e.target.closest('button');
@@ -4231,6 +4243,8 @@
     settings.restSound = b.dataset.restSound === 'birds' ? 'birds' : 'soft'; save();
     audio.setRestSound(settings.restSound);
     audio.prepareRest(seq.rest > 0);                  // (Birds chosen for a glass with a rest: made now)
+    // Birds pressed: heard for a few seconds (not in a running rest: it has them already)
+    if (settings.restSound === 'birds' && !(T.state === 'running' && restSounding())) audio.auditionBirds();
     showRestSound();
     buzz(8);
   });
@@ -4810,7 +4824,6 @@
     }
     // the sound of a rest, now, and its change when the clock alone brings it (no frame will say so)
     audio.setRest(restSounding(), nextRestChangeS());
-    restSoon();
   }
   /*
    * Coming back to a glass that runs: the lock screen, a call or another app stopped the sound

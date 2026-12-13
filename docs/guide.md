@@ -239,7 +239,8 @@ one chosen; the arrow keys, `Home` and `End` choose another in it.
 - **Sound**: the volume (the speaker at the top of the screen mutes it).
 - **Ambience**: None, Brook, Rain, Ocean, Waterfall or Drips behind the
   sand (the one you tap plays long enough to be heard), and its own level
-  under the cards while one is chosen.
+  under the cards while one is chosen, or while *At rest* is *Birds* (it sets
+  the birds' level too).
   When a glass starts, the sand is heard first: its sound comes up over
   about a second and a half. The ambience stays silent for about two
   seconds, then comes in slowly over about eight more, so it is at its
@@ -320,7 +321,8 @@ one chosen; the arrow keys, `Home` and `End` choose another in it.
 - **At rest** (from 1.25.0): how the sound changes while the glass stands
   for a rest of work and rest. *Softer* (as the app comes): the ambience is
   heard lower and muffled. *Birds*: the water moves further away and two
-  distant birds sing now and then. See *Work and rest* below.
+  distant birds sing now and then; tapping it lets you hear them for about
+  8 seconds. See *Work and rest* below.
 
 **Time**
 
@@ -741,11 +743,13 @@ says:
   silences of several seconds between. With no ambience chosen the birds
   sing alone. Like every sound of the app they are synthesised on the
   device, the first time they are needed (a glass with a rest set or
-  started while *Birds* is chosen) and never as the app opens. They were set
-  by measurement, not yet by ear, which is why *Softer* is how the app
-  comes.
+  started while *Birds* is chosen, or *Birds* tapped in Tune) and never as
+  the app opens, nor before your first touch. They were set by measurement,
+  not yet by ear, which is why *Softer* is how the app comes.
 
-With *Softer* and no ambience a rest is silent. With the page hidden, some
+With *Softer* and no ambience a rest is silent. After the last rest the
+rest's sound stays while the ambience fades away under the bowl, so the
+water never comes back up as the glass ends. With the page hidden, some
 browsers slow a page that makes no sound, and the bowl at the end of such a
 rest can then come a little late. The fade before the end, the mute button,
 the volume and a pause act on a rest's sound as on any other, and a rest

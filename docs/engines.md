@@ -1070,18 +1070,19 @@ runs sounds as in release 1.20.0, to the last bits.
 - *Waterfall*: a small fall from a few metres away. A coloured rush (weight from 160 Hz to 1 kHz, then 3 dB less per octave; the ears share its lows, not its highs) that spits and splashes in short bursts of band-passed noise, over a plunge pool that gurgles with low bubbles. Three loops (12.1, 13.9 and 31.3 s) that line up again after six days.
 - *Drips*: drops falling one at a time into a still pool in a small stone grotto. A drop is the bubble it drags under: a short tone that curls upward as it closes, a plop if the drop was big, a plink if small, often with a second, smaller bubble after it. The stone gives every drop back as about 800 dulled copies a second, fading over 1.6 s, so the room rings on at the drop's own pitch. Ten drops on three loops (21.7, 18.5 and 15.3 s) that meet differently every time round, over a faint trickle far off. It is quiet by nature: its loudest drops peak where the brook does, but its level over time is about 13 dB lower.
 
-All are synthesised into seamless loops in short steps, the saved one while the page settles after loading, another the first time it is chosen. The ocean, the waterfall and the drips are made in slices of a few milliseconds (40 to 80 of them, 0.1 to 0.25 s of work spread over one to three seconds); the brook and the rain in a dozen longer ones. Only the chosen ambience holds any sound: at most 8 MB of PCM, kept small by giving each loop no higher a sample rate than its sound needs (8 to 24 kHz for the new ones). Choosing another lets the previous one go once it has faded. Where a browser makes no buffer below 22.05 kHz (WebKit before iOS 14.5), those loops are drawn out to a whole multiple of their rate, which plays as the same sound and costs about twice the memory (a little more for the ocean). Chosen in Tune, an ambience plays long enough to be heard, counted from the moment it sounds: five seconds of brook, rain or waterfall; one whole wave of the ocean (twelve seconds, from where its swell comes up); nine seconds of drips, at least three drops.
+All are synthesised into seamless loops in short steps, the saved one while the page settles after loading, another the first time it is chosen. The ocean, the waterfall and the drips are made in slices of a few milliseconds (40 to 80 of them, 0.1 to 0.25 s of work spread over one to three seconds); the brook and the rain in a dozen longer ones. Only the chosen ambience holds any sound: at most 8 MB of PCM, kept small by giving each loop no higher a sample rate than its sound needs (8 to 24 kHz for the new ones). The cap is for each sound, not for all: with *Birds* chosen (*At rest*, below) the birds hold about 7.1 MB more of their own while a glass with a rest is set. Choosing another lets the previous one go once it has faded. Where a browser makes no buffer below 22.05 kHz (WebKit before iOS 14.5), those loops are drawn out to a whole multiple of their rate, which plays as the same sound and costs about twice the memory (a little more for the ocean). Chosen in Tune, an ambience plays long enough to be heard, counted from the moment it sounds: five seconds of brook, rain or waterfall; one whole wave of the ocean (twelve seconds, from where its swell comes up); nine seconds of drips, at least three drops.
 
 **At rest** (release 1.25.0). While the glass of a work and rest sequence
 stands for a rest, no sand falls and the sand is silent; the ambience goes
 on, changed as Tune's *At rest* says (the setting `restSound`). The app
-tells the engine three things: the mode (`setRestSound('soft' | 'birds')`),
-that a glass with a rest is set or one without (`prepareRest(on)`), and
-with every frame whether the glass stands for a rest (`rest` in what
-`update` is given; `setRest(on, inS)` underneath, which a hidden page calls
-with the seconds until the clock alone will change it, so a rest that
-begins or ends unseen changes the sound at its time). The rules and the
-numbers are one block in `sound/audio.js`, under `REST` and `BIRD`:
+tells the engine four things: the mode (`setRestSound('soft' | 'birds')`),
+that a glass with a rest is set or one without (`prepareRest(on)`), with
+every frame whether the glass stands for a rest (`rest` in what `update` is
+given; `setRest(on, inS)` underneath, which a hidden page calls with the
+seconds until the clock alone will change it, so a rest that begins or ends
+unseen changes the sound at its time), and that *Birds* was pressed in Tune
+(`auditionBirds()`). The rules and the numbers are one block in
+`sound/audio.js`, under `REST` and `BIRD`:
 
 - *Softer*, as the app comes. Two paths stand beside the ambience, after
   its fade before the end (`ambEnd`), and both are silent outside a rest:
@@ -1099,16 +1100,30 @@ numbers are one block in `sound/audio.js`, under `REST` and `BIRD`:
   time constant of 1 s and going with 0.5 s. With no ambience the birds
   sing alone; with *Softer* and no ambience a rest is silent.
 
+The last rest of a sequence (or its long break) keeps its sound after the
+glass has run out, while the ambience recedes under the bowl: 20 s from the
+bowl, ten of the recession's time constants of 2 s (app.js `restSounding`,
+`restTail`). So the dry water never comes back up as it goes. A turn, a
+reset or another glass ends it at once. A hidden page sets no end for the
+last rest either (`nextRestChangeS` gives -1 there). Until this was fixed
+the rest's sound ended with the glass, and the water rose by 4 to 21 dB in
+the second before the bowl.
+
 The birds are synthesised, as everything is, from a seed of their own
 (never from the engine's run of random numbers, so every other sound is
 made as before). They are two loops that start together. The phrases: 11
 slots of 3 s at 22.05 kHz, one phrase in each, at most 2.4 s long; the even
 ones a low fluting at 1.5 to 3 kHz that falls at its end, the odd ones a
-quick trickle at 3 to 6 kHz. The gate: 13 slots of 3 s, open in slots 0, 2,
+quick trickle at 3 to 6 kHz. Each phrase is at least 0.1 s from both ends
+of its slot, and where it starts in its slot is drawn from the seed too. The gate: 13 slots of 3 s, open in slots 0, 2,
 5 and 9, with 30 ms edges, played as the gain of the phrases. What is heard
 in slot n is phrase n mod 11 when slot n mod 13 is open: never two at once,
-starts 6, 9 or 12 s apart, and the same order again only after 143 slots, 7
-minutes 9 seconds. Each partial is a sine with its own pitch line and
+the heard slots 2, 3 or 4 apart, and the same order again only after 143
+slots, 7 minutes 9 seconds. The starts are 6, 9 or 12 s apart, give or take
+where each phrase sits in its slot (from 4.8 to 13.5 s in the first five
+minutes, 18 different gaps), so the gaps make no cycle; until this round
+every phrase began 0.3 s into its slot and the gaps went 6, 9, 12, 12 over
+and over. Each partial is a sine with its own pitch line and
 vibrato, none above 7.2 kHz, lowered with its pitch as distance lowers it
 (a roll-off from 4.5 kHz, written as its magnitude so that it is the same
 at any sample rate); after the loops a 4th-order low-pass at 7 kHz takes
@@ -1125,12 +1140,25 @@ have gains of their own in a row: the rest's fade and their level
 (`birdBus`), the ambience's course (`birdCourse`: a pause, the end, a
 hidden page), and the fade before the end (`birdEnd`). They hold 7.07 MB
 of PCM once made, under the ambience's cap of 8 MB (the engine's file
-throws as it loads if they are ever more). Nothing is made as the app opens: they are made in
-short slices the first time they are wanted (`prepareRest(true)` with
-*Birds* chosen: a glass with a rest set or started, or a rest under a
-minute away) and let go, after their fade, when *Softer* is chosen or a
-glass without a rest is set. They were set by measurement and have not
-been tuned by ear, which is why *Softer* is the default.
+throws as it loads if they are ever more). Nothing is made as the app opens, nor
+before the sound engine is made (by a first touch): asked for before then,
+the wish is kept, and they are made as the engine is built. They are made
+in short slices the first time they are wanted (`prepareRest(true)` with
+*Birds* chosen: a glass with a rest set or started), and set playing once
+made, at once silent. They are made at a Start on purpose, not when a rest
+comes near: a rest that begins on a hidden page or a locked phone has no
+frame to make them in, and only birds that already play can be scheduled to
+come in. They are let go, after their fade, when *Softer* is chosen or a
+glass without a rest is set.
+
+Pressed in Tune, *Birds* is heard for about 8 s (`auditionBirds()`,
+`BIRD.audition`), with the engine running and the sound on: made first if
+they are not, the birds' gain opens to their rest level with the rest's
+glides and closes after; the water is not softened. *Softer*, a pause or a
+reset ends it; *Mute* silences it and the Ambience level sets it, as in a
+rest. In a running rest it adds nothing. After it, with no glass with a
+rest set, the birds are let go. The birds were set by measurement and have
+not been tuned by ear, which is why *Softer* is the default.
 
 The sand was built against recordings of falling sand and grit (a continuous
 pour of fine sand, fine sugar poured close to the microphone, a rainstick,
