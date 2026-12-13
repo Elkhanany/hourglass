@@ -76,6 +76,8 @@ const TIER = Q.has('tier') && Number.isFinite(+Q.get('tier')) ? +Q.get('tier') :
  *  ?ledger=0 (this page's device not wrapped: nothing counted). */
 const ONLY_FLAT = Q.get('only') === 'flat', NO_BURSTS = Q.get('bursts') === '0', LEDGER = Q.get('ledger') !== '0';
 const SCALE = Q.has('scale') && Number.isFinite(+Q.get('scale')) ? Math.max(0.25, Math.min(1, +Q.get('scale'))) : 1;
+/** The scale the drawing has now (a rung's size: set before a part, never during one). */
+let drawScale = SCALE;
 /** The phases' times, ms (?quick=1: seconds in all). */
 const SETTLE = QUICK ? 600 : 2000, MEASURE = QUICK ? 2000 : 8000;
 /** The cost by pairs (M4): rounds of one frame with the occupancy due, then reps x (one frame alone; two back to back), each group awaited; until budget ms or max rounds, at least min. */
@@ -99,7 +101,7 @@ const FITS_MS = 12, FRAME_MS = 1000 / 60;
 /** The display's frame at or above this (ms): drawing at 30 a second, as Low Power Mode makes an iPhone. */
 const LOW_POWER_MS = 25;
 /** This page's own stamp, in the copied text: raised whenever what it measures or how changes. */
-const PAGE_STAMP = 'frame-rate page 3';
+const PAGE_STAMP = 'frame-rate page 4';
 /** Per drawing, the two runs differ by more than this share: said (the phone may have warmed up). */
 const RUNS_APART = 0.25;
 const LOW_SAYS = 'This phone is drawing at 30 frames a second: Low Power Mode may be on. Turn it off and measure again.';
@@ -145,7 +147,10 @@ let gone = null, runOn = false, resultText = '';
  */
 const STOP = new Error('interrupted');
 let stopWhy = null, stopNow = null, stopped = null;
-const guard = p => stopped ? Promise.race([p, stopped]) : p;
+/** An await of the run: raced against an interruption, and checked right after it (a lost device's promises settle at once). */
+const guard = p => (stopped ? Promise.race([p, stopped]) : p).then(v => { if (stopWhy || gone) throw STOP; return v; });
+/** After a group: a moment for a loss to be told (device.lost can come just after the group's promise), then checked. */
+const settledLoss = () => guard(Promise.race([device.lost, sleep(0)]));
 const wait = ms => guard(sleep(ms));
 function interrupt(why) { if (!runOn || stopWhy) return; stopWhy = why; if (stopNow) stopNow(STOP); }
 /** The screen's wake lock for the run: taken in the tap's own handler, released when the run ends; 'held' or 'n/a: why'. */
@@ -307,13 +312,13 @@ function layout() {
   Object.assign(view, { w: v.w, h: v.h, dpr: v.dpr, cx: v.w / 2, cy: v.h / 2 });
   if (glass) view.s0 = Math.min(0.94 * v.w / glass.geo.AW, 0.86 * v.h / glass.geo.AH);
   HW.fitCanvas(canvas, view);
-  const k = (QUICK ? QUICK_SCALE : 1) * SCALE;
+  const k = (QUICK ? QUICK_SCALE : 1) * drawScale;
   if (k !== 1) { canvas.width = Math.max(1, Math.round(canvas.width * k)); canvas.height = Math.max(1, Math.round(canvas.height * k)); }
   if (OFFSCREEN && device && (!offTex || offTex.width !== canvas.width || offTex.height !== canvas.height)) { offTex?.destroy(); offTex = makeTarget(); }
   if (light) light.setSize(HW.lightSize(lightView(), glass ? view.s0 : 0)).catch(e => fail('resize: ' + (e && e.message || e)));
 }
 /** The light's view: the window at the phone's pixels, times ?scale (its layers drawn at that size too). */
-function lightView() { return SCALE === 1 ? view : { ...view, dpr: view.dpr * SCALE }; }
+function lightView() { return drawScale === 1 ? view : { ...view, dpr: view.dpr * drawScale }; }
 function poseNow() {
   return Pose.poseFor(M.poseInput({ theta: 0, w: 0, dtMs: 0, kfHold: live.kfHold, view, geo: glass.geo, frame: SCENE.frame }));
 }
@@ -479,6 +484,7 @@ async function group(k, rec, kind, what, occ = false) {
   groupMax = Math.max(groupMax, k);
   await guard(device.queue.onSubmittedWorkDone());
   const ms = hooked(kind, nowMs() - t0, k);
+  await settledLoss();
   step(`${what}: ended, ${n(ms, 1)} ms`);
   if (ms / k > slowLimit(kind)) { tripIt(kind, ms / k, what); throw TRIP; }
   return ms;
@@ -489,19 +495,27 @@ async function group(k, rec, kind, what, occ = false) {
  * occupancy's extra), and a frame A + E / 30 (the occupancy comes every 30th frame). Fewer than min rounds: not measured.
  */
 function pairCost(occ, t1, t2, rounds, min = PAIRS.min) {
-  const m1 = M.median(t1), m2 = M.median(t2), mo = M.median(occ);
-  if (!(rounds >= min)) return { ms: NaN, A: NaN, E: NaN, rounds, m1, m2, mo, occ, t1, t2, short: true };
-  const A = m2 - m1, E = mo - m1;
-  return { ms: A + E / 30, A, E, rounds, m1, m2, mo, occ, t1, t2 };
+  const m1 = M.median(t1), m2 = M.median(t2), mo = M.median(occ), single = !t2.length;
+  if (!(rounds >= min)) return { ms: NaN, A: NaN, E: NaN, rounds, m1, m2, mo, occ, t1, t2, single, short: true };
+  // (single frames only, the 1 s rule: A is then one frame alone, its submit's fixed part in it)
+  const A = single ? m1 : m2 - m1, E = mo - m1;
+  return { ms: A + E / 30, A, E, rounds, m1, m2, mo, occ, t1, t2, single };
 }
+/** No group may hold more than about this much GPU work (WebKit's watchdog ends the graphics process at 3 s, counting the queue). */
+const GROUP_MAX_MS = 1000;
 /** A job's cost by pairs, in rounds (M4): until PAIRS.budget ms or PAIRS.max rounds, at least PAIRS.min; 13 frames a round. */
 async function pairsOf(job, kind, target, pose, pre) {
-  const rec = jobFrame(job, target, pose), occ = [], t1 = [], t2 = [], t0 = nowMs();
+  const rec = jobFrame(job, target, pose), occ = [], t1 = [], t2 = [];
+  // one frame alone first: a pair only if two frames stay well inside the watchdog (2 x T1 < GROUP_MAX_MS), else single frames only
+  const probe = await group(1, rec, kind, `${pre}: ${job}, one frame alone first`);
+  const pairs = 2 * probe < GROUP_MAX_MS;
+  step(`${pre}: ${job}: ${pairs ? 'pairs' : 'single frames only (two would pass ' + GROUP_MAX_MS + ' ms)'}`);
+  const t0 = nowMs();
   let rounds = 0;
   while (rounds < PAIRS.max && (rounds < PAIRS.min || nowMs() - t0 < PAIRS.budget)) {
-    const w = `${pre}: ${job} pairs, round ${rounds + 1}`;
+    const w = `${pre}: ${job} ${pairs ? 'pairs' : 'singles'}, round ${rounds + 1}`;
     occ.push(await group(1, rec, kind, w + ', occupancy', true));
-    for (let r = 0; r < PAIRS.reps; r++) { t1.push(await group(1, rec, kind, w + ', one')); t2.push(await group(2, rec, kind, w + ', two')); }
+    for (let r = 0; r < PAIRS.reps; r++) { t1.push(await group(1, rec, kind, w + ', one')); if (pairs) t2.push(await group(2, rec, kind, w + ', two')); }
     rounds++;
   }
   if (job === 'frame') for (let i = 0; i < 100 && solver.readbacks.some(x => x.pending); i++) await wait(5);
@@ -517,6 +531,7 @@ async function firstFrame(kind, target, pose, pre) {
   groupMax = Math.max(groupMax, 1);
   await guard(device.queue.onSubmittedWorkDone());
   const ms = hooked(kind, nowMs() - t0);
+  await settledLoss();
   step(`${pre}: the first frame done, ${n(ms, 1)} ms`);
   return ms;
 }
@@ -533,6 +548,7 @@ async function passTimes(target, pose) {
       pt.resolveInto(enc);
       device.queue.submit([enc.finish()]);
       await guard(device.queue.onSubmittedWorkDone());
+      await settledLoss();
       for (const p of await guard(pt.read())) (by[p.label] = by[p.label] || []).push(p.ms);
     } finally { pt.destroy(); }
   }
@@ -546,7 +562,8 @@ function rafFigures(rows, ms, sim, gs) {
   const span = drawn.length > 1 ? drawn[drawn.length - 1] - drawn[0] : ms;
   return { fps: drawn.length > 1 ? 1000 * (drawn.length - 1) / span : NaN, median: M.median(d), p95: M.percentile(d, 95),
     drawn: drawn.length, skipped: rows.length - drawn.length, display: M.median(all),
-    speed: STILL ? NaN : sim / (ms / 1000), steps: M.median(steps), gpuMedian: M.median(gs), gpuMax: gs.length ? Math.max(...gs) : NaN };
+    speed: STILL ? NaN : sim / (ms / 1000), steps: M.median(steps), gpuMedian: M.median(gs), gpuMax: gs.length ? Math.max(...gs) : NaN,
+    windowMs: ms, perFrame: drawn.length ? ms / drawn.length : NaN };
 }
 /** Until ms pass, or the drawing's guard trips (an interruption throws STOP). */
 async function waitPart(ms, kind) {
@@ -554,11 +571,80 @@ async function waitPart(ms, kind) {
   while (nowMs() - t0 < ms && !trip[kind]) await wait(Math.min(50, Math.max(1, ms - (nowMs() - t0))));
 }
 
-const PLAN = ONLY_FLAT ? [['flat', 1], ['flat', 2]] : [['flat', 1], ['3d', 1], ['3d', 2], ['flat', 2]];
+/** The run's rungs: a drawing, its quality and its size each (a list a ladder of qualities or sizes can replace). */
+const PLAN = (ONLY_FLAT ? [['flat', 1], ['flat', 2]] : [['flat', 1], ['3d', 1], ['3d', 2], ['flat', 2]]).map(([kind, ord]) => ({ kind, ord, quality: kind === '3d' ? D3 : FLAT, scale: SCALE }));
 const NAME = { flat: 'Flat sand', '3d': '3D sand' }, LOWER = { flat: 'flat sand', '3d': '3D sand' };
 const ORD = { 1: 'first run', 2: 'second run' };
 /** This run's parts, kept as each part ends (M5); and the drawing being asked for now ('3d' while preparing it), for M6. */
 let curRuns = [], atKind = null;
+
+/**
+ * One part of a run, driven by its rung: { kind ('flat' | '3d'), ord, quality (setQuality's), scale (the drawing's size, set
+ * before the part and never during it) }. Fills row as it goes (M5): the first frame alone (M3), the live window, the cost.
+ */
+async function runPart(row, rung, pre, i, ts) {
+  const kind = rung.kind;
+  if (trip[kind]) { row.tooSlow = trip[kind]; row.skipped = true; step(`${pre}: not drawn (too slow at this size)`); return; }
+  say(`Measuring ${i + 1} of ${PLAN.length}: ${LOWER[kind]}. Do not touch the phone.`);
+  await pauseLive();
+  atKind = kind;
+  if (rung.scale !== drawScale) { step(`${pre}: size ${rung.scale}`); await setDrawScale(rung.scale); }
+  step(`${pre}: setQuality asked`, `${pre}: setting it up`);
+  await guard(light.setQuality(rung.quality)); qualityNow = kind; live.kind = kind; step(`${pre}: setQuality answered`);
+  fill(); step(`${pre}: fill`);
+  const target = makeTarget(), pose = poseNow();
+  try {
+    row.first = await firstFrame(kind, target, pose, pre);
+    if (row.first > firstLimit(kind)) { tripIt(kind, row.first, 'its first frame'); throw TRIP; }
+    resumeLive(); live.over = 0; live.guardOn = true;
+    step(`${pre}: settle begun`, `${pre}: letting the sand settle`);
+    await waitPart(SETTLE, kind);
+    await lightSettled(QUICK ? 1000 : 2000);
+    if (trip[kind]) throw TRIP;
+    const rows = [], gs = [], tw = nowMs(), sim0 = live.simTime;
+    step(`${pre}: window begun`, `${pre}: counting frames a second`);
+    live.sink = rows; live.gsink = gs;
+    await waitPart(MEASURE, kind);
+    live.sink = null; live.gsink = null; live.guardOn = false;
+    if (stopWhy) throw STOP;
+    if (trip[kind]) throw TRIP;
+    row.raf = rafFigures(rows, nowMs() - tw, live.simTime - sim0, gs);
+    step(`${pre}: window ended, ${row.raf.drawn} drawn, ${row.raf.skipped} skipped, ${n(row.raf.perFrame, 1)} ms a frame`);
+    crumbWrite();
+    if (!NO_BURSTS) {
+      say(`Measuring ${i + 1} of ${PLAN.length}: ${LOWER[kind]}, its cost...`);
+      await pauseLive();
+      step(`${pre}: light pairs`, `${pre}: measuring the light's cost`);
+      row.light = await pairsOf('light', kind, target, pose, pre);
+      crumbWrite();
+      step(`${pre}: frame pairs`, `${pre}: measuring the cost of the sand and the light`);
+      row.frame = await pairsOf('frame', kind, target, pose, pre);
+      crumbWrite();
+      if (ts) step(`${pre}: pass times`, `${pre}: reading the graphics chip's own times`);
+      row.passes = ts ? await passTimes(target, pose).catch(e => { if (e === STOP) throw e; return 'n/a: ' + String(e && e.message || e); }) : null;
+    }
+    row.done = true;
+    step(`${pre}: complete`);
+  } catch (e) {
+    if (e !== TRIP) throw e;
+    row.tooSlow = trip[kind];
+    step(`${pre}: too slow at this size; back to the flat sand`);
+    live.sink = null; live.gsink = null; live.guardOn = false;
+    await pauseLive();
+    await guard(light.setQuality(FLAT)); qualityNow = 'flat'; live.kind = 'flat';
+  } finally {
+    live.guardOn = false; live.sink = null; live.gsink = null;
+    target.destroy();
+    atKind = null;
+    if (busy && !gone) resumeLive();
+  }
+}
+/** The drawing at another size (a rung's scale): the canvas and the light's size; only between parts, the live loop held. */
+async function setDrawScale(scale) {
+  drawScale = scale;
+  layout();
+  await guard(light.setSize(HW.lightSize(lightView(), view.s0)));
+}
 
 async function run(wakeP) {
   if (runOn || !live.on || gone || !live.lightOn || !afterFirstP || Date.now() < readyAt) { if (wakeP) wakeP.then(dropWake); return; }
@@ -590,62 +676,10 @@ async function run(wakeP) {
     await lightSettled(QUICK ? 2000 : 5000);
     for (let i = 0; i < PLAN.length; i++) {
       if (stopWhy) throw STOP;
-      const [kind, ord] = PLAN[i], row = { kind, ord };
+      const rung = PLAN[i], row = { kind: rung.kind, ord: rung.ord, scale: rung.scale };
       runs.push(row);
       runIndex = i;
-      const pre = `run ${i + 1} of ${PLAN.length} (${LOWER[kind]})`;
-      if (trip[kind]) { row.tooSlow = trip[kind]; row.skipped = true; step(`${pre}: not drawn (too slow at this size)`); continue; }
-      say(`Measuring ${i + 1} of ${PLAN.length}: ${LOWER[kind]}. Do not touch the phone.`);
-      await pauseLive();
-      atKind = kind;
-      step(`${pre}: setQuality asked`, `${pre}: setting it up`);
-      await guard(light.setQuality(kind === '3d' ? D3 : FLAT)); qualityNow = kind; live.kind = kind; step(`${pre}: setQuality answered`);
-      fill(); step(`${pre}: fill`);
-      const target = makeTarget(), pose = poseNow();
-      try {
-        row.first = await firstFrame(kind, target, pose, pre);
-        if (row.first > firstLimit(kind)) { tripIt(kind, row.first, 'its first frame'); throw TRIP; }
-        resumeLive(); live.over = 0; live.guardOn = true;
-        step(`${pre}: settle begun`, `${pre}: letting the sand settle`);
-        await waitPart(SETTLE, kind);
-        await lightSettled(QUICK ? 1000 : 2000);
-        if (trip[kind]) throw TRIP;
-        const rows = [], gs = [], tw = nowMs(), sim0 = live.simTime;
-        step(`${pre}: window begun`, `${pre}: counting frames a second`);
-        live.sink = rows; live.gsink = gs;
-        await waitPart(MEASURE, kind);
-        live.sink = null; live.gsink = null; live.guardOn = false;
-        if (stopWhy) throw STOP;
-        if (trip[kind]) throw TRIP;
-        row.raf = rafFigures(rows, nowMs() - tw, live.simTime - sim0, gs);
-        step(`${pre}: window ended, ${row.raf.drawn} drawn, ${row.raf.skipped} skipped`);
-        if (!NO_BURSTS) {
-          say(`Measuring ${i + 1} of ${PLAN.length}: ${LOWER[kind]}, its cost...`);
-          await pauseLive();
-          step(`${pre}: light pairs`, `${pre}: measuring the light's cost`);
-          row.light = await pairsOf('light', kind, target, pose, pre);
-          crumbWrite();
-          step(`${pre}: frame pairs`, `${pre}: measuring the cost of the sand and the light`);
-          row.frame = await pairsOf('frame', kind, target, pose, pre);
-          crumbWrite();
-          if (ts) step(`${pre}: pass times`, `${pre}: reading the graphics chip's own times`);
-          row.passes = ts ? await passTimes(target, pose).catch(e => { if (e === STOP) throw e; return 'n/a: ' + String(e && e.message || e); }) : null;
-        }
-        row.done = true;
-        step(`${pre}: complete`);
-      } catch (e) {
-        if (e !== TRIP) throw e;
-        row.tooSlow = trip[kind];
-        step(`${pre}: too slow at this size; back to the flat sand`);
-        live.sink = null; live.gsink = null; live.guardOn = false;
-        await pauseLive();
-        await guard(light.setQuality(FLAT)); qualityNow = 'flat'; live.kind = 'flat';
-      } finally {
-        live.guardOn = false; live.sink = null; live.gsink = null;
-        target.destroy();
-        atKind = null;
-        if (busy && !gone) resumeLive();
-      }
+      await runPart(row, rung, `run ${i + 1} of ${PLAN.length} (${LOWER[rung.kind]})`, i, ts);
     }
     if (stopWhy) throw STOP;
     step('the run ended with a result', 'showing the result');
@@ -716,6 +750,7 @@ function renderRows(runs, heading) {
     const ms = (v, dd) => fin(v) ? n(v, dd) + ' ms' : 'not measured';
     if (r.raf) {
       li(`A usual frame ${ms(r.raf.median, 1)}; the slow ones ${ms(r.raf.p95, 1)}`);
+      li(`From the live glass: ${fin(r.raf.perFrame) ? n(r.raf.perFrame, 1) + ' ms a frame' : 'not measured'} (${r.raf.drawn} frames in ${n(r.raf.windowMs / 1000, 1)} s)`);
       if (!STILL) li(`The sand at ${fin(r.raf.speed) ? n(100 * r.raf.speed, 0) + ' %' : 'not measured'} of its speed`);
       li(`The light's own work: ${r.light && fin(r.light.ms) && r.light.ms > 0 ? n(r.light.ms, 2) + ' ms a frame' : 'not measured'}`);
       li(`Sand and light together: ${r.frame && fin(r.frame.ms) && r.frame.ms > 0 ? n(r.frame.ms, 2) + ' ms a frame' : 'not measured'}`);
@@ -730,11 +765,11 @@ function rowsText(runs) {
     L.push(`${NAME[r.kind]}, ${ORD[r.ord]}:${r.skipped ? ' not drawn (too slow at this size)' : r.done ? '' : r.tooSlow ? '' : ' not finished'}`);
     if (r.tooSlow) L.push(`  too slow to measure at this size: one frame took ${n(r.tooSlow.ms, 1)} ms (${r.tooSlow.how})`);
     if (fin(r.first)) L.push(`  the first frame, alone: ${n(r.first, 1)} ms`);
-    if (r.raf) L.push(`  as the app runs: ${n(r.raf.fps, 1)} frames a second (${r.raf.drawn} drawn, ${r.raf.skipped} skipped), frame median ${n(r.raf.median, 2)} ms, p95 ${n(r.raf.p95, 2)} ms, display ${n(r.raf.display, 2)} ms; submit to done median ${n(r.raf.gpuMedian, 2)} ms, slowest ${n(r.raf.gpuMax, 2)} ms; sand speed ${STILL ? 'n/a (still)' : n(100 * r.raf.speed, 1) + ' % of real time'}, substeps a frame (median) ${n(r.raf.steps, 0)}`);
+    if (r.raf) L.push(`  as the app runs: ${n(r.raf.fps, 1)} frames a second (${r.raf.drawn} drawn, ${r.raf.skipped} skipped; the window ${n(r.raf.windowMs, 0)} ms / ${r.raf.drawn} drawn = ${n(r.raf.perFrame, 1)} ms a frame), frame median ${n(r.raf.median, 2)} ms, p95 ${n(r.raf.p95, 2)} ms, display ${n(r.raf.display, 2)} ms; submit to done median ${n(r.raf.gpuMedian, 2)} ms, slowest ${n(r.raf.gpuMax, 2)} ms; sand speed ${STILL ? 'n/a (still)' : n(100 * r.raf.speed, 1) + ' % of real time'}, substeps a frame (median) ${n(r.raf.steps, 0)}`);
     for (const [key, what] of [['light', 'light alone'], ['frame', 'sand and light']]) {
       const c = r[key];
       if (!c) continue;
-      L.push(`  ${what}: ${c.short ? 'not measured (fewer than ' + PAIRS.min + ' rounds)' : n(c.ms, 3) + ' ms a frame'} (A ${n(c.A, 3)} ms, E ${n(c.E, 3)} ms, ${c.rounds} rounds; medians T1 ${n(c.m1, 2)}, T2 ${n(c.m2, 2)}, T_occ ${n(c.mo, 2)} ms; raw T1 ${arr(c.t1)} / T2 ${arr(c.t2)} / T_occ ${arr(c.occ)})`);
+      L.push(`  ${what}: ${c.short ? 'not measured (fewer than ' + PAIRS.min + ' rounds)' : n(c.ms, 3) + ' ms a frame'}${c.single ? ' by single frames only (two would pass ' + GROUP_MAX_MS + ' ms; A is one frame alone)' : ''} (A ${n(c.A, 3)} ms, E ${n(c.E, 3)} ms, ${c.rounds} rounds; medians T1 ${n(c.m1, 2)}, T2 ${n(c.m2, 2)}, T_occ ${n(c.mo, 2)} ms; raw T1 ${arr(c.t1)} / T2 ${arr(c.t2)} / T_occ ${arr(c.occ)})`);
     }
     if (r.passes === null) L.push('  GPU pass times: not offered (no timestamp-query)');
     else if (typeof r.passes === 'string') L.push(`  GPU pass times: ${r.passes}`);
@@ -760,13 +795,20 @@ function headText(title) {
     `3D quality: ${JSON.stringify(D3)}; flat: ${JSON.stringify(FLAT)}`,
     `Builds: light ${LIGHT_BUILD}, Real sand ${BUILD}`,
     `Adapter: ${[ai.vendor, ai.architecture, ai.device, ai.description].filter(Boolean).join(' / ') || 'not said'}${ai.fallback ? ' (a fallback adapter)' : ''}; timestamp-query ${gpu && gpu.granted.includes('timestamp-query') ? 'yes' : 'no'}; format ${format}`,
-    `Method: settle ${SETTLE} ms, window ${MEASURE} ms; the cost by pairs (one frame with the occupancy due, then ${PAIRS.reps} x one frame and two frames, each group awaited; rounds ${PAIRS.min} to ${PAIRS.max}, ${PAIRS.budget} ms), a frame A + E / 30; guards: one frame over ${SLOW_MS} ms, a first frame over ${FIRST_MAX_MS} ms; at most ${groupMax} frames a group`];
+    `Method: settle ${SETTLE} ms, window ${MEASURE} ms; the cost by pairs (one frame with the occupancy due, then ${PAIRS.reps} x one frame and two frames, each group awaited; a pair only when one frame alone took under ${GROUP_MAX_MS / 2} ms, else single frames only; rounds ${PAIRS.min} to ${PAIRS.max}, ${PAIRS.budget} ms), a frame A + E / 30; guards: one frame over ${SLOW_MS} ms, a first frame over ${FIRST_MAX_MS} ms; at most ${groupMax} frames a group`];
 }
 function show(runs, ms) {
   const l3 = msOf(runs, '3d', 'light'), lf = msOf(runs, 'flat', 'light'), f3 = msOf(runs, '3d', 'frame'), ff = msOf(runs, 'flat', 'frame');
   const x = l3.ms - lf.ms, y = f3.ms, yf = ff.ms;
   const slow3 = trip['3d'], slowF = trip.flat;
+  // a frame's time of each drawing: its cost by pairs, or else what the live window says (window ms / frames drawn)
+  const winOf = kind => mean(runs.filter(r => r.kind === kind && r.raf).map(r => r.raf.perFrame));
+  const flatMs = fin(yf) ? yf : winOf('flat'), d3Ms = fin(y) ? y : winOf('3d');
+  // the flat sand itself over a frame: the light's own cost, not the 3D sand's; the 3D then said as a share
+  const lightSlow = !slowF && fin(flatMs) && flatMs > FRAME_MS;
+  const share = fin(flatMs) && fin(d3Ms) && flatMs > 0 ? ` 3D adds ${n(100 * (d3Ms / flatMs - 1), 0)} %.` : '';
   const v = slowF ? { cls: 'nofit', says: 'The flat sand is too slow to measure at this size', word: 'flat too slow' }
+    : lightSlow ? { cls: 'nofit', says: 'The light is too slow on this phone at this size', word: 'the light too slow (the flat sand does not fit)' }
     : ONLY_FLAT ? { cls: '', says: 'Flat sand only: no 3D sand to compare', word: 'none (?only=flat)' }
     : slow3 ? { cls: 'nofit', says: 'The 3D sand does not fit in a frame', word: 'does not fit (3D too slow to measure)' }
     : NO_BURSTS ? { cls: '', says: 'Frames a second only: no verdict', word: 'none (?bursts=0)' } : verdictOf(y);
@@ -777,6 +819,7 @@ function show(runs, ms) {
   if (apart && !slow3 && !slowF) notes.push('The two runs differ by more than 25 %: the phone may have warmed up. Measure again.');
   $('low').textContent = lowPower ? LOW_SAYS : ''; $('low').hidden = !lowPower;
   const plain = slowF ? `One flat frame took ${n(slowF.ms, 0)} ms at this size.`
+    : lightSlow ? `Flat sand: ${n(flatMs, 1)} ms a frame. ${ONLY_FLAT ? '' : `3D sand: ${slow3 ? 'too slow to measure (one frame ' + n(slow3.ms, 0) + ' ms)' : fin(d3Ms) ? n(d3Ms, 1) + ' ms a frame' : 'not measured'}. `}A frame has 16.7 ms.${ONLY_FLAT || slow3 ? '' : share}`
     : slow3 && !ONLY_FLAT ? `One 3D frame took ${n(slow3.ms, 0)} ms at this size.`
     : ONLY_FLAT ? (NO_BURSTS ? 'The cost was not measured (?bursts=0).' : `Real sand and the light take ${n(yf, 1)} ms a frame with the flat sand. At 60 frames a second a frame has 16.7 ms.`)
     : NO_BURSTS ? 'The cost was not measured (?bursts=0). The frames a second of each run are below.'
@@ -794,7 +837,7 @@ function show(runs, ms) {
   L.push(`Screen wake lock: ${wakeSays}`);
   L.push(`Verdict: ${v.word}`);
   L.push(plain);
-  L.push(`X (3D light - flat light, ms a frame): ${n(x, 2)}; Y (sand and light with 3D, ms a frame): ${n(y, 2)}; the same with flat: ${n(yf, 2)}`);
+  L.push(`X (3D light - flat light, ms a frame): ${n(x, 2)}; Y (sand and light with 3D, ms a frame): ${n(y, 2)}; the same with flat: ${n(yf, 2)}; from the live windows: flat ${n(winOf('flat'), 1)} ms a frame, 3D ${n(winOf('3d'), 1)} ms a frame`);
   if (notes.length) L.push(`Notes: ${notes.join(' ')} (left out: light 3D ${l3.dropped}, flat ${lf.dropped}; sand and light 3D ${f3.dropped}, flat ${ff.dropped}; more than 25 % apart: light 3D ${l3.apart}, flat ${lf.apart}; sand and light 3D ${f3.apart}, flat ${ff.apart})`);
   if (!STILL) L.push(SPEED_SAYS);
   L.push(...rowsText(runs));

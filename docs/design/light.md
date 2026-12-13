@@ -228,3 +228,23 @@ row discs; the body's surface follows the slice's one profile, so a crater or a 
 the neck, not as the grains lie in depth; the gravity is given (`tiltDeg`), not read from Real
 sand; and a grain's colour is a texel of the slice, so a band in depth is the band at the same
 height in the slice.
+
+**Its frame rate on the phone** (`lab/light/sand3d-fps.html`, a lab page; the test page neither loads nor links it).
+One tap measures how fast the phone draws Real sand through the light: flat, 3D, 3D, flat, each part with the sand
+refilled. A part draws its first frame alone and awaited; then the live glass gives frames a second, the window's ms
+a frame (window ms over frames drawn), the sand's speed and each frame's submit to done. Then the cost, with nothing
+else in flight and never more than two frames in one awaited group: WebKit ends its graphics process when a command
+buffer has not completed within 3 s, and on the phone it counts the time in the queue (a 40-frame burst stopped it, on
+the flat sand). One frame alone is timed first; a pair is asked for only if two such frames stay under 1 s, else single
+frames only. A round: one frame with the sand's occupancy due (T_occ), then four times one frame (T1) and two frames
+(T2); A = median(T2) - median(T1) (or median(T1) by single frames), E = median(T_occ) - median(T1), and a frame costs
+A + E / 30 (the occupancy every 30th frame). Pass times come from timestamp-query, one frame a submit. A frame over
+400 ms, three in a row in the live glass, or a first frame over 1.5 s marks the drawing too slow at that size. When
+the flat sand itself is over 16.7 ms a frame the page says the light is too slow at that size and gives the 3D as a
+share; otherwise the verdict is the 3D frame's time against 12 and 16.7 ms. A lost device keeps the parts measured
+before it; the next measure waits 20 s. Every report carries a step log, a breadcrumb left in localStorage for a tab
+the system closed, and a ledger of what the page's own device was asked for (textures and buffers, submits, encoders,
+the most in flight). Switches: `?only=flat`, `?bursts=0` (no cost), `?scale=0.25-1` (the drawing's size each way),
+`?ledger=0`, `?still=1`; `?quick=1` and `?offscreen=1` for the smoke run. On the owner's iPhone (page 3) the light
+alone was about 190 ms a frame at full size with the flat sand: frame time = about 12 ms + 63 ms a megapixel of canvas
+(flat) and 12.6 + 77 (3D, which adds 16 to 21 %).
