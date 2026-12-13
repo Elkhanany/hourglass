@@ -31,7 +31,7 @@ export { median, burstCost };
  * test-gpu.mjs and host-web.mjs), so that a mix of old and new files is told (filesSay). Raised whenever any of them
  * changes: light-page keeps a hash of them beside it and fails when they change and it does not (docs/design/light.md).
  */
-export const PAGE_BUILD = '5';
+export const PAGE_BUILD = '6';
 
 /* ---------------------------------------------------------------------------------------- *
  *  Numbers
@@ -478,15 +478,20 @@ export const KEPT_MAX = 3;
 /** A time as the page says it: '14:35'. */
 export function hhmm(t) { return `${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`; }
 const keptOk = rec => !!rec && typeof rec === 'object' && typeof rec.text === 'string' && !!rec.text && Number.isFinite(new Date(rec.saved).getTime());
+/** The page build a kept record's stamp names ('page 5 light optics-1 sand 11': '5'), or ''. */
+const pageOfStamp = st => (/^page (\S+) light /.exec(typeof st === 'string' ? st : '') || [])[1] || '';
 /**
- * What the page offers of a kept record, or null: offered only for this build (stamp), from another open (opened: this
- * open's start), not yet copied, with its time: { says: 'Results from an earlier open, 14:35:', text }. now: a Date.
+ * What the page offers of a kept record, or null: from another open (opened: this open's start), not yet copied, with its
+ * time: { says: 'Results from an earlier open, 14:35:', text }. now: a Date. A record another build kept (an earlier page's,
+ * before an update: its stamp is not this one) is offered too, and its line says which page made it ('... 14:35 (made by
+ * page 5):'): its text is that page's own, with its build in its first line, and is never mixed with this open's numbers.
  */
 export function offerOf(rec, stamp, opened, now = new Date()) {
-  if (!keptOk(rec) || rec.stamp !== stamp || rec.opened === opened || rec.copiedAt) return null;
+  if (!keptOk(rec) || rec.opened === opened || rec.copiedAt) return null;
   const t = new Date(rec.saved);
   const day = t.toDateString() === now.toDateString() ? '' : `${t.getDate()} ${'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ')[t.getMonth()]}, `;
-  return { says: `Results from an earlier open, ${day}${hhmm(t)}:`, text: rec.text };
+  const by = rec.stamp === stamp ? '' : pageOfStamp(rec.stamp) && pageOfStamp(rec.stamp) !== pageOfStamp(stamp) ? ` (made by page ${pageOfStamp(rec.stamp)})` : ' (made by another version of this page)';
+  return { says: `Results from an earlier open, ${day}${hhmm(t)}${by}:`, text: rec.text };
 }
 /** The offers at the top: the kept records ([{ key, rec }]) offerOf offers, the newest first: [{ key, says, text }]. */
 export function offersOf(list, stamp, opened, now = new Date()) {
@@ -497,12 +502,13 @@ export function offersOf(list, stamp, opened, now = new Date()) {
 export function copiedSays(says, at) { return `${says} copied ${hhmm(at)}.`; }
 /**
  * The kept records to remove so that at most max remain, this open's (own: its key) always kept: first those that cannot be
- * read, then another build's (never offered here), then those copied, then the oldest. list: [{ key, rec }]. Returns keys.
+ * read, then those copied, then the oldest, whichever build kept them (another build's, not yet copied, is offered as this
+ * build's are: an update of the page does not take an earlier page's results away). list: [{ key, rec }]. Returns keys.
  */
 export function keptToDrop(list, own, stamp, max = KEPT_MAX) {
   const rest = (list || []).filter(x => x.key !== own), room = max - ((list || []).some(x => x.key === own) ? 1 : 0);
   if (rest.length <= room) return [];
-  const rank = x => (!keptOk(x.rec) ? 0 : x.rec.stamp !== stamp ? 1 : x.rec.copiedAt ? 2 : 3);
+  const rank = x => (!keptOk(x.rec) ? 0 : x.rec.copiedAt ? 2 : 3);
   const time = x => (keptOk(x.rec) ? new Date(x.rec.saved).getTime() : 0);
   return rest.slice().sort((a, b) => rank(a) - rank(b) || time(a) - time(b)).slice(0, rest.length - Math.max(0, room)).map(x => x.key);
 }

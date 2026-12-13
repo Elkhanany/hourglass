@@ -536,7 +536,7 @@ function sample(M) {
   // this round's 5: the stamps cannot drift. A hash of the page's own files is kept here beside PAGE_BUILD: when any of them
   // changes, PAGE_BUILD is raised (and with it the meta, test.css's and each module's: the check above), and this record
   // written again (the reviewer's run 3: four of the page's files changed, no stamp raised, a silent mix of old and new)
-  var PAGE_FILES = { build: '5', sha256: '61fd713134304c75dd2c59eabf7551478d54998e938db10e292e211d58871154' };
+  var PAGE_FILES = { build: '6', sha256: 'cf9f0cbc63f07804f763f81de72e419357c764b7c95820d26b39cdcba585a556' };
   var PAGE_LIST = ['index.html', 'test.css', 'test.mjs', 'measure.mjs', 'test-gpu.mjs', 'host-web.mjs'], crypto = require('crypto');
   var filesHash = function (read) { var h = crypto.createHash('sha256'); PAGE_LIST.forEach(function (f) { h.update(f + '\n' + read(f) + '\n'); }); return h.digest('hex'); };
   var buildRule = function (read, kept) {
@@ -553,18 +553,28 @@ function sample(M) {
   var rule3 = buildRule(run3, PAGE_FILES), ruleR = buildRule(raised, PAGE_FILES), ruleMix = buildRule(function (f) { return f === 'test.css' ? raised(f) : run3(f); }, PAGE_FILES);
   check(rule3.out.length === 1 && /files changed but PAGE_BUILD \(\d+\) did not/.test(rule3.out[0]) && ruleR.out.length === 1 && /write PAGE_FILES here again/.test(ruleR.out[0]) && /the stamps differ/.test(ruleMix.out.join()),
     'control: the reviewer\'s run 3 (index.html\'s h1 and a test.css variable changed, no stamp raised) fails, so does PAGE_BUILD raised without its record written again, and a stamp raised in one file alone', rule3.out.concat(ruleR.out).join(' | '));
-  // 8 (and this round's 4, 11, 17): the results kept for later opens: one record an open, offered for this build only, from
-  // another open, until copied, each with its time
+  // 8 (and this round's 4, 11, 17): the results kept for later opens: one record an open, offered (this build's, and since
+  // page 6 an earlier build's too, marked so) from another open, until copied, each with its time
   var now = new Date(2026, 11, 1, 15, 10), at = new Date(2026, 11, 1, 14, 35).toISOString(), stampA = M.stampOf('3', 'optics-1', '11');
   var kept = { stamp: stampA, opened: '2026-12-01T13:00:00.000Z', saved: at, text: 'Light test (page 3) ...' };
   var o1 = M.offerOf(kept, stampA, '2026-12-01T15:09:00.000Z', now), oDay = M.offerOf(Object.assign({}, kept, { saved: new Date(2026, 10, 30, 21, 5).toISOString() }), stampA, 'x', now);
   check(o1 && o1.says === 'Results from an earlier open, 14:35:' && o1.text === kept.text && oDay && oDay.says === 'Results from an earlier open, 30 Nov, 21:05:' &&
         M.copiedSays(o1.says, new Date(2026, 11, 1, 15, 2)) === 'Results from an earlier open, 14:35: copied 15:02.',
     'the results of an earlier open are offered by the time they were kept (' + (o1 && o1.says) + '; another day with its date); once copied, the line says when');
-  check(M.offerOf(kept, M.stampOf('3', 'optics-1', '12'), 'x', now) === null && M.offerOf(kept, stampA, kept.opened, now) === null && M.offerOf(Object.assign({}, kept, { text: '' }), stampA, 'x', now) === null &&
+  check(M.offerOf(kept, stampA, kept.opened, now) === null && M.offerOf(Object.assign({}, kept, { text: '' }), stampA, 'x', now) === null &&
         M.offerOf(null, stampA, 'x', now) === null && M.offerOf('garbage', stampA, 'x', now) === null && M.offerOf(Object.assign({}, kept, { saved: 'never' }), stampA, 'x', now) === null &&
         M.offerOf(Object.assign({}, kept, { copiedAt: '2026-12-01T14:50:00.000Z' }), stampA, 'x', now) === null,
-    'control: another build\'s results, this open\'s own, an empty text, nothing kept, a broken record, one without its time and one already copied are not offered');
+    'control: this open\'s own, an empty text, nothing kept, a broken record, one without its time and one already copied are not offered');
+  // (page 6) the results an earlier page kept (before an update: another build's stamp) are not lost at the update: they are
+  // offered too, and their line says which page made them (until page 6 they were offered to the same build only, and so
+  // never again once the page was updated, and were the first to be removed)
+  var stamp5 = M.stampOf('5', 'optics-1', '11'), stamp6 = M.stampOf('6', 'optics-1', '11'), kept5 = Object.assign({}, kept, { stamp: stamp5, text: 'Light test (page 5) ...' });
+  var o5 = M.offerOf(kept5, stamp6, 'x', now), o6 = M.offerOf(Object.assign({}, kept5, { stamp: stamp6 }), stamp6, 'x', now), oSand = M.offerOf(kept5, M.stampOf('5', 'optics-1', '12'), 'x', now), oOdd = M.offerOf(Object.assign({}, kept5, { stamp: 7 }), stamp6, 'x', now);
+  var asPage5 = function (rec, stamp) { return rec.stamp !== stamp ? null : M.offerOf(rec, stamp, 'x', now); };      // (page 5's rule: this build's only)
+  check(o5 && o5.says === 'Results from an earlier open, 14:35 (made by page 5):' && o5.text === kept5.text && o6 && o6.says === 'Results from an earlier open, 14:35:' &&
+        oSand && oSand.says === 'Results from an earlier open, 14:35 (made by another version of this page):' && oOdd && oOdd.says === oSand.says &&
+        M.offerOf(Object.assign({}, kept5, { copiedAt: at }), stamp6, 'x', now) === null && M.offersOf([{ key: 'k5', rec: kept5 }], stamp6, 'x', now).length === 1 && asPage5(kept5, stamp6) === null,
+    'the results page 5 kept are offered by page 6 too, their line saying which page made them ("' + (o5 && o5.says) + '"); the same page with another light or sand build says "another version"; this build\'s line is as it was; once copied, not offered (control: by page 5\'s rule, this build\'s only, they were never offered again)', o5 && o5.says);
   // the owner's opens, one after another (the recheck's "kept" run): each saves under its own key, so a new open's save (a
   // loss at rest, Copy results at once) never takes an earlier open's place; a copied record is offered no more; three at most
   var opens = function (keyed) {
@@ -592,8 +602,11 @@ function sample(M) {
     'control: one record for every open, as f2e4293 kept it, offers open 2\'s results alone at open 3 (open 1\'s rhythm offered nowhere), and nothing at open 4', JSON.stringify(oldWay));
   var drop4 = M.keptToDrop([{ key: 'a', rec: Object.assign({}, kept, { saved: '2026-12-01T10:00:00Z' }) }, { key: 'b', rec: 'garbage' }, { key: 'c', rec: Object.assign({}, kept, { stamp: 'other' }) },
     { key: 'd', rec: Object.assign({}, kept, { saved: '2026-12-01T09:00:00Z' }) }, { key: 'own', rec: kept }], 'own', stampA);
-  check(drop4.join() === 'b,c' && M.keptToDrop([{ key: 'own', rec: kept }], 'own', stampA).length === 0 && M.KEPT_MAX === 3,
-    'at most three opens\' records: an unreadable one goes first, then another build\'s, then a copied one, then the oldest; this open\'s never', drop4.join());
+  // (page 6: another build's record, not yet copied, is no longer the first to go: it is offered, and goes by its age as this build's do)
+  var drop5 = M.keptToDrop([{ key: 'a', rec: Object.assign({}, kept, { saved: '2026-12-01T10:00:00Z' }) }, { key: 'c', rec: Object.assign({}, kept, { stamp: 'other' }) },
+    { key: 'e', rec: Object.assign({}, kept, { saved: '2026-12-01T11:00:00Z', copiedAt: '2026-12-01T11:30:00Z' }) }, { key: 'own', rec: kept }], 'own', stampA);
+  check(drop4.join() === 'b,d' && drop5.join() === 'e' && M.keptToDrop([{ key: 'own', rec: kept }], 'own', stampA).length === 0 && M.KEPT_MAX === 3,
+    'at most three opens\' records: an unreadable one goes first, then a copied one, then the oldest, whichever build kept it (an earlier page\'s, not yet copied, stays while a copied one can go: until page 6 it went before any of this build\'s, "b,c"); this open\'s never', drop4.join() + ' | ' + drop5.join());
   // (fix3, finding 3) a long run cut short (the Home Screen app closed, or reloaded by the system, during it) is said at the next
   // open, whatever that open's session: its record is in localStorage under its open's own key, and its page holds a Web Lock of
   // that name while the run is under way, so another tab's run is not taken for one cut short

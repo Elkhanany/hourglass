@@ -176,8 +176,9 @@ again"), and its results say which. So whenever any of the six changes from a ve
 live, even by a word or a comment, `PAGE_BUILD` is raised by one in all of them at once. light-page keeps
 a hash of the six files beside the build (`PAGE_FILES`) and fails when they change and the build does
 not; it prints their new hash, to be written there once the build is raised (while a raised build has
-not gone live yet, a further change of it needs only the hash written again). The results kept for
-later opens are offered only to the same build, and the first open of a new build is cold. When a new
+not gone live yet, a further change of it needs only the hash written again). The results an
+earlier build kept are still offered after an update, their line saying which page made them
+("Results from an earlier open, 14:35 (made by page 5):"), and the first open of a new build is cold. When a new
 page build goes live, the owner waits 10 minutes before opening it.
 
 ## 7. Trial: the sand as a 3D body
