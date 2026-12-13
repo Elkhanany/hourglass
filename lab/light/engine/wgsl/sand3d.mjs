@@ -20,36 +20,92 @@
  *                  stream is a round column about the axis below the neck; the card keeps the grains in
  *                  flight elsewhere, shaded as a round thread
  *
- * The occupancy buffer's tail (vec4f, from 2h; h: the layer's rows):
- *   2h + 0   up.x, up.y (the sand's up in the layer's frame), N columns, wRev (1 revolved, 0 extruded)
- *   2h + 1   s0 (the first column's s), ds (cells a column), u0 (where the walk starts), du (cells a step)
- *   2h + 2   bulb 0 (top): the highest surface, steps of the walk, the slope k (revolved H = sym(r) + k s),
- *            the volume offset added to every column
- *   2h + 3   bulb 1 (bottom): the same
- *   2h + 4 + b N + i   column i of bulb b: surface height H, the bed's floor, valid (0 or 1), the symmetric
+ * The occupancy buffer's tail (vec4f, from 2h; h: the layer's rows; the SB_* offsets below, the same in every pass):
+ *   2h + 0   header A (host): up.x, up.y (the sand's up in the layer's frame), N columns, wRev (1 revolved, 0 extruded)
+ *   2h + 1   header B (host): s0 (the first column's s), ds (cells a column), u0 (where the walk starts), du (cells a step)
+ *   2h + 2   header C (host): layers (1: a layered sand), dtMs, turning, tier
+ *   2h + 3   header D (host): debug mode, stream, colour rule (0 round 2's, 1 tone + residual), bounce (0 off, 1 on)
+ *   2h + 4, 5   bulb records (top, bottom; GPU): the highest surface, steps of the walk, the slope k (revolved
+ *            H = sym(r) + k s), the volume offset added to every column
+ *   2h + 6, 7   bulb states (GPU, kept across passes): wBed, loose, fill, init
+ *   2h + 8, 9   the stream's segments (GPU): uTop, uBot, r, pour
+ *   2h + 10, 11 bulb extras (GPU, kept across passes): the bright flank of the slice (-1 left, +1 right, 0 not yet
+ *            chosen), phase, 0, 0
+ *   2h + 12 + b N + i   column i of bulb b: surface height H, the bed's floor, valid (0 or 1), the symmetric
  *            profile's height (or -1e4)
+ *   then the low-pass grid of the slice (one node per cell of the layer's frame, gW x gH, n nodes, row-major from the
+ *   layer's top left): G (ceil(n / 4) vec4f, one f32 a node: r + 256 g + 65536 b, 8-bit, unpremultiplied, -1 where
+ *   no sand), then the box means I and the row blur I2 (ceil(n / 2) vec4f each, two f32 a node: r + 4096 g and
+ *   b + 4096 a, each the mean x 16, exact integers)
  * License: GPL-3.0-or-later.
  */
 
 /** Columns a bulb (the workgroup's size: the default limit 256). */
 export const SAND3D_N = 256;
-/** vec4f slots after the occupancy rows. */
-export const sand3dTail = () => 4 + 2 * SAND3D_N;
+/** The tail's slots (vec4f from 2h): headers A-D, bulb records, bulb states, stream, bulb extras, columns. */
+const SB_COLS = 12;
+/** The low-pass grid's nodes for a layer frame of gW x gH cells (the same rule as the WGSL's sbGridDims). */
+const gridNodes = (gW, gH) => Math.max(1, Math.ceil(gW - 1e-3)) * Math.max(1, Math.ceil(gH - 1e-3));
+/** vec4f slots after the occupancy rows: the headers and records, the columns, the grid G and its two intermediates. */
+export const sand3dTail = (gW = 0, gH = 0) => {
+  const n = gW > 0 && gH > 0 ? gridNodes(gW, gH) : 0;
+  return SB_COLS + 2 * SAND3D_N + Math.ceil(n / 4) + 2 * Math.ceil(n / 2);
+};
+/** The grid's three passes: invocations (nodes a pass's invocation: 2, 2, 4) and workgroups of 256. */
+export function sand3dGridGroups(gW, gH) {
+  const n = gridNodes(gW, gH);
+  return { box: Math.ceil(Math.ceil(n / 2) / 256), h: Math.ceil(Math.ceil(n / 2) / 256), v: Math.ceil(Math.ceil(n / 4) / 256) };
+}
+/** The stream's default candidate: 0 round 2's rods (as now), 1 the thread (section 7 of light.md). */
+export const SB_STREAM_DEFAULT = 0;
+/** Round 2's blend window between the extruded and the revolved body, over |up.y| (kept beside the new one). */
+const SB_BLEND_R2 = [0.34, 0.77];
 
-/** The header the host writes (8 floats at 2h): the sand's up, the table's span and the walk, from the gravity the sand lay under. */
-export function sand3dHeader(opts, g, texelsPerCell) {
-  const t = ((opts && opts.tiltDeg) || 0) * Math.PI / 180;
+/**
+ * The header the host writes (16 floats at 2h): A the sand's up, the table's span; B the walk; C the sand's kind
+ * and the frame's; D the debug mode and the choices (opts: { tiltDeg, rev, layers, debug, stream, colour, bounce,
+ * turning, tier }).
+ */
+export function sand3dHeader(opts, g, texelsPerCell, dtMs = 0, turning = 0) {
+  const o = opts || {};
+  const t = (o.tiltDeg || 0) * Math.PI / 180;
   // gravity turned from -y toward +x by tilt: g = (sin t, -cos t); up = -g
   const ux = -Math.sin(t), uy = Math.cos(t);
   const R = g.R + 3, HB = g.HB + 3;
   const S = R * Math.abs(uy) + HB * Math.abs(ux), L = HB * Math.abs(uy) + R * Math.abs(ux);
   const N = SAND3D_N, ds = 2 * S / N, du = 1 / Math.max(texelsPerCell, 0.5);
-  let rev = opts && opts.rev !== undefined && opts.rev !== 'auto' ? +opts.rev : null;
-  if (rev === null) { const a = Math.abs(uy), x = Math.min(1, Math.max(0, (a - 0.34) / (0.77 - 0.34))); rev = x * x * (3 - 2 * x); }
-  return new Float32Array([ux, uy, N, rev, -S, ds, -L, du]);
+  let rev = o.rev !== undefined && o.rev !== 'auto' ? +o.rev : null;
+  if (rev === null) { const [a0, a1] = SB_BLEND_R2, a = Math.abs(uy), x = Math.min(1, Math.max(0, (a - a0) / (a1 - a0))); rev = x * x * (3 - 2 * x); }
+  const num = (v, d) => (v === undefined || v === null ? d : +v);
+  const turn = o.turning !== undefined ? +o.turning : turning;
+  return new Float32Array([ux, uy, N, rev, -S, ds, -L, du,
+    o.layers ? 1 : 0, Math.max(0, Math.min(100, dtMs)), turn, num(o.tier, 0),
+    num(o.debug, 0), num(o.stream, SB_STREAM_DEFAULT), num(o.colour, 1), num(o.bounce, 1)]);
 }
+/** The re-run key of the body pass: the header without dtMs. */
+export const sand3dKey = hd => Array.from(hd).filter((_, i) => i !== 9).join(',');
 
-export const SAND_BODY = `
+/** The tail's slots and the grid's layout, shared by the body pass and the composite. */
+const TAIL_WGSL = `
+const SB_HC: u32 = 2u;
+const SB_HD: u32 = 3u;
+const SB_REC: u32 = 4u;
+const SB_STATE: u32 = 6u;
+const SB_STRM: u32 = 8u;
+const SB_EXTRA: u32 = 10u;
+const SB_COLS: u32 = ${SB_COLS}u;
+const SB_N: u32 = ${SAND3D_N}u;
+/** The low-pass grid's size (nodes across, down): one a cell of the layer's frame (the host's gridNodes). */
+fn sbGridDims(dims: vec2u) -> vec2u {
+  return vec2u(max(1u, u32(ceil(f32(dims.x) / U.sandMap.x - 1e-3))), max(1u, u32(ceil(f32(dims.y) / U.sandMap.y - 1e-3))));
+}
+/** Where G, I and I2 start (vec4f slots), after the columns. */
+fn sbGridG(base: u32) -> u32 { return base + SB_COLS + 2u * SB_N; }
+fn sbGridI(base: u32, n: u32) -> u32 { return sbGridG(base) + (n + 3u) / 4u; }
+fn sbGridI2(base: u32, n: u32) -> u32 { return sbGridI(base, n) + (n + 1u) / 2u; }
+`;
+
+export const SAND_BODY = TAIL_WGSL + `
 var<workgroup> sbH: array<f32, 256>;
 var<workgroup> sbV: array<f32, 256>;
 var<workgroup> sbE: array<f32, 256>;
@@ -162,13 +218,13 @@ fn sbBox(li: u32, R: i32) {
       hi = max(hi, sbH[i]);
     }
     let den = sxx - sx * sx / max(n, 1.0);
-    occOut[base + 2u + b] = vec4f(hi, f32(steps), select(0.0, (sxy - sx * sy / max(n, 1.0)) / den, n > 8.0 && den > 1.0), 0.0);
+    occOut[base + SB_REC + b] = vec4f(hi, f32(steps), select(0.0, (sxy - sx * sy / max(n, 1.0)) / den, n > 8.0 && den > 1.0), 0.0);
   }
   workgroupBarrier();
   storageBarrier();
   // the revolved body's profile: the bed less its slope, even about the axis (the mean of the column and its
   // mirror, or the one with sand); revolved, plus the slope again (a leaning bed stays a plane, not a bulge)
-  let kb = occOut[base + 2u + b].z;
+  let kb = occOut[base + SB_REC + b].z;
   let mi = N - 1u - min(li, N - 1u);
   let vm = sbV[mi] > 0.5;
   let vs = sbV[li] > 0.5;
@@ -188,7 +244,7 @@ fn sbBox(li: u32, R: i32) {
   if (li == 0u) {
     var sd = 0.0;
     for (var i = 0u; i < N; i++) { sd += sbH[i]; }
-    occOut[base + 2u + b].w = sd;
+    occOut[base + SB_REC + b].w = sd;
   }
   workgroupBarrier();
   sbH[li] = wv;
@@ -196,20 +252,182 @@ fn sbBox(li: u32, R: i32) {
   if (li == 0u) {
     var sw = 0.0;
     for (var i = 0u; i < N; i++) { sw += sbH[i]; }
-    let r = occOut[base + 2u + b];
+    let r = occOut[base + SB_REC + b];
     let off = -r.w / max(sw, 1e-3);
-    occOut[base + 2u + b] = vec4f(r.x + off, r.y, r.z, off);
+    occOut[base + SB_REC + b] = vec4f(r.x + off, r.y, r.z, off);
   }
   workgroupBarrier();
   storageBarrier();
-  let off = occOut[base + 2u + b].w;
-  if (li < N) { occOut[base + 4u + b * N + li] = vec4f(select(-1e4, Hs + off, vs), start, select(0.0, 1.0, vs), select(-1e4, Hsym + off, sbE[li] > 0.5)); }
+  let off = occOut[base + SB_REC + b].w;
+  if (li < N) { occOut[base + SB_COLS + b * N + li] = vec4f(select(-1e4, Hs + off, vs), start, select(0.0, 1.0, vs), select(-1e4, Hsym + off, sbE[li] > 0.5)); }
+  // the slice's bright flank in this bulb (Real sand bakes a key light of its own into its picture, so one flank of
+  // the bed is lit): the mean luma 1 to 6 cells in from the glass on each flank, one height of the bulb a column;
+  // the other flank takes over only when it is over 5 % brighter (it does not flip back and forth)
+  let L = lathe(0u);
+  let yl = select(-1.0, 1.0, b == 0u) * (f32(li) + 1.0);
+  let R = lRadius(L, lHeight(L, select(yl, -yl, U.gls2.w > 0.5)));
+  var fl = vec4f(0.0);
+  if (R > 7.0) {
+    for (var k = 1; k <= 6; k++) {
+      let xr = R - f32(k);
+      let a = sbLumaAt(vec2f(-xr, yl));
+      if (a >= 0.0) { fl.x += a; fl.y += 1.0; }
+      let c = sbLumaAt(vec2f(xr, yl));
+      if (c >= 0.0) { fl.z += c; fl.w += 1.0; }
+    }
+  }
+  workgroupBarrier();
+  sbH[li] = fl.x; sbV[li] = fl.y; sbE[li] = fl.z;
+  workgroupBarrier();
+  var sumL = 0.0;
+  var cntL = 0.0;
+  var sumR = 0.0;
+  if (li == 0u) { for (var i = 0u; i < 256u; i++) { sumL += sbH[i]; cntL += sbV[i]; sumR += sbE[i]; } }
+  workgroupBarrier();
+  sbH[li] = fl.w;
+  workgroupBarrier();
+  if (li == 0u) {
+    var cntR = 0.0;
+    for (var i = 0u; i < 256u; i++) { cntR += sbH[i]; }
+    let ex = occOut[base + SB_EXTRA + b];
+    var flank = ex.x;
+    if (cntL > 8.0 && cntR > 8.0) {
+      let mL = sumL / cntL;
+      let mR = sumR / cntR;
+      if (flank == 0.0) { flank = select(1.0, -1.0, mL >= mR); }
+      else if (flank < 0.0 && mR > 1.05 * mL) { flank = 1.0; }
+      else if (flank > 0.0 && mL > 1.05 * mR) { flank = -1.0; }
+    }
+    occOut[base + SB_EXTRA + b] = vec4f(flank, ex.y, ex.z, ex.w);
+  }
+}
+
+/** The slice's luma (encoded, unpremultiplied) at a point of its frame (cells) where it is sand (alpha over 0.8), else -1. */
+fn sbLumaAt(q: vec2f) -> f32 {
+  let dims = vec2f(textureDimensions(sandIn));
+  let tx = U.sandMap.z + q.x * U.sandMap.x;
+  let ty = U.sandMap.w - q.y * U.sandMap.y;
+  if (tx < 0.0 || ty < 0.0 || tx >= dims.x || ty >= dims.y) { return -1.0; }
+  let px = textureLoad(sandIn, vec2u(u32(tx), u32(ty)), 0);
+  if (px.a < 0.8) { return -1.0; }
+  return dot(px.rgb / px.a, vec3f(0.2126, 0.7152, 0.0722));
+}
+
+/*
+ * The low-pass grid of the slice (the grains' layer tone, sbGrainColour): one node a cell of the layer's frame.
+ * 1. csSandGridBox: a node's cell's mean (premultiplied) into I; 2. csSandGridH: a Gaussian along the rows, I -> I2;
+ * 3. csSandGridV: the same down the columns, unpremultiplied, into G (-1 where the blurred alpha is under 0.05).
+ * sigma: 4 cells for a plain sand (its stripes of a few grains and of the slice's baked light go), 1.5 for a
+ * layered one (its layers, 5 to 10 cells thick, stay). Each invocation makes whole vec4f slots (2, 2 and 4 nodes).
+ */
+fn sbGridSigma() -> f32 { return select(4.0, 1.5, occOut[sbBase() + SB_HC].x > 0.5); }
+/** A node's two packed f32 (the mean x 16 of r, g and b, a; 12-bit integers) from I or I2. */
+fn sbGridPack(v: vec4f) -> vec2f {
+  let q = clamp(round(v * 16.0 * 255.0), vec4f(0.0), vec4f(4080.0));
+  return vec2f(q.x + 4096.0 * q.y, q.z + 4096.0 * q.w);
+}
+fn sbGridUnpack(p: vec2f) -> vec4f {
+  let a = u32(p.x);
+  let c = u32(p.y);
+  return vec4f(f32(a & 4095u), f32(a >> 12u), f32(c & 4095u), f32(c >> 12u)) / (16.0 * 255.0);
+}
+fn sbGridNodeOf(slot: u32, k: u32) -> vec2f { let v = occOut[slot + k / 2u]; return select(v.xy, v.zw, (k & 1u) == 1u); }
+fn sbGridBoxNode(dims: vec2u, gd: vec2u, k: u32) -> vec4f {
+  if (k >= gd.x * gd.y) { return vec4f(0.0); }
+  let i = k % gd.x;
+  let j = k / gd.x;
+  // (a texel belongs to the node its middle lies in)
+  let x0 = u32(max(ceil(f32(i) * U.sandMap.x - 0.5), 0.0));
+  let x1 = min(u32(max(ceil(f32(i + 1u) * U.sandMap.x - 0.5), 0.0)), dims.x);
+  let y0 = u32(max(ceil(f32(j) * U.sandMap.y - 0.5), 0.0));
+  let y1 = min(u32(max(ceil(f32(j + 1u) * U.sandMap.y - 0.5), 0.0)), dims.y);
+  var acc = vec4f(0.0);
+  var cnt = 0.0;
+  for (var y = y0; y < y1; y++) {
+    for (var x = x0; x < x1; x++) { acc += textureLoad(sandIn, vec2u(x, y), 0); cnt += 1.0; }
+  }
+  return acc / max(cnt, 1.0);
+}
+@compute @workgroup_size(256) fn csSandGridBox(@builtin(global_invocation_id) gid: vec3u) {
+  let dims = textureDimensions(sandIn);
+  let gd = sbGridDims(dims);
+  let n = gd.x * gd.y;
+  let slot = gid.x;
+  if (2u * slot >= n) { return; }
+  let a = sbGridPack(sbGridBoxNode(dims, gd, 2u * slot));
+  let c = sbGridPack(sbGridBoxNode(dims, gd, 2u * slot + 1u));
+  occOut[sbGridI(sbBase(), n) + slot] = vec4f(a, c);
+}
+fn sbGridBlur(src: u32, gd: vec2u, k: u32, along: vec2i) -> vec4f {
+  let n = gd.x * gd.y;
+  if (k >= n) { return vec4f(0.0); }
+  let sg = sbGridSigma();
+  let r = i32(ceil(2.5 * sg));
+  let i = i32(k % gd.x);
+  let j = i32(k / gd.x);
+  var acc = vec4f(0.0);
+  var ws = 0.0;
+  for (var t = -r; t <= r; t++) {
+    let w = exp(-0.5 * f32(t * t) / (sg * sg));
+    ws += w;
+    let ii = i + t * along.x;
+    let jj = j + t * along.y;
+    if (ii < 0 || jj < 0 || ii >= i32(gd.x) || jj >= i32(gd.y)) { continue; }
+    acc += w * sbGridUnpack(sbGridNodeOf(src, u32(jj) * gd.x + u32(ii)));
+  }
+  return acc / ws;
+}
+@compute @workgroup_size(256) fn csSandGridH(@builtin(global_invocation_id) gid: vec3u) {
+  let gd = sbGridDims(textureDimensions(sandIn));
+  let n = gd.x * gd.y;
+  let slot = gid.x;
+  if (2u * slot >= n) { return; }
+  let src = sbGridI(sbBase(), n);
+  let a = sbGridPack(sbGridBlur(src, gd, 2u * slot, vec2i(1, 0)));
+  let c = sbGridPack(sbGridBlur(src, gd, 2u * slot + 1u, vec2i(1, 0)));
+  occOut[sbGridI2(sbBase(), n) + slot] = vec4f(a, c);
+}
+@compute @workgroup_size(256) fn csSandGridV(@builtin(global_invocation_id) gid: vec3u) {
+  let gd = sbGridDims(textureDimensions(sandIn));
+  let n = gd.x * gd.y;
+  let slot = gid.x;
+  if (4u * slot >= n) { return; }
+  let src = sbGridI2(sbBase(), n);
+  var o = vec4f(-1.0);
+  for (var q = 0u; q < 4u; q++) {
+    let v = sbGridBlur(src, gd, 4u * slot + q, vec2i(0, 1));
+    if (v.a >= 0.05) {
+      let c = clamp(round(255.0 * v.rgb / v.a), vec3f(0.0), vec3f(255.0));
+      o[q] = c.r + 256.0 * c.g + 65536.0 * c.b;
+    }
+  }
+  occOut[sbGridG(sbBase()) + slot] = o;
 }
 `;
 
 /** The body's WGSL in the composite: the tables, the march, the light and the colour. */
-const BODY = `
+const BODY = TAIL_WGSL + `
 const SAND3D: bool = true;
+/**
+ * Debug (header D's mode; 0 in every picture that is not a debug still): 1 an exhausted march magenta; 2 masks
+ * (the body green, the stream blue, the card's drawn texels red with g = their gap / 8 cells); 3 the march's counts
+ * (r steps, g bisections, b self-shadow samples, / 255); (4, the height, comes with F5); 5 the colour rule alone
+ * (no light, no grain shade); 6 reads (r H evaluations, g
+ * texture reads, b grid loads, / 255). Exact colours, written after the glass's layers. Every counter and branch sits
+ * under sbDbg != 0 (read once a pixel), so a picture pays one compare.
+ */
+var<private> sbDbg: u32 = 0u;
+var<private> sbDbgSet: bool = false;
+var<private> sbDbgCol: vec3f = vec3f(0.0);
+/** (march steps, bisections, self-shadow samples, H evaluations), (texture reads, grid loads, exhausted marches, -) */
+var<private> sbCnt: vec4u = vec4u(0u);
+var<private> sbCnt2: vec4u = vec4u(0u);
+/** The card's gap to the body where it was last asked (the mask's red texels). */
+var<private> sbGapLast: f32 = 0.0;
+fn sbDbgInit() {
+  sbDbg = 0u; sbDbgSet = false; sbCnt = vec4u(0u); sbCnt2 = vec4u(0u);
+  if (U.sandSz.w > 0.5) { sbDbg = u32(occ[2u * u32(U.sandSz.z) + SB_HD].x); }
+}
 /** Where the camera's way entered the bore last (its normal, the glass frame): the sand against the glass. */
 var<private> sbEntryN: vec3f = vec3f(0.0, 0.0, 1.0);
 
@@ -232,7 +450,7 @@ fn sbColOf(F: SbFrame, b: u32, s: f32, sym: bool) -> vec2f {
   let i0 = u32(clamp(floor(f), 0.0, f32(F.N - 1u)));
   let i1 = min(i0 + 1u, F.N - 1u);
   let t = clamp(f - floor(f), 0.0, 1.0);
-  let base = sbBase() + 4u + b * F.N;
+  let base = sbBase() + SB_COLS + b * F.N;
   let a4 = occ[base + i0];
   let c4 = occ[base + i1];
   let a = select(a4.xz, vec2f(a4.w, select(0.0, 1.0, a4.w > -1e3)), sym);
@@ -253,7 +471,7 @@ fn sbHeight(F: SbFrame, b: u32, s: f32, z: f32) -> vec2f {
   if (F.wRev <= 0.0) { return ext; }
   let r = length(vec2f(s, z));
   let sym = sbColOf(F, b, r, true);
-  let rev = vec2f(sym.x + occ[sbBase() + 2u + b].z * s, sym.y);
+  let rev = vec2f(sym.x + occ[sbBase() + SB_REC + b].z * s, sym.y);
   if (F.wRev >= 1.0) { return rev; }
   if (rev.y > 0.5 && ext.y > 0.5) { return vec2f(mix(ext.x, rev.x, F.wRev), 1.0); }
   return select(ext, rev, F.wRev >= 0.5);
@@ -277,7 +495,7 @@ fn sbMarch(o: vec3f, d: vec3f, tEnd: f32) -> SbHit {
   let qo = sbTurned(o);
   let qd = sbTurned(d);
   // only where the way is under the highest surface of either bulb
-  let top = max(occ[sbBase() + 2u].x, occ[sbBase() + 3u].x) + 0.5;
+  let top = max(occ[sbBase() + SB_REC].x, occ[sbBase() + SB_REC + 1u].x) + 0.5;
   let uo = dot(qo.xy, F.up);
   let ud = dot(qd.xy, F.up);
   var t0 = 1e-3;
@@ -291,15 +509,20 @@ fn sbMarch(o: vec3f, d: vec3f, tEnd: f32) -> SbHit {
   var prev = t0;
   var g = sbGap(F, qo + t * qd);
   if (g < 0.0) { res.t = t; res.wall = t0 <= 2e-3; return res; }
+  // (the step's floor grows with the stretch, so that the march always reaches its end within its steps: a ray
+  // that skims the surface over a long stretch would otherwise give up and show the room through the sand)
+  let minStep = max(0.35, (t1 - t0) / 48.0);
   for (var i = 0; i < 64; i++) {
     prev = t;
-    t = min(t + clamp(0.6 * g, 0.35, 3.0), t1);
+    t = min(t + clamp(0.6 * g, minStep, max(3.0, minStep)), t1);
     g = sbGap(F, qo + t * qd);
+    if (sbDbg != 0u) { sbCnt.x += 1u; }
     if (g < 0.0) {
       var a = prev;
       var bb = t;
       for (var k = 0; k < 6; k++) {
         let m = 0.5 * (a + bb);
+        if (sbDbg != 0u) { sbCnt.y += 1u; }
         if (sbGap(F, qo + m * qd) < 0.0) { bb = m; } else { a = m; }
       }
       res.t = bb;
@@ -307,6 +530,10 @@ fn sbMarch(o: vec3f, d: vec3f, tEnd: f32) -> SbHit {
     }
     if (t >= t1) { break; }
   }
+  if (sbDbg != 0u && t < t1) { sbCnt2.z += 1u; }
+  // (a ray that ends at the glass within a cell over the surface skims it: the surface; not where the stretch ends
+  // at the cut over the highest surface, where a ray just over the apex is a miss)
+  if (g < 1.0 && t1 >= tEnd - 1e-4) { res.t = t; return res; }
   return res;
 }
 
@@ -322,6 +549,7 @@ fn sbStreamAt(F: SbFrame, u: f32) -> vec4f {
     let ty = U.sandMap.w - p2.y * U.sandMap.y;
     if (tx >= 0.0 && ty >= 0.0 && tx < dims.x && ty < dims.y) {
       let px = textureLoad(sandTex, vec2i(i32(tx), i32(ty)), 0);
+      if (sbDbg != 0u) { sbCnt2.x += 1u; }
       if (px.a > best.a) { best = px; }
     }
   }
@@ -388,6 +616,7 @@ fn sbSelfShadow(F: SbFrame, q: vec3f, n: vec3f, Lq: vec3f) -> f32 {
     let p = o + t * Lq;
     if (!lInside(lathe(0u), sbTurned(p))) { break; }
     let g = sbGap(F, p);
+    if (sbDbg != 0u) { sbCnt.z += 1u; }
     vis = min(vis, sat(0.5 + g / 1.5));
     if (vis <= 0.0) { break; }
   }
@@ -490,11 +719,116 @@ fn sbGrainColour(F: SbFrame, b: u32, g: SbGrain, side: f32) -> vec3f {
     let tx = U.sandMap.z + pk.x * U.sandMap.x;
     let ty = U.sandMap.w - pk.y * U.sandMap.y;
     if (tx >= 0.0 && ty >= 0.0 && tx < dims.x && ty < dims.y) { px = textureLoad(sandTex, vec2i(i32(tx), i32(ty)), 0); }
+    if (sbDbg != 0u) { sbCnt2.x += 1u; }
     if (px.a > 0.8) { break; }
   }
   if (px.a < 0.4) { return vec3f(srgbEncode(vec3<hf>(U.sandCol.rgb))); }
   return clamp(px.rgb / px.a, vec3f(0.0), vec3f(1.0));
 }
+
+/** The slice's texel at a point of its frame (cells; premultiplied), 0 outside it. */
+fn sbTexel(p: vec2f) -> vec4f {
+  if (sbDbg != 0u) { sbCnt2.x += 1u; }
+  let dims = vec2f(textureDimensions(sandTex));
+  let tx = U.sandMap.z + p.x * U.sandMap.x;
+  let ty = U.sandMap.w - p.y * U.sandMap.y;
+  if (tx >= 0.0 && ty >= 0.0 && tx < dims.x && ty < dims.y) { return textureLoad(sandTex, vec2i(i32(tx), i32(ty)), 0); }
+  return vec4f(0.0);
+}
+/** The slice's low-pass at a point of its frame: the grid's nearest node (encoded, unpremultiplied; w 1), or w 0 where it has no sand. */
+fn sbLowPass(p: vec2f) -> vec4f {
+  if (sbDbg != 0u) { sbCnt2.y += 1u; }
+  let gd = sbGridDims(textureDimensions(sandTex));
+  let tx = U.sandMap.z + p.x * U.sandMap.x;
+  let ty = U.sandMap.w - p.y * U.sandMap.y;
+  if (tx < 0.0 || ty < 0.0) { return vec4f(0.0); }
+  let i = u32(tx / U.sandMap.x);
+  let j = u32(ty / U.sandMap.y);
+  if (i >= gd.x || j >= gd.y) { return vec4f(0.0); }
+  let k = j * gd.x + i;
+  let v = occ[sbGridG(sbBase()) + k / 4u][k & 3u];
+  if (v < 0.0) { return vec4f(0.0); }
+  let u = u32(v);
+  return vec4f(f32(u & 255u), f32((u >> 8u) & 255u), f32(u >> 16u), 255.0) / 255.0;
+}
+/** The glass's half-width at a height of the layer's frame. */
+fn sbRAt(L: Lathe, yl: f32) -> f32 { return lRadius(L, lHeight(L, select(yl, -yl, U.gls2.w > 0.5))); }
+/**
+ * A grain's own colour (encoded, unpremultiplied): the layer tone where it lies plus its own deviation from it.
+ * The tone is the slice's low-pass (the grid: 4 cells for a plain sand, 1.5 for a layered one) as far from the glass
+ * as the grain, 2.25 cells further in, at its own height, on the bulb's bright flank (Real sand's picture has its
+ * key light baked in: one flank lit), under that column's crust: one value a ring of grains, which carries a
+ * layered sand's layers as rings and nothing else. The deviation is the slice's texel less its low-pass at a place
+ * the grain's hash picks in a wide neighbourhood (12 cells up or down, 3 to 14 cells in, either flank; above the
+ * crust it is reflected under it, at most 6 cells deep): a ring's grains draw it from some 400 of the slice's grains, so a ring's mean is
+ * the tone, with the flat sand's own grain in it and no stripe of a few grains.
+ */
+fn sbGrainColour3(F: SbFrame, b: u32, g: SbGrain) -> vec3f {
+  let L = lathe(0u);
+  let rev = F.wRev >= 0.5;
+  let yg = g.c.y;
+  let Rg = sbRAt(L, yg);
+  let w = max(Rg - select(abs(g.c.x), length(g.c.xz), rev), 0.0);
+  var fb = occ[sbBase() + SB_EXTRA + b].x;
+  if (fb == 0.0) { fb = -1.0; }
+  // the tone; where the slice has none there (a leaning bed), the axis at that height, then the grain's own place
+  // (one place a try, in a loop: the composite is large, and every call site of the table's reads is code)
+  var tone = vec4f(0.0);
+  for (var k = 0; k < 3; k++) {
+    var p = g.c.xy;
+    if (rev && k == 0) { p = vec2f(fb * max(Rg - w - 2.25, 0.3), yg); }
+    if (rev && k == 1) { p = vec2f(0.0, yg); }
+    if (!rev && k == 1) { continue; }
+    let cs = sbCol(F, b, dot(p, F.e));
+    if (cs.y > 0.5) { p -= max(dot(p, F.up) - (cs.x - 2.3), 0.0) * F.up; } else if (k < 2) { continue; }
+    tone = sbLowPass(p);
+    if (tone.w > 0.5) { break; }
+  }
+  if (tone.w < 0.5) { return vec3f(srgbEncode(vec3<hf>(U.sandCol.rgb))); }
+  // the deviation: up to 3 places the grain's hash picks, until one is well inside the sand
+  var dev = vec3f(0.0);
+  var hh = g.h ^ 0x9e3779b9u;
+  for (var k = 0; k < 3; k++) {
+    hh = pcg(hh);
+    let j = sbJit(hh);
+    var pr = g.c.xy + 8.0 * (j.xy - 0.5);
+    if (rev) {
+      let yr = yg + 24.0 * (j.y - 0.5);
+      pr = vec2f(select(-1.0, 1.0, j.z >= 0.5) * max(sbRAt(L, yr) - 3.0 - 11.0 * j.x, 0.3), yr);
+    }
+    // (above the crust it is reflected under it, its depth folded into 6 cells: by the glass the bed can be thin,
+    // as at a pile's skirt, and a place reflected deeper than the bed would find no sand; then, revolved, its
+    // distance from the glass is taken again at its new height: the bore narrows toward a bulb's end, and the
+    // place would lie outside the glass)
+    // (and where the bulb is wider than its sand, as by the glass over a pile, the place has no column at all: it
+    // is taken at the grain's own distance from the axis, on the same flank, as far below the grain)
+    var cr = sbCol(F, b, dot(pr, F.e));
+    var byGlass = rev;
+    if (rev && cr.y < 0.5) {
+      byGlass = false;
+      pr = vec2f(sign(pr.x) * (Rg - w), yg - abs(pr.y - yg));
+      cr = sbCol(F, b, dot(pr, F.e));
+    }
+    if (cr.y > 0.5) {
+      let lim = cr.x - 1.6;
+      let d = dot(pr, F.up) - lim;
+      if (d > 0.0) {
+        pr -= (d + d - 6.0 * floor(d / 6.0)) * F.up;
+        if (byGlass) { pr.x = sign(pr.x) * max(sbRAt(L, pr.y) - 3.0 - 11.0 * j.x, 0.3); }
+      }
+    }
+    let px = sbTexel(pr);
+    if (px.a >= 0.8) {
+      let lp = sbLowPass(pr);
+      if (lp.w > 0.5) { dev = px.rgb / px.a - lp.rgb; }
+      break;
+    }
+  }
+  return clamp(tone.rgb + dev, vec3f(0.0), vec3f(1.0));
+}
+
+/** The body's brightness against the flat sand, once the bounce tint is on (fitted once: Sahara, sunlit, the fuller glass). */
+const SB_GAIN: f32 = 1.07;
 
 /** The body at a hit, lit by the set's sun or moon and the room (encoded): Real sand's colour, shaded round, relative to a face toward the eye. */
 fn sbShade(gs: GlassSample, ls: u32) -> vec3f {
@@ -529,28 +863,44 @@ fn sbShade(gs: GlassSample, ls: u32) -> vec3f {
   // the grain the point lies in: its colour, and its own small light (a rounded grain lit by the same light,
   // relative to the body's face there; the gaps between grains a little darker)
   let g = sbGrainAt(q);
+  let hd = occ[sbBase() + SB_HD];
   var c: vec3f;
   if (stream) {
     let px = sbStreamAt(F, dot(q.xy, F.up));
     c = clamp(px.rgb / max(px.a, 1e-3), vec3f(0.0), vec3f(1.0));
-  } else { c = sbGrainColour(F, sbBulb(q), g, dot(Lq.xy, F.e)); }
+  } else if (hd.z > 0.5) { c = sbGrainColour3(F, sbBulb(q), g); } else { c = sbGrainColour(F, sbBulb(q), g, dot(Lq.xy, F.e)); }
   let dl = g.d * min(1.0, 1.0 / max(length(g.d), 1e-3));
   let ngr = normalize(nq + 0.85 * dl);
   let gl = (0.5 + 0.5 * max(dot(ngr, Lq), 0.0)) / (0.5 + 0.5 * max(dot(nq, Lq), 0.0));
   let tone = 0.93 + 0.14 * f32((g.h >> 22u) & 255u) / 255.0;
   let fac = clamp(gl, 0.7, 1.35) * mix(1.0, 0.6, g.edge) * tone;
-  let lin = srgbDecode(c) * rel * fac;
+  let aLin = srgbDecode(c);
+  var lin = aLin * rel * fac;
+  if (hd.w > 0.5) {
+    // light that reaches a shaded grain has mostly come off other grains: the shade and the gaps take the sand's
+    // own colour once more (its colour at luminance 1 raised to a power, the luminance kept), never grey
+    let Y3 = vec3f(0.2126, 0.7152, 0.0722);
+    let Ya = max(dot(aLin, Y3), 1e-4);
+    let tint = max(aLin / Ya, vec3f(1e-3));
+    let shade = 1.0 - clamp(dot(rel, Y3), 0.0, 1.0);
+    let gam = min(1.6 * shade + 0.5 * g.edge, 0.6);
+    var tb = pow(tint, vec3f(gam));
+    tb /= max(dot(aLin * tb, Y3) / Ya, 1e-4);
+    lin = aLin * rel * fac * tb * SB_GAIN;
+  }
+  if (sbDbg == 5u) { lin = aLin; }
   return clamp(vec3f(srgbEncode(vec3<hf>(min(lin, vec3f(1.0))))), vec3f(0.0), vec3f(1.0));
 }
 
-/** Whether the card's sand at a point is the body's (drawn by the body: its texels within 3 cells of the surface or under it are not drawn flat). */
+/** Whether the card's sand at a point is the body's (drawn by the body: its texels within about 5 cells of the surface or under it are not drawn flat; grains higher up are in flight). */
 fn sbCardKeep(cp: vec2f) -> f32 {
   let F = sbFrame();
   let q = sbTurned(vec3f(cp, 0.0));
   let g = sbGap(F, q);
+  sbGapLast = g;
   // (on the stream's axis below the neck the column draws the stream)
   let onAxis = F.wRev >= 0.5 && abs(dot(q.xy, F.e)) < 1.6 && dot(q.xy, F.up) < -1.0;
-  return select(smoothstep(2.0, 3.5, g), 0.0, onAxis);
+  return select(smoothstep(4.5, 6.0, g), 0.0, onAxis);
 }
 /** The stream and grains in flight on the card, shaded as a round thread across their row's width. */
 fn sbThread(cp: vec2f, ls: u32) -> f32 {
@@ -565,6 +915,31 @@ fn sbThread(cp: vec2f, ls: u32) -> f32 {
   let L = U.lights[ls].dir.xyz;
   let nf = normalize(vec3f(0.0, U.cam2.x, 1.0));
   return clamp((0.45 + 0.55 * max(dot(nr, L), 0.0)) / (0.45 + 0.55 * max(dot(nf, L), 0.0)), 0.4, 1.4);
+}
+
+/** The debug still's exact colour for this pixel, if its mode has one (after the glass's layers). */
+fn sbDebugAt(gs: GlassSample) {
+  if (sbDbg == 0u) { return; }
+  let body = gs.body > 0.5;
+  let counted = sbCnt.x + sbCnt.y + sbCnt.z > 0u;
+  if (sbDbg == 1u) {
+    if (sbCnt2.z > 0u) { sbDbgSet = true; sbDbgCol = vec3f(1.0, 0.0, 1.0); }
+  } else if (sbDbg == 2u) {
+    if (body) { sbDbgSet = true; sbDbgCol = select(vec3f(0.0, 1.0, 0.0), vec3f(0.0, 0.0, 1.0), gs.bodyWall > 1.5); }
+    else if (gs.card > 0.5) {
+      // (the card's keep and gap as the composite took them just before)
+      let gap = sbGapLast;
+      let a = sandAt(gs.uvG).a * smoothstep(4.5, 6.0, gap);
+      if (a > 0.02) { sbDbgSet = true; sbDbgCol = vec3f(1.0, clamp(gap / 8.0, 0.0, 1.0), 0.0); }
+    }
+  } else if (sbDbg == 3u) {
+    if (body || counted) { sbDbgSet = true; sbDbgCol = vec3f(min(vec3u(sbCnt.xyz), vec3u(255u))) / 255.0; }
+  } else if (sbDbg == 6u) {
+    // (H evaluations: the march's start, steps and bisections, the self-shadow's samples, and on the body the
+    // normal's 5; the colour's and the card's own table reads are column reads, not counted here)
+    let hEv = select(0u, sbCnt.x + sbCnt.y + 1u, counted) + sbCnt.z + select(0u, 5u, body);
+    if (body || counted) { sbDbgSet = true; sbDbgCol = vec3f(min(vec3u(hEv, sbCnt2.x, sbCnt2.y), vec3u(255u))) / 255.0; }
+  }
 }
 `;
 
@@ -612,5 +987,9 @@ export function sand3dPatch(text) {
     '    let keep = sbCardKeep(gs.cardP);\n    let th = sbThread(gs.cardP, ls);\n' +
     '    let sr = sandAt(gs.uvR) * keep * vec4f(th, th, th, 1.0);\n    let sg = sandAt(gs.uvG) * keep * vec4f(th, th, th, 1.0);\n    let sb = sandAt(gs.uvB) * keep * vec4f(th, th, th, 1.0);\n');
   t = swap(t, 'select(0.0, gs.card, glassFirst)', 'select(0.0, max(gs.card, gs.body), glassFirst)');
+  // the debug stills (header D's mode): read once a pixel; their exact colours after the glass's layers
+  t = swap(t, '  nanSeen = false;\n  excessSeen = 0.0;\n', '  nanSeen = false;\n  excessSeen = 0.0;\n  sbDbgInit();\n');
+  t = swap(t, '  e = frontWalls(e, gs.tCard, gs.reflFront, ls);\n', '  e = frontWalls(e, gs.tCard, gs.reflFront, ls);\n  sbDebugAt(gs);\n');
+  t = swap(t, '  if (DEBUG != 0u) { return vec4f(c, 1.0); }\n', '  if (DEBUG != 0u) { return vec4f(c, 1.0); }\n  if (sbDbgSet) { return vec4f(sbDbgCol, 1.0); }\n');
   return t;
 }

@@ -43,7 +43,7 @@ import { SHADOW_CAST, SHADOW_FRAME, SHADOW_RAW, SHADOW_MIP, SHADOW_SOFT } from '
 import { BAKE } from './wgsl/bake.mjs';
 import { OCCUPANCY } from './wgsl/occupancy.mjs';
 import { COMPOSITE } from './wgsl/composite.mjs';
-import { SAND_BODY, sand3dTail, sand3dHeader, sand3dPatch } from './wgsl/sand3d.mjs';
+import { SAND_BODY, sand3dTail, sand3dHeader, sand3dKey, sand3dGridGroups, sand3dPatch } from './wgsl/sand3d.mjs';
 import { ENV, ENV_SIZE, ENV_MIPS } from './wgsl/env.mjs';
 import { CAUSTIC_PHOTON, CAUSTIC_RESOLVE, CAUSTIC_TEX, SPLAT_SCALE, COUNT_SCALE, COUNTERS } from './wgsl/caustics.mjs';
 
@@ -338,6 +338,10 @@ class Light {
     if (st.pBody) return;
     const m = await this._module('sand body module', wgslFor('sandBody'));
     st.pBody = await this._scoped('sand body pipeline', () => this.device.createComputePipelineAsync({ label: 'light/sand body', layout: st.plOcc, compute: { module: m, entryPoint: 'csSandBody' } }));
+    // (the slice's low-pass grid, for the grains' layer tone: three passes after the body's)
+    st.pGrid = [];
+    for (const e of ['csSandGridBox', 'csSandGridH', 'csSandGridV'])
+      st.pGrid.push(await this._scoped('sand grid pipeline', () => this.device.createComputePipelineAsync({ label: `light/sand grid ${e}`, layout: st.plOcc, compute: { module: m, entryPoint: e } })));
   }
 
   /* ---- what the host says ---------------------------------------------------------------- */
@@ -475,8 +479,8 @@ class Light {
       else if (cur.keys && cur.keys.sand === keys.sand && cur.sand && !cur.sand.none) {
         // (the sand3d trial switched: the same layer, its occupancy made again with or without the body's tail)
         n.sand = cur.sand; keep(n.sand.texture);
-        const rows = 2 * ss.h + (keys.occ ? sand3dTail() : 0);
-        n.occBuf = own(d.createBuffer({ label: 'light/sand occupancy', size: Math.max(32, rows * 16), usage: U.STORAGE | U.COPY_DST }));
+        const rows = 2 * ss.h + (keys.occ ? sand3dTail(g.W, g.H) : 0);
+        n.occBuf = own(d.createBuffer({ label: 'light/sand occupancy', size: Math.max(32, rows * 16), usage: U.STORAGE | U.COPY_DST | (keys.occ ? U.COPY_SRC : 0) }));
         d.queue.writeBuffer(n.occBuf, 0, new Float32Array(rows * 4));
       }
       else if (ss) {
@@ -485,8 +489,8 @@ class Light {
         n.sand = { texture: tex, view: tex.createView({ label: 'light/sand layer view' }), w: ss.w, h: ss.h, format: this.sandFormat,
           cellToTexel: { scaleX: ss.w / g.W, scaleY: ss.h / g.H, scale: (ss.w / g.W + ss.h / g.H) / 2, x0: ss.w / 2, y0: ss.h / 2 } };
         // (the rows' discs, then their mean colours: 2h vec4f)
-        const rows = 2 * ss.h + (keys.occ ? sand3dTail() : 0);
-        n.occBuf = own(d.createBuffer({ label: 'light/sand occupancy', size: Math.max(32, rows * 16), usage: U.STORAGE | U.COPY_DST }));
+        const rows = 2 * ss.h + (keys.occ ? sand3dTail(g.W, g.H) : 0);
+        n.occBuf = own(d.createBuffer({ label: 'light/sand occupancy', size: Math.max(32, rows * 16), usage: U.STORAGE | U.COPY_DST | (keys.occ ? U.COPY_SRC : 0) }));
         d.queue.writeBuffer(n.occBuf, 0, new Float32Array(rows * 4));
       }
       if (!n.sand) {
@@ -924,13 +928,21 @@ class Light {
     }
     if (this.quality.sand3d && st.pBody && c.keys.occ && !c.sand.none) {
       // the trial's body (wgsl/sand3d.mjs): its header (the sand's gravity, the table's span), then its columns
-      const hd = sand3dHeader(this.quality.sand3d, this.glassRec, c.sand.cellToTexel.scale), key = Array.from(hd).join(',');
+      const hd = sand3dHeader(this.quality.sand3d, this.glassRec, c.sand.cellToTexel.scale), key = sand3dKey(hd);
+      this.n.sand3d = 0;
       if (due.occ || key !== this.sand3dKey) {
         this.device.queue.writeBuffer(c.occBuf, 2 * c.sand.h * 16, hd);
         const p = enc.beginComputePass({ label: 'light/sand body' });
         p.setPipeline(st.pBody); p.setBindGroup(0, c.group0); p.setBindGroup(1, c.occGroup);
-        p.dispatchWorkgroups(2); p.end();
+        p.dispatchWorkgroups(2);
+        // (the slice's low-pass grid: the box means, the rows' blur, the columns' blur)
+        const gg = sand3dGridGroups(this.glassRec.W, this.glassRec.H);
+        p.setPipeline(st.pGrid[0]); p.dispatchWorkgroups(gg.box);
+        p.setPipeline(st.pGrid[1]); p.dispatchWorkgroups(gg.h);
+        p.setPipeline(st.pGrid[2]); p.dispatchWorkgroups(gg.v);
+        p.end();
         this.n.passes++;
+        this.n.sand3d++;
         this.sand3dKey = key;
       }
     }
