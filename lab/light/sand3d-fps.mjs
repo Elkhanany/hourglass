@@ -36,7 +36,8 @@
  * The watchdog: WebKit ends its graphics process when a command buffer has not completed 3 s after its commit, the wait
  * in the queue counted. So nothing here queues over about 0.8 s of GPU work: this page counts its own frames in flight
  * (fl), first frames go alone, a group is at most 12 frames or 96 units of a part, and each group is awaited before the
- * next. After a loss this page makes no call on the device or its objects, not even destroy. When it was lost and where
+ * next. An await of the graphics with no answer for 5 s (a setQuality or a setSize: 20 s) stops the run, said as that.
+ * After a loss this page makes no call on the device or its objects, not even destroy. When it was lost and where
  * the run was are written at once; the next open makes no device for 20 s; the next run, once, leaves out the step that
  * stopped (skipOf).
  *
@@ -45,7 +46,8 @@
  * light draws into a texture: headless browsers lose the device presenting one). ?quick=1 (the smoke run's, on a
  * computer without a GPU; its figures mean nothing): the canvas at a tenth of k, short windows, the guards read 0;
  * with it ?guards=1 (the guards read the true time: tools/test/light-sand3d-fps.test.js), ?slow=rung,drawing,ms[,step]
- * (the guards read ms there), ?cap=x (the two time limits times x), and the hooks on window.__fps (loseAt, calc, ...).
+ * (the guards read ms there), ?cap=x (the two time limits times x), ?stall=ms (how long an await of the graphics may go
+ * unanswered), and the hooks on window.__fps (loseAt, calc, ...).
  *
  * Hosts read nothing of the light but its API (tools/test/light-unit.test.js, hostPeeks). This page
  * imports test-gpu.mjs for the device (openDevice) and the pass timer (passTimer), read only.
@@ -105,6 +107,13 @@ const SLOW = (() => {
   const [rung, drawing, ms, at] = String(Q.get('slow')).split(',');
   return +ms > 0 ? { rung: rung === 'sand' ? 'sand' : +rung, drawing: drawing || 'both', ms: +ms, at: at || '' } : null;
 })();
+/**
+ * A "done" that never comes while the device is not lost: an await of the queue is given STALL_MS, one of a setQuality or
+ * a setSize four times that; then the run stops and says so (WebKit's watchdog would end the graphics process at 3 s of a
+ * command buffer, which is told as a loss; this is for whatever is not). ?quick=1: a minute (SwiftShader's first frames
+ * take seconds), or ?stall=ms.
+ */
+const STALL_MS = !QUICK ? 5000 : Q.has('stall') && +Q.get('stall') > 0 ? +Q.get('stall') : 60000, SETUP_STALL_MS = 4 * STALL_MS;
 /** After a lost device no device is made for this long (two crashes of the graphics process more than 30 s apart; more than 2 in 30 s end every web page). */
 const LOSS_WAIT_MS = 20000;
 /** The light's clock in a group, ms a frame: a frame at 60 a second, a little over. */
@@ -299,8 +308,8 @@ const errors = [];
 let gone = null, runOn = false, resultText = '';
 /**
  * A run interrupted (the page hidden, the screen off, the graphics lost) gives no verdict: stopWhy says why ('hidden' | 'lost' |
- * 'light' | 'failed'), and every wait of the run races stopped (a hidden page's GPU promises may never settle), which then
- * rejects with STOP.
+ * 'light' | 'failed' | 'stalled'), and every wait of the run races stopped (a hidden page's GPU promises may never settle), which then
+ * rejects with STOP. 'stalled': an await of the graphics had no answer (bounded).
  */
 const STOP = new Error('interrupted');
 let stopWhy = null, stopNow = null, stopped = null;
@@ -313,6 +322,13 @@ const settledLoss = () => guard(Promise.race([device.lost, sleep(0)]));
 /** An await of the GPU's: guarded, then the moment for a loss, so that the next step is not logged on a lost device. */
 const gpuDone = async p => { const v = await guard(p); await settledLoss(); return v; };
 const wait = ms => guard(sleep(ms));
+/** p, or STALL after ms with no answer (what: said in the report). stuck: the graphics did not answer; nothing more is asked of them. */
+const STALL = new Error('no answer');
+let stuck = false, stalled = '';
+function bounded(p, what, ms = STALL_MS) {
+  let t = null;
+  return Promise.race([p, new Promise((_, j) => { t = setTimeout(() => { if (!stalled) stalled = `${what} (${ms / 1000} s)`; j(STALL); }, ms); })]).finally(() => clearTimeout(t));
+}
 function interrupt(why) { if (!runOn || stopWhy) return; stopWhy = why; if (stopNow) stopNow(STOP); }
 /** The screen's wake lock for the run: taken in the tap's own handler, released when the run ends; 'held' or 'n/a: why'. */
 let wake = null, wakeSays = 'not asked';
@@ -345,10 +361,11 @@ const whereBrief = w => !w || !w.phase ? 'not in a measurement' : w.phase === 'r
 let onScreen = null;
 /** The step log: { t (ms since the page loaded), tap (ms since the tap, or null), what }; the first 40 kept and the newest. */
 const STEPS = [], STEP_MAX = 1600;
+let stepCount = 0;
 function step(what, plain) {
   try {
     if (plain) plainNow = plain;
-    stepNow = what;
+    stepNow = what; stepCount++;
     const t = nowMs();
     STEPS.push({ t, tap: tapAt === null ? null : t - tapAt, what });
     if (STEPS.length > STEP_MAX) STEPS.splice(40, STEPS.length - STEP_MAX);
@@ -498,6 +515,7 @@ function switchesSay() {
   if (QUICK && GUARDS) a.push('the guards read the true time (?guards=1)');
   if (SLOW) a.push(`the guards read ${SLOW.ms} ms at rung ${SLOW.rung}, drawing ${SLOW.drawing}, step ${SLOW.at || 'b, c and d'} (?slow=${Q.get('slow')})`);
   if (CAP !== 1) a.push(`the time limits times ${CAP} (?cap=${CAP})`);
+  if (QUICK && Q.has('stall')) a.push(`no answer from the graphics after ${STALL_MS} ms (?stall=${STALL_MS})`);
   return a.join('; ') || 'none';
 }
 /** What every report carries about where the page was and what it had asked of the graphics. */
@@ -562,7 +580,7 @@ async function setK(k, dpr = k) {
   if (canvas.width !== z.w) canvas.width = z.w;
   if (canvas.height !== z.h) canvas.height = z.h;
   if (OFFSCREEN && (!offTex || offTex.width !== z.w || offTex.height !== z.h)) { if (offTex) offTex.destroy(); offTex = makeTarget(); }
-  await gpuDone(light.setSize({ ...HW.lightSize(view, view.s0), dpr }));
+  await gpuDone(bounded(light.setSize({ ...HW.lightSize(view, view.s0), dpr }), 'setSize', SETUP_STALL_MS));
   kNow = k; dprNow = dpr; readLayer();
   step(`setSize answered (the sand layer ${layerNow ? layerNow.w + ' x ' + layerNow.h : 'not known'})`);
 }
@@ -679,7 +697,7 @@ function enableReady() {
 }
 /** Until none of this page's frames is in flight. */
 async function drained() {
-  for (let i = 0; i < 400 && fl.n > 0; i++) { chk(); await guard(device.queue.onSubmittedWorkDone()); if (fl.n > 0) await wait(5); }
+  for (let i = 0; i < 400 && fl.n > 0; i++) { chk(); await guard(bounded(device.queue.onSubmittedWorkDone(), 'the queue, frames in flight')); if (fl.n > 0) await wait(5); }
   if (fl.n > 0) throw new Error('frames still in flight');
 }
 /** Until no readback of Real sand's is pending (untimed; 10 s at most). */
@@ -691,7 +709,7 @@ async function pauseLive() {
   await drained();
   await readbacksIdle();
   chk();
-  await gpuDone(device.queue.onSubmittedWorkDone());
+  await gpuDone(bounded(device.queue.onSubmittedWorkDone(), 'the queue, at a pause'));
   step('pause ended');
 }
 function resumeLive() {
@@ -736,7 +754,7 @@ async function group(k, max, rec, what) {
   let p = null;
   for (let i = 0; i < k; i++) { chk(); rec(i); p = inFlight(); p.catch(() => {}); }
   fl.group = Math.max(fl.group, k);
-  await guard(p);
+  await guard(bounded(p, what));
   const ms = nowMs() - t0;
   await settledLoss();
   step(`${what}: ended, ${n(ms, 1)} ms`);
@@ -777,14 +795,14 @@ async function runPart(part, o) {
     if (o.quality) {
       chk();
       step(`${pre}: setQuality asked`, `${o.plain}: setting it up`);
-      await gpuDone(light.setQuality(o.quality));
+      await gpuDone(bounded(light.setQuality(o.quality), `${pre}: setQuality`, SETUP_STALL_MS));
       qualityNow = o.qname;
       step(`${pre}: setQuality answered`);
     }
     chk();
     step(`${pre}: fill`, `${o.plain}: filling the glass`);
     fill();
-    await gpuDone(device.queue.onSubmittedWorkDone());
+    await gpuDone(bounded(device.queue.onSubmittedWorkDone(), `${pre}: the fill`));
     // b: two frames alone, each awaited
     chk();
     if (o.mode === 'light') target = makeTarget();
@@ -898,7 +916,7 @@ async function passFrames() {
         if (kNow !== it.k || dprNow !== it.k) await setK(it.k);
         chk();
         step(`${pre}: setQuality asked`);
-        await gpuDone(light.setQuality(it.quality));
+        await gpuDone(bounded(light.setQuality(it.quality), `${pre}: setQuality`, SETUP_STALL_MS));
         qualityNow = it.qname;
         step(`${pre}: setQuality answered`);
         chk();
@@ -913,17 +931,17 @@ async function passFrames() {
       device.createCommandEncoder = d => pt.wrap(real.call(device, d));
       try { chk(); frameAlone(it.mode, target, 1, clock600(), enc => pt.resolveInto(enc)); } finally { device.createCommandEncoder = real; }
       const p = inFlight(); p.catch(() => {});
-      await guard(p);
+      await guard(bounded(p, `${pre}: timed frame`));
       row.wall = nowMs() - t0;
       await settledLoss();
       await readbacksIdle();
       chk();
-      row.passes = await guard(pt.read());
+      row.passes = await guard(bounded(pt.read(), `${pre}: reading the times`));
       await settledLoss();
       row.trusted = calc.passTrusted(row.passes.map(x => x.ms), row.wall);
       step(`${pre}: timed frame ended, ${n(row.wall, 1)} ms, ${row.passes.length} passes${row.trusted ? '' : ', not trusted'}`);
     } catch (e) {
-      if (e === STOP || stopWhy || gone) throw e;
+      if (e === STOP || e === STALL || stopWhy || gone) throw e;
       await Promise.race([device.lost, sleep(50)]);
       if (stopWhy || gone) throw STOP;
       row.says = 'n/a: ' + String(e && e.message || e).slice(0, 120);
@@ -965,7 +983,7 @@ async function partsList(at) {
 async function partItem(row, i, target, pose) {
   const pre = `parts: item ${i + 1} (${row.job}, ${row.q}${row.more ? ' ' + JSON.stringify(row.more) : ''}, ${row.drawing})`;
   const na = async e => {
-    if (e === STOP || stopWhy || gone) throw e;
+    if (e === STOP || e === STALL || stopWhy || gone) throw e;
     await Promise.race([device.lost, sleep(50)]);
     if (stopWhy || gone) throw STOP;
     row.says = 'not available'; row.why = String(e && e.message || e).slice(0, 120);
@@ -974,7 +992,7 @@ async function partItem(row, i, target, pose) {
   if (row.more && row.more.precision === 'f16' && !gpu.granted.includes('shader-f16')) { row.says = 'not available'; row.why = 'this device has no shader-f16'; step(`${pre}: not available (no shader-f16)`); return; }
   chk();
   step(`${pre}: setQuality asked`, `what the light costs: ${row.name}`);
-  try { await gpuDone(light.setQuality(qualityOf(row.q, row.drawing, row.more))); } catch (e) { await na(e); return; }
+  try { await gpuDone(bounded(light.setQuality(qualityOf(row.q, row.drawing, row.more)), `${pre}: setQuality`, SETUP_STALL_MS)); } catch (e) { await na(e); return; }
   qualityNow = `${row.name} (the parts list)`;
   step(`${pre}: setQuality answered`);
   const unit = j => { const enc = device.createCommandEncoder({ label: 'sand3d-fps/unit' }); light.bench(enc, target, row.job, { pose, now: bnow, uniforms: j === 0, k: j }); device.queue.submit([enc.finish()]); };
@@ -1003,7 +1021,7 @@ async function partItem(row, i, target, pose) {
 
 /* ---- the run ---- */
 async function run(wakeP) {
-  if (runOn || !live.on || gone || !live.lightOn || !afterFirstP || !window.__fps.ready) { if (wakeP) wakeP.then(dropWake); return; }
+  if (runOn || !live.on || gone || stuck || !live.lightOn || !afterFirstP || !window.__fps.ready) { if (wakeP) wakeP.then(dropWake); return; }
   runOn = true; stopWhy = null; onScreen = null; lostWhere = null;
   stopped = new Promise((_, j) => { stopNow = j; }); stopped.catch(() => {});
   $('start').hidden = true; $('result').hidden = true; $('intro').hidden = true; $('after').hidden = true;
@@ -1074,7 +1092,12 @@ async function run(wakeP) {
     setWhere('');
     resultText = show(R);
   } catch (e) {
-    if (e !== STOP && !stopWhy) {
+    if (e === STALL && !stopWhy && !gone) {
+      // (no answer from the graphics, and no loss told: the run stops here and nothing more is asked of them)
+      stopWhy = 'stalled'; stuck = true; busy = true;
+      step(`no answer: ${stalled}`);
+      fail(`the graphics did not answer: ${stalled}`);
+    } else if (e !== STOP && !stopWhy) {
       // (a lost device's errors come a moment before the loss is told: it is waited for before another cause is named)
       await Promise.race([device.lost, sleep(300)]);
       if (!stopWhy) { fail('the measure stopped: ' + String(e && e.message || e)); stopWhy = 'failed'; }
@@ -1092,7 +1115,7 @@ async function run(wakeP) {
     stopped = null; stopNow = null; stopWhy = null;
     setWhere('');
     runOn = false; wakeNote = '';
-    if (!gone) { say(''); idleAgain(); }
+    if (!gone) { say(''); if (!stuck) idleAgain(); }
     window.__fps.done = true;
   }
 }
@@ -1102,7 +1125,7 @@ async function run(wakeP) {
  */
 function idleAgain() {
   return op(async () => {
-    if (gone || runOn) return;
+    if (gone || runOn || stuck) return;
     busy = true; live.token++;
     await drained();
     await readbacksIdle();
@@ -1116,19 +1139,28 @@ function idleAgain() {
     live.mode = 'light';
     resumeLive();
     step('idle again');
-  }).catch(e => { if (e !== STOP && !gone) fail('after the run: ' + String(e && e.message || e)); });
+  }).catch(e => { if (e === STALL) stuckIdle(); else if (e !== STOP && !gone) fail('after the run: ' + String(e && e.message || e)); });
 }
 /** A resize outside a run: pause, the new size awaited, resume. Inside a run it is ignored (the run's end reads the window again). */
 function onResize() {
-  if (runOn || gone || !live.on) return;
+  if (runOn || gone || stuck || !live.on) return;
   op(async () => {
-    if (runOn || gone) return;
+    if (runOn || gone || stuck) return;
     step('a resize');
     await pauseLive();
     layoutView();
     await setK(1);
     resumeLive();
-  }).catch(e => { if (e !== STOP && !gone) { fail('resize: ' + String(e && e.message || e)); if (busy && !runOn) resumeLive(); } });
+  }).catch(e => { if (e === STALL) stuckIdle(); else if (e !== STOP && !gone) { fail('resize: ' + String(e && e.message || e)); if (busy && !runOn) resumeLive(); } });
+}
+/** No answer from the graphics outside a run (a resize, the return to idle): the page stops asking, says so, and offers Reload. */
+function stuckIdle() {
+  if (stuck || gone) return;
+  stuck = true; busy = true;
+  step(`no answer: ${stalled}`);
+  fail(`the graphics did not answer: ${stalled}`);
+  if (!runOn && !onScreen) showStopped('stalled');
+  else if (!runOn) { $('after').textContent = STUCK_SAYS + ' Reload the page before measuring again.'; $('after').hidden = false; offerReload(true); }
 }
 
 /* ---- the result ---- */
@@ -1343,6 +1375,7 @@ function show(Rr) {
   return text;
 }
 const WAIT_SAYS = 'Wait 20 seconds, then reload and measure again. The page will leave out the step that stopped.';
+const STUCK_SAYS = `The graphics did not answer for ${STALL_MS / 1000} seconds.`;
 /**
  * A stopped run shows what it has. The graphics lost (rule 13): what stopped and where, what to do, and under "Measured
  * before the stop:" the complete rungs' cards and the sand alone; no verdict, unless it stopped after the last rung had
@@ -1353,6 +1386,7 @@ function showStopped(why) {
   const v = viewOf(R), done = v.rungs.filter(x => x.r.ended), stands = lost && inRun && R.rungsEnded && done.length > 0;
   const says = !inRun && lost ? 'The graphics stopped. Reload the page.'
     : lost ? 'The graphics stopped during the measurement.'
+    : why === 'stalled' ? `${STUCK_SAYS} Reload the page and measure again.`
     : why === 'light' || !live.lightOn ? 'The light stopped working during the measurement. Reload the page and tap again.'
     : why === 'failed' ? 'The measurement failed. Tap to measure again.'
     : 'The screen went off during the measurement. Tap to measure again.';
@@ -1390,7 +1424,7 @@ function showStopped(why) {
   L.push(...attemptsText());
   resultText = L.join('\n');
   $('b-copy').hidden = false;
-  offerReload(lost || !live.lightOn);
+  offerReload(lost || stuck || !live.lightOn);
   $('result').hidden = false; $('result').scrollTop = 0; $('start').hidden = true;
   onScreen = 'stopped';
   window.__fps.stopped = lost ? 'lost' : why; window.__fps.text = resultText; window.__fps.stands = stands; window.__fps.done = true;
@@ -1468,7 +1502,7 @@ async function waitAfterLoss() {
 async function boot() {
   const pre = window.__fps || {};
   window.__fps = { done: false, text: '', nogpu: false, started: false, ready: false, waiting: false, stopped: null, errors, loseAt: QUICK && typeof pre.loseAt === 'string' ? pre.loseAt : '' };
-  if (QUICK) Object.assign(window.__fps, { calc, step: () => stepNow, steps: () => STEPS.map(s => ({ t: s.t, what: s.what })), where: () => ({ ...where, on: runOn }), result: () => R,
+  if (QUICK) Object.assign(window.__fps, { calc, step: () => stepNow, stepN: () => stepCount, steps: () => STEPS.map(s => ({ t: s.t, what: s.what })), where: () => ({ ...where, on: runOn }), result: () => R,
     flight: () => ({ n: fl.n, max: fl.max, group: fl.group, cap: live.cap }), ledger: () => ({ encoders: led.encoders, submitted: led.buffers, heldMax: led.heldMax }),
     loseDevice: () => { if (device && !selfDestroyed) { selfDestroyed = true; device.destroy(); } } });
   $('b-copy').onclick = copy;
