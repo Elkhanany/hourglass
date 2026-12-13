@@ -494,7 +494,9 @@ html[data-look="light"] #duration-row .pill-patterns.cur { color: var(--accent-t
   #duration-row .pill-custom.long { padding: 0 4px; font-size: 11.5px; }
 }
 /* the longest labels with a long break ("99:59·60 ×12+60", more than 11 characters): no icon on a wide bar,
-   and on a bar under 340 px their "+" alone, a little smaller, so the row never scrolls */
+   and on a bar under 340 px (a phone 360 px wide) their "+" alone, a little smaller, so the row does not
+   scroll. On a phone 340 px wide or less the narrow rules below win (the "+" alone, at 12 px): there the
+   longest labels still scroll, with a long break or without, as they did before */
 #duration-row .pill-custom.longest .ic { display: none; }
 @container (max-width: 339px) {
   #duration-row .pill-custom.longest { font-size: 10.5px; }
