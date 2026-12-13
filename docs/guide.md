@@ -460,10 +460,11 @@ closes the sheet the next time. On a short screen the sheet scrolls inside
 itself, and a card opened by a press is brought into view. A card gives, in
 this order: how well the pattern is supported (one of the seven labels
 below), a few sentences on what it is and who it comes from, a caution where
-one is due, and its source by name. There are no links in a card; the full
-references are under *Sources* at the end of this section.
+one is due, and its source by name. 25/5 has one more line at the top.
+There are no links in a card; the full references are under *Sources* at
+the end of this section.
 
-**What the labels mean.** Each says no more than its pattern's card does.
+**What the labels mean.** Each says no more than its pattern's record does.
 
 - *Tested in small studies* (25/5, Box breathing, 4-7-8 breathing): the
   pattern itself has been tested, but only in a few small studies. For 25/5
@@ -539,8 +540,8 @@ abstract.
   Subjective Experience and Actual Learning. Behav Sci 2026;16(7):1158.
   doi:10.3390/bs16071158
 - Ogut E. Assessing the efficacy of the Pomodoro technique in enhancing
-  anatomy lesson retention during study sessions: a scoping review. BMC Med
-  Educ 2025;25(1):1440. doi:10.1186/s12909-025-08001-0
+  anatomy lesson retention during study sessions: a scoping review. BMC
+  Medical Education 2025;25(1):1440. doi:10.1186/s12909-025-08001-0
 
 *52/17*
 
@@ -573,13 +574,14 @@ abstract.
   was read: it has no abstract).
 - Rossi EL, Nimmons D. The 20-Minute Break. Tarcher, 1991 (not opened).
 - Ericsson KA, Krampe RT, Tesch-Römer C. The role of deliberate practice in
-  the acquisition of expert performance. Psychol Rev 1993;100(3):363-406.
-  doi:10.1037/0033-295X.100.3.363
+  the acquisition of expert performance. Psychological Review
+  1993;100(3):363-406. doi:10.1037/0033-295X.100.3.363
 - Neubauer AC, Freudenthaler HH. Ultradian rhythms in cognitive performance:
-  no evidence for a 1.5-h rhythm. Biol Psychol 1995;40(3):281-298.
+  no evidence for a 1.5-h rhythm. Biological Psychology 1995;40(3):281-298.
   doi:10.1016/0301-0511(95)05121-p
-- Lavie P. Ultradian rhythms in arousal - the problem of masking. Chronobiol
-  Int 1989;6(1):21-28. doi:10.3109/07420528909059139
+- Lavie P. Ultradian rhythms in arousal - the problem of masking.
+  Chronobiology International 1989;6(1):21-28.
+  doi:10.3109/07420528909059139
 
 *Coherent breathing*
 
