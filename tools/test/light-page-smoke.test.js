@@ -860,7 +860,7 @@ async function main() {
       'the graphics stopped by themselves during Costs; the page opened again within the wait: every section\'s button says "' + (bK.list[0] && bK.list[0].text) + '" and cannot be tapped, Copy results can, and the earlier open\'s results are offered (controls: before the loss the buttons read their labels; a page asked for no wait measures at once)',
       JSON.stringify({ wait: bK.list.map(function (x) { return [x.id, x.disabled, x.text]; }), copy: bK.copy, tap: tWait, none: bK3.map(function (x) { return x.disabled; }), log: bK.log }));
     await k2.waitForFunction(function () { return !document.getElementById('b-costs').disabled; }, null, { timeout: 60000, polling: 250 }).catch(function () {});
-    var bK2 = await k2.evaluate(function () { return window.__light.buttons().list; }), tAfter = await tap(k2, '#b-rhythm');
+    var bK2 = await k2.evaluate(function () { return window.__light.buttons().list; }), tAfter = await k2.click('#b-rhythm', { timeout: 90000 }).then(function () { return true; }, function (e) { return 'not tapped: ' + String(e && e.message || e).split('\n')[0]; });   // (the run's other pages still draw, in software: a tap can take long here)
     // (the rhythm first waits for the frames in flight, then shows its bar: its result is waited for, not the bar)
     await k2.waitForFunction(function () { return !!window.__light.results().rhythm.kind && !document.body.classList.contains('measuring'); }, null, { timeout: 120000, polling: 250 }).catch(function () {});
     var rK2 = await k2.evaluate(function () { return window.__light.results().rhythm.kind; });
