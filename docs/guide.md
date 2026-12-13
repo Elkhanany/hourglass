@@ -315,9 +315,10 @@ one chosen; the arrow keys, `Home` and `End` choose another in it.
   ringer switched off, as a timer should. Off, it follows the ringer switch,
   and music playing in another app plays on under it. Where the browser does
   not let a page choose, the row says so: the phone decides by itself.
-- **Headphones: Spatial**: off as the app comes. On, the glass is heard in
-  front of you on headphones or earbuds with both in (see *Headphones:
-  Spatial* below, and its line for AirPods).
+- **Headphones: Off, Around or Drift**: Off as the app comes. Around puts
+  the sound around you on headphones or earbuds with both in, everything in
+  its place; Drift also lets the water move slowly (see *Headphones* below,
+  and its line for AirPods).
 - **At rest** (from 1.25.0): how the sound changes while the glass stands
   for a rest of work and rest. *Softer* (as the app comes): the ambience is
   heard lower and muffled. *Birds*: the water moves further away and two
@@ -378,8 +379,8 @@ one chosen; the arrow keys, `Home` and `End` choose another in it.
   Quartz; a colour of your own is kept for its swatch), the frame and its
   finish (walnut), layered sand, the sand's light (Sunlit), the background (Dark), the volume, the sand sound and the Sand level
   (100), the ambience, its level and its fade before the end (off), the
-  completion bowl, its Rings (Once) and the Bowl level (50), Headphones:
-  Spatial (off) and *At rest* (Softer) go back to how the
+  completion bowl, its Rings (Once) and the Bowl level (50), Headphones
+  (Off) and *At rest* (Softer) go back to how the
   app came; everything else stays as you set it (the grain, the
   glass's shape, the durations and the six quick durations, *Show when it
   ends*, work and rest with its long break, a pattern, breathing, Zen, the
@@ -1011,9 +1012,17 @@ A graphics chip that stops answering. If, while the glass runs on screen,
 Real sand sends nothing back for 4 seconds (its picture would freeze
 while the clock runs on), the classic sand takes over at once, at the same
 time and with the same sand above, with a note; Real sand starts again
-2 s later. The third time within ten minutes, the classic sand stays until
+30 s later. The third time within ten minutes, the classic sand stays until
 the app is opened again. A glass that is idle, paused or finished and at
 rest sends nothing back and is never taken for one that stopped.
+
+A graphics chip that is reset. If the phone takes the graphics away from
+the app (it may, for another page's fault too), the classic sand takes over
+at once, whether the glass runs or rests, with the note *Real sand paused:
+the graphics chip was reset*. Real sand comes back by itself half a minute
+later, and at most twice while the app stays open; after that the classic
+sand stays until the app is opened again. A reset while the app is put
+away is mended at once on return, unseen, as before.
 
 Moving the glass. The sand answers the phone at once: a flick, a shake,
 the hand's jitter. Real sand lives in a slowed world (a fall takes about
@@ -1092,8 +1101,8 @@ paused*, and why). The report (below) gives the state and the reason,
 | `failed` | it could not start this time (why); the classic sand until the next launch, which tries again |
 | `gaveup` | it did not start 3 times (why): it stops trying, until an update brings a new engine |
 | `updating` | old and new files of an update met; the next launch has the new ones |
-| `lost` | *the graphics chip was reset*: the classic sand took over at once, at the same time and with the same sand above, and Real sand comes back by itself; or *the graphics chip stopped answering*: the same, when Real sand sent nothing back for 4 s, and it starts again 2 s later |
-| `paused` | the classic sand until the app is opened again: the chip stopped answering three times, was reset twice, could not be opened again, or no graphics adapter was found right after it was reset or stopped answering (*It could not restart; it will try again next launch*: nothing is remembered or counted) |
+| `lost` | *the graphics chip was reset*: the classic sand took over at once, at the same time and with the same sand above, and Real sand comes back by itself, 30 s later; or *the graphics chip stopped answering*: the same, when Real sand sent nothing back for 4 s |
+| `paused` | the classic sand until the app is opened again: the chip stopped answering three times, was reset twice, was lost a third time since the app was opened, could not be opened again, no graphics adapter was found right after it was reset or stopped answering (*It could not restart; it will try again next launch*), or none was found at a launch on a phone where Real sand has run before (*No graphics adapter at this launch; it will try again next launch*): nothing is remembered or counted |
 
 Around a lock or a switch to another app, a reset graphics chip is
 rebuilt without a word.
@@ -1119,46 +1128,60 @@ the Sand tab ended with **Copy a report**). For the
 battery: run a 30-minute glass at a fixed brightness (Auto-Brightness off),
 not charging, and note the battery before and after.
 
-## Headphones: Spatial
+## Headphones
 
-Tune's Sound tab ends with a switch, **Headphones: Spatial**. It is off as
-the app comes, the app never turns it on by itself, and *Put the look and
-sound back as they came* turns it off again.
+With headphones or earbuds (both in), Headphones puts the sound around you.
+It is the last row of Tune's Sound tab: **Off**, **Around** and **Drift**.
+It is Off as the app comes, the app never turns it on by itself, and *Put the
+look and sound back as they came* sets it to Off again.
 
-Switched on, with headphones or earbuds, the glass is heard in front of you
-instead of between your ears: the sand lands low in the glass, the neck
-hushes above it, the glass rings across its whole width, and when you lean
-the phone or turn the glass the sounds move with what you see. A clockwise
-turn of a glass whose sand is below is heard on the left, where its sand
-slides; an anticlockwise one on the right. Laid flat on a table, the phone
-puts the glass on the table in front of you, a little lower, a second later
-(when the glass stands still on the screen, Real motion on); picked up again,
-it stands up again. The completion bowl rings out in
-the room, to the front right and a little further away than the glass. The
-water ambience is wide in front of you, and also behind you, where it is a
-little later and darker.
+- **Off** is the sound as it always was.
+- **Around** places everything and keeps it still. The water is around you:
+  a brook on your left, rain on both sides, the sea beside and behind you,
+  drips here and there with a small echo off the cave wall. The sand falls in
+  a small glass ahead of you, in a quiet room, and single grains land left
+  and right of it. The bowl rings from your front-right, a little low.
+- **Drift** is Around, and the water moves slowly: bubbles drift down the
+  brook, the rain breathes from side to side, waves run in beside you, the
+  waterfall's pool and the drips' trickle sway, and the bowl's ring crosses
+  from right to left as it fades. Nothing moves fast and nothing circles you.
+  Some of it is slight on purpose: the rain moves by about ten degrees, and
+  the low pool and trickle are heard moving more in their colour than in
+  their place.
 
-- **To switch it on**: Tune, Sound, the last row. A moment after the tap
-  (the browser first loads what it needs; the first time takes about a
-  second) the sound crosses over in a third of a second. Switching it off
-  crosses back. Nothing clicks either way, and a bowl that is ringing rings on
-  where it began.
+When you turn it on from Off, the glass slides in from one side into its
+place. The glass and its sand move with what you see: lean the phone or turn
+the glass and its landings move to the side its sand is on; laid flat on a
+table, the phone puts the glass on the table in front of you, a little lower.
+
+What to expect: without head tracking, headphones cannot pin a sound exactly
+in front of you. You will hear the sound around you and the glass ahead as
+well as ordinary headphones allow; some people hear it closer or higher than
+others. Drift with an ambience is the full effect.
+
+- **To turn it on**: Tune, Sound, the last row. A moment after the tap (the
+  browser first renders the water for its places: about a second; for Drift
+  the water first comes in placed, then starts to move a few seconds later)
+  the sound crosses over. Between Around and Drift the water crosses over in
+  three seconds; the bowl takes the new step at its next strike. Nothing
+  clicks, and a bowl that is ringing rings on where it began.
 - Everything else works as it does without it: the volume, the Sand, Bowl
   and Ambience levels, the sand's sound, the ambience and its fade before
   the end, the Rings, Sound in silent mode, the mute button, and the sound
   that carries on while the app is in the background.
-- It is for headphones and earbuds, **both in**. On a speaker, or with one
-  earbud, the sound keeps its level but is coloured and narrower: switch it
-  off there.
-- **With AirPods**: set Spatial Audio to **Off** for the app in Control
-  Centre while this is on (touch and hold the volume control there while the
-  app sounds). Otherwise iOS may place the sound a second time and it turns
+- For the best result, turn off your device's own spatial effect for this
+  app: on iPhone, Spatial Audio (and "Spatialize Stereo") in Control Centre
+  (touch and hold the volume control there while the app sounds); on
+  Windows, "Spatial sound" (Windows Sonic, Dolby Atmos for Headphones) in
+  the sound settings. Otherwise the sound is placed a second time and turns
   boomy and smeared. Whether iOS does this for a home-screen app has still to
-  be tried on an iPhone. On Windows the same goes for Windows Sonic or Dolby
-  Atmos for Headphones.
-- It takes a little more of the processor for sound, about 1.35 times the
-  sound's own work on a PC; on an iPhone it has not been measured yet. A
-  browser that cannot do it leaves the sound as it is.
+  be tried on an iPhone.
+- Open-fit earbuds and open headphones sound most natural; tight in-ear ones
+  work too. Use both ears: on a speaker, or with one earbud in, choose Off.
+- It takes a little more of the processor for sound: on a PC its sound takes about 1.3 times as long to work out, and the water needs a second or three to be ready when you switch it on or change it. On an iPhone
+  it has not been measured yet. Drift holds a little more memory for the
+  water (at most 16 MB). A browser that cannot do it leaves the sound as it
+  is.
 
 ## Browser notes
 

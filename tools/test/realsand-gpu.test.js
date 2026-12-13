@@ -54,7 +54,9 @@
  *          hold let go: none left, the motion object's flat and heading plain fields again, flat true;
  *  HIDDEN  30 s hidden (the glass ends meanwhile), then shown: one transfer moves what is owed,
  *          the audit passes, and the glass empties;
- *  LOSS    the device destroyed mid-run and reported lost: the CPU sand takes over in the same
+ *  LOSS    the device destroyed mid-run from outside the engine, which tells the loss itself with the
+ *          reason 'destroyed' (as a browser that ended its graphics process; until 1.23.0 the engine
+ *          took that for its own destroy() and the case told it by hand): the CPU sand takes over in the same
  *          frame with the ledger's counts, the clock untouched, its canvas shown; Real sand is
  *          rebuilt and takes the sand back;
  *  LIT     the sunlit sand (Tune's Light), on the engine's own canvas. Sunlit: the sand's side toward
@@ -1247,23 +1249,29 @@ async function installRelief(a) {
     await page.evaluate(function () { window.Hourglass.start(); });
     await frames(90);
     var lo = await page.evaluate(function () {
-      var H = window.Hourglass, rs = H.realSand, d = rs.dev, rem = H.timer.rem, top = rs.nTop, total = rs.total;
+      var H = window.Hourglass, rs = H.realSand, d = rs.dev, rem = H.timer.rem, top = rs.nTop, total = rs.total, told = null;
+      // (from 1.23.1 the device tells the loss itself. Destroyed from outside the engine, as a browser
+      // that ended its graphics process does it, it tells the reason 'destroyed' with no message, which
+      // until 1.23.0 the engine took for its own destroy(): this case then called rs._deviceLost by hand
+      // with the reason 'unknown'. No frame runs between: the page's frames are the test's)
+      d.device.lost.then(function (info) { told = { reason: info.reason, message: info.message }; });
       d.device.destroy();
-      // (destroy() reports the reason 'destroyed', which is no loss; a reset graphics chip reports 'unknown')
-      rs._deviceLost(d, { reason: 'unknown', message: 'test: the device was destroyed' });
-      var cpu = H.sim, c = cpu.census();
-      return { cpu: cpu !== rs, rem: H.timer.rem, rem0: rem, top: top, total: total, cTop: c.top, cTotal: c.total, nTop: cpu.nTop,
-        real: document.getElementById('app').classList.contains('real') };
+      return d.device.lost.then(function () {}).then(function () {
+        var cpu = H.sim, c = cpu.census();
+        return { cpu: cpu !== rs, rem: H.timer.rem, rem0: rem, top: top, total: total, cTop: c.top, cTotal: c.total, nTop: cpu.nTop, told: told,
+          real: document.getElementById('app').classList.contains('real'), rstate: JSON.parse(H.realSandReport()).state };
+      });
     });
-    check(lo.cpu && !lo.real, 'LOSS: the CPU sand takes over in the same frame, its canvas shown', JSON.stringify({ cpu: lo.cpu, real: lo.real }));
+    check(lo.told && lo.told.reason === 'destroyed', 'LOSS: the device, destroyed from outside the engine, tells its loss itself, with the reason \'destroyed\'', JSON.stringify(lo.told));
+    check(lo.cpu && !lo.real && lo.rstate === 'lost', 'LOSS: the CPU sand takes over in the same frame, its canvas shown', JSON.stringify({ cpu: lo.cpu, real: lo.real, rstate: lo.rstate }));
     check(lo.rem === lo.rem0, 'LOSS: the clock is untouched', lo.rem0 + ' -> ' + lo.rem);
     check(lo.cTop === lo.top && lo.cTotal === lo.total && lo.nTop === lo.top, 'LOSS: the CPU sand holds the ledger\'s counts (census exact)',
           JSON.stringify({ ledger: [lo.top, lo.total], census: [lo.cTop, lo.cTotal] }));
     await frames(30);
     await page.waitForTimeout(600);
     await shot('7-cpu-after-loss');
-    // the rebuild: after 2 s (virtual), a new device, its pipelines and the adoption (real time), then back
-    await frames(150);
+    // the rebuild: after 30 s (virtual; the session's rule, 2 s until 1.23.0), a new device, its pipelines and the adoption (real time), then back
+    await frames(1860);
     for (var k = 0; k < 120 && (await page.evaluate(function () { var rs = window.Hourglass.realSand; return !!rs && !!rs._lostInfo; })); k++) {
       await frames(6);
       await page.waitForTimeout(1000);

@@ -158,6 +158,10 @@
     // Headphones: Spatial (Tune's Sound tab): the sound engine's stage, the glass heard in front of the
     // listener on headphones. Off as the app comes and for a save from before it; the app never turns it on.
     { id: 'spatial', default: false },
+    // Headphones' Drift (the same row's third step): with the stage on, the water moves slowly around the
+    // listener. On by default, so a save with the stage on and without it (1.23.0's) shows Drift; kept
+    // as it was when the row is set Off.
+    { id: 'spatialDrift', default: true },
     // The long break (Custom's "Long break"; from 1.25.0): ms, 0 off, else whole minutes from 1 to 60. It takes
     // the last rest's place, so it is kept only with a rest and two rounds or more (repair).
     { id: 'longMs', default: 0,

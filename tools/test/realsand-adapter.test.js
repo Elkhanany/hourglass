@@ -453,7 +453,8 @@ var tick = function () { return new Promise(function (r) { setImmediate(r); }); 
     app.attach = async function (extra) {
       // (a test's own engine pumps its own queue: the default is made only when none is given)
       var engine = extra && extra.engine ? extra.engine : makeEngine(env);
-      var real = await RS.RealSand.create(Object.assign({ P: P, cpuSim: cpu, timer: T, glass: glassFor(cpu.geo), engine: engine,
+      // (extra.RS: another copy of the engine's modules, for a control; extra.startOnly: started, not yet adopted)
+      var real = await (extra && extra.RS || RS).RealSand.create(Object.assign({ P: P, cpuSim: cpu, timer: T, glass: glassFor(cpu.geo), engine: engine,
         clock: { wall: function () { return V.wall; }, perf: function () { return V.perf; } }, canvas: { style: {}, width: 1, height: 1 },
         sleep: async function () {}, log: function (s) { if (process.env.VERBOSE) log('      ' + s); },
         onLost: function (info) { app.losses.push(info); app.sim = cpu; app.real = null; },
@@ -464,6 +465,7 @@ var tick = function () { return new Promise(function (r) { setImmediate(r); }); 
       started.then(function () { done = true; }, function (e) { done = true; err = e; });
       while (!done) { V.frame++; env.pump(); await tick(); }
       if (err) throw err;
+      if (extra && extra.startOnly) return real;
       var adopted = real.adopt(); done = false;
       adopted.then(function () { done = true; }, function (e) { done = true; err = e; });
       while (!done) { V.frame++; env.pump(); await tick(); }
@@ -1814,6 +1816,230 @@ var tick = function () { return new Promise(function (r) { setImmediate(r); }); 
   var wokeNL = rNL.isActive();
   await NL.run(100);
   check(wokeNL && NL.env.grains.look.lit === null && rNL.n.errors === 0, 'with no Renderer to give the sunlit tables (the lab, a test) setLight draws on under the soft light: no error, look.lit null');
+
+  /* ------------------------------------------------------------------------------------ *
+   *  7. A lost graphics device, whatever its reason (1.23.1), and the bound in time
+   * ------------------------------------------------------------------------------------ */
+  // A browser whose graphics process was ended tells the page device.lost with reason
+  // 'destroyed' and an empty message while the page lives on: the very reason the device's own
+  // destroy() gives. The engine marks the devices it lets go itself (_letGo) and takes every
+  // other loss as a loss. The controls run copies of the engine's modules with one thing undone.
+  var os = require('os'), url = require('url');
+  async function engineWithout(swaps) {
+    var dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hg-engine-')), found = true;
+    fs.readdirSync(path.join(ROOT, 'realsand')).filter(function (f) { return /\.mjs$/.test(f); }).forEach(function (f) {
+      var src = fs.readFileSync(path.join(ROOT, 'realsand', f), 'utf8');
+      if (f === 'app-sand.mjs') swaps.forEach(function (sw) { if (src.indexOf(sw[0]) < 0) found = false; src = src.split(sw[0]).join(sw[1]); });
+      fs.writeFileSync(path.join(dir, f), src);
+    });
+    var mod = await import(url.pathToFileURL(path.join(dir, 'app-sand.mjs')).href);
+    fs.rmSync(dir, { recursive: true, force: true });
+    return { RS: mod, found: found };
+  }
+  var OLD_RULE = await engineWithout([['if (dev !== this.dev || this.destroyed || dev.letGo) return;', "if (dev !== this.dev || this.destroyed || (info && info.reason === 'destroyed')) return;"]]);
+  async function pumpUntil(app, fn, max) { for (var i = 0; i < (max || 400) && !fn(); i++) { app.V.frame++; app.env.pump(); await tick(); } return fn(); }
+  /** A 10 s glass brought to `state` ('running', 'idle', 'paused', 'done'), then its device lost with reason 'destroyed'. */
+  async function lostWhile(state, mods, seed) {
+    var A = makeApp({ ms: 10000, seed: seed }), asked = [];
+    var r = await A.attach({ RS: mods, afterLoss: function (l) { asked.push(l); return 2000; } });
+    A.calibrate(); A.T.rem = A.T.durationMs;
+    if (state !== 'idle') A.start();
+    if (state === 'running') await A.run(3000);
+    if (state === 'paused') { await A.run(2000); A.T.state = 'paused'; }
+    if (state === 'done') await runGlass(A, 10000, []);
+    if (state !== 'running') await A.run(4000, { until: function () { return r.modes.mode === 'asleep'; } });
+    var sol = A.env.solver;                 // (the rebuild, at once in this test, makes another)
+    var before = { mode: r.modes.mode, top: A.sim.nTop, total: A.sim.total, rem: A.T.rem, runs: sol.runs, live: A.sim === r };
+    A.env.device.loseIt('destroyed', '');
+    await tick(); await tick();
+    var L0 = A.losses[0];
+    return { A: A, r: r, before: before, asked: asked.length, runs: sol.runs,
+      told: A.losses.length === 1 && !L0.lifecycle && !L0.final && L0.message === 'Real sand paused: the graphics chip was reset',
+      cpu: A.sim === A.cpu && A.cpu.nTop === before.top && A.cpu.total === before.total && A.T.rem === before.rem };
+  }
+  var lw = {}, lwOld = {}, states = ['running', 'idle', 'paused', 'done'];
+  for (var si = 0; si < states.length; si++) {
+    lw[states[si]] = await lostWhile(states[si], RS, 401 + si);
+    lwOld[states[si]] = await lostWhile(states[si], OLD_RULE.RS, 401 + si);
+  }
+  var lr = lw.running;
+  check(lr.before.live && lr.told && lr.cpu && lr.asked === 1 && lr.runs === lr.before.runs,
+    'a device lost with reason \'destroyed\' and no message while the glass runs (not the engine\'s own destroy()): onLost at once, before another frame, with "Real sand paused: the graphics chip was reset"; the CPU Sim at the ledger\'s ' + lr.before.top + ' of ' + lr.before.total + ', the clock untouched; the app\'s rule asked once',
+    JSON.stringify({ told: lr.told, cpu: lr.cpu, asked: lr.asked, losses: lr.A.losses }));
+  await runGlass(lr.A, 8000, []);
+  check(lr.A.backs === 1 && lr.A.sim === lr.r && lr.r.n.losses === 1 && lr.r.n.rebuilds === 1, '... rebuilt, it takes the sand back; one loss counted, not a second for the engine letting the dead device go',
+    JSON.stringify({ backs: lr.A.backs, n: { losses: lr.r.n.losses, rebuilds: lr.r.n.rebuilds } }));
+  endOk(lr.A, 'the glass after a device lost with reason \'destroyed\'');
+  ['idle', 'paused', 'done'].forEach(function (st) {
+    var x = lw[st];
+    check(x.before.mode === 'asleep' && x.before.live && x.told && x.cpu && x.runs === x.before.runs,
+      'the same loss while the glass is ' + (st === 'done' ? 'finished' : st) + ', the engine asleep (no run is made, so no rule that counts runs can see it): onLost at once, the CPU Sim at ' + x.before.top + ' of ' + x.before.total + ', the clock untouched',
+      JSON.stringify({ mode: x.before.mode, told: x.told, cpu: x.cpu, losses: x.A.losses }));
+  });
+  check(OLD_RULE.found && states.every(function (st) { return lwOld[st].before.live && lwOld[st].A.losses.length === 0 && lwOld[st].A.sim === lwOld[st].r; }),
+    '... and with the rule of 1.23.0 (a loss whose reason is \'destroyed\' is not one) the same four are not told: the engine stays the sim on a dead device (control)',
+    JSON.stringify(states.map(function (st) { return [st, lwOld[st].A.losses.length]; })));
+
+  // the engine's own destroy() at each of its four sites is not reported as a loss
+  var own = { asked: 0, lost: 0 }, ownOpts = { afterLoss: function () { own.asked++; return 2000; }, onLost: function () { own.lost++; } };
+  var O1 = makeApp({ ms: 10000, seed: 411 }), o1 = null;
+  O1.env.fallback = true;
+  try { await O1.attach(ownOpts); } catch (e) { o1 = e; }
+  var o1d = O1.env.device;
+  await tick(); await tick();
+  var O2 = makeApp({ ms: 10000, seed: 412 }), o2 = null, engO2 = makeEngine(O2.env);
+  engO2.Solver = { create: async function () { throw new Error('g2p2g: 12:3 unresolved identifier'); } };
+  try { await O2.attach(Object.assign({ engine: engO2 }, ownOpts)); } catch (e) { o2 = e; }
+  await tick(); await tick();
+  var o2gone = O2.realObj._gone, o2d = O2.env.device;
+  var O4 = makeApp({ ms: 10000, seed: 414 }), r4 = await O4.attach(ownOpts);
+  O4.calibrate(); O4.T.rem = O4.T.durationMs; O4.start(); await O4.run(1000);
+  var o4d = O4.env.device;
+  r4.destroy();
+  await tick(); await tick();
+  var ownBefore = own.asked + own.lost;
+  // (the third site: a loss already known, an 'unknown' one here; the engine then lets the dead device go)
+  var O3 = makeApp({ ms: 10000, seed: 413 }), o3n = { asked: 0 }, r3 = await O3.attach({ afterLoss: function () { o3n.asked++; return 2000; } });
+  O3.calibrate(); O3.T.rem = O3.T.durationMs; O3.start(); await O3.run(1000);
+  var o3d = O3.env.device;
+  o3d.loseIt('unknown', 'reset');
+  await tick(); await tick(); await tick();
+  check(o1 && o1.code === 'fallback' && o1d.destroyed && o2 && o2.code === 'compile' && o2d.destroyed && o2d.letGo !== true && O2.realObj.dev.letGo === true && !o2gone &&
+    o4d.destroyed && r4.dev.letGo === true && !r4._gone && ownBefore === 0 && o3d.destroyed && O3.losses.length === 1 && o3n.asked === 1 && r3.n.losses === 1,
+    'the engine\'s own destroy() is no loss at any of its four sites: a software adapter refused (\'fallback\'), a start that failed (\'compile\', not \'lost\'), destroy(), and the dead device let go after a loss (one loss, asked of the app once): each device marked as let go, nothing told',
+    JSON.stringify({ codes: [o1 && o1.code, o2 && o2.code], gone: [o2gone, r4._gone], told: ownBefore, third: [O3.losses.length, o3n.asked, r3.n.losses] }));
+  // (control: without the mark, the device the engine let go after a failed start is taken for one lost by the browser)
+  var NO_MARK = await engineWithout([['    dev.letGo = true;\n', '']]);
+  var O5 = makeApp({ ms: 10000, seed: 412 }), engO5 = makeEngine(O5.env);
+  engO5.Solver = engO2.Solver;
+  try { await O5.attach({ engine: engO5, RS: NO_MARK.RS }); } catch (e) { /* ('compile') */ }
+  await tick(); await tick();
+  check(NO_MARK.found && O5.realObj._gone === true, '... and without the mark the device let go after the failed start is taken for a loss (control)', String(O5.realObj._gone));
+
+  // the app's rule for the session (opts.afterLoss): it may say wait longer, and it may say no more
+  var slept = [], W1 = makeApp({ ms: 10000, seed: 421 });
+  var rW1 = await W1.attach({ afterLoss: function () { return 30000; }, sleep: async function (ms) { slept.push(ms); } });
+  W1.calibrate(); W1.T.rem = W1.T.durationMs; W1.start(); await W1.run(1000);
+  slept.length = 0;
+  W1.env.device.loseIt('destroyed', '');
+  await tick(); await tick();
+  var W2 = makeApp({ ms: 10000, seed: 422 }), rW2 = await W2.attach({ afterLoss: function () { return -1; } });
+  W2.calibrate(); W2.T.rem = W2.T.durationMs; W2.start(); await W2.run(1000);
+  var w2dev = W2.env.device;
+  w2dev.loseIt('destroyed', '');
+  await W2.run(3000);
+  check(slept[0] === 30000 && W2.losses.length === 1 && W2.losses[0].final && /it will try again next launch/.test(W2.losses[0].message) && rW2.n.rebuilds === 0 && W2.env.device === w2dev && W2.sim === W2.cpu,
+    'the app\'s rule decides when a new device is made: told 30 s, the engine waits 30 s for its rebuild (not its own 2 s); told no more, the loss is final ("' + (W2.losses[0] && W2.losses[0].message) + '"), no device is made',
+    JSON.stringify({ slept: slept, final: W2.losses[0] && W2.losses[0].final, rebuilds: rW2.n.rebuilds }));
+
+  // a device lost while the engine starts or adopts is a loss ('lost'), not a failure of the engine
+  async function lostInStart(where, mods, settles) {
+    var S = makeApp({ ms: 10000, seed: 431 }), eng = makeEngine(S.env), err = null, asked = 0;
+    var dead = function () { return settles ? Promise.reject(new Error('the device is lost')) : new Promise(function () {}); };
+    if (where === 'pipelines') {
+      var create = eng.Solver.create;
+      eng.Solver = Object.assign(function () {}, { create: async function (d) { S.env.device.loseIt('destroyed', ''); if (settles) throw new Error('createShaderModule: the device is lost'); return new Promise(function () {}); } });
+    }
+    if (where === 'selftest') {
+      var run = eng.Solver.prototype.run, n = 0;
+      eng.Solver.prototype.run = function () { if (++n === 1) { S.env.device.loseIt('destroyed', ''); return dead(); } return run.apply(this, arguments); };
+    }
+    if (where === 'settle') {
+      var cd = eng.createDevice;
+      eng.createDevice = async function () {
+        var d = await cd(), done = d.device.queue.onSubmittedWorkDone, k = 0;
+        d.device.queue.onSubmittedWorkDone = function () { if (++k === 3) { d.device.loseIt('destroyed', ''); return dead(); } return done(); };
+        return d;
+      };
+    }
+    var p = S.attach({ engine: eng, RS: mods, afterLoss: function () { asked++; return -1; } }).then(function () { return 'started'; }, function (e) { err = e; return 'threw'; });
+    var out = await Promise.race([p, new Promise(function (r) { setTimeout(function () { r('hung'); }, 1500); })]);
+    return { out: out, code: err && err.code, capability: err && err.capability, asked: asked, started: !!(S.realObj && S.realObj.started), let: !!(S.env.device && S.env.device.destroyed) };
+  }
+  var NO_LOST = await engineWithout([
+    ["await Promise.race([this._startOn(perf), this._lostP.then(() => { throw startError('lost', 'The graphics chip was reset while Real sand started'); })]);", 'await this._startOn(perf);'],
+    ["if (e && e.code !== 'lost' && e.code !== 'stamp' && e.code !== 'hidden' && await this._wasLost()) e = startError('lost', 'The graphics chip was reset while Real sand started', false, e);", ''],
+    ['if (!(await this._wasLost())) throw e;', 'throw e;'],
+    ['await Promise.race([this.device.queue.onSubmittedWorkDone().catch(() => { failed = true; }), this._lostP]);', 'await this.device.queue.onSubmittedWorkDone();']]);
+  var lsRows = [], lsOk = true, lsCtl = [];
+  var wheres = ['pipelines', 'selftest', 'settle'];
+  for (var wi = 0; wi < wheres.length; wi++) for (var se = 0; se < 2; se++) {
+    var g = await lostInStart(wheres[wi], RS, !!se), c = await lostInStart(wheres[wi], NO_LOST.RS, !!se);
+    lsRows.push(wheres[wi] + (se ? ' (the dead device\'s work fails)' : ' (it is never answered)') + ': ' + g.out + ' \'' + g.code + '\'');
+    if (!(g.out === 'threw' && g.code === 'lost' && g.capability === false && g.let)) lsOk = false;
+    lsCtl.push(c.out === 'threw' ? c.code : c.out);
+  }
+  check(lsOk, 'a device lost (reason \'destroyed\') while the engine builds its pipelines, runs its self-test or settles the first bed: start() or adopt() throws \'lost\' (retried, not counted as a failure of the engine), whether the dead device\'s work fails or is never answered, and the device is let go:\n        ' + lsRows.join('\n        '));
+  check(NO_LOST.found && lsCtl.every(function (x) { return x !== 'lost'; }) && lsCtl.indexOf('compile') >= 0 && lsCtl.indexOf('selftest') >= 0 && lsCtl.indexOf('hung') >= 0,
+    '... and without those four lines the same losses are engine failures or a start that never ends (control): ' + lsCtl.join(', '));
+
+  // the settle after a fill: runs of 8 substeps, each awaited, and nothing committed while the page is hidden
+  async function settleHidden(mods) {
+    var H2 = makeApp({ ms: 10000, seed: 441 });
+    H2.env.recordSets = [];
+    var r = await H2.attach({ RS: mods, startOnly: true });
+    var runs0 = H2.env.solver.runs, done = false;
+    r.setHidden(true);
+    r.adopt().then(function () { done = true; }, function () { done = true; });
+    await pumpUntil(H2, function () { return done; }, 120);
+    var hiddenRuns = H2.env.solver.runs - runs0, doneHidden = done;
+    H2.env.recordSets.length = 0;
+    r.setHidden(false);
+    await pumpUntil(H2, function () { return done; }, 400);
+    var steps = H2.env.recordSets.map(function (x) { return x.steps; });
+    return { hiddenRuns: hiddenRuns, doneHidden: doneHidden, done: done, ready: r.ready, steps: steps, sum: steps.reduce(function (a, b) { return a + b; }, 0) };
+  }
+  var sh = await settleHidden(RS);
+  var NO_WAIT = await engineWithout([['      if (this.hidden) { await this._visible(); continue; }\n', ''], ['const n = Math.max(1, Math.min(SETTLE_RUN, this.pace.slow, left));', 'const n = Math.min(SET.cap, left);']]);
+  var shOld = await settleHidden(NO_WAIT.RS);
+  check(sh.hiddenRuns === 0 && !sh.doneHidden && sh.done && sh.ready && sh.steps.length === 24 && sh.steps.every(function (x) { return x === 8; }) && sh.sum === 192,
+    'the settle after a fill commits nothing while the page is hidden (0 runs in 120 frames, adopt() waits); in view again it settles the 0.4 s in ' + sh.steps.length + ' runs of 8 substeps (' + sh.sum + ' in all), each awaited, and is ready',
+    JSON.stringify(sh));
+  check(NO_WAIT.found && shOld.hiddenRuns === 8 && shOld.doneHidden, '... and as it was (runs of 24, no wait) the whole settle is committed while hidden (control)', JSON.stringify({ runs: shOld.hiddenRuns, done: shOld.doneHidden }));
+
+  // the bound in time: a chip whose substep takes msStep (the work done that many frames later, one buffer after another)
+  async function paced(msStep, mods) {
+    var G = makeApp({ ms: 10000, seed: 451 }), eng = makeEngine(G.env), free = 0, last = 0, bufs = [];
+    G.env.recordSets = [];
+    if (msStep) {
+      var cd = eng.createDevice;
+      eng.createDevice = async function () {
+        var d = await cd(), done = d.device.queue.onSubmittedWorkDone;
+        d.device.queue.onSubmittedWorkDone = function () {
+          if (!G.timed) return done();      // (the start and the settle: the test's clock stands still)
+          var st = G.env.recordSets.length ? G.env.recordSets[G.env.recordSets.length - 1].steps : 0, start = Math.max(G.V.perf, free);
+          free = start + msStep * st + 2;
+          var at = free;
+          bufs.push({ t: G.V.perf, steps: st, work: msStep * st });
+          return new Promise(function (r) { var id = setInterval(function () { if (G.V.perf >= at) { clearInterval(id); r(); } }, 0); });
+        };
+        return d;
+      };
+    }
+    var r = await G.attach({ engine: eng, RS: mods });
+    G.calibrate(); G.T.rem = G.T.durationMs; G.start();
+    G.timed = true;
+    var from = G.V.perf, n0 = G.env.recordSets.length;
+    await G.run(msStep ? 20000 : 6000);
+    var live = G.env.recordSets.slice(n0).filter(function (x) { return x.steps > 0; }).map(function (x) { return x.steps; });
+    // (the first two buffers are committed before anything is measured: the bound is learnt from them)
+    var mine = bufs.filter(function (b) { return b.t >= from; }), late = mine.slice(2);
+    if (process.env.VERBOSE) log('      buffers at ' + msStep + ' ms a substep (ms:substeps): ' + mine.map(function (b) { return Math.round(b.t - from) + ':' + b.steps; }).join(' '));
+    return { slow: r.pace.slow, cuts: r.pace.slowCuts, slowest: r.pace.slowest, steps: live, first: mine.length ? Math.max(mine[0].work, mine[1] ? mine[1].work : 0) : 0,
+      lateMax: late.length ? Math.max.apply(null, late.map(function (b) { return b.work; })) : 0, lateN: late.length, errors: r.n.errors };
+  }
+  var NO_CAP = await engineWithout([['_capFrame() { return Math.max(1, Math.min(Rate.capNow(SET, this.rate), this.pace.budget, this.pace.slow)); }',
+    '_capFrame() { const c = Rate.capNow(SET, this.rate); return Number.isFinite(this.pace.budget) ? Math.max(1, Math.min(c, this.pace.budget)) : c; }'],
+    ['const most = Math.min(this.pace.budget, this.pace.slow);', 'const most = this.pace.budget;']]);
+  var fast = await paced(0, RS), fastOld = await paced(0, NO_CAP.RS);
+  check(fast.slow === Infinity && fast.cuts === 0 && fast.slowest < 250 && fast.steps.length > 250 && fast.steps.join() === fastOld.steps.join(),
+    'a chip whose frames are done within 250 ms: the bound in time is never set (slowest frame ' + f1(fast.slowest) + ' ms), and the ' + fast.steps.length + ' frames of a running glass have the very substeps of the engine without it',
+    JSON.stringify({ slow: fast.slow, cuts: fast.cuts, same: fast.steps.join() === fastOld.steps.join() }));
+  var slowC = await paced(100, RS), slowCOld = await paced(100, NO_CAP.RS);
+  check(slowC.first > 300 && slowC.lateN > 10 && slowC.lateMax <= 300 && Number.isFinite(slowC.slow) && slowC.slow >= 1 && slowC.errors === 0,
+    'a chip that takes 100 ms a substep: the first two buffers, committed before anything is measured, hold ' + Math.round(slowC.first) + ' ms of work; none after them holds over 300 ms (the most: ' + Math.round(slowC.lateMax) + ' ms in ' + slowC.lateN + ' buffers; at most ' + slowC.slow + ' substeps a frame at the end)',
+    JSON.stringify({ slow: slowC.slow, cuts: slowC.cuts, first: slowC.first, lateMax: slowC.lateMax, lateN: slowC.lateN }));
+  check(NO_CAP.found && slowCOld.lateMax > 300, '... and without the bound the same chip is given buffers of up to ' + Math.round(slowCOld.lateMax) + ' ms after them (control)', JSON.stringify({ lateMax: slowCOld.lateMax, lateN: slowCOld.lateN }));
 
   // the control: the same delta glass on a neck that passes too little sand for its pace (60 points a
   // second where it needs about 170) must end late, and be found out

@@ -129,7 +129,7 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   for every `from` the app has, which must come up with something other
   than the default; the Time tab's two records (`quick` then `endsAt`,
   right after the Sound tab's five, "1,5,10,15,30,60" and
-  false by default, followed only by the background, the sand's light, Headphones: Spatial and 1.25.0's three): saves of
+  false by default, followed only by the background, the sand's light, Headphones' two records and 1.25.0's three): saves of
   1.13.0, 1.10.0 and 1.15.0 come up with both defaults and every other
   setting as they give them, good sets of six (two the same, all 99) are
   kept, and eighteen bad ones (five or seven counts, a nought, 100, a
@@ -142,20 +142,29 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   1.20.0 come up sunlit with every other setting as they give them, 'soft'
   is kept, eight other values are sunlit and saved so; a store that keeps
   any value, one that is soft by default and one with it before the
-  background must fail); `spatial` (Headphones: Spatial), the 46th record,
-  right after the sand's light: off by default and for saves of 1.13.0,
-  1.10.0, 1.20.0 and 1.22.1, on and off kept, anything else off and saved so
-  (a store with it on by default, one with it before the background, one
-  with it before the sand's light and one without it must fail); the three
-  records of 1.25.0 after it, in their order, each with stores that have
-  one thing wrong and must fail: `longMs` (the long break, the 47th: 0 by
-  default and for a save from before it, whole minutes from 1 to 60 kept,
-  anything else 0, and none without a rest and two rounds or after a
-  `?t=`), `restSound` (the sound at rest, the 48th: 'soft' by default and
-  for a save from before it, 'birds' kept, anything else 'soft' and saved
-  so) and `pattern` (the 49th and last: nothing by default, each of the nine
-  ids kept, anything else nothing, among them a name in another case, the
-  row's own name and a name every object has; a `?t=` ends it);
+  background must fail); `spatial` (Headphones on: Around or Drift), the
+  46th record, right after the sand's light and before only `spatialDrift`
+  and 1.25.0's three: off by default and for saves of 1.13.0, 1.10.0, 1.20.0
+  and 1.22.1, on and off kept, anything else off and saved so (a store with
+  it on by default, one with it before the background, one with it before
+  the sand's light and one without it must fail); `spatialDrift` (Drift
+  rather than Around), the 47th record, right after `spatial` and before
+  only 1.25.0's three: on by default, with no version step, so saves of
+  1.13.0, 1.10.0, 1.22.1 and 1.23.0 (the stage on, and off) come up with it
+  on and every other setting as they give them (a save of 1.23.0 with the
+  stage on shows Drift), on and off kept, seven other values (a word, a
+  number, null, an array, an object) on and saved so (a store with it off by
+  default, one with it before `spatial`, one without it and one whose record
+  is not a boolean must fail); the three records of 1.25.0 after it, in
+  their order, each with stores that have one thing wrong and must fail:
+  `longMs` (the long break, the 48th: 0 by default and for a save from
+  before it, whole minutes from 1 to 60 kept, anything else 0, and none
+  without a rest and two rounds or after a `?t=`), `restSound` (the sound at
+  rest, the 49th: 'soft' by default and for a save from before it, 'birds'
+  kept, anything else 'soft' and saved so) and `pattern` (the 50th and last:
+  nothing by default, each of the nine ids kept, anything else nothing,
+  among them a name in another case, the row's own name and a name every
+  object has; a `?t=` ends it);
   the names (every `settings.…` in `app.js` is a record,
   every record but the version is named there, none is read by a computed
   name); `bindSwitch` (the loaded value shown as it binds; then set, save
@@ -271,7 +280,21 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   each saving `spatial` and telling the sound engine `setSpatial`), after
   the Bowl level's, and `spatial` in the last save; the reset link's second
   tap saves only what it changes, and the switch is off by then, so its
-  entry is as it was. No other entry changed. Both were made again
+  entry is as it was. No other entry changed. Both were made again for
+  release 1.23.1, engine build 12: the stamp "12" for "11" wherever a save
+  holds it (twelve places in the boot trace, one in the Tune trace), and
+  nothing else. Both were made again for
+  release 1.24.0, Headphones: Off, Around or Drift: in the boot trace one
+  call more per boot, `audio.setDrift(true)` (six), and the key
+  `spatialDrift` (true) at the end of the twelve full saves; in the Tune
+  trace the two Headphones entries become three in the same place (Around:
+  saves `spatial` true and `spatialDrift` false, tells the engine
+  `setDrift(false)` then `setSpatial(true, {arrive: true})`; Drift: saves
+  `spatialDrift` true, `setDrift(true)`, `setSpatial(true, {arrive:
+  false})`; Off: saves `spatial` false, `setDrift(true)`, `setSpatial(false,
+  {arrive: false})`), one `setDrift(true)` more in each boot after the
+  walk's reloads, and `spatialDrift` in the last save. No other entry
+  changed. Both were made again
   twice for release 1.25.0, as its three records came. First for the long
   break: the key `longMs` (0) at the end of every full save, and nothing
   else. Then for the sound of a rest and the pattern together: the
@@ -286,7 +309,12 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   its entry is as it was. No other entry changed. The Tune trace was made
   again for 1.25.0's sound fixes: in the entry At rest: Birds one call
   more, `audio.auditionBirds` after `prepareRest` (Birds pressed is heard
-  for about 8 seconds). No other entry changed. A traced page is at
+  for about 8 seconds). No other entry changed. Both were made again for
+  1.25.0 after joining 1.24.0, from the joined tree: against 1.24.0's they
+  differ only by 1.25.0's changes above (its three keys after
+  `spatialDrift`, `setRestSound` in every boot, the At rest entries after
+  the three Headphones entries), and against 1.25.0's before the join only
+  by 1.23.1's and 1.24.0's above. A traced page is at
   noon (the recorder sets the hour of `new Date()`), so Daytime traces the
   same at any hour of the run.
   The two traces use three ports: the suite's own and the next two.
@@ -513,117 +541,82 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   are starts. Its controls are copies of `app.js` handed to a fresh page:
   one that never tells the engine, one that tells it whenever the glass is
   set running, one that takes every start from paused for a resume.
-- `audio-spatial`: the stage (`setSpatial`, Tune's *Headphones: Spatial*;
-  off as the app comes), offline renders as `audio-levels` makes them, fed
-  frame by frame as `app.js` feeds the engine. Every check has a control
-  that must fail. **Run it alone** (its COST group times renders).
+- `audio-spatial`: the stage (`setSpatial` and `setDrift`, Tune's
+  *Headphones: Off, Around or Drift*; Off as the app comes), offline renders
+  as `audio-levels` makes them, fed frame by frame as `app.js` feeds the
+  engine. A scene is on Drift unless it is given `drift: false` (Around);
+  the sand is the same on both, the bowl's checks are made on Around, the
+  water's NOSELF on both. Every check has a control that must fail; the
+  controls of the checks new in 1.24.0 fail on 9426982 (the release before)
+  or, for Drift's movement, on Around. **Run it alone** (its COST group
+  times renders). The checks are listed, with their controls, at the head of
+  the file; in short:
   - OFF: with the switch untouched, and switched on and then off before
-    anything plays, the sand mix at Sand level 100 is the base engine's
-    (`HOURGLASS_SPATIAL_BASE`, default 83273ab, release 1.22.1) to within what a render here
-    differs from itself (two renders of the same engine differ by about
-    -92 dB; the check allows that plus 3 dB, and at most -80 dB: bit for bit
-    is `audio-identity`'s); and switched on while it plays, then off, the mix is the base
-    engine's again a second and a half later (the controls: a gain of 0.99,
-    and the stage left on).
-  - LEVEL, MONO, CLIP: every character of the registry at 60 and 300 grains
-    a second within 1 dB of itself without the stage, every octave from
-    250 Hz to 8 kHz within 2.5 dB, L+R folded to one channel within 1 dB of
-    the same fold, and at full volume nothing into the end of the soft
-    clipper's curve (the control: the stage without its correction EQ is out
-    of the octaves). IMAGE: the default character's ears correlate between
-    0.15 and 0.6 (the control: every bar into one speaker dead ahead).
-  - PLACE: a lone grain at +0.6 across the glass is right, at -0.6 left, the
-    two mirrors within 1 dB; with the glass turned almost half round the same
-    grain is left, where it is seen (the control: fed its place as heard
-    rather than its place in the glass, it is turned twice and heard right);
-    the glass leaned -0.6 and +0.6 rad moves the landings by over 80 µs and
-    4 dB. TURN: in the classic Sim (in Node), where the moving grains of a
-    clockwise and an anticlockwise turn are seen, with the sand below and
-    above, and that `app.js`'s `slideBulb()` (read from the file) puts the
-    slide on their side in each (the control: the engine's rush pan without
-    the stage, by the sine of the angle, is on the other side); and the slide
-    a quarter turn either way heard on that side (the control: the slide put
-    in the other bulb).
-  - STILL: ten seconds of a steady glass schedule no gain of the stage and
-    set no panner after it is built (the control: placing every frame), and
-    the end of a turn (half a turn back to nothing, the glass's ends swapped)
-    moves neither ear's level by a decibel (the control: a stage that does not
-    swap its ends with the glass). POSE: the phone laid on its back or its
-    face for over a second lowers every bar (more of its gains into the
-    ring's lower row), not before the second is up, the level within 1.5 dB
-    (the control: half way down, nothing moves); where the app says whether
-    the phone lies flat (`flat`, 1.22.1's rule, by which a flat phone leaves
-    the glass standing), that decides: laid flat and then lifted 40 degrees,
-    held again by the app's rule, the glass stands again a second later (the
-    control: by the pose alone the same lift leaves it lying).
-  - WATER: each ambience of the registry is played from loops rendered for
-    the stage, within 1 dB of itself without it, the ears correlating under
-    0.6 or no more than its own two channels do, with as many sources as
-    without the stage and no panner of its own; a click in a loop's left
-    channel arrives from the front left and again later, quieter and darker
-    (the control: rendered without the two directions behind); two tones
-    played round a rendered loop for 8 s leave nothing above 3 kHz, so the
-    loop closes without a click (the control: rendered from its start, not
-    going round); the fade before the end and the Ambience level take the
-    water down as without the stage, within 0.5 dB (the control: water sent
-    round its bus); another ambience chosen with the stage on is rendered
-    and played placed, within 1 dB, and the one before lets its rendered
-    loops go; the water chosen away (None) in the middle of the stage's
-    crossover to its placed loops fades as it does once the crossover is
-    over, 25 dB down a second later and 45 dB two seconds later (the
-    control: the engine as at 2c9b67a, whose crossover brought it back up
-    under the fade, then cut it with a click).
-  - BOWL: within 1 dB of the bowl without the stage at Bowl 50 and 100, and
-    rung again 8 s later; heard to the right and steady, its fundamental's
-    place moving by no more than 100 µs and 1 dB from second to second and
-    its ITD staying within 100 µs by the quarter second (the control: its two
-    channels each to a speaker of its own beat between the two); its place
-    joins the output chain when a bowl rings and has left it a second after
-    the last (the control: a place that never leaves); a bowl stopped falls
-    silent; and the switch thrown while a bowl rings leaves it where it began
-    (level within 0.5 dB, place within 50 µs, no click), its place let go
-    once it has rung out.
-  - SWITCH: on and off under a steady tone, and thrown about (off while it
-    crosses in, on, off, on, off), leaves no step louder than -40 dBFS above
-    4 kHz, and afterwards the tone is as it was (the control: no crossfade);
-    ten times thrown with a brook playing leaves as many connections as
-    before, the same number into the bus, the Sand level, the output chain
-    and the ambience's bus, no stage and no rendered loops (the control: a
-    stage taken down without letting go of its nodes); the Sound volume and
-    the Sand level take the sand down as without the stage, within 0.5 dB,
-    and the Sand level set with the stage on is the sand's after it is
-    switched off (the control: a Sand level that moves only the old gain);
-    another character chosen with the stage on sounds as a glass that began
-    with it (the control: a correction that stays the first character's);
-    Sound in silent mode sets the page's audio session as ever and does not
-    touch the sound (the control: an engine that leaves the session alone).
-  - HIDDEN: `hold()` and then no `update()` for seven seconds keeps the
-    glass sounding with the stage on, within 1.5 dB of the same hold without
-    it (the control: no `hold()`, silence), and the switch thrown under the
-    hold, either way, sounds as a held glass that was on, or off.
-  - FAIL: on a context of its own rate, a room render that fails is not
-    kept: switched on again once the browser is fine, the stage is built,
-    its room rendered anew; a stage wanted but not built is tried again
-    once as the next glass starts (`begin()`) and once as the context comes
-    to running, and never by itself (renders that always fail: one more for
-    the start, one more for the resume, none a second later). The control:
-    the engine as at 2c9b67a (`HOURGLASS_SPATIAL_AUDIO`,
-    `HOURGLASS_SPATIAL_ONLY=fail`) fails all three.
-  - START (only where the engine has `begin()`, the sound coming in gently
-    at a start): the water's rise and the sand's are the same with the stage
-    on, within 1 dB and 1.5 dB at four moments each, and the switch thrown in
-    the middle of a rise does not jump it (the controls: water round its bus,
-    and a start with no rise for the sand).
+    anything plays, the sand mix is the base engine's (`HOURGLASS_SPATIAL_BASE`)
+    to within what a render here differs from itself; switched on while it
+    plays and off again, the base engine's a second and a half later. Bit
+    for bit is `audio-identity`'s (`--base 9426982`).
+  - The sand: LEVEL (within 1 dB of itself without the stage, every
+    character, 60 and 300 grains a second; nothing into the end of the soft
+    clipper), EQFIT (the correction within 1.5 dB rms of the diffuse field
+    turned over), SLOPE (the frontal cue kept, 0.75 or more), LOUD (each
+    character within 1 LU of Off), ROOM (ROOMIACC, DRR 6..10 dB, REFL), ILD50
+    (single landings left and right of the glass, twice 9426982's),
+    LANDSHARE, LEAN (8 dB or more, the glass still in front), ARRIVE (in
+    from the right when switched on by hand, no click), NOSELF (a steady
+    glass does not wander: five seeds, 90 s each; the controls a slow sweep
+    and the landings swayed), PLACE and TURN, IMAGE, MONO, STILL, POSE.
+  - WATER: each ambience from loops rendered for the stage, within 1 dB of
+    itself, wide, with no more nodes than without the stage, at most 16 MB
+    (MEM); SCENE, FRONTFREE, XOVER, XMID, XLOW, LOWIACC, BANK, DRIPS,
+    DRIPREP; NOSELF and NOSELF-OCEAN (on Around the placed water stands
+    still, by its level difference, the brook's bloops alone by their ITD
+    and the waterfall's pool alone by its tilt too; on Drift each moving layer is found out by the same check, its
+    control); CLICK at the crossovers; the fade, the Ambience level and a
+    change of ambience as without the stage.
+  - BOWL (Around): within 1 dB of the bowl without the stage, to the right
+    and steady, its place in the mix only while it rings, stopped by a tap,
+    the switch thrown while it rings leaves it where it began.
+  - DRIFT (Drift against Around, each control Around): DRIFT-BROOK, the
+    bubbles' ITD (300..700 Hz) moves 200 µs or more over 90 s; DRIFT-RAIN,
+    the rain's ILD (2..8 kHz) 0.8 dB or more; DRIFT-POOL and DRIFT-TRICKLE,
+    over 70 % of their sway (measured against still renders at the path's
+    two ends); DRIFT-OCEAN, the surf's crests run outward, 300 µs or more and
+    steadily, in four of six waves; DRIFT-BOWL, the bowl from the right
+    (300 µs or more in its first seconds) to the left (-150 µs or less).
+    SPEED: as rendered, 3 degrees a second or less (the crests 9), the
+    bowl's glide 20 steps a second or less and from +55 to -30 degrees (the
+    controls: the paths three times as wide, the glide in a third of the
+    time). MEM: on Drift and with the step changed Around -> Drift -> Around
+    while the water plays, 16 MB or less at most, the step left let go of
+    (the control: the rain's loop twice as long). CLICK: Off -> Around ->
+    Drift -> Around -> Drift -> Off under a tone placed in a swaying layer,
+    no step over -40 dBFS above 4 kHz (the control: no crossfade); the
+    bowl's glide adds nothing above 8 kHz, within 1 dB of Around (the
+    control: the one panner moved while it is heard).
+  - SOAK: ten minutes on Drift in the harness (the brook, a turn through
+    Around, the rain; a bowl every 20 s, struck again 1.5 s into its glide):
+    the last minute of each water renders in at most 1.15 times its first,
+    each minute's level within 0.5 dB, the same connections after each
+    crossing (the bowl's own voices aside: each strike's oscillators stay
+    connected to its gain, Off too, and go with it), no more steps to come
+    on the bowl's panners than one strike gives. Controls: a crossing that
+    never lets go of the old loops; the water creeping up 0.2 dB a minute;
+    strikes that do not clear the steps first. It takes about an hour.
+  - SWITCH, HIDDEN, FAIL, START as before: no step over -40 dBFS when the
+    switch is thrown about, nothing left connected after ten throws, the
+    volume and levels as without the stage, a held glass sounding, a failed
+    room render tried again only at a start or a resume, the gentle start.
   - COST: ten seconds of a running glass (60 grains a second) render with
     the stage on in at most 1.4 times the time without it, alone and with a
     brook: nine rounds taken in turn, the order moved on by one each round
     and turned round every other round, each render against its own round's
     render without the stage, and the median of the nine; every round's
-    times and ratios are printed as INFO lines (the control: the
-    water played live through four panners of its own and the bowl's place
-    never leaving the mix costs more). A timing: it holds on a machine that
-    does nothing else, and other work on the machine moves it by a tenth
-    either way.
+    times and ratios are printed as INFO lines (the control: the water
+    played live through four panners of its own and the bowl's place never
+    leaving the mix costs more). A timing: it holds on a machine that does
+    nothing else, and other work on the machine moves it by a tenth either
+    way.
 
   Headless Chromium now and then never finishes an offline render that has
   HRTF panners in it. It happens when the render has to wait for the browser
@@ -640,8 +633,9 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   its room only once its live speakers are heard to sound, and gives up
   after 8 s. `HOURGLASS_SPATIAL_PRINT=1` prints every measure and the
   residuals `STAGE.tone` is set from; `HOURGLASS_SPATIAL_ONLY=<regexp>` runs
-  only those groups (off, level, place, turn, image, still, water, bowl,
-  switch, hidden, pose, start, cost); `HOURGLASS_SPATIAL_AUDIO=<file>` holds
+  only those groups (off, level, eq, loud, room, ild, landshare, arrive,
+  sandstill, place, turn, image, still, pose, water and its parts, bowl,
+  drift, soak, switch, hidden, fail, start, cost); `HOURGLASS_SPATIAL_AUDIO=<file>` holds
   another copy of `sound/audio.js` to the suite (a merge being tried).
 - `audio-rest`: the sound of a rest (`setRest`, `setRestSound`,
   `prepareRest`; Tune's *At rest*), offline renders at 48 kHz fed every
@@ -654,7 +648,7 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   ahead (a hidden page) at its time, ten calls what one makes, and the same
   end said again from a clock a few milliseconds off (the page's against the
   context's) sets nothing again wherever it falls. BIRDS: under
-  8 MB, never on the stage with Headphones: Spatial on, fades τ 1.0 s in and
+  8 MB, never on the stage with Headphones on (Around or Drift), fades τ 1.0 s in and
   0.5 s out then exactly 0, Pause closes their course, the Ambience slider
   moves them, eleven phrases all different, the first and last 0.1 s of
   every slot silent (both seams of the loop among them), none made before
@@ -918,7 +912,7 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   stream's flow from the grains released, landings after their fall, events
   in range, poured sand landing in the top bulb, and of the bed, in a glass
   that is not moved, nothing: no thumps, slams or slides, no landing buzz;
-  and the sound's stage, Headphones: Spatial, fed from the GPU sand as from
+  and the sound's stage, Headphones (Around or Drift), fed from the GPU sand as from
   the classic every frame: the turn, the upper bulb's share, the slide's
   bulb, `flat`, the rush and the leak in the glass, and each landing in the
   glass's own frame, the place heard turned back; 1.22.1's tree, run with
@@ -957,7 +951,7 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   which a headless Chromium refuses), let go while hidden and taken back,
   and every gap caught up by a transfer, also one past the end; the
   graphics chip lost while hidden (silent, rebuilt on return), in view (the
-  toast, rebuilt after 2 s), and a second time within 10 minutes (the CPU
+  toast, rebuilt after 30 s, the session's rule from 1.23.1), and a second time within 10 minutes (the CPU
   sand for the session, nothing counted), lost just after the engine adopted
   the sand or just after a rebuild handed it back (never handed to the lost
   engine), and a rebuild that finds no device; the Sand tab's colophon with
@@ -997,6 +991,29 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   slow start, the look and the row changed while the engine is not ready
   break nothing, and the engine takes over with what they are by then. Its
   control is an app that never tells the engine, which stays soft.
+  Its GONE case (1.23.1) holds a lost graphics device and the session's rule
+  for new ones. The device lost with reason `destroyed` and no message (what
+  a browser tells when its graphics process was ended) while the glass
+  runs, waits, is paused or has finished: the classic sand is the sim before
+  another frame, at the ledger's counts, the clock untouched, its canvas
+  shown, with the toast; the control, the engine with 1.23.0's rule, keeps
+  the dead engine on screen. Lost as the real `start()` runs its self-test
+  or the real `adopt()` settles: "starting" again, nothing counted, a new
+  device 30 s after the loss, which takes over; the controls, the engine
+  without its lines for it, count a failed self-test, or never end the
+  start. Every engine losing its sand 3 s after it takes over, a new device
+  always to be had: told losses give one new device, 30 s on, and the second
+  is final; told and untold by turns (the watchdog), so that neither the
+  engine's rule nor the watchdog's ends it, give two new devices in the
+  session, none sooner than 30 s after a loss, and the third loss is final;
+  the controls, `app.js` with a wait of 0 s or with 99 devices allowed, make
+  them sooner or make a third. No adapter at a launch where Real sand has
+  run before (`hourglass.realSandRan`, which a first takeover stores):
+  paused for that launch, nothing kept, the next launch asks again; where it
+  never ran, kept for the user agent as ever (the control). After 1.23.1 the
+  older cases that wait for a rebuilt or a new engine (LOSS, LIFE, HANG,
+  RESTART, COLOPHON and others) wait the session's 30 s where they waited
+  2 s, on glasses long enough for it; what they hold is as it was.
   The monitor every suite runs (`stubs/page-init.js`) follows
   `Hourglass.sim` when Real sand takes over, and checks the GPU's readbacks
   against its count (`audit()`). `app-regression`'s service worker check
@@ -1054,13 +1071,17 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   f7671de (release 1.18.0) and 13a9772 from git (`HOURGLASS_MAIN=<ref>` names another first release;
   the old saves are always made by those two releases).
   `app-tune` (`--only spatial`) also covers the Sound tab's last row,
-  Headphones: Spatial: it stands right after Sound in silent mode and is
-  built like it (a switch in a labelled row, with its help line), off as the
-  app comes; a tap turns it on, saves it and tells the sound engine, whose
-  stage then comes in by itself in the browser's own audio; Tab reaches it
-  from its neighbour and Space turns it off; a reload comes up as saved (the
-  controls: a row with a plain checkbox, a switch that does not save, one
-  that does not tell the engine).
+  Headphones: it stands right after Sound in silent mode, a radiogroup of
+  three built like the Rings (Off, Around, Drift, with its help line), Off
+  as the app comes; a choice saves `spatial` and `spatialDrift` (Off keeps
+  `spatialDrift` as it was) and tells the sound engine `setDrift` then
+  `setSpatial` (the glass's arrival asked for only from Off), whose stage
+  then comes in by itself in the browser's own audio; the arrow keys and
+  Home move along it; a reload comes up on the step saved, and a save of
+  1.23.0 with the stage on shows Drift (the controls: the old switch in the
+  row's place, a row that does not save `spatialDrift`, one that does not
+  tell the engine `setDrift`, one that asks for the arrival on every
+  choice).
   `app-tune` covers Tune's four tabs: one panel shown and remembered, the
   Sand tab's Light row (after Grain, Sunlit checked and lit as the app comes,
   a tap or an arrow key saves it and lights or softens the sand at once, a
@@ -1074,7 +1095,7 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   the tabs as a screen reader meets them, the haptic labels on every button
   at boot, the reset link (what it puts back, the sand and its finish among it,
   the Sand and Bowl levels, the Rings, the fade before the end and
-  Headphones: Spatial, each with
+  Headphones (Off, with Drift on), each with
   a control that leaves it as it was, and what it keeps, the custom sand's
   colour, Sound in silent mode, the six quick durations and Show when it ends
   among it, with a control that puts silent mode back on and one that puts
@@ -1470,7 +1491,23 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   at 0 as before, covers the whole frame); after a second without readbacks the
   agitation that had faded stays faded; and the same motion of the same GPU
   bed is the same sound at the phone's, a tablet's, the Fine and the Finest
-  lattice. The sand's light (`setLight`): a `RealSand` is soft until told;
+  lattice. A lost device and the bound in time (1.23.1), each with a
+  control that runs a copy of the engine's modules with one thing undone: a
+  device lost with reason `destroyed` while the glass runs, waits, is paused
+  or has finished is told at once (asleep too, with no run made), the CPU
+  Sim at the ledger's counts and the clock untouched (control: 1.23.0's
+  rule, nothing told); the engine's own `destroy()` at its four sites is no
+  loss (control: without the mark, the device let go after a failed start
+  is taken for one); the app's answer (`opts.afterLoss`) sets the wait
+  before the rebuild, or ends the tries; a device lost in the pipelines, the
+  self-test or the settle, its work failing or never answered, is `lost`
+  (control: `compile`, `selftest`, or a start that hangs); the settle
+  commits nothing while hidden and then runs 24 times 8 substeps (control:
+  all of it while hidden); on a chip whose frames are done within 250 ms the
+  bound is never set and every frame has the substeps of the engine without
+  it; on one that takes 100 ms a substep no buffer after the first two holds
+  over 300 ms of work (control: 600 ms).
+  The sand's light (`setLight`): a `RealSand` is soft until told;
   told Sunlit, the glass asleep is drawn once more with the classic sand's
   key (`KEY_LIGHT`), the look's constants with the sand's own in them as
   the Renderer gives them, and the Renderer's sunlit colour table, each
@@ -1542,7 +1579,10 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   hold is let go, the motion object's `flat` and heading plain fields
   again, `flat` true); 30 s hidden and
   caught up by one transfer; and the chip lost mid-run (the CPU sand at the
-  same counts in the same frame, the clock untouched, then back). LIT is
+  same counts in the same frame, the clock untouched, then back; from 1.23.1
+  the device is destroyed from outside the engine and tells the loss itself,
+  with the reason `destroyed`, where the case told it by hand before, and
+  the rebuild comes 30 s of the page's time on). LIT is
   the sunlit sand (Tune's Light), measured on the engine's own canvas:
   under Sunlit the sand's side toward the screen's left is the brighter by
   at least 1.2 to 1 in relative luminance, upright and at rest, in both
@@ -1660,7 +1700,7 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   the Reset, the minute and face down (it runs 0 s there); 1.22.0's tree
   the 13° tip to a side; a copy whose flat phone always stands the glass
   upright the one laid turned; a pitch-only flat rule the one on its side.
-  And the sound's stage (Headphones: Spatial, 1.23.0) is told the same:
+  And the sound's stage (Headphones, 1.23.0; Around or Drift, 1.24.0) is told the same:
   `audio.update`'s `flat` is `motion.js`'s, held at 50°, laid on the table
   and lifted to 40° from flat (false, true, false); the control, a copy of
   `app.js` that does not tell it, fails.
@@ -1684,7 +1724,24 @@ of them read `PORT`. `run-all.js` gives each suite its own port from 8811
 up, or with `--port <n>` that one port to every suite in turn. `lab-sand`
 and `realsand-gpu`, the two that need WebGPU in software and take a long
 while, run only when their name is given (`run-all.js lab-`,
-`run-all.js realsand-gpu`). Shared helpers live in `tools/test/lib`: the app's clock,
+`run-all.js realsand-gpu`). `light-sand3d-fps` is the suite of the light lab's
+sand frame-rate page (`lab/light/sand3d-fps.html`), in Chromium with WebGPU in
+software, about three minutes; like `light-page-smoke` it runs only when the
+filter names "light" (`run-all.js light-sand3d-fps`). It models the phone's
+queue from the test's side: before the page's script, `GPUQueue.prototype.submit`
+and `onSubmittedWorkDone` are wrapped so that each frame of the page completes a
+set time after the one before it (the owner's iPhone at full size: 195 ms a
+frame with the flat sand, 235 ms with the 3D sand), and the model counts the
+frames in flight itself. With that it holds the page's rule for what may be in
+flight (two frames only under 450 ms a frame, one up to 1000 ms, too slow over
+it; a first frame alone), a tripped flat sand skipping the 3D, the losses of
+the graphics before the tap, at boot and with a result on screen, a perfect 60
+with `?bursts=0`, broken values in storage, a pagehide before a finished run,
+and the pair arithmetic on made-up numbers. `--root <dir>` serves another
+checkout (the page as it was: each check's control). The model's runs keep the
+sand at rest (`?still=1`): SwiftShader's own frames are slower than the phone's,
+and with moving sand Real sand's readbacks would hold the live glass back to
+SwiftShader's pace. Shared helpers live in `tools/test/lib`: the app's clock,
 the hand and phone motion profiles with a device-event synthesiser for both
 accelerometer sign conventions, and a zero-dependency static server
 (`node tools/test/lib/static-server.js <port> [root]`).
@@ -1794,7 +1851,12 @@ the old pace, to compare: up to 3 frames in flight, no budget; a budget
 set from the measured time instead, as in 9b0a9f1, would fall to one
 substep a frame on a phone whose light frames report about a display frame
 whatever their work, as one iPhone's did, and nearly stop the sand:
-`tools/test/lab-pace.test.js` keeps that rule as its control.)
+`tools/test/lab-pace.test.js` keeps that rule as its control. The same
+suite holds the bound in time of 1.23.1, `pace.slow`: in its models of a
+chip that takes 40 ms a substep, at 30 and 60 Hz, no buffer after the first
+two holds over 0.3 s of work, where without the bound buffers of 0.8 to
+1.6 s go on for seconds; and at 0.4 to 0.6 ms a substep the bound is never
+set and every frame has the very substeps it has without it.)
 **Benchmark** and **Flow test** measure the phone, and **Copy results**
 puts a plain-text report on the clipboard to send back: it opens with the
 pace and the last two seconds (frames drawn, display rate, lag in display

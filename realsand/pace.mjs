@@ -25,6 +25,17 @@
  * control). Back-pressure needs no timing: it cuts only when the GPU really is
  * behind.
  *
+ * A bound in time beside it (p.slow, paceDone): the budget learns only from frames skipped,
+ * so a frame too heavy for the chip is committed first, and a browser may end its graphics
+ * process when one command buffer is not done within a few seconds. A frame whose work took
+ * over SLOW_MS from commit to done sets the most substeps a frame may run to what fits in
+ * SLOW_MS at that frame's time a substep (never under 1); each later frame done in under half
+ * of SLOW_MS lets it rise by a quarter, no further than what fits at that frame's own pace.
+ * The submit-to-done time is too coarse to set the budget by (below), but not to tell a
+ * quarter of a second from a display frame: where every frame is done within SLOW_MS,
+ * p.slow stays Infinity and nothing changes. It is the chip's, not the setup's: paceReset
+ * keeps it.
+ *
  * Pure functions on a plain state object, so that the Node test runs the very code
  * the page runs.
  */
@@ -32,12 +43,16 @@
 /** Frames of GPU work in flight by default: 2 (with 1, a browser that reports work
  * done only at the next refresh would skip every other frame). */
 export const QUEUE_DEFAULT = 2;
+/** A frame's GPU work, commit to done, should not take longer than this (ms): paceDone's bound. */
+export const SLOW_MS = 250;
+const SLOW_OFF = 1024;                     // a bound above any frame's substeps is none
 const CUT = 0.85, RAISE = 0.1, RAISE_AFTER = 2, CEIL_MS = 2000, SKIP_AVG = 1 / 30, SKIP_MANY = 0.15;
 
 export function newPace() {
   return { inflight: 0, seq: 0, doneSeq: 0, valveSeq: 0, tSub: 0, log: [], budget: Infinity, msStep: NaN, overran: 0, peakInflight: 0,
     lastSkip: -1e9, skipsSince: 0, clean: 0, lastClean: -1e9, cuts: 0, raises: 0, binding: false, minBudget: Infinity,
-    ceil: Infinity, ceilUntil: 0, skipShare: 0, frameT: 0 };
+    ceil: Infinity, ceilUntil: 0, skipShare: 0, frameT: 0,
+    slow: Infinity, slowCuts: 0, slowest: 0 };
 }
 /** After a Reset or a change of setup: forget what was learnt (the frames in flight stay counted). */
 export function paceReset(p) {
@@ -100,13 +115,21 @@ export function paceSubmit(p, now) {
  * The frame seq is done, ms after it was submitted. Returns false for a frame the 3-s valve
  * already let go (its count was cleared then). The statistics: GPU ms a substep over the last
  * 8 frames (submit-to-done over substeps, so an upper bound: it includes the frame's drawing,
- * and with 2 in flight the wait for the frame before), and frames that overran T.
+ * and with 2 in flight the wait for the frame before), and frames that overran T. A frame
+ * that took over SLOW_MS sets the bound in time, p.slow (the head of this file).
  */
 export function paceDone(p, seq, steps, ms, T) {
   if (seq <= p.valveSeq) return false;
   p.inflight = Math.max(0, p.inflight - 1);
   p.doneSeq = Math.max(p.doneSeq, seq);
   if (!steps) return true;
+  // the bound in time: what fits in SLOW_MS at this frame's pace
+  if (ms > p.slowest) p.slowest = ms;
+  if (ms > SLOW_MS) { p.slow = Math.max(1, Math.min(p.slow, Math.floor(steps * SLOW_MS / ms))); p.slowCuts++; }
+  else if (Number.isFinite(p.slow) && ms < SLOW_MS / 2) {
+    p.slow = Math.max(p.slow, Math.min(Math.floor(steps * SLOW_MS / Math.max(ms, 1e-3)), Math.max(p.slow + 1, Math.ceil(1.25 * p.slow))));
+    if (p.slow >= SLOW_OFF) p.slow = Infinity;
+  }
   p.log.push({ steps, ms }); if (p.log.length > 8) p.log.shift();
   p.msStep = p.log.reduce((s, x) => s + x.ms, 0) / p.log.reduce((s, x) => s + x.steps, 0);
   if (ms > 1.2 * T) p.overran++;
