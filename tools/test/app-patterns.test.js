@@ -1,5 +1,36 @@
 /*
- * Patterns (1.25.0): the standing rest and the long break.
+ * Patterns (1.25.0): the Patterns pill, its sheet and cards, the light of a pattern, the standing
+ * rest and the long break.
+ *
+ * The Patterns pill sits between the six quick pills and Custom; its sheet lists nine named patterns
+ * in two groups (Focus, Calm), each row with a "?" that unfolds a card (one at a time; a press holds
+ * it, a mouse or pen resting on the "?" opens it and leaving folds it; Esc folds it before it closes
+ * the sheet). Choosing a row sets the glass as that row and saves "pattern"; setting the glass any
+ * other way ends it. A Calm pattern lights the breathing light at its own pace, Quiet sit keeps it
+ * off; the person's own breathing switch and pace are never written by a pattern.
+ *
+ *  FIT       the bar (six pills, Patterns, Custom) whole with no scroll at 320 to 1280 px, both
+ *            looks, with and without a current pattern, the quick durations as they come and long.
+ *  PILL      the pill's place, name, glyph-and-ring when a pattern is current, word or glyph alone.
+ *  MENU      the sheet: the rows, figures and lengths as typed, the group notes, every card folded.
+ *  Q         a "?": opens its card, folds the other, a press again folds it; aria-expanded.
+ *  HOVER     a mouse or pen resting on a "?" (220 ms) opens its card, leaving folds it, a press
+ *            holds it; a finger's tap is a press.
+ *  ESC       Esc folds an open card first (the focus on its "?"), then closes the sheet.
+ *  SCROLL    a card opened by a press low in the sheet is brought into view.
+ *  CHOOSE    a row sets the glass, the rest, the rounds, the long break and "pattern"; on a running
+ *            glass the new one waits.
+ *  KEEP      what ends a pattern: a quick pill, Custom, Tune's breathing for a Calm one, a preset,
+ *            a launch with a glass no longer that pattern's.
+ *  UNTOUCHED choosing never writes the person's breathing switch or pace.
+ *  LIGHT     a Calm pattern lights the light at its pace; Quiet sit keeps it off; parts changed on a
+ *            light already breathing begin again.
+ *  SIGH      the physiological sigh's three parts: half a breath in, the rest of it, a long out.
+ *  PACES     calm, box and deep as recorded from 9426982, part by part (the three paces unchanged).
+ *  BEGIN     a light begun mid-cycle is back-dated by the parts before its first out-breath.
+ *  HALF      .half: three quarters of the light, scaled 1.07; no scale under Reduce Motion.
+ *
+ * The standing rest and the long break:
  *
  * From 1.25.0 a work phase that runs out rings the soft bowl and its rest begins at once: the glass
  * stands with its sand below, the neck shut, and only the clock counts the rest. When the rest runs
@@ -38,7 +69,8 @@
  * app.js served in place of app.js (the app before the standing rest), or a copy of app.js with one
  * change that undoes the part checked (a fault), under which the same check must fail.
  *
- *   node tools/test/app-patterns.test.js [--root <dir>] [--port <n>] [--only stand|pour|fliprest|side|long|customh|away|legacy|toasts|rm|soft|hidden|birds] [--nocontrol]
+ *   (--record-paces prints PACE_FIXTURE again from 9426982's app.js.)
+ *   node tools/test/app-patterns.test.js [--root <dir>] [--port <n>] [--only fit|pill|menu|q|hover|esc|scroll|choose|keep|untouched|light|sigh|paces|begin|half|stand|pour|fliprest|side|long|customh|away|legacy|toasts|rm|soft|hidden|birds] [--nocontrol]
  */
 'use strict';
 var fs = require('fs'), path = require('path');
@@ -150,7 +182,7 @@ async function runCase(s, env, name, run, controls) {
   if (env.args.nocontrol) return;
   for (var i = 0; i < controls.length; i++) {
     var c = controls[i], rc = null, err = '';
-    try { rc = await run(env, [c.route(env)]); } catch (e) { err = String(e && e.message || e).split('\n')[0]; }
+    try { rc = await run(env, [].concat(c.route(env))); } catch (e) { err = String(e && e.message || e).split('\n')[0]; }
     // (a control that names no checks undoes the whole case: every check of it but "no errors" must fail)
     (c.checks || res.filter(function (q) { return q.k !== 'errors'; }).map(function (q) { return q.k; })).forEach(function (k) {
       var r = rc && rc.filter(function (q) { return q.k === k; })[0];
@@ -819,13 +851,733 @@ async function birdsApp(env, routes) {
 
 /* ---------------------------------------------------------------------- */
 
+/* ====================================================================== */
+/* The pill, the menu, the cards, choosing and keeping a pattern, and the light (spec sections 2 to 6) */
+
+/** A file of the tree served with each [from, to] changed once (each `from` must be there exactly once). */
+function faultIn(file, pairs) {
+  return function (env) {
+    var src = fs.readFileSync(path.join(env.root, file), 'utf8');
+    pairs.forEach(function (p) {
+      if (src.split(p[0]).length !== 2) throw new Error('control: "' + p[0] + '" is not in ' + file + ' exactly once');
+      src = src.replace(p[0], p[1]);
+    });
+    return serveType(env, file, src);
+  };
+}
+function serveType(env, file, body) {
+  var origin = env.url.replace(/\/$/, '');
+  var type = /\.css$/.test(file) ? 'text/css' : 'text/javascript';
+  return { url: function (u) { return u.origin === origin && u.pathname === '/' + file; }, handler: function (route) {
+    route.fulfill({ status: 200, contentType: type, body: body });
+  } };
+}
+var oldCss = null;
+var OLD_CSS = { name: '9426982\'s styles.css', route: function (env) { if (oldCss === null) oldCss = base.show(OLD, 'styles.css'); return serveType(env, 'styles.css', oldCss); } };
+function settingsOf(t) { return t.eval(function (k) { return JSON.parse(localStorage.getItem(k) || '{}'); }, KEY); }
+function store(o) { var st = {}; st[KEY] = o; return st; }
+
+// what the menu shows, typed here from the checked sources (spec 2.1 to 2.3)
+var ROWS = [
+  ['focus', 'pomodoro', '25/5', '×4+15', '', '25/5, 25 minutes, then rest 5 minutes, 4 rounds, then a long break of 15 minutes', [1500000, 300000, 4, 900000]],
+  ['focus', '52-17', '52/17', '', '', '52/17, 52 minutes, then rest 17 minutes', [3120000, 1020000, 1, 0]],
+  ['focus', '50-10', '50/10', '', '', '50/10, 50 minutes, then rest 10 minutes', [3000000, 600000, 1, 0]],
+  ['focus', '90-20', '90/20', '', '', '90/20, 90 minutes, then rest 20 minutes', [5400000, 1200000, 1, 0]],
+  ['calm', 'coherent', 'Coherent breathing', '4·6', '5 min', 'Coherent breathing, 5 minutes', [300000, 0, 1, 0]],
+  ['calm', 'box', 'Box breathing', '4·4·4·4', '5 min', 'Box breathing, 5 minutes', [300000, 0, 1, 0]],
+  ['calm', '478', '4-7-8 breathing', '4·7·8 ×4', '', '4-7-8 breathing, 1 minute 16 seconds', [76000, 0, 1, 0]],
+  ['calm', 'sigh', 'Cyclic sighing', '', '5 min', 'Cyclic sighing, 5 minutes', [300000, 0, 1, 0]],
+  ['calm', 'sit', 'Quiet sit', '', '10 min', 'Quiet sit, 10 minutes', [600000, 0, 1, 0]]
+];
+var CARDS = {
+  pomodoro: [['pat-aka', 'Known as the Pomodoro Technique®'], ['pat-ev', 'Tested in small studies'],
+    ['pat-text', '25 minutes of work, a 3–5 minute break; after four, a longer 15–30 minute break. Devised by Francesco Cirillo as a student in the late 1980s; described in his 2006 paper. Small student studies give mixed results against breaks taken at will.'],
+    ['pat-caution', 'Pomodoro Technique® is a trademark of Francesco Cirillo. This app is not affiliated with or endorsed by him.'],
+    ['pat-src', 'Cirillo, The Pomodoro Technique, 2006']],
+  '52-17': [['pat-ev', 'A company\'s own data'],
+    ['pat-text', '52 minutes of work, 17 off. In 2014 DeskTime, a time-tracking company, reported this as the average rhythm of its top 10% of users, ranked by its own app-based score. Not peer-reviewed; its later data gave 112/26 (2021) and 75/33 (2025).'],
+    ['pat-src', 'DeskTime user data, 2014 (not peer-reviewed)']],
+  '50-10': [['pat-ev', 'A convention, no single source'],
+    ['pat-text', '50 minutes of work, a 10-minute break: a common rule of thumb with no single author. UK workplace guidance on screen work gives \'5–10 minutes after 50–60 minutes\' as an example of short, frequent breaks. Not tested as a timer pattern.'],
+    ['pat-src', 'Convention; cf. HSE screen-work guidance (L26), 2003']],
+  '90-20': [['pat-ev', 'An idea from research, not tested as a timer'],
+    ['pat-text', '90 minutes of work, 20 of rest. Drawn from Kleitman\'s idea of a 90-minute rest–activity cycle, clear in sleep but unconfirmed when awake, and turned into a break rule by Rossi (1991). Not tested as a timer.'],
+    ['pat-src', 'Kleitman, 1982; Rossi & Nimmons, The 20-Minute Break, 1991']],
+  coherent: [['pat-ev', 'Tested in trials, mostly with biofeedback'],
+    ['pat-text', 'Slow breathing at about six breaths a minute, here in for 4 seconds and out for 6. From heart-rhythm biofeedback research by Vaschillo and Lehrer. Trials, mostly with biofeedback and weeks of practice, show modest drops in stress and anxiety. Breathe gently; stop if dizzy.'],
+    ['pat-src', 'Lehrer, Vaschillo & Vaschillo, 2000; Lehrer et al. meta-analysis, 2020']],
+  box: [['pat-ev', 'Tested in small studies'],
+    ['pat-text', 'Breathe in 4, hold 4, out 4, hold 4. Used for stress in police and military training, and named "box breathing" by former Navy SEAL Mark Divine. Small studies only; in one trial it did no better than brief meditation.'],
+    ['pat-caution', 'Shorten all counts if straining. Stop if dizzy.'],
+    ['pat-src', 'Divine, Unbeatable Mind; Balban et al., Cell Rep Med 2023']],
+  '478': [['pat-ev', 'Tested in small studies'],
+    ['pat-text', 'In through the nose for 4, hold for 7, out through the mouth for 8, four times. Taught by physician Andrew Weil. A few small studies, mixed results. Weil suggests no more than four breaths at a time at first.'],
+    ['pat-caution', 'Light-headedness may occur at first; stop if dizzy.'],
+    ['pat-src', 'Weil, 4-7-8 Breath (patient handout, University of Arizona)']],
+  sigh: [['pat-ev', 'Tested in one small trial'],
+    ['pat-text', 'Two breaths in through the nose, the second a short top-up, then a long, slow breath out. In one small Stanford trial (2023), 5 minutes a day lifted mood a little more than brief meditation; anxiety fell equally. The light\'s timing is ours.'],
+    ['pat-caution', 'Exhale slowly without forcing; stop if dizzy.'],
+    ['pat-src', 'Balban et al., Cell Reports Medicine, 2023']],
+  sit: [['pat-ev', 'Taught programmes tested in trials'],
+    ['pat-text', 'Sit quietly for 10 or 20 minutes; the light stays off. Taught meditation programmes show small-to-moderate drops in anxiety, depression and pain in randomised trials. A plain silent sit is less studied. Stop if it brings up distress.'],
+    ['pat-src', 'Goyal et al., JAMA Internal Medicine, 2014']],
+  focus: [['pat-text', 'Short breaks tend to leave people less tired and more energetic, but their effect on how much gets done is small or unclear. In small student studies, fixed breaks and breaks taken at will have each come out ahead; no schedule is proven best.']],
+  calm: [['pat-text', 'Breathing exercises have been tested in small randomised trials. Pooled, they show a small-to-moderate drop in reported stress, but the patterns are rarely compared with each other, and none is a treatment.']]
+};
+
+async function openMenu(t) {
+  await t.eval(function () { document.getElementById('pill-patterns').click(); });
+  await sleep(650);
+}
+function sheetShut(t) { return t.eval(function () { var s = document.getElementById('sheet-patterns'); return !s.classList.contains('open'); }); }
+
+/* FIT */
+async function fitCase(env, routes) {
+  var bad = [], n = 0, out = [];
+  var labels = [['Custom', null], ['25·5 ×4', [1500000, 300000, 4]], ['25·5 ×4+', 'pomodoro'], ['52·17', '52-17'], ['90·20', '90-20']];
+  for (var w of [393, 360, 320, 600, 768, 1280]) for (var look of (w === 393 || w === 320 || w === 1280 ? ['dark', 'light'] : ['dark'])) {
+    for (var quick of ['1,5,10,15,30,60', '99,99,99,99,99,99']) {
+      var t = await env.open({ viewport: { width: w, height: w > 1000 ? 800 : 740 }, routes: routes, storage: store({ quick: quick, background: look }) });
+      try {
+        await sleep(500);
+        var ls = labels.concat(w === 393 || w === 360 ? [['99:59·60 ×12', [5999000, 3600000, 12]]] : []);
+        for (var i = 0; i < ls.length; i++) {
+          var m = await t.eval(function (a) {
+            var H = window.Hourglass, l = a.l;
+            if (l[1] === null) H.setDuration(+a.q.split(',')[0] * 60000);
+            else if (typeof l[1] === 'string') H.choosePattern(l[1]);
+            else H.setDuration(l[1][0], l[1][1], l[1][2]);
+            var d = document.getElementById('durations'), row = document.getElementById('duration-row'), c = document.getElementById('pill-custom');
+            return { label: document.getElementById('custom-label').textContent, over: d.scrollWidth - d.clientWidth,
+                     out: Math.round((c.getBoundingClientRect().right - row.getBoundingClientRect().right) * 10) / 10 };
+          }, { l: ls[i], q: quick });
+          n++;
+          if (m.label !== ls[i][0] || m.over !== 0 || m.out > 0.5) bad.push(w + ' ' + look + ' ' + quick.slice(0, 2) + ' ' + JSON.stringify(m));
+        }
+        if (t.errors.length) bad.push(w + ' errors ' + t.errors[0]);
+      } catch (e) { bad.push(w + ' ' + String(e.message || e).split('\n')[0]); } finally { await t.close(); }
+    }
+  }
+  out.push(result('fit', 'the six, the Patterns pill and Custom with no scroll at 393, 360, 320, 600, 768 and 1280 px (both looks at 393, 320 and 1280), both quick lists, five labels and at 393 and 360 the longest',
+    bad.length === 0 && n === 96, n + ' rows measured; ' + (bad.slice(0, 4).join(' | ') || 'all whole')));
+  return out;
+}
+
+/* PILL */
+async function pillCase(env, routes) {
+  var out = [];
+  async function look(t) {
+    return t.eval(function () {
+      var p = document.getElementById('pill-patterns'), cs = getComputedStyle(p), probe = document.createElement('i');
+      probe.style.color = document.documentElement.dataset.look === 'light' ? 'var(--accent-text)' : 'var(--accent)';
+      p.parentNode.appendChild(probe);
+      var acc = getComputedStyle(probe).color; probe.remove();
+      return { cur: p.classList.contains('cur'), label: p.getAttribute('aria-label'), color: cs.color, acc: acc, ring: cs.boxShadow, bg: cs.backgroundColor,
+               stroke: getComputedStyle(p.querySelector('.ic')).stroke, word: getComputedStyle(p.querySelector('.pat-word')).display, width: Math.round(p.getBoundingClientRect().width) };
+    });
+  }
+  for (var lk of ['dark', 'light']) {
+    var t = await env.open({ routes: routes, viewport: { width: 393, height: 852 }, storage: store({ background: lk }) });
+    try {
+      await sleep(400);
+      var dom = await t.eval(function () {
+        var p = document.getElementById('pill-patterns'), d = document.getElementById('durations');
+        return { prev: p.previousElementSibling === d, next: p.nextElementSibling && p.nextElementSibling.id, inGroup: !!p.closest('[role="radiogroup"]'),
+                 popup: p.getAttribute('aria-haspopup'), pressed: p.hasAttribute('aria-pressed'), checked: p.hasAttribute('aria-checked'), role: p.getAttribute('role') };
+      });
+      var a = await look(t);
+      await t.eval(function () { window.Hourglass.choosePattern('pomodoro'); });
+      await sleep(400);
+      var b = await look(t);
+      await t.eval(function () { document.querySelector('#durations .pill').click(); });
+      await sleep(400);
+      var c = await look(t);
+      if (lk === 'dark') {
+        out.push(result('dom', 'between the durations and Custom, outside the radio group, aria-haspopup "dialog", no aria-pressed, aria-checked or role',
+          dom.prev && dom.next === 'pill-custom' && !dom.inGroup && dom.popup === 'dialog' && !dom.pressed && !dom.checked && dom.role === null, JSON.stringify(dom)));
+        out.push(result('label', 'said "Patterns", then "Patterns: 25/5" with 25/5 chosen, and "Patterns" again after a quick pill',
+          a.label === 'Patterns' && b.label === 'Patterns: 25/5' && c.label === 'Patterns' && !a.cur && b.cur && !c.cur, JSON.stringify([a.label, b.label, c.label])));
+        out.push(result('word', 'at 393 px the glyph alone (word hidden, 32 px wide)', a.word === 'none' && a.width === 32, JSON.stringify({ word: a.word, width: a.width })));
+      }
+      out.push(result('cur-' + lk, 'in the ' + lk + ' look a current pattern takes the accent in the glyph and the 1 px ring, with no fill',
+        b.color === b.acc && b.stroke === b.acc && b.ring.indexOf(b.acc) >= 0 && b.bg === 'rgba(0, 0, 0, 0)' && a.color !== a.acc,
+        JSON.stringify({ none: { color: a.color }, cur: b })));
+    } finally { await t.close(); }
+  }
+  var t2 = await env.open({ routes: routes, viewport: { width: 1280, height: 800 } });
+  try {
+    await sleep(400);
+    var w = await look(t2);
+    out.push(result('wide', 'at 1280 px the glyph and the word "Patterns"', w.word !== 'none' && w.width > 60, JSON.stringify({ word: w.word, width: w.width })));
+  } finally { await t2.close(); }
+  return out;
+}
+
+/* MENU and CARDS */
+async function menuCase(env, routes) {
+  var t = await env.open({ routes: routes });
+  var out = [];
+  try {
+    await sleep(400);
+    await openMenu(t);
+    var m = await t.eval(function () {
+      var s = document.getElementById('sheet-patterns');
+      var groups = [].map.call(s.querySelectorAll('.pat-group'), function (g) {
+        return { head: g.querySelector('h3').textContent, picks: [].map.call(g.querySelectorAll('.pat-pick'), function (b) {
+          var f = b.querySelector('.pat-fig'), len = f.querySelector('span');
+          return [b.dataset.pattern, b.querySelector('.pat-name').textContent, len ? f.textContent.slice(0, f.textContent.length - len.textContent.length) : f.textContent,
+                  len ? len.textContent : '', b.getAttribute('aria-label'),
+                  b.parentNode.classList.contains('pat-row') && !!b.nextElementSibling && b.nextElementSibling.classList.contains('pat-q') && !b.querySelector('.pat-q')];
+        }) };
+      });
+      return { title: s.querySelector('h2').textContent, groups: groups, titles: s.querySelectorAll('[title]').length, links: s.querySelectorAll('a, img').length,
+               rows: s.querySelectorAll('.pat-row').length, qs: s.querySelectorAll('.pat-q').length,
+               extra: [].filter.call(s.querySelectorAll('.pat-row *'), function (e) { return !/^(pat-pick|pat-name|pat-fig|pat-len|pat-q|)$/.test(e.className); }).length };
+    });
+    var want = ROWS.map(function (r) { return [r[1], r[2], r[3], r[4], r[5], true]; });
+    var got = [].concat.apply([], m.groups.map(function (g) { return g.picks; }));
+    out.push(result('menu', 'the sheet "Patterns": Focus (4) and Calm (5) in the approved order, each pick\'s name, figures and spoken name exact, the pick and its "?" siblings',
+      m.title === 'Patterns' && m.groups.length === 2 && m.groups[0].head === 'Focus' && m.groups[1].head === 'Calm' && m.groups[0].picks.length === 4 &&
+      m.groups[1].picks.length === 5 && JSON.stringify(got) === JSON.stringify(want) && m.qs === 11,
+      JSON.stringify(got.filter(function (g, i) { return JSON.stringify(g) !== JSON.stringify(want[i]); }).slice(0, 2)) + ' ' + JSON.stringify({ heads: m.groups.map(function (g) { return g.head; }), qs: m.qs })));
+    out.push(result('bare', 'nothing else in the sheet: no title attributes, links, images, badges or icons in the rows',
+      m.titles === 0 && m.links === 0 && m.extra === 0 && m.rows === 9, JSON.stringify({ titles: m.titles, links: m.links, extra: m.extra, rows: m.rows })));
+    var c = await t.eval(function () {
+      var o = {};
+      [].forEach.call(document.querySelectorAll('#sheet-patterns .pat-card'), function (card) {
+        o[card.id.replace('pat-card-', '')] = { hidden: card.hidden, p: [].map.call(card.children, function (p) { return [p.className, p.textContent]; }),
+          under: (card.previousElementSibling && (card.previousElementSibling.querySelector('.pat-q') || {}).getAttribute) ? card.previousElementSibling.querySelector('.pat-q').getAttribute('aria-controls') === card.id : false };
+      });
+      return o;
+    });
+    var diff = Object.keys(CARDS).filter(function (k) { return !c[k] || JSON.stringify(c[k].p) !== JSON.stringify(CARDS[k]); });
+    out.push(result('cards', 'every card\'s words exactly as checked, in the order known-as, evidence, text, caution, source (cautions on 25/5, Box, 4-7-8, Cyclic sighing only); the group notes alone',
+      diff.length === 0 && Object.keys(c).length === 11, diff.length ? diff[0] + ': ' + JSON.stringify(c[diff[0]] && c[diff[0]].p) : Object.keys(c).length + ' cards'));
+    out.push(result('folded', 'each card folded at first, directly under its row (or its heading)',
+      Object.keys(c).length === 11 && Object.keys(c).every(function (k) { return c[k].hidden && c[k].under; }), JSON.stringify(Object.keys(c).filter(function (k) { return !(c[k].hidden && c[k].under); }))));
+    out.push(result('errors', 'no page or console errors', t.errors.length === 0, t.errors.slice(0, 3).join(' | ')));
+  } finally { await t.close(); }
+  return out;
+}
+
+/* Q, HOVER, ESC */
+function cardState(t) {
+  return t.eval(function () {
+    var H = window.Hourglass, s = JSON.parse(localStorage.getItem('hourglass.settings.v1') || '{}');
+    return { open: [].filter.call(document.querySelectorAll('.pat-card'), function (c) { return !c.hidden; }).map(function (c) { return c.id; }),
+             expanded: [].filter.call(document.querySelectorAll('.pat-q'), function (q) { return q.getAttribute('aria-expanded') === 'true'; }).map(function (q) { return q.getAttribute('aria-controls'); }),
+             pattern: s.pattern, state: H.timer.state, ms: H.timer.durationMs, focus: document.activeElement && (document.activeElement.id || document.activeElement.getAttribute('aria-controls')),
+             sheet: document.getElementById('sheet-patterns').classList.contains('open') };
+  });
+}
+async function qCase(env, routes) {
+  var t = await env.open({ routes: routes });
+  var out = [];
+  try {
+    await sleep(400);
+    var s0 = await cardState(t);
+    await openMenu(t);
+    var q = function (id) { return t.eval(function (i) { document.querySelector('.pat-q[aria-controls="pat-card-' + i + '"]').click(); }, id); };
+    await q('pomodoro'); await sleep(150);
+    var a = await cardState(t);
+    await q('box'); await sleep(150);
+    var b = await cardState(t);
+    await q('box'); await sleep(150);
+    var c = await cardState(t);
+    await t.page.focus('.pat-q[aria-controls="pat-card-calm"]');
+    await t.page.keyboard.press('Enter'); await sleep(150);
+    var d = await cardState(t);
+    await t.page.keyboard.press(' '); await sleep(150);
+    var e = await cardState(t);
+    out.push(result('open', 'a press on "?" opens its card, aria-expanded true on that "?" (whose aria-controls names it)',
+      JSON.stringify(a.open) === '["pat-card-pomodoro"]' && JSON.stringify(a.expanded) === '["pat-card-pomodoro"]', JSON.stringify(a)));
+    out.push(result('others', 'a press on another "?" folds the first: one card open at a time',
+      JSON.stringify(b.open) === '["pat-card-box"]' && JSON.stringify(b.expanded) === '["pat-card-box"]', JSON.stringify(b)));
+    out.push(result('fold', 'a second press folds it; Enter and Space on a focused "?" open and fold as a press',
+      c.open.length === 0 && c.expanded.length === 0 && JSON.stringify(d.open) === '["pat-card-calm"]' && e.open.length === 0, JSON.stringify([c.open, d.open, e.open])));
+    out.push(result('still', 'a "?" never chooses: the pattern, the glass\'s state and time as they were, the sheet still open',
+      [a, b, c, d, e].every(function (x) { return x.pattern === s0.pattern && x.state === s0.state && x.ms === s0.ms && x.sheet; }), JSON.stringify({ before: s0, after: e })));
+  } finally { await t.close(); }
+  return out;
+}
+async function hoverCase(env, routes) {
+  var t = await env.open({ routes: routes, viewport: { width: 1280, height: 800 } });
+  var out = [];
+  try {
+    await sleep(400);
+    await openMenu(t);
+    var box = async function (id) { var b = await t.page.locator('.pat-q[aria-controls="pat-card-' + id + '"]').boundingBox(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; };
+    var away = await t.eval(function () { var r = document.getElementById('patterns-title').getBoundingClientRect(); return { x: r.left + 5, y: r.top + 5 }; });
+    await t.page.mouse.move(away.x, away.y); await sleep(100);
+    var p = await box('52-17');
+    await t.page.mouse.move(p.x, p.y); await sleep(150);
+    var r150 = await cardState(t);   // still resting on it: read before the mouse leaves (leaving folds a card a pointer opened)
+    await t.page.mouse.move(away.x, away.y); await sleep(350);
+    await t.page.mouse.move(p.x, p.y); await sleep(400);
+    var r400 = await cardState(t);
+    await t.page.mouse.move(away.x, away.y); await sleep(200);
+    var left = await cardState(t);
+    out.push(result('brief', 'a mouse resting 150 ms on a "?" opens nothing', r150.open.length === 0, JSON.stringify(r150.open)));
+    out.push(result('rest', 'resting 400 ms (past 220 ms) opens its card; the mouse leaving folds it (a card a pointer opened is not held)',
+      JSON.stringify(r400.open) === '["pat-card-52-17"]' && JSON.stringify(r400.expanded) === '["pat-card-52-17"]' && left.open.length === 0 && left.expanded.length === 0,
+      JSON.stringify([r400.open, left.open])));
+    await t.page.mouse.move(p.x, p.y); await sleep(400);
+    await t.page.mouse.down(); await t.page.mouse.up(); await sleep(100);
+    await t.page.mouse.move(away.x, away.y); await sleep(300);
+    var pinned = await cardState(t);
+    await t.page.mouse.move(p.x, p.y); await sleep(50);
+    await t.page.mouse.down(); await t.page.mouse.up(); await sleep(100);
+    await t.page.mouse.move(away.x, away.y); await sleep(300);
+    var unpinned = await cardState(t);
+    out.push(result('pin', 'a press on a card the mouse opened holds it when the mouse leaves; a press again folds it',
+      JSON.stringify(pinned.open) === '["pat-card-52-17"]' && unpinned.open.length === 0, JSON.stringify([pinned.open, unpinned.open])));
+    // a pen as a mouse; a finger never hovers, its tap is a press
+    var pen = function (type, id) {
+      return t.eval(function (a) {
+        var q = document.querySelector('.pat-q[aria-controls="pat-card-' + a.id + '"]');
+        q.dispatchEvent(new PointerEvent(a.type, { pointerType: 'pen', bubbles: false, relatedTarget: document.getElementById('patterns-title') }));
+      }, { type: type, id: id });
+    };
+    await pen('pointerenter', 'box'); await sleep(400);
+    var pe = await cardState(t);
+    await pen('pointerleave', 'box'); await sleep(100);
+    var pl = await cardState(t);
+    var tp = await box('sit');
+    await t.page.touchscreen.tap(tp.x, tp.y); await sleep(500);
+    var tap1 = await cardState(t);
+    await t.page.mouse.move(away.x, away.y); await sleep(100);
+    await t.eval(function () { var q = document.querySelector('.pat-q[aria-controls="pat-card-sit"]'); q.dispatchEvent(new PointerEvent('pointerleave', { pointerType: 'touch' })); });
+    await sleep(200);
+    var tap1b = await cardState(t);
+    tp = await box('sit');   // a pressed card is scrolled into view: the finger taps the "?" where it is now
+    await t.page.touchscreen.tap(tp.x, tp.y); await sleep(300);
+    var tap2 = await cardState(t);
+    out.push(result('pen', 'a pen resting on a "?" opens its card and leaving folds it, as a mouse',
+      JSON.stringify(pe.open) === '["pat-card-box"]' && pl.open.length === 0, JSON.stringify([pe.open, pl.open])));
+    out.push(result('touch', 'a tap is a press: the card opens and stays (no hover, nothing folds it on its own), a second tap folds it',
+      JSON.stringify(tap1.open) === '["pat-card-sit"]' && JSON.stringify(tap1b.open) === '["pat-card-sit"]' && tap2.open.length === 0, JSON.stringify([tap1.open, tap1b.open, tap2.open])));
+    out.push(result('errors', 'no page or console errors', t.errors.length === 0, t.errors.slice(0, 3).join(' | ')));
+  } finally { await t.close(); }
+  return out;
+}
+async function escCase(env, routes) {
+  var t = await env.open({ routes: routes });
+  var out = [];
+  try {
+    await sleep(400);
+    await t.page.focus('#pill-patterns');
+    await t.page.keyboard.press('Enter'); await sleep(700);
+    await t.eval(function () { document.querySelector('.pat-q[aria-controls="pat-card-478"]').click(); });
+    await sleep(150);
+    var a = await cardState(t);
+    await t.page.keyboard.press('Escape'); await sleep(150);
+    var b = await cardState(t);
+    await t.page.keyboard.press('Escape'); await sleep(700);
+    var c = await cardState(t);
+    out.push(result('fold', 'Esc with a card open folds it, the focus on its "?", the sheet still open',
+      JSON.stringify(a.open) === '["pat-card-478"]' && b.open.length === 0 && b.expanded.length === 0 && b.focus === 'pat-card-478' && b.sheet, JSON.stringify([a.open, b])));
+    out.push(result('close', 'Esc again closes the sheet, the focus back on the pill', !c.sheet && c.focus === 'pill-patterns', JSON.stringify(c)));
+  } finally { await t.close(); }
+  return out;
+}
+
+/* SCROLL */
+async function scrollCase(env, routes) {
+  var t = await env.open({ routes: routes, viewport: { width: 320, height: 568 } });
+  var out = [];
+  try {
+    await sleep(400);
+    await openMenu(t);
+    var head = function () { return t.eval(function () { return Math.round(document.querySelector('#sheet-patterns .sheet-head').getBoundingClientRect().top); }); };
+    await sleep(600);   // (the sheet settled: its rise is 0.55 s)
+    var h0 = await head();
+    await t.eval(function () { document.querySelector('.pat-q[aria-controls="pat-card-sit"]').click(); });
+    await sleep(900);
+    var m = await t.eval(function () {
+      var b = document.querySelector('#sheet-patterns .pat-body'), c = document.getElementById('pat-card-sit'), rb = b.getBoundingClientRect(), rc = c.getBoundingClientRect();
+      return { body: [Math.round(rb.top), Math.round(rb.bottom)], card: [Math.round(rc.top), Math.round(rc.bottom)], scrolls: b.scrollHeight > b.clientHeight, top: b.scrollTop };
+    });
+    var h1 = await head();
+    out.push(result('view', 'at 320 x 568 the sheet scrolls inside itself, and the last card opened is brought wholly into its view; the sheet\'s head stays put',
+      m.scrolls && m.card[0] >= m.body[0] - 0.5 && m.card[1] <= m.body[1] + 0.5 && h0 === h1, JSON.stringify(m) + ' head ' + h0 + '→' + h1));
+  } finally { await t.close(); }
+  return out;
+}
+
+/* CHOOSE */
+async function chooseCase(env, routes) {
+  var t = await env.open({ routes: routes });
+  var out = [], bad = { idle: [], running: [], current: [] };
+  try {
+    await sleep(400);
+    for (var run of [false, true]) for (var i = 0; i < ROWS.length; i++) {
+      var r = ROWS[i];
+      if (run) { await t.eval(function () { window.Hourglass.start(); }); await sleep(300); }
+      await openMenu(t);
+      await t.eval(function (id) { document.querySelector('.pat-pick[data-pattern="' + id + '"]').click(); }, r[1]);
+      await sleep(700);
+      var s = await settingsOf(t), c = await cardState(t);
+      var ok = s.durationMs === r[6][0] && s.restMs === r[6][1] && s.rounds === r[6][2] && s.longMs === r[6][3] && s.pattern === r[1] &&
+               c.state === 'idle' && !c.sheet && c.focus === 'pill-patterns';
+      if (!ok) bad[run ? 'running' : 'idle'].push(r[1] + ' ' + JSON.stringify({ s: [s.durationMs, s.restMs, s.rounds, s.longMs, s.pattern], c: c }));
+      if (!run) {
+        await openMenu(t);
+        var cur = await t.eval(function () { return [].filter.call(document.querySelectorAll('.pat-pick'), function (b) { return b.getAttribute('aria-current') === 'true'; }).map(function (b) { return b.dataset.pattern; }); });
+        if (JSON.stringify(cur) !== JSON.stringify([r[1]])) bad.current.push(r[1] + ' ' + JSON.stringify(cur));
+        await t.eval(function () { document.querySelector('#sheet-patterns .sheet-close').click(); });
+        await sleep(650);
+      }
+    }
+    out.push(result('idle', 'each of the nine chosen from a waiting glass: its four figures saved, the pattern, waiting, the sheet closed, the focus on the pill', bad.idle.length === 0, bad.idle.slice(0, 2).join(' | ')));
+    out.push(result('running', '... and from a running glass: the same, and it waits for Start', bad.running.length === 0, bad.running.slice(0, 2).join(' | ')));
+    out.push(result('current', 'at the next open aria-current is on that pick alone', bad.current.length === 0, bad.current.slice(0, 2).join(' | ')));
+    out.push(result('errors', 'no page or console errors', t.errors.length === 0, t.errors.slice(0, 3).join(' | ')));
+  } finally { await t.close(); }
+  return out;
+}
+
+/* KEEP */
+async function keepCase(env, routes) {
+  var t = await env.open({ routes: routes });
+  var out = [];
+  var choose = function (id) { return t.eval(function (i) { window.Hourglass.choosePattern(i); }, id); };
+  var custom = function (clicks) {
+    return t.eval(function (cl) {
+      document.getElementById('pill-custom').click();
+      cl.forEach(function (s) { document.querySelector(s).click(); });
+      document.getElementById('custom-set').click();
+    }, clicks).then(function () { return sleep(700); });
+  };
+  var pat = async function () { var s = await settingsOf(t); return s.pattern; };
+  try {
+    await sleep(400);
+    await choose('pomodoro'); await custom([]);
+    var k1 = await settingsOf(t);
+    await custom(['[data-seq="rounds:-1"]']);
+    var k2 = await settingsOf(t);
+    out.push(result('focus', 'Custom Set with 25/5\'s four figures keeps 25/5; with 3 rounds it ends it',
+      k1.pattern === 'pomodoro' && k1.longMs === 900000 && k2.pattern === '' && k2.rounds === 3, JSON.stringify([[k1.pattern, k1.longMs], [k2.pattern, k2.rounds]])));
+    await choose('coherent');
+    await custom(['[data-step="min:+1"]', '[data-step="min:+1"]', '[data-step="min:+1"]', '[data-step="min:+1"]', '[data-step="min:+1"]']);
+    var k3 = await settingsOf(t);
+    await custom(['[data-seq="rest:1"]']);
+    var k4 = await settingsOf(t);
+    out.push(result('calm', 'Coherent set to 10:00 in Custom stays Coherent; with a rest of 1 minute it ends',
+      k3.pattern === 'coherent' && k3.durationMs === 600000 && k4.pattern === '' && k4.restMs === 60000, JSON.stringify([[k3.pattern, k3.durationMs], [k4.pattern, k4.restMs]])));
+    await choose('pomodoro');
+    await t.eval(function () { document.querySelector('#durations .pill').click(); }); await sleep(300);
+    var k5 = await settingsOf(t);
+    await choose('coherent');
+    await t.eval(function () { document.querySelector('#durations .pill[data-min="5"]').click(); }); await sleep(300);
+    var k6 = await settingsOf(t);
+    out.push(result('quick', 'a quick pill ends a pattern, even quick "5" over Coherent (whose figures it would fit)',
+      k5.pattern === '' && k5.longMs === 0 && k6.pattern === '' && k6.durationMs === 300000, JSON.stringify([[k5.pattern, k5.longMs], [k6.pattern, k6.durationMs]])));
+    await choose('pomodoro');
+    await t.eval(function () { window.Hourglass.setDuration(600000, 0, 1); }); await sleep(300);
+    var k7 = await settingsOf(t);
+    out.push(result('hook', 'the test hook\'s setDuration with no rest leaves no long break and no pattern', k7.longMs === 0 && k7.pattern === '', JSON.stringify([k7.longMs, k7.pattern])));
+    await choose('coherent');
+    await t.eval(function () { document.getElementById('opt-breath').click(); }); await sleep(300);
+    var k8 = await settingsOf(t);
+    await t.eval(function () { document.getElementById('opt-breath').click(); }); await sleep(300);
+    await choose('52-17');
+    await t.eval(function () { document.getElementById('opt-breath').click(); }); await sleep(300);
+    var k9 = await settingsOf(t);
+    await t.eval(function () { document.getElementById('opt-breath').click(); }); await sleep(300);
+    await choose('box');
+    await t.eval(function () { document.querySelector('#breaths button[data-breath="deep"]').click(); }); await sleep(300);
+    var k9b = await settingsOf(t);
+    out.push(result('tune', 'Tune\'s breathing switch ends Coherent but not 52/17; its pace ends Box (and the glass keeps its time)',
+      k8.pattern === '' && k8.durationMs === 300000 && k9.pattern === '52-17' && k9b.pattern === '' && k9b.breathPattern === 'deep', JSON.stringify([k8.pattern, k9.pattern, k9b.pattern])));
+    // the boot's check: a pattern whose figures were changed in storage meanwhile
+    await choose('pomodoro');
+    await t.eval(function (k) {
+      window.addEventListener('pagehide', function () { var s = JSON.parse(localStorage.getItem(k)); s.rounds = 3; localStorage.setItem(k, JSON.stringify(s)); });
+    }, KEY);
+    await t.reload(); await sleep(600);
+    var k10 = await settingsOf(t), k10l = await t.eval(function () { return document.getElementById('pill-patterns').getAttribute('aria-label'); });
+    await choose('box');
+    await t.reload(); await sleep(600);
+    var k11 = await settingsOf(t), k11l = await t.eval(function () { return document.getElementById('pill-patterns').getAttribute('aria-label'); });
+    out.push(result('boot', 'at launch a pattern whose figures were changed meanwhile is ended (and saved so); one whose figures hold is kept',
+      k10.pattern === '' && k10.rounds === 3 && k10l === 'Patterns' && k11.pattern === 'box' && k11l === 'Patterns: Box breathing', JSON.stringify([k10.pattern, k10l, k11.pattern, k11l])));
+    await choose('pomodoro');
+    await t.page.goto(env.url + '?t=300');
+    await t.page.waitForFunction(function () { return window.Hourglass && window.__mon && window.__mon.hooked; }, null, { timeout: 15000 });
+    await sleep(500);
+    var k12 = await settingsOf(t);
+    out.push(result('qt', 'a ?t=300 link ends the pattern and the long break', k12.pattern === '' && k12.longMs === 0 && k12.durationMs === 300000, JSON.stringify([k12.pattern, k12.longMs, k12.durationMs])));
+    out.push(result('errors', 'no page or console errors', t.errors.length === 0, t.errors.slice(0, 3).join(' | ')));
+  } finally { await t.close(); }
+  return out;
+}
+
+/* UNTOUCHED */
+async function untouchedCase(env, routes) {
+  var out = [], bad = [];
+  for (var own of [{ breath: true, breathPattern: 'deep' }, { breath: false, breathPattern: 'box' }]) {
+    var t = await env.open({ routes: routes, storage: store(own) });
+    var raw = function () { return t.eval(function (k) { var s = JSON.parse(localStorage.getItem(k)); return JSON.stringify(s.breath) + '|' + JSON.stringify(s.breathPattern); }, KEY); };
+    try {
+      await sleep(400);
+      var r0 = await raw();
+      for (var i = 0; i < ROWS.length; i++) {
+        await openMenu(t);
+        await t.eval(function (id) { document.querySelector('.pat-pick[data-pattern="' + id + '"]').click(); }, ROWS[i][1]);
+        await sleep(400);
+        var a = await raw();
+        await t.eval(function () { window.Hourglass.start(); });
+        await sleep(3000);
+        var b = await raw();
+        await t.eval(function () { window.Hourglass.reset(false); });
+        await t.reload(); await sleep(400);
+        var c = await raw();
+        if (a !== r0 || b !== r0 || c !== r0) bad.push(ROWS[i][1] + ' ' + [r0, a, b, c].join(' / '));
+      }
+    } finally { await t.close(); }
+  }
+  out.push(result('same', 'the stored breath and breathPattern byte for byte the same after choosing each of the nine, 3 s of it running and a reload (both own settings)',
+    bad.length === 0, bad.slice(0, 2).join(' | ') || 'unchanged'));
+  return out;
+}
+
+/* the breath on a clock of the test's own: Date.now held and moved, breathStep's timers taken (not set) */
+function breathInit() {
+  var real = Date.now, st = window.setTimeout;
+  var bc = window.__bc = { on: false, now: 0, q: [] };
+  Date.now = function () { return bc.on ? bc.now : real.call(Date); };
+  window.setTimeout = function (fn, ms) {
+    if (bc.on && fn && fn.name === 'breathStep') { bc.q.push([fn, ms]); return 0; }
+    return st.apply(window, arguments);
+  };
+}
+/** In the page: run `plan` ([['run', ms] | ['pace', name] | ['begin'] | ['start']]) on the held clock; every step noted [t, class, duration, delay, tag]. */
+function breathDrive(plan) {
+  var H = window.Hourglass, el = document.getElementById('breath'), bc = window.__bc, rec = [], T0;
+  function cls() { return el.classList.contains('in') ? 'in' : el.classList.contains('half') ? 'half' : ''; }
+  function note(tag) { rec.push([bc.now - T0, cls(), el.style.transitionDuration, el.style.transitionDelay, tag || '']); }
+  bc.now = Math.round(Date.now()); bc.on = true; T0 = bc.now; bc.q = [];
+  plan.forEach(function (s) {
+    if (s[0] === 'start') { H.start(); note('start'); }
+    else if (s[0] === 'pace') { bc.q = []; document.querySelector('#breaths button[data-breath="' + s[1] + '"]').click(); note(s[1]); }
+    else if (s[0] === 'begin') { bc.q = []; H.debug.breathBegin(); rec.push(['t0', bc.now - H.breath.t0]); note('begin'); }
+    else if (s[0] === 'run') {
+      var end = bc.now + s[1];
+      while (bc.q.length) {
+        var j = bc.q[bc.q.length - 1];
+        if (bc.now + j[1] > end) break;
+        bc.q = [];
+        bc.now += j[1]; j[0](); note();
+      }
+      bc.now = end;
+    }
+  });
+  bc.on = false;
+  return rec;
+}
+// calm (start) 2 cycles; at 22 s mid-in Box; at 64 s mid-in 4-7-8; at 112 s mid-in calm; on to 132 s
+var PACE_PLAN = [['start'], ['run', 22000], ['pace', 'box'], ['run', 42000], ['pace', 'deep'], ['run', 48000], ['pace', 'calm'], ['run', 20000]];
+// typed once from 9426982's app.js on this plan (node tools/test/app-patterns.test.js --record-paces); the new app must give it entry by entry
+var PACE_FIXTURE = [
+  [0, 'in', '4000ms', '0ms', 'start'], [4000, '', '6000ms', '0ms', ''], [10000, 'in', '4000ms', '0ms', ''], [14000, '', '6000ms', '0ms', ''],
+  [20000, 'in', '4000ms', '0ms', ''], [22000, '', '4000ms', '0ms', 'box'], [26000, '', '', '', ''], [30000, 'in', '4000ms', '0ms', ''],
+  [34000, 'in', '', '', ''], [38000, '', '4000ms', '0ms', ''], [42000, '', '', '', ''], [46000, 'in', '4000ms', '0ms', ''],
+  [50000, 'in', '', '', ''], [54000, '', '4000ms', '0ms', ''], [58000, '', '', '', ''], [62000, 'in', '4000ms', '0ms', ''],
+  [64000, '', '8000ms', '0ms', 'deep'], [72000, 'in', '4000ms', '0ms', ''], [76000, 'in', '', '', ''], [83000, '', '8000ms', '0ms', ''],
+  [91000, 'in', '4000ms', '0ms', ''], [95000, 'in', '', '', ''], [102000, '', '8000ms', '0ms', ''], [110000, 'in', '4000ms', '0ms', ''],
+  [112000, '', '6000ms', '0ms', 'calm'], [118000, 'in', '4000ms', '0ms', ''], [122000, '', '6000ms', '0ms', ''], [128000, 'in', '4000ms', '0ms', ''],
+  [132000, '', '6000ms', '0ms', '']
+];
+async function pacesCase(env, routes) {
+  var t = await env.open({ routes: routes, init: breathInit, storage: store({ breath: true, breathPattern: 'calm' }) });
+  var out = [];
+  try {
+    await sleep(400);
+    await t.eval(function () { window.Hourglass.setDuration(600000); });
+    await sleep(1500);                                  // (the Reset pour runs on the page's own clock: done before the clock is held)
+    var rec = await t.eval(breathDrive, PACE_PLAN);
+    if (env.args.recordPaces) console.log('PACE_FIXTURE ' + JSON.stringify(rec));
+    var first = -1;
+    for (var i = 0; i < Math.max(rec.length, PACE_FIXTURE.length); i++) if (JSON.stringify(rec[i]) !== JSON.stringify(PACE_FIXTURE[i])) { first = i; break; }
+    out.push(result('paces', 'calm, box and deep with no pattern, two cycles each and a new pace begun mid-breath: every step (time, class, duration, delay) as 9426982 gave it',
+      first < 0 && rec.length === PACE_FIXTURE.length && rec.length > 20, first < 0 ? rec.length + ' steps the same' : 'step ' + first + ': ' + JSON.stringify(rec[first]) + ' (was ' + JSON.stringify(PACE_FIXTURE[first]) + ')'));
+    out.push(result('errors', 'no page or console errors', t.errors.length === 0, t.errors.slice(0, 3).join(' | ')));
+  } finally { await t.close(); }
+  return out;
+}
+/* SIGH and BEGIN */
+async function sighCase(env, routes) {
+  var t = await env.open({ routes: routes, init: breathInit, storage: store({ breath: false }) });
+  var out = [];
+  try {
+    await sleep(400);
+    await t.eval(function () { window.Hourglass.choosePattern('sigh'); });
+    await sleep(1500);
+    var rec = await t.eval(breathDrive, [['start'], ['run', 20000]]);
+    var got = rec.map(function (r) { return [r[0], r[1], r[2], parseFloat(r[3]) || 0]; });
+    var want = [[0, 'half', '2500ms', 0], [2500, 'in', '1000ms', 0], [3500, '', '6500ms', 0], [10000, 'half', '2500ms', 0], [12500, 'in', '1000ms', 0], [13500, '', '6500ms', 0], [20000, 'half', '2500ms', 0]];
+    out.push(result('sigh', 'Cyclic sighing over two cycles: half swelled over 2.5 s, a top-up to full over 1 s, out over 6.5 s, each from the class the part before ended in',
+      JSON.stringify(got) === JSON.stringify(want), JSON.stringify(got)));
+  } finally { await t.close(); }
+  return out;
+}
+async function beginCase(env, routes) {
+  var out = [], got = {};
+  for (var k of ['calm', 'box', 'deep', 'sigh']) {
+    var t = await env.open({ routes: routes, init: breathInit, storage: store(k === 'sigh' ? { breath: false } : { breath: true, breathPattern: k }) });
+    try {
+      await sleep(400);
+      if (k === 'sigh') await t.eval(function () { window.Hourglass.choosePattern('sigh'); });
+      else await t.eval(function () { window.Hourglass.setDuration(600000); });
+      await sleep(1500);
+      var rec = await t.eval(breathDrive, [['start'], ['run', 1000], ['begin']]);
+      var r = rec.filter(function (x) { return x[0] === 't0'; })[0];
+      got[k] = { back: r && r[1], cls: rec[rec.length - 1][1] };
+    } finally { await t.close(); }
+  }
+  out.push(result('begin', 'begun again from a swelled glow (1 s into the in-breath): back-dated by the parts before the first out-step, 4000, 8000, 11000 and 3500 ms for calm, box, deep and sigh',
+    got.calm.back === 4000 && got.box.back === 8000 && got.deep.back === 11000 && got.sigh.back === 3500, JSON.stringify(got)));
+  return out;
+}
+/* HALF */
+async function halfCase(env, routes) {
+  var out = [], got = {};
+  for (var v of [['dark', false], ['light', false], ['dark', true]]) {
+    var t = await env.open({ routes: routes, reducedMotion: v[1], storage: store({ background: v[0], breath: true }) });
+    try {
+      await sleep(400);
+      got[v[0] + (v[1] ? '-rm' : '')] = await t.eval(function () {
+        var el = document.getElementById('breath');
+        el.style.transition = 'none'; el.classList.remove('in'); el.classList.add('half');
+        var cs = getComputedStyle(el), o = { op: cs.opacity, tf: cs.transform };
+        el.classList.remove('half'); el.style.transition = '';
+        return o;
+      });
+    } finally { await t.close(); }
+  }
+  var scale = 'matrix(1.07, 0, 0, 1.07, 0, 0)';
+  out.push(result('half', '.half: opacity .75 and scale 1.07 in the dark and the light look; under Reduce Motion no scale',
+    got.dark.op === '0.75' && got.dark.tf === scale && got.light.op === '0.75' && got.light.tf === scale && got['dark-rm'].op === '0.75' && got['dark-rm'].tf === 'none', JSON.stringify(got)));
+  return out;
+}
+/* LIGHT */
+async function lightCase(env, routes) {
+  var out = [];
+  var st = function (t) { return t.eval(function () { var H = window.Hourglass, el = document.getElementById('breath'); return { on: H.breath.on, hidden: el.hidden }; }); };
+  // the Calm four light it with the person's switch off
+  var t = await env.open({ routes: routes, storage: store({ breath: false }) });
+  var lit = {};
+  try {
+    await sleep(400);
+    for (var id of ['coherent', 'box', '478', 'sigh']) {
+      await t.eval(function (i) { var H = window.Hourglass; H.choosePattern(i); H.start(); }, id);
+      await sleep(1600);
+      lit[id] = await st(t);
+      lit[id].lit = await t.eval(function () { var c = document.getElementById('breath').classList; return c.contains('in') || c.contains('half'); });
+    }
+    await t.eval(function () { var H = window.Hourglass; H.choosePattern('pomodoro'); H.start(); });
+    await sleep(800);
+    var focusOff = await st(t);
+    out.push(result('calm', 'Coherent, Box, 4-7-8 and Cyclic sighing light the glow and breathe while running, with the person\'s switch off; a Focus pattern then follows the switch (off)',
+      ['coherent', 'box', '478', 'sigh'].every(function (k) { return lit[k].on && !lit[k].hidden && lit[k].lit; }) && !focusOff.on, JSON.stringify({ lit: lit, focus: focusOff })));
+  } finally { await t.close(); }
+  // Quiet sit keeps it off with the switch on: hidden once the glow has eased back, not at once; a Focus pattern follows the switch (on)
+  var t2 = await env.open({ routes: routes, storage: store({ breath: true }) });
+  try {
+    await sleep(400);
+    await t2.eval(function () { var H = window.Hourglass; H.choosePattern('coherent'); H.start(); });
+    await sleep(1500);
+    var before = await st(t2);
+    await t2.eval(function () { var H = window.Hourglass; H.choosePattern('sit'); H.start(); });
+    await sleep(600);
+    var soon = await st(t2);
+    await sleep(2600);
+    var later = await st(t2);
+    await t2.eval(function () { var H = window.Hourglass; H.choosePattern('52-17'); H.start(); });
+    await sleep(600);
+    var focusOn = await st(t2);
+    out.push(result('sit', 'Quiet sit keeps the glow off with the switch on: not breathing, the layer still there 0.6 s after (easing back), gone by 3.2 s; then 52/17 follows the switch (on)',
+      before.on && !soon.on && !soon.hidden && !later.on && later.hidden && focusOn.on && !focusOn.hidden, JSON.stringify({ before: before, soon: soon, later: later, focus: focusOn })));
+  } finally { await t2.close(); }
+  // a new rhythm: Box after Coherent; and the person's pace touched over a glowing Calm pattern
+  var t3 = await env.open({ routes: routes, init: breathInit, storage: store({ breath: true, breathPattern: 'calm' }) });
+  try {
+    await sleep(400);
+    var choose = async function (id) { await t3.eval(function (i) { window.Hourglass.choosePattern(i); }, id); await sleep(1500); };
+    await choose('coherent');
+    await t3.eval(breathDrive, [['start'], ['run', 12000]]);
+    await choose('box');
+    var boxPart = await t3.eval(breathDrive, [['start'], ['run', 16000]]);
+    var gaps = boxPart.slice(1).map(function (r, i) { return r[0] - boxPart[i][0]; });
+    await choose('coherent');
+    var rec2 = await t3.eval(breathDrive, [['start'], ['run', 2000], ['pace', 'box'], ['run', 20000]]);
+    var s = await settingsOf(t3);
+    var after = rec2.slice(rec2.map(function (r) { return r[4]; }).indexOf('box'));
+    var g2 = after.slice(1).map(function (r, i) { return r[0] - after[i][0]; });
+    out.push(result('parts', 'Box chosen after Coherent breathes Box\'s parts (4000 ms each); the person\'s pace touched over a glowing Coherent ends it and begins that pace from where the glow is',
+      JSON.stringify(gaps) === '[4000,4000,4000,4000]' && boxPart[1] && boxPart[1][2] === '4000ms' && s.pattern === '' && s.breathPattern === 'box' &&
+      after[0][2] === '4000ms' && g2.slice(1).every(function (g) { return g === 4000; }) && g2.length >= 4,
+      JSON.stringify({ gaps: gaps, after: g2, pattern: s.pattern, pace: s.breathPattern, first: after[0] })));
+  } finally { await t3.close(); }
+  return out;
+}
+
 (async function main() {
   var s = new H.Suite('app-patterns');
   var env = await H.start();
   env.args.nocontrol = process.argv.indexOf('--nocontrol') > 0;
+  env.args.recordPaces = process.argv.indexOf('--record-paces') > 0;
   var only = env.args.only;
+  if (env.args.recordPaces) { await pacesCase(env, [OLD_APP.route(env)]); await env.close(); return; }
+  var F_APP = function (from, to) { return faultIn('app.js', [[from, to]]); }, F_CSS = function (from, to) { return faultIn('styles.css', [[from, to]]); };
   var WATCHED_END = 'if (watched && !(seq.phase & 1)) {';
   var cases = [
+    ['fit', 'FIT', fitCase, [{ name: OLD_CSS.name, route: OLD_CSS.route, checks: ['fit'] }]],
+    ['pill', 'PILL', pillCase, [
+      { name: OLD_APP.name, route: OLD_APP.route, checks: ['label', 'cur-dark', 'cur-light'] },
+      { name: OLD_CSS.name, route: OLD_CSS.route, checks: ['word', 'cur-dark', 'cur-light'] },
+      { name: 'a fault: the glyph alone on every bar', route: F_CSS('@container (min-width: 520px) and (max-width: 619px) {', '@container (min-width: 520px) and (max-width: 4000px) {'), checks: ['wide'] }]],
+    ['menu', 'MENU', menuCase, [
+      { name: OLD_APP.name, route: OLD_APP.route, checks: ['menu', 'bare', 'cards', 'folded'] },
+      { name: 'a fault: one evidence label not as checked', route: F_APP("ev: 'Tested in one small trial'", "ev: 'Tested in a small trial'"), checks: ['cards'] }]],
+    ['q', 'Q', qCase, [
+      { name: OLD_APP.name, route: OLD_APP.route, checks: ['open', 'others', 'fold'] },
+      { name: 'a fault: a card opened leaves the other open', route: F_APP('    if (pat.open && pat.open !== card) patFold();\n', ''), checks: ['others'] }]],
+    ['hover', 'HOVER', hoverCase, [
+      { name: 'a fault: the rest needed 100 ms', route: F_APP('if (card.hidden) patOpenCard(card, false); }, 220);', 'if (card.hidden) patOpenCard(card, false); }, 100);'), checks: ['brief'] },
+      { name: 'a fault: the rest needed 2 s', route: F_APP('if (card.hidden) patOpenCard(card, false); }, 220);', 'if (card.hidden) patOpenCard(card, false); }, 2000);'), checks: ['rest', 'pen'] },
+      { name: 'a fault: a press folds a card a pointer opened', route: F_APP('else if (!pat.pinned) pat.pinned = true;', 'else if (!pat.pinned) patFold();'), checks: ['pin'] },
+      { name: OLD_APP.name, route: OLD_APP.route, checks: ['touch'] }]],
+    ['esc', 'ESC', escCase, [
+      { name: 'a fault: Esc closes the sheet with a card open', route: F_APP('if (sheetOpen === sheetPatterns && pat.open) {', 'if (false) {'), checks: ['fold'] },
+      { name: OLD_APP.name, route: OLD_APP.route, checks: ['fold'] }]],
+    ['scroll', 'SCROLL', scrollCase, [{ name: 'a fault: an opened card not brought into view', route: F_APP('    if (by) {', '    if (false) {'), checks: ['view'] }]],
+    ['choose', 'CHOOSE', chooseCase, [
+      { name: OLD_APP.name, route: OLD_APP.route, checks: ['idle', 'running', 'current'] },
+      { name: 'a fault: choosing on a running glass starts the new one', route: F_APP('setDuration(p.work, p.rest, p.rounds, false);', 'setDuration(p.work, p.rest, p.rounds);'), checks: ['running'] }]],
+    ['keep', 'KEEP', keepCase, [
+      { name: 'a fault: setDuration does not check the pattern', route: F_APP('    checkPattern(false);                                // (a pattern', '    // (a pattern'), checks: ['focus', 'calm', 'hook'] },
+      { name: 'a fault: a quick pill does not end the pattern', route: F_APP("settings.pattern = ''; settings.longMs = 0;         // (a quick", '// (a quick'), checks: ['quick'] },
+      { name: 'a fault: Tune\'s breathing never ends a Calm pattern', route: F_APP("if (!p || p.group !== 'calm') return false;", 'return false;'), checks: ['tune'] },
+      { name: 'a fault: no check at launch, and ?t= leaves the pattern', route: function (env) {
+        return [faultIn('app.js', [['  checkPattern(true);                                 // (a pattern whose', '  // (a pattern whose']])(env),
+                faultIn('app/settings.js', [["values.longMs = 0; values.pattern = ''; }", 'values.longMs = 0; }']])(env)]; }, checks: ['boot', 'qt'] }]],
+    ['untouched', 'UNTOUCHED', untouchedCase, [{ name: 'a fault: choosing writes the person\'s pace', route: F_APP('    settings.pattern = id;\n', "    settings.pattern = id; settings.breathPattern = 'calm';\n"), checks: ['same'] }]],
+    ['light', 'LIGHT', lightCase, [
+      { name: OLD_APP.name, route: OLD_APP.route, checks: ['calm', 'sit', 'parts'] },
+      { name: 'a fault: the Calm four do not light it', route: F_APP("if (p === 'coherent' || p === 'box' || p === '478' || p === 'sigh') return true;", ''), checks: ['calm'] },
+      { name: 'a fault: Quiet sit does not keep it off', route: F_APP("if (p === 'sit') return false;", ''), checks: ['sit'] },
+      { name: 'a fault: new parts on a glow already breathing not begun again', route: F_APP('if (again && breath.on) breathBegin();', ''), checks: ['parts'] }]],
+    ['sigh', 'SIGH', sighCase, [
+      { name: OLD_APP.name, route: OLD_APP.route, checks: ['sigh'] },
+      { name: 'a fault: the first breath in swells wholly', route: F_APP("sigh: [[2500, 'half']", "sigh: [[2500, 'in']"), checks: ['sigh'] }]],
+    ['paces', 'PACES', pacesCase, [{ name: 'a fault: one part of box 1 ms longer', route: F_APP("box: [[4000, 'in'], [4000, 'in']", "box: [[4001, 'in'], [4000, 'in']"), checks: ['paces'] }]],
+    ['half', 'HALF', halfCase, [
+      { name: OLD_CSS.name, route: OLD_CSS.route, checks: ['half'] },
+      { name: 'a fault: .half scaled under Reduce Motion', route: F_CSS('#breath, #breath.in, #breath.half { transform: none; }', '#breath, #breath.in { transform: none; }'), checks: ['half'] }]],
+    ['begin', 'BEGIN', beginCase, [
+      { name: 'a fault: only a full glow is back-dated', route: F_APP("curCls() !== '' ? toOut", "curCls() === 'in' ? toOut"), checks: ['begin'] },
+      { name: 'a fault: back-dated by the first part only', route: F_APP("P[k][1] !== ''; k++", 'k < 1; k++'), checks: ['begin'] }]],
     ['stand', 'STAND', stand, [
       { name: OLD_APP.name, route: OLD_APP.route, checks: ['end', 'drain', 'count'] },
       { name: 'a fault: a rest\'s watched end taken as a work\'s (no gap, no turn)', route: fault([[WATCHED_END, 'if (watched) {']]), checks: ['turn'] }]],

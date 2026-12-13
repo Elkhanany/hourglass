@@ -3816,7 +3816,18 @@
       if (b.dataset.pattern === settings.pattern) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current');
     });
     openSheet(sheetPatterns, pillPatterns);
+    patHold();
   });
+  /**
+   * The sheet keeps the height it opened at: a card opening grows the rows under it into the sheet's
+   * own scroll, instead of growing the sheet up the screen (which would move the "?" from under a
+   * resting pointer, and every row with it).
+   */
+  function patHold() {
+    sheetPatterns.style.top = '';
+    sheetPatterns.style.top = sheetPatterns.offsetTop + 'px';   // (with its bottom at the foot, its height is now fixed)
+  }
+  window.addEventListener('resize', function () { if (sheetOpen === sheetPatterns) patHold(); });
 
   /* ---- sheets ------------------------------------------------------- */
   /**
@@ -5501,6 +5512,8 @@
     motion: motion, body: body, room: room, spill: spill, perf: perf, breath: breath,
     retime: function () { return maybeRetime(performance.now(), true); },
     debug: {
+      /** The breath begun again from where the glow is (as a new pace chosen mid-breath does). */
+      breathBegin: function () { breathBegin(); },
       /** Crack the glass at wall segment `seg` (sim.forceCrack), and let the app hear and see it at once. */
       forceCrack: function (seg, L, w) {
         var cr = sim.forceCrack(seg, L, w);

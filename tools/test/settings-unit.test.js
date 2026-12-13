@@ -873,8 +873,8 @@ function timeProblems(store) {
   store.RECORDS.forEach(function (r) { dflt[r.id] = r.default; });
   var at = keys.indexOf('quick');
   // (they were the last two until the background came after them, in 1.19.0: section 4e; then the sand's light, section 4f; and Headphones: Spatial after it, section 4g)
-  if (at < 0 || keys[at + 1] !== 'endsAt' || at !== keys.indexOf('silentRing') + 1 || keys.indexOf('silentRing') !== keys.indexOf('shape') + 5 || keys[at + 2] !== 'background' || keys[at + 3] !== 'sandLight' || keys[at + 4] !== 'spatial' || keys[at + 5] !== 'longMs' || keys[at + 6] !== 'restSound' || at + 7 !== keys.length)
-    out.push('the two records are not quick then endsAt, right after the shape and the Sound tab\'s five (silentRing), and then only the background, the sand\'s light, Headphones: Spatial, the long break and the sound at rest: ' + keys.slice(-9).join(', '));
+  if (at < 0 || keys[at + 1] !== 'endsAt' || at !== keys.indexOf('silentRing') + 1 || keys.indexOf('silentRing') !== keys.indexOf('shape') + 5 || keys[at + 2] !== 'background' || keys[at + 3] !== 'sandLight' || keys[at + 4] !== 'spatial' || keys[at + 5] !== 'longMs' || keys[at + 6] !== 'restSound' || keys[at + 7] !== 'pattern' || at + 8 !== keys.length)
+    out.push('the two records are not quick then endsAt, right after the shape and the Sound tab\'s five (silentRing), and then only the background, the sand\'s light, Headphones: Spatial, the long break, the sound at rest and the pattern: ' + keys.slice(-10).join(', '));
   if (dflt.quick !== QUICK_DEFAULT) out.push('quick\'s default is ' + show(dflt.quick));
   if (dflt.endsAt !== false) out.push('endsAt\'s default is ' + show(dflt.endsAt));
   // a save from before them: both defaults, every other setting as it gives it
@@ -929,7 +929,7 @@ var SPL_BAD = [['true', 'a word'], ['on', 'another word'], [1, 'a number'], [0, 
 function spatialProblems(store) {
   var out = [], keys = store.KEYS, dflt = {};
   store.RECORDS.forEach(function (r) { dflt[r.id] = r.default; });
-  if (keys[keys.length - 3] !== 'spatial' || keys[keys.length - 4] !== 'sandLight' || keys[keys.length - 2] !== 'longMs' || keys[keys.length - 1] !== 'restSound') out.push('spatial is not the 46th record, right after the sand\'s light and before only the long break and the sound at rest: ' + keys.slice(-4).join(', '));
+  if (keys[keys.length - 4] !== 'spatial' || keys[keys.length - 5] !== 'sandLight' || keys[keys.length - 3] !== 'longMs' || keys[keys.length - 2] !== 'restSound' || keys[keys.length - 1] !== 'pattern') out.push('spatial is not the 46th record, right after the sand\'s light and before only the long break, the sound at rest and the pattern: ' + keys.slice(-5).join(', '));
   if (dflt.spatial !== false) out.push('its default is ' + show(dflt.spatial));
   [[SAVE_1_13, 'a save of 1.13.0'], [SAVE_1_10, 'a save of 1.10.0'], [Object.assign({}, SAVE_1_13, { shape: 'delta', sand: 'garnet', quick: '25,5,50,10,90,3', endsAt: true, background: 'light', silentRing: false }), 'a save of 1.20.0'],
     [Object.assign({}, SAVE_1_13, { v: 3, shape: 'delta', sand: 'garnet', quick: '25,5,50,10,90,3', endsAt: true, background: 'light', silentRing: false, sandLight: 'soft' }), 'a save of 1.22.1']].forEach(function (c) {
@@ -975,8 +975,8 @@ function bgProblems(store) {
   var out = [], keys = store.KEYS, dflt = {};
   store.RECORDS.forEach(function (r) { dflt[r.id] = r.default; });
   // (it was the last until the sand's light came after it: section 4f; Headphones: Spatial after that, section 4g; and the long break, 4h)
-  if (keys.length !== 48 || keys[43] !== 'background' || keys[42] !== 'endsAt' || keys[44] !== 'sandLight' || keys[45] !== 'spatial' || keys[46] !== 'longMs' || keys[47] !== 'restSound')
-    out.push('the background is not the 44th record, right after endsAt and before only the sand\'s light, Headphones: Spatial, the long break and the sound at rest: ' + keys.length + ' records, ' + keys.slice(-3).join(', '));
+  if (keys.length !== 49 || keys[43] !== 'background' || keys[42] !== 'endsAt' || keys[44] !== 'sandLight' || keys[45] !== 'spatial' || keys[46] !== 'longMs' || keys[47] !== 'restSound' || keys[48] !== 'pattern')
+    out.push('the background is not the 44th record, right after endsAt and before only the sand\'s light, Headphones: Spatial, the long break, the sound at rest and the pattern: ' + keys.length + ' records, ' + keys.slice(-3).join(', '));
   if (dflt.background !== 'dark') out.push('the background\'s default is ' + show(dflt.background));
   [[SAVE_1_13, 'a save of 1.13.0'], [SAVE_1_10, 'a save of 1.10.0'], [Object.assign({}, SAVE_1_13, { shape: 'delta', sand: 'garnet', finish: 'copper', quick: '25,5,50,10,90,3', endsAt: true }), 'a save of 1.18.0']].forEach(function (c) {
     var old = quickLoad(store, c[0]), withBg = quickLoad(store, Object.assign({}, c[0], { background: 'hours' }));
@@ -1062,7 +1062,7 @@ var LB_SEQ = { restMs: 300000, rounds: 4 };
 function lbProblems(store) {
   var out = [], keys = store.KEYS, dflt = {};
   store.RECORDS.forEach(function (r) { dflt[r.id] = r.default; });
-  if (keys.length !== 48 || keys[46] !== 'longMs' || keys[45] !== 'spatial' || keys[47] !== 'restSound') out.push('the long break is not the 47th record, right after Headphones: Spatial and before only the sound at rest: ' + keys.length + ' records, ' + keys.slice(-3).join(', '));
+  if (keys.length !== 49 || keys[46] !== 'longMs' || keys[45] !== 'spatial' || keys[47] !== 'restSound' || keys[48] !== 'pattern') out.push('the long break is not the 47th record, right after Headphones: Spatial and before only the sound at rest and the pattern: ' + keys.length + ' records, ' + keys.slice(-3).join(', '));
   if (dflt.longMs !== 0) out.push('its default is ' + show(dflt.longMs));
   [[SAVE_1_13, 'a save of 1.13.0'], [SAVE_1_10, 'a save of 1.10.0'],
     [Object.assign({}, SAVE_1_13, { v: 3, shape: 'delta', sand: 'garnet', quick: '25,5,50,10,90,3', endsAt: true, background: 'light', silentRing: false, sandLight: 'soft', spatial: true }), 'a save of 1.23.0']].forEach(function (c) {
@@ -1096,7 +1096,7 @@ function lbProblems(store) {
 }
 var lbp = lbProblems(S);
 check(lbp.length === 0,
-  'the long break: the 47th record, after Headphones: Spatial (only the sound at rest after it), 0 (off) by default; a save of 1.13.0, 1.10.0 and 1.23.0 comes up off, every other setting as it gives it; ' + LB_GOOD.length +
+  'the long break: the 47th record, after Headphones: Spatial (only the sound at rest and the pattern after it), 0 (off) by default; a save of 1.13.0, 1.10.0 and 1.23.0 comes up off, every other setting as it gives it; ' + LB_GOOD.length +
   ' whole-minute values from 1 to 60 kept; ' + LB_BAD.length + ' other values (not whole minutes, over 60, below nought, not a number) are off, and saved so; off with no rest, one round or a rest too short, and after a preset; kept with a rest and two rounds',
   lbp.slice(0, 4).join('; ') + (lbp.length > 4 ? ' (' + lbp.length + ' in all)' : ''));
 var lbAny = lbProblems(withValid('longMs', undefined));
@@ -1108,14 +1108,14 @@ check(lbAny.length >= 4 && lbOn.length >= 3 && lbFirst.length >= 1 && lbNoRepair
   [lbAny.length, lbOn.length, lbFirst.length, lbNoRepair.length].join(', ') + ' problems');
 
 /* ---- 4i. the sound at rest ---------------------------------------------------------------- */
-// The 48th and last record (from 1.25.0), after the long break: `restSound`, Tune's "At rest", 'soft' by default
+// The 48th record (from 1.25.0), after the long break (only the pattern after it, section 4j): `restSound`, Tune's "At rest", 'soft' by default
 // (the ambience muffled and lower while the glass stands for a rest), or 'birds'. A save from before it comes up
 // 'soft', every other setting as it gives it; 'birds' is kept; anything else is 'soft', and saved so.
 var RS_BAD = [['Birds', 'another case'], ['bird', 'another word'], ['', 'empty'], ['constructor', 'a name every object has'], [1, 'a number'], [true, 'a boolean'], [null, 'null'], [['birds'], 'an array']];
 function rsProblems(store) {
   var out = [], keys = store.KEYS, dflt = {};
   store.RECORDS.forEach(function (r) { dflt[r.id] = r.default; });
-  if (keys.length !== 48 || keys[47] !== 'restSound' || keys[46] !== 'longMs') out.push('the sound at rest is not the 48th and last record, right after the long break: ' + keys.length + ' records, ' + keys.slice(-3).join(', '));
+  if (keys.length !== 49 || keys[47] !== 'restSound' || keys[46] !== 'longMs' || keys[48] !== 'pattern') out.push('the sound at rest is not the 48th record, right after the long break and before only the pattern: ' + keys.length + ' records, ' + keys.slice(-3).join(', '));
   if (dflt.restSound !== 'soft') out.push('its default is ' + show(dflt.restSound));
   [[SAVE_1_13, 'a save of 1.13.0'], [SAVE_1_10, 'a save of 1.10.0'],
     [Object.assign({}, SAVE_1_13, { v: 3, shape: 'delta', sand: 'garnet', quick: '25,5,50,10,90,3', endsAt: true, background: 'light', silentRing: false, sandLight: 'soft', spatial: true }), 'a save of 1.23.0']].forEach(function (c) {
@@ -1136,7 +1136,7 @@ function rsProblems(store) {
 }
 var rsp = rsProblems(S);
 check(rsp.length === 0,
-  'the sound at rest: the 48th and last record, after the long break, \'soft\' by default; a save of 1.13.0, 1.10.0 and 1.23.0 comes up soft, every other setting as it gives it; \'birds\' kept; ' +
+  'the sound at rest: the 48th record, after the long break (only the pattern after it), \'soft\' by default; a save of 1.13.0, 1.10.0 and 1.23.0 comes up soft, every other setting as it gives it; \'birds\' kept; ' +
   RS_BAD.length + ' other values (another case or word, empty, a name every object has, not a string) are soft, and saved so',
   rsp.slice(0, 4).join('; ') + (rsp.length > 4 ? ' (' + rsp.length + ' in all)' : ''));
 var rsAny = rsProblems(withValid('restSound', undefined));
@@ -1145,6 +1145,55 @@ var rsFirst = rsProblems(variant(function (o) { var r = o.records.splice(recAt(o
 check(rsAny.length >= 4 && rsOn.length >= 3 && rsFirst.length >= 1,
   '... and a store that keeps any value, one with birds by default, and one with the sound at rest before the long break are each found out (control)',
   [rsAny.length, rsOn.length, rsFirst.length].join(', ') + ' problems');
+
+/* ---- 4j. the pattern ---------------------------------------------------------------------- */
+// The 49th and last record (from 1.25.0), after the sound at rest: `pattern`, the pattern the glass was set
+// from by the Patterns pill, '' (none) by default, or one of the nine ids of app.js's PATTERNS. A save from
+// before it comes up '', every other setting as it gives it; each of the nine is kept; anything else is '',
+// and saved so; a preset (?t=) ends it, as it ends a sequence.
+var PAT_GOOD = ['pomodoro', '52-17', '50-10', '90-20', 'coherent', 'box', '478', 'sigh', 'sit'];
+var PAT_BAD = [['Pomodoro', 'another case'], ['25/5', 'the row\'s name'], ['calm', 'a pace, not a pattern'], ['constructor', 'a name every object has'], [' box', 'a space before it'],
+  [1, 'a number'], [true, 'a boolean'], [null, 'null'], [['box'], 'an array']];
+function patProblems(store) {
+  var out = [], keys = store.KEYS, dflt = {};
+  store.RECORDS.forEach(function (r) { dflt[r.id] = r.default; });
+  if (keys.length !== 49 || keys[48] !== 'pattern' || keys[47] !== 'restSound') out.push('the pattern is not the 49th and last record, right after the sound at rest: ' + keys.length + ' records, ' + keys.slice(-3).join(', '));
+  if (dflt.pattern !== '') out.push('its default is ' + show(dflt.pattern));
+  [[SAVE_1_13, 'a save of 1.13.0'], [SAVE_1_10, 'a save of 1.10.0'],
+    [Object.assign({}, SAVE_1_13, { v: 3, shape: 'delta', sand: 'garnet', quick: '25,5,50,10,90,3', endsAt: true, background: 'light', silentRing: false, sandLight: 'soft', spatial: true }), 'a save of 1.23.0']].forEach(function (c) {
+    var old = quickLoad(store, c[0]), withIt = quickLoad(store, Object.assign({}, c[0], { pattern: 'box' }));
+    if (old.pattern !== '') out.push(c[1] + ' came up with the pattern ' + show(old.pattern));
+    if (withIt.pattern !== 'box') out.push(c[1] + ' with Box came up with ' + show(withIt.pattern));
+    keys.forEach(function (k) {
+      if (k !== 'pattern' && !Object.is(old[k], withIt[k])) out.push(c[1] + ': ' + k + ' ' + show(old[k]) + ' without it, ' + show(withIt[k]) + ' with it');
+    });
+  });
+  PAT_GOOD.forEach(function (g) {
+    var v = quickLoad(store, { v: 2, pattern: g });
+    if (v.pattern !== g) out.push(show(g) + ' came up as ' + show(v.pattern));
+  });
+  PAT_BAD.forEach(function (c) {
+    var st = Storage(JSON.stringify({ v: 2, pattern: c[0], volume: 0.3 }), 'ok'), v = store.load(st.reach, '', REG_ALL);
+    store.save(v);
+    if (v.pattern !== '' || JSON.parse(st.data[KEY]).pattern !== '') out.push(c[1] + ' (' + JSON.stringify(c[0]) + ') came up as ' + show(v.pattern));
+    if (v.volume !== 0.3) out.push(c[1] + ': the other settings of that save were not kept');
+  });
+  var pre = store.load(Storage(JSON.stringify({ v: 2, pattern: 'pomodoro', durationMs: 1500000, restMs: 300000, rounds: 4, longMs: 900000 }), 'ok').reach, '?t=300', REG_ALL);
+  if (pre.pattern !== '') out.push('a preset kept the pattern ' + show(pre.pattern));
+  return out;
+}
+var patp = patProblems(S);
+check(patp.length === 0,
+  'the pattern: the 49th and last record, after the sound at rest, \'\' (none) by default; a save of 1.13.0, 1.10.0 and 1.23.0 comes up with none, every other setting as it gives it; the nine ids kept; ' +
+  PAT_BAD.length + ' other values (another case, a row\'s name, a pace, a name every object has, not a string) are none, and saved so; a preset ends it',
+  patp.slice(0, 4).join('; ') + (patp.length > 4 ? ' (' + patp.length + ' in all)' : ''));
+var patAny = patProblems(withValid('pattern', undefined));
+var patOn = patProblems(variant(function (o) { o.records[recAt(o, 'pattern')].default = 'pomodoro'; }));
+var patFirst = patProblems(variant(function (o) { var r = o.records.splice(recAt(o, 'pattern'), 1); o.records.splice.apply(o.records, [recAt(o, 'restSound'), 0].concat(r)); }));
+var patNoRepair = patProblems(variant(function (o) { var rp = o.repair; o.repair = function (values, search, reg) { var keep = values.pattern; rp(values, search, reg); values.pattern = keep; }; }));
+check(patAny.length >= 4 && patOn.length >= 3 && patFirst.length >= 1 && patNoRepair.length >= 1,
+  '... and a store that keeps any value, one with a pattern by default, one with the pattern before the sound at rest, and one whose repair leaves it after a preset are each found out (control)',
+  [patAny.length, patOn.length, patFirst.length, patNoRepair.length].join(', ') + ' problems');
 
 /* ---- 5. save, a blocked storage, bindSwitch, loading ------------------------------------ */
 var st1 = Storage('{"v":2,"realSand":false,"theme":"lapis"}', 'ok'), v1 = S.load(st1.reach, '', REG);
