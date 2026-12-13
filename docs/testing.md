@@ -831,7 +831,7 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   1.22.0, whose page has the line; a copy that adds a quiet line of other
   words after the version line fails OFF's two, as the checks that looked
   only for the old ids and words did not):
-  Tune offers no choice of sand (no row, switch or note for it, 15 rows,
+  Tune offers no choice of sand (no row, switch or note for it, 17 rows,
   the colophon followed by the version line); the hidden switch off, nothing
   under `realsand/` is requested, nothing is said, and Grain and Real
   motion's crack sentence are shown; on with the real engine, it finds no

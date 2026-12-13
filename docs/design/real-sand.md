@@ -579,6 +579,17 @@ A watched turn between work and rest is a Flip (7.2); `beginPhase`
 calibrates to the shut count. An unseen turn is `completeFlip` and
 `reset(total)` (7.1); while hidden, the upload waits (7.7).
 
+From release 1.25.0 the turn comes only after a rest: a work phase's end has
+none, and the glass stands through the rest with its sand below. Nothing
+under `realsand/` changed for it. The engine reads the clock through a view
+of it (`Tview` in `app.js`): for the first 1.95 s of a rest (the bowl and
+the settle, as before a turn) the clock itself, running at 00:00, so the
+work's last grains fall through under the valve's end rules; after that a
+paused glass with no end, so there is nothing to meter, no tail and no
+start to make ready for, and the graphics chip idles until the rest is
+over. A rest come to unseen (the page hidden through a work's end) has the
+sand still above run through at once (`fastForward`, 7.6).
+
 ### 7.6 Back from a gap: the transfer
 
 `fastForward(n)` (the app's catch-up after a gap; the residue, 3.5): the
