@@ -1031,7 +1031,7 @@ async function menuCase(env, routes) {
         }) };
       });
       return { title: s.querySelector('h2').textContent, groups: groups, titles: s.querySelectorAll('[title]').length, links: s.querySelectorAll('a, img').length,
-               rows: s.querySelectorAll('.pat-row').length, qs: s.querySelectorAll('.pat-q').length,
+               patRows: s.querySelectorAll('.pat-row').length, qs: s.querySelectorAll('.pat-q').length,
                extra: [].filter.call(s.querySelectorAll('.pat-row *'), function (e) { return !/^(pat-pick|pat-name|pat-fig|pat-len|pat-q|)$/.test(e.className); }).length };
     });
     var want = ROWS.map(function (r) { return [r[1], r[2], r[3], r[4], r[5], true]; });
@@ -1041,7 +1041,7 @@ async function menuCase(env, routes) {
       m.groups[1].picks.length === 5 && JSON.stringify(got) === JSON.stringify(want) && m.qs === 11,
       JSON.stringify(got.filter(function (g, i) { return JSON.stringify(g) !== JSON.stringify(want[i]); }).slice(0, 2)) + ' ' + JSON.stringify({ heads: m.groups.map(function (g) { return g.head; }), qs: m.qs })));
     out.push(result('bare', 'nothing else in the sheet: no title attributes, links, images, badges or icons in the rows',
-      m.titles === 0 && m.links === 0 && m.extra === 0 && m.rows === 9, JSON.stringify({ titles: m.titles, links: m.links, extra: m.extra, rows: m.rows })));
+      m.titles === 0 && m.links === 0 && m.extra === 0 && m.patRows === 9, JSON.stringify({ titles: m.titles, links: m.links, extra: m.extra, patRows: m.patRows })));
     var c = await t.eval(function () {
       var o = {};
       [].forEach.call(document.querySelectorAll('#sheet-patterns .pat-card'), function (card) {
@@ -1241,12 +1241,10 @@ async function keepCase(env, routes) {
   var t = await env.open({ routes: routes });
   var out = [];
   var choose = function (id) { return t.eval(function (i) { window.Hourglass.choosePattern(i); }, id); };
-  var custom = function (clicks) {
-    return t.eval(function (cl) {
-      document.getElementById('pill-custom').click();
-      cl.forEach(function (s) { document.querySelector(s).click(); });
-      document.getElementById('custom-set').click();
-    }, clicks).then(function () { return sleep(700); });
+  var custom = async function (clicks) {   // (a click at a time: a wheel's step glides, and is read where it settles)
+    await t.eval(function () { document.getElementById('pill-custom').click(); }); await sleep(300);
+    for (var c of clicks) { await t.eval(function (s) { document.querySelector(s).click(); }, c); await sleep(350); }
+    await t.eval(function () { document.getElementById('custom-set').click(); }); await sleep(700);
   };
   var pat = async function () { var s = await settingsOf(t); return s.pattern; };
   try {
@@ -1493,7 +1491,9 @@ async function lightCase(env, routes) {
     var soon = await st(t2);
     await sleep(2600);
     var later = await st(t2);
-    await t2.eval(function () { var H = window.Hourglass; H.choosePattern('52-17'); H.start(); });
+    await t2.eval(function () { window.Hourglass.choosePattern('52-17'); });
+    await sleep(1500);   // (a start waits for the Reset's pour)
+    await t2.eval(function () { window.Hourglass.start(); });
     await sleep(600);
     var focusOn = await st(t2);
     out.push(result('sit', 'Quiet sit keeps the glow off with the switch on: not breathing, the layer still there 0.6 s after (easing back), gone by 3.2 s; then 52/17 follows the switch (on)',
@@ -1515,9 +1515,10 @@ async function lightCase(env, routes) {
     var after = rec2.slice(rec2.map(function (r) { return r[4]; }).indexOf('box'));
     var g2 = after.slice(1).map(function (r, i) { return r[0] - after[i][0]; });
     out.push(result('parts', 'Box chosen after Coherent breathes Box\'s parts (4000 ms each); the person\'s pace touched over a glowing Coherent ends it and begins that pace from where the glow is',
-      JSON.stringify(gaps) === '[4000,4000,4000,4000]' && boxPart[1] && boxPart[1][2] === '4000ms' && s.pattern === '' && s.breathPattern === 'box' &&
+      JSON.stringify(gaps) === '[4000,4000,4000,4000]' && boxPart[1] && boxPart[0][1] === 'in' && boxPart[0][2] === '4000ms' && boxPart[1][1] === 'in' && boxPart[1][2] === '' &&   // (in 4 s, then held: as 9426982's box)
+      s.pattern === '' && s.breathPattern === 'box' &&
       after[0][2] === '4000ms' && g2.slice(1).every(function (g) { return g === 4000; }) && g2.length >= 4,
-      JSON.stringify({ gaps: gaps, after: g2, pattern: s.pattern, pace: s.breathPattern, first: after[0] })));
+      JSON.stringify({ gaps: gaps, box: boxPart.slice(0, 2), after: g2, pattern: s.pattern, pace: s.breathPattern, first: after[0] })));
   } finally { await t3.close(); }
   return out;
 }
