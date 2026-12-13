@@ -522,7 +522,10 @@ sit keeps the glow off, whether it is on or off. A Focus pattern leaves the
 glow to your own setting. Your own switch and pace are never changed by a
 pattern: they are in Tune as you left them, and they rule again when the
 pattern ends, or as soon as you touch the switch or one of its three paces,
-which ends a Calm pattern (the glass keeps its time).
+which ends a Calm pattern (the glass keeps its time). While a Calm pattern
+runs, the *Breathing pace* switch in Tune shows the pattern's light, with the
+line *Set by the pattern:* and the pattern's name under it, and one press of
+the switch ends the pattern.
 
 ### Sources
 
