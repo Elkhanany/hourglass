@@ -404,8 +404,11 @@ named patterns in two groups. Each is a glass you could set yourself in
 **Custom**; the pill sets it in one tap, and under a **?** it says what the
 pattern is, where it comes from and how well it is supported. A row shows
 the pattern's name and, on the right, its timing in figures (`×4+15` for
-25/5; `4·6` and `5 min` for Coherent breathing), left empty where the name
-is the timing.
+25/5; `4·6` and `5 min` for Coherent breathing; `×4` for 4-7-8 breathing),
+left empty where the name is the timing. A screen reader hears the timing in
+words: *Coherent breathing, in 4, out 6, 5 minutes*; *Box breathing, in 4,
+hold 4, out 4, hold 4, 5 minutes*; *4-7-8 breathing, four breaths, 1 minute
+16 seconds*.
 
 **Focus**, work and then rest (see *Work and rest* below):
 

@@ -898,9 +898,9 @@ var ROWS = [
   ['focus', '52-17', '52/17', '', '', '52/17, 52 minutes, then rest 17 minutes', [3120000, 1020000, 1, 0]],
   ['focus', '50-10', '50/10', '', '', '50/10, 50 minutes, then rest 10 minutes', [3000000, 600000, 1, 0]],
   ['focus', '90-20', '90/20', '', '', '90/20, 90 minutes, then rest 20 minutes', [5400000, 1200000, 1, 0]],
-  ['calm', 'coherent', 'Coherent breathing', '4·6', '5 min', 'Coherent breathing, 5 minutes', [300000, 0, 1, 0]],
-  ['calm', 'box', 'Box breathing', '4·4·4·4', '5 min', 'Box breathing, 5 minutes', [300000, 0, 1, 0]],
-  ['calm', '478', '4-7-8 breathing', '4·7·8 ×4', '', '4-7-8 breathing, 1 minute 16 seconds', [76000, 0, 1, 0]],
+  ['calm', 'coherent', 'Coherent breathing', '4·6', '5 min', 'Coherent breathing, in 4, out 6, 5 minutes', [300000, 0, 1, 0]],
+  ['calm', 'box', 'Box breathing', '4·4·4·4', '5 min', 'Box breathing, in 4, hold 4, out 4, hold 4, 5 minutes', [300000, 0, 1, 0]],
+  ['calm', '478', '4-7-8 breathing', '×4', '', '4-7-8 breathing, four breaths, 1 minute 16 seconds', [76000, 0, 1, 0]],
   ['calm', 'sigh', 'Cyclic sighing', '', '5 min', 'Cyclic sighing, 5 minutes', [300000, 0, 1, 0]],
   ['calm', 'sit', 'Quiet sit', '', '10 min', 'Quiet sit, 10 minutes', [600000, 0, 1, 0]]
 ];
@@ -1057,6 +1057,11 @@ async function menuCase(env, routes) {
       m.title === 'Patterns' && m.groups.length === 2 && m.groups[0].head === 'Focus' && m.groups[1].head === 'Calm' && m.groups[0].picks.length === 4 &&
       m.groups[1].picks.length === 5 && JSON.stringify(got) === JSON.stringify(want) && m.qs === 11,
       JSON.stringify(got.filter(function (g, i) { return JSON.stringify(g) !== JSON.stringify(want[i]); }).slice(0, 2)) + ' ' + JSON.stringify({ heads: m.groups.map(function (g) { return g.head; }), qs: m.qs })));
+    var by = {}; got.forEach(function (g) { by[g[0]] = g; });
+    out.push(result('breath', 'the Calm rows say their breath: Coherent "in 4, out 6", Box "in 4, hold 4, out 4, hold 4", 4-7-8 "four breaths" (its figure "×4"); Cyclic sighing and Quiet sit their lengths alone',
+      !!(by.coherent && by.box && by['478'] && by.sigh && by.sit) && by.coherent[4] === 'Coherent breathing, in 4, out 6, 5 minutes' && by.box[4] === 'Box breathing, in 4, hold 4, out 4, hold 4, 5 minutes' &&
+      by['478'][2] === '×4' && by['478'][4] === '4-7-8 breathing, four breaths, 1 minute 16 seconds' && by.sigh[4] === 'Cyclic sighing, 5 minutes' && by.sit[4] === 'Quiet sit, 10 minutes',
+      JSON.stringify(['coherent', 'box', '478', 'sigh', 'sit'].map(function (k) { return by[k] && [by[k][2], by[k][4]]; }))));
     out.push(result('bare', 'nothing else in the sheet: no title attributes, links, images, badges or icons in the rows',
       m.titles === 0 && m.links === 0 && m.extra === 0 && m.patRows === 9, JSON.stringify({ titles: m.titles, links: m.links, extra: m.extra, patRows: m.patRows })));
     var c = await t.eval(function () {
@@ -1729,7 +1734,8 @@ async function lightCase(env, routes) {
       { name: 'a fault: the glyph alone on every bar', route: F_CSS('@container (min-width: 520px) and (max-width: 619px) {', '@container (min-width: 520px) and (max-width: 4000px) {'), checks: ['wide'] }]],
     ['menu', 'MENU', menuCase, [
       { name: OLD_APP.name, route: OLD_APP.route, checks: ['menu', 'bare', 'cards', 'folded'] },
-      { name: 'a fault: one evidence label not as checked', route: F_APP("ev: 'Tested in one small trial'", "ev: 'Tested in a small trial'"), checks: ['cards'] }]],
+      { name: 'a fault: one evidence label not as checked', route: F_APP("ev: 'Tested in one small trial'", "ev: 'Tested in a small trial'"), checks: ['cards'] },
+      { name: patOld(['app.js']).name, route: patOld(['app.js']).route, checks: ['menu', 'breath'] }]],
     ['menu', 'CARDS', srcCase, [{ name: patOld(['styles.css']).name, route: patOld(['styles.css']).route, checks: ['src'] }]],
     ['q', 'Q', qCase, [
       { name: OLD_APP.name, route: OLD_APP.route, checks: ['open', 'others', 'fold'] },

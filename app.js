@@ -3633,16 +3633,16 @@
       ev: 'An idea from research, not tested as a timer',
       text: '90 minutes of work, 20 of rest. Drawn from Kleitman\'s idea of a 90-minute rest–activity cycle, clear in sleep but unconfirmed when awake, and turned into a break rule by Rossi (1991). Not tested as a timer.',
       src: 'Kleitman, 1982; Rossi & Nimmons, The 20-Minute Break, 1991' },
-    coherent: { group: 'calm', name: 'Coherent breathing', work: 300000, rest: 0, rounds: 1, long: 0, fig: '4·6', len: '5 min',
+    coherent: { group: 'calm', name: 'Coherent breathing', work: 300000, rest: 0, rounds: 1, long: 0, fig: '4·6', len: '5 min', say: 'in 4, out 6',
       ev: 'Tested in trials, mostly with biofeedback',
       text: 'Slow breathing at about six breaths a minute, here in for 4 seconds and out for 6. From heart-rhythm biofeedback research by Vaschillo and Lehrer. Trials, mostly with biofeedback and weeks of practice, show modest drops in stress and anxiety. Breathe gently; stop if dizzy.',
       src: 'Lehrer, Vaschillo & Vaschillo, 2000; Lehrer et al. meta-analysis, 2020' },
-    box: { group: 'calm', name: 'Box breathing', work: 300000, rest: 0, rounds: 1, long: 0, fig: '4·4·4·4', len: '5 min',
+    box: { group: 'calm', name: 'Box breathing', work: 300000, rest: 0, rounds: 1, long: 0, fig: '4·4·4·4', len: '5 min', say: 'in 4, hold 4, out 4, hold 4',
       ev: 'Tested in small studies',
       text: 'Breathe in 4, hold 4, out 4, hold 4. Used for stress in police and military training, and named "box breathing" by former Navy SEAL Mark Divine. Small studies only; in one trial it did no better than brief meditation.',
       caution: 'Shorten all counts if straining. Stop if dizzy.',
       src: 'Divine, Unbeatable Mind; Balban et al., Cell Rep Med 2023' },
-    '478': { group: 'calm', name: '4-7-8 breathing', work: 76000, rest: 0, rounds: 1, long: 0, fig: '4·7·8 ×4', len: '',
+    '478': { group: 'calm', name: '4-7-8 breathing', work: 76000, rest: 0, rounds: 1, long: 0, fig: '×4', len: '', say: 'four breaths',
       ev: 'Tested in small studies',
       text: 'In through the nose for 4, hold for 7, out through the mouth for 8, four times. Taught by physician Andrew Weil. A few small studies, mixed results. Weil suggests no more than four breaths at a time at first.',
       caution: 'Light-headedness may occur at first; stop if dizzy.',
@@ -3734,7 +3734,7 @@
         var row = patEl('div', 'pat-row'), pick = patEl('button', 'pat-pick'), fig = patEl('span', 'pat-fig', p.fig);
         pick.type = 'button';
         pick.dataset.pattern = id;
-        pick.setAttribute('aria-label', p.name + ', ' + (p.rest ? seqSpoken(p.work, p.rest, p.rounds, p.long) : saySpan(p.work)));
+        pick.setAttribute('aria-label', p.name + ', ' + (p.say ? p.say + ', ' : '') + (p.rest ? seqSpoken(p.work, p.rest, p.rounds, p.long) : saySpan(p.work)));   // the row's figures in words ("in 4, out 6")
         pick.appendChild(patEl('span', 'pat-name', p.name));
         if (p.len) fig.appendChild(patEl('span', p.fig ? 'pat-len' : '', p.len));
         pick.appendChild(fig);
