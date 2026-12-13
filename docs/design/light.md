@@ -271,12 +271,13 @@ once). So nothing here queues over about 0.8 s of work. The page counts its own 
 a second frame alone over 400 ms, three frames in a row over 400 ms in the live loop, or a T1 over 400 ms end the rung
 as too slow, and with it the climb; a first frame over 1.5 s is "not measured", never a blame (in WebKit a pipeline's
 Metal state is made at first use). No rung begins over 55 s after the tap and no item of the parts list over 80 s.
-After a loss the page makes no call on the device or its objects, not even `destroy`. When it was lost and where the run
+An await of the graphics with no answer for 5 s (a `setQuality` or a `setSize`: 20 s) stops the run, which says so and
+asks nothing more. After a loss the page makes no call on the device or its objects, not even `destroy`. When it was lost and where the run
 was (the rung, the drawing, the run, the step) are written at once; the next open makes no device for 20 s; the next
 run, once, leaves out the step that stopped (the pass times; or everything past the lightest rung, and the costs, when
 it stopped that early; else it ends before that step) and says so. A loss after the last rung had ended keeps the
 result. Every report carries a step log (each step logged before its work), a breadcrumb left in localStorage for a tab
 the system closed, and a ledger of what the page's own device was asked for. Switches: `?only=flat`, `?cost=0` (no T1
 and TN, no pass times, no parts list), `?ledger=0`, `?still=1`, `?tier=N`; `?quick=1` and `?offscreen=1` for the smoke
-run, with `?guards=1`, `?slow=rung,drawing,ms[,step]` and `?cap=x`. Its suite is
+run, with `?guards=1`, `?slow=rung,drawing,ms[,step]`, `?cap=x` and `?stall=ms`. Its suite is
 `tools/test/light-sand3d-fps.test.js` (SwiftShader, the phone's queue modelled from the test's side; `docs/testing.md`).

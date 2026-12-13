@@ -1543,32 +1543,38 @@ and `realsand-gpu`, the two that need WebGPU in software and take a long
 while, run only when their name is given (`run-all.js lab-`,
 `run-all.js realsand-gpu`). `light-sand3d-fps` is the suite of the light lab's
 sand frame-rate page (`lab/light/sand3d-fps.html`, page 5), in Chromium with
-WebGPU in software, about a quarter of an hour; like `light-page-smoke` it runs
-only when the filter names "light" (`run-all.js light-sand3d-fps`; `--only 1,3`
-runs some of its sections). It models the phone's queue from the test's side:
-before the page's script, `GPUQueue.prototype.submit` and `onSubmittedWorkDone`
-are wrapped so that each frame of the page completes a set time after the one
+WebGPU in software, about a quarter of an hour; like `light-page-smoke` it runs only
+when the filter names "light" (`run-all.js light-sand3d-fps`; `--only 1,3` runs
+some of its sections). It models the phone's queue from the test's side: before
+the page's script, `GPUQueue.prototype.submit` and `onSubmittedWorkDone` are
+wrapped so that each frame of the page completes a set time after the one
 before it, and the model counts the frames in flight itself; a frame's cost
 comes from where the page says its run is (the sand alone, a rung and a
-drawing, the parts list). A second wrapper notes every call on a GPU object
-made after the device's loss is told. With these it holds: the whole run and
-every part of its copied text; nothing in flight at a `setQuality`, a `setSize`
-or the start of a group; at most 2 frames in flight in a live loop, 12 in a
-rung's group, 96 units in a group of the parts list; the device lost in a
-sand-alone window, at rung 0's first frame, in a 3D window, in a TN, in a
-pass-time frame, in a parts item, at boot and at idle (the stopped screen, when
-and where stored, no GPU call after the loss, no device for 20 s after a
-reload, then the run that leaves the step out, and the run after that leaves
-nothing out); a slow rung by `?slow=`; the time running out by `?cap=`; a
-resize in a run and at idle; broken values in storage; and the arithmetic on
-made-up numbers, each with its control. `--root <dir>` serves another checkout
-(a broken copy of the page: a check's control). The model does not give the
-page's frames to SwiftShader (a run submits over a thousand, SwiftShader needs
-about 75 ms for each, and the page reads no pixel of them), and its runs keep
-the sand at rest (`?still=1`). Two runs without the model really draw: a short
-one with the real moving sand (about a third of a second a frame of 8
-substeps), and the whole run with the sand at rest, which must end with no GPU
-error, the pass times trusted and every part of the light's list measured.
+drawing, the parts list), with an extra for the first frame of a group of
+frames alone, as the sand's occupancy costs. A second wrapper notes every call
+on a GPU object made after the device's loss is told. With these it holds: the
+whole run and every part of its copied text; nothing in flight at a
+`setQuality`, a `setSize` or the start of a group; at most 2 frames in flight
+in a live loop, 12 in a rung's group, 96 units in a group of the parts list;
+the device lost in a sand-alone window, at rung 0's first frame, in a 3D
+window, in a TN, in a pass-time frame, in a parts item, at boot and at idle
+(the stopped screen, when and where stored, no GPU call after the loss, no
+device for 20 s after a reload, then the run that leaves the step out, and the
+run after that leaves nothing out); a slow rung by `?slow=`, and by the true
+time with `?guards=1` (its control: the same phone without it, where a quick
+run's guards read 0); a queue that never answers (the run stops after its
+bound); the time running out by `?cap=`; a resize in a run and at idle; broken
+values in storage; and the arithmetic on made-up numbers, each with its
+control. `--root <dir>` serves another checkout (a broken copy of the page: a
+check's control). The model does not give the page's frames to SwiftShader (a
+run submits over a thousand, SwiftShader needs about 75 ms for each, and the
+page reads no pixel of them), and most of its runs keep the sand at rest
+(`?still=1`); the whole run, two losses and the true-time case move it (Real
+sand's readbacks then land at once, of buffers never written: the page reads
+none of their values). Two runs without the model really draw: a short one with
+the real moving sand (about a third of a second a frame of 8 substeps), and the
+whole run with the sand at rest, which must end with no GPU error, the pass
+times trusted and every part of the light's list measured.
 Shared helpers live in `tools/test/lib`: the app's clock,
 the hand and phone motion profiles with a device-event synthesiser for both
 accelerometer sign conventions, and a zero-dependency static server
