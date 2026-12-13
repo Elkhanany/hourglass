@@ -21,7 +21,8 @@
  *             alone carries the occupancy, so E is found; nothing in flight at a
  *             setQuality, a setSize or the start of a group; at most 2 in flight in a window, 12 in a rung's group,
  *             96 in a parts group; a pagehide before the tap leaves a finished run listed once
- *  1b sand    a short run with the real moving sand, no model: it ends, no NaN, never over 2 in flight
+ *  1b sand    a run with the real moving sand, flat and 3D, no model and no cost: it ends, no NaN, no GPU error,
+ *             never over 2 in flight
  *  1c drawn   the whole run really drawn, no model (the time limits off): no GPU error, the pass times trusted,
  *             every part of the light's list measured but the f16 ones (SwiftShader has no shader-f16)
  *  2 losses   the device lost (window.__fps.loseAt) in a sand-alone window, at rung 0's first frame, in a 3D window,
@@ -248,13 +249,14 @@ async function main() {
 
     /* ---- 1b the real moving sand, no model ---- */
     if (want('1b') || want(1)) {
-      var b = await open('&only=flat&cost=0', {});
-      check(await ready(b.page), '1b the real moving sand (8 substeps a frame, no model): the page starts');
-      var ok1b = await tap(b.page, 400000), s1b = await b.page.evaluate(screenOf);
+      var b = await open('&cost=0&cap=30', {});
+      check(await ready(b.page), '1b the real moving sand, flat and 3D (8 substeps a frame, no model, no cost): the page starts');
+      var ok1b = await tap(b.page, 900000), s1b = await b.page.evaluate(screenOf);
       console.log('      ' + s1b.verdict + ' | ' + s1b.cards.join(' | '));
-      check(ok1b && !!s1b.verdict && s1b.cards.length >= 1 && !bad(s1b.all) && !bad(s1b.text), '1b the run ends with a result and no NaN', s1b.verdict);
-      check(s1b.flight && s1b.flight.max >= 1 && s1b.flight.max <= 2 && /flat sand only, no 3D sand \(\?only=flat\)/.test(s1b.text) && /no cost: no frames back to back, no pass times, no list of parts \(\?cost=0\)/.test(s1b.text) && !/3D sand/.test(s1b.cards.join(' ')),
-        '1b never over 2 frames in flight (the page\'s own count); ?only=flat and ?cost=0 are said in the text', JSON.stringify(s1b.flight));
+      check(ok1b && !!s1b.verdict && s1b.cls !== 'stopped' && s1b.cards.length === 3 && /3D sand: /.test(s1b.cards[2]) && !bad(s1b.all) && !bad(s1b.text) && /\nErrors: none\n/.test(s1b.text) && /moving \(an hour's glass flowing freely/.test(s1b.text),
+        '1b the run ends with three rungs, both drawings, no NaN and no GPU error', s1b.verdict + ' | ' + (/\nErrors: [^\n]*/.exec(s1b.text) || [''])[0]);
+      check(s1b.flight && s1b.flight.max >= 1 && s1b.flight.max <= 2 && /no cost: no frames back to back, no pass times, no list of parts \(\?cost=0\)/.test(s1b.text) && /rounds none/.test(s1b.text) && !/rounds T1/.test(s1b.text) && /GPU pass times: not run \(\?cost=0\)/.test(s1b.text),
+        '1b never over 2 frames in flight (the page\'s own count); ?cost=0 is said in the text, and no cost is measured', JSON.stringify(s1b.flight));
       await b.close();
     }
 
@@ -423,6 +425,8 @@ async function main() {
       await done(f.page);
       await f.page.waitForFunction(function () { return window.__fps.step() === 'idle again'; }, null, { timeout: 20000, polling: 50 }).catch(function () {});
       var s4m = await f.page.evaluate(screenOf), tapI = s4m.steps.map(function (x) { return x.what; }).lastIndexOf('the tap'), run4 = s4m.steps.slice(tapI).map(function (x) { return x.what; });
+      check(/flat sand only, no 3D sand \(\?only=flat\)/.test(s4m.text) && s4m.cards.length === 3 && !/3D/.test(s4m.cards.join(' ')) && !/3D sand, run/.test(s4m.text) && s4m.verdict === 'Could not tell: measure again' && s4m.plain === 'Only the flat sand was drawn (?only=flat): there is no 3D sand to compare.',
+        '4 ?only=flat: no 3D sand is drawn, and the screen and the text say so', s4m.cards[0] + ' | ' + s4m.plain);
       check(/Rung 1: Light turned down: canvas 30 x 60 px/.test(s4m.text) && /Rung 2: Today's light: canvas 30 x 60 px/.test(s4m.text) && run4.indexOf('a resize') < 0, '4 a resize in a run is ignored: the rungs keep the size the run began with', (/Rung 2[^\n]*/.exec(s4m.text) || [''])[0]);
       var end4 = run4.slice(run4.indexOf('the run ended with a result'));
       check(s4m.canvas[0] === 24 && s4m.canvas[1] === 52 && s4m.cssBox[0] === '240px' && /setSize asked \(k 1: 24 x 52/.test(end4.join('\n')) && end4[end4.length - 1] === 'idle again',
