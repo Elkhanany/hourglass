@@ -11,12 +11,17 @@
  * never written by a pattern.
  *
  *  FIT       the bar (six pills, Patterns, Custom) whole with no scroll at 320 to 1280 px, both
- *            looks, with and without a current pattern, the quick durations as they come and long.
- *  PILL      the pill's place, name, glyph-and-ring when a pattern is current, word or glyph alone.
- *  MENU      the sheet: the rows, figures and lengths as typed, the group notes, every card folded.
- *  Q         a "?": opens its card, folds the other, a press again folds it; aria-expanded.
- *  HOVER     a mouse or pen resting on a "?" (220 ms) opens its card, leaving folds it, a press
- *            holds it; a finger's tap is a press.
+ *            looks, with and without a current pattern, the quick durations as they come and long;
+ *            "25·5 ×4+15" above 340 px, "25·5 ×4+" at 320; the longest with a long break.
+ *  PILL      the pill's place, name, glyph-and-ring when a pattern is current, word or glyph alone;
+ *            the glyph a rhythm on two levels, 18 to 20 px, in the bar's own stroke.
+ *  MENU      the sheet: the rows, figures, lengths and spoken names (the breath) as typed, the group
+ *            notes, every card folded. CARDS: the source line 4.5 to 1 or more in both looks.
+ *  Q         a "?": opens its card, folds the other, a press again folds it; aria-expanded; each
+ *            "?" alone in its whole 44 x 44 px square.
+ *  HOVER     a mouse or pen resting on a "?" (220 ms) shows its card, leaving takes it away, a press
+ *            holds it; a finger's tap is a press. Over the list: nothing moves, a pinned card stays,
+ *            down every "?" each its own, wholly in the sheet, no fade under Reduce Motion.
  *  ESC       Esc folds an open card first (the focus on its "?"), then closes the sheet.
  *  SCROLL    a card opened by a press low in the sheet is brought into view.
  *  CHOOSE    a row sets the glass, the rest, the rounds, the long break and "pattern"; on a running
@@ -68,8 +73,9 @@
  *            made at the Start of a sequence with Birds chosen, and let go with Softer.
  *
  * Every check has a control, run in the suite and reported as "control failed as expected": 9426982's
- * app.js served in place of app.js (the app before the standing rest), or a copy of app.js with one
- * change that undoes the part checked (a fault), under which the same check must fail.
+ * app.js served in place of app.js (the app before the standing rest), 84f5fe1's own files (the
+ * Patterns pill as the review found it), or a copy of a file with one change that undoes the part
+ * checked (a fault), under which the same check must fail.
  *
  *   (--record-paces prints PACE_FIXTURE again from 9426982's app.js.)
  *   node tools/test/app-patterns.test.js [--root <dir>] [--port <n>] [--only fit|pill|menu|q|hover|esc|scroll|choose|keep|untouched|light|sigh|paces|begin|half|stand|pour|fliprest|side|long|customh|away|legacy|toasts|rm|soft|hidden|birds] [--nocontrol]
