@@ -1,5 +1,5 @@
 {
-  "from": "c33c79ffada01b5501883100eba7ee9143ad9b08",
+  "from": "90e7fd36aa2bd670726716825718b6fcf8a4e839",
   "what": "What every control that changes a setting saves, calls on the engines and buzzes, in order: in its own tap (now) and after it (later) (tools/test/lib/trace.js)",
   "controls": [
     {
@@ -670,6 +670,7 @@
         ["save",{"restSound":"birds"}],
         ["audio.setRestSound","birds"],
         ["audio.prepareRest",false],
+        ["audio.auditionBirds"],
         ["buzz",8]
       ],
       "later": []

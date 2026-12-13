@@ -283,7 +283,10 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   Spatial's, and `audio.prepareRest(false)` in the tap on the 10 minute
   pill (a duration set says whether the glass has a rest); the reset link's
   second tap saves only what it changes, and At rest is Softer by then, so
-  its entry is as it was. No other entry changed. A traced page is at
+  its entry is as it was. No other entry changed. The Tune trace was made
+  again for 1.25.0's sound fixes: in the entry At rest: Birds one call
+  more, `audio.auditionBirds` after `prepareRest` (Birds pressed is heard
+  for about 8 seconds). No other entry changed. A traced page is at
   noon (the recorder sets the hour of `new Date()`), so Daytime traces the
   same at any hour of the run.
   The two traces use three ports: the suite's own and the next two.
