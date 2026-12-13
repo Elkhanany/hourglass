@@ -865,7 +865,7 @@ async function main() {
     await k2.waitForFunction(function () { return !!window.__light.results().rhythm.kind && !document.body.classList.contains('measuring'); }, null, { timeout: 120000, polling: 250 }).catch(function () {});
     var rK2 = await k2.evaluate(function () { return window.__light.results().rhythm.kind; });
     check(bK2.every(function (x) { return !x.disabled; }) && bK2[0].text === 'Measure the quick ones (about 2 minutes)' && bK2[3].text === 'Measure (about a minute)' && tAfter === true && !!rK2,
-      '... and once the wait is over the buttons read their labels again and measure (the rhythm, by its button)', JSON.stringify(bK2.map(function (x) { return [x.id, x.disabled, x.text]; })));
+      '... and once the wait is over the buttons read their labels again and measure (the rhythm, by its button)', JSON.stringify({ tap: tAfter, rhythm: rK2, dom: await k2.evaluate(domOf), log: await k2.evaluate(function () { return window.__light.results().log.slice(-4); }) }) + ' ' + JSON.stringify(bK2.map(function (x) { return [x.id, x.disabled, x.text]; })));
     await k2.close();
     check(sErrors.length === 0, 'no page error on those pages', sErrors.join(' | '));
   } catch (e) {
