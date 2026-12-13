@@ -229,38 +229,54 @@ the neck, not as the grains lie in depth; the gravity is given (`tiltDeg`), not 
 sand; and a grain's colour is a texel of the slice, so a band in depth is the band at the same
 height in the slice.
 
-**Its frame rate on the phone** (`lab/light/sand3d-fps.html`, a lab page; the test page neither loads nor links it).
-One tap measures how fast the phone draws Real sand through the light: flat, 3D, 3D, flat, each part with the sand
-refilled. A part draws its first frame alone and awaited; then the live glass gives frames a second, the window's ms
-a frame (window ms over frames drawn), the sand's speed and each frame's true time. Then the cost, with nothing else
-in flight, in rounds: one frame with the sand's occupancy due (T_occ), then four times one frame alone (T1) and two
-back to back (T2), each group awaited. A is the mean of T2 - T1 pair by pair and E the mean of T_occ minus its round's
-T1 (with six or more values the largest and the smallest are dropped); the occupancy comes due every 500 ms of the
-light's clock, so a frame in the live glass costs A + E x T / 500 with T = max(the display's frame, A / (1 - E / 500)).
-The medians' figure is printed beside it: where the browser tells work done at the display's refresh the medians sit
-on whole display frames. Pass times come from timestamp-query, one frame a submit.
+**Its frame rate on the phone** (`lab/light/sand3d-fps.html`, a lab page, "frame-rate page 5"; the test page neither
+loads nor links it). On the owner's iPhone page 3 found the light at today's quality far too slow at every size tried:
+frame time = about 12 ms + 63 ms a megapixel of canvas with the flat sand, and 12.6 + 77 with the 3D sand (16 to 21 %
+more), with the sand cut to one substep a frame by its pace. So whether the 3D sand costs frame rate can only be asked at
+a setting where the flat sand keeps up. Page 5 climbs a short ladder of cheaper settings at small sizes, with the sand's
+full 8 substeps every frame, measures the sand alone as a control, and lists what each part of the light costs.
 
-What may be in flight is one rule, in terms of a frame's true time f (from the frame before it done to it done while
-the queue was busy; from its submit to done when nothing else was in flight). WebKit ends its graphics process when a
-command buffer has not completed 3 s after its commit, and on the phone it counts the time in the queue (a 40-frame
-burst stopped it, on the flat sand), so everything in flight is kept to about 1 s: never more than two frames of the
-page in flight, whatever Real sand's pace allows; two only while f is under 450 ms; one from 450 to 1000 ms, the cost
-then measured by single frames (A is the mean of T1); one measured frame over 1000 ms, or three in a row in the live
-glass, and the drawing is too slow to measure at that size. A first frame (boot's, each drawing's, the first after a
-pause) goes alone and is awaited, and the loop holds one in flight until a normal frame under 450 ms is seen; a
-drawing's first frame over 1.5 s ends that drawing at that size. In the cost the occupancy's frame is drawn alone and held to the same 1000 ms. A flat sand too
-slow means nothing later is drawn at that size; the too-slow screens offer the page again at half the size.
+Size k means a canvas of the window's CSS pixels times k (not the device's pixels), its CSS box unchanged, and the light
+given the same (`setSize` with `dpr: k`; the light's sand layer never goes under one texel a CSS pixel, so it is the
+same at every k up to 1). The page boots and idles at k 1 with today's light. The ladder, cheapest first: the light
+turned down (`optics: 'core'`, `shadowSize: 256`) at k 0.6; the light turned down at k 1; today's light (`step2`, 512)
+at k 1. `setQuality` merges, so each quality given is a whole object. A size or a quality changes only with the live
+loop paused and nothing in flight, and is awaited.
 
-When the flat sand itself is over 16.7 ms a frame the page says the light is too slow at that size and gives the 3D as
-a share; otherwise the verdict is the 3D frame's time against 12 and 16.7 ms. With only the live window's figure
-(`?bursts=0`) there is no verdict on the cost, and the light is called too slow only when frames were skipped or a
-frame took over 1.1 display frames. A lost device keeps the parts measured before it; when it was lost is written at
-once, whatever the page was doing, and the next measure waits 20 s; a result already on screen stays, with one line
-added. Every report carries a step log, a breadcrumb left in localStorage for a tab
-the system closed, and a ledger of what the page's own device was asked for (textures and buffers, submits, encoders,
-the most in flight). Switches: `?only=flat`, `?bursts=0` (no cost), `?scale=0.25-1` (the drawing's size each way),
-`?ledger=0`, `?still=1`; `?quick=1` and `?offscreen=1` for the smoke run, with `?guards=1` (the rule's limits kept on) and
-`?slow=flat|3d` (`?slowms=N`). Its suite is `tools/test/light-sand3d-fps.test.js` (SwiftShader, the phone's queue
-modelled from the test's side; `docs/testing.md`). On the owner's iPhone (page 3) the light
-alone was about 190 ms a frame at full size with the flat sand: frame time = about 12 ms + 63 ms a megapixel of canvas
-(flat) and 12.6 + 77 (3D, which adds 16 to 21 %).
+One tap runs: the sand alone at k 1; the sand alone with the app's own sand layer (the light's `dpr` at the screen's
+pixel ratio, the canvas kept); each rung as flat, 3D, 3D, flat; the sand alone again; the graphics chip's own pass times
+(one frame each, by `timestamp-query`); the list of parts. A part (one drawing, once) is: the quality, a fresh fill, the
+queue awaited; two frames alone, each awaited, with the light's clock 600 ms on so that the sand's occupancy is due;
+the live loop to the canvas with exactly 8 substeps every drawn frame and at most 2 frames in flight, 400 ms uncounted,
+then until the light has no slice left (2 s at most), then a window of 2 s whose ms a frame is (last drawn - first
+drawn) / (drawn - 1); then, paused, twice T1 (one frame alone) and TN (N back to back, N = clamp(floor(300 / T1), 2,
+12)). The sand alone is the same with no `light.encode` and no canvas texture. The parts list times units of
+`light.bench` (the composite at today's light and turned down, flat and 3D; the shadow map; one caustic slice; the
+composite in f16, with `step3`, with `debug: 1`), one a command buffer, up to 96 in a group.
+
+The arithmetic is the page's `calc`, pure. A window is held when its ms a frame is over max(17.2, display / 0.97); with
+under 3 frames drawn its ms a frame is its span over the frames drawn (two frames sent at once are not a rate). Per
+drawing at a rung: win is the mean of its windows; A is the median of (TN - T1) / (N - 1), E = max(0, median T1 - A),
+cost = A + E / 30; no cost under 3 rounds, with A not above 0, or over 16.7 ms with no window held. Its class is too
+slow, else does not keep up when win is held, else keeps up. The 3D sand adds win3D - winFlat when both do not keep up
+(by the frames drawn), else cost3D - costFlat when both have a cost (by the work alone). The large line is the first
+that holds: the sand alone is too slow; the 3D sand costs frame rate (at a rung the flat sand keeps up with no window
+held, and the 3D sand is too slow, or held in both windows by over 1.0 ms); the 3D sand fits in a frame; the light is
+too slow (the flat sand does not keep up at any rung run); could not tell. A display at 30 a second (Low Power Mode)
+gives could not tell.
+
+What may be in flight follows from WebKit's watchdog: it ends its graphics process when a command buffer has not
+completed 3 s after its commit, and the wait in the queue counts (page 3 lost the device by submitting 40 frames at
+once). So nothing here queues over about 0.8 s of work. The page counts its own frames in flight; first frames go alone;
+a second frame alone over 400 ms, three frames in a row over 400 ms in the live loop, or a T1 over 400 ms end the rung
+as too slow, and with it the climb; a first frame over 1.5 s is "not measured", never a blame (in WebKit a pipeline's
+Metal state is made at first use). No rung begins over 55 s after the tap and no item of the parts list over 80 s.
+After a loss the page makes no call on the device or its objects, not even `destroy`. When it was lost and where the run
+was (the rung, the drawing, the run, the step) are written at once; the next open makes no device for 20 s; the next
+run, once, leaves out the step that stopped (the pass times; or everything past the lightest rung, and the costs, when
+it stopped that early; else it ends before that step) and says so. A loss after the last rung had ended keeps the
+result. Every report carries a step log (each step logged before its work), a breadcrumb left in localStorage for a tab
+the system closed, and a ledger of what the page's own device was asked for. Switches: `?only=flat`, `?cost=0` (no T1
+and TN, no pass times, no parts list), `?ledger=0`, `?still=1`, `?tier=N`; `?quick=1` and `?offscreen=1` for the smoke
+run, with `?guards=1`, `?slow=rung,drawing,ms[,step]` and `?cap=x`. Its suite is
+`tools/test/light-sand3d-fps.test.js` (SwiftShader, the phone's queue modelled from the test's side; `docs/testing.md`).

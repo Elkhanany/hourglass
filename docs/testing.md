@@ -1542,23 +1542,34 @@ up, or with `--port <n>` that one port to every suite in turn. `lab-sand`
 and `realsand-gpu`, the two that need WebGPU in software and take a long
 while, run only when their name is given (`run-all.js lab-`,
 `run-all.js realsand-gpu`). `light-sand3d-fps` is the suite of the light lab's
-sand frame-rate page (`lab/light/sand3d-fps.html`), in Chromium with WebGPU in
-software, about three minutes; like `light-page-smoke` it runs only when the
-filter names "light" (`run-all.js light-sand3d-fps`). It models the phone's
-queue from the test's side: before the page's script, `GPUQueue.prototype.submit`
-and `onSubmittedWorkDone` are wrapped so that each frame of the page completes a
-set time after the one before it (the owner's iPhone at full size: 195 ms a
-frame with the flat sand, 235 ms with the 3D sand), and the model counts the
-frames in flight itself. With that it holds the page's rule for what may be in
-flight (two frames only under 450 ms a frame, one up to 1000 ms, too slow over
-it; a first frame alone), a tripped flat sand skipping the 3D, the losses of
-the graphics before the tap, at boot and with a result on screen, a perfect 60
-with `?bursts=0`, broken values in storage, a pagehide before a finished run,
-and the pair arithmetic on made-up numbers. `--root <dir>` serves another
-checkout (the page as it was: each check's control). The model's runs keep the
-sand at rest (`?still=1`): SwiftShader's own frames are slower than the phone's,
-and with moving sand Real sand's readbacks would hold the live glass back to
-SwiftShader's pace. Shared helpers live in `tools/test/lib`: the app's clock,
+sand frame-rate page (`lab/light/sand3d-fps.html`, page 5), in Chromium with
+WebGPU in software, about a quarter of an hour; like `light-page-smoke` it runs
+only when the filter names "light" (`run-all.js light-sand3d-fps`; `--only 1,3`
+runs some of its sections). It models the phone's queue from the test's side:
+before the page's script, `GPUQueue.prototype.submit` and `onSubmittedWorkDone`
+are wrapped so that each frame of the page completes a set time after the one
+before it, and the model counts the frames in flight itself; a frame's cost
+comes from where the page says its run is (the sand alone, a rung and a
+drawing, the parts list). A second wrapper notes every call on a GPU object
+made after the device's loss is told. With these it holds: the whole run and
+every part of its copied text; nothing in flight at a `setQuality`, a `setSize`
+or the start of a group; at most 2 frames in flight in a live loop, 12 in a
+rung's group, 96 units in a group of the parts list; the device lost in a
+sand-alone window, at rung 0's first frame, in a 3D window, in a TN, in a
+pass-time frame, in a parts item, at boot and at idle (the stopped screen, when
+and where stored, no GPU call after the loss, no device for 20 s after a
+reload, then the run that leaves the step out, and the run after that leaves
+nothing out); a slow rung by `?slow=`; the time running out by `?cap=`; a
+resize in a run and at idle; broken values in storage; and the arithmetic on
+made-up numbers, each with its control. `--root <dir>` serves another checkout
+(a broken copy of the page: a check's control). The model does not give the
+page's frames to SwiftShader (a run submits over a thousand, SwiftShader needs
+about 75 ms for each, and the page reads no pixel of them), and its runs keep
+the sand at rest (`?still=1`). Two runs without the model really draw: a short
+one with the real moving sand (about a third of a second a frame of 8
+substeps), and the whole run with the sand at rest, which must end with no GPU
+error, the pass times trusted and every part of the light's list measured.
+Shared helpers live in `tools/test/lib`: the app's clock,
 the hand and phone motion profiles with a device-event synthesiser for both
 accelerometer sign conventions, and a zero-dependency static server
 (`node tools/test/lib/static-server.js <port> [root]`).
