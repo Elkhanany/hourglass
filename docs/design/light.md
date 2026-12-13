@@ -246,10 +246,29 @@ to raise its colour, so it read grey-brown. Now:
   hash picks, up to 12 cells above or below and 3 to 14 cells in from the glass, on either flank.
   A place over the sand is taken under the crust; where the bulb is wider than its sand (by the
   glass over a pile) it is taken at the grain's own distance from the axis. So the grains keep
-  the slice's spread of colour, and no ring shares one window.
+  the slice's spread of colour, and no ring shares one window. The slice has its key light baked
+  in: its dim flank stands at about half the bright one's level, and a pale grain there stands out
+  by about as much less. So a pale deviation is carried relative to the tone (times the tone's
+  brightness over the low-pass's at its place, at most 1.6). A dark one is taken as it is:
+  carried the same way, the pile's grain came out coarser than round 2's. A layered sand's
+  low-pass is 1.5 cells wide, so it holds more of each texel itself and the deviation against it
+  is smaller (0.90 to 0.95 of what 4 cells leave, measured on the plain sands' slices): its
+  deviation is carried times 1.07. The host writes that gain into the header's `colour` field, so
+  the shader pays no read for it.
 - **The light** gives the shaded side a bounce tint: the darker a face, the more its colour leans
-  to the sand's own hue at the same luminance. One gain, fitted once on one still (Sahara, sunlit,
-  the fuller glass: the whole sand as bright as the flat), holds for all others.
+  to the sand's own hue at the same luminance. The face's darkness is the body's light there times
+  the grain's own, so a grain's lit face keeps its colour and the tint goes to the shade and the
+  gaps. One gain, fitted once on one still (Sahara, sunlit, the fuller glass: the whole sand as
+  bright as the flat), holds for all others. The glass lays a pale reflection of the room over the
+  sand. Where it mirrors something dark instead (the frame's base, low on the top bulb) that veil
+  is missing, and on the body's even colour the hole stood out as a round patch with a sharp edge
+  (the flat sand has the same hole; its own shading hides it). A look choice, not physics: the
+  body gives the missing part back, so over the sand the glass shows at least the room's veil.
+  The veil is taken as a share of the room's light on a face toward the eye: 0.06 where the sand
+  lies against the glass (measured 0.066 sunlit, 0.078 moonlit; 0.014 in the hole), half of that
+  over the sand's open surface, which the fill so leaves as it was. No read is added: the fill
+  uses the glass's reflection and the room's light the shader already holds. It is on with round
+  3's colour or the bounce tint; with both off the body is round 2's, patch and all.
 - **The march** takes a floor step from the stretch's length (a ray skimming the surface no longer
   runs out of steps), and a ray that ends at the glass after skimming is a hit. A card texel is the
   body's (not drawn on the card) only from 4.5 to 6 cells above it.
