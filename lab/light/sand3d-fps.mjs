@@ -1172,18 +1172,23 @@ function sentencesOf(v, Rr) {
   } else if (ONLY_FLAT) S.push('Only the flat sand was drawn (?only=flat): there is no 3D sand to compare.');
   return S;
 }
-/** The sand alone, said: its frame with no light, and with the app's own sand layer. */
+/**
+ * The sand alone, said: its frame with no light, and with the app's own sand layer. The figure is its window's (never
+ * under the display's own frame); its work (the cost A) is said beside it where measured, so that 16.7 is not read as a
+ * whole frame of work.
+ */
 function sandSays(v, Rr) {
   const s1 = v.sand[0], s2 = v.sand[1], p2 = Rr.sand[1];
-  const a = s1 && fin(s1.x) ? `The sand alone, with no light, takes ${ms1(s1.x)} ms a frame.` : 'The sand alone, with no light: not measured.';
+  const work = d => d.cost.has ? ` (its work: about ${ms1(d.cost.cost)} ms)` : '';
+  const a = s1 && fin(s1.x) ? `The sand alone, with no light, takes ${ms1(s1.x)} ms a frame${work(s1)}.` : 'The sand alone, with no light: not measured.';
   const b = p2 && p2.same ? 'The app\'s own sand layer is the same size on this screen.'
-    : `With the app's own sand layer${p2 && p2.layer ? ` (${p2.layer.w} x ${p2.layer.h})` : ''}: ${s2 && fin(s2.x) ? ms1(s2.x) + ' ms' : 'not measured'}.`;
+    : `With the app's own sand layer${p2 && p2.layer ? ` (${p2.layer.w} x ${p2.layer.h})` : ''}: ${s2 && fin(s2.x) ? ms1(s2.x) + ' ms' + work(s2) : 'not measured'}.`;
   return a + ' ' + b;
 }
 /** The lines every result ends with. */
 function alwaysOf(v, Rr) {
   const fw = Math.round(view.w * view.dpr), fh = Math.round(view.h * view.dpr), z = sizeAt(1), ratio = fw * fh / (z.w * z.h);
-  const times = Math.abs(ratio - Math.round(ratio)) < 0.05 ? String(Math.round(ratio)) : n(ratio, 1);
+  const times = ratio >= 20 || Math.abs(ratio - Math.round(ratio)) < 0.05 ? String(Math.round(ratio)) : n(ratio, 1);
   return [ratio > 1.05 ? `The app draws ${fw} x ${fh} pixels today, ${times} times as many as the ${z.w} x ${z.h} here.` : `The app draws ${fw} x ${fh} pixels today, the same as here.`,
     sandSays(v, Rr), STEPS_SAY];
 }
