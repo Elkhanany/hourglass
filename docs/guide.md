@@ -398,8 +398,8 @@ on its way in. Close the app and open it again a little later.
 ## Patterns
 
 Between the quick durations and **Custom** there is one more pill,
-**Patterns** (from 1.25.0): a broken line, one long stroke and two short,
-on a phone; the line and the word in a wide window. It opens a sheet of nine
+**Patterns** (from 1.25.0): a rhythm on two levels, long high and short low,
+twice, on a phone; with its word in a wide window. It opens a sheet of nine
 named patterns in two groups. Each is a glass you could set yourself in
 **Custom**; the pill sets it in one tap, and under a **?** it says what the
 pattern is, where it comes from and how well it is supported. A row shows

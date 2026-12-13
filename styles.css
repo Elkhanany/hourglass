@@ -467,10 +467,10 @@ html[data-look="light"] #btn-look .ic-moon { display: none; }
 }
 .pill[aria-checked="true"] i { opacity: 0.75; }
 
-/* The Patterns pill (from 1.25.0): a glyph of a rhythm (work, rest, work), with its word on a wide bar.
+/* The Patterns pill (from 1.25.0): a glyph of a rhythm on two levels (work high, rest low, twice), with its word on a wide bar.
    A pattern in use takes the accent in its glyph and ring, not a fill: Custom stays the one filled pill. */
 #duration-row .pill-patterns { flex: none; margin-top: 2px; min-width: 0; width: auto; padding: 0 12px; gap: 6px; font-size: 14px; }
-#duration-row .pill-patterns .ic { stroke: currentColor; }
+#duration-row .pill-patterns .ic { width: 20px; height: 20px; stroke-width: 1.8; stroke: currentColor; }   /* a rhythm on two levels, long high and short low: drawn larger than the pills' 16 px so it reads as a control */
 #duration-row .pill-patterns.cur { color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); background: transparent; }
 html[data-look="light"] #duration-row .pill-patterns.cur { color: var(--accent-text); box-shadow: inset 0 0 0 1px var(--accent-text); }
 /* a bar between a phone's and a wide window's (a window of 600 to 900 px, a phone on its side): the

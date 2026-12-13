@@ -1083,6 +1083,18 @@ async function pillCase(env, routes) {
         return { prev: p.previousElementSibling === d, next: p.nextElementSibling && p.nextElementSibling.id, inGroup: !!p.closest('[role="radiogroup"]'),
                  popup: p.getAttribute('aria-haspopup'), pressed: p.hasAttribute('aria-pressed'), checked: p.hasAttribute('aria-checked'), role: p.getAttribute('role') };
       });
+      // the glyph: a rhythm on two levels, drawn 18 to 20 px in the stroke of the bar's own icons (Reset's)
+      var g = await t.eval(function () {
+        var ic = document.querySelector('#pill-patterns .ic'), r = ic.getBoundingClientRect(), d = ic.querySelector('path').getAttribute('d');
+        var ys = (d.match(/M\s*[\d.]+[ ,][\d.]+/g) || []).map(function (m) { return +m.replace(/^M\s*/, '').split(/[ ,]/)[1]; });
+        var lv = ys.filter(function (y, i) { return ys.indexOf(y) === i; }).sort(function (p, q) { return p - q; });
+        var len = {}, seg, re = /M\s*[\d.]+[ ,]([\d.]+)\s*h\s*([\d.]+)/g;
+        while ((seg = re.exec(d))) (len[+seg[1]] = len[+seg[1]] || []).push(+seg[2]);
+        var mean = function (y) { var l = len[y] || []; return l.length ? l.reduce(function (p, q) { return p + q; }, 0) / l.length : 0; };
+        var fam = document.querySelector('#btn-reset .ic'), fr = fam.getBoundingClientRect();
+        return { w: +r.width.toFixed(1), h: +r.height.toFixed(1), levels: lv, strokes: ys.length, longHigh: lv.length === 2 && mean(lv[0]) > mean(lv[1]) && (len[lv[0]] || []).length >= 2 && (len[lv[1]] || []).length >= 2, sw: +(parseFloat(getComputedStyle(ic).strokeWidth) * r.width / 24).toFixed(2),
+                 fam: +(parseFloat(getComputedStyle(fam).strokeWidth) * fr.width / 24).toFixed(2), cap: getComputedStyle(ic).strokeLinecap };
+      });
       var a = await look(t);
       await t.eval(function () { window.Hourglass.choosePattern('pomodoro'); });
       await sleep(400);
@@ -1096,6 +1108,8 @@ async function pillCase(env, routes) {
         out.push(result('label', 'said "Patterns", then "Patterns: 25/5" with 25/5 chosen, and "Patterns" again after a quick pill',
           a.label === 'Patterns' && b.label === 'Patterns: 25/5' && c.label === 'Patterns' && !a.cur && b.cur && !c.cur, JSON.stringify([a.label, b.label, c.label])));
         out.push(result('word', 'at 393 px the glyph alone (word hidden, 32 px wide)', a.word === 'none' && a.width === 32, JSON.stringify({ word: a.word, width: a.width })));
+        out.push(result('glyph', 'the glyph reads as a control: 18 to 20 px, strokes on two levels at least 6 units apart (long high, short low, repeated), round caps, the stroke of the bar\'s icons (within 0.15 px)',
+          g.w >= 18 && g.w <= 20 && g.levels.length === 2 && g.levels[1] - g.levels[0] >= 6 && g.strokes >= 4 && g.longHigh && g.cap === 'round' && Math.abs(g.sw - g.fam) <= 0.15, JSON.stringify(g)));
       }
       out.push(result('cur-' + lk, 'in the ' + lk + ' look a current pattern takes the accent in the glyph and the 1 px ring, with no fill',
         b.color === b.acc && b.stroke === b.acc && b.ring.indexOf(b.acc) >= 0 && b.bg === 'rgba(0, 0, 0, 0)' && a.color !== a.acc,
@@ -1816,7 +1830,8 @@ async function lightCase(env, routes) {
     ['pill', 'PILL', pillCase, [
       { name: OLD_APP.name, route: OLD_APP.route, checks: ['label', 'cur-dark', 'cur-light'] },
       { name: OLD_CSS.name, route: OLD_CSS.route, checks: ['word', 'cur-dark', 'cur-light'] },
-      { name: 'a fault: the glyph alone on every bar', route: F_CSS('@container (min-width: 520px) and (max-width: 619px) {', '@container (min-width: 520px) and (max-width: 4000px) {'), checks: ['wide'] }]],
+      { name: 'a fault: the glyph alone on every bar', route: F_CSS('@container (min-width: 520px) and (max-width: 619px) {', '@container (min-width: 520px) and (max-width: 4000px) {'), checks: ['wide'] },
+      { name: patOld(['index.html', 'styles.css']).name, route: patOld(['index.html', 'styles.css']).route, checks: ['glyph'] }]],
     ['menu', 'MENU', menuCase, [
       { name: OLD_APP.name, route: OLD_APP.route, checks: ['menu', 'bare', 'cards', 'folded'] },
       { name: 'a fault: one evidence label not as checked', route: F_APP("ev: 'Tested in one small trial'", "ev: 'Tested in a small trial'"), checks: ['cards'] },
