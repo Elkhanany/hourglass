@@ -301,8 +301,8 @@ room and crosses over by itself (docs/engines.md, "The stage"). At rest
 group of its own under the stage's) is the sound engine's too. `app.js`
 says three things: the mode (`audio.setRestSound`, at the launch and when
 the row is tapped; nothing is made by it); that a glass with a rest is set,
-or one without (`audio.prepareRest`, when a duration is set, at a start,
-when the row is tapped and when a rest is under a minute away: with Birds
+or one without (`audio.prepareRest`, when a duration is set, at a start
+and when the row is tapped: with Birds
 the engine then makes its birds, and lets them go for a glass without a
 rest); and, with every frame,
 whether the glass stands for a rest (`rest` in what `update` is given:
