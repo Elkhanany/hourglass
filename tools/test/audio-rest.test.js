@@ -12,7 +12,7 @@
  *             and the glide is the same; Softer to Birds in a rest is heard at once; a change
  *             scheduled ahead (a hidden page) comes at its time, and ten calls make what one makes
  *  BIRDS      the birds' PCM (≤ 8 MB, the ambience's cap); routed to the compressor and the room,
- *             never to the stage, with Headphones: Spatial on; their fade in (63 % at 1.0 s) and out
+ *             never to the stage, with Headphones on (Around or Drift); their fade in (63 % at 1.0 s) and out
  *             (37 % at 0.5 s); Pause in a rest takes their course to 0, as the ambience's; the
  *             Ambience slider moves them; the eleven phrases all differ; the first and last 0.1 s
  *             of every slot silent; none made before the engine is ready, and any made set playing
@@ -128,7 +128,7 @@ function pageCode() {
    *   dur s; amb: an ambience running ('brook' …) or none; level: the Ambience level (0.5);
    *   mode: 'soft' | 'birds'; birds: the birds made at once; dry: the birds' room taken out;
    *   rest(t): whether the glass stands for a rest at t (each update, every 50 ms; none: never);
-   *   acts: [[t, fn(a, t)]]; reads: [t] at which the gains are read; spatial: Headphones: Spatial.
+   *   acts: [[t, fn(a, t)]]; reads: [t] at which the gains are read; spatial: Headphones on (Around or Drift).
    * Resolves to { L, R, reads: [{ t, duck, soft, bird, course, amb }] }.
    */
   function render(E, o) {
@@ -316,7 +316,7 @@ async function birdsCase(P, E) {
     window.__errs = [];
     var A = window[E];
     out.bytes = A._birdSynth ? A._birdSynth.bytes() : -1;
-    // routing, with Headphones: Spatial on (its stage built and crossed in)
+    // routing, with Headphones on (Around or Drift: its stage built and crossed in)
     var conns = [], keep = AudioNode.prototype.connect;
     AudioNode.prototype.connect = function (to) { conns.push([this, to]); return keep.apply(this, arguments); };
     var a;
@@ -620,7 +620,7 @@ async function main() {
     var BK = bm.level.k;
     check(bm.bytes > 0 && bm.bytes <= 8e6, 'BIRDS: their PCM is within the ambience\'s cap of 8 MB', (bm.bytes / 1e6).toFixed(3) + ' MB (the phrases\' two channels, the gate\'s one)');
     var routeOk = function (m) { return m.route.spatial === true && m.route.to.length >= 2 && m.route.to.every(function (x) { return x === 'comp' || x === 'conv'; }) && m.route.to.indexOf('comp') >= 0 && m.route.to.indexOf('conv') >= 0; };
-    check(routeOk(bm), 'BIRDS: with Headphones: Spatial on (the stage built) the birds go to the compressor and the room, never to the stage', JSON.stringify(bm.route));
+    check(routeOk(bm), 'BIRDS: with Headphones on (Around or Drift: the stage built) the birds go to the compressor and the room, never to the stage', JSON.stringify(bm.route));
     var bmS = await birdsCase(P, 'HourglassAudioBirdsOnStage');
     control(!routeOk(bmS), 'BIRDS: never on the stage (a copy that moves their room to the stage\'s)', JSON.stringify(bmS.route));
     var fadeOk = function (m) {

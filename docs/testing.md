@@ -866,7 +866,11 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   controls are 84f5fe1's `app.js` and three faults that put an old string
   back. `app-realsand`'s REAL-REST checks the GPU sand's
   view of the clock through a rest (`Tview`: running at 00:00 for the bowl
-  and the settle, then paused with no end, asleep).
+  and the settle, then paused with no end, asleep). One of its controls is
+  9426982's `app.js` (1.23.0, whose glass turns over at the work's end),
+  given the engine stamp of the `app.js` under test: an `app.js` that names
+  another build than the engine served never takes the engine up, and from
+  1.23.1's build 12 that control timed out instead of failing its check.
   `app-realsand` covers Real sand in this harness, which has no WebGPU
   adapter, reading its state and the reason given with it from the report
   (`Hourglass.realSandReport()`, what `?debug=sand` copies), since nothing
