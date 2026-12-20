@@ -176,7 +176,7 @@
  *        what they are by then. The control is an app that never tells the engine.
  *   node tools/test/app-realsand.test.js [--port 8905] [--only slow]
  *   (cases: off nogpu mock fail stamp again slow wake life norebuild crash residue asleep quiet
- *    sounds defaultna defaultmock migrate build hang restart light waits colophon)
+ *    sounds defaultna defaultmock migrate build hang restart light waits colophon realrest gone)
  */
 'use strict';
 var fs = require('fs'), path = require('path');
@@ -1212,8 +1212,8 @@ async function testResidue(s, env) {
  * (asleep) through the rest; the pace (rate) read through the view. When the rest ends the view is
  * the clock again and the glass turns as ever. Controls: app.js giving the engine the clock itself
  * (the rest then reads as a running glass: no pause, a tail at its end), a view that hides the
- * work's end from the start of the rest (rem Infinity at once), and 9426982's app.js (the glass
- * turned over at the work's end, its rest run with sand above).
+ * work's end from the start of the rest (rem Infinity at once), and 9426982's app.js with the engine
+ * stamp of the app.js under test (the glass turned over at the work's end, its rest run with sand above).
  */
 async function testRealRest(s, env) {
   async function run(routes) {
@@ -1246,6 +1246,7 @@ async function testRealRest(s, env) {
     var w2 = L.filter(function (q) { return q[1] === 2 && !q[8]; });
     return {
       drain: { ok: rest.length > 100 && !!empty && empty[0] - tE <= 2000 && late.every(function (q) { return q[7] === 0; }),
+               rest: rest.length, above: late.filter(function (q) { return q[7] > 0; }).length, errors: r.errors.length,
                detail: (empty ? 'the top empty ' + (empty[0] - tE) + ' ms into the rest' : 'the top never empty in the rest') + '; ' + late.filter(function (q) { return q[7] > 0; }).length + ' later frames with sand above' },
       view: { ok: early.length > 10 && early.every(function (q) { return q[3] === 'running' && q[4] === 0; }) && late.length > 100 &&
                   late.every(function (q) { return q[3] === 'paused' && q[4] === 'inf'; }) && !late.some(function (q) { return q[6] === 'tail' || q[6] === 'start'; }) &&
@@ -1281,9 +1282,15 @@ async function testRealRest(s, env) {
   // that ties a script to an engine, and nothing this control is about.
   var stampRe = /var REALSAND_BUILD = '[^']*';/, curStamp = (stampRe.exec(fs.readFileSync(path.join(env.root, file), 'utf8')) || [])[0];
   var oldStamped = !!old && !!curStamp && stampRe.test(old);
-  if (oldStamped) old = old.replace(stampRe, curStamp);
+  var CTL = 'REAL-REST (control): 9426982\'s app.js (the glass turned at the work\'s end), with the engine stamp of the app.js under test, fails the first check for its reason: the rest runs (over 100 frames) with sand above after the drain';
+  if (!oldStamped) {
+    s.check(CTL, false, 'no stamp line (var REALSAND_BUILD = \'...\';) in ' + (!curStamp ? 'the app.js under test' : '9426982\'s app.js') + ': the control was not run');
+    return;
+  }
+  old = old.replace(stampRe, function () { return curStamp; });
   var d = judge(await run([{ url: '**/' + file, handler: function (route) { route.fulfill({ status: 200, contentType: 'text/javascript; charset=utf-8', body: old }); } }]));
-  s.check('REAL-REST (control): 9426982\'s app.js (the glass turned at the work\'s end), with the engine stamp of the app.js under test, fails the first check', oldStamped && !d.drain.ok, d.drain.detail);
+  s.check(CTL, !d.drain.ok && d.drain.rest > 100 && d.drain.above > 0,
+          d.drain.detail + '; ' + d.drain.rest + ' frames of rest' + (d.drain.errors ? '; ' + d.drain.errors + ' page errors' : '; no page errors'));
 }
 
 /*
