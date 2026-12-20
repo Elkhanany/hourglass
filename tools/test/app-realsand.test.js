@@ -1275,8 +1275,15 @@ async function testRealRest(s, env) {
   // (the mock's valve lets the last grains through all the same, so the first check is shown failing on
   // 9426982's app.js, whose glass turns itself over at the work's end and runs its rest with sand above)
   var file = require('./lib/paths.js').script('app.js', env.root), old = require('./lib/base.js').show('9426982', 'app.js');
+  // 9426982 (1.23.0) was written for the engine's build 11. An app.js that names another build than the
+  // engine served never takes the engine up (no Real sand, nothing to judge: the run timed out waiting for it
+  // from 1.23.1's build 12 on), so the old file is given the stamp of the app.js under test: the one line
+  // that ties a script to an engine, and nothing this control is about.
+  var stampRe = /var REALSAND_BUILD = '[^']*';/, curStamp = (stampRe.exec(fs.readFileSync(path.join(env.root, file), 'utf8')) || [])[0];
+  var oldStamped = !!old && !!curStamp && stampRe.test(old);
+  if (oldStamped) old = old.replace(stampRe, curStamp);
   var d = judge(await run([{ url: '**/' + file, handler: function (route) { route.fulfill({ status: 200, contentType: 'text/javascript; charset=utf-8', body: old }); } }]));
-  s.check('REAL-REST (control): 9426982\'s app.js (the glass turned at the work\'s end) fails the first check', !!old && !d.drain.ok, d.drain.detail);
+  s.check('REAL-REST (control): 9426982\'s app.js (the glass turned at the work\'s end), with the engine stamp of the app.js under test, fails the first check', oldStamped && !d.drain.ok, d.drain.detail);
 }
 
 /*
