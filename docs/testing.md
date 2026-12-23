@@ -1198,7 +1198,13 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   sand since 1.14.0, where the first material card stood); Grain appearing
   or going with Real sand (a start that fails, the next launch and its
   failure) keeps it right (re-pinned in 1.22.1: no line at the Sand tab's
-  foot comes or goes with it now, where one came with Grain); and Reduce Motion shows it without a fade. The
+  foot comes or goes with it now, where one came with Grain; measured as a
+  browser that does not anchor its scroll shows it, the tab's body given
+  `overflow-anchor: none` for this case: Grain's rows then push what is in
+  view down and no scroll comes of it, so the hint can only follow the rows
+  themselves, where this Chromium would scroll to keep the view where it
+  is, now that the way to the About sheet has made the tab long enough for
+  those rows to appear above what is in view at its end); and Reduce Motion shows it without a fade. The
   suites reach a control of Tune through `lib/tune.js`, which opens the
   sheet and taps the tab whose panel holds it, read from the page.
   `app-tune` (`--only about`) also covers About and licences: the Sand tab

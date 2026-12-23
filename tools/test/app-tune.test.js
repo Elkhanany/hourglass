@@ -1328,6 +1328,16 @@ async function hintRows(env, o) {
       h.forEach(function (x) { put.call(x[0], x[1]); });
       return h.length;
     };
+    // As a browser that does not anchor its scroll: rows that appear above what is in view push it down, and
+    // no scroll comes of it, so the hint can only follow the rows themselves. (This Chromium anchors: it keeps
+    // what is in view where it is by scrolling, and the hint would follow that scroll. With the way to the
+    // About sheet under the version line the tab is long enough for that: at its end, at this size, Grain's
+    // rows appear above what is in view, and the tab was scrolled on by their height, 291 to 408 px.)
+    document.addEventListener('DOMContentLoaded', function () {
+      var st = document.createElement('style');
+      st.textContent = '#sheet-settings .sheet-body { overflow-anchor: none; }';
+      document.head.appendChild(st);
+    });
   };
   function release() { return t.eval(function () { return window.__bootRelease ? window.__bootRelease() : -1; }); }
   var t = await env.open({ viewport: { width: HINT_SIZE[0], height: HINT_SIZE[1] }, storage: { 'hourglass.settings.v1': { realSand: true } },
