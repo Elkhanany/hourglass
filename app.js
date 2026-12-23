@@ -92,6 +92,7 @@
   var scrim = $('scrim'), sheetSettings = $('sheet-settings'), sheetCustom = $('sheet-custom');
   var sheetAbout = $('sheet-about'), aboutOpen = $('about-open');
   var sheetEngine = $('sheet-engine');
+  var tipEl = $('tip');
   var toastEl = $('toast'), veil = $('veil'), btnZen = $('btn-zen'), optTilt = $('opt-tilt');
 
   /* ======================================================================
@@ -2951,6 +2952,7 @@
     spill.layout(1.7 * r.width, r.height, window.devicePixelRatio || 1, deskY, mid - half, mid + half);
     applyZoom();
     applyBody(0);
+    if (tip && tip.on) tipPlace();                     // (a tip of the first launch stands over the upper bulb: it goes where the glass goes)
     dirty = true;
   }
   /** Dimmed controls give the glass the whole screen; it grows and settles back slowly. */
@@ -3084,9 +3086,12 @@
     hapticMount(stage);
   }
 
-  var toastTimer = 0;
+  var toastTimer = 0, toastUntil = 0;                  // toastUntil: when the toast shown last has gone, its fade too
   /** `high`: show it up under the readout (a note about the glass must not cover the spot it is about). */
   function toast(msg, ms, high) {
+    // (a tip of the first launch gives way to it, and the next one waits until it has gone: "The first launch")
+    toastUntil = performance.now() + (ms || 2200) + 400;
+    if (tip && tip.on) tipGo();
     toastEl.textContent = msg;
     // Said while Tune is open, it would lie on the rows it is about: there it sits just above
     // the sheet, its lower edge 4 px over the sheet's top, in the gap under the glass's neck (and
@@ -6211,6 +6216,91 @@
   }
 
   /* ======================================================================
+   *  The first launch
+   *
+   *  A new install is told, once, what the glass answers to: four tips of
+   *  one line each, one at a time over the upper bulb (#tip), from a moment
+   *  after the app has opened. A tip stays TIP.stay ms and goes by itself,
+   *  or at once at any touch or key, and the next comes TIP.gap ms later. It
+   *  is words and nothing else: it takes no tap (styles.css), so the glass
+   *  under it starts, turns and spins as if the tip were not there. The next
+   *  tip waits while a sheet is open, in Zen, with a finger on the glass,
+   *  with the app out of sight, and while a note of the app's own (a toast)
+   *  shows; a toast takes a showing tip's place. With Reduce Motion a tip
+   *  appears and goes where it stands (styles.css).
+   *
+   *  They name only what the app does as it comes. A finger's tips are a
+   *  finger's; where a mouse points, the two that differ are a mouse's.
+   *
+   *  One setting remembers them, hintTips: set as the first tip shows, so
+   *  the next launch has none. A save from before the setting belongs to
+   *  someone who knows the app, and comes up with them shown
+   *  (app/settings.js).
+   *
+   *  A screen reader hears each tip through the toast's polite live region:
+   *  #toast is given the words and is not shown, and #tip, which draws them,
+   *  is hidden from it. So the words are on the screen once and said once.
+   * ==================================================================== */
+  var TIPS = window.matchMedia && window.matchMedia('(pointer: coarse)').matches ? [
+    'Tap the glass to start, and to pause',
+    'Drag a bulb to turn it, flick to spin',
+    'Spread two fingers for Zen: the glass alone',
+    'Tap the time to set it, or try Patterns'
+  ] : [
+    'Click the glass to start, and to pause',
+    'Drag a bulb to turn it, flick to spin',
+    'Double-click beside the glass for Zen',
+    'Click the time to set it, or try Patterns'
+  ];
+  // ms: the first tip after the opening begins to lift, a tip's stay, the pause between two, how soon a tip that
+  // waits looks again, its fade; `at`: how far up the upper bulb it stands (0 the neck, 1 the glass's top)
+  var TIP = { first: 1200, stay: 5200, gap: 700, wait: 400, fade: 320, at: 0.62 };
+  var tip = { i: 0, on: false, due: false, timer: 0, hide: 0 };
+  /** The launch's opening has begun to lift: on a new install the tips are due. */
+  function tipsBegin() {
+    if (!tipEl || settings.hintTips || tip.due) return;
+    tip.due = true;
+    tip.timer = setTimeout(tipNext, TIP.first);
+  }
+  /** No moment for a tip: something else has the screen, or the hand has the glass. */
+  function tipHeld() {
+    return !!sheetOpen || !!grab || pinch.on || document.hidden || app.classList.contains('zen') || performance.now() < toastUntil;
+  }
+  /** Over the upper bulb, as the glass stands at home between the controls. */
+  function tipPlace() {
+    tipEl.style.left = (R0.cx + R0.dx).toFixed(1) + 'px';
+    tipEl.style.top = (R0.cy + R0.dy - TIP.at * R0.height * Z.k0 / 2).toFixed(1) + 'px';
+  }
+  function tipNext() {
+    if (!tip.due) return;
+    if (tipHeld()) { tip.timer = setTimeout(tipNext, TIP.wait); return; }
+    var msg = TIPS[tip.i];
+    if (!settings.hintTips) { settings.hintTips = true; save(); }   // (shown from here on: the next launch has none)
+    clearTimeout(tip.hide);
+    tipEl.textContent = msg;
+    tipEl.hidden = false;
+    tipPlace();
+    void tipEl.offsetWidth;                            // (its resting style, before it comes)
+    tipEl.classList.add('show');
+    toastEl.textContent = msg;                         // said, not shown: the toast's live region reads it out
+    tip.on = true;
+    tip.timer = setTimeout(tipGo, TIP.stay);
+  }
+  /** The tip that shows goes (its time is up, a touch, a key, a toast), and the next one is due. */
+  function tipGo() {
+    if (!tip.on) return;
+    tip.on = false;
+    clearTimeout(tip.timer);
+    tipEl.classList.remove('show');
+    tip.hide = setTimeout(function () { tipEl.hidden = true; }, TIP.fade);
+    if (++tip.i >= TIPS.length) { tip.due = false; return; }
+    tip.timer = setTimeout(tipNext, TIP.gap);
+  }
+  // (heard on the way down, and never stopped: the touch is the glass's, or a control's, as ever)
+  window.addEventListener('pointerdown', function () { tipGo(); }, { capture: true, passive: true });
+  window.addEventListener('keydown', function () { tipGo(); }, { capture: true, passive: true });
+
+  /* ======================================================================
    *  Boot
    * ==================================================================== */
   var VEIL_HOLD_MS = 1000;           // the dark opening waits this long at most for Real sand's first frame
@@ -6294,6 +6384,7 @@
     veil.classList.remove('boot'); void veil.offsetWidth;  //  may already be lifting it: go on from there)
     veil.classList.add('lift'); veil.style.opacity = '';
     setTimeout(function () { zoom.style.transition = ''; veil.classList.remove('lift'); }, 1500);
+    tipsBegin();                                       // (a new install: its tips, once the glass is in sight)
   }
 
   // Synthesise the sound beds while idle so the first touch is instant.

@@ -1142,6 +1142,24 @@ html[data-look="light"] .about-link { color: var(--ink-3); }
   #toast { bottom: calc(var(--sab) + 221px); }
 }
 
+/* ---- the first launch's tips (app.js, "The first launch") ----------- *
+ * One line at a time over the upper bulb, in the toast's dress. app.js says where (left and top: the bulb's
+ * middle as the glass stands at home) and when. A tip takes no tap: the glass under it starts and turns as if
+ * the tip were not there. It is as wide as its words, on one line where the window has room for them. */
+#tip {
+  position: absolute; left: 50%; top: 30%; z-index: 4;
+  transform: translate(-50%, calc(-50% + 8px));
+  width: max-content; max-width: min(92vw, 400px); margin: 0;
+  padding: 10px 16px; border-radius: 22px;
+  background: rgba(30, 31, 35, 0.9);
+  -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px);
+  box-shadow: inset 0 0 0 1px var(--hair), 0 10px 30px rgba(0, 0, 0, 0.5);
+  font-size: 13.5px; line-height: 1.35; color: var(--ink); text-align: center;
+  opacity: 0; pointer-events: none;
+  transition: opacity 0.3s var(--ease), transform 0.3s var(--ease);
+}
+#tip.show { opacity: 1; transform: translate(-50%, -50%); }
+
 /* ------------------------------------------------------------------ *
  *  Small / short / wide screens
  * ------------------------------------------------------------------ */
@@ -1166,6 +1184,7 @@ html[data-look="light"] .about-link { color: var(--ink-3); }
   #hud-bottom { left: auto; width: 44%; max-width: 400px; padding-bottom: calc(var(--sab) + 8px); }
   #readout { font-size: clamp(34px, 7vw, 54px); }
   #toast { bottom: calc(var(--sab) + 20px); left: 25%; }
+  #tip { max-width: 26vw; }                 /* (between the readout and the controls, where the glass stands) */
   /* the glass is beside the controls here, not above the sheet: Tune keeps the height it always had */
   .sheet.tune { top: calc(var(--sat) + 28px); }
   /* beside the glass there is room for a sequence's phase line */
@@ -1298,7 +1317,7 @@ html[data-look="light"] .switch { background: rgba(40, 32, 20, 0.16); }
 html[data-look="light"] .switch:checked { background: var(--accent-text); }
 html[data-look="light"] .switch::after { background: #fffefb; box-shadow: 0 1px 4px rgba(40, 32, 20, 0.3); }
 html[data-look="light"] .well { box-shadow: inset 0 0 0 1px rgba(40, 32, 20, 0.16), 0 0 0 3px var(--raise-2), 0 3px 8px rgba(60, 46, 28, 0.22); }
-html[data-look="light"] #toast { background: rgba(252, 250, 246, 0.94); box-shadow: inset 0 0 0 1px var(--hair), 0 8px 24px rgba(60, 46, 28, 0.18); }
+html[data-look="light"] #toast, html[data-look="light"] #tip { background: rgba(252, 250, 246, 0.94); box-shadow: inset 0 0 0 1px var(--hair), 0 8px 24px rgba(60, 46, 28, 0.18); }
 
 /* ------------------------------------------------------------------ *
  *  Between the looks (app.js, "Light and dark"): a change of look while the app is open is one
@@ -1410,7 +1429,7 @@ html.look-fade .well {
   box-shadow: inset 0 0 0 1px color-mix(in srgb, rgba(255, 255, 255, 0.18), rgba(40, 32, 20, 0.16) var(--lp)), 0 0 0 3px var(--raise-2),
     0 calc(4px - 1px * var(--lk)) calc(12px - 4px * var(--lk)) color-mix(in srgb, rgba(0, 0, 0, 0.45), rgba(60, 46, 28, 0.22) var(--lp));
 }
-html.look-fade #toast {
+html.look-fade #toast, html.look-fade #tip {
   background: color-mix(in srgb, rgba(30, 31, 35, 0.9), rgba(252, 250, 246, 0.94) var(--lp));
   box-shadow: inset 0 0 0 1px var(--hair), 0 calc(10px - 2px * var(--lk)) calc(30px - 6px * var(--lk)) color-mix(in srgb, rgba(0, 0, 0, 0.5), rgba(60, 46, 28, 0.18) var(--lp));
 }
@@ -1448,5 +1467,6 @@ html.look-fade #toast {
   .edge { transition: none; }                                 /* Tune's edges appear and go, nothing fades */
   #zoom, #t-frac { transition-duration: 0.01s !important; }   /* the glass does not grow or shrink either */
   #breath, #breath.in, #breath.half { transform: none; }      /* a breath only brightens and dims */
+  #tip, #tip.show { transform: translate(-50%, -50%); transition: none; }   /* a tip of the first launch appears and goes where it stands */
   #app.zen .hud > * { pointer-events: none; }                 /* dim at once: they take no taps (but the Zen button, above) */
 }

@@ -176,7 +176,11 @@
     // The pattern the glass was set from (the Patterns pill; from 1.25.0): '' none, or one of the nine ids of
     // app.js's PATTERNS. Cleared by a quick pill, a Custom Set that breaks it, ?t=, and (Calm) Tune's breathing.
     { id: 'pattern', default: '',
-      valid: function (v) { return PATTERN_IDS.indexOf(v) >= 0; } }
+      valid: function (v) { return PATTERN_IDS.indexOf(v) >= 0; } },
+    // The first launch's tips (app.js, "The first launch") were shown: false on a new install, which shows
+    // them once and then keeps true. A save from before it is someone who knows the app: it comes up true.
+    { id: 'hintTips', default: false,
+      from: function () { return true; } }
   ];
   var PATTERN_IDS = ['pomodoro', '52-17', '50-10', '90-20', 'coherent', 'box', '478', 'sigh', 'sit'];
 

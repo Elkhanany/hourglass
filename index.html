@@ -563,6 +563,9 @@
   </section>
 
   <div id="toast" role="status" aria-live="polite"></div>
+  <!-- the first launch's tips, one line at a time over the upper bulb (app.js, "The first launch"): drawn here, and said
+       through #toast's live region, so a screen reader passes this one by. It takes no tap. -->
+  <p id="tip" aria-hidden="true" hidden></p>
   <div id="veil" class="boot" aria-hidden="true"></div>
   <div id="safe" aria-hidden="true"></div>
 </div>
