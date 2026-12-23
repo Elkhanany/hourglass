@@ -74,9 +74,13 @@ function git(args) {
   try { return cp.execFileSync('git', args, { cwd: __dirname, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).replace(/\s+$/, ''); }
   catch (e) { return null; }
 }
-/** "- Commit: ..." for the log: the checkout's HEAD, and whether the files run are that commit's (the log itself aside). */
+/**
+ * "- Commit: ..." for the log: the checkout's HEAD, and whether the files run are that commit's (the log itself aside).
+ * git is asked for every untracked file by name: of a folder new to the checkout it would else name the folder alone,
+ * and a log kept in such a folder would be counted as a change.
+ */
 function commitLine() {
-  var head = git(['rev-parse', 'HEAD']), top = git(['rev-parse', '--show-toplevel']), status = git(['status', '--porcelain']);
+  var head = git(['rev-parse', 'HEAD']), top = git(['rev-parse', '--show-toplevel']), status = git(['status', '--porcelain', '--untracked-files=all']);
   if (!head || top === null || status === null) return '- Commit: unknown (git gave none here)\n';
   var own = path.relative(top, path.resolve(logFile)).split(path.sep).join('/');
   var n = status.split('\n').filter(function (l) { return l && l.slice(3) !== own; }).length;

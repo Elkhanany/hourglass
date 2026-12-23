@@ -163,7 +163,8 @@ function gitIn(dir, args) {
  * fails (its FAIL line has a bar and a backtick), and two that run only when named (each leaves a file beside the
  * folder when it runs). The runner, whose text is given so that a changed copy can be tried, runs three times into one
  * log kept in the checkout: every suite; then the filter "gpu"; then, with a file added to the folder, the filter "aa-".
- * Returns what is wrong with the runs and the log: [] when nothing is.
+ * Then twice more into a log in a folder new to the checkout, which git names by its folder alone unless asked for
+ * every file. Returns what is wrong with the runs and the logs: [] when nothing is.
  */
 function logRun(name, runnerSrc) {
   var dir = tree(name, {
@@ -181,7 +182,7 @@ function logRun(name, runnerSrc) {
   gitIn(dir, ['commit', '-q', '-m', 'made-up suites']);
   var head = gitIn(dir, ['rev-parse', 'HEAD']);
   if (!/^[0-9a-f]{40,}$/.test(head || '')) return ['git made no commit in the made-up folder'];
-  var run = function (args) { return cp.spawnSync(process.execPath, [path.join(dir, 'run-all.js')].concat(args, ['--log', logFile]), { env: gitEnv(), encoding: 'utf8' }); };
+  var run = function (args, file) { return cp.spawnSync(process.execPath, [path.join(dir, 'run-all.js')].concat(args, ['--log', file || logFile]), { env: gitEnv(), encoding: 'utf8' }); };
   var read = function () { return fs.existsSync(logFile) ? fs.readFileSync(logFile, 'utf8') : ''; };
   var has = function (text, what, line) { if (text.indexOf(line) < 0) out.push(what + ': the log lacks "' + line + '"'); };
 
@@ -219,6 +220,14 @@ function logRun(name, runnerSrc) {
   var r3 = run(['aa-']), third = read().slice(log2.length);
   if (r3.status !== 0) out.push('the run of "aa-": exit ' + r3.status);
   has(third, 'the run of "aa-", a file added', '- Commit: `' + head + '`, with 1 uncommitted change (a run of the working tree, not of the commit)\n');
+
+  // a log in a folder of its own, new to the checkout: at its second run the folder is there, and only the file in it is the log
+  var apart = path.join(dir, 'logs', 'run.md');
+  fs.mkdirSync(path.dirname(apart));
+  run(['aa-'], apart);
+  var r5 = run(['aa-'], apart), fifth = (fs.existsSync(apart) ? fs.readFileSync(apart, 'utf8') : '').split('\n#### ')[1] || '';
+  if (r5.status !== 0) out.push('the second run with its log in a new folder: exit ' + r5.status);
+  has(fifth, 'the second run with its log in a new folder', '- Commit: `' + head + '`, with 2 uncommitted changes (a run of the working tree, not of the commit)\n');   // (added.js and the first log)
   return out;
 }
 function page(tags) { return '<!doctype html><html><head><meta charset="utf-8"></head><body>\n' + tags.join('\n') + '\n</body></html>\n'; }
@@ -301,18 +310,21 @@ function page(tags) { return '<!doctype html><html><head><meta charset="utf-8"><
     check(rr.status === 1 && /no suite matches "no-such-suite-"/.test(rr.stdout),
       'run-all.js fails when its filter matches no suite', 'exit ' + rr.status + ': ' + rr.stdout.trim().split('\n').pop());
     var runnerSrc = fs.readFileSync(runner, 'utf8'), lp = logRun('log', runnerSrc);
-    check(lp.length === 0, 'run-all.js --log writes the run down: the command, the commit and that the tree is clean (the log itself aside; a file added is said), the start, ' +
+    check(lp.length === 0, 'run-all.js --log writes the run down: the command, the commit and that the tree is clean (the log itself aside, also in a folder of its own; a file added is said), the start, ' +
       'each suite\'s result, seconds and last line, the failed checks (a bar and a backtick made safe), the suites that run only when named and did not; a second run after the first',
       lp.join('; '));
     var noLog = runnerSrc.replace('function log(text) { if (logFile) fs.appendFileSync(logFile, text); }', 'function log(text) {}'),
         allOk = runnerSrc.replace("' | ' + (ok ? 'ok' : 'FAIL') + ' | '", "' | ' + 'ok' + ' | '"),
         gpuToo = runnerSrc.replace("'realsand-gpu': 'gpu'", "'realsand-gpu': ''"),
-        ownLog = runnerSrc.replace('l.slice(3) !== own', 'true');
-    var c1 = logRun('log-none', noLog), c2 = logRun('log-allok', allOk), c3 = logRun('log-gputoo', gpuToo), c4 = logRun('log-own', ownLog);
-    check([noLog, allOk, gpuToo, ownLog].every(function (v) { return v !== runnerSrc; }) && /wrote no log/.test(c1.join()) && c2.length === 1 && /no row for bb-bad as FAIL/.test(c2[0]) &&
-          /ran a suite that runs only when named \(realsand-gpu\)/.test(c3.join()) && c4.length === 2 && /the run of "gpu": the log lacks "- Commit: .*the working tree clean/.test(c4[0]),
-      '... and that check finds a runner that writes no log, one that writes a failed suite down as ok, one that runs realsand-gpu with the rest, and one that counts its own log as a change (control)',
-      [c1, c2, c3, c4].map(function (c) { return c.length + ': ' + (c[0] || '').slice(0, 90); }).join(' | '));
+        ownLog = runnerSrc.replace('l.slice(3) !== own', 'true'),
+        byFolder = runnerSrc.replace(", '--untracked-files=all'", '');
+    var c1 = logRun('log-none', noLog), c2 = logRun('log-allok', allOk), c3 = logRun('log-gputoo', gpuToo), c4 = logRun('log-own', ownLog), c5 = logRun('log-folder', byFolder);
+    check([noLog, allOk, gpuToo, ownLog, byFolder].every(function (v) { return v !== runnerSrc; }) && /wrote no log/.test(c1.join()) && c2.length === 1 && /no row for bb-bad as FAIL/.test(c2[0]) &&
+          /ran a suite that runs only when named \(realsand-gpu\)/.test(c3.join()) && c4.length === 3 && /the run of "gpu": the log lacks "- Commit: .*the working tree clean/.test(c4[0]) &&
+          c5.length === 1 && /its log in a new folder: the log lacks "- Commit: .*with 2 uncommitted changes/.test(c5[0]),
+      '... and that check finds a runner that writes no log, one that writes a failed suite down as ok, one that runs realsand-gpu with the rest, one that counts its own log as a change, ' +
+      'and one that asks git for a new folder by its name alone (control)',
+      [c1, c2, c3, c4, c5].map(function (c) { return c.length + ': ' + (c[0] || '').slice(0, 90); }).join(' | '));
     var wf = fs.readFileSync(path.join(paths.ROOT, '.github', 'workflows', 'checks.yml'), 'utf8');
     var listed = workflowSuites(wf), tests = fs.readdirSync(__dirname).filter(function (f) { return /\.test\.js$/.test(f); }).sort();
     var kinds = {};
@@ -338,11 +350,12 @@ function page(tags) { return '<!doctype html><html><head><meta charset="utf-8"><
       BY_HAND.join(', ') + ' is left to a run by hand', kp.join('; '));
     var k1 = weeklyProblems(weekly.filter(function (n) { return n !== 'sim-tone'; }), LEFT_OUT, BY_HAND), k2 = weeklyProblems(weekly.concat(['sim-perf']), LEFT_OUT, BY_HAND),
         k3 = weeklyProblems(weekly.concat(['sim-identity', 'replay-phone']), LEFT_OUT, BY_HAND), k4 = weeklyShape(weeklyYml.replace(/^[ \t]+schedule:\n[ \t]+- cron:.*\n/m, '')),
-        k5 = weeklyShape(weeklyYml.replace(/fetch-depth: 0/, 'fetch-depth: 1'));
+        k5 = weeklyShape(weeklyYml.replace(/fetch-depth: 0/, 'fetch-depth: 1')), k6 = weeklyShape(weeklyYml.replace(/^[ \t]+workflow_dispatch:.*\n/m, ''));
     check(k1.length === 1 && /sim-tone.*neither/.test(k1[0]) && k2.length === 1 && /sim-perf.*and in BY_HAND/.test(k2[0]) && k3.length === 2 && /sim-identity.*not in LEFT_OUT/.test(k3.join()) &&
-          /replay-phone.*twice/.test(k3.join()) && k4.length === 1 && /no schedule/.test(k4[0]) && k5.length === 1 && /whole history/.test(k5[0]),
-      '... and that check finds sim-tone left out of the weekly list, sim-perf in it, a suite the pull-request run has, a name twice, a workflow with no schedule and one with a shallow checkout (control)',
-      [k1, k2, k3, k4, k5].map(function (k) { return k.join('; '); }).join(' | '));
+          /replay-phone.*twice/.test(k3.join()) && k4.length === 1 && /no schedule/.test(k4[0]) && k5.length === 1 && /whole history/.test(k5[0]) && k6.length === 1 && /no start by hand/.test(k6[0]),
+      '... and that check finds sim-tone left out of the weekly list, sim-perf in it, a suite the pull-request run has, a name twice, a workflow with no schedule, one with a shallow checkout ' +
+      'and one that cannot be started by hand (control)',
+      [k1, k2, k3, k4, k5, k6].map(function (k) { return k.join('; '); }).join(' | '));
 
     /* ---- every question to a page has an end and a small answer (lib/ask.js) ---- */
     // a page stood in for by Node: the function the harness hands to page.evaluate, called here

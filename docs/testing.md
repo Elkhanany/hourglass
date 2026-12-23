@@ -49,18 +49,21 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   it, `run-all.js` fails when its filter matches no suite, with `--log` it
   writes the run down (on a made-up folder of suites that is a git checkout
   of its own: the command, the commit and that the tree is clean, its own
-  log aside, and a file added said; the start; each suite's result, seconds
-  and last line; a failed suite's checks, a bar and a backtick made safe;
-  the suites that run only when named left out of a plain run and named
-  apart; a second run written after the first; a runner that writes no log,
-  one that writes a failed suite down as ok, one that runs `realsand-gpu`
-  with the rest and one that counts its own log as a change must fail), and
+  log aside, also where the log is in a folder new to the checkout, and a
+  file added said; the start; each suite's result, seconds and last line; a
+  failed suite's checks, a bar and a backtick made safe; the suites that
+  run only when named left out of a plain run and named apart; a second run
+  written after the first; a runner that writes no log, one that writes a
+  failed suite down as ok, one that runs `realsand-gpu` with the rest, one
+  that counts its own log as a change and one that has git name a new
+  folder and not the files in it must fail), and
   every suite that needs no browser is either in GitHub's list or in the
   check's own list of the eight a pull request leaves out, of which the
   weekly workflow's list holds all but `sim-perf`, the one left to a run by
   hand (a weekly list without one of them, with `sim-perf`, with a suite
   the pull request runs or with a name twice, and a workflow with no
-  schedule or a shallow checkout, must fail); and every question a suite asks
+  schedule, with a shallow checkout or with no start by hand, must fail);
+  and every question a suite asks
   a page through the harness (`t.eval`, of `stubs/harness.js` and
   `lib/replay-iphone.js`, through `lib/ask.js`) ends after 30 s with an
   error that names it, and an answer of more than 20,000 values is refused
