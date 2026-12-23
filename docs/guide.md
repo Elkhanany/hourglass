@@ -334,9 +334,10 @@ one chosen; the arrow keys, `Home` and `End` choose another in it.
     however soon it comes.
     The bowl rings again only when it can be heard: muted, with *Sound* or
     *Bowl* at 0, it rings no more and takes no tap, and muting or turning
-    either down to 0 while it is due stops it. (A page cannot see the
-    phone's ringer switch: with *Sound in silent mode* off and the ringer
-    off, the rings are not heard, but the first tap still only stops them.)
+    either down to 0 while it is due stops it. (The app cannot see whether
+    the phone is in silent mode: with *Sound in silent mode* off and the
+    phone silent, the rings are not heard, but the first tap still only
+    stops them.)
     The rings keep the screen on only with *Keep screen awake* on. Nothing
     can ring while the phone is locked or the app is in the background; come
     back and a ring whose time has passed is not played late, the next comes
@@ -354,9 +355,9 @@ one chosen; the arrow keys, `Home` and `End` choose another in it.
     100 doubles it (6 dB asked; about 5 dB heard, since the app's limiter
     holds the peak back so nothing clips), 0 is silent.
 - **Sound in silent mode**: on (as it always was), the app sounds with the
-  ringer switched off, as a timer should. Off, it follows the ringer switch,
-  and music playing in another app plays on under it. Where the browser does
-  not let a page choose, the row says so: the phone decides by itself.
+  phone in silent mode, as a timer should. Off, it is silent when the phone
+  is, and music playing in another app plays on under it. Where there is no
+  such choice, the row says so: *This device decides by itself*.
 - **Headphones: Off, Around or Drift**: Off as the app comes. Around puts
   the sound around you on headphones or earbuds with both in, everything in
   its place; Drift also lets the water move slowly (see *Headphones* below,
@@ -1252,7 +1253,8 @@ others. Drift with an ambience is the full effect.
   on for the next. Where the site is still allowed (the same session, a
   reload) the readings arrive unasked and the icon never shows.
 - Keep screen awake needs the Screen Wake Lock API: Safari 16.4+ on iOS, and
-  iOS 18.4+ when installed to the home screen.
+  iOS 18.4+ when installed to the home screen. Where it is missing, the row
+  says *Not available here*.
 - A web app cannot hide the iPhone status bar or silence notifications. On
   Android the installed app runs full screen. Zen fills the app's window and
   never asks for the system's full screen (a browser's own full screen, F11,
@@ -1285,7 +1287,19 @@ others. Drift with an ambience is the full effect.
   repeats (*Rings*) are rung only while the app is on screen.
 - *Sound in silent mode* uses the page's audio session
   (`navigator.audioSession`, Safari 16.4+): on, it is "playback", which
-  sounds with the ringer off; off, it is "ambient", which follows the ringer
-  switch and lets other apps' music play on. Other browsers have no audio
-  session and decide by themselves; there the switch is kept but changes
+  sounds with the phone in silent mode; off, it is "ambient", which is
+  silent when the phone is and lets other apps' music play on. The row
+  names no ringer switch: a newer iPhone has none, and sets silent mode
+  with its Action button or in Control Centre. Other
+  browsers have no audio session and decide by themselves; there the row
+  says *This device decides by itself*, and the switch is kept but changes
   nothing.
+- The same page is being made ready to run inside an app of its own, the
+  store app. No such app is out yet. No row of Tune names a browser, so
+  that the words hold there too, and two things read otherwise in it than
+  on the web. The version line shows the version and the app's build
+  number and nothing more ("Version", the number, "· build" and the
+  build): its files come with the app, so there is no offline copy to
+  speak of. And an app that could not start says *Hourglass could not
+  start. Close it and open it again.* instead of *Hourglass is updating*:
+  one of its own files would not load, and no update is on its way.

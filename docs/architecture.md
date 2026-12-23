@@ -668,7 +668,16 @@ against a stub of one ([Tests](testing.md)).
   kept). `nativeMode()` gives it checked, or `null`: in a browser, and for
   an object with one field wrong, which counts as not there. It is the one
   place that says whether the page is bundled; `window.Hourglass.native`
-  shows the same.
+  shows the same. `bundled()` is true when it gives an object, and what
+  the page says differently in the store app asks that: Tune's version line
+  (the release and the app's build, no worker asked) and the note of a page
+  that could not start ("Hourglass could not start. Close it and open it
+  again." where a browser's copy says it is updating). That note is also
+  said by the last lines of `index.html`, when `app.js` itself is missing:
+  they cannot ask `bundled()`, so they test the object themselves, field
+  by field as `readNative()` does, and `check-shell` holds the two tests to
+  the same answers. The suite `app-bundled` tries both wordings with the
+  object stubbed, and without it.
 - **Page to shell**: messages through one handler,
   `window.webkit.messageHandlers.hourglass` (`shellPort`). `session` is
   what the glass is doing and when it will end, as wall-clock times, with
@@ -726,7 +735,10 @@ next launch with a connection repairs the copy. Online the same note reads
 hole, met by a server that has moved on, fills the hole with the newer
 release's file, and that file may need one the old page never loads (the
 settings store, from 1.13.0 on); the newer release installs meanwhile and
-the next launch runs it. Other paths under the scope
+the next launch runs it. In the store app (`bundled()`, see The bridge to
+a native shell) there is no copy to repair and no update on its way: the
+same note, from the same two places, reads "Hourglass could not start.
+Close it and open it again.", with or without a connection. Other paths under the scope
 (the launch
 screens, the install screenshots) are answered from the cache and refreshed
 in the background, as before; offline, a navigation that is not cached gets
@@ -740,7 +752,9 @@ release in `<meta name="hourglass-version">`, equal to `VERSION`
 no worker or no answer within a second; "· update 1.11.0 ready: close and
 reopen" when a newer release was installed while the page ran; "· offline
 copy 1.9.1" when the installed copy is another release than the page and
-not a newer one.
+not a newer one. In the store app the line is the release and the app's
+own build, "Version 1.10.0 · build 42", and the worker is not asked: the
+files are the bundle's.
 
 Every path is relative (`./`), including `start_url` and `scope`, so the
 app works from a sub-directory such as `/hourglass/`. The shell includes

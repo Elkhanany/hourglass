@@ -30,7 +30,16 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   destructuring assignment are not seen. And whichever of the page's scripts
   is missing from the copy, `app.js` says the page is updating instead of
   throwing (the scripts are run in the page's order, in a bare context, with
-  each one left out). `check-licences`: every file under `realsand/`
+  each one left out). With the native mode object a shell sets
+  (`window.HourglassNative`, [the bridge](design/bridge.md)) it says
+  instead that the app could not start, online and offline, and so do the
+  last lines of `index.html`; an object with one field wrong is none. Those
+  last lines test the object themselves, `app.js` not being there to ask:
+  their test and `app.js`'s `readNative()` must give the same answer, the
+  table's, for every object of `lib/native-table.js` (37 damaged, 5
+  sound), for one with a getter that throws and for none at all; a copy of
+  the page whose test leaves one field out must differ on just those
+  objects. `check-licences`: every file under `realsand/`
   and `lab/sand/` is in `realsand/LICENSES.md`, every file the table
   names exists, and a file of the page (the root's, and the scripts
   `index.html` loads wherever they live) or the lab that states the project's
@@ -1659,6 +1668,33 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   case's controls run side by side; `--nocontrol` leaves them out). About
   2.5 minutes. Whether a shell and a phone do their part is not tested
   here: the contract lists what only a phone can show.
+  `app-bundled` covers what the page says differently where it is the store
+  app's (`bundled()`: the native mode object there and sound), with the
+  object stubbed before the page's scripts, and that nothing changes
+  without it (`--only version,note,words`). `version`: with the stub Tune's
+  version line is the release and the app's build and nothing more
+  ("Version 1.25.0 · build 42"), and a stand-in worker in control, which
+  counts what it is asked, is never asked: not at the launch, not when Tune
+  is opened, not when a worker takes over; without the stub, and with an
+  object whose build is a number, the line asks the worker as ever (an
+  update ready, the same release, no offline copy yet). `note`: a page
+  that could not start, a file answered 404: one script (`app.js`'s
+  pre-flight speaks), `app.js` itself or the style sheet (the last lines
+  of `index.html` do). With the stub it says "Hourglass could not start.
+  Close it and open it again.", with a connection and without one; without
+  the stub, and with the damaged object, that it is updating, in the
+  words for a connection and for none. `words`: the rows of Tune that
+  spoke of a browser or of a ringer switch, in both editions: Keep screen
+  awake on a phone without a wake lock, Sound in silent mode with and
+  without an audio session, the latter in the words of `index.html`'s own
+  markup; and with the stub nothing the page holds, shown or hidden, text
+  or a control's name, speaks of a browser or of a ringer. Each check has
+  a control: a copy of `app.js` or of `index.html` with the one thing
+  undone (the line that asks the worker all the same, the note that does
+  not ask whether it is bundled, a test of the object that leaves its build
+  out, the store app's words said in a browser too, the old words), under
+  which it must fail (`--nocontrol` leaves them out). Under half a minute.
+  What a shell and a phone make of it is not tested here.
 - `realsand-*`: the parts of the GPU sand engine (`realsand/`) that need no
   GPU, in Node, in seconds. `realsand-valve` checks the valve
   (`realsand/valve.mjs`), which keeps the count above the neck in the app's

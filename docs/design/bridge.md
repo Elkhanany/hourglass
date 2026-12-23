@@ -10,9 +10,11 @@ the other side may count on. The shell's half is to be written from this
 file alone.
 
 The page's half is built: the section "The bridge" of `app.js`, tried
-against a stub of the shell by `tools/test/app-bridge.test.js`
-([Tests](../testing.md)). No shell exists yet. Where this file and the code
-disagree about the page's half, the code is wrong.
+against a stub of the shell by `tools/test/app-bridge.test.js`, and what
+the page says differently in the store app by
+`tools/test/app-bundled.test.js` ([Tests](../testing.md)). No shell exists
+yet. Where this file and the code disagree about the page's half, the code
+is wrong.
 
 Section numbers are for citing: "(bridge design 4.1)".
 
@@ -116,13 +118,29 @@ What the page does with it:
 - `nativeMode()` in `app.js` gives the checked object, frozen, with
   `osBuild` and `settings` as `null` where they were left out, or `null`.
   It is the one place that decides whether the page is bundled; whatever
-  comes to ask (the version line, the wording of a note) asks it. The same
-  value is on the page's handle as `window.Hourglass.native`, for a look in
-  the inspector and for the tests.
-- Today nothing else follows from it: see section 6 for what is to come.
+  comes to ask asks `bundled()`, which is true when it gives an object.
+  The same value is on the page's handle as `window.Hourglass.native`, for
+  a look in the inspector and for the tests.
+- Bundled, two things read otherwise than in a browser:
+  - **The version line**, the last line of Tune's Sand tab, is the page's
+    own release (`index.html`'s `hourglass-version`) and `build`, and
+    nothing more: "Version 1.25.0 · build 42". No service worker is asked:
+    the files are the bundle's, and there is no offline copy to compare
+    with. `version` is not shown.
+  - **The note of a page that could not start** (a file missing from the
+    bundle, or one that would not load) reads "Hourglass could not start.
+    Close it and open it again.", with or without a connection: in a
+    browser it says that the app is updating, which a store app never is.
+    `app.js` says it when another script is missing. When `app.js` itself
+    or the style sheet is, the last lines of `index.html` do, and since
+    `app.js` is then not there to ask, they test `window.HourglassNative`
+    themselves, field by field as `readNative()` does. The two tests are
+    held to the same answers (`check-shell`).
+- Nothing else follows from it yet: see section 6 for what is to come.
 
-What the shell may assume: the page never writes to the object and never
-asks for it again after its start.
+What the shell may assume: the page never writes to the object, and reads
+it only as it starts (once in `app.js`, and once more in the last lines of
+`index.html` when the page could not start).
 
 ## 4. Page to shell: messages
 
@@ -413,8 +431,17 @@ Said plainly, so that nobody builds on it:
   checked and kept (`nativeMode().settings`), no more. Putting the settings
   back when the page finds none of its own is to come, and so is the
   page's first frame in the kept look.
-- **No wording follows from the native mode object yet.** The version line
-  and the note of a page that could not start read as in a browser.
+- **The note of a page that could not start names nobody to write to.**
+  The support address is to be added to its words once there is one: the
+  place is marked `SUPPORT ADDRESS` in `app.js`'s `updating()` and in the
+  last lines of `index.html`, which hold the same words.
+- **Being bundled does not stop the service worker's registration.** The
+  page registers its worker wherever it is served over `http:` or `https:`,
+  as in a browser, and nowhere else. A shell that serves the bundle under a
+  scheme of its own gets none; one that served it over `http:` or `https:`
+  would get one, which the version line then would not ask.
+- **Only those two wordings follow from the native mode object.** The rows
+  about motion, about headphones and about Zen read as in a browser.
 - **Only the end of the glass can be signalled.** A phase end of a
   sequence that the shell signalled is not told to the page: back within
   10 s of it, the page still rings its soft bowl.
@@ -444,16 +471,26 @@ These are open until a shell runs on a phone:
   `cameBack()` and `interruptionEnded()` bring the sound back without a
   touch;
 - how each `buzz` should feel;
-- whether the first frame is in the right look.
+- whether the first frame is in the right look;
+- whether closing the app and opening it again, as the note of a page that
+  could not start asks, loads the page afresh: an app that only went to the
+  background keeps its web view, and the page with it.
 
 ## 8. Where it is
 
-- `app.js`, section "The bridge": `nativeMode()`, `shellPort`, `tell()`,
+- `app.js`, section "The bridge": `nativeMode()`, `bundled()`,
+  `shellPort`, `tell()`,
   `tellSession()`, `tellBuzz()`, `tellLook()`, `tellSettings()`,
   `endSignalled()`, `shellFlush()`. The hooks: `saveSession()` and
   `tickClock()` (the session), `buzz()`, `showLook()`, the store's
   `onsave` (`app/settings.js`), `finish()` (an end already signalled) and
   `comeOrGo()` (hidden and shown). The calls are at the foot of the file,
   with the handle.
+- What asks `bundled()`: `versionLine()` and the pre-flight's `updating()`
+  in `app.js`; the last lines of `index.html` have a test of their own.
 - `tools/test/app-bridge.test.js`: the stub and the checks, each with a
   copy of the page that must fail it.
+- `tools/test/app-bundled.test.js`: the version line and the note with the
+  native mode object stubbed, and without it; `tools/test/check-shell.test.js`
+  holds the two tests of the object to the same answers
+  (`tools/test/lib/native-table.js` is the table both are tried on).
