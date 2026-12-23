@@ -174,6 +174,8 @@ deep-water teal.
 - [Settings: the design](docs/design/settings.md): the settings' steps as
   they are built: Tune's four tabs, the Sound and the Time tab's rows, and
   Real sand as the default.
+- [The bridge](docs/design/bridge.md): the contract between the page and
+  the native shell of a store app: every message and field, both ways.
 - [Changelog](CHANGELOG.md): every release, newest first, and what it
   changed on the phone.
 
