@@ -256,12 +256,13 @@ function dial(sel, v) { return { dial: sel, value: v }; }
 // kept apart (reaches), so a control's entry holds what the control did and nothing of how it
 // was got to; app-tune-trace holds every reach to the kept entry of the line that drives the
 // same element (a tab's, or "open Tune"). The tabs have lines of their own at the start. The
-// link at the foot of the Sand tab that opens the About sheet sets nothing, but it is a button
-// of Tune: its tap, and the sheet's close button that brings Tune back, come just before the
-// reset link, where the Sand tab is shown. So is the version line above it, the button that
-// opens the sand engine's view: its tap and that view's close button come just before the
-// About sheet's (the view's own two buttons are not Tune's, and "Try again" shows only after
-// a start of Real sand that failed: app-realsand's VIEW holds what they do). The
+// two links at the foot of the Sand tab, which open the About sheet and "How it works", set
+// nothing, but they are buttons of Tune: each one's tap, and its sheet's close button that
+// brings Tune back, come just before the reset link, where the Sand tab is shown. So is the
+// version line above them, the button that opens the sand engine's view: its tap and that
+// view's close button come just before the About sheet's (the view's own two buttons are not
+// Tune's, and "Try again" shows only after a start of Real sand that failed: app-realsand's
+// VIEW holds what they do). The
 // reset link's two taps come last, after every control that changes the look and the sound
 // (until 1.22.0 Real sand's switch came after them): there it has a sand, a volume, an ambience level, the sand's and the bowl's levels,
 // the rings and the fade before the end to put back, so its
@@ -390,6 +391,8 @@ var DRIVE = [
   ['sand engine: the view closed, Tune again', click('#sheet-engine .sheet-close')],
   ['about and licences: the sheet opened', click('#about-open')],
   ['about and licences: the sheet closed, Tune again', click('#sheet-about .sheet-close')],
+  ['how it works: the sheet opened', click('#how-open')],
+  ['how it works: the sheet closed, Tune again', click('#sheet-how .sheet-close')],
   ['the look and sound put back: the first tap', click('#tune-reset')],
   ['the look and sound put back: the second tap', click('#tune-reset'), 'slow']
 ];

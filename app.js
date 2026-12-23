@@ -92,6 +92,7 @@
   var scrim = $('scrim'), sheetSettings = $('sheet-settings'), sheetCustom = $('sheet-custom');
   var sheetAbout = $('sheet-about'), aboutOpen = $('about-open');
   var sheetEngine = $('sheet-engine');
+  var sheetHow = $('sheet-how'), howOpen = $('how-open');
   var tipEl = $('tip');
   var toastEl = $('toast'), veil = $('veil'), btnZen = $('btn-zen'), optTilt = $('opt-tilt');
 
@@ -4254,6 +4255,13 @@
       if (tuneBody) tuneBody.scrollTop = engine.back;
       tuneEdges();
     }
+    // ... and so does the "How it works" sheet: Tune as it was left, the focus on that sheet's link
+    if (el === sheetHow && !instant) {
+      tuneOpening();
+      openSheet(sheetSettings, btnSettings, howOpen);
+      if (tuneBody) tuneBody.scrollTop = how.back;
+      tuneEdges();
+    }
   }
   scrim.addEventListener('click', function () { closeSheet(); });
   var closers = document.querySelectorAll('.sheet-close');
@@ -6212,6 +6220,30 @@
       about.back = tuneBody ? tuneBody.scrollTop : 0;
       openSheet(sheetAbout, null);                     // (Tune closes behind it, and comes back when it closes: closeSheet)
       aboutBody.scrollTop = 0;
+    });
+  }
+
+  /* ======================================================================
+   *  How it works
+   *
+   *  A sheet (#sheet-how) of the About sheet's family, opened by the quiet
+   *  link under the way to that sheet, at the foot of Tune's Sand tab: what
+   *  the glass is for and everything it answers to (a tap, a drag, a flick,
+   *  a catch, two fingers and the Zen button, a tap on the time), Patterns,
+   *  Breathing pace and Real motion, in a user's words. The words are the
+   *  page's own (index.html): nothing is built here. They name only what
+   *  the app does as it comes, with the sand it comes with. Closed, the
+   *  sheet gives way to Tune again, where it was left.
+   * ==================================================================== */
+  var howBody = sheetHow ? sheetHow.querySelector('.how-body') : null;
+  var how = { back: 0 };                              // back: how far Tune was scrolled when the link was tapped
+  // (a page without the sheet, an older release's met by this script, is left as it is)
+  if (sheetHow && howBody && howOpen) {
+    howOpen.addEventListener('click', function () {
+      buzz(8);
+      how.back = tuneBody ? tuneBody.scrollTop : 0;
+      openSheet(sheetHow, null);                       // (Tune closes behind it, and comes back when it closes: closeSheet)
+      howBody.scrollTop = 0;
     });
   }
 

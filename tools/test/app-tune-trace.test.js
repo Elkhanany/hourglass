@@ -9,8 +9,8 @@
  * Keep screen awake, Real
  * motion, Full Zen, Breathing pace and its three patterns, Haptics, the three grains, Real
  * sand, the six quick durations with the custom duration's dial, Show when it ends, and the
- * version line (the button that opens the sand engine's view) and the link to the About sheet,
- * each with its sheet's close button, which set nothing), and the
+ * version line (the button that opens the sand engine's view) and the links to the About sheet
+ * and to "How it works", each with its sheet's close button, which set nothing), and the
  * mute button, the sand chip and a duration pill, which save too.
  *
  * For each: what its own tap does before it returns (now: the save, the calls on the sound

@@ -645,9 +645,11 @@ html[data-look="light"] .pat-card .pat-src { color: var(--ink-3); }
 
 /* About and licences (app.js, "About and licences"): words to read. The sheet is as tall as it needs,
    up to the screen's height, and its body scrolls (with the keys too: it takes the focus). The words
-   can be selected, as the page's others cannot (but those of the sand engine's view, whose body is
-   this one too). */
+   can be selected, as the page's others cannot (but those of the sand engine's view and of "How it
+   works", whose bodies are this one too). */
 #sheet-about > .grab, #sheet-about > .sheet-head, #sheet-engine > .grab, #sheet-engine > .sheet-head { flex-shrink: 0; }
+/* "How it works" (app.js; the words are index.html's) is the same kind of sheet and wears the same rules */
+#sheet-how > .grab, #sheet-how > .sheet-head { flex-shrink: 0; }
 .about-body {
   margin-top: 8px; padding: 0 4px 2px; border-radius: 8px;
   font-size: 14.5px; line-height: 1.5; color: var(--ink);
@@ -1027,11 +1029,12 @@ input[type="range"]::-moz-range-thumb {
 }
 .quiet-link[data-state="armed"] { color: var(--accent); }
 /* the version line as it is made now: a button, the way to the sand engine's view. A quiet link, underlined
-   as the other two are, its words where and as small as the line's always were (the colophon 4 px above it,
-   the way to the About sheet 2 px below); its reach to a finger is under "Touch targets" */
+   as the others at the tab's foot are, its words where and as small as the line's always were (the colophon
+   4 px above it, the way to the About sheet 2 px below); its reach to a finger is under "Touch targets" */
 .version-link { margin: 4px auto 2px; padding: 0 12px; font-size: 11.5px; line-height: 1.45; font-variant-numeric: tabular-nums; }
-/* the way to the About sheet, under the version line at the foot of the Sand tab: 44 px tall, its small
-   words in the second ink (4.5 to 1 or more in both looks), and room under it for its focus ring */
+/* the way to the About sheet, under the version line at the foot of the Sand tab, and under it the way to
+   "How it works": each 44 px tall, its small words in the second ink (4.5 to 1 or more in both looks), and
+   room under it for its focus ring */
 .about-link { margin-top: 0; margin-bottom: 6px; min-height: 44px; color: var(--ink-2); }
 html[data-look="light"] .about-link { color: var(--ink-3); }
 
@@ -1236,9 +1239,9 @@ html[data-look="light"] .about-link { color: var(--ink-3); }
 .step > .haptic { top: -8px !important; bottom: -2px !important; }
 .wheel + .step::before { top: -2px; bottom: -8px; }
 .wheel + .step > .haptic { top: -2px !important; bottom: -8px !important; }
-/* Tune's reset link and the way to the About sheet, each the last thing in its tab: 2 px below, the room the sheet leaves under its rows (more, and the
-   tab would scroll further), and above as far as makes 44, however tall its words stand. The version line likewise: the 2 px between it and the way
-   to the About sheet, and above it some 25 px, over the colophon's last line, which takes no tap of its own */
+/* Tune's reset link, and the ways to the About sheet and to "How it works" at the foot of the Sand tab (6 px apart): 2 px below, the room the sheet leaves
+   under its last row (more, and the tab would scroll further), and above as far as makes 44, however tall its words stand. The version line likewise: the
+   2 px between it and the way to the About sheet, and above it some 25 px, over the colophon's last line, which takes no tap of its own */
 .quiet-link::before { top: min(0px, 100% - 42px); bottom: -2px; }
 .quiet-link > .haptic { top: min(0px, 100% - 42px) !important; bottom: -2px !important; }
 /* the volume and the ambience's level, 30 px high: the slider itself is 44 px high in the room it had, so its line

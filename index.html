@@ -242,8 +242,9 @@
         </div>
 
         <p class="colophon"><span id="grain-count">—</span> grains<span id="spilled"></span>, each one simulated<span id="sim-where"></span>. Every sound is synthesised live.</p>
-        <!-- app.js puts the version line here (versionLine), a button that opens the sand engine's view; under it, the way to the About sheet -->
+        <!-- app.js puts the version line here (versionLine), a button that opens the sand engine's view; under it, the way to the About sheet, and then the way to "How it works" -->
         <button id="about-open" class="quiet-link about-link" type="button" aria-haspopup="dialog">About and licences</button>
+        <button id="how-open" class="quiet-link about-link" type="button" aria-haspopup="dialog">How it works</button>
       </div>
 
       <!-- Glass: its shape, and the frame round it -->
@@ -560,6 +561,38 @@
       </button>
     </div>
     <div class="sheet-body about-body engine-body" role="document" tabindex="0" aria-labelledby="engine-title"></div>
+  </section>
+
+  <!-- How it works, opened from the foot of Tune's Sand tab, under the way to the About sheet: what the glass is for and
+       everything it answers to, in a user's words. It names only what the app does as it comes, with the sand it comes
+       with. Words to read, as the About sheet's are: they scroll with the keys, and closing it brings Tune back. -->
+  <section id="sheet-how" class="sheet" role="dialog" aria-modal="true" aria-labelledby="how-title" hidden>
+    <div class="grab" aria-hidden="true"></div>
+    <div class="sheet-head">
+      <h2 id="how-title">How it works</h2>
+      <button class="icon-btn sheet-close" type="button" aria-label="Close">
+        <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg>
+      </button>
+    </div>
+    <div class="sheet-body about-body how-body" role="document" tabindex="0" aria-labelledby="how-title">
+      <p data-how="what">An hourglass for meditation and focus. Breathe by it, time work and rest with it, or simply watch the sand run.</p>
+      <h3>The glass</h3>
+      <p data-how="tap"><b>Tap</b> the glass to start it. Tap again to pause.</p>
+      <p data-how="turn"><b>Drag</b> it by a bulb to turn it over. The Flip button does the same.</p>
+      <p data-how="flick"><b>Flick</b> it and it spins on by itself, then settles on one end.</p>
+      <p data-how="catch"><b>Catch</b> it: touch the glass while it moves and it stops under your finger.</p>
+      <p data-how="move">Take it by the waist and it goes where your finger goes. Let go, and it comes back to its place.</p>
+      <h3>The time</h3>
+      <p data-how="time"><b>Tap the time</b> to set your own, from ten seconds to 99:59, with a rest after it and rounds if you wish. The six numbers under the glass are minutes: tap one to set it.</p>
+      <p data-how="patterns"><b>Patterns</b> sets a named rhythm in one tap: four of work and rest, such as 25 minutes and 5, and five to breathe or sit by. The <b>?</b> beside each says where it comes from.</p>
+      <h3>Breathing pace</h3>
+      <p data-how="breath">Turn on <b>Breathing pace</b> in Tune, under Time, and the glow behind the glass swells as you breathe in and fades as you breathe out. Calm, Box and Deep are its three paces.</p>
+      <h3>Real motion</h3>
+      <p data-how="motion">Turn on <b>Real motion</b> in Tune, under Sand, and the sand feels how the phone is held: lean the phone and the sand leans, turn it upside down and the sand runs the other way. The phone may ask you to allow it.</p>
+      <h3>Zen</h3>
+      <p data-how="zen"><b>Spread two fingers</b> anywhere, or tap the <b>Zen button</b> at the top, its four corners, and the controls dim while the glass fills the screen. Pinch, or tap the button again, to come back.</p>
+      <p data-how="more">The rest is in Tune: the sand, the glass, the sound and the clock.</p>
+    </div>
   </section>
 
   <div id="toast" role="status" aria-live="polite"></div>
