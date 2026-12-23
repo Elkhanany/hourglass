@@ -633,6 +633,34 @@ html[data-look="light"] .pat-card .pat-src { color: var(--ink-3); }
   background: rgb(var(--sheet-rgb)); box-shadow: inset 0 0 0 1px var(--hair); border-radius: 0 12px 12px 0;
 }
 
+/* About and licences (app.js, "About and licences"): words to read. The sheet is as tall as it needs,
+   up to the screen's height, and its body scrolls (with the keys too: it takes the focus). The words
+   can be selected, as the page's others cannot (but the measures line's). */
+#sheet-about > .grab, #sheet-about > .sheet-head { flex-shrink: 0; }
+.about-body {
+  margin-top: 8px; padding: 0 4px 2px; border-radius: 8px;
+  font-size: 14.5px; line-height: 1.5; color: var(--ink);
+  overflow-wrap: break-word;
+  -webkit-user-select: text; user-select: text; -webkit-touch-callout: default;
+}
+.about-body:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.about-body p { margin: 0 0 10px; }
+.about-body .about-name { margin-bottom: 0; font-size: 20px; }
+.about-body .about-version { color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.about-body h3 { margin-left: 0; margin-right: 0; font-size: 12px; color: var(--ink-2); }
+.about-notice h4 { margin: 16px 0 6px; font-size: 14.5px; font-weight: 600; }
+.about-notice p { margin-bottom: 8px; font-size: 12.5px; line-height: 1.45; color: var(--ink-2); }
+/* the source's address, the page's one link: the ink's own colour (no sand's accent is too pale for it),
+   underlined, 44 px to the finger (the padding takes no room in the line). A sheet that is not open, on
+   its way down, takes no tap on it. */
+.about-body a {
+  padding: 13px 0; color: inherit;
+  text-decoration: underline; text-underline-offset: 2px; overflow-wrap: anywhere;
+}
+.about-body a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }
+html[data-look="light"] .about-body:focus-visible, html[data-look="light"] .about-body a:focus-visible { outline-color: var(--accent-text); }
+.sheet:not(.open) a { pointer-events: none; }
+
 /* Tune: four tabs at one height. Its top edge sits 44 px under the glass's neck as it is drawn
    (app.js sets --tune-top: layout, placeTune), so the upper bulb, the neck and the stream stay in
    view while anything is chosen. What a tab holds changes only how far it scrolls: the tab row
@@ -965,6 +993,10 @@ input[type="range"]::-moz-range-thumb {
   transition: color 0.2s;
 }
 .quiet-link[data-state="armed"] { color: var(--accent); }
+/* the way to the About sheet, under the version line at the foot of the Sand tab: 44 px tall, its small
+   words in the second ink (4.5 to 1 or more in both looks), and room under it for its focus ring */
+.about-link { margin-top: 0; margin-bottom: 6px; min-height: 44px; color: var(--ink-2); }
+html[data-look="light"] .about-link { color: var(--ink-3); }
 
 /* ---- custom duration dial ---------------------------------------- */
 .dial {
@@ -1306,6 +1338,8 @@ html.look-fade .shapes button[aria-checked="true"], html.look-fade #quick button
 html.look-fade .shapes button.in-use b::after { background: var(--accent-text); }
 html.look-fade .shape-art .bore { fill: color-mix(in srgb, rgba(236, 231, 223, 0.05), rgba(31, 29, 26, 0.04) var(--lp)); stroke: color-mix(in srgb, rgba(236, 231, 223, 0.62), rgba(31, 29, 26, 0.62) var(--lp)); }
 html.look-fade .segmented.chars button[aria-checked="true"] .ic, html.look-fade .quiet-link[data-state="armed"] { color: var(--accent-text); }
+html.look-fade .about-link { color: color-mix(in srgb, rgba(236, 231, 223, 0.62), rgba(31, 29, 26, 0.68) var(--lp)); }
+html.look-fade .about-body:focus-visible, html.look-fade .about-body a:focus-visible { outline-color: var(--accent-text); }
 html.look-fade input[type="range"]::-webkit-slider-runnable-track {
   background: linear-gradient(90deg, var(--accent-text) var(--fill, 80%), color-mix(in srgb, rgba(255, 255, 255, 0.14), rgba(40, 32, 20, 0.14) var(--lp)) var(--fill, 80%));
 }

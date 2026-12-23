@@ -221,7 +221,7 @@ one chosen; the arrow keys, `Home` and `End` choose another in it.
   An iPhone forgets its permission for this whenever the app is closed, so
   after a fresh launch a small tilt icon waits in the top bar: tap it and
   allow, or leave it and the glass stands still that time.
-- At the foot (the last two lines of the Sand tab), how many grains there
+- At the foot of the Sand tab, how many grains there
   are, and the version: "Version 1.25.0" when the copy installed for offline use is that same release. "Offline
   copy not installed yet" after it means the app does not yet work offline
   (open it once more with a connection); "update ... ready: close and
@@ -233,6 +233,20 @@ one chosen; the arrow keys, `Home` and `End` choose another in it.
   margins, whether it runs as a home-screen app, the status bar's style, the
   pixel ratio and the app's own box). Nothing is kept or sent; it is there to
   be read out when the page does not fill a screen as it should.
+- **About and licences**, the link under the version, opens a sheet in
+  Tune's place. It gives the app's name and its version; says that Hourglass
+  is free software under the GNU General Public License, version 3 or later,
+  and comes without any warranty; says where the source is, and which tag
+  there is the version you are running; and shows, in full, the licence
+  notices of the two projects the sand engine's solver and shaders are
+  derived from (Smoosh, under the MIT License, and EA's PB-MPM, under the
+  BSD 3-Clause License), each with its copyright line. The source's address
+  is a link: it opens in the browser, outside the app, and the glass runs
+  on. Everything else is in the app itself, so the sheet needs no
+  connection. Its words can be selected and copied. With a keyboard, `Tab`
+  moves from the close button to the words, and the arrow keys, `Page
+  Down`, `Home` and `End` scroll them. The close button, a tap outside the
+  sheet or `Esc` brings Tune back where you left it.
 
 **Glass**
 

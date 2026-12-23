@@ -152,6 +152,7 @@ deep-water teal.
 | Light or dark | The moon button (a sun in the light look); **Tune**, Glass, *Background* | |
 | Mute | Speaker icon | `M` |
 | Sand, glass, sound and time: sand, shape, frame and its finish, ambience, the bowl, motion, breathing, screen | **Tune** (four tabs) | arrow keys between the tabs and in a set of choices |
+| The version, the licence, where the source is, and the licence notices of the sand engine | **Tune**, Sand, *About and licences* at the foot | `Tab` to the words, then the arrow keys; `Esc` goes back to Tune |
 
 ## Documents
 
@@ -181,4 +182,5 @@ deep-water teal.
 GPL-3.0-or-later. See `LICENSE`. Where a file's header says GPL-3.0, it
 means this licence: version 3 or, at your option, any later version. The GPU
 sand's solver keeps the MIT and BSD-3-Clause notices of the work it is
-derived from (`realsand/LICENSES.md`).
+derived from (`realsand/LICENSES.md`); the app shows them in full in
+**Tune**, under *About and licences*.

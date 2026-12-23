@@ -8,7 +8,7 @@ glass, the motion and the sound work is in [How it works](engines.md).
 ## Project structure
 
 ```
-index.html  styles.css      the page and its look (one screen, three sheets)
+index.html  styles.css      the page and its look (one screen, four sheets)
 app.js                      the controller: clock, gestures, Zen, settings, sessions
 app/settings.js             the settings store: a record for every saved key, load and save
 glass/                      the hourglass (pieces of HourglassPhysics, below)
@@ -430,6 +430,48 @@ sessionStorage's `hourglass.openNow` (the note that already skips the held
 veil), and the next start reads that note once and opens Tune on the Glass
 tab at once, with no slide.
 
+About and licences (`#sheet-about`) is the fourth sheet, opened by a quiet
+link (`#about-open`, a button of the page's own markup) under the version
+line at the foot of Tune's Sand tab. Like the Patterns sheet it is an empty
+shell in `index.html` that `app.js` fills the first time it opens
+(`buildAbout`), from a list of blocks (`ABOUT`, each an id and a function
+that fills its box): the app's name and release, its licence in one
+sentence, where the source is, and the notices of the sand engine's solver
+and shaders. One more thing to say there (the project's copyright line, a
+privacy or a support link, the patterns' sources) is one more block in
+that list. Three things about it are decided:
+
+- **The notices are typed in `app.js`** (`NOTICES`: under each name its
+  paragraphs), word for word as `realsand/LICENSES.md` has them, and are
+  not read from that file, though the file ships with the app. Read from
+  the file, the sheet would need a request each time it opened, and would
+  show no notice before the offline copy is installed, in a browser
+  without a worker, in a copy with that file missing, or where the page
+  is served some other way; a notice that a licence asks to go with every
+  copy must not depend on any of that. The cost is two copies of 400
+  words, and `check-licences` holds them to each other: it runs this
+  section of `app.js` on a stand-in page and compares what it builds with
+  the file.
+- **The release is the page's own.** The sheet's version and the tag it
+  names ("this version is the tag v1.25.0") come from `pageVersion()`,
+  which reads `index.html`'s `hourglass-version` meta, as the version line
+  does; no number is typed. The link beside it goes to the repository's
+  page, which always exists, never to the tag's own address.
+- **The link opens outside the app** (`target="_blank"`,
+  `rel="noopener"`): it is the only link the page has, it is made only
+  when the sheet is first built, and it is inside a sheet that is put away
+  (`hidden`) whenever the glass is in play; while a sheet slides down its
+  link takes no tap (`styles.css`).
+
+The sheet takes Tune's place and gives it back: opening it puts Tune away
+at once, as a quick duration's dial does, and closing it (the close button,
+the scrim, `Esc`) opens Tune again on the Sand tab, scrolled as it was (put
+back by `app.js`: some browsers forget how far a hidden sheet was scrolled),
+with the focus on the link. Its body is a `role="document"` that takes the
+focus, so the keys scroll it, and its text can be selected, as nothing
+else on the page can but the measures line (`user-select: text`; a long
+press there is not swallowed by the page's `contextmenu` handler).
+
 A toast said while Tune is open (the breathing hint, a Real motion message)
 would lie on the rows it is about, so it sits just above the sheet, its
 lower edge 4 px over the sheet's top, placed from where the sheet really is
@@ -619,7 +661,7 @@ the app's page.
 The worker answers which release it serves: a message `{ type: 'version' }`
 with a port gets `{ version: VERSION }`. `index.html` says the page's own
 release in `<meta name="hourglass-version">`, equal to `VERSION`
-(`check-release`). The last line of Tune's Sand tab shows both, made by `app.js`:
+(`check-release`). The version line at the foot of Tune's Sand tab shows both, made by `app.js`:
 "Version 1.10.0" when they agree; "· offline copy not installed yet" with
 no worker or no answer within a second; "· update 1.11.0 ready: close and
 reopen" when a newer release was installed while the page ran; "· offline
@@ -690,7 +732,9 @@ the tests, the lab) needs none of this. For every change to a shipped file:
    (if the page loads it), its line in `SHELL` (one path that does not exist
    fails the whole install), and its row in `realsand/LICENSES.md` if it is
    under `realsand/` or `lab/sand/`. `check-shell` and `check-licences` find
-   what is missing.
+   what is missing. A notice added to that file, or changed in it, is typed
+   into `app.js`'s `NOTICES` in the same commit: the About sheet shows what
+   `app.js` holds, and `check-licences` fails while the two differ.
 3. **A change under `realsand/`** raises the engine's build stamp in all four
    places together: `realsand/build.mjs`, the line "Engine build" in
    `realsand/shaders/common.inc.wgsl`, `REALSAND_BUILD` in `app.js` and

@@ -1611,14 +1611,16 @@ async function measuresCase(s, env) {
   } finally { await t.close(); }
   // in sight (1.22.0): on a small phone (a home-screen app's, its layout viewport 59 px short at the bottom: GROUND)
   // the version line is reached with Tune scrolled to its foot, and the line
-  // shown under it is brought into the scroller's view (control: app.js without that, where it shows below the foot)
+  // shown under it is brought into the scroller's view (control: app.js without that, where it shows below the foot).
+  // The way to the About sheet now stands under the version line, and at the very foot the new line would only
+  // take its place in the view; so Tune is scrolled until the version line is the last thing in sight.
   var seen = await measuresSeen(env), unseen = await measuresSeen(env, [routed(env, 'app.js', function (src) {
     var o = src.replace("    if (m.scrollIntoView) m.scrollIntoView({ block: 'nearest' });", ''); if (o === src) throw new Error('app-mode: the readout\'s scroll is not in app.js'); return o; })]);
-  s.check('MEASURES: at 375 x 667, the layout viewport ' + SHORT + ' px short, Tune scrolled to its foot, the line shown under the version line is in sight in the sheet\'s scroller, whole',
+  s.check('MEASURES: at 375 x 667, the layout viewport ' + SHORT + ' px short, Tune scrolled until the version line is the last thing in sight (what stands under it below the foot), the line shown under the version line is in sight in the sheet\'s scroller, whole',
     seen.whole, JSON.stringify(seen));
   s.check('... and with app.js not bringing it into view it is below the scroller\'s foot (control)', unseen.shown && !unseen.whole, JSON.stringify(unseen));
 }
-/** Tune open on a small phone, scrolled to its foot, the version line tapped: where the readout is against its scroller. */
+/** Tune open on a small phone, scrolled until the version line is the last thing in sight, the version line tapped: where the readout is against its scroller. */
 async function measuresSeen(env, routes) {
   var t = await opn(env, { storage: { background: 'light' }, viewport: { width: 375, height: 667 }, routes: [shortView(env, 'bottom')].concat(routes || []) });
   try {
@@ -1629,7 +1631,10 @@ async function measuresSeen(env, routes) {
       var v = document.getElementById('version-line'), e = v.parentNode;
       while (e && e !== document.body && !(e.scrollHeight > e.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(e).overflowY))) e = e.parentNode;
       window.__scroller = e;
-      if (e) e.scrollTop = e.scrollHeight;
+      if (e) {
+        e.scrollTop = e.scrollHeight;
+        e.scrollTop -= Math.max(0, e.getBoundingClientRect().bottom - v.getBoundingClientRect().bottom);   // (the version line's foot at the view's)
+      }
     });
     await sleep(300);
     await t.eval(function () { document.getElementById('version-line').click(); });

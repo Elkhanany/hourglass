@@ -256,6 +256,9 @@ function dial(sel, v) { return { dial: sel, value: v }; }
 // kept apart (reaches), so a control's entry holds what the control did and nothing of how it
 // was got to; app-tune-trace holds every reach to the kept entry of the line that drives the
 // same element (a tab's, or "open Tune"). The tabs have lines of their own at the start. The
+// link at the foot of the Sand tab that opens the About sheet sets nothing, but it is a button
+// of Tune: its tap, and the sheet's close button that brings Tune back, come just before the
+// reset link, where the Sand tab is shown. The
 // reset link's two taps come last, after every control that changes the look and the sound
 // (until 1.22.0 Real sand's switch came after them): there it has a sand, a volume, an ambience level, the sand's and the bowl's levels,
 // the rings and the fade before the end to put back, so its
@@ -380,6 +383,8 @@ var DRIVE = [
   ['grain: classic', click('#grains [data-grain="0"]'), 'reload'],
   ['light: soft', click('#lights [data-light="soft"]')],
   ['light: sunlit', click('#lights [data-light="sunlit"]')],
+  ['about and licences: the sheet opened', click('#about-open')],
+  ['about and licences: the sheet closed, Tune again', click('#sheet-about .sheet-close')],
   ['the look and sound put back: the first tap', click('#tune-reset')],
   ['the look and sound put back: the second tap', click('#tune-reset'), 'slow']
 ];

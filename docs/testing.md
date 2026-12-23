@@ -34,7 +34,28 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   and `lab/sand/` is in `realsand/LICENSES.md`, every file the table
   names exists, and a file of the page (the root's, and the scripts
   `index.html` loads wherever they live) or the lab that states the project's
-  licence says GPL-3.0-or-later. `check-release`: a branch that changes a shipped file
+  licence says GPL-3.0-or-later. And the notices: each licence the table
+  names for an original (MIT, BSD-3-Clause) has one notice in the file, a
+  heading that names it and then its text in a fence, with a copyright line
+  and the licence's own words whole (each part of the licence begins and
+  ends as it does, in order, and it has the licence's count of words); the
+  About sheet shows them (the "About and licences" section of `app.js`, with
+  the two functions it takes from elsewhere in the file, is run as it is on
+  a stand-in page, its link tapped, and the notices in what it built are
+  the file's: the same names in the same order, word for word, white space
+  apart); and the tag the sheet names is "v" and `index.html`'s
+  `hourglass-version`, which is `sw.js`'s `VERSION`, read where the version
+  line reads it and typed nowhere (on a stand-in page of another version the
+  same code names that one), beside one link that goes to the repository's
+  own page, never a tag's, and opens outside the app. The controls: the
+  file without a notice, with one cut short, without a copyright line, with
+  words gone from its middle, with a heading that names no licence; copies
+  of `app.js` without a notice, with a word misspelt, a paragraph gone, a
+  sheet that leaves the texts out, a notice under another name, and the
+  file changed where `app.js` is not; a tag typed, a page whose version is
+  not the worker's, a link to the tag's address, a link without
+  `rel="noopener"` or without `target="_blank"`, a sheet that names no tag.
+  `check-release`: a branch that changes a shipped file
   (`sw.js` or a path of its `SHELL`) raises `VERSION` above both the
   merge-base's and `origin/main`'s, as a version number, and `index.html`
   has its `hourglass-version` meta, equal to it; and the `VERSION` an
@@ -925,7 +946,10 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   (`Hourglass.realSandReport()`, what `?debug=sand` copies), since nothing
   on the page says them: in every case nothing follows the Sand tab's
   colophon but the version line, whatever it might be called or say
-  (`stubs/page-init.js` lists what is there, `__sandFoot`), and the old
+  (`stubs/page-init.js` lists what is there, `__sandFoot`; the way to the
+  About sheet, the button "About and licences" under the version line, says
+  nothing of the sand and is passed by while it is that button with those
+  words and no other), and the old
   line's ids and words are nowhere in the tab (until 1.22.1 the line
   `#fallback-line` said the sand was drawn without the graphics chip while
   the classic sand stood in, with "Copy a report" after a failure; the
@@ -1172,6 +1196,34 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   foot comes or goes with it now, where one came with Grain); and Reduce Motion shows it without a fade. The
   suites reach a control of Tune through `lib/tune.js`, which opens the
   sheet and taps the tab whose panel holds it, read from the page.
+  `app-tune` (`--only about`) also covers About and licences: the Sand tab
+  ends, under the version line, with a button of that name, 44 px tall, and
+  until it is first tapped the page holds no link at all; one tap opens the
+  sheet in Tune's place, a dialog with its close button and the focus on
+  it; it says the app's name and the page's own version, the licence
+  sentence, where the source is and the tag "v" and that version; it shows
+  the notices of the tree's `realsand/LICENSES.md` (read by the suite)
+  word for word; its words are longer than the sheet and scroll with the
+  keys (one `Tab` from the close button is on them, `End` and `Home`), and
+  a selection of the sheet holds them; Tab and Shift+Tab stay in the
+  sheet; Escape and the close button each bring Tune back on the Sand tab
+  at its foot with the focus on the link, also in a browser that forgets
+  how far a hidden sheet was scrolled (the suite makes this Chromium
+  forget), and the sheet is built once; with Tune closed too the sheet is
+  put away and its link has no box. With the network off, and no worker
+  installed, the tap shows both notices whole and the page asks for
+  nothing (the control reads the notices from the file as the sheet
+  opens). The link is the repository's own page, its words the address,
+  `target="_blank"` and `rel="noopener"`: a tap opens it in a page of its
+  own, with no `window.opener`, and the app's page stays as it was, the
+  sheet open and the glass running (the address is answered by the suite,
+  never by the network); pressed while the sheet goes down, the link
+  takes no tap. At 320 x 568 in both looks and 390 x 844 in the light one
+  the sheet is in the window, no word runs out of it sideways, and every
+  word, and the link that opens it, is 4.5 to 1 or more against the sheet
+  over the page, black or white, none under 12 px. On an iPhone's shape a
+  finger on the link ticks. Each has its control: a copy of the page, of
+  `app.js` or of the style sheet with that one thing undone.
   `app-time` covers the Time tab's own rows (settings design 3.4, rows 1
   and 2): its order (Quick durations, then The clock: Show when it ends,
   Keep screen awake, then the rows that were there); the six quick
@@ -1308,7 +1360,10 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   window, 100vh and 100lvh) played the same way: its box and bar run past
   the window, and the bar's foot is lost. MEASURES: a tap
   on Tune's version line shows one small line of the page's measures under
-  it, exactly what the page reads, for 8 s, and stores nothing.
+  it, exactly what the page reads, for 8 s, and stores nothing; on a small
+  phone it is brought into sight (Tune is scrolled until the version line is
+  the last thing in sight, since the way to the About sheet stands under
+  it: at the very foot the new line would only take that link's place).
   The screen's pixels (a screenshot, read back in the page) and the glass's
   drawn layers are kept and measured in the page, and only the measure comes
   to Node: a mean, a scan's result, a distance, or a picture's size, hash

@@ -63,6 +63,20 @@
  *             go (Grain; from 1.22.1 no line at the Sand tab's foot comes with it, in any state)
  *             keep it right; with reduced motion they
  *             appear and go without a fade
+ *   ABOUT     "About and licences": a button under the version line at the foot of the Sand tab
+ *             (44 px tall; until its first tap the page holds no link); one tap opens a sheet in
+ *             Tune's place, a dialog with the focus on its close button, that says the app's name
+ *             and the page's own version, the licence in one sentence, where the source is and the
+ *             tag "v" and that version, and shows the notices of realsand/LICENSES.md word for
+ *             word; the words scroll with the keys and can be selected; Tab stays in the sheet;
+ *             Escape and the close button bring Tune back at the Sand tab's foot, the focus on the
+ *             link (also in a browser that forgets a hidden sheet's scroll); the sheet is built
+ *             once; with the network off it shows the same and the page asks for nothing; the
+ *             source's address is the page's one link, to the repository's own page, and a tap
+ *             opens it in a page of its own while the app stays as it is; a sheet on its way down
+ *             takes no tap on it, and put away it has no box; at 320 x 568 in both looks nothing
+ *             runs out of the sheet and every word is 4.5 to 1 or more; on an iPhone's shape the
+ *             link ticks
  *
  * Every check has its control: the same measurements on a copy of the app with that one thing
  * broken (a rule more in the style sheet, a listener more after app.js, an attribute changed in
@@ -1496,6 +1510,367 @@ function radiosOk(m) {
   };
 }
 
+/* ---- ABOUT ------------------------------------------------------------------------------- */
+// "About and licences": a quiet link under the version line, at the foot of the Sand tab, and the
+// sheet it opens over Tune. The sheet's words are app.js's own (typed there, never loaded); what a
+// notice must say is read here from the tree's realsand/LICENSES.md.
+var ABOUT_NAME = 'About and licences';
+var ABOUT_LICENCE = 'Hourglass is free software under the GNU General Public License, version 3 or later, and comes without any warranty.';
+function oneSpace(s) { return String(s).replace(/\s+/g, ' ').trim(); }
+/** The notices of the tree's realsand/LICENSES.md, each heading followed by a fenced text: [{ name, text }], white space single. */
+function fileNotices(root) {
+  var md = fs.readFileSync(path.join(root, 'realsand', 'LICENSES.md'), 'utf8'), out = [], re = /^## +(.+?) *\n+```[^\n]*\n([\s\S]*?)\n```/gm, m;
+  while ((m = re.exec(md))) out.push({ name: m[1], text: oneSpace(m[2]) });
+  return out;
+}
+/** The About sheet, its link and what is round them, as the page has them now. */
+function aboutRead(t) {
+  return t.eval(function () {
+    function words(s) { return String(s).replace(/\s+/g, ' ').trim(); }
+    var s = document.getElementById('sheet-about'), b = s && s.querySelector('.about-body'), link = document.getElementById('about-open'), a = b && b.querySelector('a');
+    var sc = document.getElementById('scrim'), act = document.activeElement, meta = document.querySelector('meta[name="hourglass-version"]');
+    var title = document.getElementById('about-title'), close = s && s.querySelector('.sheet-close'), tb = document.querySelector('#sheet-settings .sheet-body');
+    var br = b ? b.getBoundingClientRect() : null, sr = s ? s.getBoundingClientRect() : null, lr = link ? link.getBoundingClientRect() : null, tr = tb.getBoundingClientRect();
+    function block(id) { var el = b && b.querySelector('[data-block="' + id + '"]'); return el ? words(el.innerText) : null; }
+    var prev = link && link.previousElementSibling, panel = link && link.closest('[role="tabpanel"]');
+    return {
+      open: !!s && !s.hidden && s.classList.contains('open'), hidden: !s || s.hidden, drawn: !!s && s.getClientRects().length > 0,
+      tune: window.__tune.isOpen(), tuneHidden: document.getElementById('sheet-settings').hidden, tuneTop: tb.scrollTop, tuneMax: tb.scrollHeight - tb.clientHeight,
+      tab: (document.querySelector('#sheet-settings [role="tab"][aria-selected="true"]') || {}).id || null,
+      scrim: !sc.hidden && sc.classList.contains('open') ? (sc.classList.contains('light') ? 'light' : 'dark') : 'none',
+      dialog: s ? [s.tagName, s.getAttribute('role'), s.getAttribute('aria-modal'), s.getAttribute('aria-labelledby')].join() : null,
+      title: title ? [title.tagName, words(title.textContent), !!s && s.contains(title)].join() : null,
+      close: close ? [close.tagName, close.getAttribute('type'), close.getAttribute('aria-label')].join() : null,
+      focus: !act || act === document.body ? 'none' : act === close ? 'close' : act === link ? 'link' : act === b ? 'body' : act === a ? 'a' : act.id || act.className || act.tagName,
+      meta: meta ? meta.getAttribute('content') : null,
+      blocks: b ? Array.prototype.map.call(b.children, function (x) { return x.getAttribute('data-block'); }) : [],
+      app: block('app'), licence: block('licence'), source: block('source'),
+      notices: b ? Array.prototype.map.call(b.querySelectorAll('.about-notice'), function (n) {
+        var h = n.querySelector('h4');
+        return { name: h ? words(h.innerText) : '', text: words(Array.prototype.map.call(n.querySelectorAll('p'), function (p) { return p.innerText; }).join(' ')) };
+      }) : [],
+      links: Array.prototype.map.call(document.querySelectorAll('a'), function (x) {
+        return { href: x.getAttribute('href'), target: x.getAttribute('target'), rel: x.getAttribute('rel'), text: words(x.textContent), inAbout: !!b && b.contains(x),
+                 boxes: x.getClientRects().length, events: getComputedStyle(x).pointerEvents };
+      }),
+      body: b ? { role: b.getAttribute('role'), tabindex: b.getAttribute('tabindex'), named: b.getAttribute('aria-labelledby'), view: b.clientHeight, length: b.scrollHeight, wide: b.scrollWidth - b.clientWidth, top: b.scrollTop,
+                  box: [br.left, br.top, br.right, br.bottom] } : null,
+      sheet: sr ? [sr.left, sr.top, sr.right, sr.bottom] : null, win: [window.innerWidth, window.innerHeight],
+      // the way in: the button under the version line
+      link: link ? { tag: link.tagName, type: link.getAttribute('type'), text: words(link.textContent), popup: link.getAttribute('aria-haspopup'), panel: panel ? panel.id : null,
+                     after: prev ? prev.id : null, last: !link.nextElementSibling, box: [lr.left, lr.top, lr.right, lr.bottom],
+                     inView: lr.height > 0 && lr.top >= tr.top - 0.5 && lr.bottom <= tr.bottom + 0.5 } : null,
+      state: window.Hourglass.timer.state
+    };
+  });
+}
+/** The sheet with the id `id` stands still: its top has not moved for 150 ms (it slides up and down). */
+function sheetStill(t, id) {
+  return t.eval(function (id) {
+    return new Promise(function (resolve) {
+      var t0 = performance.now(), since = t0, last = null;
+      (function tick() {
+        var s = document.getElementById(id), now = performance.now(), key = s ? [s.hidden, s.className, s.getBoundingClientRect().top].join(' ') : 'none';
+        if (key !== last) { last = key; since = now; }
+        if (now - since >= 150 || now - t0 > 3000) return resolve(now - since >= 150);
+        setTimeout(tick, 30);
+      })();
+    });
+  }, id);
+}
+/** The sheet's words have stopped scrolling (a key scrolls them over a few frames): how far they are, unchanged for 150 ms. */
+function wordsStill(t) {
+  return t.eval(function () {
+    return new Promise(function (resolve) {
+      var b = document.querySelector('#sheet-about .about-body'), t0 = performance.now(), since = t0, last = -1;
+      (function tick() {
+        var now = performance.now();
+        if (b.scrollTop !== last) { last = b.scrollTop; since = now; }
+        if (now - since >= 150 || now - t0 > 3000) return resolve(last);
+        setTimeout(tick, 30);
+      })();
+    });
+  });
+}
+/** A finger on the link at the foot of the Sand tab, and the About sheet at rest. */
+async function aboutOpen(t) {
+  await tune.show(t, '#about-open', { block: 'end' });
+  await t.page.tap('#about-open');
+  await t.page.waitForFunction(function () { var s = document.getElementById('sheet-about'); return !!s && !s.hidden && s.classList.contains('open'); }, null, { timeout: 4000 }).catch(function () {});
+  await sheetStill(t, 'sheet-about');
+  await sleep(120);                                  // (the close button has taken the focus)
+}
+/** The About sheet gone and Tune at rest again (the sheet slides for half a second before it is put away). */
+async function aboutGone(t) {
+  await t.page.waitForFunction(function () { var s = document.getElementById('sheet-about'); return !s || s.hidden; }, null, { timeout: 4000 }).catch(function () {});
+  await tune.rest(t);
+  await sleep(120);
+}
+/** The walk: the link, the sheet it opens, its words, reading them with the keys and selecting them, the focus kept in, and the two ways back. */
+async function about(env, o) {
+  o = o || {};
+  var t = await env.open(Object.assign({}, o.open || {})), m = {};
+  try {
+    await sleep(600);
+    m.boot = await aboutRead(t);
+    await tune.show(t, '#about-open', { block: 'end' });
+    m.foot = await aboutRead(t);
+    await aboutOpen(t);
+    m.opened = await aboutRead(t);
+    // reading: one Tab from the close button is on the words; End takes them to their foot, Home back
+    await t.page.keyboard.press('Tab');
+    await sleep(80);
+    m.tabbed = await aboutRead(t);
+    await t.page.keyboard.press('End');
+    await sleep(120);
+    await wordsStill(t);
+    m.end = await aboutRead(t);
+    await t.page.keyboard.press('Home');
+    await sleep(120);
+    await wordsStill(t);
+    m.home = await aboutRead(t);
+    // selecting: the words of the sheet taken as a selection, as a finger or a mouse would take them
+    m.picked = await t.eval(function () {
+      var b = document.querySelector('#sheet-about .about-body'), sel = window.getSelection(), r = document.createRange();
+      sel.removeAllRanges(); r.selectNodeContents(b); sel.addRange(r);
+      var got = String(sel).replace(/\s+/g, ' ').trim(), p = b.querySelector('.about-notice p');
+      sel.removeAllRanges();
+      return { text: got, rule: p ? getComputedStyle(p).userSelect : null };
+    });
+    m.walk = await tabWalk(t, 'sheet-about', 20);
+    // back, by Escape: Tune again, where it was, the focus on the link
+    await t.eval(function () { document.querySelector('#sheet-about .sheet-close').focus(); });
+    await t.page.keyboard.press('Escape');
+    await aboutGone(t);
+    m.escaped = await aboutRead(t);
+    // again, and back by the close button
+    await aboutOpen(t);
+    m.again = await aboutRead(t);
+    await t.page.tap('#sheet-about .sheet-close');
+    await aboutGone(t);
+    m.closed = await aboutRead(t);
+    // Tune closed too: the glass in play again, and nothing of the sheet in reach
+    await tune.close(t);
+    await sleep(200);
+    m.play = await aboutRead(t);
+    m.errors = t.errors.slice();
+  } finally { await t.close(); }
+  return m;
+}
+function aboutOk(m, notices) {
+  var f = m.foot.link || {}, op = m.opened, tag = /this version is the tag (\S+?)\.$/.exec(op.source || ''), a = op.links.filter(function (x) { return x.inAbout; });
+  var same = function (got) { return got.length === notices.length && notices.length >= 2 && notices.every(function (n, i) { return got[i].name === n.name && got[i].text === n.text; }); };
+  var whole = notices.every(function (n) { return m.picked.text.indexOf(n.text.slice(0, 300)) >= 0; });
+  var back = function (r) { return r.hidden && r.tune && r.focus === 'link' && r.tab === 'tab-sand' && near(r.tuneTop, m.foot.tuneTop, 1) && r.scrim === 'light'; };
+  var backSays = function (r) { return 'the sheet ' + (r.hidden ? 'gone' : 'STILL THERE') + ', Tune ' + (r.tune ? 'open' : 'CLOSED') + ' on ' + r.tab + ' at ' + r.tuneTop + ' px (it was at ' + m.foot.tuneTop + '), the focus on ' + r.focus; };
+  var wk = walkOk(m.walk);
+  return {
+    link: { ok: f.tag === 'BUTTON' && f.type === 'button' && f.text === ABOUT_NAME && f.popup === 'dialog' && f.panel === 'panel-sand' && f.after === 'version-line' && f.last &&
+                f.box[3] - f.box[1] >= 44 && f.inView && m.boot.hidden && !m.boot.drawn && m.boot.links.length === 0,
+            detail: JSON.stringify(f) + '; at the boot the sheet is ' + (m.boot.hidden ? 'hidden' : 'NOT HIDDEN') + ' and the page has ' + m.boot.links.length + ' links' },
+    opens: { ok: op.open && op.tuneHidden && !op.tune && op.scrim === 'dark' && op.dialog === 'SECTION,dialog,true,about-title' && op.title === 'H2,' + ABOUT_NAME + ',true' && op.close === 'BUTTON,button,Close' &&
+                 op.focus === 'close' && op.body.top === 0 && op.state === m.boot.state,
+             detail: 'the sheet ' + (op.open ? 'open' : 'NOT OPEN') + ' (' + op.dialog + '; ' + op.title + '; ' + op.close + '), Tune ' + (op.tuneHidden ? 'put away' : 'STILL THERE') + ', the scrim ' + op.scrim + ', the focus on ' + op.focus },
+    says: { ok: op.blocks.join() === 'app,licence,source,notices' && op.app === 'Hourglass Version ' + op.meta && /^\d+\.\d+\.\d+$/.test(op.meta || '') && op.licence === ABOUT_LICENCE &&
+                !!tag && tag[1] === 'v' + op.meta && a.length === 1 && op.source === 'The source is at ' + a[0].text + '; this version is the tag v' + op.meta + '.',
+            detail: JSON.stringify({ blocks: op.blocks, app: op.app, meta: op.meta, licence: op.licence, source: op.source }) },
+    notices: { ok: same(op.notices), detail: op.notices.map(function (n, i) { var w = notices[i]; return '"' + n.name + '" ' + n.text.split(' ').length + ' words' + (w && w.text === n.text && w.name === n.name ? '' : ' (NOT THE FILE\'S' + (w ? ' "' + w.name + '", ' + w.text.split(' ').length + ' words' : '') + ')'); }).join(', ') || 'none shown' },
+    reads: { ok: op.body.role === 'document' && op.body.tabindex === '0' && op.body.named === 'about-title' && op.body.length > op.body.view + 100 && m.tabbed.focus === 'body' &&
+                 m.end.body.top >= m.end.body.length - m.end.body.view - 2 && m.end.focus === 'body' && m.home.body.top === 0,
+             detail: 'the words are ' + op.body.length + ' px long in ' + op.body.view + ' px; one Tab from the close button: the focus on ' + m.tabbed.focus + '; End: at ' + m.end.body.top + ' px; Home: at ' + m.home.body.top + ' px' },
+    selects: { ok: m.picked.rule === 'text' && whole && m.picked.text.indexOf(ABOUT_LICENCE) >= 0, detail: 'user-select ' + m.picked.rule + '; a selection of the sheet holds ' + m.picked.text.split(' ').length + ' words' + (whole ? ', both notices among them' : ', NOT BOTH NOTICES') },
+    trap: { ok: wk.ok, detail: wk.detail },
+    back: { ok: back(m.escaped) && back(m.closed) && m.again.open && m.again.blocks.length === 4 && same(m.again.notices) && m.again.body.top === 0,
+            detail: 'Escape: ' + backSays(m.escaped) + '; opened again: ' + m.again.blocks.length + ' blocks, ' + m.again.notices.length + ' notices, at ' + m.again.body.top + ' px; the close button: ' + backSays(m.closed) },
+    play: { ok: m.play.hidden && !m.play.drawn && !m.play.tune && m.play.scrim === 'none' && m.play.links.length === 1 && m.play.links[0].boxes === 0 && m.play.links[0].inAbout,
+            detail: 'with no sheet open: the About sheet ' + (m.play.drawn ? 'DRAWN' : 'not drawn') + ', ' + m.play.links.length + ' link in the page, with ' + (m.play.links[0] ? m.play.links[0].boxes : '?') + ' boxes' },
+    errors: { ok: m.errors.length === 0, detail: m.errors.slice(0, 2).join(' | ') }
+  };
+}
+
+/** With the network off: the link tapped, and what the sheet shows; every request the page makes from the tap on. */
+async function aboutOffline(env, o) {
+  var t = await env.open(o || {}), m = { requests: [] };
+  try {
+    await sleep(600);
+    await tune.show(t, '#about-open', { block: 'end' });
+    t.page.on('request', function (r) { m.requests.push(r.url()); });
+    await t.context.setOffline(true);
+    await aboutOpen(t);
+    await sleep(600);                                 // (time for anything the sheet asked for to fail)
+    m.opened = await aboutRead(t);
+    m.online = await t.eval(function () { return navigator.onLine; });
+    await t.context.setOffline(false);
+    m.errors = t.errors.slice();
+  } finally { await t.close(); }
+  return m;
+}
+function aboutOfflineOk(m, notices) {
+  var got = m.opened.notices, same = got.length === notices.length && notices.every(function (n, i) { return got[i].name === n.name && got[i].text === n.text; });
+  return { offline: { ok: m.online === false && m.opened.open && same && m.requests.length === 0 && m.opened.licence === ABOUT_LICENCE && m.errors.length === 0,
+                      detail: 'navigator.onLine ' + m.online + '; ' + got.length + ' notices shown' + (same ? ', the file\'s word for word' : ', NOT THE FILE\'S') + '; ' + m.requests.length + ' requests from the tap on ' +
+                              m.requests.slice(0, 2).join(' ') + ' ' + m.errors.slice(0, 2).join(' | ') } };
+}
+
+/** The source's link: what it is, where a tap on it leads (a page of its own, the app left as it is), and that a sheet on its way down takes no tap on it. */
+async function aboutOut(env, o) {
+  o = o || {};
+  var asked = [], hub = { url: function (u) { return u.hostname === 'github.com'; },
+    handler: function (route) { asked.push(route.request().url()); route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: '<!doctype html><title>the source</title>' }); } };
+  var t = await env.open(Object.assign({}, o, { routes: [hub].concat(o.routes || []) })), m = { asked: asked };
+  try {
+    await sleep(600);
+    await t.eval(function () { window.__same = Math.random(); window.Hourglass.start(); });
+    m.mark = await t.eval(function () { return window.__same; });
+    await sleep(300);
+    await aboutOpen(t);
+    m.opened = await aboutRead(t);
+    var came = t.context.waitForEvent('page', { timeout: 3000 }).catch(function () { return null; });
+    await t.page.tap('#sheet-about .about-body a');
+    var pop = await came;
+    m.popup = null;
+    if (pop) {
+      await pop.waitForLoadState('domcontentloaded').catch(function () {});
+      m.popup = { url: pop.url(), opener: await pop.evaluate(function () { return window.opener === null; }).catch(function () { return null; }) };
+      await pop.close();
+    }
+    await sleep(300);
+    m.url = t.page.url();
+    m.after = await aboutRead(t).catch(function () { return null; });           // (null: the app's own page went to the link)
+    m.markAfter = await t.page.evaluate(function () { return window.__same; }).catch(function () { return null; });
+    // on its way down: the close button pressed, and the link asked at once, before the sheet is put away
+    m.closing = m.after ? await t.eval(function () {
+      var s = document.getElementById('sheet-about'), a = s.querySelector('.about-body a'), was = getComputedStyle(a).pointerEvents;
+      s.querySelector('.sheet-close').click();
+      return { was: was, open: s.classList.contains('open'), hidden: s.hidden, events: getComputedStyle(a).pointerEvents };
+    }) : null;
+    m.errors = t.errors.slice();
+  } finally { await t.close(); }
+  return m;
+}
+var REPO_PAGE = /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+$/;
+function aboutOutOk(m) {
+  var a = (m.opened.links || []).filter(function (x) { return x.inAbout; })[0] || {}, p = m.popup, c = m.closing;
+  return {
+    link: { ok: m.opened.links.length === 1 && REPO_PAGE.test(a.href || '') && a.target === '_blank' && /(^| )noopener( |$)/.test(a.rel || '') && a.href === 'https://' + a.text && a.events === 'auto',
+            detail: JSON.stringify(m.opened.links) },
+    out: { ok: !!p && p.url === a.href && p.opener === true && m.asked.length === 1 && m.asked[0] === a.href && !!m.after && m.after.open && m.markAfter === m.mark && m.url.indexOf('github.com') < 0 &&
+               m.after.state === 'running' && m.errors.length === 0,
+           detail: (p ? 'a page of its own at ' + p.url + (p.opener ? ', with no way back to the app' : ', WITH window.opener') : 'NO PAGE OF ITS OWN') + '; the app\'s page ' +
+                   (m.after && m.markAfter === m.mark ? 'as it was (' + m.url + '), the sheet ' + (m.after.open ? 'open' : 'CLOSED') + ', the glass ' + m.after.state : 'GONE to ' + m.url) + ' ' + m.errors.slice(0, 2).join(' | ') },
+    down: { ok: !!c && c.was === 'auto' && !c.open && !c.hidden && c.events === 'none',
+            detail: c ? 'open: the link takes taps (' + c.was + '); the close button pressed, the sheet still in the page (' + (c.hidden ? 'hidden' : 'not hidden') + '): ' + c.events : 'not measured' }
+  };
+}
+
+/** How it fits and reads at one size in one look: nothing wider than the sheet, the sheet in the window, and every word's ink against the sheet. */
+async function aboutFit(env, size, lookName, o) {
+  var t = await env.open(Object.assign({ viewport: { width: size[0], height: size[1] }, storage: { 'hourglass.settings.v1': { background: lookName } } }, o || {})), m = { size: size.join(' x '), look: lookName };
+  function inks(sheetId, sel) {
+    return t.eval(function (a) {
+      function rgba(s) { var m = s.match(/[\d.]+/g).map(Number); return { r: m[0], g: m[1], b: m[2], a: m.length > 3 ? m[3] : 1 }; }
+      function over(f, b) { return { r: f.r * f.a + b.r * (1 - f.a), g: f.g * f.a + b.g * (1 - f.a), b: f.b * f.a + b.b * (1 - f.a), a: 1 }; }
+      function lum(c) { return [c.r, c.g, c.b].map(function (v) { v /= 255; return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }).reduce(function (s, v, i) { return s + v * [0.2126, 0.7152, 0.0722][i]; }, 0); }
+      function ratio(x, y) { var p = lum(x), q = lum(y); return (Math.max(p, q) + 0.05) / (Math.min(p, q) + 0.05); }
+      var sheet = document.getElementById(a.sheet), probe = document.createElement('i'), out = [];
+      probe.style.color = 'var(--bg)'; document.body.appendChild(probe);
+      var page = rgba(getComputedStyle(probe).color), bg = rgba(getComputedStyle(sheet).backgroundColor); probe.remove();
+      // (the sheet is a little clear over a blur of what is behind it: over the page, and over black and white at the worst)
+      Array.prototype.forEach.call(sheet.querySelectorAll(a.sel), function (el) {
+        var ink = rgba(getComputedStyle(el).color), worst = Math.min.apply(null, [page, { r: 0, g: 0, b: 0, a: 1 }, { r: 255, g: 255, b: 255, a: 1 }].map(function (behind) { var under = over(bg, behind); return ratio(over(ink, under), under); }));
+        out.push({ what: (el.id ? '#' + el.id : el.tagName.toLowerCase() + (el.className ? '.' + String(el.className).split(' ')[0] : '')) + ' "' + el.textContent.trim().slice(0, 18) + '"', size: parseFloat(getComputedStyle(el).fontSize), ratio: Math.round(worst * 100) / 100 });
+      });
+      return out;
+    }, { sheet: sheetId, sel: sel });
+  }
+  try {
+    await sleep(600);
+    await tune.show(t, '#about-open', { block: 'end' });
+    var a = null, b = null;
+    // (once the look's own fade at the launch is over)
+    for (var i = 0; i < 20; i++) { b = await inks('sheet-settings', '#about-open'); if (a && JSON.stringify(a) === JSON.stringify(b)) break; a = b; await sleep(150); }
+    m.linkInk = b;
+    m.foot = await aboutRead(t);
+    await aboutOpen(t);
+    m.opened = await aboutRead(t);
+    m.inks = await inks('sheet-about', 'h2, .about-body p, .about-body h3, .about-body h4, .about-body a');
+    // the words' own boxes (a long word that will not break is wider than its paragraph)
+    m.out = await t.eval(function () {
+      var b = document.querySelector('#sheet-about .about-body'), br = b.getBoundingClientRect(), r = document.createRange(), bad = [];
+      Array.prototype.forEach.call(b.querySelectorAll('p, h3, h4, a'), function (el) {
+        r.selectNodeContents(el);
+        Array.prototype.forEach.call(r.getClientRects(), function (q) { if (q.width > 0 && (q.right > br.right + 0.5 || q.left < br.left - 0.5)) bad.push(el.textContent.trim().slice(0, 24) + ' to ' + Math.round(q.right)); });
+      });
+      return bad.filter(function (x, i) { return bad.indexOf(x) === i; });
+    });
+    m.errors = t.errors.slice();
+  } finally { await t.close(); }
+  return m;
+}
+function aboutFitOk(m) {
+  var op = m.opened, s = op.sheet, f = m.foot.link, pale = m.inks.concat(m.linkInk).filter(function (x) { return x.ratio < 4.5; }), small = m.inks.filter(function (x) { return x.size < 12; });
+  var lows = m.inks.concat(m.linkInk).map(function (x) { return x.ratio; });
+  return {
+    fits: { ok: op.open && s[0] >= -0.5 && s[2] <= op.win[0] + 0.5 && s[1] >= 0 && s[3] <= op.win[1] + 0.5 && op.body.wide <= 0 && m.out.length === 0 && op.body.box[0] >= s[0] && op.body.box[2] <= s[2] &&
+                op.body.view >= 200 && !!f && f.box[0] >= 0 && f.box[2] <= op.win[0] && f.box[3] - f.box[1] >= 44 && f.inView && m.errors.length === 0,
+            detail: m.size + ', ' + m.look + ': the sheet from x ' + s[0] + ' to ' + s[2] + ' and y ' + s[1] + ' to ' + s[3] + ' of ' + op.win.join(' x ') + '; its words ' + (op.body.wide > 0 ? op.body.wide + ' px WIDER than their box' : 'no wider than their box') +
+                    (m.out.length ? ', OUT OF IT: ' + m.out.slice(0, 3).join('; ') : '') + ', ' + op.body.view + ' px of them in view; the link ' + (f ? Math.round(f.box[2] - f.box[0]) + ' x ' + Math.round(f.box[3] - f.box[1]) + ' px' : 'missing') + ' ' + m.errors.slice(0, 2).join(' | ') },
+    ink: { ok: m.inks.length >= 16 && m.linkInk.length === 1 && pale.length === 0 && small.length === 0,
+           detail: m.size + ', ' + m.look + ': ' + (m.inks.length + 1) + ' pieces of words, the palest at ' + Math.min.apply(null, lows) + ' to 1' + (pale.length ? ': ' + pale.slice(0, 3).map(function (x) { return x.what + ' ' + x.ratio; }).join(', ') : '') +
+                   (small.length ? '; under 12 px: ' + small.slice(0, 2).map(function (x) { return x.what + ' ' + x.size; }).join(', ') : '') }
+  };
+}
+
+/**
+ * In a browser that forgets how far a sheet was scrolled once it is put away (display: none), as
+ * some do where this Chromium does not: Tune at the foot of its Sand tab, the About sheet opened
+ * and closed, and how far Tune is scrolled when it is back.
+ */
+async function aboutForgets(env, o) {
+  var t = await env.open(o || {}), m = {};
+  try {
+    await sleep(600);
+    await t.eval(function () {
+      var s = document.getElementById('sheet-settings'), b = s.querySelector('.sheet-body'), d = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'hidden');
+      Object.defineProperty(s, 'hidden', { configurable: true, get: function () { return d.get.call(this); }, set: function (v) { d.set.call(this, v); if (!v) b.scrollTop = 0; } });
+    });
+    await tune.show(t, '#about-open', { block: 'end' });
+    m.foot = await aboutRead(t);
+    await aboutOpen(t);
+    await t.page.keyboard.press('Escape');
+    await aboutGone(t);
+    m.back = await aboutRead(t);
+    m.errors = t.errors.slice();
+  } finally { await t.close(); }
+  return m;
+}
+function aboutForgetsOk(m) {
+  return { ok: m.foot.tuneTop > 100 && m.back.tune && near(m.back.tuneTop, m.foot.tuneTop, 1) && m.back.link.inView && m.back.focus === 'link' && m.errors.length === 0,
+           detail: 'Tune was at ' + m.foot.tuneTop + ' px of ' + m.foot.tuneMax + '; back from the sheet it is at ' + m.back.tuneTop + ' px, the link ' + (m.back.link.inView ? 'in view' : 'OUT OF VIEW') + ', the focus on ' + m.back.focus + ' ' + m.errors.slice(0, 2).join(' | ') };
+}
+
+/** On an iPhone's shape: the link carries its haptic label from the boot, and a finger on it ticks. */
+async function aboutTick(env, o) {
+  var t = await env.open(Object.assign({ init: noVibrate }, o || {})), m = {};
+  function sw() { return t.eval(function () { var el = document.getElementById('about-open'); return el && el._haptic ? el._haptic.querySelector('input').checked : null; }); }
+  try {
+    await sleep(900);
+    m.boot = await sw();
+    await tune.show(t, '#about-open', { block: 'end' });
+    var c = await t.eval(function () { var r = document.getElementById('about-open').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
+    await t.touch.tap(c.x, c.y, 60);
+    await sleep(400);
+    m.after = await sw();
+    m.open = (await aboutRead(t)).open;
+    m.errors = t.errors.slice();
+  } finally { await t.close(); }
+  return m;
+}
+function aboutTickOk(m) {
+  return { ok: m.boot === false && m.after === true && m.open && m.errors.length === 0,
+           detail: 'its hidden switch at the boot: ' + m.boot + '; after a finger on the link: ' + m.after + '; the sheet ' + (m.open ? 'open' : 'NOT OPEN') + ' ' + m.errors.slice(0, 2).join(' | ') };
+}
+
 /* ---- the run ----------------------------------------------------------------------------- */
 function failing(v) { return Object.keys(v).filter(function (k) { return !v[k].ok; }); }
 (async function () {
@@ -1943,6 +2318,78 @@ function failing(v) { return Object.keys(v).filter(function (k) { return !v[k].o
       await control('HINT: a style sheet that fades the edges with reduced motion too', null, function () {
         return hint(env, { reduced: true, open: { reducedMotion: true, routes: [broken(env, 'styles.css', add('#sheet-settings .edge { transition: opacity 0.25s !important; }'))] } });
       }, hintReducedOk);
+    }
+
+    if (wanted('about')) {
+      var NOTICES = fileNotices(env.root), noticeNames = NOTICES.map(function (n) { return '"' + n.name + '"'; }).join(' and ');
+      var ab = aboutOk(await about(env), NOTICES);
+      s.check('ABOUT: the Sand tab ends, under the version line, with the button "' + ABOUT_NAME + '", in view at the tab\'s foot and 44 px tall or more; until it is first tapped the page holds no link at all, and the sheet is put away', ab.link.ok, ab.link.detail);
+      s.check('ABOUT: one tap opens the sheet in Tune\'s place: a dialog named "' + ABOUT_NAME + '" with its close button, the darker scrim behind it, the focus on the close button, the words at their top, the glass as it was', ab.opens.ok, ab.opens.detail);
+      s.check('ABOUT: it says, in four blocks: Hourglass and the page\'s own version; that it is free software under the GNU General Public License, version 3 or later, without warranty; where the source is, and that this version is the tag "v" and that same version', ab.says.ok, ab.says.detail);
+      s.check('ABOUT: it shows the ' + NOTICES.length + ' notices of realsand/LICENSES.md, ' + noticeNames + ', each under its name with its copyright line, word for word', ab.notices.ok, ab.notices.detail);
+      s.check('ABOUT: the words can be read with the keys: they are longer than the sheet, one Tab from the close button is on them (a document, named by the title), End takes them to their foot and Home back', ab.reads.ok, ab.reads.detail);
+      s.check('ABOUT: the words can be selected (the rest of the page takes no selection): a selection of the sheet holds the licence sentence and both notices', ab.selects.ok, ab.selects.detail);
+      s.check('ABOUT: with a keyboard the focus stays in the sheet: Tab twenty times and Shift+Tab twenty times from the close button never leave it, and go round from its last stop to its first and back', ab.trap.ok, ab.trap.detail);
+      s.check('ABOUT: Escape, and the close button, each bring Tune back as it was left (the Sand tab, at its foot, its light scrim) with the focus on the link; opened again the sheet is the same, built once, from its top', ab.back.ok, ab.back.detail);
+      s.check('ABOUT: with Tune closed too and the glass in play, the sheet is put away: its link has no box for a tap to find', ab.play.ok, ab.play.detail);
+      s.check('ABOUT: no page or console errors', ab.errors.ok, ab.errors.detail);
+      var ao = aboutOfflineOk(await aboutOffline(env), NOTICES);
+      s.check('ABOUT: with the network off (and no offline copy: no worker is installed here) the tap shows the sheet with both notices whole, and the page asks for nothing', ao.offline.ok, ao.offline.detail);
+      var au = aboutOutOk(await aboutOut(env));
+      s.check('ABOUT: the source\'s address is the page\'s one link: to the repository\'s own page (no tag\'s), its words the address, target="_blank" and rel="noopener"', au.link.ok, au.link.detail);
+      s.check('ABOUT: a tap on it opens that address in a page of its own, with no way back into the app, and leaves the app as it is: the same page, the sheet open, the glass running', au.out.ok, au.out.detail);
+      s.check('ABOUT: a sheet on its way down takes no tap on its link (open, it does)', au.down.ok, au.down.detail);
+      var FITS = [[[320, 568], 'dark'], [[320, 568], 'light'], [[390, 844], 'light']];
+      for (var fi = 0; fi < FITS.length; fi++) {
+        var af = aboutFitOk(await aboutFit(env, FITS[fi][0], FITS[fi][1]));
+        s.check('ABOUT: at ' + FITS[fi][0].join(' x ') + ' in the ' + FITS[fi][1] + ' look the sheet is in the window and no word runs out of it sideways; the link under the version line is whole, 44 px tall', af.fits.ok, af.fits.detail);
+        s.check('ABOUT: ... and every word of the sheet, and the link that opens it, is 4.5 to 1 or more against the sheet (over the page, and over black or white behind its blur), none under 12 px', af.ink.ok, af.ink.detail);
+      }
+      var ag = aboutForgetsOk(await aboutForgets(env));
+      s.check('ABOUT: in a browser that forgets how far a hidden sheet was scrolled, Tune still comes back at the foot of its Sand tab, the link in view with the focus on it', ag.ok, ag.detail);
+      var at = aboutTickOk(await aboutTick(env));
+      s.check('ABOUT: on an iPhone\'s shape the link carries its haptic label from the boot, and a finger on it ticks and opens the sheet', at.ok, at.detail);
+
+      // the controls
+      var withNotices = function (v) { return function (m) { return v(m, NOTICES); }; };
+      var aboutCopy = function (file, change, measure) { return function () { return (measure || about)(env, { open: { routes: [broken(env, file, change)] } }); }; };
+      await control('ABOUT: a page whose way in is a line of words, no button', 'link', aboutCopy('index.html',
+        swap(/<button id="about-open" class="quiet-link about-link" type="button" aria-haspopup="dialog">About and licences<\/button>/, '<p id="about-open" class="quiet-link about-link">About and licences</p>')), withNotices(aboutOk));
+      await control('ABOUT: a page whose sheet is no dialog', 'opens', aboutCopy('index.html', swap(/<section id="sheet-about" class="sheet" role="dialog" aria-modal="true"/, '<section id="sheet-about" class="sheet"')), withNotices(aboutOk));
+      await control('ABOUT: a copy with the tag\'s number typed', 'says', aboutCopy('app.js', swap(/    return v === 'unknown' \? '' : 'v' \+ v;\n/, "    return 'v0.0.1';\n")), withNotices(aboutOk));
+      await control('ABOUT: a copy with one word of the MIT notice misspelt', 'notices', aboutCopy('app.js', swap(/WARRANTIES OF MERCHANTABILITY, FITNESS/, 'WARRANTIES OF MERCHANTIBILITY, FITNESS')), withNotices(aboutOk));
+      await control('ABOUT: a copy whose sheet names the notices and leaves their texts out', 'notices', aboutCopy('app.js', swap(/        n\.text\.forEach\(function \(t\) \{ one\.appendChild\(patEl\('p', '', t\)\); \}\);\n/, '')), withNotices(aboutOk));
+      await control('ABOUT: a page whose words cannot take the focus (no tabindex on them)', 'reads', aboutCopy('index.html', swap(/ role="document" tabindex="0" aria-labelledby="about-title"/, ' role="document" aria-labelledby="about-title"')), withNotices(aboutOk));
+      await control('ABOUT: a style sheet that leaves the sheet\'s words as the rest of the page, not to be selected', 'selects', aboutCopy('styles.css', add('.about-body { -webkit-user-select: none !important; user-select: none !important; }')), withNotices(aboutOk));
+      await control('ABOUT: a copy whose sheets let Tab go on to the page behind the scrim', 'trap', aboutCopy('app.js', swap(/if \(e\.key === 'Tab'\) \{ if \(sheetOpen\) keepTabIn\(sheetOpen, e\); return; \}/, '')), withNotices(aboutOk));
+      await control('ABOUT: a copy that does not bring Tune back when the sheet closes', 'back', aboutCopy('app.js', swap(/    if \(el === sheetAbout && !instant\) \{/, '    if (false) {')), withNotices(aboutOk));
+      await control('ABOUT: a copy that builds the sheet anew at every opening', 'back', aboutCopy('app.js', swap(/      if \(!about\.built\) buildAbout\(\);/, '      buildAbout();')), withNotices(aboutOk));
+      await control('ABOUT: a style sheet that leaves a closed sheet in the page', 'play', aboutCopy('styles.css', add('#sheet-about[hidden] { display: flex !important; }')), withNotices(aboutOk));
+      await control('ABOUT: a copy that reads the notices from the file when the sheet opens shows none with the network off', 'offline', function () {
+        return aboutOffline(env, { routes: [broken(env, 'app.js', swap(/      NOTICES\.forEach\(function \(n\) \{\n([\s\S]*?)\n      \}\);\n    \} \}\n  \];/, function (all, inner) {
+          return "      fetch('./realsand/LICENSES.md').then(function (r) { return r.text(); }).then(function () {\n      NOTICES.forEach(function (n) {\n" + inner + '\n      });\n      });\n    } }\n  ];';
+        }))] });
+      }, withNotices(aboutOfflineOk));
+      var outCopy = function (file, change) { return function () { return aboutOut(env, { routes: [broken(env, file, change)] }); }; };
+      await control('ABOUT: a copy whose link has no rel="noopener"', 'link', outCopy('app.js', swap(/      a\.target = '_blank'; a\.rel = 'noopener';/, "      a.target = '_blank';")), aboutOutOk);
+      await control('ABOUT: a copy whose link goes to the tag\'s address', 'link', outCopy('app.js', swap(/  var SOURCE_URL = 'https:\/\/github\.com\/Elkhanany\/hourglass';/, "  var SOURCE_URL = 'https://github.com/Elkhanany/hourglass/tree/v1.0.0';")), aboutOutOk);
+      await control('ABOUT: a copy whose link opens in the app\'s own page', 'out', outCopy('app.js', swap(/      a\.target = '_blank'; a\.rel = 'noopener';/, "      a.rel = 'noopener';")), aboutOutOk);
+      await control('ABOUT: a style sheet whose closing sheet still takes taps on its link', 'down', outCopy('styles.css', add('.sheet:not(.open) a { pointer-events: auto !important; }')), aboutOutOk);
+      await control('ABOUT: a style sheet whose paragraphs do not wrap runs out of the sheet at 320 px', 'fits', function () {
+        return aboutFit(env, [320, 568], 'dark', { routes: [broken(env, 'styles.css', add('.about-body p { white-space: nowrap !important; }'))] });
+      }, aboutFitOk);
+      await control('ABOUT: a style sheet with the notices in the third ink is too pale in the dark look', 'ink', function () {
+        return aboutFit(env, [320, 568], 'dark', { routes: [broken(env, 'styles.css', add('.about-notice p { color: var(--ink-3) !important; }'))] });
+      }, aboutFitOk);
+      await control('ABOUT: a style sheet with the link that opens it in the third ink is too pale in the dark look', 'ink', function () {
+        return aboutFit(env, [320, 568], 'dark', { routes: [broken(env, 'styles.css', add('.about-link { color: var(--ink-3) !important; }'))] });
+      }, aboutFitOk);
+      await control('ABOUT: a copy that does not put Tune\'s scroll back comes back at the top there', null, function () {
+        return aboutForgets(env, { routes: [broken(env, 'app.js', swap(/      if \(tuneBody\) tuneBody\.scrollTop = about\.back;[^\n]*\n/, ''))] });
+      }, aboutForgetsOk);
+      await control('ABOUT: a copy whose link asks for no tick', null, function () {
+        return aboutTick(env, { routes: [broken(env, 'app.js', swap(/      buzz\(8\);\n      if \(!about\.built\) buildAbout\(\);/, '      if (!about.built) buildAbout();'))] });
+      }, aboutTickOk);
     }
   } catch (e) {
     s.check('the suite ran to its end', false, String(e && e.stack || e).split('\n').slice(0, 4).join(' '));

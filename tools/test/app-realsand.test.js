@@ -7,7 +7,10 @@
  * ({}: a first launch). From 1.22.1 the line at the Sand tab's foot that said the sand was drawn
  * without the graphics chip on this device, and why (with "Copy a report" after a failure), is gone
  * in every state, and each case finds nothing after the tab's colophon but the version line,
- * whatever it might be called. What still says which sand runs is the colophon's "on the graphics
+ * whatever it might be called. (Under the version line stands the way to the About sheet, the
+ * button "About and licences". It says nothing of the sand and is passed by wherever a case says
+ * "nothing but the version line"; with any other words it would be found: stubs/page-init.js.)
+ * What still says which sand runs is the colophon's "on the graphics
  * chip", only while Real sand runs, and a takeover's toast. The
  * state of Real sand, and the reason given with it, are read from the report (realSandReport(),
  * what ?debug=sand copies); the fallback itself is as it was.
@@ -17,7 +20,7 @@
  *        Reset; NOGPU's same route is the control), no engine, the CPU Sim is the sim; Tune offers
  *        no choice of sand (no row, switch or note for Real sand; Grain right after Layered sand;
  *        17 rows, with Headphones and At rest), the colophon followed by the version line at the Sand tab's foot, and nothing
- *        else after the colophon (no line, no "Copy a report", nothing by any other name); Grain
+ *        else after the colophon but the way to the About sheet (no line, no "Copy a report", nothing by any other name); Grain
  *        and Real motion's crack sentence shown.
  *  NOGPU Real sand on, the real engine, in this Chromium (navigator.gpu, but no adapter): the
  *        engine is loaded, does not start: "na", "Needs WebGPU (iOS 26 or later)" (in the report),
@@ -441,7 +444,7 @@ async function testOff(s, env) {
     });
     // (until 1.22.0 the row "Real sand", a switch, sat here between Layered sand and Grain; Tune had 16 rows then, and has again from 1.23.0, with Headphones; 17 with At rest)
     s.check('OFF: Tune offers no choice of sand: no row, switch or note for Real sand, no row that names Real sand or the classic sand; Grain and its choices right after Layered sand; ' +
-            'at the Sand tab\'s foot the colophon and then the version line, and nothing else after the colophon (no line for the classic sand standing in, from 1.22.1, nor anything by any other name); Tune has 17 rows (the Sand tab\'s Light, the Sound tab\'s four, the Time tab\'s Show when it ends and the Glass tab\'s Background among them)',
+            'at the Sand tab\'s foot the colophon and then the version line, and nothing else after the colophon but the way to the About sheet (no line for the classic sand standing in, from 1.22.1, nor anything by any other name); Tune has 17 rows (the Sand tab\'s Light, the Sound tab\'s four, the Time tab\'s Show when it ends and the Glass tab\'s Background among them)',
             !ui.switch && !ui.row && !ui.note && !ui.named && ui.grainNext && ui.footClear && ui.rows === 17, JSON.stringify(ui));
     s.check('OFF: the hidden switch off (the tests\' classic sand, state off): nothing after the Sand tab\'s colophon but the version line (no line); Grain shown with its note, and Real motion\'s crack sentence; no "Copy a report" link',
             st.dstate === 'off' && !st.shown && st.reason === '' && st.grainShown && st.crackShown &&

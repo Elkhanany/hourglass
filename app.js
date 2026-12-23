@@ -76,6 +76,7 @@
   var btnMute = $('btn-mute'), btnTheme = $('btn-theme'), themeName = $('theme-name');
   var durations = $('durations'), pillCustom = $('pill-custom'), customLabel = $('custom-label'), pillPatterns = $('pill-patterns');
   var scrim = $('scrim'), sheetSettings = $('sheet-settings'), sheetCustom = $('sheet-custom');
+  var sheetAbout = $('sheet-about'), aboutOpen = $('about-open');
   var toastEl = $('toast'), veil = $('veil'), btnZen = $('btn-zen'), optTilt = $('opt-tilt');
 
   /* ======================================================================
@@ -3998,6 +3999,13 @@
       openSheet(sheetSettings, btnSettings, back);
       tuneEdges();
     }
+    // the About sheet closed: back to Tune as it was left (the Sand tab, scrolled as it was), the focus on the link
+    if (el === sheetAbout && !instant) {
+      tuneOpening();
+      openSheet(sheetSettings, btnSettings, aboutOpen);
+      if (tuneBody) tuneBody.scrollTop = about.back;     // (a browser may forget how far a sheet put away was scrolled)
+      tuneEdges();
+    }
   }
   scrim.addEventListener('click', function () { closeSheet(); });
   var closers = document.querySelectorAll('.sheet-close');
@@ -4881,7 +4889,11 @@
   });
 
   // keep the page still: no context menu, no pinch-zoom, no rubber band
-  app.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+  // (but over the About sheet's words, which are there to be selected and copied: a long press selects them)
+  app.addEventListener('contextmenu', function (e) {
+    if (e.target && e.target.closest && e.target.closest('.about-body')) return;
+    e.preventDefault();
+  });
   document.addEventListener('gesturestart', function (e) { e.preventDefault(); });
   document.addEventListener('touchmove', function (e) {
     if (e.touches && e.touches.length > 1 && e.cancelable) e.preventDefault();   // (a scroll already under way cannot be stopped: let it be)
@@ -5584,21 +5596,26 @@
     }
     m.textContent = measures();
     m.hidden = false;
-    if (m.scrollIntoView) m.scrollIntoView({ block: 'nearest' });   // (the version line is the tab's last: below it is out of sight)
+    if (m.scrollIntoView) m.scrollIntoView({ block: 'nearest' });   // (the version line is at the tab's foot: what comes under it may be out of sight)
     clearTimeout(measuresTimer);
     measuresTimer = setTimeout(function () { m.hidden = true; }, 8000);
+  }
+  /** This page's release, "1.25.0": index.html's hourglass-version. The version line and the About sheet both read it here. */
+  function pageVersion() {
+    var meta = document.querySelector('meta[name="hourglass-version"]');
+    return (meta && meta.getAttribute('content')) || 'unknown';
   }
   function versionLine() {
     var body = $('panel-sand') || (sheetSettings && sheetSettings.querySelector('.sheet-body'));
     if (!body) return;
-    var meta = document.querySelector('meta[name="hourglass-version"]');
-    var mine = (meta && meta.getAttribute('content')) || 'unknown';
+    var mine = pageVersion();
     var line = document.createElement('p');
     line.id = 'version-line';
     line.className = 'colophon version';
     line.textContent = 'Version ' + mine;
     line.setAttribute('data-state', 'asking');
-    body.appendChild(line);
+    // (the last line of the tab but for the way to the About sheet, which stands under it)
+    body.insertBefore(line, aboutOpen && aboutOpen.parentNode === body ? aboutOpen : null);
     var sw = null, asked = 0;
     try { sw = navigator.serviceWorker || null; } catch (e) { /* (a browser that forbids it here) */ }
     /** [major, minor, patch] of '1.10.0', or null. */
@@ -5639,6 +5656,103 @@
     // is the worker each time Tune is opened
     if (sw && sw.addEventListener) sw.addEventListener('controllerchange', ask);
     if (btnSettings) btnSettings.addEventListener('click', ask);
+  }
+
+  /* ======================================================================
+   *  About and licences
+   *
+   *  A sheet (#sheet-about) opened by the quiet link under the version
+   *  line, at the foot of Tune's Sand tab: the app and its release, its
+   *  licence in one sentence, where its source is, and the notices that
+   *  the licences of the work the sand engine's solver and shaders are
+   *  derived from ask to go with every copy. The sheet is a list of blocks
+   *  (ABOUT), built the first time it opens: one more thing to say is one
+   *  more block. Closed, it gives way to Tune again, where it was left.
+   *
+   *  The notices are typed here, word for word as realsand/LICENSES.md
+   *  has them, and not read from that file (check-licences holds the two
+   *  to each other). So the sheet asks for nothing: it shows them with no
+   *  network, before the offline copy is installed, and wherever the page
+   *  is not served by the worker at all. The release is the page's own
+   *  (pageVersion): no number is typed here.
+   *
+   *  The source's address is the first link the page has had. It opens
+   *  outside the app (a new tab, or the browser from a home-screen app),
+   *  and it is in the page only inside this sheet, which the glass's
+   *  taps and drags never reach.
+   * ==================================================================== */
+  var SOURCE_URL = 'https://github.com/Elkhanany/hourglass';
+  // the notices, a paragraph an item: under each name, the full text as realsand/LICENSES.md gives it
+  var NOTICES = [
+    { name: 'Smoosh: MIT License', text: [
+      'MIT License',
+      'Copyright (c) 2024 Alex Birch & Erik Sombroek',
+      'Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:',
+      'The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.',
+      'THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.'
+    ] },
+    { name: 'EA PB-MPM: BSD-3-Clause', text: [
+      'Copyright (c) 2024 Electronic Arts Inc. All rights reserved.',
+      'Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:',
+      '1. Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.',
+      '2. Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution.',
+      '3. Neither the name of Electronic Arts, Inc. ("EA") nor the names of its contributors may be used to endorse or promote products derived from this software without specific prior written permission.',
+      'THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.'
+    ] }
+  ];
+  /** The tag of this release in the source, "v1.25.0": the page's own version, never typed (none where the page names no version). */
+  function sourceTag() {
+    var v = pageVersion();
+    return v === 'unknown' ? '' : 'v' + v;
+  }
+  // the blocks, in the sheet's order: each its name (data-block) and what it puts into its box
+  var ABOUT = [
+    { id: 'app', build: function (box) {
+      box.appendChild(patEl('p', 'about-name', 'Hourglass'));
+      box.appendChild(patEl('p', 'about-version', 'Version ' + pageVersion()));
+    } },
+    { id: 'licence', build: function (box) {
+      box.appendChild(patEl('p', '', 'Hourglass is free software under the GNU General Public License, version 3 or later, and comes without any warranty.'));
+    } },
+    { id: 'source', build: function (box) {
+      var p = patEl('p', '', 'The source is at '), a = patEl('a', '', SOURCE_URL.replace(/^https:\/\//, '')), tag = sourceTag();
+      a.href = SOURCE_URL;
+      a.target = '_blank'; a.rel = 'noopener';         // outside the app, which stays as it is
+      p.appendChild(a);
+      p.appendChild(document.createTextNode(tag ? '; this version is the tag ' + tag + '.' : '.'));
+      box.appendChild(p);
+    } },
+    { id: 'notices', build: function (box) {
+      box.appendChild(patEl('h3', '', 'Licences of the sand engine'));
+      box.appendChild(patEl('p', '', 'The solver and the shaders of the sand engine are derived from two other projects. Their licences ask that these notices go with every copy.'));
+      NOTICES.forEach(function (n) {
+        var one = patEl('div', 'about-notice');
+        one.appendChild(patEl('h4', '', n.name));
+        n.text.forEach(function (t) { one.appendChild(patEl('p', '', t)); });
+        box.appendChild(one);
+      });
+    } }
+  ];
+  var aboutBody = sheetAbout ? sheetAbout.querySelector('.about-body') : null;
+  var about = { built: false, back: 0 };              // back: how far Tune was scrolled when the link was tapped
+  function buildAbout() {
+    about.built = true;
+    ABOUT.forEach(function (b) {
+      var box = patEl('div', 'about-block');
+      box.setAttribute('data-block', b.id);
+      b.build(box);
+      aboutBody.appendChild(box);
+    });
+  }
+  // (a page without the sheet, an older release's met by this script, is left as it is)
+  if (sheetAbout && aboutBody && aboutOpen) {
+    aboutOpen.addEventListener('click', function () {
+      buzz(8);
+      if (!about.built) buildAbout();
+      about.back = tuneBody ? tuneBody.scrollTop : 0;
+      openSheet(sheetAbout, null);                     // (Tune closes behind it, and comes back when it closes: closeSheet)
+      aboutBody.scrollTop = 0;
+    });
   }
 
   /* ======================================================================
