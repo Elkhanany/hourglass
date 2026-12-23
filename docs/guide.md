@@ -1384,6 +1384,7 @@ others. Drift with an ambience is the full effect.
   on the web. The version line shows the version and the app's build
   number and nothing more ("Version", the number, "· build" and the
   build): its files come with the app, so there is no offline copy to
-  speak of. And an app that could not start says *Hourglass could not
-  start. Close it and open it again.* instead of *Hourglass is updating*:
-  one of its own files would not load, and no update is on its way.
+  speak of. A tap on it opens **Sand engine**, as on the web. And an app
+  that could not start says *Hourglass could not start. Close it and open
+  it again.* instead of *Hourglass is updating*: one of its own files would
+  not load, and no update is on its way.

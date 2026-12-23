@@ -1795,9 +1795,13 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   object stubbed before the page's scripts, and that nothing changes
   without it (`--only version,note,words`). `version`: with the stub Tune's
   version line is the release and the app's build and nothing more
-  ("Version 1.25.0 · build 42"), and a stand-in worker in control, which
+  ("Version 1.26.0 · build 42"), and a stand-in worker in control, which
   counts what it is asked, is never asked: not at the launch, not when Tune
-  is opened, not when a worker takes over; without the stub, and with an
+  is opened, not when a worker takes over; the line is still the button
+  that opens the sand engine's view, named for a screen reader by its words
+  and "Sand engine": a tap opens that sheet in Tune's place, and its close
+  button gives Tune back, the focus on the line and its words as they were;
+  without the stub, and with an
   object whose build is a number, the line asks the worker as ever (an
   update ready, the same release, no offline copy yet). `note`: a page
   that could not start, a file answered 404: one script (`app.js`'s
@@ -1812,7 +1816,8 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   markup; and with the stub nothing the page holds, shown or hidden, text
   or a control's name, speaks of a browser or of a ringer. Each check has
   a control: a copy of `app.js` or of `index.html` with the one thing
-  undone (the line that asks the worker all the same, the note that does
+  undone (the line that asks the worker all the same, the version line left
+  the plain line it was, the note that does
   not ask whether it is bundled, a test of the object that leaves its build
   out, the store app's words said in a browser too, the old words), under
   which it must fail (`--nocontrol` leaves them out). Under half a minute.

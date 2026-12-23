@@ -5848,7 +5848,8 @@
    *
    *  This part makes the line's words and nothing more. The line itself is
    *  a button, the way to the sand engine's view, and is made there
-   *  (versionButton, below): it takes whatever words it is given here.
+   *  (versionButton, below): it takes whatever words it is given here, the
+   *  store app's too, where it opens the view as it does in a browser.
    * ==================================================================== */
   /** This page's release, "1.25.0": index.html's hourglass-version. The version line and the About sheet both read it here. */
   function pageVersion() {

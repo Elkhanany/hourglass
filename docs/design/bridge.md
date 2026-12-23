@@ -122,11 +122,13 @@ What the page does with it:
   The same value is on the page's handle as `window.Hourglass.native`, for
   a look in the inspector and for the tests.
 - Bundled, two things read otherwise than in a browser:
-  - **The version line**, the last line of Tune's Sand tab, is the page's
+  - **The version line**, at the foot of Tune's Sand tab, is the page's
     own release (`index.html`'s `hourglass-version`) and `build`, and
-    nothing more: "Version 1.25.0 · build 42". No service worker is asked:
+    nothing more: "Version 1.26.0 · build 42". No service worker is asked:
     the files are the bundle's, and there is no offline copy to compare
-    with. `version` is not shown.
+    with. `version` is not shown. Only its words change: the line is the
+    button it is in a browser (from 1.26.0), and a tap on it opens the
+    sand engine's view, "Sand engine", which says which sand runs and why.
   - **The note of a page that could not start** (a file missing from the
     bundle, or one that would not load) reads "Hourglass could not start.
     Close it and open it again.", with or without a connection: in a

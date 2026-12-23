@@ -6,7 +6,10 @@
  *
  *   version   Tune's version line. With the stub it is the release and the app's build and
  *             nothing more ("Version 1.25.0 · build 42"), and the worker is never asked: not at
- *             the launch, not when Tune is opened, not when a worker takes over. Without the
+ *             the launch, not when Tune is opened, not when a worker takes over. It is still
+ *             the button that opens the sand engine's view (app.js, versionButton): named for a
+ *             screen reader by its words and "Sand engine", a tap opens that sheet in Tune's
+ *             place, and its close button gives Tune back with the line as it was. Without the
  *             stub, and with an object that has one field wrong, the line is as ever: it asks
  *             the worker and says what the answer means (an update ready, the same release), or
  *             that no offline copy is installed yet. The worker is a stand-in that answers and
@@ -34,6 +37,7 @@ var fs = require('fs'), path = require('path');
 var H = require('./stubs/harness.js');
 var paths = require('./lib/paths.js');
 var seed = require('./lib/seed.js');
+var tune = require('./lib/tune.js');
 var sleep = H.sleep, j = JSON.stringify;
 
 var NOT_STARTED = 'Hourglass could not start. Close it and open it again.';
@@ -142,6 +146,33 @@ async function versionCase(env, routes, keys) {
       out.bundled = res('VERSION: with the native mode object the line reads "Version ' + rel + ' · build 42", the release and the app\'s build and nothing more, and the worker in control is never asked: not at the launch, not when Tune is opened, not when a worker takes over',
         a.text === 'Version ' + rel + ' · build 42' && a.state === 'bundled' && a.asked === 0 && b.text === a.text && b.state === 'bundled' && b.asked === 0 && t.errors.length === 0,
         j(a) + ' then ' + j(b) + (t.errors.length ? '; ' + t.errors.slice(0, 2).join(' | ') : ''));
+    } finally { await t.close(); }
+  }
+  if (wants(keys, 'button')) {
+    t = await env.open({ init: pageInit, initArg: init({ native: NATIVE, worker: NEWER }), routes: routes });
+    try {
+      a = await lineOf(t);
+      var el = await t.eval(function () {
+        var l = document.getElementById('version-line');
+        return { tag: l.tagName, label: l.getAttribute('aria-label'), popup: l.getAttribute('aria-haspopup') };
+      });
+      await tune.tap(t, '#version-line');
+      await sleep(900);
+      var opened = await t.eval(function () {
+        var e = document.getElementById('sheet-engine'), tn = document.getElementById('sheet-settings'), h = document.getElementById('engine-title'), now = e ? e.querySelector('.engine-now') : null;
+        return { open: !!e && !e.hidden && e.classList.contains('open'), tune: !tn.hidden && tn.classList.contains('open'), title: h ? h.textContent : null, now: now ? now.textContent : null };
+      });
+      if (opened.open) { await t.page.tap('#sheet-engine .sheet-close'); await sleep(1000); }
+      b = await lineOf(t);
+      var closed = await t.eval(function () {
+        var e = document.getElementById('sheet-engine'), tn = document.getElementById('sheet-settings'), f = document.activeElement;
+        return { open: !!e && !e.hidden && e.classList.contains('open'), tune: !tn.hidden && tn.classList.contains('open'), focus: f ? f.id : null };
+      });
+      out.button = res('VERSION: ... and the line is still the button that opens the sand engine\'s view: named "Version ' + rel + ' · build 42. Sand engine" for a screen reader; a tap opens the sheet "Sand engine" in Tune\'s place, which says which sand runs; its close button gives Tune back, the focus on the line and its words as they were; and the worker is asked at none of it',
+        a.text === 'Version ' + rel + ' · build 42' && el.tag === 'BUTTON' && el.label === a.text + '. Sand engine' && el.popup === 'dialog' &&
+        opened.open && !opened.tune && opened.title === 'Sand engine' && /sand is running/.test(opened.now || '') &&
+        !closed.open && closed.tune && closed.focus === 'version-line' && b.text === a.text && b.state === 'bundled' && b.asked === 0 && t.errors.length === 0,
+        j(el) + ' opened: ' + j(opened) + ' closed: ' + j(closed) + ' then ' + j(b) + (t.errors.length ? '; ' + t.errors.slice(0, 2).join(' | ') : ''));
     } finally { await t.close(); }
   }
   if (wants(keys, 'web')) {
@@ -304,7 +335,9 @@ var CONTROLS = {
       ['      if (bundled()) { line.textContent = \'Version \' + mine + \' · build \' + nativeMode().build; line.setAttribute(\'data-state\', \'bundled\'); return; }\n', '']])] },
     { name: 'of app.js that writes the store app\'s line and asks the worker all the same', checks: ['bundled'], routes: [fault('app.js', [
       ['      if (bundled()) { line.textContent', '      if (bundled()) { if (sw && sw.controller) sw.controller.postMessage({ type: \'version\' }); line.textContent']])] },
-    { name: 'of app.js whose test of the native mode object leaves its build out', checks: ['damaged'], routes: [fault('app.js', [LOOSE_APP])] }
+    { name: 'of app.js whose test of the native mode object leaves its build out', checks: ['damaged'], routes: [fault('app.js', [LOOSE_APP])] },
+    { name: 'of app.js that leaves the version line the plain line it was', checks: ['button'], routes: [fault('app.js', [
+      ['    if (!sheetEngine || !engineBody) return patEl(\'p\', \'colophon version\');', '    if (app) return patEl(\'p\', \'colophon version\');']])] }
   ],
   note: [
     { name: 'of app.js whose note does not ask whether the page is bundled', checks: ['script'], routes: [fault('app.js', [[ASKS, '']])] },
