@@ -1630,7 +1630,7 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   flipping exactly when the app asked for a tap, every control still doing
   its work once, and scrolling, pouring, carrying and pinching unchanged.
   `app-targets` covers the touch targets (`--only
-  BARS,TUNE,DIAL,PATTERNS,SHARED,ENGINE,LABEL,SAME`): at 390 x 844 every control
+  BARS,TUNE,DIAL,PATTERNS,SHARED,ENGINE,HOW,LABEL,SAME`): at 390 x 844 every control
   outside the glass (a button, a slider, the colour well, a switch's whole
   row, the readout) takes a tap over 44 px or more of height, and of width
   but for the six quick pills. The measure is the page's own hit test
@@ -1644,7 +1644,12 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   left to the Custom sheet's own checks); the Patterns sheet. ENGINE: the
   sand engine's view, opened by the version line with three failed starts
   saved: its Close, "Try again" and "Copy the report" (without "Touch
-  targets" its Close is under 44 px again, and only it). SHARED: a
+  targets" its Close is under 44 px again, and only it). HOW: the two quiet
+  links under the version line, "About and licences" and "How it works",
+  each where it stands in Tune, and the Close of the sheet each opens, the
+  one control a sheet of words has (without "Touch targets" the two Close
+  buttons are under 44 px again, and only they: the links are drawn 44 px
+  tall). SHARED: a
   point that is under another control's undrawn reach as well counts for
   both, and is found only in the 2 px between two of the top bar's buttons,
   which stand 42 px apart. LABEL, in a browser of an iPhone's shape: every

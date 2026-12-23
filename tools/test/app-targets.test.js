@@ -23,6 +23,9 @@
  *   PATTERNS  the Patterns sheet: Close, every row's name and "?"
  *   ENGINE    the sand engine's view, which the version line opens: Close, "Try again" and "Copy
  *             the report" (three failed starts saved, so that "Try again" shows)
+ *   HOW       the two quiet links under the version line at the foot of Tune's Sand tab, "About
+ *             and licences" and "How it works", each measured where it stands in Tune, and the
+ *             sheet of words each opens: its Close, the one control it has
  *   SHARED    no area is another control's as well, but the 2 px between two of the top bar's
  *             buttons, which stand 42 px apart
  *   LABEL     in a browser of an iPhone's shape (a touch screen, no navigator.vibrate) every
@@ -43,7 +46,8 @@
  *             without "Touch targets" (the style sheet as it was to 1.25.0) the pills, the chip,
  *             the top buttons, each Close, the dial's arrows, the version line, the reset link
  *             and the two short sliders are under 44 px again, and the two clicks beside the
- *             pills choose nothing
+ *             pills choose nothing; ENGINE and HOW: without it each sheet's Close is under 44 px
+ *             again, and only it
  *
  * No height is under 44 px, and no width but the six quick pills': six of 44 do not fit a 390 px
  * row with Custom beside them (the Patterns pill has a line of its own there).
@@ -154,6 +158,8 @@ function pageSide(a) {
       shared: shared, mid: probe(el, mx, my).kind === 2, label: !!el._haptic };
   }
   window.__targets = {
+    /** One control, by its selector, measured where it shows (null where it is not drawn). */
+    one: function (sel) { var el = document.querySelector(sel); return el && drawn(el) ? measure(el) : null; },
     /** Every control drawn inside `scope` (a selector), measured. */
     all: function (scope) {
       var root = document.querySelector(scope), out = [];
@@ -322,6 +328,38 @@ async function engineCase(s, env) {
     under.join() === '#sheet-engine .icon-btn.sheet-close', 'under: ' + under.join(', '));
 }
 
+/* ---- HOW: the two quiet links at the Sand tab's foot, and the sheets of words they open ----- */
+var WORDS = [['about', '#about-open', '#sheet-about'], ['how', '#how-open', '#sheet-how']];
+/** Each link measured where it stands in Tune; then its sheet opened by it, that sheet's controls measured, and the sheet closed again. */
+async function linkAreas(env, routes) {
+  var t = await opn(env, { routes: routes }), m = { links: [], about: [], how: [] };
+  try {
+    await sleep(900);
+    for (var w of WORDS) {
+      await tune.show(t, w[1]);
+      await tune.rest(t);
+      var one = await t.eval(function (sel) { return window.__targets.one(sel); }, w[1]);
+      if (one) m.links.push(one);
+      await tune.tap(t, w[1]);
+      await sleep(1000);
+      m[w[0]] = await all(t, w[2]);
+      await t.page.tap(w[2] + ' .sheet-close');
+      await sleep(1000);
+    }
+    m.errors = t.errors.slice();
+  } finally { await t.close(); }
+  return m;
+}
+async function howCase(s, env) {
+  var m = await linkAreas(env), list = m.links.concat(m.about, m.how), got = list.map(function (x) { return x.name; }).sort().join(', ');
+  judge(s, 'HOW: the two quiet links at the foot of Tune\'s Sand tab, "About and licences" and "How it works", and the Close of the sheet each opens, each take a tap over 44 px or more of height and of width', list, 4);
+  s.check('HOW: those four are what there is to measure (' + got + '): a sheet of words has no control but its Close; and no page errors while they were measured',
+    got === '#about-open, #how-open, #sheet-about .icon-btn.sheet-close, #sheet-how .icon-btn.sheet-close' && m.errors.length === 0, got + ' ' + m.errors.slice(0, 2).join(' | '));
+  var c = await linkAreas(env, [untargeted(env)]), bad = wrong(c.links.concat(c.about, c.how)), under = bad.map(function (x) { return x.name; }).sort();
+  s.check('... and without "Touch targets" the two sheets\' Close buttons are under 44 px again, and only they: the links are drawn 44 px tall (control: ' + bad.map(says).join('; ') + ')',
+    under.join() === '#sheet-about .icon-btn.sheet-close,#sheet-how .icon-btn.sheet-close', 'under: ' + under.join(', '));
+}
+
 /* ---- LABEL: an iPhone's finger lands on the control's label -------------------------------- */
 async function labelled(env, routes) {
   var t = await opn(env, { init: noVibrate, routes: routes }), m = {};
@@ -455,6 +493,7 @@ async function sameCase(s, env) {
   try {
     if (['BARS', 'TUNE', 'DIAL', 'PATTERNS', 'SHARED'].some(want)) await run('BARS, TUNE, DIAL, PATTERNS, SHARED', function () { return areas(s, env, want); });
     if (want('ENGINE')) await run('ENGINE', function () { return engineCase(s, env); });
+    if (want('HOW')) await run('HOW', function () { return howCase(s, env); });
     if (want('LABEL')) await run('LABEL', function () { return labelCase(s, env); });
     if (want('SAME')) await run('SAME', function () { return sameCase(s, env); });
   } finally {
