@@ -125,6 +125,36 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   the wrong namespace, an export of a name not declared, a name read in code
   but only named in a comment or a string, a piece that does not wait and
   one that does not say it ran.
+  `check-ios`: what the store app ([The iOS app](ios.md)) is built from,
+  without Xcode. The Swift sources are read as text, comments and strings
+  told from code; no Swift is compiled. The version is `sw.js`'s, and the
+  project (`ios/project.json`) holds no version, bundle identifier or team
+  of its own. The staged files are `SHELL` and `LICENSE`, and a real staging
+  into a temporary folder holds just those, byte for byte. Every message
+  `app.js` posts is read by the shell, every field the shell reads is one
+  the page sends, every call the shell makes is a function of
+  `window.Hourglass.shell`, and the native mode object has the fields the
+  page reads: a name changed on one side alone fails. The two notices of
+  `realsand/LICENSES.md` are the texts they were (by a hash), and the project
+  uses no package. `Info.plist`, as the project gives it, has the launch
+  screen, the scene, portrait, iPhone and iOS 26.0, and none of the keys the
+  app must not have; the privacy manifest is a whole property list. The
+  origin is `app://hourglass/` in the code and in the guide, the Web
+  Inspector is off by default, `ios/` uses no network API, and the shell's
+  content types cover every kind of file in `SHELL`. Its controls are copies
+  of these files with one thing wrong, some ninety of them. A web change can
+  fail it: a new kind of file in `SHELL` needs a row in
+  `ios/App/WebFiles.swift`, and a new message to the shell needs its case in
+  `ios/App/PageMessage.swift`.
+- `node tools/ios/stage.js` puts the files of the web release where the iOS
+  project takes them: it empties `ios/build/web/`, copies in the files of
+  `SHELL` and the root `LICENSE`, and writes the version, the build number
+  (`--build <n>`) and the bundle identifier (`--bundle-id <id>`) to
+  `ios/build/Version.xcconfig`. It prints the count and the size, and stops
+  with an error when a file is missing. `--out <dir>` stages elsewhere, which
+  is how `check-ios` tries it. `ios/build/` is not in git.
+- The Swift code is built and tested on GitHub, on a Mac, by the iOS
+  pull-request job: [The iOS app](ios.md) describes it.
 - On GitHub, every pull request and every push to `main` runs the check
   group and the Node suites that take seconds (`.github/workflows/checks.yml`
   lists them; about three minutes, no browser and no `npm install`). The
