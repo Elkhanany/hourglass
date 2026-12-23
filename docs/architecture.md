@@ -31,6 +31,7 @@ realsand/                   the GPU sand engine: the sand lab's, and the app's s
   grains.mjs  layers.mjs    the grains drawn, and layered sand on the GPU
   modes.mjs  rate.mjs  pace.mjs  felt.mjs  palette.mjs  build.mjs  LICENSES.md
 lab/sand/                   the sand lab, a test page that is not the app
+ios/                        the store app's native shell, in Swift (docs/ios.md)
 icons/                      app icons and iPhone launch screens (icons/splash)
 docs/                       the guide, how it works, the architecture, the tests and their full runs, and the designs
 docs/images/                the pictures in the README and the install screenshots
@@ -829,8 +830,9 @@ In the store app the page runs inside a native shell, an iPhone app whose
 one screen is a web view on the bundled files. What crosses between the two
 is one contract, [The bridge](design/bridge.md): every message and every
 field, both ways. The page's half, from 1.26.0, is the section "The bridge" of `app.js`;
-no shell exists yet, and the suite `app-bridge` tries the page's half
-against a stub of one ([Tests](testing.md)).
+the suite `app-bridge` tries it against a stub of the shell
+([Tests](testing.md)). The shell itself is in `ios/`: [The iOS app](ios.md)
+says how it is built and what it does with the bridge so far.
 
 - **Shell to page, before the page's scripts**: one object,
   `window.HourglassNative` (the contract's version, the platform, the
@@ -1106,7 +1108,23 @@ These hold until a change says otherwise, with its reason.
 
 - **No build step, no framework, no dependency.** What is in the repository
   is what the browser runs. Playwright is a development dependency of the
-  tests only.
+  tests only. The store app wraps the same files and changes nothing of
+  this (next).
+- **The store app is a small hand-written Swift shell** (#87) around the
+  very files the web release ships: one web view, no framework, no package.
+  The live site in a web view would not be a self-contained app, a native
+  rewrite would be a second Hourglass, and a wrapper framework adds packages
+  and migrations but no capability. `ios/project.json` is the project; the
+  Xcode project made from it is not committed. More in
+  [The iOS app](ios.md).
+- **The store app's origin is `app://hourglass/`, for good** (#89). The
+  page's storage belongs to the scheme and the host: another one would
+  start every person from empty.
+- **The store app needs iOS 26.0, on an iPhone, in portrait** (#90): Real
+  sand needs WebGPU. An older phone keeps the web app.
+- **No network code in `ios/`** (#92): no `URLSession`, no third-party
+  code. The web view loads nothing outside its own origin, and a link out
+  goes to the system. The listing's privacy answer rests on it.
 - **Classic scripts for every file the page loads; ES modules only behind
   the WebGPU switch.** `index.html` loads the seven pieces of `glass/` and
   `sand/`, `sound/audio.js`, `motion/motion.js`, `app/settings.js` and

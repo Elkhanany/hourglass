@@ -178,6 +178,8 @@ deep-water teal.
   Real sand as the default.
 - [The bridge](docs/design/bridge.md): the contract between the page and
   the native shell of a store app: every message and field, both ways.
+- [The iOS app](docs/ios.md): that shell. Its files, what is fixed about it,
+  how to build it on a Mac, and what it does not do yet.
 - [Changelog](CHANGELOG.md): every release, newest first, and what it
   changed on the phone.
 

@@ -12,8 +12,9 @@ file alone.
 The page's half is built: the section "The bridge" of `app.js`, tried
 against a stub of the shell by `tools/test/app-bridge.test.js`, and what
 the page says differently in the store app by
-`tools/test/app-bundled.test.js` ([Tests](../testing.md)). No shell exists
-yet. Where this file and the code disagree about the page's half, the code
+`tools/test/app-bundled.test.js` ([Tests](../testing.md)). The shell's
+half is in `ios/`; [The iOS app](../ios.md) says how much of it is built.
+Where this file and the code disagree about the page's half, the code
 is wrong.
 
 Section numbers are for citing: "(bridge design 4.1)".
