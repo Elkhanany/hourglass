@@ -1834,7 +1834,7 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   `app-sound`. Each check has a control: a copy of `app.js` or of
   `app/settings.js` with the one thing undone, under which it must fail (a
   case's controls run side by side; `--nocontrol` leaves them out). About
-  2.5 minutes. Whether a shell and a phone do their part is not tested
+  3.5 minutes. Whether a shell and a phone do their part is not tested
   here: the contract lists what only a phone can show.
   `app-bundled` covers what the page says differently where it is the store
   app's (`bundled()`: the native mode object there and sound), with the
