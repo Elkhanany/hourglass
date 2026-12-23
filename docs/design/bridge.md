@@ -304,7 +304,9 @@ the status bar's ink, and the colour behind the web view.
 |---|---|---|
 | `json` | string | the settings as the page wrote them to its own storage: the JSON text of one object, about 1.5 KB |
 
-The keys are the records of `app/settings.js`. The shell keeps the text
+The keys are the records of `app/settings.js`: 51 of them in 1.26.0, the
+last `hintTips`, the page's own note that the first launch's tips were
+shown ([Architecture](../architecture.md) lists them). The shell keeps the text
 and hands it back, unchanged, as `HourglassNative.settings` at the next
 launch (section 3). It may read a key from it (`haptics`, `chime`,
 `muted`); it never changes it, and it never writes the page's storage.
