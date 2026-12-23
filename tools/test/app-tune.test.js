@@ -2397,11 +2397,12 @@ function failing(v) { return Object.keys(v).filter(function (k) { return !v[k].o
       await control('ABOUT: a style sheet whose paragraphs do not wrap runs out of the sheet at 320 px', 'fits', function () {
         return aboutFit(env, [320, 568], 'dark', { routes: [broken(env, 'styles.css', add('.about-body p { white-space: nowrap !important; }'))] });
       }, aboutFitOk);
-      await control('ABOUT: a style sheet with the notices in the third ink is too pale in the dark look', 'ink', function () {
-        return aboutFit(env, [320, 568], 'dark', { routes: [broken(env, 'styles.css', add('.about-notice p { color: var(--ink-3) !important; }'))] });
+      // (the third ink as it was to 1.25.0, 0.38 of the ink: from 1.26.0 the third ink itself, 0.60, stands 4.5 to 1 here)
+      await control('ABOUT: a style sheet with the notices in the third ink as it was to 1.25.0 is too pale in the dark look', 'ink', function () {
+        return aboutFit(env, [320, 568], 'dark', { routes: [broken(env, 'styles.css', add('.about-notice p { color: rgba(236, 231, 223, 0.38) !important; }'))] });
       }, aboutFitOk);
-      await control('ABOUT: a style sheet with the link that opens it in the third ink is too pale in the dark look', 'ink', function () {
-        return aboutFit(env, [320, 568], 'dark', { routes: [broken(env, 'styles.css', add('.about-link { color: var(--ink-3) !important; }'))] });
+      await control('ABOUT: a style sheet with the link that opens it in the third ink as it was to 1.25.0 is too pale in the dark look', 'ink', function () {
+        return aboutFit(env, [320, 568], 'dark', { routes: [broken(env, 'styles.css', add('.about-link { color: rgba(236, 231, 223, 0.38) !important; }'))] });
       }, aboutFitOk);
       await control('ABOUT: a copy that does not put Tune\'s scroll back comes back at the top there', null, function () {
         return aboutForgets(env, { routes: [broken(env, 'app.js', swap(/      if \(tuneBody\) tuneBody\.scrollTop = about\.back;[^\n]*\n/, ''))] });
