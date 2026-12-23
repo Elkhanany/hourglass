@@ -395,7 +395,20 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   between Light: Sunlit and the reset link's first tap (the sheet opened:
   one buzz and nothing saved or told; the sheet closed by its close
   button, Tune again: nothing), and nothing else: no other entry changed,
-  nor the settings saved at the end. A traced page is at
+  nor the settings saved at the end. Both were made again for the rest of
+  1.26.0, from the tree that joined its four later pieces. The boot trace,
+  for the first launch's tips: the key `hintTips` after `pattern` in every
+  full save, false at the first launch (its tips are due, and come after the
+  boot that is traced) and true in the five boots from a save, which have
+  had them; and nothing else. The Tune trace, for the version line as a
+  button and for "How it works": four new entries, two between Light:
+  Sunlit and the About sheet's (the sand engine's view opened by the
+  version line: one buzz and nothing saved or told; the view closed by its
+  close button, Tune again: nothing) and two between the About sheet's and
+  the reset link's first tap ("How it works" opened: one buzz and nothing
+  saved or told; closed by its close button, Tune again: nothing); and
+  `hintTips` (true) at the end of the settings saved. No other entry
+  changed. A traced page is at
   noon (the recorder sets the hour of `new Date()`), so Daytime traces the
   same at any hour of the run.
   The two traces use three ports: the suite's own and the next two.
