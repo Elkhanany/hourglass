@@ -209,8 +209,11 @@ padding is the safe areas, and sends the page a `resize` at each change. The
 page then measures again. `BridgeTests` looks in the app's own web view
 whether the glass stands between the bars. Another test there makes the safe
 areas larger while the app runs, and holds that the shell's script sends a
-`resize` and that the glass follows. One probe line shows a page without the
-script. When the page watches `#safe` itself, the script can go.
+`resize` and that the glass follows. In the simulator of iOS 26.5 the web
+view sent no `resize` of its own at that change, neither on the window nor
+on the visual viewport: the one the page had was the script's. One probe
+line shows a page without the script. When the page watches `#safe` itself
+(#145), the script can go.
 
 | Call | When the shell makes it |
 |---|---|
