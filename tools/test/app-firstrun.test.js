@@ -299,6 +299,10 @@ var NAMES = [
   ['motion', 'Real motion', [/\bReal motion\b/, /\bTune\b/, /\bphone\b/i]],
   ['zen', 'two fingers and the Zen button', [/two fingers/i, /\bZen button\b/, /\bpinch\b/i, /come back/i]]
 ];
+// the foot of Tune's Sand tab, in the page's order: the colophon (the sentence that counts the grains), the version line
+// (a button, which opens the sand engine's view), the way to the About sheet, the way to "How it works"; and nothing more
+// (to 1.25.0 a line of the page's measures came there for 8 s; they are in the sand engine's view from 1.26.0)
+var FOOT = 'P BUTTON#version-line BUTTON#about-open BUTTON#how-open';
 // what only the classic sand does (the app comes with Real sand): none of it belongs here
 var CLASSIC_ONLY = /\b(crack\w*|mend\w*|gold|kintsugi|shak\w*|knock\w*|spill\w*|grains?|layer\w*)\b/i;
 /** The sheet, its link and what is round them, as the page has them now. */
@@ -317,6 +321,9 @@ function howRead(t) {
     var sc = document.getElementById('scrim'), act = document.activeElement, title = document.getElementById('how-title'), close = s && s.querySelector('.sheet-close');
     var tb = document.querySelector('#sheet-settings .sheet-body'), tr = tb.getBoundingClientRect(), lr = link ? link.getBoundingClientRect() : null, sr = s ? s.getBoundingClientRect() : null;
     var prev = link && link.previousElementSibling, panel = link && link.closest('[role="tabpanel"]'), open = !!s && !s.hidden && s.classList.contains('open');
+    // the tab's foot: the colophon (the sentence that counts the grains) and whatever follows it, in the page's order
+    var foot = [], grains = document.getElementById('grain-count');
+    for (var fn = grains ? grains.closest('.colophon') : null; fn; fn = fn.nextElementSibling) foot.push(fn.tagName + (fn.id ? '#' + fn.id : ''));
     var said = {};
     if (b) Array.prototype.forEach.call(b.querySelectorAll('[data-how]'), function (p) { said[p.getAttribute('data-how')] = words(p.innerText); });
     // a word that will not break is wider than its paragraph: every line's own box against the words' box
@@ -337,7 +344,7 @@ function howRead(t) {
       body: b ? { role: b.getAttribute('role'), tabindex: b.getAttribute('tabindex'), named: b.getAttribute('aria-labelledby'), view: b.clientHeight, length: b.scrollHeight, wide: b.scrollWidth - b.clientWidth, top: b.scrollTop } : null,
       out: out, sheet: sr ? [sr.left, sr.top, sr.right, sr.bottom].map(Math.round) : null, win: [window.innerWidth, window.innerHeight], links: document.querySelectorAll('#sheet-how a').length,
       link: link ? { tag: link.tagName, type: link.getAttribute('type'), text: words(link.textContent), popup: link.getAttribute('aria-haspopup'), panel: panel ? panel.id : null,
-                     after: prev ? prev.id : null, afterAbout: prev === about, last: !link.nextElementSibling || link.nextElementSibling.id === 'measures-line', box: [lr.left, lr.top, lr.right, lr.bottom].map(Math.round),
+                     after: prev ? prev.id : null, afterAbout: prev === about, last: !link.nextElementSibling, foot: foot.join(' '), box: [lr.left, lr.top, lr.right, lr.bottom].map(Math.round),
                      inView: lr.height > 0 && lr.top >= tr.top - 0.5 && lr.bottom <= tr.bottom + 0.5, reach: reach(link) } : null,
       state: window.Hourglass.timer.state
     };
@@ -424,8 +431,8 @@ function howOk(m) {
   var all = m.inks.concat(m.linkInk), pale = all.filter(function (x) { return x.ratio < 4.5; }), small = all.filter(function (x) { return x.size < 12; });
   var lr = f.reach || { w: 0, h: 0 }, cr = op.closeReach || { w: 0, h: 0 };
   return {
-    link: { ok: f.tag === 'BUTTON' && f.type === 'button' && f.text === HOW_NAME && f.popup === 'dialog' && f.panel === 'panel-sand' && f.afterAbout && f.last && f.inView && m.boot.hidden && !m.boot.tune,
-            detail: JSON.stringify({ tag: f.tag, type: f.type, text: f.text, popup: f.popup, panel: f.panel, after: f.after, last: f.last, inView: f.inView }) + '; at the boot the sheet is ' + (m.boot.hidden ? 'hidden' : 'NOT HIDDEN') },
+    link: { ok: f.tag === 'BUTTON' && f.type === 'button' && f.text === HOW_NAME && f.popup === 'dialog' && f.panel === 'panel-sand' && f.afterAbout && f.last && f.foot === FOOT && f.inView && m.boot.hidden && !m.boot.tune,
+            detail: JSON.stringify({ tag: f.tag, type: f.type, text: f.text, popup: f.popup, panel: f.panel, after: f.after, last: f.last, foot: f.foot, inView: f.inView }) + '; at the boot the sheet is ' + (m.boot.hidden ? 'hidden' : 'NOT HIDDEN') },
     opens: { ok: op.open && op.tuneHidden && !op.tune && op.scrim === 'dark' && op.dialog === 'SECTION,dialog,true,how-title' && op.title === 'H2,' + HOW_NAME + ',true' && op.close === 'BUTTON,button,Close' &&
                  op.focus === 'close' && op.body.top === 0 && op.state === m.boot.state && op.links === 0,
              detail: 'the sheet ' + (op.open ? 'open' : 'NOT OPEN') + ' (' + op.dialog + '; ' + op.title + '; ' + op.close + '), Tune ' + (op.tuneHidden ? 'put away' : 'STILL THERE') + ', the scrim ' + op.scrim + ', the focus on ' + op.focus + ', the glass ' + op.state },
@@ -550,7 +557,7 @@ function pillOk(m) {
     }
     if (want('HOW')) {
       var hw = howOk(await how(env));
-      s.check('HOW: under the way to the About sheet, the last thing in the Sand tab, the button "' + HOW_NAME + '", in view at the tab\'s foot; until it is tapped the sheet is put away', hw.link.ok, hw.link.detail);
+      s.check('HOW: under the way to the About sheet, the last thing in the Sand tab, the button "' + HOW_NAME + '", in view at the tab\'s foot, which is, in this order, the colophon, the version line (a button), the way to the About sheet and this link, and nothing more; until it is tapped the sheet is put away', hw.link.ok, hw.link.detail);
       s.check('HOW: one tap opens the sheet in Tune\'s place: a dialog named "' + HOW_NAME + '" with its close button, the darker scrim behind it, the focus on the close button, the words at their top, the glass as it was; it holds no link out of the app', hw.opens.ok, hw.opens.detail);
       s.check('HOW: it names, each in a paragraph of its own: what the glass is for; a tap, a drag by a bulb, a flick and a catch; a tap on the time; Patterns; Breathing pace and Real motion, with where Tune has them; two fingers and the Zen button, and the way back', hw.names.ok, hw.names.detail);
       s.check('HOW: it names nothing that only the classic sand does (the app comes with Real sand)', hw.plain.ok, hw.plain.detail);
@@ -567,6 +574,8 @@ function pillOk(m) {
       var howCopy = function (file, change, o) { return once(function () { return how(env, Object.assign({ open: { routes: [broken(env, file, change)] } }, o || {})); }); };
       await control('HOW: a page whose way in is a line of words, no button', 'link', howCopy('index.html',
         swap('<button id="how-open" class="quiet-link about-link" type="button" aria-haspopup="dialog">How it works</button>', '<p id="how-open" class="quiet-link about-link">How it works</p>'), { upTo: 'opened' }), howOk);
+      await control('HOW: a copy whose Sand tab still ends with a line of the page\'s measures, under the link', 'link', howCopy('app.js',
+        swap('    ask();\n    // a worker that takes over meanwhile', '    ask();\n    var ml = document.createElement(\'p\'); ml.id = \'measures-line\'; ml.className = \'colophon\'; ml.hidden = true; body.appendChild(ml);\n    // a worker that takes over meanwhile'), { upTo: 'opened' }), howOk);
       var words = howCopy('index.html', function (src) {
         return swap('      <p data-how="catch"><b>Catch</b> it: touch the glass while it moves and it stops under your finger.</p>\n', '')(
           swap('lean the phone and the sand leans', 'shake the phone and the sand leaps')(

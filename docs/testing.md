@@ -1129,7 +1129,8 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   VIEW case (`--only view`) holds the sand engine's view, the sheet that the
   version line opens: the line is a button, underlined, its words unchanged,
   named for a screen reader by them and "Sand engine", and still the only
-  thing after the colophon but the way to the About sheet; the view takes
+  thing after the colophon but the ways to the About sheet and to "How it
+  works"; the view takes
   Tune's place and gives it back on the Sand tab where it was, the focus on
   the version line. It says which sand runs and why in four states: on (the
   mock engine taken over), na (the real engine, which finds no adapter
@@ -1693,7 +1694,9 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   and its own volume, tab and duration. REDUCE: with Reduce Motion the
   tip's box is at one place in every frame it is in the page, and it is
   whole or clear in each, never between. HOW: the link (a button, the last
-  thing in the Sand tab, after the way to the About sheet), the sheet (a
+  thing in the Sand tab, after the way to the About sheet: the tab's foot
+  is, in this order, the colophon, the version line, which is a button, the
+  way to the About sheet and this link, and nothing more), the sheet (a
   dialog in Tune's place, the focus on its close button, no link in it),
   its words (each of ten things in the paragraph that is about it, by the
   words a reader looks for: what the glass is for, the tap, the drag, the
@@ -1716,7 +1719,8 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   takes taps, the words not given to `#toast`, the words said with a
   toast (drawn twice), a mouse told to spread two fingers, a store that
   takes a save without the setting for a new install, the style sheet
-  without its rule for Reduce Motion; the link a line of words, the catch
+  without its rule for Reduce Motion; the link a line of words, a line of
+  the page's measures still under the link at the tab's foot, the catch
   left out, the reader told to shake the phone, the words unable to take
   the focus, Tune not brought back, the link and the close button as they
   are drawn, the headings in a pale ink, paragraphs that do not wrap; the

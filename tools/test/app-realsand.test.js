@@ -7,9 +7,10 @@
  * ({}: a first launch). From 1.22.1 the line at the Sand tab's foot that said the sand was drawn
  * without the graphics chip on this device, and why (with "Copy a report" after a failure), is gone
  * in every state, and each case finds nothing after the tab's colophon but the version line,
- * whatever it might be called. (Under the version line stands the way to the About sheet, the
- * button "About and licences". It says nothing of the sand and is passed by wherever a case says
- * "nothing but the version line"; with any other words it would be found: stubs/page-init.js.)
+ * whatever it might be called. (Under the version line stand the way to the About sheet, the
+ * button "About and licences", and the way to "How it works", the button of that name. They say
+ * nothing of which sand runs and are passed by wherever a case says "nothing but the version
+ * line"; with any other words either would be found: stubs/page-init.js.)
  * What says which sand runs in Tune itself is the colophon's "on the graphics
  * chip", only while Real sand runs, and a takeover's toast. The
  * state of Real sand, and the reason given with it, are read from the report (realSandReport(),
@@ -3171,7 +3172,7 @@ async function testView(s, env) {
   };
   var b = await button([]);
   s.check('VIEW: the version line is a button, underlined as the page\'s quiet links are, its words unchanged ("' + b.line.text + '") and named for a screen reader by them and "Sand engine"; it is the only thing after the Sand tab\'s colophon ' +
-          'but the way to the About sheet; a tap opens the sheet "Sand engine" in Tune\'s place (a dialog named by its title, the focus on its close button; its boxes: ' + b.opened.blocks.join(', ') +
+          'but the ways to the About sheet and to "How it works"; a tap opens the sheet "Sand engine" in Tune\'s place (a dialog named by its title, the focus on its close button; its boxes: ' + b.opened.blocks.join(', ') +
           '), and its close button gives Tune back on the Sand tab, scrolled as it was, the focus on the version line',
           buttonOk(b), JSON.stringify({ line: b.line, named: b.named, opened: { open: b.opened.open, tune: b.opened.tune, dialog: b.opened.dialog, focus: b.opened.focus },
             closed: { open: b.closed.open, tune: b.closed.tune, focus: b.closed.focus }, back: b.back, errors: b.errors }));
