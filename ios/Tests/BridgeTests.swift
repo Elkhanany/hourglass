@@ -121,7 +121,7 @@ final class BridgeTests: XCTestCase {
     /// does not fit. The page's resize events are counted, those the browser made apart from those a
     /// script sent; the page itself sends none. Whether the browser sends one too is only logged.
     @MainActor
-    func testTheGlassFollowsWhenTheSafeAreasChange() throws {
+    func testTheSafeAreasChangeAndTheGlassFollows() throws {
         let shell = try XCTUnwrap(waitFor(60) { self.appsShell() }, "the app shows no WebShell")
         _ = try XCTUnwrap(waitFor(150) { shell.bridge.endSignal.latest }, "the page has told no session after 150 s")
         let webView = shell.webView
