@@ -1,0 +1,107 @@
+{
+  "name": "Hourglass",
+  "options": {
+    "deploymentTarget": { "iOS": "26.0" },
+    "developmentLanguage": "en"
+  },
+  "configFiles": {
+    "Debug": "build/Version.xcconfig",
+    "Release": "build/Version.xcconfig"
+  },
+  "targets": {
+    "Hourglass": {
+      "type": "application",
+      "platform": "iOS",
+      "sources": [
+        { "path": "App" },
+        { "path": "build/web", "type": "folder", "buildPhase": "resources" }
+      ],
+      "info": {
+        "path": "build/Info.plist",
+        "properties": {
+          "CFBundleDisplayName": "Hourglass",
+          "CFBundleShortVersionString": "$(MARKETING_VERSION)",
+          "CFBundleVersion": "$(CURRENT_PROJECT_VERSION)",
+          "LSRequiresIPhoneOS": true,
+          "ITSAppUsesNonExemptEncryption": false,
+          "NSMotionUsageDescription": "Motion is used so the sand follows the way you hold, tilt and shake the phone. It never leaves your device.",
+          "HourglassInspectable": "$(HOURGLASS_INSPECTABLE)",
+          "UILaunchScreen": { "UIColorName": "LaunchBackground" },
+          "UISupportedInterfaceOrientations": ["UIInterfaceOrientationPortrait"],
+          "UIApplicationSceneManifest": {
+            "UIApplicationSupportsMultipleScenes": false,
+            "UISceneConfigurations": {
+              "UIWindowSceneSessionRoleApplication": [
+                {
+                  "UISceneConfigurationName": "Default Configuration",
+                  "UISceneDelegateClassName": "$(PRODUCT_MODULE_NAME).SceneDelegate"
+                }
+              ]
+            }
+          }
+        }
+      },
+      "settings": {
+        "base": {
+          "PRODUCT_BUNDLE_IDENTIFIER": "$(HOURGLASS_BUNDLE_ID)",
+          "GENERATE_INFOPLIST_FILE": "NO",
+          "SWIFT_VERSION": "5.0",
+          "TARGETED_DEVICE_FAMILY": "1",
+          "SUPPORTS_MACCATALYST": "NO",
+          "SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD": "NO",
+          "SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD": "NO",
+          "ASSETCATALOG_COMPILER_APPICON_NAME": "",
+          "HOURGLASS_INSPECTABLE": "NO"
+        },
+        "configs": {
+          "Debug": { "HOURGLASS_INSPECTABLE": "YES" }
+        }
+      }
+    },
+    "HourglassTests": {
+      "type": "bundle.unit-test",
+      "platform": "iOS",
+      "sources": [{ "path": "Tests" }],
+      "dependencies": [{ "target": "Hourglass" }],
+      "settings": {
+        "base": {
+          "PRODUCT_BUNDLE_IDENTIFIER": "$(HOURGLASS_BUNDLE_ID).tests",
+          "GENERATE_INFOPLIST_FILE": "YES",
+          "SWIFT_VERSION": "5.0",
+          "TARGETED_DEVICE_FAMILY": "1"
+        }
+      }
+    },
+    "HourglassUITests": {
+      "type": "bundle.ui-testing",
+      "platform": "iOS",
+      "sources": [{ "path": "UITests" }],
+      "dependencies": [{ "target": "Hourglass" }],
+      "settings": {
+        "base": {
+          "PRODUCT_BUNDLE_IDENTIFIER": "$(HOURGLASS_BUNDLE_ID).uitests",
+          "GENERATE_INFOPLIST_FILE": "YES",
+          "SWIFT_VERSION": "5.0",
+          "TARGETED_DEVICE_FAMILY": "1"
+        }
+      }
+    }
+  },
+  "schemes": {
+    "Hourglass": {
+      "build": {
+        "targets": {
+          "Hourglass": "all",
+          "HourglassTests": ["test"],
+          "HourglassUITests": ["test"]
+        }
+      },
+      "run": { "config": "Debug" },
+      "test": {
+        "config": "Debug",
+        "targets": ["HourglassTests", "HourglassUITests"]
+      },
+      "archive": { "config": "Release" }
+    }
+  }
+}
