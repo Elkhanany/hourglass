@@ -1623,6 +1623,42 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   held whole, where the backlog must be re-timed exactly once, and cracked by
   the shake as the app meets it, where spilled sand and backlog cancel in
   part and the run is re-timed only where that is needed.
+  `app-bridge` covers the page's half of the contract with the store app's
+  native shell ([the bridge](design/bridge.md)), against a stub: the one
+  message handler the contract names, which keeps what it is sent, and a
+  native mode object, both set before any script of the page runs
+  (`--only native,session,sand,sequence,end,calls,told,throws,nohandler`).
+  `native`: the object is read at the launch, whole and frozen; some forty
+  damaged ones (a wrong type, a wrong form, a getter that throws) count as
+  not there, and it is read with or without the handler. `session`: the
+  snapshots of the launch, Start, Pause, Start again, the glass on its side
+  and the Flip button's turn (held, then the new end), a change of state
+  told in the turn it happens in, and nothing told while the glass runs on.
+  `sand`: sand poured in moves the end at every frame and is told at most
+  once a second, the last word after the finger lifts; in a paused glass
+  too, where only the clock's tick tells it. `sequence`: a pattern's eight
+  phases with their kinds, rounds and ends, the turn after each rest
+  counted; the ends told at the start are the ends told later; paused, no
+  ends; and a rest that runs out watched. `end`: a glass that runs out
+  (done, and the end's buzz with its time); an end signalled by the stub
+  before the page finds it (no bowl, no rings, no buzz) and after (the bowl
+  still to ring stays silent on return); another end rings as ever.
+  `calls`: `wentAway`, `cameBack` with the browser's own event left out,
+  `interruptionEnded` and `quickAction`, and what each refuses. `told`: the
+  look, the settings (as the store wrote them, at most one a second, none
+  for a save that was not written, the last told as the page goes) and the
+  haptics (a tap's pattern, at most one in 50 ms, none with Haptics off,
+  never the page's own vibration, no switch over the controls on an
+  iPhone's shape), every message of the contract's form. `throws`: a
+  handler that throws at every message breaks nothing. `nohandler`: without
+  the handler nothing is posted, the page's own haptics are used, and the
+  page adds nothing to `window` or to its handle beyond what the contract
+  names. The clock is moved and the page hidden by the test, as in
+  `app-sound`. Each check has a control: a copy of `app.js` or of
+  `app/settings.js` with the one thing undone, under which it must fail (a
+  case's controls run side by side; `--nocontrol` leaves them out). About
+  2.5 minutes. Whether a shell and a phone do their part is not tested
+  here: the contract lists what only a phone can show.
 - `realsand-*`: the parts of the GPU sand engine (`realsand/`) that need no
   GPU, in Node, in seconds. `realsand-valve` checks the valve
   (`realsand/valve.mjs`), which keeps the count above the neck in the app's
