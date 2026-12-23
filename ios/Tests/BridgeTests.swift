@@ -19,18 +19,23 @@ final class BridgeTests: XCTestCase {
         let bridge = Bridge(settings: SettingsMirror(defaults: defaults))
         let controller = WKUserContentController()
         bridge.install(on: controller)
-        XCTAssertEqual(controller.userScripts.count, 1)
+        XCTAssertEqual(controller.userScripts.count, 2)
         let first = try XCTUnwrap(controller.userScripts.first)
         XCTAssertEqual(first.injectionTime, .atDocumentStart)
         XCTAssertTrue(first.isForMainFrameOnly)
         XCTAssertTrue(first.source.hasPrefix("window.HourglassNative = Object.freeze({"), first.source)
         XCTAssertFalse(first.source.contains("sahara"), first.source)
+        let last = try XCTUnwrap(controller.userScripts.last)
+        XCTAssertEqual(last.source, Bridge.watchSafeAreas)
+        XCTAssertEqual(last.injectionTime, .atDocumentEnd, "#safe is not there before the document's end")
+        XCTAssertTrue(last.isForMainFrameOnly)
 
         bridge.take(.settings(json: "{\"theme\":\"sahara\"}"))
         XCTAssertEqual(bridge.settings.kept, "{\"theme\":\"sahara\"}")
-        XCTAssertEqual(controller.userScripts.count, 1, "the old script must go")
+        XCTAssertEqual(controller.userScripts.count, 2, "the old scripts must go")
         XCTAssertEqual(controller.userScripts.first?.injectionTime, .atDocumentStart)
         XCTAssertTrue(controller.userScripts.first?.source.contains("sahara") == true, "the next load is not given the settings")
+        XCTAssertEqual(controller.userScripts.last?.source, Bridge.watchSafeAreas, "the next load does not watch the safe areas")
     }
 
     // MARK: In the app
@@ -86,7 +91,49 @@ final class BridgeTests: XCTestCase {
         XCTAssertEqual(shell.bridge.settings.kept, written)
     }
 
+    /// The glass stands between the top bar and the panel, whenever the safe areas came. The web view
+    /// gives them to the page after its first frame; laid out without them, the glass is too large and
+    /// lies over the clock and behind the panel until the page is told to measure again.
+    @MainActor
+    func testTheGlassStandsBetweenTheBars() throws {
+        let shell = try XCTUnwrap(waitFor(60) { self.appsShell() }, "the app shows no WebShell")
+        _ = try XCTUnwrap(waitFor(150) { shell.bridge.endSignal.latest }, "the page has told no session after 150 s")
+        let top = Double(shell.webView.safeAreaInsets.top), bottom = Double(shell.webView.safeAreaInsets.bottom)
+        XCTAssertGreaterThan(top, 0, "this simulator has no safe area: the test shows nothing")
+
+        // The glass takes 1.2 s to settle, and a slow machine longer. The fault does not go away by itself.
+        var seen: [String: Double] = [:]
+        for _ in 1...40 {
+            let answer = try TestPage.run("""
+                const box = function (s) { return document.querySelector(s).getBoundingClientRect(); };
+                const pad = getComputedStyle(document.getElementById('safe'));
+                return {
+                  safeTop: parseFloat(pad.paddingTop), safeBottom: parseFloat(pad.paddingBottom),
+                  roomTop: box('#hud-top').bottom, roomBottom: box('#hud-bottom .panel').top,
+                  top: box('#zoom').top, bottom: box('#zoom').bottom
+                };
+                """, in: shell.webView, seconds: 30)
+            seen = try XCTUnwrap(answer as? [String: Double], "\(answer)")
+            if fits(seen) && abs(seen["safeTop", default: -1] - top) < 1 { break }
+            pause(0.5)
+        }
+        let told = seen.keys.sorted().map { $0 + " " + String(format: "%.1f", seen[$0, default: -1]) }.joined(separator: ", ")
+        probe("layout, the app's own page: " + told)
+        XCTAssertEqual(seen["safeTop", default: -1], top, accuracy: 1, told)
+        XCTAssertEqual(seen["safeBottom", default: -1], bottom, accuracy: 1, told)
+        XCTAssertTrue(fits(seen), "the glass is not between the bars: " + told)
+    }
+
     // MARK: Helpers
+
+    /// Clear of both bars, and in the middle of the room: layout() in app.js leaves 6 px above the
+    /// glass and 12 px under it, so its middle is up to 6 px above the room's.
+    private func fits(_ seen: [String: Double]) -> Bool {
+        guard let roomTop = seen["roomTop"], let roomBottom = seen["roomBottom"],
+              let top = seen["top"], let bottom = seen["bottom"] else { return false }
+        let off = (top + bottom) / 2 - (roomTop + roomBottom) / 2
+        return bottom - top > 100 && top >= roomTop - 0.5 && bottom <= roomBottom + 0.5 && abs(off + 3) <= 3
+    }
 
     /// The app's own screen, which SceneDelegate made.
     @MainActor

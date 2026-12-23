@@ -2,11 +2,24 @@ import Foundation
 import WebKit
 
 /// The shell's half of the bridge (docs/design/bridge.md): the native mode object set before the
-/// page's scripts, the one message handler, and the calls into the page.
+/// page's scripts, the one message handler, the calls into the page, and the word that its safe areas
+/// have changed.
 @MainActor
 final class Bridge: NSObject, WKScriptMessageHandler {
     /// The name the page looks for: window.webkit.messageHandlers.hourglass.
     static let handlerName = "hourglass"
+
+    /// Tells the page to measure again when its safe areas change. The web view gives them to a page
+    /// only after that page's first frame, and sends no event then (WebKit bug 191872): the page has
+    /// laid its glass out without them by that time, over the clock and behind the panel. #safe holds
+    /// them as its padding and is 0 by 0 without it, so its border box is what is watched.
+    static let watchSafeAreas = """
+        (function () {
+          var safe = document.getElementById('safe');
+          if (!safe || !window.ResizeObserver) return;
+          new ResizeObserver(function () { window.dispatchEvent(new Event('resize')); }).observe(safe, { box: 'border-box' });
+        })();
+        """
 
     let settings: SettingsMirror
     let endSignal = EndSignal()
@@ -30,17 +43,21 @@ final class Bridge: NSObject, WKScriptMessageHandler {
     func install(on controller: WKUserContentController) {
         self.controller = controller
         controller.add(self, name: Bridge.handlerName)
-        setNativeMode()
+        setUserScripts()
     }
 
-    /// The script that sets window.HourglassNative at every load. A user script holds the text it
-    /// was made with, so a new one takes its place when the settings change: the page may load
-    /// itself again, and is then given the latest. (It is the only user script the shell has.)
-    private func setNativeMode() {
+    /// The two scripts the shell runs at every load: the one that sets window.HourglassNative, before
+    /// the page's own, and the one that watches the safe areas, once the document is there. A user
+    /// script holds the text it was made with, so a new one takes its place when the settings change:
+    /// the page may load itself again, and is then given the latest. (The old ones can only be taken
+    /// away all together, so both are added again.)
+    private func setUserScripts() {
         guard let controller = controller else { return }
         controller.removeAllUserScripts()
-        guard let source = NativeMode.current(settings: settings.kept).script else { return }
-        controller.addUserScript(WKUserScript(source: source, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        if let source = NativeMode.current(settings: settings.kept).script {
+            controller.addUserScript(WKUserScript(source: source, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        }
+        controller.addUserScript(WKUserScript(source: Bridge.watchSafeAreas, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
     }
 
     // MARK: Page to shell
@@ -61,7 +78,7 @@ final class Bridge: NSObject, WKScriptMessageHandler {
             onLook?(look)
         case .settings(let json):
             settings.keep(json)
-            setNativeMode()
+            setUserScripts()
         }
     }
 

@@ -18,6 +18,10 @@
  *    phase's kinds, the looks) are the contract's on both sides, every call they make is a
  *    function of window.Hourglass.shell, and the native mode object has the fields the page
  *    reads; the handler's name and the contract's version are the same on both sides;
+ *  - safe areas (docs/design/bridge.md 6): the one script the shell runs in the page besides those,
+ *    run here against a stub, watches the border box of the element #safe and sends the window a
+ *    "resize" at each change, and touches nothing else; index.html has that element, styles.css gives
+ *    it the safe areas as its padding, and app.js measures again at a "resize";
  *  - licences: LICENSE is staged; realsand/LICENSES.md has the two notices with their copyright
  *    lines, unchanged (by a hash kept here); the project uses no package;
  *  - Info.plist, read from the spec's info.properties: the launch screen in the page's dark
@@ -73,7 +77,7 @@ function worker(src) {
 }
 var SPEC = 'ios/project.json', PRIVACY = 'ios/App/PrivacyInfo.xcprivacy', DOC = 'docs/ios.md', NOTICES = 'realsand/LICENSES.md';
 var WORKER = worker(read('sw.js'));
-var TREE = { 'app.js': read('app.js') };
+var TREE = { 'app.js': read('app.js'), 'index.html': read('index.html'), 'styles.css': read('styles.css') };
 TREE[DOC] = read(DOC);
 TREE[NOTICES] = read(NOTICES);
 walk(path.join(ROOT, 'ios'), /^build$|\.xcodeproj$|(?:^|\/)\.DS_Store$/).forEach(function (f) { TREE['ios/' + f] = read('ios/' + f); });
@@ -505,10 +509,10 @@ function shellSide(tree) {
     return c ? c[1] : null;
   }).filter(Boolean);
   if (!call.strings.some(function (s) { return s.value === 'window.Hourglass && window.Hourglass.shell ? window.Hourglass.shell.'; })) out.problems.push(CALL + ' does not call window.Hourglass.shell, guarded');
-  // every script the shell runs in the page is one of those two
+  // every script the shell runs in the page is one of those two, or the one that watches the safe areas (section 3b)
   swiftFiles(tree, 'ios/App/').forEach(function (f) {
     var code = swift(tree[f]).code, js = /\b(evaluateJavaScript|callAsyncJavaScript|WKUserScript)\s*\(\s*([^,)]*)/g, j;
-    while ((j = js.exec(code))) if (f !== BRIDGE || !/^(?:call\.script|source: source)$/.test(j[2].trim())) out.problems.push(f + ' runs another script in the page: ' + j[1] + '(' + j[2]);
+    while ((j = js.exec(code))) if (f !== BRIDGE || !/^(?:call\.script|source: source|source: Bridge\.watchSafeAreas)$/.test(j[2].trim())) out.problems.push(f + ' runs another script in the page: ' + j[1] + '(' + j[2]);
   });
   if (!/\bcontroller\.add\(self, name: Bridge\.handlerName\)/.test(swift(tree[BRIDGE]).code)) out.problems.push(BRIDGE + ' does not add its handler by handlerName');
   out.handler = (/^"(\w+)"$/.exec(constant(tree, BRIDGE, 'handlerName') || '') || [])[1];
@@ -568,6 +572,7 @@ controls('one side changed alone', bridgeProblems, [
   ['a call renamed in Swift', edit(CALL, '"cameBack()"', '"isBack()"'), /calls isBack\(\)/],
   ['a call with an argument renamed in Swift', edit(CALL, '"endSignalled(', '"endTold('), /calls endTold\(\)/],
   ['a script past PageCall', edit(BRIDGE, 'evaluateJavaScript(call.script)', 'evaluateJavaScript("window.Hourglass.shell.cameBack()")'), /another script/],
+  ['a user script past NativeMode', edit(BRIDGE, 'WKUserScript(source: Bridge.watchSafeAreas,', 'WKUserScript(source: Bridge.other,'), /another script/],
   ['window.Hourglass.shell renamed in app.js', edit('app.js', 'window.Hourglass.shell = {', 'window.Hourglass.app = {'), /makes no window\.Hourglass\.shell|does not have/],
   ['the handler renamed in Swift', edit(BRIDGE, 'handlerName = "hourglass"', 'handlerName = "glass"'), /the handler is "glass"/],
   ['the contract\'s version raised in app.js', edit('app.js', /var CONTRACT = \d+/, 'var CONTRACT = 99'), /the contract is/],
@@ -584,6 +589,64 @@ controls('one side changed alone', bridgeProblems, [
 var newer = edit('app.js', 'remainingMs: Math.round(', 'pace: 1, remainingMs: Math.round(');
 check(newer !== null && pageSide(newer['app.js']).fields.session.indexOf('pace') >= 0 && same(bridgeProblems(newer), bridgeProblems(TREE)),
   '... and a field more in app.js, which a shell leaves alone, is no fault (control)', newer ? bridgeProblems(newer).join('; ') : 'the control changed nothing');
+
+/* ---- 3b. the safe areas, told to the page by a "resize" ---- */
+/** The text of a constant that is one string, whatever lines it has; null when there is none. */
+function longText(tree, f, name) {
+  var s = swift(tree[f]), m = new RegExp('\\bstatic\\s+let\\s+' + name + '\\s*=\\s*("""|")').exec(s.text), at = m ? m.index + m[0].length : -1;
+  return (s.strings.filter(function (x) { return x.at === at; })[0] || { value: null }).value;
+}
+/** What the script does in a page where nothing else is: any other name it asks for throws, and what it hangs on window is told. */
+function runWatcher(js) {
+  var got = { watched: [], sent: [], extra: [], error: null, bare: null }, change = null;
+  var win = { ResizeObserver: function (fn) { change = fn; this.observe = function (el, how) { got.watched.push(el + ' ' + ((how && how.box) || 'content-box')); }; },
+              dispatchEvent: function (e) { got.sent.push(e.type); return true; } };
+  var known = Object.keys(win);
+  var page = { window: win, ResizeObserver: win.ResizeObserver, Event: function (type) { this.type = type; }, document: { getElementById: function (id) { return '#' + id; } } }, names = Object.keys(page);
+  try {
+    vm.runInNewContext(js, page);
+    got.atOnce = got.sent.length;
+    if (change) { change([]); change([]); }
+    got.extra = Object.keys(win).filter(function (k) { return known.indexOf(k) < 0; }).concat(Object.keys(page).filter(function (k) { return names.indexOf(k) < 0; }));
+  } catch (e) { got.error = e.message; }
+  // a page without the element or without ResizeObserver is left as it was, and nothing is thrown
+  [{ window: win, document: { getElementById: function () { return null; } } }, { window: {}, document: page.document }].forEach(function (p) {
+    try { vm.runInNewContext(js, p); } catch (e) { got.bare = e.message; }
+  });
+  return got;
+}
+function safeProblems(tree) {
+  var js = longText(tree, BRIDGE, 'watchSafeAreas'), out = [], got, code = swift(tree[BRIDGE]).code;
+  if (js === null) return [BRIDGE + ' has no script watchSafeAreas this check can read'];
+  got = runWatcher(js);
+  if (got.error) out.push('the script asks for more than the stub has: ' + got.error);
+  if (got.bare) out.push('the script throws where there is nothing to watch: ' + got.bare);
+  if (!got.error && !same(got.watched, ['#safe border-box'])) out.push('the script watches ' + (got.watched.join(', ') || 'nothing') + ', not the border box of #safe');
+  if (!got.error && (got.atOnce || !same(got.sent, ['resize', 'resize']))) out.push('the script sends ' + (got.sent.join(', ') || 'nothing') + ' for two changes, not one resize for each');
+  if (got.extra.length) out.push('the script leaves something in the page: ' + got.extra.join(', '));
+  if (!/\bWKUserScript\(source: Bridge\.watchSafeAreas, injectionTime: \.atDocumentEnd, forMainFrameOnly: true\)/.test(code)) out.push(BRIDGE + ' does not run watchSafeAreas at the document\'s end');
+  if ((tree['index.html'].replace(/<!--[\s\S]*?-->/g, '').match(/<div id="safe"/g) || []).length !== 1) out.push('index.html has no one element #safe');
+  var css = /(?:^|\n)#safe \{([^}]*)\}/.exec(tree['styles.css']);
+  if (!css || !/\bpadding: var\(--sat\) var\(--sar\) var\(--sab\) var\(--sal\);/.test(css[1]) || !/\bwidth: 0; height: 0;/.test(css[1])) out.push('styles.css does not give #safe the safe areas as its padding, and no size of its own');
+  if (!/\n  window\.addEventListener\('resize', onResize\);/.test(tree['app.js']) || !/\n  function onResize\(\) \{[\s\S]*?queueLayout\(\);[\s\S]*?\n  \}/.test(tree['app.js'])) out.push('app.js does not measure again at a resize');
+  return out;
+}
+rule('the safe areas: the shell\'s script watches #safe in the page, sends one "resize" for each change and touches nothing else, and the page has that element, its padding and that listener', safeProblems);
+controls('one side changed alone', safeProblems, [
+  ['a script that is gone', edit(BRIDGE, 'static let watchSafeAreas', 'static let other'), /no script watchSafeAreas/],
+  ['one that watches the content box, which is always empty', edit(BRIDGE, "{ box: 'border-box' }", '{}'), /watches #safe content-box/],
+  ['one that watches another element', edit(BRIDGE, "getElementById('safe')", "getElementById('zoom')"), /watches #zoom/],
+  ['one that sends another event', edit(BRIDGE, "new Event('resize')", "new Event('scroll')"), /sends scroll/],
+  ['one that sends its event at once', edit(BRIDGE, "if (!safe || !window.ResizeObserver) return;", "if (!safe || !window.ResizeObserver) return; window.dispatchEvent(new Event('resize'));"), /sends resize, resize, resize/],
+  ['one that leaves a name on window', edit(BRIDGE, 'new ResizeObserver(', 'window.hourglassWatch = new ResizeObserver('), /leaves something in the page: hourglassWatch/],
+  ['one that writes the page\'s storage', edit(BRIDGE, 'new ResizeObserver(', "localStorage.setItem('a', 'b'); new ResizeObserver("), /more than the stub has: localStorage/],
+  ['one that does not look whether there is anything to watch', edit(BRIDGE, 'if (!safe || !window.ResizeObserver) return;', ''), /throws where there is nothing/],
+  ['one run before the document is there', edit(BRIDGE, 'Bridge.watchSafeAreas, injectionTime: .atDocumentEnd', 'Bridge.watchSafeAreas, injectionTime: .atDocumentStart'), /at the document's end/],
+  ['the element renamed in index.html', edit('index.html', 'id="safe"', 'id="insets"'), /index\.html has no/],
+  ['its padding gone from styles.css', edit('styles.css', 'padding: var(--sat) var(--sar) var(--sab) var(--sal);', ''), /styles\.css does not/],
+  ['the listener commented out in app.js', edit('app.js', "window.addEventListener('resize', onResize);", "// window.addEventListener('resize', onResize);"), /app\.js does not measure/],
+  ['a listener that no longer asks for the layout', edit('app.js', /\n  function onResize\(\) \{[\s\S]*?\n  \}/, '\n  function onResize() {\n  }'), /app\.js does not measure/]
+]);
 
 /* ---- 4. the licences ---- */
 // each notice's text, its white space made single spaces, as release 1.26.0 has it: a licence is not edited
