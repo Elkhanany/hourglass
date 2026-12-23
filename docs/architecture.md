@@ -585,7 +585,10 @@ nothing is written; once it reads, a save that is missing or is not JSON is
 written as usual, and a save that is there is left as it is for the rest of
 that launch (the next launch reads it). One failed read never writes the
 defaults over the settings. The file reads nothing when it loads, so the tests load it in
-Node as it is.
+Node as it is. After a save that was written, and only then, the store calls
+`HourglassSettings.onsave` with the JSON text it wrote, if a function is
+there: `app.js` sets one where a native shell keeps a copy of the settings
+(below, "The bridge to a native shell"); in a browser it is `null`.
 
 `app.js` keeps the loaded values as `settings`, writes them and calls
 `save()`. Everything that applies a setting stays in `app.js`, in its order:
@@ -649,6 +652,47 @@ report for whoever makes a trace again, which passes and fails nothing.)
 A setting or a control added on purpose changes the two traces: each suite,
 run with `--write`, writes its file from the tree just run, in a commit of
 its own that says what changed and nothing else, and whose diff is read.
+
+## The bridge to a native shell
+
+In the store app the page runs inside a native shell, an iPhone app whose
+one screen is a web view on the bundled files. What crosses between the two
+is one contract, [The bridge](design/bridge.md): every message and every
+field, both ways. The page's half is the section "The bridge" of `app.js`;
+no shell exists yet, and the suite `app-bridge` tries the page's half
+against a stub of one ([Tests](testing.md)).
+
+- **Shell to page, before the page's scripts**: one object,
+  `window.HourglassNative` (the contract's version, the platform, the
+  shell's version and build, the system's build, the settings the shell
+  kept). `nativeMode()` gives it checked, or `null`: in a browser, and for
+  an object with one field wrong, which counts as not there. It is the one
+  place that says whether the page is bundled; `window.Hourglass.native`
+  shows the same.
+- **Page to shell**: messages through one handler,
+  `window.webkit.messageHandlers.hourglass` (`shellPort`). `session` is
+  what the glass is doing and when it will end, as wall-clock times, with
+  a sequence's phases still to end; it is told from `saveSession()`, where
+  every change of state ends, and from `tickClock()`, which sees an end
+  that moves with no change of state (a turn, a glass on its side, sand
+  poured in), the latter at most once a second. `buzz` is every pattern
+  `buzz()` is asked for: with a shell the page plays no haptics itself and
+  lays no switch over its controls. `look` is the look in use
+  (`showLook()`), `settings` the settings as the store wrote them (its
+  `onsave`).
+- **Shell to page, while it runs**: `window.Hourglass.shell`, made only
+  with the handler. `wentAway()` and `cameBack()` run what the page runs
+  when it is hidden and shown (`comeOrGo()`, which the browser's own
+  `visibilitychange` calls too), `interruptionEnded()` asks the sound to
+  run again, `quickAction(ms)` makes a new glass that waits, and
+  `endSignalled(at)` says the shell has signalled that end itself:
+  `finish()` then asks for no bowl, no rings and no buzz, and a bowl
+  still to ring (`bowlOwed`, `audio.onstate`) is not rung.
+
+That handler is the one test the messages and the calls stand behind:
+without it nothing of them runs and nothing is added to the page, so a
+browser has the app as it was. Nothing waits for the shell, and a message
+that cannot be posted is dropped.
 
 ## `sw.js`, `manifest.json`
 
@@ -965,3 +1009,5 @@ that section of [Settings: the design](design/settings.md), which holds the
 settings design's sections as they are built: so far section 2 with 2.2
 (Tune in four tabs and their one height), sections 3.3 and 3.4 (the Sound
 tab's and the Time tab's rows) and section 5 (Real sand as the default).
+"(bridge design N)" means that section of [The bridge](design/bridge.md),
+the contract between the page and the store app's native shell.

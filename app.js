@@ -4,7 +4,8 @@
  * Conducts the physics, renderer, audio engine and motion sensors; owns the
  * wall-clock timer, the glass as a body you can move, turn and spin, the
  * controls, the Zen HUD, settings, real motion, wake-lock and PWA
- * registration.
+ * registration; and, in the store app, the page's half of the bridge to its
+ * native shell.
  * License: GPL-3.0-or-later.
  * ---------------------------------------------------------------------------
  */
@@ -97,6 +98,202 @@
   // picks the running glass up and keeps the duration chosen since (the boot's saves hold it).
   if (qt) try { history.replaceState(history.state, '', location.pathname + Store.unpreset(location.search) + location.hash); } catch (e) {}
   function save() { Store.save(settings); }
+
+  /* ======================================================================
+   *  The bridge
+   *
+   *  In the store app the page runs inside a native shell, and a few things
+   *  cross between the two: when the glass will end, the haptics, the look,
+   *  the settings, the app's going and coming. docs/design/bridge.md is the
+   *  contract, every message and every field; this is the page's half of it.
+   *
+   *   - Shell to page, before any script of the page runs: the native mode
+   *     object, window.HourglassNative. nativeMode() gives it checked, or
+   *     null: in a browser, and for an object with anything wrong in it.
+   *   - Page to shell: messages through the one handler,
+   *     window.webkit.messageHandlers.hourglass (shellPort). That handler is
+   *     the one test all of this stands behind: without it shellPort is
+   *     null, nothing here runs and nothing is added to the page.
+   *   - Shell to page, while it runs: the functions of window.Hourglass.shell
+   *     (at the foot of this file).
+   *
+   *  The page never waits for the shell and never needs an answer: a shell
+   *  that is gone, or a message it will not take, leaves the glass as the
+   *  web app has it.
+   * ==================================================================== */
+  var CONTRACT = 1;                  // the contract's version this page speaks: `v` in every message
+  var nativeSeen = readNative();
+  /** The native mode object as the shell gave it, checked: { contract, platform, version, build, osBuild, settings }, or null. */
+  function nativeMode() { return nativeSeen; }
+  /**
+   * window.HourglassNative, read once and trusted in nothing: each field of its type and its
+   * form, or the whole object counts as not there (null: the page is the web app). `osBuild` and
+   * `settings` may be left out (null here); a field the contract does not name is not read.
+   */
+  function readNative() {
+    try {
+      var o = window.HourglassNative, plain = Object.prototype.toString, out;
+      if (plain.call(o) !== '[object Object]') return null;
+      out = { contract: o.contract, platform: o.platform, version: o.version, build: o.build,
+              osBuild: o.osBuild === undefined ? null : o.osBuild, settings: o.settings === undefined ? null : o.settings };
+      if (typeof out.contract !== 'number' || out.contract !== Math.floor(out.contract) || out.contract < 1 || out.contract > 9999) return null;
+      if (typeof out.platform !== 'string' || !/^[a-z][a-z0-9]{1,15}$/.test(out.platform)) return null;
+      if (typeof out.version !== 'string' || !/^\d{1,4}(\.\d{1,4}){0,2}$/.test(out.version)) return null;
+      if (typeof out.build !== 'string' || !/^\d{1,9}(\.\d{1,9}){0,2}$/.test(out.build)) return null;
+      if (out.osBuild !== null && (typeof out.osBuild !== 'string' || !/^[0-9A-Za-z]{1,16}$/.test(out.osBuild))) return null;
+      // the settings the shell kept: the text of a settings message, as it was (JSON of one plain object)
+      if (out.settings !== null && (typeof out.settings !== 'string' || out.settings.length > 100000 ||
+          plain.call(JSON.parse(out.settings)) !== '[object Object]')) return null;
+      return Object.freeze(out);
+    } catch (e) { return null; }
+  }
+
+  var shellPort = null;              // the shell's message handler, or null: the page is in a browser
+  try {
+    shellPort = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.hourglass;
+    if (!shellPort || typeof shellPort.postMessage !== 'function') shellPort = null;
+  } catch (e) { shellPort = null; }
+
+  /** A message to the shell. Never throws: a shell that has gone, or will not take a value, stops nothing here. */
+  function tell(type, msg) {
+    msg.type = type; msg.v = CONTRACT;
+    try { shellPort.postMessage(msg); } catch (e) { /* (nothing to do: the page runs on as the web app does) */ }
+  }
+
+  /*
+   * The session: what the glass is doing and when it will end, as wall-clock times (ms since
+   * 1970, Date.now()'s). It is told from saveSession(), where every change of state ends, and
+   * from tickClock(), which sees an end that moves with no change of state: a turn, a glass on
+   * its side or a new glass being poured stops the clock (`held`), and sand poured in adds to it.
+   * A change of state, of a sequence's phase or of the glass itself is told at once. One of the
+   * hold, or of the times alone (by more than TELL_SLACK), at most once in TELL_EVERY: the next
+   * tick tells what was held back, and a page that goes away tells it first (shellFlush). A
+   * glass that runs undisturbed tells nothing between its start and its end.
+   *
+   * The end of a running glass is T.lastTick + T.rem: tickClock() takes from T.rem what it adds
+   * to T.lastTick, so the sum stands however long ago the last tick was, and moves only when the
+   * end does. A sequence's later phases follow from it, the turn after each rest counted at its
+   * length (seqAt does the same for a sequence nobody watches).
+   */
+  var TELL_SLACK = 250;              // ms: an end, or a time left, that has moved less than this is told as the same
+  var TELL_EVERY = 1000;             // ms: the least between two tellings of what only moves (the session's times, the settings)
+  var said = { state: '', held: false, phase: -1, gap: false, dur: 0, rest: 0, rounds: 0, long: 0, time: 0, at: -1e9 };
+  /** A running glass whose clock stands now: a new glass being poured, a turn under way, the glass on its side (tickClock). */
+  function clockHeld() { return !!sweep || (!seq.gap && clockStands()); }
+  /**
+   * ms from the last tick to the end of the glass (a sequence: of its last phase), for a glass
+   * that runs or is paused. Into `list`, when given, each phase of a sequence still to end, as
+   * pairs: its number, then ms from the last tick to its end.
+   */
+  function sessionLeft(list) {
+    var last = 2 * seq.rounds - 1, i = seq.phase, turn = SEQ_SETTLE + SEQ_TURN, t;
+    if (!seq.rest || i > last) return Math.max(0, T.rem);          // (a plain glass; a sequence that ended and was given sand)
+    if (seq.gap) {
+      // between a rest and the next work the glass turns itself over (paused there, the turn starts over)
+      t = T.state === 'running' ? Math.max(0, seq.gap + turn - T.lastTick) : turn;
+      i++; t += phaseMs(i);
+    } else t = Math.max(0, T.rem);
+    for (;;) {
+      if (list) list.push(i, t);
+      if (i >= last) return t;
+      if (i & 1) t += turn;                                        // (a turn follows each rest but the last)
+      i++; t += phaseMs(i);
+    }
+  }
+  /** The session told to the shell, if it has changed (above). `away`: the page is going, so what was held back is told now. */
+  function tellSession(away) {
+    var state = T.state, held = state === 'running' && clockHeld(), going = state === 'running' && !held;
+    var left = state === 'running' || state === 'paused' ? sessionLeft(null) : 0, time = going ? T.lastTick + left : left;
+    var s = said, t = performance.now();
+    if (state === s.state && seq.phase === s.phase && !!seq.gap === s.gap && T.durationMs === s.dur &&
+        seq.rest === s.rest && seq.rounds === s.rounds && seq.long === s.long) {
+      if (held === s.held && Math.abs(time - s.time) <= TELL_SLACK) return;
+      if (!away && t - s.at < TELL_EVERY) return;
+    }
+    s.state = state; s.held = held; s.phase = seq.phase; s.gap = !!seq.gap; s.dur = T.durationMs;
+    s.rest = seq.rest; s.rounds = seq.rounds; s.long = seq.long; s.time = time; s.at = t;
+    var at = Date.now(), last = 2 * seq.rounds - 1, list = [], phases = [], k, i;
+    if (going && seq.rest) sessionLeft(list);
+    for (k = 0; k < list.length; k += 2) {
+      i = list[k];
+      phases.push({ kind: (i & 1) ? (i === last && seq.long ? 'long' : 'rest') : 'work', round: (i >> 1) + 1,
+                    endsAt: Math.round(T.lastTick + list[k + 1]) });
+    }
+    tell('session', {
+      at: at, state: state, held: held, durationMs: T.durationMs, rounds: seq.rest ? seq.rounds : 1,
+      remainingMs: Math.round(going ? Math.max(0, time - at) : left), endsAt: going ? Math.round(time) : null, phases: phases
+    });
+  }
+
+  /*
+   * The end the shell has signalled itself (a notification, while the phone was locked): the page
+   * then rings no bowl for it, begins no rings and asks for no buzz. The shell says so with the
+   * end's time, the `endsAt` it was told, and the call may land before the page has found that
+   * end (finish() asks shellSignalled) or after (what finish() began is stopped here, and a bowl
+   * still to ring, bowlOwed, is not rung: audio.onstate). Another end than the one named rings as ever.
+   */
+  var END_SLACK = 2000;              // ms: the end the shell names and the end the page finds are the same end within this
+  var shellEnd = 0;                  // the time of the end the shell has signalled (0: none)
+  function shellSignalled(at) { return shellEnd > 0 && Math.abs(at - shellEnd) <= END_SLACK; }
+  function endSignalled(at) {
+    if (typeof at !== 'number' || !(at > 0) || at > Date.now() + END_SLACK) return false;   // (no time, or one still to come: refused)
+    shellEnd = at;
+    if (T.state === 'done' && shellSignalled(bowlEnd - BOWL_AT)) { ringsStop(true); audio.stopChime(); }
+    return true;
+  }
+
+  /*
+   * Haptics. With a shell the page asks it for every tap buzz() is asked for, and plays none
+   * itself: no vibration, and no switch under the finger (HAPTIC_TAPS). A pattern is ms on, off,
+   * on ... as navigator.vibrate takes it. At most one in BUZZ_EVERY: one asked for sooner is
+   * dropped, not kept for later (a tick that comes late is worse than none). The end of a glass
+   * is always told, with its time (`endAt`), so that a shell that signalled that end can leave it out.
+   */
+  var BUZZ_EVERY = 50, buzzAt = -1e9;
+  function tellBuzz(pattern, endAt) {
+    var t = performance.now(), msg;
+    if (endAt === undefined && t - buzzAt < BUZZ_EVERY) return;
+    buzzAt = t;
+    msg = { pattern: typeof pattern === 'number' ? [pattern] : pattern.slice() };
+    if (endAt !== undefined) msg.endAt = Math.round(endAt);
+    tell('buzz', msg);
+  }
+
+  /** The look in use, told when it changes (showLook): 'light' or 'dark', and the page's colour behind the glass. */
+  var lookTold = '';
+  function tellLook(look) {
+    if (look === lookTold) return;
+    lookTold = look;
+    tell('look', { look: look, background: LOOK_PAGE[look][0] });
+  }
+
+  /*
+   * The settings, as the store wrote them (its onsave: only a save that was written), for the
+   * shell to keep: the JSON text, which it hands back as it was in the native mode object. The
+   * first at once, then at most one in TELL_EVERY, the latest (a slider saves at every step); a
+   * page that goes away tells the last first (shellFlush). The same text is not told twice.
+   */
+  var keptText = null, keptTold = null, keptAt = -1e9, keptTimer = 0;
+  function tellSettings(text) {
+    keptText = text;
+    if (keptTimer) return;
+    var wait = TELL_EVERY - (performance.now() - keptAt);
+    if (wait <= 0) settingsNow(); else keptTimer = setTimeout(settingsNow, wait);
+  }
+  function settingsNow() {
+    clearTimeout(keptTimer); keptTimer = 0;
+    if (keptText === null || keptText === keptTold) return;
+    keptTold = keptText; keptAt = performance.now();
+    tell('settings', { json: keptText });
+  }
+  if (shellPort) Store.onsave = tellSettings;
+
+  /** The page is going away (hidden, closing, or the shell says so): whatever was held back is told now. */
+  function shellFlush() {
+    if (!shellPort) return;
+    tellSession(true);
+    settingsNow();
+  }
 
   /* ======================================================================
    *  Engines
@@ -237,6 +434,7 @@
    * phone sleeps, so the glass is right when you come back to it.
    */
   function tickClock() {
+    if (shellPort) tellSession(false);         // the store app: an end that has moved since it was last told (The bridge)
     var now = Date.now(), d = now - T.lastTick;
     T.lastTick = now;
     if (d > 1500) back = true;                 // frames and timers stopped: we were asleep
@@ -247,14 +445,21 @@
       if (document.hidden || (back && now - seq.gap > SEQ_SETTLE + SEQ_TURN + 1500)) phaseEnd(now - seq.gap);
       return;
     }
-    // on its side (real motion) the neck cannot flow, so time stands still too; not in a rest, which
-    // no sand times (from 1.25.0 the glass stands through it, its sand below: only the clock counts)
-    if (flip.active || (!resting() && grav.on && sim.gy < 0.7)) return;
+    if (clockStands()) return;
     T.rem -= d;
     if (T.rem <= 0) {
       if (seq.rest && seq.phase < 2 * seq.rounds - 1) phaseEnd(-T.rem);
       else { var over = -T.rem; T.rem = 0; finish(over); }
     }
+  }
+
+  /**
+   * A glass that is being turned stands still on the clock, and so does one on its side.
+   */
+  function clockStands() {
+    // on its side (real motion) the neck cannot flow, so time stands still too; not in a rest, which
+    // no sand times (from 1.25.0 the glass stands through it, its sand below: only the clock counts)
+    return flip.active || (!resting() && grav.on && sim.gy < 0.7);
   }
 
   /**
@@ -437,11 +642,14 @@
     // a sleep), so that the next is never crowded on it; Until a tap still ends 10 minutes after the end
     bowlEnd = endWall - (over > 0 ? over : 0) + BOWL_AT;
     ringsBegin(endWall + BOWL_AT, bowlEnd);
+    // the store app: an end its shell has signalled already (the phone was locked) has no bowl, no rings and no buzz here
+    var told = shellSignalled(bowlEnd - BOWL_AT);
+    if (told) ringsStop();
     setState('done');
-    audio.chime(BOWL_AT / 1000);     // after the last grain has landed
+    if (!told) audio.chime(BOWL_AT / 1000);     // after the last grain has landed
     audio.end(BOWL_AT / 1000);       // the stream flows on to the bowl, then recedes under it
-    bowlOwed = audio.ready && !audio.isRunning();   // (a stopped context plays nothing: the bowl rings once it runs again)
-    buzz([16, 110, 16, 110, 42]);
+    bowlOwed = !told && audio.ready && !audio.isRunning();   // (a stopped context plays nothing: the bowl rings once it runs again)
+    if (!told) buzz([16, 110, 16, 110, 42], bowlEnd - BOWL_AT);
     setTimeout(syncWakeLock, END_AWAKE + 100);
   }
 
@@ -2439,6 +2647,7 @@
     } else if (!lookFade.anim) lookMetas(0, look);
     if (btnLook) btnLook.setAttribute('aria-pressed', light ? 'true' : 'false');
     checkOne('#looks [data-look]', 'look', settings.background);
+    if (shellPort) tellLook(look);                     // the store app: its shell paints what lies around the page (The bridge)
     // Daytime: again at the next 7:00 or 19:00 (and whenever the app comes back to the front, below),
     // and every 10 s while it is open: a timer counts the time gone by, not the clock, so a clock set by
     // hand or a new time zone (after a flight) would leave it hours early or late
@@ -2758,13 +2967,16 @@
    * to flip and the phone ticks. One tick a tap. What happens without a
    * tap cannot tick there: the end of a glass, a landing, a crack from
    * shaking, anything while a finger drags (on iOS 18 to 26.4 the hidden
-   * switch still answers as that finger lifts).
+   * switch still answers as that finger lifts). In the store app none of
+   * this is used: every pattern goes to the shell, which has the phone's
+   * own haptics (The bridge), and no label is laid over anything.
    */
-  var HAPTIC_TAPS = !navigator.vibrate && ('ontouchstart' in window || navigator.maxTouchPoints > 0);
+  var HAPTIC_TAPS = !shellPort && !navigator.vibrate && ('ontouchstart' in window || navigator.maxTouchPoints > 0);
   var gestureUntil = 0, tickWanted = 0;
   var tapOn = null, tapX = 0, tapY = 0, tapAt = 0;   // the label under the finger of a tap in the making
-  function buzz(pattern) {
+  function buzz(pattern, endAt) {
     if (!settings.haptics) return;
+    if (shellPort) { tellBuzz(pattern, endAt); return; }   // the store app: its shell plays it (The bridge; endAt: the end of a glass, its time)
     if (navigator.vibrate) { try { navigator.vibrate(pattern); } catch (e) {} return; }
     var now = performance.now();
     if (tapOn && now - tapAt < 1000) { tickWanted = now; return; }   // the tap's own switch answers, at its click
@@ -2921,6 +3133,7 @@
   // is the glass itself: its cracks, gold seams and lost sand.
   var SKEY = 'hourglass.session.v1', lastSave = 0;
   function saveSession() {
+    if (shellPort) tellSession(false);                 // the store app: its shell is told too (The bridge)
     try {
       if (T.state === 'idle') { localStorage.removeItem(SKEY); return; }
       if (T.state === 'running') tickClock();          // the time as of now, not as of the last frame
@@ -4970,27 +5183,36 @@
       soundAway = false; bowlOwed = false;
     } else if (state !== 'closed') soundAway = true;
   };
-  document.addEventListener('visibilitychange', function () {
-    if (realEng) realEng.setHidden(document.hidden);   // Real sand: no GPU work while hidden (catch-up on return)
-    if (document.hidden) realAway = true;              // (a start that fails meanwhile is tried again in view)
+  /**
+   * The page goes away (`away`) or comes back: hidden and shown again, as the browser says it
+   * (visibilitychange), and in the store app as its shell says it too, which may know sooner or
+   * where the browser's event does not come (window.Hourglass.shell, The bridge). Either may be
+   * said twice, or by both: nothing here minds.
+   */
+  function comeOrGo(away) {
+    if (realEng) realEng.setHidden(away);   // Real sand: no GPU work while hidden (catch-up on return)
+    if (away) realAway = true;              // (a start that fails meanwhile is tried again in view)
     else realWatchFrom(performance.now());             // (the watchdog counts only time in view)
-    if (document.hidden) endSweep();     // (a glass being made new is made at once)
-    if (!document.hidden) back = true;   // before tickClock: an end found on return is not held
+    if (away) endSweep();     // (a glass being made new is made at once)
+    if (!away) back = true;   // before tickClock: an end found on return is not held
     tickClock();
-    if (document.hidden) {
+    if (away) {
       backgroundHold();
       pourEnd();
       cancelGesture();                 // a hand on the glass lets go
       finishTurn();                    // and a turn under way is set down at once
       saveSession();
+      shellFlush();                    // (the store app: its shell has the glass's last word before the page stops)
     } else {
       lastFrame = performance.now(); acc = 0; dirty = true;
       motion.reset();                  // stale sensor history is not felt on return
     }
     breathStep(true);                  // away: no timers; back: the breath the clock says it is
     syncWakeLock();
-  });
+  }
+  document.addEventListener('visibilitychange', function () { comeOrGo(document.hidden); });
   window.addEventListener('pagehide', saveSession);
+  window.addEventListener('pagehide', shellFlush);
   // rAF sleeps in a hidden tab; the clock (and the completion bowl) must not.
   setInterval(function () {
     if (!document.hidden) return;
@@ -5856,6 +6078,38 @@
   }
   versionLine();
 
+  /*
+   * What the store app's shell calls (docs/design/bridge.md, "Shell to page"), as
+   * window.Hourglass.shell; made only where the shell's handler is (The bridge). Each returns true
+   * when it was taken, false when what it was given was refused.
+   */
+  /** The app has left the screen: what the page does when it is hidden, and the shell has its last word. */
+  function wentAway() { comeOrGo(true); return true; }
+  /**
+   * The app is on the screen again: what the page does when it is shown again, done here too
+   * because the browser's own event may come late or not at all: the clock caught up, Daytime's
+   * look looked at again, and the sound brought back.
+   */
+  function cameBack() {
+    comeOrGo(false);
+    if (settings.background === 'hours') showLook();
+    audio._recover();
+    return true;
+  }
+  /** A call, an alarm or another app's sound has ended: the sound engine's context is asked to run again (audio.onstate brings the sound in). */
+  function interruptionEnded() { audio._recover(); return true; }
+  /**
+   * A Home Screen quick action, with the app already open: a new plain glass of `ms`, waiting
+   * for Start whatever the glass was doing, as a launch at "./?t=" gives. A length that is no
+   * number, or outside what a glass can be (10 s to 99:59), is refused.
+   */
+  function quickAction(ms) {
+    if (typeof ms !== 'number' || !(ms >= 10000 && ms <= 5999000)) return false;
+    settings.longMs = 0; settings.pattern = '';         // (as a quick pill: no pattern goes with it)
+    setDuration(ms, 0, 1, false);
+    return true;
+  }
+
   // A small handle for the curious (and for automated tests).
   window.Hourglass = {
     renderer: renderer, audio: audio, timer: T, flip: flip, stats: S, seq: seq,
@@ -5890,6 +6144,12 @@
   });
   window.Hourglass.attachRealSand = attachRealSand;
   window.Hourglass.realSandReport = realReport;
+  // the native mode object, checked (null in a browser); and, in the store app, what its shell calls
+  window.Hourglass.native = nativeMode();
+  if (shellPort) {
+    window.Hourglass.shell = { wentAway: wentAway, cameBack: cameBack, interruptionEnded: interruptionEnded,
+                               quickAction: quickAction, endSignalled: endSignalled };
+  }
   loadRealSand();
   Object.defineProperty(window.Hourglass.debug, 'mpg0', {
     get: function () { return T.mpg0; }, enumerable: true
