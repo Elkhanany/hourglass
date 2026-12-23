@@ -147,7 +147,9 @@ jobs:
       # then stand in the log. A test that hangs is stopped after thirteen minutes: the smoke
       # test's own waits come to about eleven when all goes wrong, and it must live to say what
       # the page showed. The whole log is folded away and kept as a file; under it stand the
-      # results and the errors alone, kept as summary.txt too.
+      # results and the errors alone, kept as summary.txt too. An error is "error: " at the start
+      # of a line or after a colon ("<file>:<line>: error: ", "xcodebuild: error: "): the web view
+      # writes lines of its own that end in ", error: (null)" and mean nothing here.
       - name: Build and test
         timeout-minutes: 35
         run: |
@@ -166,7 +168,7 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             2>&1 | tee "$RESULTS/xcodebuild.log" || status=$?
           echo "::endgroup::"
-          grep -E "error: |^Test [Cc]ase .* (passed|failed|skipped)|^\*\* .* \*\*|^Testing failed" \
+          grep -E "(^|: )[[:space:]]*([Ff]atal )?error: |^Test [Cc]ase .* (passed|failed|skipped)|^\*\* .* \*\*|^Testing failed" \
             "$RESULTS/xcodebuild.log" | awk '!seen[$0]++' | tee "$RESULTS/summary.txt" || true
           exit $status
 
