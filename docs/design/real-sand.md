@@ -32,7 +32,7 @@ in the sections named here:
 Those sections give each change in short; how it works, and what was
 measured, is in [How it works](../engines.md) ("Real sand under the same
 light", "A lost device"). The figures of sections 8 and 9 are those of
-builds 7 and 8, as each says there, and were not taken again.
+builds 6 to 8, as each says there, and were not taken again.
 
 Tune's **Real sand** row went in 1.22.0, and so did the line at the foot of
 the Sand tab that took over the row's words while the classic sand stood in
@@ -600,10 +600,10 @@ the buffer has no room, and the app says the glass is full.
   they come to rest, trading tones in equal numbers each way, so each bulb
   keeps its count of each tone. This runs for 4 s after the turn.
 - **Poured sand** comes in layers of its own, each in the other tone.
-- **The switch, on or off:** the CPU Sim is brought to the ledger's counts and
-  lays its strata (or forgets them); then every point takes the tone of the
-  CPU's grain at its depth in its column, through a transfer that moves
-  nothing (a readback, re-toned, uploaded), behind the app's soft
+- **The layers switch, on or off:** the CPU Sim is brought to the ledger's
+  counts and lays its strata (or forgets them); then every point takes the
+  tone of the CPU's grain at its depth in its column, through a transfer
+  that moves nothing (a readback, re-toned, uploaded), behind the app's soft
   cross-fade.
 
 Seed bits: 0-7 the palette entry (bit 7 the tone), 8 fresh, 9 the fresh

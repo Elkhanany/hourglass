@@ -1,9 +1,9 @@
 # Architecture
 
 The files and how they fit together: the layout, the controller, the page
-and its look, the offline cache, running and deploying the app, the
-rules every release follows, and the branches that are parked. How the sand, the glass, the motion and the
-sound work is in [How it works](engines.md).
+and its look, the offline cache, running and deploying the app, the rules
+every release follows, and the branches that are parked. How the sand, the
+glass, the motion and the sound work is in [How it works](engines.md).
 
 ## Project structure
 
@@ -33,8 +33,8 @@ realsand/                   the GPU sand engine: the sand lab's, and the app's s
 lab/sand/                   the sand lab, a test page that is not the app
 icons/                      app icons and iPhone launch screens (icons/splash)
 docs/                       the guide, how it works, the architecture, the tests and their full runs, and the designs
-CHANGELOG.md                every release, newest first, and what it changed (see Releasing)
 docs/images/                the pictures in the README and the install screenshots
+CHANGELOG.md                every release, newest first, and what it changed (see Releasing)
 tools/icons.html            regenerates the icons from one SVG
 tools/audio-identity.js     run by hand: shows that a change to sound/audio.js changed no sound
 tools/split-physics.js      run by hand: cuts a physics.js of a branch from before the split into the pieces
