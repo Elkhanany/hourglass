@@ -121,7 +121,7 @@ What the page does with it:
   comes to ask asks `bundled()`, which is true when it gives an object.
   The same value is on the page's handle as `window.Hourglass.native`, for
   a look in the inspector and for the tests.
-- Bundled, two things read otherwise than in a browser:
+- Bundled, these read or go otherwise than in a browser:
   - **The version line**, at the foot of Tune's Sand tab, is the page's
     own release (`index.html`'s `hourglass-version`) and `build`, and
     nothing more: "Version 1.26.0 · build 42". No service worker is asked:
@@ -138,11 +138,29 @@ What the page does with it:
     `app.js` is then not there to ask, they test `window.HourglassNative`
     themselves, field by field as `readNative()` does. The two tests are
     held to the same answers (`check-shell`).
+  - **No service worker is registered**, whatever the bundle is served
+    over. This is a rule of the contract: the files come with the app, and
+    a worker would go on answering with the last release's files after the
+    app was updated, with nothing on the page to show it.
+  - **The sand engine's view**, where the engine's files do not match the
+    page (a bundle put together wrong), says that Real sand cannot start in
+    this version of the app. In a browser it says that an update is on its
+    way. The report it copies has the page's release, and in `native` the
+    shell's `version` and `build` (`null` in a browser).
+  - **"Try again"** in that view loads the page again with or without a
+    connection: the bundle answers. In a browser with no connection and no
+    worker it says so and loads nothing.
 - Nothing else follows from it yet: see section 6 for what is to come.
 
+The object is set at **every** load of the page, not once in a run of the
+app: the page may load itself again (4.5). `settings` is then the latest
+text the shell was sent, not the one it had when the app was opened. (A
+user script holds the text it was made with: put a new one in its place
+when a `settings` message comes.)
+
 What the shell may assume: the page never writes to the object, and reads
-it only as it starts (once in `app.js`, and once more in the last lines of
-`index.html` when the page could not start).
+it only as it starts (at each load once in `app.js`, and once more in the last
+lines of `index.html` when the page could not start).
 
 ## 4. Page to shell: messages
 
@@ -178,12 +196,15 @@ made: an object as a dictionary, an array as an array, a number as a number
 
 At the launch the shell receives one `look`, one `session` (a glass that
 waits, or the glass the page found from its last run: running, paused or
-done) and one `settings`, and often a second `settings` about a second
-later. It must not count on the order of the first three. On a new
-install, where the page shows the first launch's four tips (from 1.26.0),
-one more `settings` follows as the first tip shows: the page keeps that
-they were shown (`hintTips`). A tip is told in no other way: it is words
-on the page, asks for no `buzz` and changes nothing of the `session`.
+done) and one `settings`, and one or two more `settings` in the first
+three seconds or so (what the page finds out as it starts is saved, a
+second apart at least). It must not count on the order of the first
+three. On a new install, where the page shows the first launch's four tips
+(from 1.26.0), one more `settings` follows as the first tip shows: the page
+keeps that they were shown (`hintTips`). A tip is told in no other way: it is
+words on the page, asks for no `buzz` and changes nothing of the `session`.
+Every load of the page is a launch in this sense, the page's own reloads too
+(4.5).
 
 ### 4.1 `session`: what the glass is doing, and when it will end
 
@@ -191,10 +212,10 @@ on the page, asks for no `buzz` and changes nothing of the `session`.
 |---|---|---|
 | `at` | number | when this was written: a time |
 | `state` | string | `"idle"`: a glass waits, not started. `"running"`. `"paused"`. `"done"`: it has run out |
-| `held` | boolean | `true` only while `running` with the clock standing still: the glass is being turned over, lies on its side (Real motion), or is being made new. No end is known then |
+| `held` | boolean | `true` only while `running` with the clock standing still: the glass is being turned over, lies on its side (Real motion), or is being made new (Reset, another length, `quickAction`: about a second). No end is known then |
 | `durationMs` | number | the length the glass is set to (in a sequence: of each work), 10,000 to 5,999,000 |
 | `rounds` | number | 1 for a plain glass; a sequence's rounds, 1 to 12 |
-| `remainingMs` | number | `running` or `paused`: what the clock still has to run to the end (a sequence: to the end of its last phase, the turns between counted). 0 when `idle` or `done` |
+| `remainingMs` | number | `running` or `paused`: what the clock still has to run to the end (a sequence: to the end of its last phase, the turns between counted). 0 when `idle` or `done`. While a new glass is being made it is that glass's whole run, as `durationMs` is its length, and nothing of the old one's |
 | `endsAt` | number, or `null` | the expected end, a time: when the glass (a sequence: its last phase) runs out if nothing more is done to it. A number only while `running` and not `held`; then `at + remainingMs` is `endsAt` |
 | `phases` | array | a sequence, `running` and not `held`: one entry for each phase still to end, in order, 24 at most; the last entry's `endsAt` is the message's own. Empty otherwise: a plain glass, and any glass that is idle, paused, held or done |
 
@@ -253,7 +274,9 @@ What the shell may assume:
   that is the one that holds.
 - `held: true` means the page itself does not know the end: a glass on its
   side stays so, its time standing still, for as long as it lies there.
-  Nothing should be scheduled for it. The same goes for `paused`, `idle`
+  Nothing should be scheduled for it. A glass being made new is held for
+  about a second; what comes of it, a glass that waits or one that runs,
+  is told next. The same goes for `paused`, `idle`
   and `done`.
 - A sequence's own turn, when somebody watches it, takes as long as it
   takes to draw: the work after it may begin a little later than `phases`
@@ -306,7 +329,7 @@ the status bar's ink, and the colour behind the web view.
 
 | Field | Type | |
 |---|---|---|
-| `json` | string | the settings as the page wrote them to its own storage: the JSON text of one object, about 1.5 KB |
+| `json` | string | the settings as the page wrote them to its own storage: the JSON text of one object, about 1 KB |
 
 The keys are the records of `app/settings.js`: 51 of them in 1.26.0, the
 last `hintTips`, the page's own note that the first launch's tips were
@@ -320,10 +343,37 @@ only then (a save the storage refused is not told, so the shell's copy
 stays the last that was written). The first at once; after that at most
 one a second, always the latest text (a slider saves at every step). As
 the page goes away, what was held back is sent at once. The same text is
-not sent twice.
+not sent twice in one load of the page; a page that loads again sends it
+again (4.5).
 
 What the shell may assume: the last `settings` it received is what the
 page will read at its next launch.
+
+### 4.5 The page loads itself again
+
+The page calls `location.reload()` in three places, each at something the
+person did, the running glass saved first:
+
+- another **Grain** in Tune (the classic sand's; hidden while Real sand
+  runs);
+- **Use this shape** in Tune's Glass tab;
+- **Try again** in Sand engine, after a start of Real sand that failed.
+
+The web view may load it again too (after its process has ended, for
+one). For the shell every load is a launch inside one run of the app:
+
+- The reload must be allowed: a navigation policy that lets only the first
+  load through would refuse it. Refused, the page shows its glass again 5 s
+  later and asks the person to close the app and open it again.
+- `sessionStorage` must live through it: the page keeps a note there
+  (`hourglass.openNow`) of the sheet to open again.
+- The native mode object must be there again, with the latest `settings`
+  (section 3).
+- `window.Hourglass.shell` is gone until the new page has started. The
+  guard of section 5 covers that.
+- The launch's messages come again: the `look`, the `session` (a running
+  glass has the end it had), and the `settings`, with the very text sent
+  before it if nothing changed.
 
 ## 5. Shell to page: the calls
 
@@ -384,7 +434,8 @@ A Home Screen quick action, with the app already open.
 | `durationMs` | number | the glass's length in ms, 10,000 to 5,999,000 (10 s to 99:59) |
 
 The page makes a new plain glass of that length (no rest, no rounds, no
-pattern) and leaves it waiting for **Start**, whatever the glass was
+pattern), the length rounded to a whole second, and leaves it waiting for
+**Start**, whatever the glass was
 doing: what a launch at `./?t=<seconds>` gives, which is how a quick
 action opens the app when it is not running. Anything but a number in
 that range is refused, and the glass is left as it is.
@@ -414,7 +465,11 @@ within 2 s of each other. For that end, and no other:
 The call may come before or after the page finds the end; both are
 allowed for, because on a return the page may run before the shell's call
 reaches it. An end other than the one named rings as ever. A value that
-is no number, not above 0, or more than 2 s in the future is refused.
+is no number, not above 0, or more than 2 s in the future is refused: an
+end cannot be spoken for in advance, since the glass may yet be paused,
+turned or given sand, and a word that held then would leave its end
+silent. Within the last 2 s the call is taken, and a page that still runs
+then finds that end in silence (5.6).
 
 ### 5.6 A locked phone, step by step
 
@@ -431,6 +486,27 @@ is no number, not above 0, or more than 2 s in the future is refused.
    back and calls `cameBack()`. The glass runs on, and rings its own bowl
    at E.
 
+**This holds only where the page stops in the background** (step 3). A page
+that is hidden and still runs finds the end itself, at E: it asks for its
+bowl, begins its rings and sends the end's `buzz`. That is so in the few
+seconds before the system stops the app, and for as long as a shell keeps
+it running (background audio, for one). A notification at E would then be
+a second signal for the same end. So a shell that is itself still running
+as E comes, with the page alive, chooses one of the two:
+
+- **The page signals.** The shell takes its notification for E back (or,
+  if it means to keep the page running, schedules none) and leaves the end
+  to the page.
+- **The shell signals.** It keeps its notification and calls
+  `endSignalled(E)` in the last 2 s before E, not sooner (sooner is
+  refused). The page is then silent for that end.
+
+For the earlier ends in `phases` there is only the first way: the page
+rings its soft bowl at each phase's end that it finds as it happens, and
+no call silences that. A shell that keeps the page running schedules
+nothing for them. A shell whose page was stopped before E does as the
+steps say, though the page may have run on for some seconds.
+
 ## 6. What is not in the contract yet
 
 Said plainly, so that nobody builds on it:
@@ -443,13 +519,9 @@ Said plainly, so that nobody builds on it:
   The support address is to be added to its words once there is one: the
   place is marked `SUPPORT ADDRESS` in `app.js`'s `updating()` and in the
   last lines of `index.html`, which hold the same words.
-- **Being bundled does not stop the service worker's registration.** The
-  page registers its worker wherever it is served over `http:` or `https:`,
-  as in a browser, and nowhere else. A shell that serves the bundle under a
-  scheme of its own gets none; one that served it over `http:` or `https:`
-  would get one, which the version line then would not ask.
-- **Only those two wordings follow from the native mode object.** The rows
-  about motion, about headphones and about Zen read as in a browser.
+- **Only the wordings of section 3 follow from the native mode object.**
+  The rows about motion, about headphones and about Zen read as in a
+  browser.
 - **Only the end of the glass can be signalled.** A phase end of a
   sequence that the shell signalled is not told to the page: back within
   10 s of it, the page still rings its soft bowl.
@@ -460,13 +532,33 @@ Said plainly, so that nobody builds on it:
 - **No word from the page that it has started, or could not.** The first
   `session` is the nearest thing; a page that could not start sends
   nothing.
-- **No request for a reload**, for a sound that will not come back.
+- **No request to the shell for a reload**, for a sound that will not come
+  back. (The page's own reloads are in 4.5.)
 - **The running glass is not kept by the shell.** `session` is for
   scheduling, not for bringing a glass back: that is the page's own saved
   session.
 - **Motion, its permission, and the sound's audio session** are the page's
   alone.
 - **One platform.** `platform` is `"ios"`; nothing reads it yet.
+
+### What the page asks of the web view
+
+No message carries these. A shell that leaves one out has a page with
+something dead in it, and no word of it:
+
+- **The engine's modules are served as JavaScript.** The files that end in
+  `.mjs` (`realsand/`) are ES modules: they load only under a JavaScript
+  content type, `text/javascript`. Under any other Real sand never starts;
+  the classic sand runs, Sand engine says that the sand engine could not
+  be loaded, and after three launches the page no longer asks for it until
+  the person taps **Try again** there.
+- **The page's own reloads are allowed**, and `sessionStorage` lives
+  through them (4.5).
+- **The one outside link opens in the system browser.** It is the
+  source's address in About and licences, an `https:` link with
+  `target="_blank"`. A web view opens no new window by itself: the shell
+  is asked for one (`WKUIDelegate`), opens the address in the system
+  browser and gives no window. The page never leaves the app.
 
 ## 7. What only a phone can show
 
@@ -478,6 +570,8 @@ These are open until a shell runs on a phone:
 - whether the web view sends `visibilitychange` at all, and whether
   `cameBack()` and `interruptionEnded()` bring the sound back without a
   touch;
+- how long the page runs on after the app has gone to the background, and
+  whether its bowl is heard there (5.6);
 - how each `buzz` should feel;
 - whether the first frame is in the right look;
 - whether closing the app and opening it again, as the note of a page that
@@ -494,12 +588,15 @@ These are open until a shell runs on a phone:
   `onsave` (`app/settings.js`), `finish()` (an end already signalled) and
   `comeOrGo()` (hidden and shown). The calls are at the foot of the file,
   with the handle.
-- What asks `bundled()`: `versionLine()` and the pre-flight's `updating()`
-  in `app.js`; the last lines of `index.html` have a test of their own.
+- What asks `bundled()`: `versionLine()`, the pre-flight's `updating()`,
+  the worker's registration, and for the sand engine's view `engineWord()`,
+  `engineAgain()` and `loadAgain()` (the page's own reload), in `app.js`; the
+  last lines of `index.html` have a test of their own.
 - `tools/test/app-bridge.test.js`: the stub and the checks, each with a
   copy of the page that must fail it; its `tips` group is a new install in
   the shell, where the first launch's tips show.
-- `tools/test/app-bundled.test.js`: the version line and the note with the
-  native mode object stubbed, and without it; `tools/test/check-shell.test.js`
+- `tools/test/app-bundled.test.js`: the version line, the note, the worker
+  and the sand engine's view with the native mode object stubbed, and
+  without it, and a reload that is refused; `tools/test/check-shell.test.js`
   holds the two tests of the object to the same answers
   (`tools/test/lib/native-table.js` is the table both are tried on).
