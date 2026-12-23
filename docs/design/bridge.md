@@ -179,7 +179,11 @@ made: an object as a dictionary, an array as an array, a number as a number
 At the launch the shell receives one `look`, one `session` (a glass that
 waits, or the glass the page found from its last run: running, paused or
 done) and one `settings`, and often a second `settings` about a second
-later. It must not count on the order of the first three.
+later. It must not count on the order of the first three. On a new
+install, where the page shows the first launch's four tips (from 1.26.0),
+one more `settings` follows as the first tip shows: the page keeps that
+they were shown (`hintTips`). A tip is told in no other way: it is words
+on the page, asks for no `buzz` and changes nothing of the `session`.
 
 ### 4.1 `session`: what the glass is doing, and when it will end
 
@@ -493,7 +497,8 @@ These are open until a shell runs on a phone:
 - What asks `bundled()`: `versionLine()` and the pre-flight's `updating()`
   in `app.js`; the last lines of `index.html` have a test of their own.
 - `tools/test/app-bridge.test.js`: the stub and the checks, each with a
-  copy of the page that must fail it.
+  copy of the page that must fail it; its `tips` group is a new install in
+  the shell, where the first launch's tips show.
 - `tools/test/app-bundled.test.js`: the version line and the note with the
   native mode object stubbed, and without it; `tools/test/check-shell.test.js`
   holds the two tests of the object to the same answers

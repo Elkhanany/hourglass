@@ -1767,7 +1767,7 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   native shell ([the bridge](design/bridge.md)), against a stub: the one
   message handler the contract names, which keeps what it is sent, and a
   native mode object, both set before any script of the page runs
-  (`--only native,session,sand,sequence,end,calls,told,throws,nohandler`).
+  (`--only native,session,sand,sequence,end,calls,told,tips,throws,nohandler`).
   `native`: the object is read at the launch, whole and frozen; some forty
   damaged ones (a wrong type, a wrong form, a getter that throws) count as
   not there, and it is read with or without the handler. `session`: the
@@ -1789,7 +1789,16 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   for a save that was not written, the last told as the page goes) and the
   haptics (a tap's pattern, at most one in 50 ms, none with Haptics off,
   never the page's own vibration, no switch over the controls on an
-  iPhone's shape), every message of the contract's form. `throws`: a
+  iPhone's shape), every message of the contract's form. `tips`: a new
+  install in the shell (`rawStorage` `{}`: every other page of the suite
+  holds the save the harness seeds, and is shown no tip), where the first
+  launch's four tips show, the first left to go by itself and the others
+  sent off by a key: the shell is asked for no buzz, the session is told
+  once, at the launch, and by no tip, and the settings are told with
+  `hintTips` false until the first tip shows and true from then on, the
+  last told the text in the page's storage (the controls: a tip that ticks
+  as it shows, a first tip that starts the glass, a page that does not keep
+  that the tips were shown). `throws`: a
   handler that throws at every message breaks nothing. `nohandler`: without
   the handler nothing is posted, the page's own haptics are used, and the
   page adds nothing to `window` or to its handle beyond what the contract

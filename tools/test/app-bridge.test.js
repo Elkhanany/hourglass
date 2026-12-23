@@ -32,6 +32,12 @@
  *              Haptics off, at most one in 50 ms, never the page's own vibration, and on an
  *              iPhone's shape no switch laid over the controls; every message of the contract's
  *              form
+ *   tips       a new install in the shell (nothing saved), where the first launch's four tips
+ *              show: a tip is words and no tap, so the shell is asked for no buzz; the session is
+ *              told once, at the launch, and no tip tells it again; and the settings, told with
+ *              hintTips false until the first tip shows, are told with it true from then on, as
+ *              the store wrote them. (Every other page of this suite holds a save, as the harness
+ *              seeds one, and is shown no tip)
  *   throws     a handler that throws at every message: the glass starts, pauses, ends and rings
  *              as ever, and a page that meets it from its first message starts
  *   nohandler  without the handler nothing is posted, nothing is asked of window.webkit but that
@@ -42,7 +48,7 @@
  * served in its place, under which the check must fail. The clock is moved by the test
  * (Date.now), and the page is hidden by it, as app-sound does.
  *
- *   node tools/test/app-bridge.test.js [--root <dir>] [--port <n>] [--only native,session,sand,sequence,end,calls,told,throws,nohandler] [--nocontrol]
+ *   node tools/test/app-bridge.test.js [--root <dir>] [--port <n>] [--only native,session,sand,sequence,end,calls,told,tips,throws,nohandler] [--nocontrol]
  */
 'use strict';
 var fs = require('fs'), path = require('path');
@@ -83,11 +89,20 @@ function shellInit(a) {
     } } } };
   }
   if (a.native !== null && a.native !== undefined) window.HourglassNative = a.native;
+  // `tips`: each tip of the first launch as it shows, its words and when (for the case that opens a new install)
+  if (a.tips) {
+    var seen = window.__tips = [], last = '';
+    (function frame() {
+      var e = document.getElementById('tip'), on = !!e && !e.hidden && e.classList.contains('show') ? e.textContent : '';
+      if (on !== last) { last = on; if (on) seen.push({ t: performance.now(), text: on }); }
+      requestAnimationFrame(frame);
+    })();
+  }
   // what window has before any script of the page runs (the stubs above and the harness's own are there)
   window.__before = Object.getOwnPropertyNames(window).concat(['__before']);
 }
 function opts(o, extra) {
-  var out = { init: shellInit, initArg: { handler: o.handler === undefined ? true : o.handler, native: o.native === undefined ? NATIVE : o.native, noVibrate: !!o.noVibrate },
+  var out = { init: shellInit, initArg: { handler: o.handler === undefined ? true : o.handler, native: o.native === undefined ? NATIVE : o.native, noVibrate: !!o.noVibrate, tips: !!o.tips },
               routes: o.routes || [] }, k;
   for (k in (extra || {})) out[k] = extra[k];
   return out;
@@ -696,6 +711,42 @@ async function toldCase(env, routes, c) {
 }
 
 /* ---------------------------------------------------------------------------------------------- */
+/* TIPS: a new install in the shell, where the first launch's tips show */
+async function tipsCase(env, routes) {
+  // nothing saved: a new install (every other page of this suite holds the save the harness seeds, and is shown no tip)
+  var t = await env.open(opts({ routes: routes, tips: true }, { rawStorage: {} })), out = {};
+  function count(n) { return until(t, function (n) { return window.__tips.length >= n; }, n, 9000); }
+  function none() { return until(t, function () { var e = document.getElementById('tip'); return !e || e.hidden || !e.classList.contains('show'); }, null, 9000); }
+  try {
+    // the first tip is left to go by itself; the other three are sent off by a key that does nothing else
+    var came = await count(1), went = came && await none();
+    for (var n = 2; n <= 4 && went; n++) {
+      if (!(await count(n))) break;
+      await sleep(250);
+      await t.page.keyboard.press('Shift');
+      await none();
+    }
+    await sleep(1600);                                   // (a telling of the settings held back for its second; and no fifth tip)
+    var all = await log(t), tips = await t.eval(function () { return window.__tips.slice(); });
+    var saved = await t.eval(function (key) { return localStorage.getItem(key); }, KEY), has = saved ? JSON.parse(saved) : {};
+    var bz = of(all, 'buzz'), ss = of(all, 'session'), kp = of(all, 'settings').map(function (x) { return { t: x.t, shown: JSON.parse(x.m.json).hintTips, json: x.m.json }; });
+    var t0 = tips.length ? tips[0].t : Infinity, shownAt = kp.map(function (x) { return x.shown; }).indexOf(true);
+    var due = shownAt < 0 ? kp : kp.slice(0, shownAt), after = shownAt < 0 ? [] : kp.slice(shownAt);
+    var says = tips.length + ' tips (' + tips.map(function (x) { return j(x.text); }).join(', ') + ')';
+    out.quiet = res('TIPS: on a new install in the store app the four tips show and go, the first by itself and the others at a key, and the shell is asked for no buzz: a tip is words, and no tap (Haptics on)',
+      tips.length === 4 && has.haptics === true && bz.length === 0, says + '; ' + bz.length + ' buzzes asked' + (bz.length ? ': ' + j(bz.slice(0, 3).map(function (x) { return x.m.pattern; })) : '') + ', Haptics ' + (has.haptics ? 'on' : 'OFF'));
+    out.session = res('TIPS: ... and the session is told once, at the launch, as on any launch (a glass that waits, no end): no tip tells it again or changes what it says',
+      tips.length === 4 && ss.length === 1 && ss[0].m.state === 'idle' && ss[0].m.endsAt === null && ss[0].t < t0, ss.length + ' told: ' + j(ss.map(function (x) { return x.m.state; })) + '; the first tip ' + Math.round(t0 - (ss[0] ? ss[0].t : 0)) + ' ms after the first');
+    out.kept = res('TIPS: ... and the settings, told with hintTips false until the first tip shows, are told with it true from then on, as the store wrote them: the last told is the text in the page\'s storage; every message is of the contract\'s form, and no page or console errors',
+      tips.length === 4 && due.length >= 1 && after.length >= 1 && after.every(function (x) { return x.shown === true; }) && after[0].t >= t0 - 500 && after[after.length - 1].json === saved && has.hintTips === true &&
+      formProblems(all).length === 0 && t.errors.length === 0,
+      due.length + ' told before with it false, ' + after.length + ' with it true' + (after.length ? ', the first ' + Math.round(after[0].t - t0) + ' ms from the first tip' : '') +
+      '; the last ' + (after.length && after[after.length - 1].json === saved ? 'is' : 'is NOT') + ' the saved text ' + formProblems(all).slice(0, 2).join(' | ') + ' ' + t.errors.slice(0, 2).join(' | '));
+  } finally { await t.close(); }
+  return out;
+}
+
+/* ---------------------------------------------------------------------------------------------- */
 /* THROWS: a handler that throws */
 async function throwsCase(env, routes) {
   var st = {}, out = {}, why = '';
@@ -777,6 +828,7 @@ async function nohandlerCase(env, routes) {
 var SAVE_HOOK = '    if (shellPort) tellSession(false);                 // the store app: its shell is told too (The bridge)\n';
 var TICK_HOOK = '    if (shellPort) tellSession(false);         // the store app: an end that has moved since it was last told (The bridge)\n';
 var EVERY = '      if (!away && t - s.at < TELL_EVERY) return;\n';
+var TIP_ON = '    tip.on = true;\n';       // (tipNext(): the tip shows from here)
 var CONTROLS = {
   native: [
     { name: 'whose readNative takes a build of any type and settings of any text', checks: ['table', 'apart'], route: fault('app.js', [
@@ -826,6 +878,12 @@ var CONTROLS = {
       ['      } catch (e) { return; }\n', '      } catch (e) { json = JSON.stringify(values || current); }\n']]) },
     { name: 'of app/settings.js that tells of no save', checks: ['kept'], stop: 'kept', route: fault('app/settings.js', [['if (typeof api.onsave === \'function\')', 'if (false)']]) }
   ],
+  tips: [
+    { name: 'whose tip ticks as it shows', checks: ['quiet'], route: fault('app.js', [[TIP_ON, '    tip.on = true; buzz(8);\n']]) },
+    { name: 'whose first tip starts the glass', checks: ['session'], route: fault('app.js', [[TIP_ON, '    tip.on = true; if (tip.i === 0) start();\n']]) },
+    { name: 'that does not keep that the tips were shown', checks: ['kept'], route: fault('app.js', [
+      ['    if (!settings.hintTips) { settings.hintTips = true; save(); }', '    if (false) { settings.hintTips = true; save(); }']]) }
+  ],
   throws: [
     { name: 'whose message to the shell is not guarded', checks: ['runs', 'starts'], route: fault('app.js', [
       ['    try { shellPort.postMessage(msg); } catch (e) { /* (nothing to do: the page runs on as the web app does) */ }\n', '    shellPort.postMessage(msg);\n']]) }
@@ -864,6 +922,7 @@ var END_CONTROLS = {
     }
     if (wanted('calls')) await group(s, env, 'calls', callsCase, CONTROLS.calls);
     if (wanted('told')) await group(s, env, 'told', toldCase, CONTROLS.told);
+    if (wanted('tips')) await group(s, env, 'tips', tipsCase, CONTROLS.tips);
     if (wanted('throws')) await group(s, env, 'throws', throwsCase, CONTROLS.throws);
     if (wanted('nohandler')) await group(s, env, 'nohandler', nohandlerCase, CONTROLS.nohandler);
   } catch (e) {

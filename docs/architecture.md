@@ -621,7 +621,12 @@ things about them are decided:
 The words are a finger's where the pointer is coarse and a mouse's
 elsewhere (the first and the last say Click; the third is a double-click
 beside the glass). With Reduce Motion a tip has no rise and no fade
-(`styles.css`).
+(`styles.css`). In the store app (below, "The bridge to a native shell") a
+tip reaches the shell only as the save it makes: the store's `onsave`
+tells the settings with `hintTips` true as the first tip shows, like any
+other save that was written. A tip calls neither `buzz()` nor
+`saveSession()`, so no `buzz` is asked for it and the `session` told at
+the launch stands (`app-bridge`, its `tips` group).
 
 A toast said while Tune is open (the breathing hint, a Real motion message)
 would lie on the rows it is about, so it sits just above the sheet, its
