@@ -122,7 +122,19 @@ then on (`showLook`), with the metas and the moon button (`#btn-look`,
 `aria-pressed`). In styles.css the light look is its own tokens
 (`html[data-look="light"]`: paper `--bg` #f3f0ea, the inks, panels and sheet,
 `--accent-text`, the sand's accent deepened where it is text or a thin line)
-and the few rules that differ, below the dark ones, untouched. The glass is
+and the few rules that differ, below the dark ones, untouched. Every text
+stands 4.5 to 1 or more against its ground in both looks. The dark look's
+third ink, `--ink-3`, is 0.58 of the ink for that (0.38 to 1.25.0, 3.1 to
+1): 5.8 on the page, 5.6 on a sheet, 5.3 on a raised row (`--raise`) and 4.8
+on a row's own choices, a ground raised twice (at 0.55 it is 4.46 there). The
+figures in a chosen choice of such a row ("Calm 4·6"), whose ground is the
+lightest, take four fifths of the choice's own ink, and the state line of a
+running glass the sand's glow whole (at four fifths Lapis, Red Garnet and a
+deep colour of one's own were under 4.5). Under `@media (prefers-contrast:
+more)`, the system's Increase Contrast where the browser passes it on, both
+looks have stronger second and third inks, firmer hairlines (`--hair`) and
+solid sheets (`--sheet-a`), by their tokens alone, and the fade between the
+looks mixes those. The glass is
 told by `renderer.setPaper(on)`: the rendered glass is lit by a white room
 with dark cards behind it and dark flags at its sides and laid over the paper
 as clear glass, with no film and no veil over the bore (`glass/gl.js`, a second

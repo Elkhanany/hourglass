@@ -1213,10 +1213,22 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   without the timer, without the return and without the scheme's listener must
   fail); a running glass keeps its time within 40 ms over four changes of
   look; the contrast of every text of the bars, the state line, all four tabs
-  and the dial sheet against its ground, from computed styles, 4.5 to 1 or
-  more in the light look at 393 x 852 and 320 x 568 (a paler third ink must
-  fail); in the dark look the first two inks likewise, the third measured
-  and left as it was; the glass's outline on white, from the screen's
+  to their last row, the dial sheet and the Patterns sheet against its
+  ground, from computed styles, with the breathing pace on (its pattern's
+  row is a row's own choices, a ground raised twice, one of them chosen, with
+  figures in them), 4.5 to 1 or more in the light look at 393 x 852 and
+  320 x 568 (a paler third ink must fail) and in the dark look, the third
+  ink included (the third ink as it was to 1.25.0, 0.38 of the ink, must
+  fail, and so must figures left in the third ink in a chosen choice); the
+  state line of a running glass in each of the nine sands and a deep colour
+  of one's own, in both looks (in four fifths of the glow, as to 1.25.0,
+  Lapis, Red Garnet and the deep colour must fail); MORE, with the system
+  asking for more contrast (`prefers-contrast: more`, emulated): the second
+  and third inks stronger, the hairlines at least twice as firm and a
+  sheet's ground solid in both looks, half way through a change of look
+  each half way between the two looks' stronger ones, every text 4.5 to 1
+  and every text in the page's three inks 7 to 1 (a style sheet without
+  the rule, and one whose fade does not know it, must fail); the glass's outline on white, from the screen's
   pixels along a line through the empty lower bulb, for the drawn glass and
   (software WebGL) the rendered one (without the light shading each must
   fail); Moonstone and a very pale custom sand against the paper (the same

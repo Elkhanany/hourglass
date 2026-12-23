@@ -117,6 +117,15 @@ third of a second (at once with Reduce Motion). The phone's status bar and a PC 
 title bar follow it. *Put the look and sound back as they came* puts it back
 to Dark.
 
+The quiet words (a setting's description, the small headings, the line under
+the time) can be read without effort in both looks: every text stands at
+least 4.5 to 1 against what it is written on, and the line under the time of
+a running glass is written in the sand's glow at its full strength. With
+*Increase Contrast* turned on in the system settings, where the browser
+passes it on, the quiet words are stronger still, the fine lines round the
+controls are firmer, and the sheets are solid: nothing of the glass shows
+through under their words.
+
 The room reaches every edge of the screen in both looks. Its top and bottom
 edges are one even shade, and so is whatever the phone shows past the page
 (from 1.20.2): an iPhone's home-screen app in the light look, whose status bar

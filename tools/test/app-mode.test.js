@@ -19,9 +19,16 @@
  *             without the return)
  *   RUNNING   a running glass keeps its exact time across changes of look
  *   CONTRAST  every text of the page, the bars, the four tabs of Tune and the dial sheet: its colour
- *             against its ground (computed styles), 4.5 to 1 at least in the light look; in the dark
- *             look as it always was (measured; the third ink is under 4.5 there and is left as it
- *             is: the dark look does not change); a control with a paler ink fails
+ *             against its ground (computed styles), 4.5 to 1 at least in both looks, the third ink
+ *             included (to 1.25.0 the dark look's was 0.38 of the ink, 3.1 to 1), the figures in
+ *             a row's own choices too, chosen or not; the state line of a running glass in every
+ *             sand; controls with a paler ink in each look, the dark look's old third ink, the
+ *             chosen figures in it and the state line in four fifths of the glow fail
+ *   MORE      with the system asking for more contrast (prefers-contrast: more, emulated) the
+ *             second and third inks are stronger, the hairlines firmer and the sheets solid in both
+ *             looks, every text 4.5 to 1 and every text in the inks 7 to 1; half way through a
+ *             change of look the inks are between the two stronger ones (controls: a style sheet
+ *             without the rule, one whose fade does not know it)
  *   OUTLINE   on white the glass's outline is drawn: a dark line darker than the paper and the bore
  *             on either side of it, on the drawn glass and (in software WebGL) the rendered one;
  *             a control without the light shading fails each
@@ -197,13 +204,14 @@ function contrasts(t, scope) {
       var cs = getComputedStyle(el);
       if (cs.visibility === 'hidden' || +cs.opacity === 0 || el.closest('.vh, [hidden], .edge')) continue;
       var r = el.getBoundingClientRect();
-      if (r.width < 2 || r.height < 2 || r.bottom < 0 || r.top > innerHeight) continue;
+      if (r.width < 2 || r.height < 2) continue;   // (wherever its sheet is scrolled to: a row below the fold is read as well)
       var c = parse(cs.color), g = ground(el), op = 1;
       for (var e2 = el; e2; e2 = e2.parentElement) op *= +getComputedStyle(e2).opacity;
       if (op < 0.99) continue;                   // (a control fading in or out: measured once it has come)
       var shown = over(c, g);
+      // (rgb: the colour without its strength, by which an ink is known; chosen: in a chosen choice, whose ground is its own)
       out.push({ text: own.slice(0, 28), id: el.id || el.className || el.tagName, color: cs.color, ratio: Math.round(ratio(shown, g) * 100) / 100,
-                 ink3: /0\.38\)$/.test(cs.color) });
+                 rgb: c.slice(0, 3).map(Math.round).join(','), alpha: Math.round(c[3] * 1000) / 1000, chosen: !!el.closest('[aria-checked="true"]') });
     }
     return out;
   }, scope);
@@ -545,46 +553,101 @@ async function running(s, env) {
   await t.close();
 }
 
+/**
+ * Every text of the bars, the state line of a running glass, the four tabs of Tune (each to its last row), the
+ * dial sheet and the Patterns sheet, each with its contrast (contrasts(), above), in `look`. The breathing pace is on, so its pattern's row shows: a row's own
+ * choices, whose ground is raised twice, one of them chosen, with figures in them ("Calm 4·6"). `more`: with the
+ * system asking for more contrast (prefers-contrast: more, emulated).
+ */
+async function texts(env, look, routes, size, more) {
+  var t = await opn(env, { storage: { background: look, endsAt: true, breath: true }, viewport: size || { width: 393, height: 852 }, routes: routes });
+  if (more) await t.page.emulateMedia({ contrast: 'more' });
+  await sleep(700);
+  var out = await contrasts(t, '#app');            // the bars
+  await t.eval(function () { window.Hourglass.setDuration(60000); });
+  await sleep(2600);
+  await t.eval(function () { window.Hourglass.start(); });
+  await sleep(1600);
+  out = out.concat(await contrasts(t, '#hud-top'));   // the state line while it runs
+  for (var tab of ['sand', 'glass', 'sound', 'time']) {
+    await tune.tap(t, '#tune-tabs [data-tab="' + tab + '"]');
+    await sleep(500);
+    out = out.concat((await contrasts(t, '#sheet-settings')).map(function (x) { x.where = tab; return x; }));
+  }
+  await tune.close(t);
+  await t.page.tap('#pill-custom'); await sleep(900);
+  out = out.concat((await contrasts(t, '#sheet-custom')).map(function (x) { x.where = 'dial'; return x; }));
+  await t.page.tap('#sheet-custom .sheet-close'); await sleep(900);
+  await t.page.tap('#pill-patterns'); await sleep(900);
+  out = out.concat((await contrasts(t, '#sheet-patterns')).map(function (x) { x.where = 'patterns'; return x; }));
+  await t.close();
+  return out;
+}
+function lowest(list) { return list.length ? Math.min.apply(null, list.map(function (x) { return x.ratio; })) : 0; }
+function under(list, k) { return list.filter(function (x) { return x.ratio < k; }); }
+function named(list) { return list.slice(0, 6).map(function (x) { return (x.where || 'bars') + ' "' + x.text + '" ' + x.ratio; }).join('; '); }
+/** The figures in a row's own choices (the breathing patterns' "4·6"): those in the chosen choice, and those in the others. */
+function figures(list) { return list.filter(function (x) { return x.where === 'time' && x.id === 'I'; }); }
+var SANDS = ['sahara', 'volcanic', 'moonstone', 'lapis', 'rosequartz', 'seaglass', 'garnet', 'olivine', 'amethyst', 'custom'];
+
 async function contrast(s, env) {
-  async function measure(look, routes, size) {
-    var t = await opn(env, { storage: { background: look, endsAt: true }, viewport: size || { width: 393, height: 852 }, routes: routes });
+  var light = await texts(env, 'light'), small = await texts(env, 'light', null, { width: 320, height: 568 }), dark = await texts(env, 'dark');
+  var low = under(light.concat(small), 4.5);
+  s.check('CONTRAST: in the light look every text of the bars, the state line, all four tabs of Tune to their last row, the dial sheet and the Patterns sheet stands 4.5 to 1 or more against its ground (' + light.length + ' at 393 x 852, ' + small.length + ' at 320 x 568; the lowest ' + lowest(light.concat(small)) + ')',
+    light.length >= 40 && low.length === 0, named(low));
+  // the dark look, the third ink included: what is drawn in it is found by its strength, the least of the three
+  var dlow = under(dark, 4.5), strengths = dark.filter(function (x) { return x.rgb === '236,231,223'; }).map(function (x) { return x.alpha; });
+  var third = Math.min.apply(null, strengths), d3 = dark.filter(function (x) { return x.rgb === '236,231,223' && x.alpha === third; }), fig = figures(dark);
+  s.check('CONTRAST: in the dark look every text likewise, the third ink included (' + dark.length + ' at 393 x 852; ' + d3.length + ' of them in the third ink, ' + third + ' of the ink, the lowest ' + lowest(d3) +
+    '; the figures in a row\'s own choices ' + lowest(fig.filter(function (x) { return !x.chosen; })) + ', in the chosen one ' + lowest(fig.filter(function (x) { return x.chosen; })) + ')',
+    dark.length >= 40 && dlow.length === 0 && d3.length >= 20 && fig.some(function (x) { return x.chosen; }) && fig.some(function (x) { return !x.chosen; }),
+    named(dlow) || (fig.length ? '' : 'no figures in a row\'s own choices were read'));
+  var pale = routed(env, 'styles.css', function (src) { return src.replace('--ink-3: rgba(31, 29, 26, 0.68);', '--ink-3: rgba(31, 29, 26, 0.45);'); });
+  var ctl = await texts(env, 'light', [pale]);
+  s.check('... and a light look with a paler third ink falls under 4.5 to 1 (control)', ctl.some(function (x) { return x.ratio < 4.5; }),
+    ctl.filter(function (x) { return x.ratio < 4.5; }).length + ' texts under');
+  var old3 = routed(env, 'styles.css', function (src) { return src.replace('--ink-3: rgba(236, 231, 223, 0.58);', '--ink-3: rgba(236, 231, 223, 0.38);'); });
+  var dctl = under(await texts(env, 'dark', [old3]), 4.5);
+  s.check('... and a dark look with the third ink as it was to 1.25.0 (0.38 of the ink) falls under 4.5 to 1 (control: ' + dctl.length + ' texts under, the lowest ' + lowest(dctl) + ')',
+    dctl.length >= 20, named(dctl));
+  var noFig = routed(env, 'styles.css', function (src) { return src.replace('.rows .sub [aria-checked="true"] i { color: inherit; color: color-mix(in srgb, currentColor 80%, transparent); }', ''); });
+  var fctl = under(await texts(env, 'dark', [noFig]), 4.5);
+  s.check('... and one whose figures wear the third ink in a chosen choice too falls under 4.5 to 1 there, and nowhere else (control)',
+    fctl.length > 0 && fctl.every(function (x) { return x.chosen && x.id === 'I'; }), named(fctl));
+
+  // the state line of a running glass: the sand's glow in the dark look, the deeper accent on paper, in each of the nine sands and a deep colour of one's own
+  async function line(look, routes) {
+    var t = await opn(env, { storage: { background: look, sandColor: '245,0.9,0.25' }, routes: routes }), out = [];
     await sleep(700);
-    var out = await contrasts(t, '#app');            // the bars
-    await t.eval(function () { window.Hourglass.setDuration(60000); });
+    await t.eval(function () { window.Hourglass.setDuration(600000); });
     await sleep(2600);
     await t.eval(function () { window.Hourglass.start(); });
-    await sleep(1600);
-    out = out.concat(await contrasts(t, '#hud-top'));   // the state line while it runs
-    for (var tab of ['sand', 'glass', 'sound', 'time']) {
-      await tune.tap(t, '#tune-tabs [data-tab="' + tab + '"]');
-      await sleep(500);
-      out = out.concat((await contrasts(t, '#sheet-settings')).map(function (x) { x.where = tab; return x; }));
+    await sleep(1200);
+    for (var id of SANDS) {
+      await t.eval(function (id) { window.Hourglass.setSand(id); }, id);
+      await sleep(400);
+      var m = (await contrasts(t, '#hud-top')).filter(function (x) { return x.id === 'status'; })[0];
+      out.push({ sand: id, state: await t.eval(function () { return window.Hourglass.timer.state; }), ratio: m ? m.ratio : 0, color: m ? m.color : null, text: m ? m.text : '' });
     }
-    await tune.close(t);
-    await t.page.tap('#pill-custom'); await sleep(900);
-    out = out.concat((await contrasts(t, '#sheet-custom')).map(function (x) { x.where = 'dial'; return x; }));
     await t.close();
     return out;
   }
-  var light = await measure('light'), small = await measure('light', null, { width: 320, height: 568 }), dark = await measure('dark');
-  var low = light.concat(small).filter(function (x) { return x.ratio < 4.5; });
-  var lmin = Math.min.apply(null, light.concat(small).map(function (x) { return x.ratio; }));
-  s.check('CONTRAST: in the light look every text of the bars, the state line, all four tabs of Tune and the dial sheet stands 4.5 to 1 or more against its ground (' + light.length + ' at 393 x 852, ' + small.length + ' at 320 x 568; the lowest ' + lmin + ')',
-    light.length >= 40 && low.length === 0, low.slice(0, 6).map(function (x) { return x.where + ' "' + x.text + '" ' + x.ratio; }).join('; '));
-  var dlow = dark.filter(function (x) { return x.ratio < 4.5 && !x.ink3; }), d3 = dark.filter(function (x) { return x.ink3; });
-  s.check('CONTRAST: in the dark look every text in the first two inks stands 4.5 to 1 or more (the third ink, quieter, measured: unchanged from before)',
-    dark.length >= 40 && dlow.length === 0, dlow.slice(0, 6).map(function (x) { return x.where + ' "' + x.text + '" ' + x.ratio; }).join('; ') ||
-    'third ink: ' + (d3.length ? Math.min.apply(null, d3.map(function (x) { return x.ratio; })) + ' to ' + Math.max.apply(null, d3.map(function (x) { return x.ratio; })) : 'none'));
-  var pale = routed(env, 'styles.css', function (src) { return src.replace('--ink-3: rgba(31, 29, 26, 0.68);', '--ink-3: rgba(31, 29, 26, 0.45);'); });
-  var ctl = await measure('light', [pale]);
-  s.check('... and a light look with a paler third ink falls under 4.5 to 1 (control)', ctl.some(function (x) { return x.ratio < 4.5; }),
-    ctl.filter(function (x) { return x.ratio < 4.5; }).length + ' texts under');
+  function lineSays(list) { return list.map(function (x) { return x.sand + ' ' + x.ratio + (x.state === 'running' ? '' : ' (' + x.state + ')'); }).join(', '); }
+  var rd = await line('dark'), rl = await line('light'), rlow = under(rd.concat(rl), 4.5);
+  s.check('CONTRAST: the state line of a running glass stands 4.5 to 1 or more in each of the nine sands and a deep colour of one\'s own, in both looks (in the dark look the sand\'s glow, the lowest ' + lowest(rd) + '; on paper the deeper accent, ' + lowest(rl) + ')',
+    rd.length === SANDS.length && rl.length === SANDS.length && rlow.length === 0 && rd.concat(rl).every(function (x) { return x.state === 'running'; }) &&
+    rd.map(function (x) { return x.color; }).filter(function (c, i, a) { return a.indexOf(c) === i; }).length === SANDS.length,   // (each sand's own glow)
+    'dark: ' + lineSays(rd) + '; light: ' + lineSays(rl));
+  var fifths = routed(env, 'styles.css', function (src) { return src.replace('#app[data-state="running"] #status { color: rgb(var(--glow)); }', '#app[data-state="running"] #status { color: rgba(var(--glow), 0.8); }'); });
+  var rc = under(await line('dark', [fifths]), 4.5);
+  s.check('... and a style sheet whose state line wears four fifths of the glow, as it did to 1.25.0, falls under 4.5 to 1 in the deep sands (control: ' + lineSays(rc) + ')',
+    rc.length > 0 && rc.some(function (x) { return x.sand === 'lapis'; }), '');
 
   // the Sand button held (a pour): its word in each of the nine sands and a very pale custom one
   async function held(look, routes) {
     var t = await opn(env, { storage: { background: look, sandColor: '45,0.2,0.97' }, routes: routes }), out = [];
     await sleep(700);
-    for (var id of ['sahara', 'volcanic', 'moonstone', 'lapis', 'rosequartz', 'seaglass', 'garnet', 'olivine', 'amethyst', 'custom']) {
+    for (var id of SANDS) {
       await t.eval(function (id) { window.Hourglass.setSand(id); }, id);
       await sleep(300);
       var b = await t.page.$eval('#btn-sand', function (e) { var q = e.getBoundingClientRect(); return { x: q.left + q.width / 2, y: q.top + q.height / 2 }; });
@@ -608,6 +671,84 @@ async function contrast(s, env) {
   var hc = await held('light', [noHeld]), hcl = hc.filter(function (x) { return x.ratio < 4.5; });
   s.check('... and a style sheet whose held Sand button wears the sand\'s own accent on paper falls under 4.5 to 1 (control: ' + hcl.map(function (x) { return x.sand + ' ' + x.ratio; }).join(', ') + ')',
     hcl.length > 0, JSON.stringify(hc.slice(0, 3)));
+}
+
+/* ---- more contrast (the system's Increase Contrast, as prefers-contrast: more) --------------- */
+/** A colour's strength (its alpha), 0 to 1, to three places; null when it is not a colour. */
+function strength(c) {
+  var m = /rgba?\(([^)]+)\)/.exec(c || ''), v;
+  if (m) { v = m[1].split(/[ ,\/]+/).filter(Boolean).map(Number); return Math.round((v.length > 3 ? v[3] : 1) * 1000) / 1000; }
+  m = /color\(srgb ([^)]+)\)/.exec(c || '');
+  if (m) { v = m[1].split(/[ \/]+/).filter(Boolean).map(Number); return Math.round((v.length > 3 ? v[3] : 1) * 1000) / 1000; }
+  return null;
+}
+/**
+ * What the page draws its quiet parts in now: the second ink (the word beside the volume slider), the third (the
+ * readout's tenths), a hairline, a sheet's ground. (Parts whose colour has no transition of its own: one that
+ * eases to a new colour is read on its way.)
+ */
+function quiet(t) {
+  return t.eval(function () {
+    var probe = document.createElement('i'); probe.style.color = 'var(--hair)'; document.body.appendChild(probe);
+    var hair = getComputedStyle(probe).color; document.body.removeChild(probe);
+    return { asked: !!(window.matchMedia && window.matchMedia('(prefers-contrast: more)').matches),
+      ink2: getComputedStyle(document.querySelector('.slider-row .lab')).color, ink3: getComputedStyle(document.getElementById('t-frac')).color,
+      hair: hair, sheet: getComputedStyle(document.getElementById('sheet-custom')).backgroundColor };
+  }).then(function (q) { return { asked: q.asked, ink2: strength(q.ink2), ink3: strength(q.ink3), hair: strength(q.hair), sheet: strength(q.sheet) }; });
+}
+async function moreCase(s, env) {
+  /** The quiet parts in each look, plain and with more contrast asked for, and half way through a change of look with it. */
+  async function quietParts(routes) {
+    var out = {};
+    for (var look of ['dark', 'light']) {
+      var t = await opn(env, { storage: { background: look }, routes: routes });
+      await sleep(700);
+      out[look] = { plain: await quiet(t) };
+      await t.page.emulateMedia({ contrast: 'more' });
+      await sleep(300);
+      out[look].more = await quiet(t);
+      if (look === 'dark') {
+        await t.page.tap('#btn-look');
+        var held = await holdFade(t, 0.5);
+        out.mid = held ? Object.assign({ lk: held.lk }, await quiet(t)) : null;
+        await letGo(t); await settled(t);
+      }
+      out[look].errors = t.errors.slice();
+      await t.close();
+    }
+    return out;
+  }
+  function stronger(q) {
+    return q.more.asked && !q.plain.asked && q.more.ink2 > q.plain.ink2 && q.more.ink3 > q.plain.ink3 && q.more.ink2 > q.more.ink3 &&
+      q.more.hair >= 2 * q.plain.hair && q.plain.sheet < 1 && q.more.sheet === 1 && q.errors.length === 0;
+  }
+  function parts(q) { return 'second ink ' + q.plain.ink2 + ' to ' + q.more.ink2 + ', third ' + q.plain.ink3 + ' to ' + q.more.ink3 + ', hairline ' + q.plain.hair + ' to ' + q.more.hair + ', a sheet\'s ground ' + q.plain.sheet + ' to ' + q.more.sheet; }
+  /** Half way: each ink between the two looks' stronger ones (their mean, as the fade mixes them), the sheet still solid. */
+  function midOk(m) {
+    function mean(k) { return Math.abs(m.mid[k] - (m.dark.more[k] + m.light.more[k]) / 2) < 0.015; }
+    return !!m.mid && m.mid.lk > 0.3 && m.mid.lk < 0.7 && mean('ink2') && mean('ink3') && mean('hair') && m.mid.sheet === 1;
+  }
+  var m = await quietParts();
+  s.check('MORE: with the system asking for more contrast (prefers-contrast: more, emulated) the second and third inks are stronger, the hairlines firmer and a sheet\'s ground solid, in both looks (dark: ' + parts(m.dark) + '; light: ' + parts(m.light) + ')',
+    stronger(m.dark) && stronger(m.light), stronger(m.dark) && stronger(m.light) ? '' : JSON.stringify(m));
+  function mids(q) { return q ? 'second ink ' + q.ink2 + ', third ' + q.ink3 + ', hairline ' + q.hair + ', a sheet\'s ground ' + q.sheet : 'no fade'; }
+  s.check('MORE: half way through a change of look the inks and the hairline are half way between the two looks\' stronger ones, and the sheet is solid (' + mids(m.mid) + ')', midOk(m), midOk(m) ? '' : JSON.stringify(m));
+  var none = routed(env, 'styles.css', function (src) { return src.replace('@media (prefers-contrast: more) {', '@media (prefers-contrast: less) {'); });
+  var c = await quietParts([none]);
+  s.check('... and a style sheet without the rule draws everything as it was, asked or not (control: dark, ' + parts(c.dark) + ')', !stronger(c.dark) && !stronger(c.light) && c.dark.more.asked && c.dark.more.ink3 === c.dark.plain.ink3, '');
+  var noFade = routed(env, 'styles.css', function (src) { return src.replace('\n  html.look-fade {\n', '\n  html.look-fade-never {\n'); });
+  var f = await quietParts([noFade]);
+  s.check('... and one whose fade does not know the stronger inks is not between them half way (control: ' + mids(f.mid) + ')', stronger(f.dark) && stronger(f.light) && !midOk(f), '');
+
+  // every text, as CONTRAST measures them: 4.5 to 1 or more, and those in the inks (the page's own three, by their colour) 7 to 1
+  var rows = [], ok = true;
+  for (var look of ['dark', 'light']) {
+    var all = await texts(env, look, null, null, true), ink = look === 'dark' ? '236,231,223' : '31,29,26';
+    var inks = all.filter(function (x) { return x.rgb === ink; }), low = under(all, 4.5).concat(under(inks, 7));
+    ok = ok && all.length >= 40 && inks.length >= 40 && low.length === 0;
+    rows.push(look + ': ' + all.length + ' texts, the lowest ' + lowest(all) + '; ' + inks.length + ' in the inks, the lowest ' + lowest(inks) + (low.length ? ' UNDER: ' + named(low) : ''));
+  }
+  s.check('MORE: every text then stands 4.5 to 1 or more, and every text in the inks 7 to 1 or more, in both looks (' + rows.join('; ') + ')', ok, '');
 }
 
 async function outlineCase(s, env, label, opts) {
@@ -1568,6 +1709,7 @@ async function pictures(env) {
     await run('HOURS', hoursCase);
     await run('RUNNING', running);
     await run('CONTRAST', contrast);
+    await run('MORE', moreCase);
     await run('OUTLINE', outlines);
     await run('PALE', paleSand);
     await run('LAYOUT', layout);

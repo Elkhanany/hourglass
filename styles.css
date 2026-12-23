@@ -10,7 +10,7 @@
   --bg: #0b0c0e;
   --ink: #ece7df;
   --ink-2: rgba(236, 231, 223, 0.62);
-  --ink-3: rgba(236, 231, 223, 0.38);
+  --ink-3: rgba(236, 231, 223, 0.58);         /* the quiet ink: 4.5 to 1 or more on the page, a sheet, a raised row and a row's own choices */
   --hair: rgba(255, 255, 255, 0.085);
   --panel: rgba(24, 25, 28, 0.58);
   --panel-solid: #17181b;
@@ -370,7 +370,7 @@ html[data-look="light"] #btn-look .ic-moon { display: none; }
   color: var(--ink-3);
   min-height: 14px;
 }
-#app[data-state="running"] #status { color: rgba(var(--glow), 0.8); }
+#app[data-state="running"] #status { color: rgb(var(--glow)); }   /* the glow at its full strength: at 0.8 the deep sands (Lapis, Red Garnet, a deep colour of your own) fell under 4.5 to 1 */
 #app[data-state="done"] #status { color: var(--accent); }
 
 /* ---- bottom floating bar ----------------------------------------- */
@@ -935,6 +935,8 @@ input[type="range"]::-moz-range-thumb {
 .rows .sub { padding: 0 12px 12px; }
 .rows .sub + .row { box-shadow: inset 0 1px 0 var(--hair); }
 .rows .sub i { font-style: normal; font-size: 0.92em; font-variant-numeric: tabular-nums; color: var(--ink-3); margin-left: 2px; }
+/* ... in the chosen button, whose ground is the lightest in the dark look, four fifths of the button's own ink (the third ink is under 4.5 to 1 there) */
+.rows .sub [aria-checked="true"] i { color: inherit; color: color-mix(in srgb, currentColor 80%, transparent); }
 .switch {
   -webkit-appearance: none; appearance: none; flex: none; margin: 0;
   width: 50px; height: 30px; border-radius: 30px;
@@ -1186,7 +1188,7 @@ html.look-fade {
   --edge: color-mix(in srgb, #090a0c, #ece9e2 var(--lp));
   --ink: color-mix(in srgb, #ece7df, #1f1d1a var(--lp));
   --ink-2: color-mix(in srgb, rgba(236, 231, 223, 0.62), rgba(31, 29, 26, 0.80) var(--lp));
-  --ink-3: color-mix(in srgb, rgba(236, 231, 223, 0.38), rgba(31, 29, 26, 0.68) var(--lp));
+  --ink-3: color-mix(in srgb, rgba(236, 231, 223, 0.58), rgba(31, 29, 26, 0.68) var(--lp));
   --hair: color-mix(in srgb, rgba(255, 255, 255, 0.085), rgba(40, 32, 20, 0.12) var(--lp));
   --panel: color-mix(in srgb, rgba(24, 25, 28, 0.58), rgba(251, 249, 245, 0.72) var(--lp));
   --panel-solid: color-mix(in srgb, #17181b, #fbf9f5 var(--lp));
@@ -1215,7 +1217,7 @@ html.look-fade #breath {
 }
 html.look-fade #shadow { background: radial-gradient(50% 50% at 50% 50%, color-mix(in srgb, rgba(0, 0, 0, 0.62), rgba(50, 40, 28, 0.30) var(--lp)), color-mix(in srgb, rgba(0, 0, 0, 0.28), rgba(50, 40, 28, 0.12) var(--lp)) 45%, transparent 72%); }
 html.look-fade #readout { text-shadow: 0 0 34px rgba(var(--glow), calc(0.20 * (1 - var(--lk)))); }
-html.look-fade #app[data-state="running"] #status { color: color-mix(in srgb, rgba(var(--glow), 0.8), var(--deep) var(--lp)); }
+html.look-fade #app[data-state="running"] #status { color: color-mix(in srgb, rgb(var(--glow)), var(--deep) var(--lp)); }
 html.look-fade #app[data-state="done"] #status, html.look-fade #btn-motion { color: var(--accent-text); }
 html.look-fade button:focus-visible, html.look-fade input:focus-visible, html.look-fade .wheel:focus-visible { outline-color: var(--accent-text); }
 /* the moon and the sun, one into the other */
@@ -1281,6 +1283,34 @@ html.look-fade .well {
 html.look-fade #toast {
   background: color-mix(in srgb, rgba(30, 31, 35, 0.9), rgba(252, 250, 246, 0.94) var(--lp));
   box-shadow: inset 0 0 0 1px var(--hair), 0 calc(10px - 2px * var(--lk)) calc(30px - 6px * var(--lk)) color-mix(in srgb, rgba(0, 0, 0, 0.5), rgba(60, 46, 28, 0.18) var(--lp));
+}
+
+/* ------------------------------------------------------------------ *
+ *  More contrast: the system's Increase Contrast, where the browser passes it on
+ *  (prefers-contrast: more). In both looks the second and third inks are stronger, the hairlines
+ *  firmer and the sheets solid, so nothing of the glass shows through under a sheet's words.
+ *  Tokens only, which every rule above reads; the fade between the looks mixes these.
+ * ------------------------------------------------------------------ */
+@media (prefers-contrast: more) {
+  :root {
+    --ink-2: rgba(236, 231, 223, 0.86);
+    --ink-3: rgba(236, 231, 223, 0.78);
+    --hair: rgba(255, 255, 255, 0.26);
+    --sheet-a: 1;
+  }
+  html[data-look="light"] {
+    --ink-2: rgba(31, 29, 26, 0.92);
+    --ink-3: rgba(31, 29, 26, 0.84);
+    --hair: rgba(40, 32, 20, 0.36);
+    --sheet-a: 1;
+  }
+  html.look-fade {
+    --ink-2: color-mix(in srgb, rgba(236, 231, 223, 0.86), rgba(31, 29, 26, 0.92) var(--lp));
+    --ink-3: color-mix(in srgb, rgba(236, 231, 223, 0.78), rgba(31, 29, 26, 0.84) var(--lp));
+    --hair: color-mix(in srgb, rgba(255, 255, 255, 0.26), rgba(40, 32, 20, 0.36) var(--lp));
+    --sheet-a: 1;
+  }
+  .rows .sub [aria-checked="true"] i { color: inherit; }   /* (the figures in a chosen button: its own ink, whole) */
 }
 
 @media (prefers-reduced-motion: reduce) {
