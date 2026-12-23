@@ -5383,7 +5383,7 @@
    *  runs, and in a takeover's toast ("Real sand paused: ..."); why the
    *  classic sand stands in is said in the sand engine's view, which the
    *  version line opens (below, "The sand engine's view"; until 1.22.1 a
-   *  line at the foot of Tune's Sand tab said it, and from then to 1.26.0
+   *  line at the foot of Tune's Sand tab said it, and from then to 1.25.0
    *  nothing on the page did). The state and its reason are kept for that
    *  view and for the report (realReport), which the view and ?debug=sand
    *  copy.
@@ -5914,9 +5914,9 @@
    *  The sand engine's view
    *
    *  A sheet (#sheet-engine) of the About sheet's family, opened by the
-   *  version line, which is a button for it. It says on the page what until
-   *  1.26.0 only the report of ?debug=sand did, at an address an installed
-   *  app cannot open:
+   *  version line, which is a button for it (from 1.26.0). It says on the
+   *  page what to 1.25.0 only the report of ?debug=sand did, at an address
+   *  an installed app cannot open:
    *    - which sand runs, and why: the state of Real sand and the reason
    *      given with it (showReal), a sentence each, and what happens next;
    *    - the engine's build, the times of its start, the heat guard's trips
@@ -5924,7 +5924,7 @@
    *    - after a start that failed, and once three in a row have ended the
    *      tries, "Try again" (engineAgain);
    *    - "Copy the report" (copyReport);
-   *    - how this device lays the page out (measures: until 1.26.0 a tap on
+   *    - how this device lays the page out (measures: to 1.25.0 a tap on
    *      the version line showed them for 8 s at the tab's foot).
    *  Nothing is kept or sent. The view is a list of boxes (ENGINE), made the
    *  first time it opens; those that say something of the engine are filled
@@ -5954,7 +5954,7 @@
    * the page reads them (top right bottom left), whether it is a home-screen app (display-mode
    * standalone), the status bar's style, the pixel ratio, and the app's own box (left,top width x
    * height). What the screen shows, nothing kept or sent: for telling how a phone lays the page
-   * out (1.20.2; until 1.26.0 a tap on the version line showed it at the tab's foot).
+   * out (1.20.2; to 1.25.0 a tap on the version line showed it at the tab's foot).
    */
   function measures() {
     var de = document.documentElement, vv = window.visualViewport, box = app.getBoundingClientRect();

@@ -152,6 +152,7 @@ deep-water teal.
 | Light or dark | The moon button (a sun in the light look); **Tune**, Glass, *Background* | |
 | Mute | Speaker icon | `M` |
 | Sand, glass, sound and time: sand, shape, frame and its finish, ambience, the bowl, motion, breathing, screen | **Tune** (four tabs) | arrow keys between the tabs and in a set of choices |
+| Which sand runs and why, *Try again* after a start of Real sand that failed, and a report to copy | **Tune**, Sand, the version line at the foot (*Sand engine*) | `Tab` to the words, then the arrow keys; `Esc` goes back to Tune |
 | The version, the licence, where the source is, and the licence notices of the sand engine | **Tune**, Sand, *About and licences* at the foot | `Tab` to the words, then the arrow keys; `Esc` goes back to Tune |
 | What the glass is for and everything it answers to, on one page | **Tune**, Sand, *How it works* at the foot | `Tab` to the words, then the arrow keys; `Esc` goes back to Tune |
 

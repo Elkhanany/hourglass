@@ -7,8 +7,9 @@ version: what it is, how to install it, and the controls.
 
 Hourglass is a meditation and focus hourglass: something to breathe by, to
 time work and rest with, or simply to watch. The first time it is opened it
-says, once, what the glass answers to: four tips of one line each, shown one
-at a time over the upper bulb, from a moment after the app has opened.
+says, once, what the glass answers to (from 1.26.0): four tips of one line
+each, shown one at a time over the upper bulb, from a moment after the app
+has opened.
 
 - *Tap the glass to start, and to pause*
 - *Drag a bulb to turn it, flick to spin*
@@ -259,15 +260,16 @@ one chosen; the arrow keys, `Home` and `End` choose another in it.
   (open it once more with a connection); "update ... ready: close and
   reopen" means a newer release has arrived, and the next launch runs it;
   "offline copy" with another number means the installed copy is another
-  release than the page. The version line is a button, underlined like the
-  link under it: a tap opens **Sand engine**, a sheet in Tune's place that
+  release than the page. The version line is a button (from 1.26.0),
+  underlined like the two links under it: a tap opens **Sand engine**, a
+  sheet in Tune's place that
   says which sand runs and why (see *Real sand*, below). The last thing in
   that sheet, under *This screen*, is one line of numbers: how the phone
   lays the page out (the screen, the window, the page's height, the visible
   part, the safe-area margins, whether it runs as a home-screen app, the
   status bar's style, the pixel ratio and the app's own box). Nothing is
   kept or sent; it is there to be read out when the page does not fill a
-  screen as it should. (Until 1.26.0 a tap on the version line showed that
+  screen as it should. (To 1.25.0 a tap on the version line showed that
   line for a few seconds at the tab's foot.)
 - **About and licences** (from 1.26.0), the link under the version, opens a sheet in
   Tune's place. It gives the app's name and its version; says that Hourglass
@@ -283,7 +285,8 @@ one chosen; the arrow keys, `Home` and `End` choose another in it.
   moves from the close button to the words, and the arrow keys, `Page
   Down`, `Home` and `End` scroll them. The close button, a tap outside the
   sheet or `Esc` brings Tune back where you left it.
-- **How it works**, the link under *About and licences*, opens a sheet in
+- **How it works** (from 1.26.0), the link under *About and licences* and
+  the last thing in the tab, opens a sheet in
   Tune's place that says what the glass is for and everything it answers
   to: a tap to start and pause, a drag by a bulb to turn it over, a flick
   to spin it, a touch to catch it, the waist to carry it; a tap on the time
@@ -495,8 +498,9 @@ on its way in. Close the app and open it again a little later.
 Beside the quick durations and **Custom** there is one more pill,
 **Patterns** (from 1.25.0): a rhythm on two levels, long high and short low,
 twice, and its word. On a phone, and in any window under 900 px wide, it
-has a line of its own under the six and Custom, as wide as the bar; in a
-wider window it stands between them. (To 1.26.0 a phone showed the glyph
+has a line of its own under the six and Custom, as wide as the bar (from
+1.26.0); in a
+wider window it stands between them. (In 1.25.0 a phone showed the glyph
 alone, between the six and Custom, which said nothing to someone new. The
 bar is a line taller for the word, 49 px (45 on a short screen), and the
 glass is drawn that much smaller; the six have the width back that the
@@ -1047,11 +1051,12 @@ foot of **Tune**'s Sand tab that counts the grains says "each one simulated
 on the graphics chip" only while Real sand runs (also with Tune left open
 as the sand changes hands, from 1.22.1), and when the classic sand
 takes over in the middle of a glass a note says *Real sand paused* and why.
-The whole of it is in **Sand engine**, the sheet that the version line
-under that sentence opens: which sand runs, why, and what you can do about
+The whole of it is in **Sand engine** (from 1.26.0), the sheet that the
+version line under that sentence opens: which sand runs, why, and what you
+can do about
 it (below). (Until 1.22.1 a line at the foot of the Sand tab said, while
 the classic sand stood in, that the sand was drawn without the graphics
-chip on this device, and why; from then to 1.26.0 only the report did.)
+chip on this device, and why; from then to 1.25.0 only the report did.)
 Until 1.21.1 Tune had a switch for
 it; an install that turned it off with that switch finds it on again once,
 at its first launch of 1.22.0.
@@ -1259,7 +1264,7 @@ runs against real time, the sand above the neck, the first fall and the
 start; its **copy the report** copies the same report. A web app on the home
 screen keeps its own storage and always opens at its own address, so
 `?debug=sand` cannot reach it: its report is the one Sand engine copies
-(from 1.22.1 to 1.26.0 it had no way to copy one; until 1.22.1, after a
+(from 1.22.1 to 1.25.0 it had no way to copy one; until 1.22.1, after a
 failure, the line at the foot of the Sand tab ended with **Copy a
 report**). For the
 battery: run a 30-minute glass at a fixed brightness (Auto-Brightness off),
@@ -1359,8 +1364,8 @@ others. Drift with an ambience is the full effect.
   only be felt on a phone.
 - Every control takes a tap over a finger's size, 44 px wide and high, also
   where it is drawn smaller (from 1.26.0): the pills, the sand chip, the top bar's
-  buttons, a sheet's close button, the Custom sheet's arrows, Tune's reset
-  link and its volume slider. A tap just above or below a pill chooses it,
+  buttons, a sheet's close button, the Custom sheet's arrows, Tune's version
+  line, its reset link and its volume slider. A tap just above or below a pill chooses it,
   and ticks on an iPhone as a tap on the pill does. Nothing looks different
   for it. Two things stay as they are: the six quick pills are as wide as
   they are drawn (six of 44 px do not fit a phone's row with Custom beside

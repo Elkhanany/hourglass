@@ -1267,7 +1267,7 @@ function tipsProblems(store) {
   if (again0.hintTips !== false) out.push('a first save with the tips still due came up with ' + show(again0.hintTips));
   // a save from before the record: shown, and saved so, every other setting as it gives it
   [[SAVE_1_13, 'a save of 1.13.0'], [SAVE_1_10, 'a save of 1.10.0'], [{}, 'an empty save'], [{ v: 3 }, 'a save of the version alone'],
-    [Object.assign({}, SAVE_1_13, { v: 3, shape: 'delta', sand: 'garnet', quick: '25,5,50,10,90,3', endsAt: true, background: 'light', silentRing: false, sandLight: 'soft', spatial: true, pattern: 'box' }), 'a save of 1.26.0']].forEach(function (c) {
+    [Object.assign({}, SAVE_1_13, { v: 3, shape: 'delta', sand: 'garnet', quick: '25,5,50,10,90,3', endsAt: true, background: 'light', silentRing: false, sandLight: 'soft', spatial: true, pattern: 'box' }), 'a save of 1.25.0']].forEach(function (c) {
     var st = Storage(JSON.stringify(c[0]), 'ok'), old = store.load(st.reach, '', REG_ALL);
     store.save(old);
     if (old.hintTips !== true || JSON.parse(st.data[KEY]).hintTips !== true) out.push(c[1] + ' came up with the tips ' + show(old.hintTips) + ' (saved ' + show(JSON.parse(st.data[KEY]).hintTips) + ')');
@@ -1288,7 +1288,7 @@ function tipsProblems(store) {
 }
 var tipsp = tipsProblems(S);
 check(tipsp.length === 0,
-  'the first launch\'s tips: the 51st and last record, after the pattern, false (due) with nothing saved and still due at the launch after that first save; a save of 1.13.0, 1.10.0 and 1.26.0, an empty one and one of the version alone come up with them shown, and are saved so, every other setting as it gives it; a saved true or false is kept; ' +
+  'the first launch\'s tips: the 51st and last record, after the pattern, false (due) with nothing saved and still due at the launch after that first save; a save of 1.13.0, 1.10.0 and 1.25.0, an empty one and one of the version alone come up with them shown, and are saved so, every other setting as it gives it; a saved true or false is kept; ' +
   TIPS_BAD.length + ' values that are no boolean are the default (due)',
   tipsp.slice(0, 4).join('; ') + (tipsp.length > 4 ? ' (' + tipsp.length + ' in all)' : ''));
 var tipsNoFrom = tipsProblems(variant(function (o) { o.records[recAt(o, 'hintTips')].from = undefined; }));

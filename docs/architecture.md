@@ -8,7 +8,7 @@ glass, the motion and the sound work is in [How it works](engines.md).
 ## Project structure
 
 ```
-index.html  styles.css      the page and its look (one screen, five sheets)
+index.html  styles.css      the page and its look (one screen, six sheets)
 app.js                      the controller: clock, gestures, Zen, settings, sessions
 app/settings.js             the settings store: a record for every saved key, load and save
 glass/                      the hourglass (pieces of HourglassPhysics, below)
@@ -161,8 +161,8 @@ control with `inset: 0` in its own style, overridden here with
 (none below, where the sheet's first row begins); a pill (38 px, 34 on a
 short screen) 2 px above, which is all the row that scrolls the six shows
 there, and below as far as makes 44 (the Patterns pill is a pill like the
-six, and wide wherever it stands; to 1.26.0, 32 px wide on a phone, it had
-the gap on either side too); the dial's arrows (34 px) 8 px away from
+six, and wide wherever it stands: in 1.25.0 it was 32 px wide on a
+phone); the dial's arrows (34 px) 8 px away from
 the wheel and the 2 px towards it; the reset link, and the two links at the
 foot of the Sand tab, 2 px below (the room the sheet leaves under its last
 row: more, and the tab would scroll further) and above as far as makes 44;
@@ -415,7 +415,7 @@ time's own label carries it instead.
 The Patterns pill (`#pill-patterns`, from 1.25.0) stands between the six
 quick pills and Custom, outside their radio group: a button that opens a
 sheet (`#sheet-patterns`), never a duration itself. It shows its glyph and
-its word on every bar. Where it is drawn is the style sheet's alone: the
+its word on every bar (from 1.26.0). Where it is drawn is the style sheet's alone: the
 row (`#duration-row`) may break in one place, and on a bar under 620 px (a
 phone's, a phone on its side, a window under 900 px) the pill is last in
 the row's order and as wide as the row (`order: 1`, a flex basis of 100 %),
@@ -430,8 +430,8 @@ not change size as a pattern is chosen. The bar is 49 px taller where the
 pill has its line (38 px and the 2 px over and 9 px under it that the six
 have; 45 on a short screen, where a pill is 34 px), the glass between the
 bars that much smaller, and the toast's place above the bar that much
-higher. To
-1.26.0 the pill was the glyph alone on such a bar, 32 px wide between the
+higher. In
+1.25.0 the pill was the glyph alone on such a bar, 32 px wide between the
 six and Custom, and the six stood closer for it (30 px at least, 27 on the
 narrowest phones); they have the 34 and 30 px back that they had before it. The nine patterns are a
 table in `app.js` (`PATTERNS`, in the order of `PATTERN_ORDER`, in the two
@@ -522,15 +522,34 @@ the scrim, `Esc`) opens Tune again on the Sand tab, scrolled as it was (put
 back by `app.js`: some browsers forget how far a hidden sheet was scrolled),
 with the focus on the link. Its body is a `role="document"` that takes the
 focus, so the keys scroll it, and its text can be selected, as nothing
-else on the page can but the sand engine's view, whose body is of the same
-class (`user-select: text`; a long press there is not swallowed by the
-page's `contextmenu` handler).
+else on the page can but that of the two sheets below, whose bodies are of
+the same class (`user-select: text`; a long press there is not swallowed
+by the page's `contextmenu` handler).
 
-The sand engine's view (`#sheet-engine`, titled "Sand engine") is the fifth
-sheet, of the About sheet's family: an empty shell in `index.html`, filled
+How it works (`#sheet-how`, from 1.26.0) is the fifth sheet, of the same
+family: opened by a second quiet link (`#how-open`) under the way to the About sheet, the
+last thing in the Sand tab, it takes Tune's place and gives it back in the
+same way (`closeSheet`; `how.back` keeps how far Tune was scrolled), and
+its body wears the About sheet's rules (`about-body`: a `role="document"`
+that takes the focus, words that can be selected). It says what the glass
+is for and everything it answers to: a tap, a drag by a bulb, a flick, a
+catch, the waist; a tap on the time; Patterns; Breathing pace and Real
+motion, with the tab that has each; Zen, by two fingers or its button.
+Unlike the About sheet's, its words are `index.html`'s own, a paragraph a
+thing, each marked with what it is about (`data-how`), and `app.js` builds
+nothing: they hold no number that could go stale and nothing that must
+agree with another file. Two things about them are decided. They name only
+what the app does as it comes, with the sand it comes with (Real sand): no
+cracks, mending, knocks, shaking, spilled sand, grains or layers, which
+are the classic sand's. And they are a finger's words: the app is a
+phone's first, and the Zen button, which a mouse can press, is named
+beside the two fingers.
+
+The sand engine's view (`#sheet-engine`, titled "Sand engine", from 1.26.0)
+is the sixth sheet, of the same family: an empty shell in `index.html`, filled
 by `app.js` ("The sand engine's view"), taking Tune's place and giving it
 back the same way, the focus on the version line. It says on the page what
-only the report of `?debug=sand` said from 1.22.1 to 1.26.0, at an address
+only the report of `?debug=sand` said from 1.22.1 to 1.25.0, at an address
 an installed app cannot open. Its way in is the version line, which
 `app.js` makes a button for it (`versionButton`); `versionLine` only writes
 the line's words, so whoever changes the words changes nothing of the
@@ -562,32 +581,13 @@ start is as it was (`realFail`): a file of the engine that cannot be
 loaded counts, unless the phone has no connection. "Copy the report" calls
 `copyReport`, which `?debug=sand` calls too; its toast stands just above
 the sheet, as a toast said over Tune does. The last box holds the page's
-measures (`measures`: how the device lays the page out), which until
-1.26.0 a tap on the version line showed for 8 s in a line of their own at
+measures (`measures`: how the device lays the page out), which to
+1.25.0 a tap on the version line showed for 8 s in a line of their own at
 the tab's foot. The report (`realReport`) also holds the state of the
 sound's context (`audio.context`: `none` until a touch has made it, then
 the browser's own word), its sample rate and whether the app is muted.
 
-How it works (`#sheet-how`) is the fifth sheet, of the same family: opened
-by a second quiet link (`#how-open`) under the way to the About sheet, the
-last thing in the Sand tab, it takes Tune's place and gives it back in the
-same way (`closeSheet`; `how.back` keeps how far Tune was scrolled), and
-its body wears the About sheet's rules (`about-body`: a `role="document"`
-that takes the focus, words that can be selected). It says what the glass
-is for and everything it answers to: a tap, a drag by a bulb, a flick, a
-catch, the waist; a tap on the time; Patterns; Breathing pace and Real
-motion, with the tab that has each; Zen, by two fingers or its button.
-Unlike the About sheet's, its words are `index.html`'s own, a paragraph a
-thing, each marked with what it is about (`data-how`), and `app.js` builds
-nothing: they hold no number that could go stale and nothing that must
-agree with another file. Two things about them are decided. They name only
-what the app does as it comes, with the sand it comes with (Real sand): no
-cracks, mending, knocks, shaking, spilled sand, grains or layers, which
-are the classic sand's. And they are a finger's words: the app is a
-phone's first, and the Zen button, which a mouse can press, is named
-beside the two fingers.
-
-The first launch's tips (`app.js`, "The first launch") are four lines of
+The first launch's tips (`app.js`, "The first launch"; from 1.26.0) are four lines of
 `TIPS`, shown one at a time in `#tip`, a paragraph over the upper bulb in
 the toast's dress (`tipPlace` puts it at 0.62 of the way from the neck to
 the glass's top, where the glass stands at home; a new layout moves a tip
@@ -696,7 +696,7 @@ is 'soft', and the reset link puts it back to that. The 50th is
 `pattern` (''): the id of the pattern the glass was set from, one of the
 nine of `app.js`'s `PATTERNS` (the store keeps the same nine names,
 `PATTERN_IDS`), or nothing; a name that is none of them is nothing. The
-last, the 51st, is `hintTips` (false): the first launch's tips were shown.
+last, the 51st, came with 1.26.0: `hintTips` (false), the first launch's tips were shown.
 Nothing saved is a new install, on which they are due; `app.js` sets it as
 the first tip shows. Its `from` gives true for any save without the key,
 whatever the save holds, so a save from before the tips, which belongs to
@@ -721,7 +721,7 @@ written as usual, and a save that is there is left as it is for the rest of
 that launch (the next launch reads it). One failed read never writes the
 defaults over the settings. The file reads nothing when it loads, so the tests load it in
 Node as it is. After a save that was written, and only then, the store calls
-`HourglassSettings.onsave` with the JSON text it wrote, if a function is
+`HourglassSettings.onsave` (from 1.26.0) with the JSON text it wrote, if a function is
 there: `app.js` sets one where a native shell keeps a copy of the settings
 (below, "The bridge to a native shell"); in a browser it is `null`.
 
@@ -793,7 +793,7 @@ its own that says what changed and nothing else, and whose diff is read.
 In the store app the page runs inside a native shell, an iPhone app whose
 one screen is a web view on the bundled files. What crosses between the two
 is one contract, [The bridge](design/bridge.md): every message and every
-field, both ways. The page's half is the section "The bridge" of `app.js`;
+field, both ways. The page's half, from 1.26.0, is the section "The bridge" of `app.js`;
 no shell exists yet, and the suite `app-bridge` tries the page's half
 against a stub of one ([Tests](testing.md)).
 
@@ -1117,10 +1117,11 @@ These hold until a change says otherwise, with its reason.
 - **Real sand is the only sand** (the default from 1.10.0, [settings design
   5](design/settings.md); from 1.22.0 Tune has no switch for it): the app
   never writes it off, and the classic sand is the fallback, always there to
-  run instead. Why it runs is said in the sand engine's view, which the
-  version line opens, and in the report that view and `?debug=sand` copy
+  run instead. Why it runs is said in the sand engine's view (from 1.26.0),
+  which the version line opens, and in the report that view and
+  `?debug=sand` copy
   (until 1.22.1 a quiet line at the foot of Tune's Sand tab said it; from
-  then to 1.26.0 the report alone did, which an installed app could not
+  then to 1.25.0 the report alone did, which an installed app could not
   reach). In Tune itself which sand runs shows only in the Sand
   tab's colophon, "on the graphics chip" while Real sand runs, and in a
   takeover's toast. A browser that cannot have it is remembered by its user agent and

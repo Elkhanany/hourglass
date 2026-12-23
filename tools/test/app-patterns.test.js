@@ -1343,7 +1343,7 @@ async function pillCase(env, routes) {
           dom.prev && dom.next === 'pill-custom' && !dom.inGroup && dom.popup === 'dialog' && !dom.pressed && !dom.checked && dom.role === null, JSON.stringify(dom)));
         out.push(result('label', 'said "Patterns", then "Patterns: 25/5" with 25/5 chosen, and "Patterns" again after a quick pill',
           a.label === 'Patterns' && b.label === 'Patterns: 25/5' && c.label === 'Patterns' && !a.cur && b.cur && !c.cur, JSON.stringify([a.label, b.label, c.label])));
-        out.push(result('word', 'at 393 px the glyph and the word "Patterns", on a line of its own under the six and Custom, as wide as the row (to 1.26.0 the glyph alone, 32 px wide, in their row)',
+        out.push(result('word', 'at 393 px the glyph and the word "Patterns", on a line of its own under the six and Custom, as wide as the row (in 1.25.0 the glyph alone, 32 px wide, in their row)',
           a.word !== 'none' && a.under && !a.inRow && a.width === a.row && a.row > 300, JSON.stringify({ word: a.word, width: a.width, row: a.row, under: a.under, inRow: a.inRow })));
         out.push(result('glyph', 'the glyph reads as a control: 18 to 20 px, strokes on two levels at least 6 units apart (long high, short low, repeated), round caps, the stroke of the bar\'s icons (within 0.15 px)',
           g.w >= 18 && g.w <= 20 && g.levels.length === 2 && g.levels[1] - g.levels[0] >= 6 && g.strokes >= 4 && g.longHigh && g.cap === 'round' && Math.abs(g.sw - g.fam) <= 0.15, JSON.stringify(g)));

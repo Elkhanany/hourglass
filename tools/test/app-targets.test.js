@@ -270,7 +270,7 @@ async function areas(s, env, want) {
     var pills = m.bars.filter(quickPill);
     judge(s, 'BARS: at 390 x 844 every control of the two bars takes a tap over 44 px or more of height, and of width but for the six quick pills', m.bars, 18,
       '; the six quick pills ' + least(pills, 'w') + ' to ' + Math.max.apply(null, pills.map(function (x) { return x.w; })) + ' wide, ' + least(pills, 'h') + ' high');
-    // (to 1.26.0, with the Patterns glyph in their row, every one was under 44 px; with that pill on its own line the two of one figure still are)
+    // (in 1.25.0, with the Patterns glyph in their row, every one was under 44 px; with that pill on its own line the two of one figure still are)
     s.check('BARS: the six quick pills are there, and not every one is 44 px wide as it is drawn: six of 44 do not fit the row beside Custom (' + pills.map(function (x) { return x.box[0]; }).join(', ') + ')',
       pills.length === 6 && pills.some(function (x) { return x.box[0] < MIN; }), pills.map(says).join('; '));
     judge(s, 'BARS: with the tilt button shown the top bar\'s four buttons and the chip likewise', m.tilt, 5);

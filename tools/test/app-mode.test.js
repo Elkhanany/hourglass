@@ -1585,9 +1585,9 @@ async function standaloneCase(s, env) {
     !!c && c.app[3] > c.h && c.panel > c.h, c ? 'app ' + c.app.join(',') + ' of ' + c.w + 'x' + c.h + ', bar to ' + c.panel : 'git show failed: the commit is not in this clone');
 }
 
-/* ---- the page's measures, in the sand engine's view (1.20.2; until 1.26.0 a line at the tab's foot) ---- */
+/* ---- the page's measures, in the sand engine's view (1.20.2; to 1.25.0 a line at the tab's foot) ------ */
 // The measures are the last thing in the view that the version line opens (app.js, "The sand
-// engine's view"). Until 1.26.0 a tap on the version line showed them for 8 s in a line of their
+// engine's view"). To 1.25.0 a tap on the version line showed them for 8 s in a line of their
 // own at the foot of the Sand tab.
 var ENGINE_BUILD = (/export const BUILD = '([^']+)'/.exec(fs.readFileSync(path.join(__dirname, '..', '..', 'realsand', 'build.mjs'), 'utf8')) || [])[1];
 /** The version line tapped, and the view once it stands (false: no view came). */
@@ -1665,7 +1665,7 @@ async function engineInks(env, look, routes) {
 async function measuresCase(s, env) {
   var r = await measuresRead(env);
   s.check('MEASURES: a tap on the version line opens the sand engine\'s view, and the last thing in it is the page\'s measures exactly (' + r.m.text + '), small, in words that can be selected; ' +
-    'nothing appears at the Sand tab\'s foot (until 1.26.0 a line came under the way to the About sheet for 8 s); opened again in a window 30 px narrower the view says that window\'s (' + (r.again ? r.again.window : 'not read') + '); nothing more is stored',
+    'nothing appears at the Sand tab\'s foot (to 1.25.0 a line came under the version line for 8 s); opened again in a window 30 px narrower the view says that window\'s (' + (r.again ? r.again.window : 'not read') + '); nothing more is stored',
     measuresOk(r), JSON.stringify(r));
   var blank = await measuresRead(env, [routed(env, 'app.js', function (src) { return src.replace("      box.querySelector('.engine-measures').textContent = measures();", "      box.querySelector('.engine-measures').textContent = '';"); })]);
   s.check('... and with app.js leaving the measures out of the view the same check fails (control)', blank.came && !measuresOk(blank) && !blank.m.text, JSON.stringify(blank.m));
@@ -1701,7 +1701,7 @@ async function pillsCase(s, env) {
     }
   }
   s.check('PILLS: the six pills and Custom show whole, with no scroll, at every width from 320 to 2560 px (the quick durations as they come and six of 99), in both looks', ok, rows.join(' | ') || 'all whole');
-  s.check('PILLS: on a phone (440 px and under) they are the phone\'s pills: no "m", 34 px at least (30 on the narrowest: in 1.25.0 and 1.26.0, with the Patterns glyph in their row, 30 and 27; the pill has a line of its own since)', phone, '');
+  s.check('PILLS: on a phone (440 px and under) they are the phone\'s pills: no "m", 34 px at least (30 on the narrowest: in 1.25.0, with the Patterns glyph in their row, 30 and 27; the pill has a line of its own since)', phone, '');
   var old = routed(env, 'styles.css', function (src) { return src.split('@container (max-width: 519px) {').join('@container (max-width: 1px) {').replace('  .panel { max-width: 560px; }\n', '').replace('  .panel { max-width: 660px; }\n', ''); });   // (every such block, and 1.25.0's wider panel)
   var c = await pillsAt(env, 1280, 'dark', null, [old]);
   s.check('... and without the bar\'s own measure (the pills sized by the window alone, as before) the last pill is cut off by Custom at 1280 x 800 (control)', !c.whole || c.scroll > 0, JSON.stringify(c));

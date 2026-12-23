@@ -227,7 +227,7 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   object has; a `?t=` ends it); `hintTips` (the first launch's tips were
   shown, the 51st and last: false with nothing saved, and still false at
   the launch after that first save; true, and saved so, for a save of
-  1.13.0, 1.10.0 and 1.26.0, an empty one and one of the version alone,
+  1.13.0, 1.10.0 and 1.25.0, an empty one and one of the version alone,
   every other setting as they give it; a saved true or false kept; what is
   no boolean false; a store whose record has no `from`, one with the tips
   shown by default, one with the record before the pattern and one that
@@ -1295,7 +1295,7 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   tab); the sheet, the tab row and each tab's
   first row stand where they did before the hint (Sand's first control, a
   sand since 1.14.0, where the first material card stood; all of it 25 px
-  higher than to 1.26.0, with the glass, since the bar under it is a line
+  higher than to 1.25.0, with the glass, since the bar under it is a line
   taller for the Patterns pill, and the sheet's top, 44 px under the neck,
   430, 341 and 477 px down at the three sizes of `--only top`); Grain appearing
   or going with Real sand (a start that fails, the next launch and its
@@ -1437,7 +1437,7 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   the wall clock's time over three fades and the glass is redrawn in each
   frame in under 16 ms; PILLS, the six pills and Custom whole with no scroll
   at every width from 320 to 2560 px, also with six of 99, a phone's pills 34
-  px wide at least and 30 on the narrowest (in 1.25.0 and 1.26.0, with the
+  px wide at least and 30 on the narrowest (in 1.25.0, with the
   Patterns glyph in their row, 30 and 27; without the bar's own measure the
   last pill is cut at 1280 px).
   Release 1.20.2 added to GROUND a layout viewport shorter than the window,
@@ -1479,7 +1479,7 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   on Tune's version line opens the sand engine's view, and the last thing in
   it is one small line of the page's measures, exactly what the page reads,
   in words that can be selected; nothing appears at the Sand tab's foot
-  (until 1.26.0 the line came there for 8 s), the view opened again in a
+  (to 1.25.0 the line came there for 8 s), the view opened again in a
   narrower window says that window's, and nothing is stored (the control: an
   `app.js` that leaves the measures out of the view). At 320 x 568, with
   three failed starts saved so that the view has the most to say, the view

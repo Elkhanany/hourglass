@@ -39,9 +39,9 @@ the Sand tab that took over the row's words while the classic sand stood in
 (1.22.1). What this document says the row says or has (sections 2.4, 7, 11
 and 13) held until then; where a section says "the switch" with no more, it
 is that row's switch until 1.22.0 and the hidden setting `realSand` since.
-From then to 1.26.0 nothing on the page said why the classic sand stands
+From then to 1.25.0 nothing on the page said why the classic sand stands
 in: the state and the reason were kept for the report (`?debug=sand`).
-Since then the sand engine's view, a sheet that the version line opens,
+From 1.26.0 the sand engine's view, a sheet that the version line opens,
 says them, copies the report, and after a failed start offers "Try again"
 ([Architecture](../architecture.md)). In Tune itself which sand runs
 shows only in the Sand tab's colophon, "on the graphics chip" while Real
@@ -1138,8 +1138,8 @@ hidden while the GPU sand runs or is about to (on, starting, lost), since
 the GPU's grid is the same at every grain (3.3) and its glass does not
 crack (12). With the switch on, the row had **Copy a report** (until
 1.22.0, and the line at the foot of the Sand tab after a failure until
-1.22.1; from then to 1.26.0 only `?debug=sand` copied a report, and since
-then the sand engine's view does too), which copied
+1.22.1; from then to 1.25.0 only `?debug=sand` copied a report, and from
+1.26.0 the sand engine's view does too), which copied
 the engine's figures and its log, also from a home-screen app, where
 `?debug=sand` cannot reach. The setting is on by default from 1.10.0
 (settings design 5); it was off until then.

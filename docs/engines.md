@@ -1403,7 +1403,7 @@ owed through the engine's transfer.
 Where it cannot run, the CPU sand stays, with the clock untouched, and the
 sand engine's view (the sheet the version line opens:
 [Architecture](architecture.md)) and the report say why (until 1.22.1 the
-line at the foot of the Sand tab did, and from then to 1.26.0 the report
+line at the foot of the Sand tab did, and from then to 1.25.0 the report
 alone): its
 state is one of `on`, `starting`, `off`, `na`, `failed`, `gaveup`,
 `updating`, `lost`, `paused`. Without `navigator.gpu` it is *Needs WebGPU*,
@@ -1634,7 +1634,7 @@ counts, the stream's first fall, the start-up times, the heat guard's
 trips) and its **copy the report** copies them with its log, the state and
 its reason. A home-screen web app cannot reach that address (its own
 storage, its own address): there, and anywhere, the sand engine's view
-copies the same report with **Copy the report** (from 1.22.1 to 1.26.0
+copies the same report with **Copy the report** (from 1.22.1 to 1.25.0
 `?debug=sand` was the only way to one; until 1.22.1 the line's **Copy a
 report** gave one after a failure, and until 1.22.0 the switch's row did);
 `?offscreen=1` is for the tests only (the engine draws offscreen and

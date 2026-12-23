@@ -498,7 +498,7 @@ async function tune(s, env) {
     return { text: toast.textContent, shown: toast.classList.contains('show'), up: window.innerHeight - r.bottom, mid: (r.left + r.right) / 2,
              bar: window.innerHeight - document.querySelector('#hud-bottom .panel').getBoundingClientRect().top };
   });
-  // (221 px: 30 px over the bar, as ever; to 1.26.0, before the Patterns pill had its own line in the bar, 172)
+  // (221 px: 30 px over the bar, as ever; to 1.25.0, before the Patterns pill had its own line in the bar, 172)
   s.check('TUNE: ... and a toast with no Tune under it keeps its usual place, 221 px above the bottom, over the bar',
           low.shown && /Shortest glass/.test(low.text) && Math.abs(low.up - 221) < 1 && Math.abs(low.mid - 195) < 1 && low.up > low.bar + 20,
           '"' + low.text + '" ' + low.up.toFixed(1) + ' px above the bottom (the bar\'s top ' + low.bar.toFixed(1) + '), centred at x ' + low.mid.toFixed(1));

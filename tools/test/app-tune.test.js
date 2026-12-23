@@ -12,7 +12,7 @@
  *             390 × 844, 375 × 667 and 430 × 932; a tab that scrolls (under a finger, and to
  *             its end) leaves them, the sheet and the page where they were
  *   TOP       the sheet's top edge is 44 px under the glass's neck at those three sizes (430,
- *             341 and 477 px down: 24 px higher than to 1.26.0, the bar being a line taller for
+ *             341 and 477 px down: 24 px higher than to 1.25.0, the bar being a line taller for
  *             the Patterns pill and the glass standing higher over it), again once the frame is
  *             switched off (the glass sits larger) and when the window changes size; its lower
  *             edge is the screen's
@@ -101,7 +101,7 @@ var KEY = 'hourglass.settings.v1';
 var TABS = ['sand', 'glass', 'sound', 'time'], NAMES = ['Sand', 'Glass', 'Sound', 'Time'];
 var GAP = 44;                                        // the sheet's top edge under the neck (px)
 var SIZES = [[390, 844], [375, 667], [430, 932]];
-// the sheet's top as measured on the app (to 1.26.0: 454, 365 and 502; the Patterns pill's own line in the bar, 49 px, lifts the neck by half of that)
+// the sheet's top as measured on the app (to 1.25.0: 454, 365 and 502; the Patterns pill's own line in the bar, 49 px, lifts the neck by half of that)
 var TOP_AT = { '390 x 844': 430, '375 x 667': 341, '430 x 932': 477 };
 var ASK = 'Put the look and sound back as they came', SURE = 'Tap again to put them back', DONE = 'Look and sound put back';
 // what the reset puts back: a new install's values
@@ -1210,7 +1210,7 @@ function resetOk(m, save) {
 // row or slider row), [left, top, right, bottom] in CSS px. The edges are laid over the rows and
 // must move none of them.
 var HINT_SIZE = [393, 852];
-// (All of it stands 25 px higher than at 122a7fd, and than to 1.26.0, where the sheet's top was at 459: the bar under the
+// (All of it stands 25 px higher than at 122a7fd, and than to 1.25.0, where the sheet's top was at 459: the bar under the
 // glass is a line taller for the Patterns pill, the glass stands higher over it, and the sheet's top is 44 px under its
 // neck. Nothing else moved: each box is as wide and as tall as it was, and the rows' box ends where it did.)
 var BEFORE = {
@@ -2001,7 +2001,7 @@ function failing(v) { return Object.keys(v).filter(function (k) { return !v[k].o
       }, sideOk);
     }
     if (wanted('floor')) {
-      // (320 x 400: to 1.26.0 the floor held the sheet up at 320 x 440 too; the glass stands higher over the taller bar
+      // (320 x 400: to 1.25.0 the floor held the sheet up at 320 x 440 too; the glass stands higher over the taller bar
       // since, and at that size the sheet is 221 px tall by the neck alone)
       var fl = floorOk(await odd(env, [320, 400]));
       s.check('FLOOR: on a very short screen the sheet is still 220 px tall, on every tab', fl.ok, fl.detail);

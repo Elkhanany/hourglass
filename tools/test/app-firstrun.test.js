@@ -52,7 +52,7 @@ var KEY = 'hourglass.settings.v1';
 // the tips, typed here as a person reads them: a finger's, and where they differ a mouse's
 var TIPS = ['Tap the glass to start, and to pause', 'Drag a bulb to turn it, flick to spin', 'Spread two fingers for Zen: the glass alone', 'Tap the time to set it, or try Patterns'];
 var MOUSE_TIPS = ['Click the glass to start, and to pause', 'Drag a bulb to turn it, flick to spin', 'Double-click beside the glass for Zen', 'Click the time to set it, or try Patterns'];
-// a save as 1.26.0 leaves it (the keys that matter here: it has no hintTips), with two things changed by its owner
+// a save as 1.25.0 leaves it (the keys that matter here: it has no hintTips), with two things changed by its owner
 var SAVE_BEFORE = { v: 3, realSand: false, volume: 0.6, tuneTab: 'sound', durationMs: 600000, pattern: '' };
 var MIN = 44;                        // a finger, in px
 
@@ -598,7 +598,7 @@ function pillOk(m) {
         s.check('PILL: at ' + SIZES[si].join(' x ') + ', the six ' + (QUICKS[qi] ? 'all of 99' : 'as they come') + ': the Patterns pill shows its word, 12 px or more, on a line of its own under the six and Custom and over the buttons, inside the bar', P.word.ok, P.word.detail);
         s.check('PILL: ... and the six and Custom are whole in the bar, with no scroll', P.fits.ok, P.fits.detail);
       }
-      await control('PILL: a style sheet that hides the word on a phone\'s bar (as to 1.26.0)', 'word', function () {
+      await control('PILL: a style sheet that hides the word on a phone\'s bar (as in 1.25.0)', 'word', function () {
         return pill(env, [390, 844], null, [broken(env, 'styles.css', add('@container (max-width: 619px) { #duration-row .pill-patterns .pat-word { display: none !important; } }'))]);
       }, pillOk);
       var inRow = once(function () { return pill(env, [320, 568], '99,99,99,99,99,99', [broken(env, 'styles.css', swap('  #duration-row .pill-patterns { order: 1; flex: 1 0 100%; margin-bottom: 9px; }\n', ''))]); });
