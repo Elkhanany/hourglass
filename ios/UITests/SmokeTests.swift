@@ -8,6 +8,8 @@ import XCTest
 final class SmokeTests: XCTestCase {
     private static let waiting = "Tap the glass to begin"
     private static let running = "Flowing"
+    /// What the state line says of a glass that has been started (STATUS in app.js).
+    private static let started = [running, "Paused", "Turning", "tap to begin again"]
     /// The notes of a page that could not start: in a browser, in the app (docs/design/bridge.md 3),
     /// and the shell's own.
     private static let notes = ["Hourglass is updating", "Hourglass could not start", "Hourglass has stopped"]
@@ -24,9 +26,11 @@ final class SmokeTests: XCTestCase {
 
         // The words stand in index.html before any script has run, and a tap then is lost. The
         // durations under the glass have their labels from app.js: with them the page has started.
-        var seen = watch(app, seconds: 180) { $0.says(SmokeTests.waiting) && $0.says("minutes") }
+        var seen = watch(app, seconds: 180) {
+            $0.says("minutes") && ($0.says(SmokeTests.waiting) || SmokeTests.hasStarted($0))
+        }
         if !seen.says("minutes") { log("the durations' labels were not found: the tap may come before the page has started") }
-        if !seen.says(SmokeTests.waiting) && seen.says("minutes"), let reset = seen.thing("Reset") {
+        if SmokeTests.hasStarted(seen) && !seen.says(SmokeTests.waiting) && seen.says("minutes"), let reset = seen.thing("Reset") {
             // A second run on one simulator: the page brought its last glass back.
             log("the page came up with an earlier glass; Reset is tapped")
             tap(reset, in: app)
@@ -61,6 +65,10 @@ final class SmokeTests: XCTestCase {
     }
 
     // MARK: Helpers
+
+    private static func hasStarted(_ seen: PageSeen) -> Bool {
+        return started.contains { seen.says($0) }
+    }
 
     /// Looks at the page until it shows what is waited for, or the time is up. Gives the last look.
     @MainActor

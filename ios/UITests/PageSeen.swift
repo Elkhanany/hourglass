@@ -26,9 +26,12 @@ struct PageSeen {
     }
 
     /// Whether the words are on the page: in one label, or cut into words. (Up to iOS 26 each word
-    /// of a page's text may be a static text of its own; on iOS 27 a line is one.)
+    /// of a page's text may be a static text of its own; on iOS 27 a line is one.) Capitals do not
+    /// count: the web view gives a text as the style sheet draws it, and styles.css sets the state
+    /// line in capitals, so "Tap the glass to begin" is seen as "05:00 .0 TAP THE GLASS TO BEGIN".
     func says(_ words: String) -> Bool {
-        return PageSeen.plain(text).contains(words) || things.contains { PageSeen.plain($0.label).contains(words) }
+        let sought = PageSeen.plain(words)
+        return PageSeen.plain(text).contains(sought) || things.contains { PageSeen.plain($0.label).contains(sought) }
     }
 
     /// The first thing whose label begins so.
@@ -48,8 +51,8 @@ struct PageSeen {
         return "static texts: \"" + text + "\"; other labels: " + others.joined(separator: ", ")
     }
 
-    /// Every run of spaces, breaks and hard spaces as one space.
+    /// In small letters, with every run of spaces, breaks and hard spaces as one space.
     private static func plain(_ text: String) -> String {
-        return text.components(separatedBy: .whitespacesAndNewlines).filter { !$0.isEmpty }.joined(separator: " ")
+        return text.components(separatedBy: .whitespacesAndNewlines).filter { !$0.isEmpty }.joined(separator: " ").lowercased()
     }
 }
