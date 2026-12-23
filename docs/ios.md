@@ -117,6 +117,60 @@ not on a phone.
 A simulator is expected to have no WebGPU adapter, so the classic sand runs
 there.
 
+## The pull-request job
+
+`.github/workflows/ios.yml` builds the app and runs its tests on GitHub, so
+a change can be checked without a Mac. It has one job, on the standard
+`macos-26` runner.
+
+**When it runs.** On a pull request that touches `ios/`, `tools/ios/`, the
+workflow file or a shipped web file. Once a week on `main`, because the
+runner's image changes. And by hand: Actions, "iOS", "Run workflow". A new
+push to a pull request stops the run before it. A pull request that touches
+none of these files has no iOS run at all, so do not make the job a required
+check: such a pull request would wait for it for ever.
+
+**What it does.** It selects Xcode by its path, stages the web files with the
+run's number as the build number, installs XcodeGen and generates the project.
+Then it picks an iPhone simulator of the newest iOS on the image, starts it,
+and runs `xcodebuild test` with code signing off: the unit tests, then the UI
+tests.
+
+**It needs no secret.** The app is not signed, so there is no certificate and
+no key. The job can only read the repository, and it runs only GitHub's own
+actions, each pinned to a full commit. XcodeGen is pinned to a version, and
+its zip to a SHA-256. The signed release job is another job, and comes with
+#83 and #84.
+
+**What it keeps.** An artefact, `ios-results`, for 14 days, after a failure
+too. It is at the foot of the run's page:
+
+| In `ios-results` | What it is |
+|---|---|
+| `attachments/` | the tests' screenshots as plain files; `manifest.json` says which test each is from |
+| `xcodebuild.log` | the whole log |
+| `Hourglass.xcresult` | the result bundle; open it with Xcode |
+
+**How to read a failure.** Look at the first step that is red.
+
+| The red step | What it means |
+|---|---|
+| Select Xcode | the image dropped that Xcode; the log lists those it has. Change `XCODE` in the workflow |
+| Stage the web files | `tools/ios/stage.js` stopped, and its message says why |
+| Install XcodeGen | the download failed, or the zip is not the one that was pinned. Do not change the SHA-256 without finding out why |
+| Generate the Xcode project | `ios/project.json` is wrong, or names a file that is not there |
+| Choose a simulator, Start the simulator | the runner, not the app. Run the job again |
+| Build and test | the app or a test |
+
+In "Build and test" the full log is folded. Under it stand only the errors
+and one line for each test. A line with `error:` and a Swift file is the
+compiler, or a failed assertion if it also names a test. If no test line is
+there, the build failed. If a UI test failed, look at its screenshot first.
+
+The step "The probe's lines" shows the lines the tests print with the mark
+`HOURGLASS-PROBE`: what the web view in the simulator can do. They are for
+reading, and do not make the job fail.
+
 ## What the shell does with the bridge today
 
 Before the page's scripts the shell sets `window.HourglassNative`, at every
