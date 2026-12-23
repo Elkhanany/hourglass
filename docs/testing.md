@@ -1215,8 +1215,9 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   sentence, where the source is and the tag "v" and that version; it shows
   the notices of the tree's `realsand/LICENSES.md` (read by the suite)
   word for word; its words are longer than the sheet and scroll with the
-  keys (one `Tab` from the close button is on them, `End` and `Home`), and
-  a selection of the sheet holds them; Tab and Shift+Tab stay in the
+  keys (one `Tab` from the close button is on them, `End` and `Home`), a
+  selection of the sheet holds them, and a long press on them is left to
+  the browser, as nowhere else on the page; Tab and Shift+Tab stay in the
   sheet; Escape and the close button each bring Tune back on the Sand tab
   at its foot with the focus on the link, also in a browser that forgets
   how far a hidden sheet was scrolled (the suite makes this Chromium

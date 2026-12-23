@@ -68,7 +68,8 @@
  *             Tune's place, a dialog with the focus on its close button, that says the app's name
  *             and the page's own version, the licence in one sentence, where the source is and the
  *             tag "v" and that version, and shows the notices of realsand/LICENSES.md word for
- *             word; the words scroll with the keys and can be selected; Tab stays in the sheet;
+ *             word; the words scroll with the keys and can be selected (a long press on them is
+ *             left to the browser); Tab stays in the sheet;
  *             Escape and the close button bring Tune back at the Sand tab's foot, the focus on the
  *             link (also in a browser that forgets a hidden sheet's scroll); the sheet is built
  *             once; with the network off it shows the same and the page asks for nothing; the
@@ -1647,6 +1648,11 @@ async function about(env, o) {
       sel.removeAllRanges();
       return { text: got, rule: p ? getComputedStyle(p).userSelect : null };
     });
+    // a long press there is the browser's own (its menu, to copy the words); everywhere else the page keeps it away
+    m.menu = await t.eval(function () {
+      function left(el) { var e = new MouseEvent('contextmenu', { bubbles: true, cancelable: true }); el.dispatchEvent(e); return !e.defaultPrevented; }
+      return { words: left(document.querySelector('#sheet-about .about-body p')), title: left(document.getElementById('about-title')), glass: left(document.getElementById('stage')) };
+    });
     m.walk = await tabWalk(t, 'sheet-about', 20);
     // back, by Escape: Tune again, where it was, the focus on the link
     await t.eval(function () { document.querySelector('#sheet-about .sheet-close').focus(); });
@@ -1688,7 +1694,9 @@ function aboutOk(m, notices) {
     reads: { ok: op.body.role === 'document' && op.body.tabindex === '0' && op.body.named === 'about-title' && op.body.length > op.body.view + 100 && m.tabbed.focus === 'body' &&
                  m.end.body.top >= m.end.body.length - m.end.body.view - 2 && m.end.focus === 'body' && m.home.body.top === 0,
              detail: 'the words are ' + op.body.length + ' px long in ' + op.body.view + ' px; one Tab from the close button: the focus on ' + m.tabbed.focus + '; End: at ' + m.end.body.top + ' px; Home: at ' + m.home.body.top + ' px' },
-    selects: { ok: m.picked.rule === 'text' && whole && m.picked.text.indexOf(ABOUT_LICENCE) >= 0, detail: 'user-select ' + m.picked.rule + '; a selection of the sheet holds ' + m.picked.text.split(' ').length + ' words' + (whole ? ', both notices among them' : ', NOT BOTH NOTICES') },
+    selects: { ok: m.picked.rule === 'text' && whole && m.picked.text.indexOf(ABOUT_LICENCE) >= 0 && m.menu.words && !m.menu.title && !m.menu.glass,
+               detail: 'user-select ' + m.picked.rule + '; a selection of the sheet holds ' + m.picked.text.split(' ').length + ' words' + (whole ? ', both notices among them' : ', NOT BOTH NOTICES') +
+                       '; the browser\'s own menu is ' + (m.menu.words ? 'left to the words' : 'KEPT FROM THE WORDS') + ', and kept from the sheet\'s title (' + !m.menu.title + ') and the glass (' + !m.menu.glass + ')' },
     trap: { ok: wk.ok, detail: wk.detail },
     back: { ok: back(m.escaped) && back(m.closed) && m.again.open && m.again.blocks.length === 4 && same(m.again.notices) && m.again.body.top === 0,
             detail: 'Escape: ' + backSays(m.escaped) + '; opened again: ' + m.again.blocks.length + ' blocks, ' + m.again.notices.length + ' notices, at ' + m.again.body.top + ' px; the close button: ' + backSays(m.closed) },
@@ -2338,7 +2346,7 @@ function failing(v) { return Object.keys(v).filter(function (k) { return !v[k].o
       s.check('ABOUT: it says, in four blocks: Hourglass and the page\'s own version; that it is free software under the GNU General Public License, version 3 or later, without warranty; where the source is, and that this version is the tag "v" and that same version', ab.says.ok, ab.says.detail);
       s.check('ABOUT: it shows the ' + NOTICES.length + ' notices of realsand/LICENSES.md, ' + noticeNames + ', each under its name with its copyright line, word for word', ab.notices.ok, ab.notices.detail);
       s.check('ABOUT: the words can be read with the keys: they are longer than the sheet, one Tab from the close button is on them (a document, named by the title), End takes them to their foot and Home back', ab.reads.ok, ab.reads.detail);
-      s.check('ABOUT: the words can be selected (the rest of the page takes no selection): a selection of the sheet holds the licence sentence and both notices', ab.selects.ok, ab.selects.detail);
+      s.check('ABOUT: the words can be selected (the rest of the page takes no selection): a selection of the sheet holds the licence sentence and both notices, and a long press on them is left to the browser (its menu, to copy them), as nowhere else on the page', ab.selects.ok, ab.selects.detail);
       s.check('ABOUT: with a keyboard the focus stays in the sheet: Tab twenty times and Shift+Tab twenty times from the close button never leave it, and go round from its last stop to its first and back', ab.trap.ok, ab.trap.detail);
       s.check('ABOUT: Escape, and the close button, each bring Tune back as it was left (the Sand tab, at its foot, its light scrim) with the focus on the link; opened again the sheet is the same, built once, from its top', ab.back.ok, ab.back.detail);
       s.check('ABOUT: with Tune closed too and the glass in play, the sheet is put away: its link has no box for a tap to find', ab.play.ok, ab.play.detail);
@@ -2371,6 +2379,7 @@ function failing(v) { return Object.keys(v).filter(function (k) { return !v[k].o
       await control('ABOUT: a copy whose sheet names the notices and leaves their texts out', 'notices', aboutCopy('app.js', swap(/        n\.text\.forEach\(function \(t\) \{ one\.appendChild\(patEl\('p', '', t\)\); \}\);\n/, '')), withNotices(aboutOk));
       await control('ABOUT: a page whose words cannot take the focus (no tabindex on them)', 'reads', aboutCopy('index.html', swap(/ role="document" tabindex="0" aria-labelledby="about-title"/, ' role="document" aria-labelledby="about-title"')), withNotices(aboutOk));
       await control('ABOUT: a style sheet that leaves the sheet\'s words as the rest of the page, not to be selected', 'selects', aboutCopy('styles.css', add('.about-body { -webkit-user-select: none !important; user-select: none !important; }')), withNotices(aboutOk));
+      await control('ABOUT: a copy that keeps the browser\'s menu from the sheet\'s words as from the rest of the page', 'selects', aboutCopy('app.js', swap(/    if \(e\.target && e\.target\.closest && e\.target\.closest\('\.about-body'\)\) return;\n/, '')), withNotices(aboutOk));
       await control('ABOUT: a copy whose sheets let Tab go on to the page behind the scrim', 'trap', aboutCopy('app.js', swap(/if \(e\.key === 'Tab'\) \{ if \(sheetOpen\) keepTabIn\(sheetOpen, e\); return; \}/, '')), withNotices(aboutOk));
       await control('ABOUT: a copy that does not bring Tune back when the sheet closes', 'back', aboutCopy('app.js', swap(/    if \(el === sheetAbout && !instant\) \{/, '    if (false) {')), withNotices(aboutOk));
       await control('ABOUT: a copy that builds the sheet anew at every opening', 'back', aboutCopy('app.js', swap(/      if \(!about\.built\) buildAbout\(\);/, '      buildAbout();')), withNotices(aboutOk));
