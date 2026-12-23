@@ -11,6 +11,26 @@ commit is tagged `v<version>` ("Releasing" in
 1.25.0 were made before that rule; the table at the end of this file gives
 the commit of each.
 
+## 1.26.0 (2026-12-23)
+
+- **Breathing pace.** The glow of a full breath in is two to three times as
+  strong in the dark look, and about half as strong again in the light one:
+  the swell and the fade can be followed without watching the glass. The
+  calm patterns light the same glow.
+- **About and licences.** A new sheet at the foot of Tune's Sand tab: the
+  version, the licence (the GNU General Public License, version 3 or later),
+  where the source is, and the notices of the sand engine's MIT and BSD
+  parts in full.
+- **Zen.** The Zen button also leaves Zen, and it takes a tap while the other
+  controls are dimmed, in Full Zen too.
+- **Easier to read and to tap.** In the dark look the small grey text stands
+  at 4.5 to 1 or more, and the phone's Increase Contrast setting is
+  honoured. Every control takes a tap over 44 points at least; nothing that
+  is drawn has moved.
+- Custom sheet: the steppers are 44 by 44, a screen reader hears only the
+  value a press changed, and a hold that ends off the button no longer
+  takes the next press.
+
 ## 1.25.0 (2026-12-13)
 
 - **Patterns.** A new pill opens nine named patterns: four of work and rest
