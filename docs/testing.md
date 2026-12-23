@@ -140,7 +140,10 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   page reads. So one of these names changed on one side alone fails. A new
   field that the page sends and the shell does not read is no fault. What
   the shell does with a message is not looked at here: the unit tests of
-  the app read one of each type. The two notices of
+  the app read one of each type. The script that tells the page of its safe
+  areas is run against a stub: it watches the border box of `#safe`, sends
+  one `resize` for each change and touches nothing else, and the page has
+  that element, its padding and that listener. The two notices of
   `realsand/LICENSES.md` are the texts they were (by a hash), and the project
   uses no package. `Info.plist`, as the project gives it, has the launch
   screen, the scene, portrait, iPhone and iOS 26.0, and none of the keys the
@@ -162,6 +165,17 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   is how `check-ios` tries it. `ios/build/` is not in git.
 - The Swift code is built and tested on GitHub, on a Mac, by the iOS
   pull-request job: [The iOS app](ios.md) describes it.
+- What the simulator's web view can do (#86), as the job's first run printed
+  it on 23 December 2026: the `macos-26` image, Xcode 26.6, the iPhone 17
+  simulator of iOS 26.5. `'gpu' in navigator` is true, but
+  `navigator.gpu.requestAdapter()` gives `null`. So Real sand does not run
+  there (its report says "na", "Needs WebGPU (iOS 26 or later)"), and the
+  classic sand is shown: a screenshot of the job shows the classic sand, and
+  Real sand needs a phone. The page is a secure context, and `localStorage`
+  can be written. The engine's modules import (`realsand/boot.mjs`), and a
+  shader is fetched with status 200. The `xcode-27` image, with a simulator
+  of iOS 27, has not been tried yet. Each run tests the import and the
+  shader, and prints the other answers in the step "The probe's lines".
 - On GitHub, every pull request and every push to `main` runs the check
   group and the Node suites that take seconds (`.github/workflows/checks.yml`
   lists them; about three minutes, no browser and no `npm install`). The

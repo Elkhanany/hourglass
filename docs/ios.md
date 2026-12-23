@@ -14,8 +14,10 @@ third-party code.
 
 **What has been tried.** The Swift sources were written without a Mac. The
 first compiler that sees them against the iOS SDK is the macOS runner of the
-pull-request job (#94). What only a phone can show is listed in the bridge's
-section 7.
+pull-request job (#94). It has compiled them, and the page runs in the
+simulator there, with the classic sand ([Tests](testing.md) has what that
+simulator's web view can do). What only a phone can show is listed in the
+bridge's section 7.
 
 ## The files
 
@@ -28,7 +30,7 @@ ios/App/                    the app
   Origin.swift              the origin, and where an address may go
   WebFiles.swift            which file and which content type a request gets: plain functions
   BundleSchemeHandler.swift hands those answers to the web view
-  Bridge.swift              the native mode object, the message handler, the calls
+  Bridge.swift              the native mode object, the message handler, the calls, the safe areas' script
   NativeMode.swift          window.HourglassNative as a script
   PageMessage.swift         a message from the page, read and checked
   GlassSession.swift        the `session` message
@@ -116,8 +118,8 @@ the old one. Generate again after a change of `ios/project.json` or when a
 file is added to `ios/`. Signing is not set up, so this runs in a simulator,
 not on a phone.
 
-A simulator is expected to have no WebGPU adapter, so the classic sand runs
-there.
+A simulator of iOS 26.5 has no WebGPU adapter, so the classic sand runs
+there ([Tests](testing.md)).
 
 ## The pull-request job
 
@@ -198,6 +200,16 @@ system's build, and the settings it kept.
 A message of another version or an unknown type, or with a field of the
 wrong type or form, is dropped.
 
+**The safe areas.** The web view gives the page its safe areas only after the
+page's first frame, and sends no event then. The page has laid its glass out
+without them, so the glass would stay too large and lie over the clock. At
+the document's end the shell therefore runs a second script
+(`Bridge.watchSafeAreas`). It watches the page's element `#safe`, whose
+padding is the safe areas, and sends the page a `resize` at each change. The
+page then measures again. `BridgeTests` looks in the app's own web view
+whether the glass stands between the bars, and one probe line shows a page
+without the script. When the page watches `#safe` itself, the script can go.
+
 | Call | When the shell makes it |
 |---|---|
 | `wentAway()` | the scene goes to the background; the system is asked for the short time the page needs to answer |
@@ -232,6 +244,5 @@ what it saved. After three such loads within a minute it stops, and shows
   half of #89. With it the page must send the settings it still holds back
   before it loads itself again. Today a setting changed within a second of
   another may reach the shell too late for that load.
-- The logged run on the `xcode-27` image, and the simulator's result in
-  [Tests](testing.md): the rest of #86 and #90. #127 moves the build to
-  Xcode 27.
+- The logged run on the `xcode-27` image, with a simulator of iOS 27: the
+  rest of #86 and #90. #127 moves the build to Xcode 27.
