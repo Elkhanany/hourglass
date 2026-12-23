@@ -1,0 +1,194 @@
+# The iOS app (docs/ios.md) on every pull request that can change it: the app is built unsigned
+# on a macOS runner, and its unit tests and UI tests run in an iPhone simulator. So a pull
+# request that breaks the Swift build, the launch or a file the page needs from the app's
+# bundle fails here. It also runs once a week, because the runner's image changes under us, and
+# when asked (Actions, "iOS", "Run workflow").
+#
+# This is only the pull-request job. It uses no secret and no environment, so it runs for a
+# fork's pull request too. The signed release job comes with #83 and #84: it starts by hand or by
+# a tag, never from a pull request, and waits for an approval.
+#
+# GitHub runs a schedule on the default branch only, and stops it after 60 days without
+# activity in the repository (see weekly.yml).
+name: iOS
+
+on:
+  pull_request:
+    # the shell, its tools and this file; then the shipped web files, which the app carries
+    # (SHELL in sw.js names them one by one)
+    paths:
+      - 'ios/**'
+      - 'tools/ios/**'
+      - '.github/workflows/ios.yml'
+      - 'index.html'
+      - 'app.js'
+      - 'styles.css'
+      - 'sw.js'
+      - 'manifest.json'
+      - 'app/**'
+      - 'sand/**'
+      - 'glass/**'
+      - 'sound/**'
+      - 'motion/**'
+      - 'realsand/**'
+      - 'icons/**'
+  schedule:
+    - cron: '41 4 * * 3'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A new push to a pull request stops the run of the push before it. A weekly run or one started
+# by hand is never stopped.
+concurrency:
+  group: ios-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+# "shell: bash" also sets pipefail: a step fails when any command of a pipe fails
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  simulator:
+    name: Build and test in a simulator
+    # a standard runner, open to public repositories; never a -large or -xlarge one
+    runs-on: macos-26
+    timeout-minutes: 60
+    env:
+      XCODE: /Applications/Xcode_26.6.app
+      XCODEGEN_VERSION: 2.49.1
+      XCODEGEN_SHA256: 85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b
+      # everything the run keeps goes here, and is uploaded whole at the end
+      RESULTS: ios/build/results
+    steps:
+      # Every action is GitHub's own, and pinned to a full commit: a tag can be moved.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # An image holds several Xcodes, and a new image can drop one. Then this step fails and
+      # lists those that are there: change XCODE above.
+      - name: Select Xcode
+        run: |
+          if [ ! -d "$XCODE" ]; then
+            echo "::error file=.github/workflows/ios.yml::$XCODE is not on this image"
+            ls -d /Applications/Xcode*.app
+            exit 1
+          fi
+          export DEVELOPER_DIR="$XCODE/Contents/Developer"
+          echo "DEVELOPER_DIR=$DEVELOPER_DIR" >> "$GITHUB_ENV"
+          xcodebuild -version
+
+      # The web files and Version.xcconfig, into ios/build. Before XcodeGen, which needs both.
+      # Node is the image's own: the tool has no dependency and needs no exact version.
+      - name: Stage the web files
+        run: node tools/ios/stage.js --build ${{ github.run_number }}
+
+      # The release zip, checked against its SHA-256 before anything in it runs. For a new
+      # version change both values above.
+      - name: Install XcodeGen
+        run: |
+          mkdir -p "$RUNNER_TEMP/xcodegen"
+          cd "$RUNNER_TEMP/xcodegen"
+          curl --fail --silent --show-error --location --retry 3 --output xcodegen.zip \
+            "https://github.com/yonaskolb/XcodeGen/releases/download/$XCODEGEN_VERSION/xcodegen.zip"
+          echo "$XCODEGEN_SHA256  xcodegen.zip" | shasum -a 256 -c -
+          unzip -q xcodegen.zip
+          echo "$PWD/xcodegen/bin" >> "$GITHUB_PATH"
+
+      - name: Generate the Xcode project
+        run: xcodegen generate --spec ios/project.json
+
+      # No device name is written here, because a new image may drop it. Of the newest iOS runtime
+      # that has an iPhone, take the plain "iPhone <number>" with the highest number, or else
+      # the first iPhone. Its id goes to the next steps as SIMULATOR_ID.
+      - name: Choose a simulator
+        run: |
+          xcrun simctl list devices available -j > "$RUNNER_TEMP/devices.json"
+          node - "$RUNNER_TEMP/devices.json" <<'JS'
+          const fs = require('fs');
+          const devices = JSON.parse(fs.readFileSync(process.argv[2], 'utf8')).devices;
+          const runtimes = Object.keys(devices).map(function (key) {
+            const m = /\.iOS-(\d+)-(\d+)(?:-(\d+))?$/.exec(key);
+            return m && {
+              version: [Number(m[1]), Number(m[2]), Number(m[3] || 0)],
+              phones: devices[key].filter(function (d) { return d.isAvailable !== false && /^iPhone\b/.test(d.name); })
+            };
+          }).filter(function (r) { return r && r.phones.length; });
+          runtimes.sort(function (a, b) {
+            return b.version[0] - a.version[0] || b.version[1] - a.version[1] || b.version[2] - a.version[2];
+          });
+          if (!runtimes.length) {
+            console.log('::error::no iPhone simulator on this image');
+            process.exit(1);
+          }
+          runtimes.forEach(function (r) {
+            console.log('iOS ' + r.version.join('.') + ': ' + r.phones.map(function (d) { return d.name; }).join(', '));
+          });
+          const plain = function (d) { const m = /^iPhone (\d+)$/.exec(d.name); return m ? Number(m[1]) : 0; };
+          const phone = runtimes[0].phones.slice().sort(function (a, b) { return plain(b) - plain(a); })[0];
+          console.log('Chosen: ' + phone.name + ', iOS ' + runtimes[0].version.join('.') + ', ' + phone.udid);
+          fs.appendFileSync(process.env.GITHUB_ENV, 'SIMULATOR_ID=' + phone.udid + '\n');
+          JS
+
+      # In a step of its own, so that a simulator that does not start is not taken for a broken
+      # app. The first start on a fresh machine takes some minutes.
+      - name: Start the simulator
+        timeout-minutes: 10
+        run: xcrun simctl bootstatus "$SIMULATOR_ID" -b
+
+      # Unsigned: no certificate, no team. One simulator, no copies of it: the tests' own lines
+      # then stand in the log. A test that hangs is stopped after five minutes. The whole log
+      # is folded away and kept as a file; under it stand the results and the errors alone.
+      - name: Build and test
+        timeout-minutes: 35
+        run: |
+          mkdir -p "$RESULTS"
+          status=0
+          echo "::group::xcodebuild test, every line"
+          xcodebuild test \
+            -project ios/Hourglass.xcodeproj \
+            -scheme Hourglass \
+            -destination "platform=iOS Simulator,id=$SIMULATOR_ID" \
+            -derivedDataPath ios/build/DerivedData \
+            -resultBundlePath "$RESULTS/Hourglass.xcresult" \
+            -parallel-testing-enabled NO \
+            -test-timeouts-enabled YES \
+            -default-test-execution-time-allowance 300 \
+            CODE_SIGNING_ALLOWED=NO \
+            2>&1 | tee "$RESULTS/xcodebuild.log" || status=$?
+          echo "::endgroup::"
+          grep -E "error: |^Test [Cc]ase .* (passed|failed|skipped)|^\*\* .* \*\*|^Testing failed" \
+            "$RESULTS/xcodebuild.log" | awk '!seen[$0]++' || true
+          exit $status
+
+      # What the tests found out about the web view and print for a reader: which sand ran,
+      # whether there is a WebGPU adapter (#86).
+      - name: The probe's lines
+        if: ${{ !cancelled() }}
+        run: |
+          grep -h "HOURGLASS-PROBE" "$RESULTS/xcodebuild.log" || echo "No HOURGLASS-PROBE line: the tests did not get that far."
+
+      # The pictures the tests attach, as plain files, so that no Mac is needed to see them. A
+      # test must attach with the lifetime keepAlways, or a pass throws its picture away.
+      - name: Take the screenshots out of the result bundle
+        if: ${{ !cancelled() }}
+        run: |
+          if [ -d "$RESULTS/Hourglass.xcresult" ]; then
+            xcrun xcresulttool export attachments --path "$RESULTS/Hourglass.xcresult" \
+              --output-path "$RESULTS/attachments" || echo "::warning::the attachments were not exported"
+          else
+            echo "No result bundle: the tests did not start."
+          fi
+
+      # Also after a failure: that is when it is needed.
+      - name: Keep the results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ios-results
+          path: ${{ env.RESULTS }}
+          if-no-files-found: warn
+          retention-days: 14
