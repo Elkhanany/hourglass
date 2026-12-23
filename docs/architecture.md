@@ -146,6 +146,30 @@ sand and Real sand keep their colours (Real sand draws premultiplied over
 whatever lies behind it: nothing of `realsand/` changes). Nothing is built
 again: a running glass runs on.
 
+Touch targets (styles.css, "Touch targets"). A control drawn smaller than a
+finger takes a tap over 44 px all the same: a `::before` with a negative
+inset, which is not drawn, and the same reach for the transparent label an
+iPhone's finger lands on (`.haptic`, which `hapticMount` lays over every
+control with `inset: 0` in its own style, overridden here with
+`!important`), as Tune's tabs and the patterns' "?" had before. The sand chip
+(34 px high) reaches 5 px above and below; the top bar's buttons (40 px)
+2 px all round, and each sheet's Close 2 px to either side and 4 px above
+(none below, where the sheet's first row begins); a pill (38 px, 34 on a
+short screen) 2 px above, which is all the row that scrolls the six shows
+there, and below as far as makes 44; the Patterns pill (32 px wide on a
+phone) the 6 px gap on either side; the dial's arrows (34 px) 8 px away from
+the wheel and the 2 px towards it; the reset link, the last thing in its
+tab, 2 px below (the room the sheet leaves under its rows: more, and the tab
+would scroll further) and above as far as makes 44; and the two short sliders (the volume, the ambience's level) are 44 px high
+themselves in the 30 px of room they had, by a negative margin, their line
+where it was. Nothing that is drawn moves: `app-targets` measures every
+control's area with the page's own hit test, and holds the page with and
+without the part to the same pixels. Two things are left: the six quick
+pills are under 44 px wide, as six of 44 do not fit a phone's row, and the
+top bar's buttons stand 42 px apart, so the 2 px between two lies in the
+reach of both, and a tap there is the right-hand one's (the later in the
+page). The Custom sheet's steppers are not in that part.
+
 Zen fills the window: the controls dim and the glass grows (`setZen`); it does
 not ask for the system's full screen. It comes by a pinch, the Zen button, or
 a double-click of a mouse or a pen on the background (two clicks within 0.5 s

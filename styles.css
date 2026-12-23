@@ -1108,6 +1108,53 @@ input[type="range"]::-moz-range-thumb {
   .act.primary:hover, .cta:hover { filter: brightness(1.05); }
 }
 /* ------------------------------------------------------------------ *
+ *  Touch targets: every control takes a tap over 44 px at least, a finger's size, also where
+ *  it is drawn smaller. Nothing here is drawn, and nothing moves: a control's reach is a ::before
+ *  with a negative inset (as the patterns' "?" and Tune's tabs have theirs), and the transparent
+ *  label an iPhone's finger lands on (app.js: hapticMount lays it over every control, inset 0)
+ *  reaches exactly as far. The six quick pills stay as wide as they are drawn: six of 44 px do
+ *  not fit a phone's row. tools/test/app-targets.test.js measures every control's area, and that
+ *  the page with and without this part is the same to the pixel (it cuts from this heading to
+ *  the mark at the end).
+ * ------------------------------------------------------------------ */
+.chip, .icon-btn, .pill, .step, .quiet-link { position: relative; }
+.chip::before, .icon-btn::before, .pill::before, .step::before, .quiet-link::before { content: ""; position: absolute; left: 0; right: 0; }
+/* the sand chip, 34 px high: 5 px above and below */
+.chip::before { top: -5px; bottom: -5px; }
+.chip > .haptic { top: -5px !important; bottom: -5px !important; }
+/* the top bar's buttons, 40 px across: 2 px all round. They stand 42 px apart, so the 2 px between two is in the
+   reach of both, and a tap there is the right-hand one's */
+.icon-btn::before { inset: -2px; }
+.icon-btn > .haptic { inset: -2px !important; }
+/* ... and a sheet's Close: 2 px to either side and 4 px above, none below, where the sheet's first row begins */
+.sheet-close::before { top: -4px; bottom: 0; }
+.sheet-close > .haptic { top: -4px !important; bottom: 0 !important; }
+/* a pill, 38 px high (34 on a short screen): 2 px above, which is all the row that scrolls the six shows there, and
+   below as far as makes 44 */
+.pill::before { top: -2px; bottom: calc(100% - 42px); }
+.pill > .haptic { top: -2px !important; bottom: calc(100% - 42px) !important; }
+/* the Patterns pill, 32 px wide on a phone: the gap on either side as well */
+#duration-row .pill-patterns::before { left: -6px; right: -6px; }
+#duration-row .pill-patterns > .haptic { left: -6px !important; right: -6px !important; }
+@media (max-width: 340px) {
+  #duration-row .pill-patterns::before { left: -3px; right: -3px; }
+  #duration-row .pill-patterns > .haptic { left: -3px !important; right: -3px !important; }
+}
+/* the dial's arrows, 34 px high: 8 px away from the wheel, and the 2 px between the arrow and the wheel */
+.step::before { top: -8px; bottom: -2px; }
+.step > .haptic { top: -8px !important; bottom: -2px !important; }
+.wheel + .step::before { top: -2px; bottom: -8px; }
+.wheel + .step > .haptic { top: -2px !important; bottom: -8px !important; }
+/* Tune's reset link, the last thing in its tab: 2 px below, the room the sheet leaves under its rows (more, and the
+   tab would scroll further), and above as far as makes 44, however tall its words stand */
+.quiet-link::before { top: min(0px, 100% - 42px); bottom: -2px; }
+.quiet-link > .haptic { top: min(0px, 100% - 42px) !important; bottom: -2px !important; }
+/* the volume and the ambience's level, 30 px high: the slider itself is 44 px high in the room it had, so its line
+   and its knob stay where they were (a keyboard's focus ring round it is as tall as the Sound tab's other sliders') */
+.slider-row:not(.tall) input[type="range"] { height: 44px; margin-top: -7px; margin-bottom: -7px; }
+/* (the touch targets end here) */
+
+/* ------------------------------------------------------------------ *
  *  The light look: what differs from the dark (tokens at the top)
  * ------------------------------------------------------------------ */
 /* the room: paper, lit a little more where the glass stands, its edges softly shaded; the sand's

@@ -1449,6 +1449,34 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   label over a hidden switch on every control and on the stage, the switch
   flipping exactly when the app asked for a tap, every control still doing
   its work once, and scrolling, pouring, carrying and pinching unchanged.
+  `app-targets` covers the touch targets (`--only
+  BARS,TUNE,DIAL,PATTERNS,SHARED,LABEL,SAME`): at 390 x 844 every control
+  outside the glass (a button, a slider, the colour well, a switch's whole
+  row, the readout) takes a tap over 44 px or more of height, and of width
+  but for the six quick pills. The measure is the page's own hit test
+  (`elementsFromPoint`, which takes whole px): from a control's middle
+  outward along the two lines through it, px by px, for as long as the tap
+  is the control's, each control of a sheet brought to the middle of its
+  tab first. The bars, also with the tilt button shown; Tune's four tabs
+  with the breathing pattern's row, the ambience's level and its fade
+  shown; the Custom sheet's Close, arrows and Set (its three steppers are
+  left to the Custom sheet's own checks); the Patterns sheet. SHARED: a
+  point that is under another control's undrawn reach as well counts for
+  both, and is found only in the 2 px between two of the top bar's buttons,
+  which stand 42 px apart. LABEL, in a browser of an iPhone's shape: every
+  control wears its label, the areas are the same under the labels, and a
+  click 1.5 px above one pill and 3.5 px below the next chooses each and
+  flips its switch. SAME: with and without the style sheet's "Touch
+  targets" part the page is the same to the pixel and every control's drawn
+  box stands where it did, in 24 pictures (the bars at 390 x 844 in both
+  looks, at 390 x 600 and 320 x 568; Tune's four tabs at their tops and
+  ends, the dial sheet and the Patterns sheet in both looks); a style sheet
+  that makes the chip itself 44 px high must fail it. The control of the
+  rest is the style sheet without that part, as it was to 1.25.0: the 22
+  controls drawn smaller (eight pills, the chip, three top buttons, three
+  Close buttons, four arrows, the reset link, two sliders) are under 44 px
+  again, and only they, and the two clicks beside the pills choose nothing.
+  About 3 minutes.
   `app-shape` covers the glass's shape (`--only pick,look,use,shapes,sand,full,old`):
   the Glass tab's Shape section above the frame's, the nine offered shapes
   in their order, three a row, drawn at one scale, the one in use drawn

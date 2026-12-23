@@ -1246,6 +1246,15 @@ others. Drift with an ambience is the full effect.
   Haptics settings. This is tested in a browser shaped like an iPhone
   (`app-haptics`), which has no Taptic Engine: whether the phone ticks can
   only be felt on a phone.
+- Every control takes a tap over a finger's size, 44 px wide and high, also
+  where it is drawn smaller: the pills, the sand chip, the top bar's
+  buttons, a sheet's close button, the Custom sheet's arrows, Tune's reset
+  link and its volume slider. A tap just above or below a pill chooses it,
+  and ticks on an iPhone as a tap on the pill does. Nothing looks different
+  for it. Two things stay as they are: the six quick pills are as wide as
+  they are drawn (six of 44 px do not fit a phone's row with Patterns and
+  Custom beside them), and the top bar's buttons stand 42 px apart, so a tap
+  on the 2 px between two is the right-hand one's.
 - The completion sound can only play in a hidden tab if the browser keeps the
   page's audio running; on a locked phone it generally will not. The bowl's
   repeats (*Rings*) are rung only while the app is on screen.
