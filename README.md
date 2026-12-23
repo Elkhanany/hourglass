@@ -153,6 +153,7 @@ deep-water teal.
 | Mute | Speaker icon | `M` |
 | Sand, glass, sound and time: sand, shape, frame and its finish, ambience, the bowl, motion, breathing, screen | **Tune** (four tabs) | arrow keys between the tabs and in a set of choices |
 | The version, the licence, where the source is, and the licence notices of the sand engine | **Tune**, Sand, *About and licences* at the foot | `Tab` to the words, then the arrow keys; `Esc` goes back to Tune |
+| What the glass is for and everything it answers to, on one page | **Tune**, Sand, *How it works* at the foot | `Tab` to the words, then the arrow keys; `Esc` goes back to Tune |
 
 ## Documents
 

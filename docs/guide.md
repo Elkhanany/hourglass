@@ -3,6 +3,32 @@
 How to use Hourglass, in full. The [README](../README.md) has the short
 version: what it is, how to install it, and the controls.
 
+## The first launch
+
+Hourglass is a meditation and focus hourglass: something to breathe by, to
+time work and rest with, or simply to watch. The first time it is opened it
+says, once, what the glass answers to: four tips of one line each, shown one
+at a time over the upper bulb, from a moment after the app has opened.
+
+- *Tap the glass to start, and to pause*
+- *Drag a bulb to turn it, flick to spin*
+- *Spread two fingers for Zen: the glass alone*
+- *Tap the time to set it, or try Patterns*
+
+A tip stays about five seconds and goes by itself, or at once at any touch
+or key, and the next comes a moment later. A tip is only words: it takes no
+tap, so a finger on it starts the glass under it, as a finger beside it
+does. The next tip waits while a sheet is open, in Zen, while a finger has
+the glass and while a note of the app's own shows. With *Reduce Motion* a
+tip appears and goes where it stands. A screen reader reads each tip out as
+it shows. Where a mouse points instead of a finger the first and the last
+say *Click*, and the third is *Double-click beside the glass for Zen*.
+
+They are shown once: the next launch has none. Neither has anyone who had
+the app before the tips came, so an update shows none. The same and more is
+always in **How it works**, at the foot of Tune's Sand tab (see *Tune*
+below).
+
 ## Zen
 
 Zen is yours to enter and to leave. It lets the glass fill the window: the
@@ -257,6 +283,18 @@ one chosen; the arrow keys, `Home` and `End` choose another in it.
   moves from the close button to the words, and the arrow keys, `Page
   Down`, `Home` and `End` scroll them. The close button, a tap outside the
   sheet or `Esc` brings Tune back where you left it.
+- **How it works**, the link under *About and licences*, opens a sheet in
+  Tune's place that says what the glass is for and everything it answers
+  to: a tap to start and pause, a drag by a bulb to turn it over, a flick
+  to spin it, a touch to catch it, the waist to carry it; a tap on the time
+  and the six numbers under the glass; **Patterns**; **Breathing pace** and
+  **Real motion**, with the tab of Tune that has each; and Zen, by two
+  fingers or its button, with the way back. It names what the app does as
+  it comes, with the sand it comes with: what only the classic sand does
+  (see *Breaking it* below) is not in it. It needs no connection. With a
+  keyboard, `Tab` moves from the close button to the words and the keys
+  scroll them. The close button, a tap outside the sheet or `Esc` brings
+  Tune back where you left it.
 
 **Glass**
 
@@ -454,9 +492,16 @@ on its way in. Close the app and open it again a little later.
 
 ## Patterns
 
-Between the quick durations and **Custom** there is one more pill,
+Beside the quick durations and **Custom** there is one more pill,
 **Patterns** (from 1.25.0): a rhythm on two levels, long high and short low,
-twice, on a phone; with its word in a wide window. It opens a sheet of nine
+twice, and its word. On a phone, and in any window under 900 px wide, it
+has a line of its own under the six and Custom, as wide as the bar; in a
+wider window it stands between them. (To 1.26.0 a phone showed the glyph
+alone, between the six and Custom, which said nothing to someone new. The
+bar is a line taller for the word, 49 px (45 on a short screen), and the
+glass is drawn that much smaller; the six have the width back that the
+glyph took.) A keyboard and a screen
+reader meet it between the six and Custom everywhere. It opens a sheet of nine
 named patterns in two groups. Each is a glass you could set yourself in
 **Custom**; the pill sets it in one tap, and under a **?** it says what the
 pattern is, where it comes from and how well it is supported. A row shows
@@ -1317,10 +1362,9 @@ others. Drift with an ambience is the full effect.
   buttons, a sheet's close button, the Custom sheet's arrows, Tune's reset
   link and its volume slider. A tap just above or below a pill chooses it,
   and ticks on an iPhone as a tap on the pill does. Nothing looks different
-  for it. Three things stay as they are: the six quick pills are as wide as
-  they are drawn (six of 44 px do not fit a phone's row with Patterns and
-  Custom beside them); on a phone 340 px wide or less the Patterns pill
-  reaches 36 px from side to side; and the top bar's buttons stand 42 px
+  for it. Two things stay as they are: the six quick pills are as wide as
+  they are drawn (six of 44 px do not fit a phone's row with Custom beside
+  them); and the top bar's buttons stand 42 px
   apart, so a tap on the 2 px between two is the right-hand one's.
 - The completion sound can only play in a hidden tab if the browser keeps the
   page's audio running; on a locked phone it generally will not. The bowl's

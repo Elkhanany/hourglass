@@ -8,7 +8,7 @@ glass, the motion and the sound work is in [How it works](engines.md).
 ## Project structure
 
 ```
-index.html  styles.css      the page and its look (one screen, four sheets)
+index.html  styles.css      the page and its look (one screen, five sheets)
 app.js                      the controller: clock, gestures, Zen, settings, sessions
 app/settings.js             the settings store: a record for every saved key, load and save
 glass/                      the hourglass (pieces of HourglassPhysics, below)
@@ -160,14 +160,15 @@ control with `inset: 0` in its own style, overridden here with
 2 px all round, and each sheet's Close 2 px to either side and 4 px above
 (none below, where the sheet's first row begins); a pill (38 px, 34 on a
 short screen) 2 px above, which is all the row that scrolls the six shows
-there, and below as far as makes 44; the Patterns pill (32 px wide on a
-phone) the 6 px gap on either side; the dial's arrows (34 px) 8 px away from
-the wheel and the 2 px towards it; the reset link, the last thing in its
-tab, 2 px below (the room the sheet leaves under its rows: more, and the tab
-would scroll further) and above as far as makes 44; the version line, a
-button drawn as small as the line always was, the 2 px between it and the
-way to the About sheet and some 25 px above it, over the last line of the
-colophon, which takes no tap of its own; and the two short sliders (the volume, the ambience's level) are 44 px high
+there, and below as far as makes 44 (the Patterns pill is a pill like the
+six, and wide wherever it stands; to 1.26.0, 32 px wide on a phone, it had
+the gap on either side too); the dial's arrows (34 px) 8 px away from
+the wheel and the 2 px towards it; the reset link, and the two links at the
+foot of the Sand tab, 2 px below (the room the sheet leaves under its last
+row: more, and the tab would scroll further) and above as far as makes 44;
+the version line, a button drawn as small as the line always was, the 2 px
+between it and the way to the About sheet and some 25 px above it, over the
+last line of the colophon, which takes no tap of its own; and the two short sliders (the volume, the ambience's level) are 44 px high
 themselves in the 30 px of room they had, by a negative margin, their line
 where it was. Nothing that is drawn moves: `app-targets` measures every
 control's area with the page's own hit test, and holds that with and
@@ -176,9 +177,8 @@ page's picture shows no difference that is seen. (The two pictures are not
 the same to the last px: a positioned control is laid out in the browser's
 layers otherwise, and the fine edge of a round button then falls a part of a
 device px elsewhere. Of a picture's 2.9 million px at most some 5,900
-differ, 14 of them by 16 levels or more.) Three things are left: the six quick pills are under
-44 px wide, as six of 44 do not fit a phone's row; on a phone 340 px wide or
-less the Patterns pill reaches 36 px from side to side; and the
+differ, 14 of them by 16 levels or more.) Two things are left: not all of the six quick pills are
+44 px wide, as six of 44 do not fit a phone's row beside Custom; and the
 top bar's buttons stand 42 px apart, so the 2 px between two lies in the
 reach of both, and a tap there is the right-hand one's (the later in the
 page). The Custom sheet's steppers are not in that part.
@@ -414,7 +414,26 @@ time's own label carries it instead.
 
 The Patterns pill (`#pill-patterns`, from 1.25.0) stands between the six
 quick pills and Custom, outside their radio group: a button that opens a
-sheet (`#sheet-patterns`), never a duration itself. The nine patterns are a
+sheet (`#sheet-patterns`), never a duration itself. It shows its glyph and
+its word on every bar. Where it is drawn is the style sheet's alone: the
+row (`#duration-row`) may break in one place, and on a bar under 620 px (a
+phone's, a phone on its side, a window under 900 px) the pill is last in
+the row's order and as wide as the row (`order: 1`, a flex basis of 100 %),
+so it stands on a line of its own under the six and Custom; on the widest
+bar it stands in the row. Nothing else ever wraps: the six ask for no width
+of their own (a flex basis of 0) and take what Custom leaves, scrolling if
+that is too little, as before. The page's order is not changed, so a
+keyboard and a screen reader meet the pill between the six and Custom
+everywhere. A bar's layout is a matter of its width alone, never of what
+Custom's label says: the glass, which is laid out between the bars, must
+not change size as a pattern is chosen. The bar is 49 px taller where the
+pill has its line (38 px and the 2 px over and 9 px under it that the six
+have; 45 on a short screen, where a pill is 34 px), the glass between the
+bars that much smaller, and the toast's place above the bar that much
+higher. To
+1.26.0 the pill was the glyph alone on such a bar, 32 px wide between the
+six and Custom, and the six stood closer for it (30 px at least, 27 on the
+narrowest phones); they have the 34 and 30 px back that they had before it. The nine patterns are a
 table in `app.js` (`PATTERNS`, in the order of `PATTERN_ORDER`, in the two
 groups of `PATTERN_GROUPS`): each its name, its figures (work, rest, rounds
 and long break, in ms), what its row shows on the right, and the words of
@@ -549,18 +568,74 @@ the tab's foot. The report (`realReport`) also holds the state of the
 sound's context (`audio.context`: `none` until a touch has made it, then
 the browser's own word), its sample rate and whether the app is muted.
 
+How it works (`#sheet-how`) is the fifth sheet, of the same family: opened
+by a second quiet link (`#how-open`) under the way to the About sheet, the
+last thing in the Sand tab, it takes Tune's place and gives it back in the
+same way (`closeSheet`; `how.back` keeps how far Tune was scrolled), and
+its body wears the About sheet's rules (`about-body`: a `role="document"`
+that takes the focus, words that can be selected). It says what the glass
+is for and everything it answers to: a tap, a drag by a bulb, a flick, a
+catch, the waist; a tap on the time; Patterns; Breathing pace and Real
+motion, with the tab that has each; Zen, by two fingers or its button.
+Unlike the About sheet's, its words are `index.html`'s own, a paragraph a
+thing, each marked with what it is about (`data-how`), and `app.js` builds
+nothing: they hold no number that could go stale and nothing that must
+agree with another file. Two things about them are decided. They name only
+what the app does as it comes, with the sand it comes with (Real sand): no
+cracks, mending, knocks, shaking, spilled sand, grains or layers, which
+are the classic sand's. And they are a finger's words: the app is a
+phone's first, and the Zen button, which a mouse can press, is named
+beside the two fingers.
+
+The first launch's tips (`app.js`, "The first launch") are four lines of
+`TIPS`, shown one at a time in `#tip`, a paragraph over the upper bulb in
+the toast's dress (`tipPlace` puts it at 0.62 of the way from the neck to
+the glass's top, where the glass stands at home; a new layout moves a tip
+that shows). They are due on a new install only: `tipsBegin`, called as
+the opening veil begins to lift, does nothing once the setting `hintTips`
+is true. The first comes `TIP.first` (1.2 s) later; each stays `TIP.stay`
+(5.2 s) and goes by itself, or at once at any `pointerdown` or `keydown`
+(heard on the window, on the way down, and never stopped), and the next
+comes `TIP.gap` (0.7 s) after it. `hintTips` is set and saved as the first
+tip shows, so a launch cut short before it shows them the next time. Four
+things about them are decided:
+
+- **A tip takes no tap.** `#tip` has `pointer-events: none`, so whatever is
+  under it takes the touch: the glass must start on the first tap, tip or
+  no tip.
+- **A tip waits its turn** (`tipHeld`): while a sheet is open, in Zen, with
+  a finger on the glass or two on the screen, with the page hidden, and
+  until a toast has gone (`toastUntil`, which `toast` sets). A toast takes
+  a showing tip's place (`toast` calls `tipGo`), so the two never show
+  together.
+- **A screen reader hears it through `#toast`**, the page's polite status:
+  `tipNext` writes the tip's words into it and does not show it, and
+  `#tip` is `aria-hidden`. The words are on the screen once and said once.
+  (A second live region would be one more thing for a screen reader to
+  meet in the page; the toast already says what the app has to say.)
+- **A save from before the setting has had them.** `hintTips` has a `from`
+  that answers true for any save without the key, so nobody who updates is
+  shown tips for an app they know. Only a launch with nothing saved shows
+  them.
+
+The words are a finger's where the pointer is coarse and a mouse's
+elsewhere (the first and the last say Click; the third is a double-click
+beside the glass). With Reduce Motion a tip has no rise and no fade
+(`styles.css`).
+
 A toast said while Tune is open (the breathing hint, a Real motion message)
 would lie on the rows it is about, so it sits just above the sheet, its
 lower edge 4 px over the sheet's top, placed from where the sheet really is
 (at the top of the screen on a phone on its side), and it fades when the
 sheet is closed. Said anywhere else, a toast keeps its place above the
-controls.
+controls (higher where the Patterns pill has its own line and the bar is
+taller: every window under 900 px).
 
 ## `app/settings.js`
 
 What the app keeps from one launch to the next is one JSON object in
 `localStorage`, under `hourglass.settings.v1`. The settings store holds it as
-a table of records, one for every saved key (49 today), in the order the
+a table of records, one for every saved key (51 today), in the order the
 keys are saved:
 
 - `id`, the key;
@@ -581,11 +656,12 @@ keys are saved:
   ([settings design 5.1](design/settings.md)). It is handed the save as it
   was read, before any type is checked, so it must stand any value under any
   key; one that throws, or gives another type, costs its own key the
-  default. Two records have one (release 1.14.0): `sand`, which a save from
+  default. Two records have had one since release 1.14.0: `sand`, which a save from
   before takes from its material (`theme`), and `finish`, the caps of that
   material (`HourglassPhysics.finishOf`: Sahara Quartz walnut, Volcanic Black
   brass, Moonstone silver, Lapis Lazuli gold, Rose Quartz copper, Sea Glass
-  driftwood), so that an old glass looks as it did.
+  driftwood), so that an old glass looks as it did. A third, `hintTips`,
+  reads no older key at all: that there is a save is its answer (below).
 
 After the shape come the Sound tab's five (settings design 3.3), each with
 the sound as it was for its default, so a save from before them comes up
@@ -611,10 +687,17 @@ back on. Three came with 1.25.0. The 48th is `longMs` (0): the long break
 in ms, 0 for none, else whole minutes from 1 to 60; anything else is 0. The
 49th is `restSound` ('soft'): how the sound changes while the glass stands
 for a rest, 'soft' or 'birds'; any other value, and a save from before it,
-is 'soft', and the reset link puts it back to that. The last, the 50th, is
+is 'soft', and the reset link puts it back to that. The 50th is
 `pattern` (''): the id of the pattern the glass was set from, one of the
 nine of `app.js`'s `PATTERNS` (the store keeps the same nine names,
-`PATTERN_IDS`), or nothing; a name that is none of them is nothing.
+`PATTERN_IDS`), or nothing; a name that is none of them is nothing. The
+last, the 51st, is `hintTips` (false): the first launch's tips were shown.
+Nothing saved is a new install, on which they are due; `app.js` sets it as
+the first tip shows. Its `from` gives true for any save without the key,
+whatever the save holds, so a save from before the tips, which belongs to
+someone who knows the app, comes up with them shown. It is the app's own
+note and no choice of the person's: no control of Tune sets it, and the
+reset link leaves it alone.
 
 `HourglassSettings.load(storage, search, reg)` gives the values: the
 defaults; over them the saved values of the right type; the version step
