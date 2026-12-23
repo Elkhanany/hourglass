@@ -1,7 +1,10 @@
 /*
  * Controller acceptance 2–7 and 12: the glass as a body under a finger.
  * MOVE (drag by the waist), TURN (drag a bulb), FREE / DETENT (flicks),
- * CATCH, MEND (kintsugi), ZEN (only a pinch and the Zen button change it) and
+ * CATCH, MEND (kintsugi), ZEN (only a pinch and the Zen button change it;
+ * the button brings it and takes it away, and goes on taking taps when the
+ * other controls take none: ZEN BUTTON, each check with its control, a copy
+ * of app.js or the style sheet with one thing changed, which must fail) and
  * REDUCE MOTION. iPhone 12 in Chromium, real touch events (CDP).
  *
  *   node tools/test/app-gestures.test.js [--root <dir>] [--port <n>] [--only move|turn|free|catch|mend|zen|reduced]
@@ -14,6 +17,7 @@
  * (integration E6–E8), with the extra checks that need the motion path.
  */
 'use strict';
+var fs = require('fs'), path = require('path');
 var H = require('./stubs/harness.js');
 var tune = require('./lib/tune.js');
 var sleep = H.sleep;
@@ -461,9 +465,20 @@ async function testMend(s, env) {
 async function zenOn(t) {
   return t.eval(function () { return document.getElementById('app').classList.contains('zen'); });
 }
+/** The Zen button as a screen reader has it: whether it is pressed, and its name. */
+function zenBtn(t) {
+  return t.eval(function () { var b = document.getElementById('btn-zen'); return b.getAttribute('aria-pressed') + ', "' + b.getAttribute('aria-label') + '"'; });
+}
+var BTN_OUT = 'false, "Zen: let the glass fill the window"', BTN_IN = 'true, "Leave Zen"';
+var KEY = 'hourglass.settings.v1';
+/** How often the way back out of Zen has been said (the saved count; it is said three times at most). */
+function zenHints(t) {
+  return t.eval(function (k) { return (JSON.parse(localStorage.getItem(k) || '{}').hintZen) | 0; }, KEY);
+}
 async function testZen(s, env) {
   var t = await env.open({ motionStub: CFG.stub });
   var g0 = await t.glass(), i;
+  var btn0 = await zenBtn(t);
   var state = function () { return t.eval(function () { return window.Hourglass.timer.state; }); };
   await sleep(500);                                         // apart from any earlier tap: not a knock
   await t.touch.tap(g0.cx, g0.cy, 60);                      // start, by a tap on the glass
@@ -488,6 +503,9 @@ async function testZen(s, env) {
   await sleep(150);
   s.check('ZEN: two fingers spreading bring it', await zenOn(t));
   s.check('ZEN: ... and are no tap: the glass runs on', st0 === 'running' && (await state()) === 'running', st0 + ' → ' + (await state()));
+  var btn1 = await zenBtn(t);
+  s.check('ZEN: ... and the Zen button, not pressed and "Zen: let the glass fill the window" until then, is pressed and "Leave Zen"',
+          btn0 === BTN_OUT && btn1 === BTN_IN, btn0 + ' → ' + btn1);
   await sleep(1800);                                        // the glass grows to its Zen size
   var deep = await t.eval(function () { return document.getElementById('app').classList.contains('zen-deep'); });
   s.check('ZEN: settled, the dim controls take no taps', deep);
@@ -539,21 +557,36 @@ async function testZen(s, env) {
   await t.touch.pinch(g.cx, g.cy, 230, 90, 260);
   await sleep(150);
   s.check('ZEN: two fingers pinching together leave it', !(await zenOn(t)) && (await state()) === 'paused', await state());
+  var btn2 = await zenBtn(t);
+  s.check('ZEN: ... and the Zen button is not pressed, and "Zen: let the glass fill the window" again', btn2 === BTN_OUT, btn2);
   // there and back within one pinch
   await t.touch.pinch(g.cx, g.cy, 90, 230, 220, true);
   var mid = await zenOn(t);
   for (i = 1; i <= 14; i++) { await t.touch.fingers('touchMove', [[g.cx - (230 - 10 * i) / 2, g.cy], [g.cx + (230 - 10 * i) / 2, g.cy]]); await sleep(10); }
   await t.touch.up();
   s.check('ZEN: spread and turned back within one pinch: there and back', mid && !(await zenOn(t)));
-  // the Zen button, and Escape
+  // the Zen button, in and out again, and Escape
   await sleep(700);
+  var said0 = await zenHints(t);
   await t.page.tap('#btn-zen');
   await sleep(300);
   var hint = await t.eval(function () { var q = document.getElementById('toast'); return q.classList.contains('show') ? q.textContent : ''; });
   s.check('ZEN: the Zen button brings it, and says the way back', (await zenOn(t)) && /Pinch in/.test(hint), JSON.stringify(hint));
+  var said1 = await zenHints(t), btn3 = await zenBtn(t);
+  await t.page.tap('#btn-zen');                             // (the controls are still fading: they take taps)
+  await sleep(300);
+  var said2 = await zenHints(t), btn4 = await zenBtn(t);
+  s.check('ZEN: the Zen button, pressed and "Leave Zen", leaves it again, and the way back was said on the way in only',
+          !(await zenOn(t)) && btn3 === BTN_IN && btn4 === BTN_OUT && said1 === said0 + 1 && said2 === said1,
+          btn3 + ' → ' + btn4 + '; said ' + said0 + ', ' + said1 + ', ' + said2 + ' times');
+  await t.page.tap('#btn-zen');
+  await sleep(300);
+  var btn5 = await zenBtn(t), was = await zenOn(t);
   await t.page.keyboard.press('Escape');
   await sleep(150);
-  s.check('ZEN: Escape leaves it', !(await zenOn(t)));
+  s.check('ZEN: Escape leaves it', was && !(await zenOn(t)));
+  var btn6 = await zenBtn(t);
+  s.check('ZEN: ... and the Zen button follows Escape: pressed in Zen, not pressed after it', btn5 === BTN_IN && btn6 === BTN_OUT, btn5 + ' → ' + btn6);
   // not while a sheet is open
   await tune.open(t);
   await t.touch.pinch(g.cx, 300, 80, 240, 220);
@@ -563,6 +596,180 @@ async function testZen(s, env) {
   await sleep(700);
   await H.invariants(s, t, 'ZEN');
   await t.close();
+}
+
+/* ---- 7b. THE ZEN BUTTON, the way back for whoever has no pinch and no Escape ------------- */
+// A screen reader keeps two-finger gestures for itself and a phone has no Escape key, so the
+// button that brings Zen must also take it away: when the controls have settled and take no
+// taps, in Full Zen where nothing of them shows, on a phone whose taps land on a haptic label,
+// and with Reduce Motion, where the controls take no taps from the first moment.
+
+/** A copy of a file with one thing changed, served in its place: a control, which must fail. */
+function broken(env, file, change) {
+  var src = fs.readFileSync(path.join(env.root, file), 'utf8'), out = change(src);
+  if (out === src) throw new Error('app-gestures: the control\'s change to ' + file + ' changed nothing');
+  var origin = env.url.replace(/\/$/, '');
+  return {
+    url: function (u) { return u.origin === origin && u.pathname === '/' + file; },
+    handler: function (route) { route.fulfill({ status: 200, contentType: (/\.css$/.test(file) ? 'text/css' : 'text/javascript') + '; charset=utf-8', body: out }); }
+  };
+}
+function swap(from, to) {
+  return function (src) {
+    var n = src.split(from).length - 1;
+    if (n !== 1) throw new Error('app-gestures: a control\'s text is in the file ' + n + ' times: ' + from.slice(0, 70));
+    return src.replace(from, function () { return to; });
+  };
+}
+function add(text) { return function (src) { return src + '\n' + text + '\n'; }; }
+/** An iPhone has no navigator.vibrate: there every control carries a haptic label, and a tap lands on it. */
+function noVibrate() {
+  try { delete Navigator.prototype.vibrate; } catch (e) {}
+  if (navigator.vibrate) { try { Object.defineProperty(navigator, 'vibrate', { value: undefined, configurable: true }); } catch (e2) {} }
+}
+/** Which of the two bars' controls a finger would land on (the centre of each), and how the bars show. */
+function zenView(t) {
+  return t.eval(function () {
+    var app = document.getElementById('app'), cs = document.querySelectorAll('.hud button, #readout'), live = [], n = 0, zenHit = '';
+    for (var i = 0; i < cs.length; i++) {
+      var c = cs[i], r = c.getBoundingClientRect();
+      if (!r.width || !r.height) continue;                  // (not shown: the motion button)
+      n++;
+      var hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      if (hit && c.contains(hit)) { live.push(c.id || c.className); if (c.id === 'btn-zen') zenHit = hit.tagName; }
+    }
+    return { deep: app.classList.contains('zen-deep'), full: app.classList.contains('zen-full'), controls: n, live: live, zenHit: zenHit,
+             top: getComputedStyle(document.getElementById('hud-top')).opacity, bottom: getComputedStyle(document.getElementById('hud-bottom')).opacity,
+             labels: document.querySelectorAll('label.haptic').length, muted: document.getElementById('btn-mute').getAttribute('aria-pressed') };
+  });
+}
+/**
+ * One page: a finger taps where the Zen button is, Zen settles (o.soon: read 0.3 s later instead),
+ * the controls are asked where a finger would land, a finger taps where the mute button is, and
+ * then where the Zen button is again.
+ */
+async function zenButtonRun(env, o) {
+  o = o || {};
+  var t = await env.open(Object.assign({ motionStub: CFG.stub }, o.open || {}));
+  try {
+    await sleep(600);
+    var at = function (sel) { return t.eval(function (q) { var r = document.querySelector(q).getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }, sel); };
+    var z = await at('#btn-zen'), mute = await at('#btn-mute');
+    var m = { btn0: await zenBtn(t), said0: await zenHints(t), before: await zenView(t) };
+    await t.touch.tap(z.x, z.y, 60);
+    await sleep(300);
+    m.zen = await zenOn(t); m.btn1 = await zenBtn(t); m.said1 = await zenHints(t);
+    if (!o.soon && m.zen) {
+      await t.page.waitForFunction(function () { return document.getElementById('app').classList.contains('zen-deep'); }, null, { timeout: 12000 });
+      await sleep(400);
+    }
+    m.view = await zenView(t);
+    await t.touch.tap(mute.x, mute.y, 60);                  // where the mute button is: it takes no tap
+    await sleep(300);
+    m.muted = (await zenView(t)).muted;
+    await t.touch.tap(z.x, z.y, 60);                        // where the Zen button is: it does
+    await sleep(300);
+    m.left = !(await zenOn(t)); m.btn2 = await zenBtn(t); m.said2 = await zenHints(t);
+    m.errors = t.errors.slice(0, 3);
+    return m;
+  } finally { await t.close(); }
+}
+/** One page: two fingers spreading bring Zen, Escape leaves it; the Zen button's state before, in Zen and after. */
+async function zenFollows(env, open) {
+  var t = await env.open(Object.assign({ motionStub: CFG.stub }, open || {}));
+  try {
+    await sleep(600);
+    var g = await t.glass(), m = { btn0: await zenBtn(t) };
+    await t.touch.pinch(g.cx, g.cy, 80, 220, 260);
+    await sleep(200);
+    m.zen = await zenOn(t); m.btn1 = await zenBtn(t);
+    await t.page.keyboard.press('Escape');
+    await sleep(200);
+    m.left = !(await zenOn(t)); m.btn2 = await zenBtn(t);
+    return m;
+  } finally { await t.close(); }
+}
+/** The verdicts on one run, each with what was seen. `hud`: the bars' opacity in that Zen ('0.12', or '0' in Full Zen). */
+function zenButtonOk(m, hud) {
+  var v = m.view, live = v.live.join(',');
+  return {
+    into: { ok: m.btn0 === BTN_OUT && m.before.live.length === m.before.controls && m.before.controls >= 15 && m.zen && m.btn1 === BTN_IN,
+            detail: m.btn0 + ' → ' + m.btn1 + '; before Zen a finger lands on ' + m.before.live.length + ' of the ' + m.before.controls + ' controls' },
+    alone: { ok: m.zen && v.top === hud && v.bottom === hud && live === 'btn-zen' && m.muted === 'false',
+             detail: 'the bars at ' + v.top + ' and ' + v.bottom + (v.deep ? ', settled' : ', not settled yet') + '; of ' + v.controls + ' controls a finger lands on [' + live +
+                     '] (on the Zen button\'s ' + (v.zenHit || 'nothing') + '); muted after a tap where the mute button is: ' + m.muted },
+    out: { ok: m.zen && m.left && m.btn2 === BTN_OUT, detail: (m.left ? 'out of Zen' : 'still in Zen') + ', the button ' + m.btn2 },
+    hint: { ok: m.said1 === m.said0 + 1 && m.said2 === m.said1, detail: 'the way back said ' + m.said0 + ', ' + m.said1 + ', ' + m.said2 + ' times (before, in Zen, out again)' },
+    errors: { ok: m.errors.length === 0, detail: m.errors.join(' | ') }
+  };
+}
+async function testZenButton(s, env) {
+  var FULL = {}; FULL[KEY] = { zenFull: true };
+  var plain = await zenButtonRun(env), p = zenButtonOk(plain, '0.12');
+  s.check('ZEN BUTTON: a tap on it brings Zen: not pressed and "Zen: let the glass fill the window" before, pressed and "Leave Zen" in Zen', p.into.ok, p.into.detail);
+  s.check('ZEN BUTTON: settled, the bars dim at 12 %, a finger lands on the Zen button alone of all their controls, and a tap where the mute button is mutes nothing', p.alone.ok && plain.view.deep, p.alone.detail);
+  s.check('ZEN BUTTON: ... and a tap on it there leaves Zen: not pressed, under its first name again', p.out.ok, p.out.detail);
+  s.check('ZEN BUTTON: ... the way back said once, on the way in', p.hint.ok, p.hint.detail);
+  s.check('ZEN BUTTON: ... no page or console errors', p.errors.ok, p.errors.detail);
+
+  var full = await zenButtonRun(env, { open: { storage: FULL } }), f = zenButtonOk(full, '0');
+  s.check('ZEN BUTTON: in Full Zen, settled, nothing of the bars shows (opacity 0), and a finger still lands on the Zen button alone', f.into.ok && f.alone.ok && full.view.deep && full.view.full, f.alone.detail);
+  s.check('ZEN BUTTON: ... and a tap where it is, unseen, leaves Full Zen', f.out.ok && f.errors.ok, f.out.detail);
+
+  var phone = await zenButtonRun(env, { open: { storage: FULL, init: noVibrate } }), h = zenButtonOk(phone, '0');
+  s.check('ZEN BUTTON: on a phone that cannot vibrate (a haptic label over every control: ' + phone.view.labels + ') the tap lands on the Zen button\'s label in settled Full Zen, and on no other control\'s',
+          h.into.ok && h.alone.ok && phone.view.deep && phone.view.labels > 15 && phone.view.zenHit === 'LABEL', h.alone.detail);
+  s.check('ZEN BUTTON: ... and leaves Full Zen there too', h.out.ok && h.errors.ok, h.out.detail);
+
+  var calm = await zenButtonRun(env, { open: { reducedMotion: true }, soon: true }), c = zenButtonOk(calm, '0.12');
+  s.check('ZEN BUTTON: with Reduce Motion the bars are dim at once and their controls take no taps from the first moment (0.3 s in, not settled yet), but the Zen button',
+          c.into.ok && c.alone.ok && !calm.view.deep, c.alone.detail);
+  s.check('ZEN BUTTON: ... and a tap on it then leaves Zen', c.out.ok && c.errors.ok, c.out.detail);
+
+  // a pinch and Escape never touch the button: its state is setZen's to keep, not the button's own handler's
+  var fo = await zenFollows(env);
+  s.check('ZEN BUTTON: Zen brought by two fingers and left by Escape, the button never touched: it is pressed and "Leave Zen" in Zen all the same, and not pressed after',
+          fo.btn0 === BTN_OUT && fo.zen && fo.btn1 === BTN_IN && fo.left && fo.btn2 === BTN_OUT, fo.btn0 + ' → ' + fo.btn1 + ' → ' + fo.btn2);
+  var inHandler, why = '';
+  try {
+    inHandler = await zenFollows(env, { routes: [broken(env, 'app.js', function (src) {
+      var SET = "btnZen.setAttribute('aria-pressed', on ? 'true' : 'false');", NAME = "btnZen.setAttribute('aria-label', on ? 'Leave Zen' : ZEN_SAID);";
+      return swap('if (setZen(on) && on) zenHint();\n  });', 'if (setZen(on)) { ' + SET + ' ' + NAME + ' if (on) zenHint(); }\n  });')(swap(NAME, '')(swap(SET, '')(src)));
+    })] });
+  } catch (e) { why = 'the copy could not be measured: ' + String(e && e.message || e).split('\n')[0]; }
+  s.check('CONTROL ZEN BUTTON: an app that keeps the button\'s state in the button\'s own handler: after a pinch it is in Zen with the button not pressed, under its first name',
+          !!inHandler && inHandler.zen && inHandler.btn1 === BTN_OUT, why || (inHandler.btn0 + ' → ' + inHandler.btn1 + ' → ' + inHandler.btn2));
+
+  // the controls: a copy with one thing changed fails the check it is the control of (`parts`: each of them)
+  async function control(label, parts, make, hud) {
+    var v, why, bad = [];
+    try { v = zenButtonOk(await zenButtonRun(env, make()), hud); } catch (e) { why = 'the copy could not be measured: ' + String(e && e.message || e).split('\n')[0]; }
+    if (v) bad = parts.filter(function (k) { return !v[k].ok; });
+    s.check('CONTROL ' + label, !!v && bad.length === parts.length,
+            why || (bad.length === parts.length ? 'fails: ' : 'PASSES (' + parts.filter(function (k) { return v[k].ok; }).join(', ') + '): ') + parts.map(function (k) { return v[k].detail; }).join('; '));
+  }
+  function copy(file, change, more) { return Object.assign({ routes: [broken(env, file, change)] }, more || {}); }
+  var RULE = '#app.zen #btn-zen { pointer-events: auto; }';
+  await control('ZEN BUTTON: an app whose Zen button only brings Zen (as it did until 1.25.0) is still in Zen after the second tap', ['out'], function () {
+    return { open: copy('app.js', swap("var on = !app.classList.contains('zen');\n    buzz(8);", 'var on = true;\n    buzz(8);')), soon: true };
+  }, '0.12');
+  await control('ZEN BUTTON: an app whose setZen leaves the button as it was: in Zen it is still not pressed, still under its first name', ['into'], function () {
+    return { open: copy('app.js', function (src) {
+      return swap("btnZen.setAttribute('aria-label', on ? 'Leave Zen' : ZEN_SAID);", '')(swap("btnZen.setAttribute('aria-pressed', on ? 'true' : 'false');", '')(src));
+    }), soon: true };
+  }, '0.12');
+  await control('ZEN BUTTON: an app that says the way back on the way out too has said it twice', ['hint'], function () {
+    return { open: copy('app.js', swap('if (setZen(on) && on) zenHint();\n  });', 'if (setZen(on)) zenHint();\n  });')), soon: true };
+  }, '0.12');
+  await control('ZEN BUTTON: a style sheet without the button\'s rule: in settled Full Zen a finger lands on no control, and a tap where the Zen button is does not leave it', ['alone', 'out'], function () {
+    return { open: copy('styles.css', swap(RULE, ''), { storage: FULL }) };
+  }, '0');
+  await control('ZEN BUTTON: ... nor, with Reduce Motion, does a tap 0.3 s after the one that brought Zen', ['alone', 'out'], function () {
+    return { open: copy('styles.css', swap(RULE, ''), { reducedMotion: true }), soon: true };
+  }, '0.12');
+  await control('ZEN BUTTON: a style sheet that lets every button of the bars take taps in Zen: a finger lands on them all, and the tap where the mute button is mutes', ['alone'], function () {
+    return { open: copy('styles.css', add('#app.zen .hud button { pointer-events: auto; }'), { storage: FULL }) };
+  }, '0');
 }
 
 /* ---- 12. REDUCE MOTION -------------------------------------------------- */
@@ -648,7 +855,7 @@ async function main() {
     if (!only || only === 'free') await testFree(s, env);
     if (!only || only === 'catch') { await testCatch(s, env); await testCatchMove(s, env); }
     if (!only || only === 'mend') await testMend(s, env);
-    if (!only || only === 'zen') await testZen(s, env);
+    if (!only || only === 'zen') { await testZen(s, env); await testZenButton(s, env); }
     if (!only || only === 'reduced') await testReduced(s, env);
   } catch (e) {
     s.check('no exception', false, e && e.stack ? e.stack.split('\n').slice(0, 4).join(' | ') : String(e));
@@ -660,6 +867,6 @@ async function main() {
 
 module.exports = {
   CFG: CFG, testMove: testMoveAlone, testTurn: testTurn, testFree: testFree, testCatch: testCatch,
-  testCatchMove: testCatchMove, testMend: testMend, testZen: testZen, testReduced: testReduced, testTap: testTap
+  testCatchMove: testCatchMove, testMend: testMend, testZen: testZen, testZenButton: testZenButton, testReduced: testReduced, testTap: testTap
 };
 if (require.main === module) main();

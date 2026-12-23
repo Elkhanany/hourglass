@@ -28,13 +28,18 @@
  *   PALE      Moonstone, and a pale custom sand, stand out of the paper in the light look
  *   LAYOUT    Tune's Background row and the dial sheet in the light look at 393 x 852 and
  *             320 x 568: the four choices fit, the line under them shows whole
- *   ZEN       the Zen button is named for the window, with the corner icon (not the moon)
+ *   ZEN       the Zen button is named for the window, with the corner icon (not the moon), and not
+ *             pressed; in Zen the same button is pressed and "Leave Zen" (a control: an app that
+ *             leaves its name alone)
  *   DBL       a double-click of the mouse on the background brings Zen and takes it away, in Full
  *             Zen too; not on the glass, not on a control, not by a finger's double tap, not with a
  *             slow second click; it starts, pauses and turns nothing (controls: an app without the
- *             double-click, one that takes a finger's, one that waits too long)
- *   KEYS      a keyboard alone gets into Zen (the button) and out of it (Escape), Full Zen too; a
- *             mouse alone, by the button and the double-click
+ *             double-click, one that takes a finger's, one that waits too long); a double-click on
+ *             the Zen button is its two clicks, in and out again
+ *   KEYS      a keyboard alone gets into Zen (the button) and out of it (Escape, or the button
+ *             again), Full Zen too; a mouse alone, by the button and the double-click, or the
+ *             button again where it was (controls: a button that only brings Zen, a style sheet
+ *             without the button's own rule)
  *
  * Pictures of the looks go to $HOURGLASS_SHOTS when it names a folder.
  *
@@ -747,17 +752,45 @@ async function layout(s, env) {
   s.check('LAYOUT: in the light look at 393 x 852 and 320 x 568 the Background row holds its four choices in one row, each whole and a finger tall, the line under them whole; the dial sheet in view on its paper sheet', ok, rows.join(' | '));
 }
 
+/** The Zen button as it is: whether the app is in Zen, the button's name, its pressed state and its icon's path. */
+function zenBtnNow(t) {
+  return t.eval(function () {
+    var b = document.getElementById('btn-zen');
+    return { zen: document.getElementById('app').classList.contains('zen'), label: b.getAttribute('aria-label'), pressed: b.getAttribute('aria-pressed'), d: b.querySelector('svg path').getAttribute('d') };
+  });
+}
+/** The button out of Zen, in Zen (a tap on it) and out again (another). */
+async function zenNames(env, routes) {
+  var t = await opn(env, { routes: routes });
+  try {
+    var out = { a: await zenBtnNow(t) };
+    await t.page.tap('#btn-zen'); await sleep(300);
+    out.b = await zenBtnNow(t);
+    await t.page.tap('#btn-zen'); await sleep(300);
+    out.c = await zenBtnNow(t);
+    return out;
+  } finally { await t.close(); }
+}
+function zenNamesOk(n) {
+  return !n.a.zen && n.a.pressed === 'false' && n.b.zen && n.b.label === 'Leave Zen' && n.b.pressed === 'true' && n.b.d === n.a.d &&
+    !n.c.zen && n.c.label === n.a.label && n.c.pressed === 'false';
+}
 async function zenButton(s, env) {
   var t = await opn(env, {});
   var z = await t.eval(function () {
     var b = document.getElementById('btn-zen'), p = b.querySelector('svg path');
-    return { label: b.getAttribute('aria-label'), d: p.getAttribute('d'), fill: getComputedStyle(p).fill, sw: getComputedStyle(b.querySelector('svg')).strokeWidth,
+    return { label: b.getAttribute('aria-label'), pressed: b.getAttribute('aria-pressed'), d: p.getAttribute('d'), fill: getComputedStyle(p).fill, sw: getComputedStyle(b.querySelector('svg')).strokeWidth,
              box: b.querySelector('svg').getAttribute('viewBox'), moonPath: document.querySelector('#btn-look .ic-moon path').getAttribute('d') };
   });
   await t.close();
-  s.check('ZEN: the Zen button is "Zen: let the glass fill the window" (not the screen), drawn as four outward corners in the top bar\'s style (24 x 24, the same stroke, no fill), and the moon is the background\'s',
-    z.label === 'Zen: let the glass fill the window' && !/screen/.test(z.label) && /^M4\.6 9\.2V4\.6h4\.6M14\.8 4\.6h4\.6v4\.6M19\.4 14\.8v4\.6h-4\.6M9\.2 19\.4H4\.6v-4\.6$/.test(z.d) &&
+  s.check('ZEN: the Zen button is "Zen: let the glass fill the window" (not the screen), not pressed, drawn as four outward corners in the top bar\'s style (24 x 24, the same stroke, no fill), and the moon is the background\'s',
+    z.label === 'Zen: let the glass fill the window' && !/screen/.test(z.label) && z.pressed === 'false' && /^M4\.6 9\.2V4\.6h4\.6M14\.8 4\.6h4\.6v4\.6M19\.4 14\.8v4\.6h-4\.6M9\.2 19\.4H4\.6v-4\.6$/.test(z.d) &&
     z.d !== z.moonPath && z.fill === 'none' && z.sw === '1.6px' && z.box === '0 0 24 24', JSON.stringify(z));
+  var n = await zenNames(env);
+  s.check('ZEN: in Zen the same button, the same four corners, is pressed and "Leave Zen"; tapped again it is out of Zen, not pressed, under its first name', zenNamesOk(n) && n.a.label === z.label, JSON.stringify(n));
+  var sameName = routed(env, 'app.js', function (src) { return src.replace("on ? 'Leave Zen' : ZEN_SAID", 'ZEN_SAID'); });
+  var c = await zenNames(env, [sameName]);
+  s.check('... and an app that leaves the button\'s name alone is not "Leave Zen" in Zen (control)', !zenNamesOk(c) && c.b.zen && c.b.label === z.label, JSON.stringify(c));
 }
 
 /* ---- the double-click ------------------------------------------------------------------- */
@@ -808,9 +841,17 @@ async function dbl(s, env) {
     var pl = await t.page.$eval('#durations .pill[data-quick="1"]', function (e) { var r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
     await t.page.mouse.dblclick(pl.x, pl.y); await sleep(1500);
     var onPill = await zenOf(t);
-    return { onGlass: onGlass, onMute: onMute, onPill: onPill };
+    // on the Zen button it is the button's own two clicks: in, and out again
+    var zb = await t.page.$eval('#btn-zen', function (e) { var r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
+    await t.page.mouse.click(zb.x, zb.y); await sleep(300);
+    var oneClick = await zenOf(t);
+    await t.page.mouse.click(zb.x, zb.y); await sleep(900);
+    await t.page.mouse.dblclick(zb.x, zb.y); await sleep(300);
+    var onZen = await zenOf(t);
+    return { onGlass: onGlass, onMute: onMute, onPill: onPill, oneClick: oneClick, onZen: onZen };
   });
   s.check('DBL: a double-click on the glass, on a button of the top bar or on a pill is not Zen', !r3.onGlass.zen && !r3.onMute.zen && !r3.onPill.zen, JSON.stringify(r3));
+  s.check('DBL: a double-click on the Zen button is its own two clicks (one click brings Zen): in and out again, no Zen', r3.oneClick.zen && !r3.onZen.zen, JSON.stringify({ oneClick: r3.oneClick, onZen: r3.onZen }));
   // not with a slow second click, not by a finger
   var r4 = await dblRun(env, {}, async function (t) {
     var p = await bg(t);
@@ -872,27 +913,54 @@ async function dbl(s, env) {
 }
 
 async function keys(s, env) {
-  // a keyboard alone: Tab to the Zen button, Enter; Escape leaves; Full Zen the same
-  var r = await dblRun(env, { storage: { zenFull: true } }, async function (t) {
-    var steps = 0, f = '';
-    for (; steps < 12 && f !== 'btn-zen'; steps++) { await t.page.keyboard.press('Tab'); f = await t.eval(function () { return document.activeElement && document.activeElement.id; }); }
-    await t.page.keyboard.press('Enter'); await sleep(2000);
-    var inn = await zenOf(t);
-    await t.page.keyboard.press('Escape'); await sleep(300);
-    var out = await zenOf(t);
-    return { tabs: steps, reached: f, inn: inn, out: out };
-  });
+  // a keyboard alone: Tab to the Zen button, Enter; Escape leaves; Full Zen the same. And the button, which
+  // keeps the focus, is the way back too: Enter there again
+  function byKeys(routes) {
+    return dblRun(env, { storage: { zenFull: true }, routes: routes }, async function (t) {
+      var steps = 0, f = '';
+      for (; steps < 12 && f !== 'btn-zen'; steps++) { await t.page.keyboard.press('Tab'); f = await t.eval(function () { return document.activeElement && document.activeElement.id; }); }
+      await t.page.keyboard.press('Enter'); await sleep(2000);
+      var inn = await zenOf(t);
+      await t.page.keyboard.press('Escape'); await sleep(300);
+      var out = await zenOf(t);
+      await t.page.keyboard.press('Enter'); await sleep(2000);
+      var inn2 = await zenOf(t);
+      await t.page.keyboard.press('Enter'); await sleep(300);
+      var out2 = await zenOf(t);
+      return { tabs: steps, reached: f, inn: inn, out: out, inn2: inn2, out2: out2 };
+    });
+  }
+  var r = await byKeys();
   s.check('KEYS: a keyboard alone reaches the Zen button by Tab (' + r.tabs + ' presses), Enter brings Full Zen, Escape leaves it', r.reached === 'btn-zen' && r.inn.zen && r.inn.full && !r.out.zen, JSON.stringify(r));
-  // a mouse alone: the button in, the double-click out
-  var m = await dblRun(env, {}, async function (t) {
-    var b = await t.page.$eval('#btn-zen', function (e) { var q = e.getBoundingClientRect(); return { x: q.left + q.width / 2, y: q.top + q.height / 2 }; });
-    await t.page.mouse.click(b.x, b.y); await sleep(2000);
-    var inn = await zenOf(t), p = await bg(t);
-    await t.page.mouse.dblclick(p.x, p.y); await sleep(300);
-    var out = await zenOf(t);
-    return { inn: inn, out: out };
-  });
+  s.check('KEYS: ... and Enter on the button again brings Full Zen, and Enter there once more, settled, leaves it', r.inn2.zen && r.inn2.full && !r.out2.zen, JSON.stringify({ inn2: r.inn2, out2: r.out2 }));
+  // a mouse alone: the button in, the double-click out; or the button again, where it was
+  function byMouse(opts) {
+    return dblRun(env, opts, async function (t) {
+      var b = await t.page.$eval('#btn-zen', function (e) { var q = e.getBoundingClientRect(); return { x: q.left + q.width / 2, y: q.top + q.height / 2 }; });
+      await t.page.mouse.click(b.x, b.y); await sleep(2000);
+      var inn = await zenOf(t), p = await bg(t);
+      await t.page.mouse.dblclick(p.x, p.y); await sleep(300);
+      var out = await zenOf(t);
+      await sleep(600);
+      await t.page.mouse.click(b.x, b.y); await sleep(2000);
+      var inn2 = await zenOf(t), hud = await t.eval(function () { return getComputedStyle(document.getElementById('hud-top')).opacity; });
+      await t.page.mouse.click(b.x, b.y); await sleep(300);
+      var out2 = await zenOf(t);
+      return { inn: inn, out: out, inn2: inn2, hud: hud, out2: out2 };
+    });
+  }
+  var m = await byMouse({});
   s.check('KEYS: a mouse alone: the Zen button brings Zen, a double-click on the background takes it away', m.inn.zen && !m.out.zen, JSON.stringify(m));
+  var mf = await byMouse({ storage: { zenFull: true } });
+  s.check('KEYS: ... and so does a click on the button itself once Zen has settled, dim, and in Full Zen where nothing shows it',
+    m.inn2.zen && m.hud === '0.12' && !m.out2.zen && mf.inn2.zen && mf.inn2.full && mf.hud === '0' && !mf.out2.zen, JSON.stringify({ dim: m, full: mf }));
+  // controls
+  var onlyIn = routed(env, 'app.js', function (src) { return src.replace("var on = !app.classList.contains('zen');\n    buzz(8);", 'var on = true;\n    buzz(8);'); });
+  var c1 = await byKeys([onlyIn]);
+  s.check('... and with a button that only brings Zen, Enter there again does not leave it (control)', c1.inn2.zen && c1.out2.zen, JSON.stringify({ inn2: c1.inn2, out2: c1.out2 }));
+  var noRule = routed(env, 'styles.css', function (src) { return src.replace('#app.zen #btn-zen { pointer-events: auto; }', ''); });
+  var c2 = await byMouse({ storage: { zenFull: true }, routes: [noRule] });
+  s.check('... and with a style sheet without the button\'s own rule, a click where it was does not leave settled Full Zen (control)', c2.inn2.zen && c2.out2.zen, JSON.stringify(c2));
 }
 
 /* ---- the ground: one paper from the top edge of the screen to the bottom (1.20.1) --------- */

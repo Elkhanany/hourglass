@@ -1222,11 +1222,17 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   fail); Moonstone and a very pale custom sand against the paper (the same
   measure on a ground of the sand's own colour must fail); the Background
   row and the dial sheet at 393 x 852 and 320 x 568; the Zen button's name
-  and icon; and the double-click of a mouse into and out of Zen and Full Zen,
+  and icon, not pressed, and in Zen the same button pressed and "Leave Zen"
+  (an app that leaves its name alone must fail); and the double-click of a
+  mouse into and out of Zen and Full Zen,
   not on the glass, a button or a pill, not by a finger, not with a second
   click 0.75 s late, nothing started or turned (copies without it, with a
-  finger's taken, with a 2 s wait must fail), and a keyboard alone (Tab,
-  Enter, Escape) and a mouse alone (the button, a double-click) in and out.
+  finger's taken, with a 2 s wait must fail), on the Zen button its own two
+  clicks, in and out again; and a keyboard alone (Tab,
+  Enter, then Escape or Enter again) and a mouse alone (the button, then a
+  double-click or the button again where it was, dim and in Full Zen) in and
+  out (a button that only brings Zen, and a style sheet without the button's
+  own rule, must fail).
   Release 1.20.1 added: GROUND, the ground one from the top edge of the
   screen to the bottom, as the home-screen app has it (the insets, 47 px above
   and 34 px below, put in through the page's own variables, and `100dvh`
@@ -1406,9 +1412,26 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   ambience cards: the radio group as a screen reader meets it, two rows of
   three from 320 to 430 px and in landscape, choosing, saving and restoring.
   `app-gestures` also covers Zen: none by itself, in by spreading two fingers
-  or the moon icon, out by pinching or `Esc`, and unchanged by taps, by
+  or the Zen button, out by pinching, `Esc` or the Zen button again, and
+  unchanged by taps, by
   playing with the glass, by a second finger while it is carried, and by a
-  pinch while a sheet is open. `app-haptics` covers the iPhone's taps: a
+  pinch while a sheet is open; the Zen button's pressed state and name
+  ("Leave Zen") follow a pinch, `Esc` and the button, and the way back is
+  said on the way in only. ZEN BUTTON, the button as the way back
+  (`--only zen` runs it too): a finger taps where the button is, Zen is left
+  to settle, each control of the two bars is asked whether a finger would
+  land on it (`elementFromPoint` at its centre: every one before Zen, the Zen
+  button alone in it), a tap where the mute button is mutes nothing, and a
+  tap where the Zen button is leaves Zen; so in plain Zen (the bars at
+  12 %), in Full Zen (at 0), in Full Zen on a phone that cannot vibrate,
+  where the tap lands on the button's haptic label, and with Reduce Motion
+  0.3 s after the tap that brought Zen, before anything has settled. Its
+  controls, each a copy that must fail its check: a button that only brings
+  Zen, a `setZen` that leaves the button as it was, the button's state kept
+  in its own handler (a pinch then leaves it not pressed), the way back said
+  on the way out too, a style sheet without the button's rule (settled Full
+  Zen, and Reduce Motion), and one that lets every button take taps in Zen.
+  `app-haptics` covers the iPhone's taps: a
   label over a hidden switch on every control and on the stage, the switch
   flipping exactly when the app asked for a tap, every control still doing
   its work once, and scrolling, pouring, carrying and pinching unchanged.
