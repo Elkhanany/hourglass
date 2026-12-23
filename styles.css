@@ -161,10 +161,10 @@ button:focus-visible, input:focus-visible, .wheel:focus-visible {
 #ambient {
   position: absolute; inset: 0; z-index: 0; pointer-events: none;
   background:
-    radial-gradient(60% 34% at 50% 34%, rgba(var(--glow), calc(var(--glow-a) * 0.85)), transparent 72%),
-    radial-gradient(62% 36% at 50% 64%, rgba(var(--glow), var(--glow-a)), transparent 74%),
+    radial-gradient(60% 34% at 50% calc(34% - 0.5 * var(--lift)), rgba(var(--glow), calc(var(--glow-a) * 0.85)), transparent 72%),
+    radial-gradient(62% 36% at 50% calc(64% - 1.5 * var(--lift)), rgba(var(--glow), var(--glow-a)), transparent 74%),
     radial-gradient(120% 90% at 50% 50%, #15161a 0%, #0b0c0e 58%, #060709 100%);
-  transition: background 0.9s var(--ease);
+  transition: background 0.9s var(--ease), --lift 1.2s var(--ease);
 }
 #ambient::after {            /* vignette; the room's top and bottom edges flat in --edge, the canvas's colour */
   content: ""; position: absolute; inset: 0;
@@ -187,17 +187,30 @@ button:focus-visible, input:focus-visible, .wheel:focus-visible {
 #breath {
   position: absolute; inset: 0; z-index: 1;
   background:
-    radial-gradient(var(--b1, 60%) 34% at 50% 34%, rgba(var(--glow), calc(var(--glow-a) * 1.5)), transparent 72%),
-    radial-gradient(var(--b2, 62%) 36% at 50% 64%, rgba(var(--glow), calc(var(--glow-a) * 1.75)), transparent 74%),
-    radial-gradient(var(--b3, 70%) 52% at 50% 49%, rgba(var(--glow), calc(var(--glow-a) * 1.9)), rgba(var(--glow), calc(var(--glow-a) * 0.75)) 42%, transparent 70%);
+    radial-gradient(var(--b1, 60%) 34% at 50% calc(34% - 0.5 * var(--lift)), rgba(var(--glow), calc(var(--glow-a) * 1.5)), transparent 72%),
+    radial-gradient(var(--b2, 62%) 36% at 50% calc(64% - 1.5 * var(--lift)), rgba(var(--glow), calc(var(--glow-a) * 1.75)), transparent 74%),
+    radial-gradient(var(--b3, 70%) 52% at 50% calc(49% - var(--lift)), rgba(var(--glow), calc(var(--glow-a) * 1.9)), rgba(var(--glow), calc(var(--glow-a) * 0.75)) 42%, transparent 70%);
   opacity: 0;
   transform: scale(0.92);
-  transform-origin: 50% 49%;
+  transform-origin: 50% calc(49% - var(--lift));
   transition: opacity 2.4s var(--sine), transform 2.4s var(--sine);   /* easing back to rest */
   will-change: opacity, transform;
 }
 #breath.in { opacity: 1; transform: scale(1.12); }
 #breath.half { opacity: 0.75; transform: scale(1.07); }      /* half swelled: cyclic sighing's first breath in */
+/* The glow stands where the glass stands. Under a bar with the Patterns pill's own line (every window under 900 px;
+   the bar is 49 px taller for it, 45 on a short screen) the glass between the controls is that much shorter, its
+   top where it was: its neck stands half of it higher (--lift), the middle of its upper bulb a quarter and of its lower
+   bulb three quarters. The pools behind them go up as far (the lift, half of it and one and a half times it), and
+   the swell's middle with the neck. In Zen the glass has the whole screen, on a phone on its side it stands beside
+   the bar, and in a wide window the bar has no such line: no lift there. Into Zen and out of it the glow goes with
+   the glass, each way in the time and on the ease of #zoom: all at once, at a full breath in, it would be seen to jump. */
+@property --lift { syntax: '<length>'; inherits: true; initial-value: 0px; }
+#ambient { --lift: 0px; }
+@media (max-width: 899px) { #ambient { --lift: 24.5px; } }
+@media (max-width: 899px) and (max-height: 640px) { #ambient { --lift: 22.5px; } }
+@media (orientation: landscape) and (max-height: 520px) { #ambient { --lift: 0px; } }
+#app.zen #ambient { --lift: 0px; transition: background 0.9s var(--ease), --lift 1.4s var(--sine); }
 @media (orientation: landscape) {
   #breath { --b1: 52vh; --b2: 54vh; --b3: 60vh; }
 }
@@ -484,14 +497,14 @@ html[data-look="light"] #btn-look .ic-moon { display: none; }
 #duration-row .pill-patterns .ic { width: 20px; height: 20px; stroke-width: 1.8; stroke: currentColor; }   /* a rhythm on two levels, long high and short low: drawn larger than the pills' 16 px so it reads as a control */
 #duration-row .pill-patterns.cur { color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); background: transparent; }
 html[data-look="light"] #duration-row .pill-patterns.cur { color: var(--accent-text); box-shadow: inset 0 0 0 1px var(--accent-text); }
-/* Only the widest bar (a window of 900 px or more) has room for the word between the six and Custom. On every
+/* Only the widest bar (a window of 900 px or more) has room for the word in the row, after Custom. On every
    other one (a phone's, a phone on its side, a window under 900 px) the pill stands on a line of its own under
    them, as wide as the row, glyph and word in its middle: in 1.25.0 it was the glyph alone there, which said
-   nothing to someone new. It comes after Custom to the eye only; a keyboard and a screen reader still meet it
-   between the six and Custom, where the page has it. The 9 px under it are the room the six keep under
-   themselves, so the buttons below stand as far from it as they stood from the six. */
+   nothing to someone new. It is after Custom in the page as well, so the eye, a keyboard and a screen reader
+   meet the row in one order on every bar. The 9 px under it are the room the six keep under themselves, so the
+   buttons below stand as far from it as they stood from the six. */
 @container (max-width: 619px) {
-  #duration-row .pill-patterns { order: 1; flex: 1 0 100%; margin-bottom: 9px; }
+  #duration-row .pill-patterns { flex: 1 0 100%; margin-bottom: 9px; }
 }
 /* a bar between a phone's and a wide window's (a window of 600 to 900 px): the six keep their "m" */
 @container (min-width: 520px) and (max-width: 619px) {
@@ -1144,6 +1157,15 @@ html[data-look="light"] .about-link { color: var(--ink-3); }
 @media (max-width: 899px) {
   #toast { bottom: calc(var(--sab) + 221px); }
 }
+/* ... 45 px on a short screen, whose bar is lower too */
+@media (max-width: 899px) and (max-height: 640px) {
+  #toast { bottom: calc(var(--sab) + 205px); }
+}
+/* ... and in Zen on such a phone the note stands as low as the dimmed bar's top: any higher it would lie on the
+   waist of the grown glass */
+@media (max-width: 899px) and (max-height: 640px) and (orientation: portrait) {
+  #app.zen #toast { bottom: calc(var(--sab) + 175px); }
+}
 
 /* ---- the first launch's tips (app.js, "The first launch") ----------- *
  * One line at a time over the upper bulb, in the toast's dress. app.js says where (left and top: the bulb's
@@ -1158,6 +1180,7 @@ html[data-look="light"] .about-link { color: var(--ink-3); }
   -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px);
   box-shadow: inset 0 0 0 1px var(--hair), 0 10px 30px rgba(0, 0, 0, 0.5);
   font-size: 13.5px; line-height: 1.35; color: var(--ink); text-align: center;
+  text-wrap: balance;                       /* (where it must break, two even lines: never one word left alone) */
   opacity: 0; pointer-events: none;
   transition: opacity 0.3s var(--ease), transform 0.3s var(--ease);
 }
@@ -1259,8 +1282,8 @@ html[data-look="light"] .about-link { color: var(--ink-3); }
    colour lies on it as a faint wash where the dark look has its glow */
 html[data-look="light"] #ambient {
   background:
-    radial-gradient(60% 34% at 50% 34%, rgba(var(--glow), calc(var(--glow-a) * 0.55)), transparent 72%),
-    radial-gradient(62% 36% at 50% 64%, rgba(var(--glow), calc(var(--glow-a) * 0.65)), transparent 74%),
+    radial-gradient(60% 34% at 50% calc(34% - 0.5 * var(--lift)), rgba(var(--glow), calc(var(--glow-a) * 0.55)), transparent 72%),
+    radial-gradient(62% 36% at 50% calc(64% - 1.5 * var(--lift)), rgba(var(--glow), calc(var(--glow-a) * 0.65)), transparent 74%),
     radial-gradient(120% 90% at 50% 50%, #fbf9f5 0%, #f3f0ea 58%, #e9e4db 100%);
 }
 html[data-look="light"] #ambient::after { background: var(--rim), radial-gradient(110% 80% at 50% 46%, transparent 52%, rgba(70, 56, 36, 0.10) 100%); }
@@ -1273,9 +1296,9 @@ html[data-look="light"] #ambient::after { background: var(--rim), radial-gradien
    the sand's colour.) */
 html[data-look="light"] #breath {
   background:
-    radial-gradient(var(--b1, 60%) 34% at 50% 34%, rgba(var(--glow), calc(var(--glow-a) * 1.45)), transparent 72%),
-    radial-gradient(var(--b2, 62%) 36% at 50% 64%, rgba(var(--glow), calc(var(--glow-a) * 1.7)), transparent 74%),
-    radial-gradient(var(--b3, 70%) 52% at 50% 49%, rgba(var(--glow), calc(var(--glow-a) * 1.75)), rgba(70, 56, 36, 0.08) 46%, transparent 72%);
+    radial-gradient(var(--b1, 60%) 34% at 50% calc(34% - 0.5 * var(--lift)), rgba(var(--glow), calc(var(--glow-a) * 1.45)), transparent 72%),
+    radial-gradient(var(--b2, 62%) 36% at 50% calc(64% - 1.5 * var(--lift)), rgba(var(--glow), calc(var(--glow-a) * 1.7)), transparent 74%),
+    radial-gradient(var(--b3, 70%) 52% at 50% calc(49% - var(--lift)), rgba(var(--glow), calc(var(--glow-a) * 1.75)), rgba(70, 56, 36, 0.08) 46%, transparent 72%);
 }
 html[data-look="light"] #breath.half { opacity: 0.75; }     /* (half swelled on paper too: the same share of the wash) */
 html[data-look="light"] #shadow { background: radial-gradient(50% 50% at 50% 50%, rgba(50, 40, 28, 0.30), rgba(50, 40, 28, 0.12) 45%, transparent 72%); }
@@ -1353,16 +1376,16 @@ html.look-fade { background: var(--edge); }
 html.look-fade body { background: var(--bg); }
 html.look-fade #ambient {
   background:
-    radial-gradient(60% 34% at 50% 34%, rgba(var(--glow), calc(var(--glow-a) * (0.85 - 0.30 * var(--lk)))), transparent 72%),
-    radial-gradient(62% 36% at 50% 64%, rgba(var(--glow), calc(var(--glow-a) * (1 - 0.35 * var(--lk)))), transparent 74%),
+    radial-gradient(60% 34% at 50% calc(34% - 0.5 * var(--lift)), rgba(var(--glow), calc(var(--glow-a) * (0.85 - 0.30 * var(--lk)))), transparent 72%),
+    radial-gradient(62% 36% at 50% calc(64% - 1.5 * var(--lift)), rgba(var(--glow), calc(var(--glow-a) * (1 - 0.35 * var(--lk)))), transparent 74%),
     radial-gradient(120% 90% at 50% 50%, color-mix(in srgb, #15161a, #fbf9f5 var(--lp)) 0%, color-mix(in srgb, #0b0c0e, #f3f0ea var(--lp)) 58%, color-mix(in srgb, #060709, #e9e4db var(--lp)) 100%);
 }
 html.look-fade #ambient::after { background: var(--rim), radial-gradient(110% 80% at 50% 46%, transparent calc(48% + 4% * var(--lk)), color-mix(in srgb, rgba(0, 0, 0, 0.55), rgba(70, 56, 36, 0.10) var(--lp)) 100%); }
 html.look-fade #breath {
   background:
-    radial-gradient(var(--b1, 60%) 34% at 50% 34%, rgba(var(--glow), calc(var(--glow-a) * (1.5 - 0.05 * var(--lk)))), transparent 72%),
-    radial-gradient(var(--b2, 62%) 36% at 50% 64%, rgba(var(--glow), calc(var(--glow-a) * (1.75 - 0.05 * var(--lk)))), transparent 74%),
-    radial-gradient(var(--b3, 70%) 52% at 50% 49%, rgba(var(--glow), calc(var(--glow-a) * (1.9 - 0.15 * var(--lk)))),
+    radial-gradient(var(--b1, 60%) 34% at 50% calc(34% - 0.5 * var(--lift)), rgba(var(--glow), calc(var(--glow-a) * (1.5 - 0.05 * var(--lk)))), transparent 72%),
+    radial-gradient(var(--b2, 62%) 36% at 50% calc(64% - 1.5 * var(--lift)), rgba(var(--glow), calc(var(--glow-a) * (1.75 - 0.05 * var(--lk)))), transparent 74%),
+    radial-gradient(var(--b3, 70%) 52% at 50% calc(49% - var(--lift)), rgba(var(--glow), calc(var(--glow-a) * (1.9 - 0.15 * var(--lk)))),
       color-mix(in srgb, rgba(var(--glow), calc(var(--glow-a) * 0.75)), rgba(70, 56, 36, 0.08) var(--lp)) calc(42% + 4% * var(--lk)), transparent calc(70% + 2% * var(--lk)));
 }
 html.look-fade #shadow { background: radial-gradient(50% 50% at 50% 50%, color-mix(in srgb, rgba(0, 0, 0, 0.62), rgba(50, 40, 28, 0.30) var(--lp)), color-mix(in srgb, rgba(0, 0, 0, 0.28), rgba(50, 40, 28, 0.12) var(--lp)) 45%, transparent 72%); }
@@ -1469,6 +1492,7 @@ html.look-fade #toast, html.look-fade #tip {
   .hud, .sheet, #scrim, #toast, .pill, .act, .sands button, .finishes button, #quick button { transition-duration: 0.01s !important; }
   .edge { transition: none; }                                 /* Tune's edges appear and go, nothing fades */
   #zoom, #t-frac { transition-duration: 0.01s !important; }   /* the glass does not grow or shrink either */
+  #ambient, #app.zen #ambient { transition: background 0.9s var(--ease); }       /* ... and the glow is with it at once */
   #breath, #breath.in, #breath.half { transform: none; }      /* a breath only brightens and dims */
   #tip, #tip.show { transform: translate(-50%, -50%); transition: none; }   /* a tip of the first launch appears and goes where it stands */
   #app.zen .hud > * { pointer-events: none; }                 /* dim at once: they take no taps (but the Zen button, above) */

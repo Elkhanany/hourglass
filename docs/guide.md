@@ -507,13 +507,13 @@ Beside the quick durations and **Custom** there is one more pill,
 **Patterns** (from 1.25.0): a rhythm on two levels, long high and short low,
 twice, and its word. On a phone, and in any window under 900 px wide, it
 has a line of its own under the six and Custom, as wide as the bar (from
-1.26.0); in a
-wider window it stands between them. (In 1.25.0 a phone showed the glyph
-alone, between the six and Custom, which said nothing to someone new. The
+1.26.0); in a wider window it stands in their row, after Custom. (In 1.25.0
+it stood between the six and Custom everywhere, and a phone showed the glyph
+alone there, which said nothing to someone new. The
 bar is a line taller for the word, 49 px (45 on a short screen), and the
 glass is drawn that much smaller; the six have the width back that the
 glyph took.) A keyboard and a screen
-reader meet it between the six and Custom everywhere. It opens a sheet of nine
+reader meet them in the same order: the six, Custom, Patterns. It opens a sheet of nine
 named patterns in two groups. Each is a glass you could set yourself in
 **Custom**; the pill sets it in one tap, and under a **?** it says what the
 pattern is, where it comes from and how well it is supported. A row shows

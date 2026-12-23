@@ -2,7 +2,7 @@
  * Patterns (1.25.0): the Patterns pill, its sheet and cards, the light of a pattern, the standing
  * rest and the long break.
  *
- * The Patterns pill sits between the six quick pills and Custom (on a phone's bar it is drawn on a line of its own under them); its sheet lists nine named patterns
+ * The Patterns pill comes after the six quick pills and Custom (on a phone's bar on a line of its own under them); its sheet lists nine named patterns
  * in two groups (Focus, Calm), each row with a "?" that unfolds a card (one at a time; a press holds
  * it under its row, a mouse or pen resting on the "?" shows it over the list and leaving takes it
  * away; Esc folds it before it closes the sheet). Choosing a row sets the glass as that row and
@@ -1306,7 +1306,7 @@ async function pillCase(env, routes) {
       var pr = p.getBoundingClientRect(), dr = document.getElementById('durations').getBoundingClientRect(), cr = document.getElementById('pill-custom').getBoundingClientRect();
       return { cur: p.classList.contains('cur'), label: p.getAttribute('aria-label'), color: cs.color, acc: acc, ring: cs.boxShadow, bg: cs.backgroundColor,
                stroke: getComputedStyle(p.querySelector('.ic')).stroke, word: getComputedStyle(p.querySelector('.pat-word')).display, width: Math.round(pr.width),
-               row: Math.round(document.getElementById('duration-row').getBoundingClientRect().width), inRow: Math.abs(pr.top - cr.top) < 1 && pr.left >= dr.right - 0.5 && pr.right <= cr.left + 0.5,
+               row: Math.round(document.getElementById('duration-row').getBoundingClientRect().width), inRow: Math.abs(pr.top - cr.top) < 1 && cr.left >= dr.right - 0.5 && pr.left >= cr.right - 0.5,
                under: pr.top >= cr.bottom - 0.5 && pr.top >= dr.top + 30 };
     });
   }
@@ -1316,7 +1316,7 @@ async function pillCase(env, routes) {
       await sleep(400);
       var dom = await t.eval(function () {
         var p = document.getElementById('pill-patterns'), d = document.getElementById('durations');
-        return { prev: p.previousElementSibling === d, next: p.nextElementSibling && p.nextElementSibling.id, inGroup: !!p.closest('[role="radiogroup"]'),
+        return { prev: p.previousElementSibling && p.previousElementSibling.id, first: d.nextElementSibling && d.nextElementSibling.id, last: !p.nextElementSibling, inGroup: !!p.closest('[role="radiogroup"]'),
                  popup: p.getAttribute('aria-haspopup'), pressed: p.hasAttribute('aria-pressed'), checked: p.hasAttribute('aria-checked'), role: p.getAttribute('role') };
       });
       // the glyph: a rhythm on two levels, drawn 18 to 20 px in the stroke of the bar's own icons (Reset's)
@@ -1339,8 +1339,8 @@ async function pillCase(env, routes) {
       await sleep(400);
       var c = await look(t);
       if (lk === 'dark') {
-        out.push(result('dom', 'between the durations and Custom, outside the radio group, aria-haspopup "dialog", no aria-pressed, aria-checked or role',
-          dom.prev && dom.next === 'pill-custom' && !dom.inGroup && dom.popup === 'dialog' && !dom.pressed && !dom.checked && dom.role === null, JSON.stringify(dom)));
+        out.push(result('dom', 'after the durations and Custom, the last of the row, outside the radio group, aria-haspopup "dialog", no aria-pressed, aria-checked or role',
+          dom.first === 'pill-custom' && dom.prev === 'pill-custom' && dom.last && !dom.inGroup && dom.popup === 'dialog' && !dom.pressed && !dom.checked && dom.role === null, JSON.stringify(dom)));
         out.push(result('label', 'said "Patterns", then "Patterns: 25/5" with 25/5 chosen, and "Patterns" again after a quick pill',
           a.label === 'Patterns' && b.label === 'Patterns: 25/5' && c.label === 'Patterns' && !a.cur && b.cur && !c.cur, JSON.stringify([a.label, b.label, c.label])));
         out.push(result('word', 'at 393 px the glyph and the word "Patterns", on a line of its own under the six and Custom, as wide as the row (in 1.25.0 the glyph alone, 32 px wide, in their row)',
@@ -1357,7 +1357,7 @@ async function pillCase(env, routes) {
   try {
     await sleep(400);
     var w = await look(t2);
-    out.push(result('wide', 'at 1280 px the glyph and the word "Patterns", in the row between the six and Custom', w.word !== 'none' && w.width > 60 && w.inRow && !w.under,
+    out.push(result('wide', 'at 1280 px the glyph and the word "Patterns", in the row after the six and Custom', w.word !== 'none' && w.width > 60 && w.inRow && !w.under,
       JSON.stringify({ word: w.word, width: w.width, inRow: w.inRow, under: w.under })));
   } finally { await t2.close(); }
   return out;
@@ -2446,7 +2446,7 @@ async function idsCase(env, routes) {
     ['pill', 'PILL', pillCase, [
       { name: OLD_APP.name, route: OLD_APP.route, checks: ['label', 'cur-dark', 'cur-light'] },
       { name: OLD_CSS.name, route: OLD_CSS.route, checks: ['word', 'cur-dark', 'cur-light'] },
-      { name: 'a fault: the pill on its own line on every bar', route: F_CSS('@container (max-width: 619px) {\n  #duration-row .pill-patterns { order: 1;', '@container (max-width: 4000px) {\n  #duration-row .pill-patterns { order: 1;'), checks: ['wide'] },
+      { name: 'a fault: the pill on its own line on every bar', route: F_CSS('@container (max-width: 619px) {\n  #duration-row .pill-patterns { flex: 1 0 100%;', '@container (max-width: 4000px) {\n  #duration-row .pill-patterns { flex: 1 0 100%;'), checks: ['wide'] },
       { name: 'a fault: the word hidden on a phone\'s bar', route: F_CSS('#duration-row .pill-patterns .ic { width: 20px;', '@container (max-width: 619px) { #duration-row .pill-patterns .pat-word { display: none; } }\n#duration-row .pill-patterns .ic { width: 20px;'), checks: ['word'] },
       { name: patOld(['index.html', 'styles.css']).name, route: patOld(['index.html', 'styles.css']).route, checks: ['glyph'] }]],
     ['menu', 'MENU', menuCase, [

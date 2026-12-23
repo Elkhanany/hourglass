@@ -42,7 +42,12 @@
  *            12 px, and none runs out of the sheet at 320 px
  *   PILL     at 390 and at 320 px the Patterns pill shows its word, on a line of its own under the
  *            six and Custom, inside the bar; the six (as they come, and six of 99) and Custom are
- *            whole, with no scroll
+ *            whole, with no scroll; the page has the three in the order they are seen in
+ *   ROOM     the bar is taller for the pill's line and the glass stands higher: the room's glow and
+ *            the breathing glow stand by its bulbs and neck, in both looks and the fade between them;
+ *            in Zen, on a phone on its side and in a wide window they stand where they always did;
+ *            and Zen's note is clear of the neck on the shortest phones too
+ *   LINES    where a tip must break, no line of it is a single word
  *
  * Each check has its control: the same walk on a copy of the page, the style sheet or a script
  * with the thing under test undone must fail that check.
@@ -53,7 +58,7 @@
  * (rawStorage {}), which is shown them as a phone's is.
  *
  *   node tools/test/app-firstrun.test.js [--root <dir>] [--port <n>] [--only NAME,NAME]
- *   (the names: FIRST,TAP,SAID,KEYS,AWAY,BLOCKED,WAITS,MOUSE,UPDATE,REDUCE,HOW,PILL)
+ *   (the names: FIRST,TAP,SAID,KEYS,AWAY,BLOCKED,WAITS,MOUSE,UPDATE,REDUCE,HOW,PILL,ROOM,LINES)
  */
 'use strict';
 var fs = require('fs'), path = require('path');
@@ -692,6 +697,7 @@ async function pill(env, size, quick, routes) {
       var ws = getComputedStyle(w), wb = box(w), at = document.elementFromPoint((wb[0] + wb[2]) / 2, (wb[1] + wb[3]) / 2);
       return { word: { text: w.textContent.trim(), display: ws.display, visibility: ws.visibility, size: parseFloat(ws.fontSize), box: wb, onTop: !!at && p.contains(at) },
                pill: box(p), six: Array.prototype.map.call(d.querySelectorAll('.pill'), box), row: box(d), custom: box(c), panel: box(panel), actions: box(document.getElementById('actions')),
+               order: Array.prototype.map.call(document.getElementById('duration-row').children, function (e) { return e.id; }),
                scroll: d.scrollWidth - d.clientWidth, win: [window.innerWidth, window.innerHeight] };
     }));
     m.errors = t.errors.slice();
@@ -705,12 +711,135 @@ function pillOk(m) {
   var whole = m.six.length === 6 && m.six.every(function (b) { return b[0] >= m.row[0] - 0.5 && b[2] <= m.row[2] + 0.5 && b[2] <= c[0] + 0.5; }) && c[2] <= pn[2] + 0.5 && c[0] >= pn[0] && m.scroll <= 0 &&
               pn[0] >= 0 && pn[2] <= m.win[0] && pn[3] <= m.win[1];
   return {
+    order: { ok: m.order.join(' ') === 'durations pill-custom pill-patterns' && c[1] < p[1], detail: m.size + ': the page has ' + m.order.join(', ') + '; to the eye Custom at y ' + c[1] + ' and Patterns at ' + p[1] },
     word: { ok: seen && ownLine && m.errors.length === 0,
             detail: m.size + ', ' + m.quick + ': the word "' + w.text + '" ' + (w.display === 'none' ? 'NOT SHOWN' : Math.round(w.box[2] - w.box[0]) + ' x ' + Math.round(w.box[3] - w.box[1]) + ' px at ' + w.size + ' px') +
                     '; the pill from y ' + p[1] + ' to ' + p[3] + ' and x ' + p[0] + ' to ' + p[2] + ' (the six end at y ' + low + ', Custom at ' + c[3] + '; the buttons begin at ' + m.actions[1] + '; the bar from x ' + pn[0] + ' to ' + pn[2] + ')' +
                     (ownLine ? '' : ': NOT ON A LINE OF ITS OWN inside the bar') + ' ' + m.errors.slice(0, 2).join(' | ') },
     fits: { ok: whole, detail: m.size + ', ' + m.quick + ': the six from x ' + (m.six[0] ? m.six[0][0] : '?') + ' to ' + (m.six[5] ? m.six[5][2] : '?') + ', Custom from ' + c[0] + ' to ' + c[2] + ', the bar to ' + pn[2] + ' of ' + m.win[0] + '; ' + (m.scroll > 0 ? m.scroll + ' px TO SCROLL' : 'no scroll') }
   };
+}
+
+/* ---- ROOM: what the pill's line moved: the glow behind the glass, and Zen's note ---------------- */
+var ROOMS = [[390, 844], [375, 667], [320, 568]], FLAT = [[844, 390], [1280, 800]];
+// px: how far a pool's middle may stand from the part of the glass it lights. Before the bar grew (1.25.0) the farthest of
+// the three was 16, 10 and 20 px off at the three sizes; with the glow left there and the glass gone up, 28, 47 and 54.
+var POOL_FAR = 21, NOTE_CLEAR = 45;
+/** The pools' middles and the swell's own, in px of the screen, under each look's rule, and the glass, out of Zen and in it; and Zen's note. */
+async function room(env, size, routes) {
+  var t = await env.open({ viewport: { width: size[0], height: size[1] }, routes: routes }), m = { size: size.join(' x ') };
+  function read() {
+    return t.eval(function () {
+      var root = document.documentElement, was = root.getAttribute('data-look'), b = document.getElementById('breath'), am = document.getElementById('ambient'), H = window.innerHeight, hid = b.hidden;
+      var r = document.getElementById('assembly').getBoundingClientRect(), n = document.getElementById('toast').getBoundingClientRect(), out = { looks: {}, H: H };
+      function middles(el) {
+        return getComputedStyle(el).backgroundImage.split('radial-gradient').slice(1, 4).map(function (g) {
+          var at = /at 50% (?:calc\()?([\d.]+)%(?: ([-+]) ([\d.]+)px)?/.exec(g);
+          return at ? Math.round((at[1] * H / 100 + (at[2] ? (at[2] === '-' ? -1 : 1) * at[3] : 0)) * 10) / 10 : null;
+        });
+      }
+      b.hidden = false;
+      ['dark', 'light', 'fade'].forEach(function (k) {
+        root.setAttribute('data-look', k === 'light' ? 'light' : 'dark');
+        root.classList.toggle('look-fade', k === 'fade');
+        // (the breath's three in the page's order: upper bulb, lower bulb, neck; the room's: upper, lower, and the ground)
+        out.looks[k] = { breath: middles(b), room: middles(am).slice(0, 2), origin: Math.round(parseFloat(getComputedStyle(b).transformOrigin.split(' ')[1]) * 10) / 10 };
+      });
+      root.classList.remove('look-fade');
+      if (was) root.setAttribute('data-look', was); else root.removeAttribute('data-look');
+      b.hidden = hid;
+      out.glass = { up: r.top + r.height / 4, neck: r.top + r.height / 2, low: r.top + r.height * 3 / 4 };
+      out.note = { shown: document.getElementById('toast').classList.contains('show'), text: document.getElementById('toast').textContent, top: n.top, bottom: n.bottom };
+      out.zen = document.getElementById('app').classList.contains('zen');
+      return out;
+    });
+  }
+  try {
+    await sleep(900);
+    m.home = await read();
+    // into Zen: how far the glass and the glow have gone, frame by frame
+    m.way = await t.eval(function () {
+      return new Promise(function (done) {
+        var out = [], t0 = performance.now(), am = document.getElementById('ambient'), a = document.getElementById('assembly');
+        function note() {
+          var r = a.getBoundingClientRect(), at = /at 50% (?:calc\()?[\d.]+%(?: - ([\d.]+)px)?/.exec(getComputedStyle(am).backgroundImage), now = performance.now() - t0;
+          out.push([Math.round(now), r.top + r.height / 2, at && at[1] ? +at[1] : 0]);
+          return now;
+        }
+        note();                                         // (as they stood)
+        document.getElementById('btn-zen').click();
+        (function f() {
+          var now = note();
+          if (now < 1900) requestAnimationFrame(f); else done(out);
+        })();
+      });
+    });
+    m.zen = await read();
+    m.errors = t.errors.slice();
+  } finally { await t.close(); }
+  return m;
+}
+function roomOk(m) {
+  function each(at) { return Object.keys(at.looks).map(function (k) { return [k, at.looks[k]]; }); }
+  function off(at, k) { var l = k[1], g = at.glass; return [l.breath[0] - g.up, l.breath[2] - g.neck, l.breath[1] - g.low, l.room[0] - g.up, l.room[1] - g.low]; }
+  function say(at) { return each(at).map(function (k) { return k[0] + ' ' + off(at, k).slice(0, 3).map(function (v) { return v.toFixed(1); }).join(' / ') + ' (the room\'s ' + off(at, k).slice(3).map(function (v) { return v.toFixed(1); }).join(' / ') + ')'; }).join(', '); }
+  function shares(at) {
+    return each(at).every(function (k) { var l = k[1]; return [l.breath[0], l.breath[2], l.breath[1], l.room[0], l.room[1], l.origin].every(function (v, i) { return Math.abs(v - [0.34, 0.49, 0.64, 0.34, 0.64, 0.49][i] * at.H) <= 0.2; }); });
+  }
+  var n = m.zen.note, gap = n.top - m.zen.glass.neck;
+  // the share of the way each has gone, the glass's neck and the glow
+  var w = m.way, a = w[0], z = w[w.length - 1], apart = 0, moving = 0;
+  w.forEach(function (f) {
+    var g = (f[1] - a[1]) / (z[1] - a[1]), l = 1 - f[2] / a[2];
+    if (g > 0.1 && g < 0.9) moving++;
+    apart = Math.max(apart, Math.abs(g - l));
+  });
+  return {
+    step: { ok: moving >= 5 && apart <= 0.15 && a[2] > 5 && z[2] === 0,
+            detail: moving + ' frames on the way; the glass and the glow never more than ' + Math.round(apart * 100) + ' % of it apart' },
+    pools: { ok: !m.home.zen && each(m.home).every(function (k) { return off(m.home, k).every(function (v) { return Math.abs(v) <= POOL_FAR; }) && Math.abs(k[1].origin - k[1].breath[2]) <= 0.2; }) && m.errors.length === 0,
+             detail: m.size + ', a pool\'s middle less the glass\'s upper bulb / neck / lower bulb, px: ' + say(m.home) + ' ' + m.errors.slice(0, 2).join(' | ') },
+    zen: { ok: m.zen.zen && shares(m.zen) && each(m.zen).every(function (k) { return Math.abs(off(m.zen, k)[1]) <= 10; }), detail: 'in Zen: ' + say(m.zen) + (shares(m.zen) ? '; at 34, 49 and 64 % of the screen' : '; NOT at their shares of the screen') },
+    home: { ok: shares(m.home), detail: m.size + ': ' + each(m.home).map(function (k) { return k[0] + ' ' + k[1].breath.join(' / '); }).join(', ') + ' of ' + m.home.H + ' px' },
+    note: { ok: m.zen.zen && n.shown && /come back/.test(n.text) && gap >= NOTE_CLEAR && n.bottom < m.zen.H, detail: '"' + n.text + '" from y ' + n.top.toFixed(0) + ' to ' + n.bottom.toFixed(0) + ', the neck at ' + m.zen.glass.neck.toFixed(0) + ': ' + gap.toFixed(0) + ' px under it' + (n.shown ? '' : ' (NOT SHOWN)') }
+  };
+}
+
+/* ---- LINES: where a tip breaks ---------------------------------------------------------------- */
+var LINE_SIZES = [[844, 390], [667, 375], [568, 320], [320, 568]];
+/** Every tip's words as they fall in lines in #tip, written into it by hand. */
+async function lines(env, routes) {
+  var m = { tips: [], errors: [] };
+  for (var i = 0; i < LINE_SIZES.length; i++) {
+    var t = await env.open({ viewport: { width: LINE_SIZES[i][0], height: LINE_SIZES[i][1] }, routes: routes });
+    try {
+      await sleep(400);
+      var got = await t.eval(function (tips) {
+        var el = document.getElementById('tip'), rg = document.createRange();
+        el.hidden = false;
+        return tips.map(function (text) {
+          el.textContent = text;
+          var node = el.firstChild, rows = [], re = /\S+/g, w;
+          while ((w = re.exec(text))) {
+            rg.setStart(node, w.index); rg.setEnd(node, w.index + w[0].length);
+            var y = Math.round(rg.getBoundingClientRect().top);
+            if (!rows.length || Math.abs(rows[rows.length - 1].y - y) > 4) rows.push({ y: y, words: [] });
+            rows[rows.length - 1].words.push(w[0]);
+          }
+          return rows.map(function (r) { return r.words.join(' '); });
+        });
+      }, TIPS.concat(MOUSE_TIPS.filter(function (x) { return TIPS.indexOf(x) < 0; })));
+      got.forEach(function (rows) { m.tips.push({ size: LINE_SIZES[i].join(' x '), rows: rows }); });
+      m.errors = m.errors.concat(t.errors);
+    } finally { await t.close(); }
+  }
+  return m;
+}
+function linesOk(m) {
+  var broke = m.tips.filter(function (x) { return x.rows.length > 1; }), alone = broke.filter(function (x) { return x.rows.some(function (r) { return r.indexOf(' ') < 0; }); });
+  function say(list) { return list.slice(0, 3).map(function (x) { return x.size + ' "' + x.rows.join(' / ') + '"'; }).join(', '); }
+  return { even: { ok: m.tips.length === LINE_SIZES.length * 7 && broke.length >= 6 && alone.length === 0 && m.errors.length === 0,
+                   detail: broke.length + ' of ' + m.tips.length + ' break: ' + (alone.length ? alone.length + ' WITH A WORD ALONE: ' + say(alone) : say(broke)) + ' ' + m.errors.slice(0, 2).join(' | ') } };
 }
 
 /* ---- the run -------------------------------------------------------------------------------- */
@@ -875,13 +1004,55 @@ function pillOk(m) {
         var P = pillOk(await pill(env, SIZES[si], QUICKS[qi]));
         s.check('PILL: at ' + SIZES[si].join(' x ') + ', the six ' + (QUICKS[qi] ? 'all of 99' : 'as they come') + ': the Patterns pill shows its word, 12 px or more, on a line of its own under the six and Custom and over the buttons, inside the bar', P.word.ok, P.word.detail);
         s.check('PILL: ... and the six and Custom are whole in the bar, with no scroll', P.fits.ok, P.fits.detail);
+        if (!qi) s.check('PILL: ... and the page has them in the order they are seen in: the six, Custom, Patterns', P.order.ok, P.order.detail);
       }
       await control('PILL: a style sheet that hides the word on a phone\'s bar (as in 1.25.0)', 'word', function () {
         return pill(env, [390, 844], null, [broken(env, 'styles.css', add('@container (max-width: 619px) { #duration-row .pill-patterns .pat-word { display: none !important; } }'))]);
       }, pillOk);
-      var inRow = once(function () { return pill(env, [320, 568], '99,99,99,99,99,99', [broken(env, 'styles.css', swap('  #duration-row .pill-patterns { order: 1; flex: 1 0 100%; margin-bottom: 9px; }\n', ''))]); });
+      var inRow = once(function () { return pill(env, [320, 568], '99,99,99,99,99,99', [broken(env, 'styles.css', swap('  #duration-row .pill-patterns { flex: 1 0 100%; margin-bottom: 9px; }\n', ''))]); });
       await control('PILL: a style sheet that keeps the pill, with its word, in the row of the six', 'word', inRow, pillOk);
       await control('PILL: ... where at 320 px six of 99 and Custom no longer fit', 'fits', inRow, pillOk);
+      await control('PILL: a style sheet that draws Custom under Patterns, against the page\'s order', 'order', function () {
+        return pill(env, [390, 844], null, [broken(env, 'styles.css', add('@container (max-width: 619px) { #duration-row .pill-custom { order: 1; } }'))]);
+      }, pillOk);
+    }
+    if (want('ROOM')) {
+      for (var ri = 0; ri < ROOMS.length; ri++) {
+        var RM = roomOk(await room(env, ROOMS[ri]));
+        s.check('ROOM: at ' + ROOMS[ri].join(' x ') + ' the pools of the room\'s glow and of the breathing glow stand by the glass\'s bulbs and neck (' + POOL_FAR + ' px at most), and the swell grows from the neck: in the dark look, the light, and the fade between them', RM.pools.ok, RM.pools.detail);
+        s.check('ROOM: ... in Zen, where the glass has the screen, they stand where the screen has them, the neck\'s by the neck', RM.zen.ok, RM.zen.detail);
+        if (!ri) s.check('ROOM: ... and on the way into Zen they go with the glass, at no moment more than 15 % of the way apart', RM.step.ok, RM.step.detail);
+        s.check('ROOM: ... and Zen\'s note stands ' + NOTE_CLEAR + ' px or more under the glass\'s neck', RM.note.ok, RM.note.detail);
+      }
+      for (var fi = 0; fi < FLAT.length; fi++) {
+        var FL = roomOk(await room(env, FLAT[fi]));
+        s.check('ROOM: at ' + FLAT[fi].join(' x ') + ', where the pill\'s line moves no glass, the pools stand where they always stood: 34, 49 and 64 % of the screen', FL.home.ok, FL.home.detail);
+      }
+      await control('ROOM: a style sheet whose glow stays where it stood before the bar grew', 'pools', function () {
+        return room(env, [390, 844], [broken(env, 'styles.css', add('#ambient { --lift: 0px !important; }'))]);
+      }, roomOk);
+      await control('ROOM: a style sheet whose light look alone keeps its pools there', 'pools', function () {
+        return room(env, [320, 568], [broken(env, 'styles.css', add('html[data-look="light"] #breath { --lift: 0px; }'))]);
+      }, roomOk);
+      await control('ROOM: a style sheet that lifts the glow in Zen too', 'zen', function () {
+        return room(env, [390, 844], [broken(env, 'styles.css', swap('#app.zen #ambient { --lift: 0px; transition: background 0.9s var(--ease), --lift 1.4s var(--sine); }\n', ''))]);
+      }, roomOk);
+      await control('ROOM: a style sheet whose glow jumps to its place in Zen', 'step', function () {
+        return room(env, [390, 844], [broken(env, 'styles.css', add('#ambient, #app.zen #ambient { transition: none; }'))]);
+      }, roomOk);
+      await control('ROOM: a style sheet that lifts it on a phone on its side too', 'home', function () {
+        return room(env, [844, 390], [broken(env, 'styles.css', swap('@media (orientation: landscape) and (max-height: 520px) { #ambient { --lift: 0px; } }\n', ''))]);
+      }, roomOk);
+      await control('ROOM: a style sheet with one height for the note on every phone lays it on the neck at 320 x 568', 'note', function () {
+        return room(env, [320, 568], [broken(env, 'styles.css', add('@media (max-width: 899px) { #toast, #app.zen #toast { bottom: calc(var(--sab) + 221px); } }'))]);
+      }, roomOk);
+    }
+    if (want('LINES')) {
+      var LN = linesOk(await lines(env));
+      s.check('LINES: where a tip must break (a phone on its side, a narrow one) no line of it is a single word: every tip, a finger\'s and a mouse\'s, at ' + LINE_SIZES.map(function (z) { return z.join(' x '); }).join(', '), LN.even.ok, LN.even.detail);
+      await control('LINES: a style sheet that breaks a tip wherever the line is full leaves a word alone', 'even', function () {
+        return lines(env, [broken(env, 'styles.css', add('#tip { text-wrap: wrap; }'))]);
+      }, linesOk);
     }
   } catch (e) {
     s.check('the suite ran', false, String(e && e.stack || e).split('\n').slice(0, 3).join(' '));

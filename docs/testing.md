@@ -959,7 +959,7 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   served in place of the tree's, or a fault put into it (`--nocontrol`
   skips them). The same suite holds the Patterns pill, each case with its
   controls: FIT (the bar of six pills, Patterns and Custom whole, with no
-  scroll, from 320 to 1280 px in both looks), PILL (its place between the
+  scroll, from 320 to 1280 px in both looks), PILL (its place after the
   quick pills and Custom, outside their group; its name, and its ring and
   glyph in the accent while a pattern is the glass's; the word shown on
   every bar, in the row on the widest and on a line of its own under the
@@ -1704,7 +1704,7 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   choose nothing.
   About 3 minutes.
   `app-firstrun` covers the first launch, "How it works" and the Patterns
-  pill's word (`--only FIRST,TAP,SAID,KEYS,AWAY,BLOCKED,WAITS,MOUSE,UPDATE,REDUCE,HOW,PILL`). Its
+  pill's word (`--only FIRST,TAP,SAID,KEYS,AWAY,BLOCKED,WAITS,MOUSE,UPDATE,REDUCE,HOW,PILL,ROOM,LINES`). Its
   pages are opened with `rawStorage`: `{}`, a new install, or a save of the
   suite's own; a recorder put in before the page's scripts notes, frame by
   frame, the tip that shows, the toast's words and whether the toast is
@@ -1754,7 +1754,17 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   with the six as they come and all of 99, the word is drawn (12 px or
   more, nothing over it), the pill is on a line of its own under the six
   and Custom, over the buttons and inside the bar, and the six and Custom
-  are whole with no scroll. Each check has a control, the same walk on a
+  are whole with no scroll; the page has them in the order they are seen in.
+  ROOM: at 390 x 844, 375 x 667 and 320 x 568 the middles of the glow's
+  pools (the room's two and the breath's three, in the dark look, the light
+  and the fade) are read from the page and stand 21 px at most from the
+  glass's bulbs and neck, the swell growing from the neck's; in Zen, at
+  844 x 390 and at 1280 x 800 they stand at 34, 49 and 64 % of the screen;
+  on the way into Zen glass and glow are never more than 15 % of the way
+  apart; and Zen's note is 45 px or more under the neck. LINES: each tip's
+  words as they fall in `#tip` on three phones on their side and at 320 px:
+  no line is one word. Each
+  check has a control, the same walk on a
   copy with one thing undone: the tip stood over the bar, never going by
   itself, two tips the other way round, the setting not kept, a tip that
   takes taps, a tip that goes at any key and one that goes at none, tips not
@@ -1769,8 +1779,11 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   left out, the reader told to shake the phone, the words unable to take
   the focus, Tune not brought back, the link and the close button as they
   are drawn, the headings in a pale ink, paragraphs that do not wrap; the
-  word hidden, and the pill kept in the row (where six of 99 and Custom no
-  longer fit at 320 px). About 5.5 minutes.
+  word hidden, the pill kept in the row (where six of 99 and Custom no
+  longer fit at 320 px), and Custom drawn under it; the glow left where it
+  stood, in one look alone too, lifted in Zen or on a phone on its side,
+  and jumping into Zen; one height for the note on every phone; a tip
+  broken wherever its line is full. About 6.5 minutes.
   `app-shape` covers the glass's shape (`--only pick,look,use,shapes,sand,full,old`):
   the Glass tab's Shape section above the frame's, the nine offered shapes
   in their order, three a row, drawn at one scale, the one in use drawn

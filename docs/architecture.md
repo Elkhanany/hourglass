@@ -279,7 +279,16 @@ times the room's own wash beside the neck. Up to 1.25.0 the pools were 0.6,
 0.7 and 0.75 (0.9, 1.05 and 1.1 on paper, the shade 0.05), which added about
 as much again as the room's own, and on a phone the swell was too faint to
 follow; paper got the smaller step up, because at two and a half times the
-whole glass turns the sand's colour. While the two looks fade into each
+whole glass turns the sand's colour. The pools stand where the
+glass does. Out of Zen, on a bar with the Patterns pill's own line, the neck
+stands 24.5 px higher than it did (22.5 on a short screen): `--lift`, set on
+`#ambient`. The room's pools and the breath's go up by it (the neck's by all
+of it, the upper bulb's by half, the lower bulb's by one and a half, as the
+shorter glass's bulbs do), and so does the middle the swell grows from. In
+Zen, on a phone on its side and in a window of 900 px or more it is 0. It is
+a registered length, so into Zen and out of it the glow travels with the
+glass, on `#zoom`'s time and ease; then, and only then, the layer is painted
+again (`app-firstrun`, ROOM). While the two looks fade into each
 other the layer is drawn by a third rule (`html.look-fade #breath`), each
 strength a straight line between the two looks', so that it is the dark
 look's rule at `--lk` 0 and the paper's at 1. `app-breath` (SWELL) measures
@@ -412,18 +421,18 @@ from a screen reader (the state line is a polite live region, and an end
 that moves, a glass on its side, would be read out every minute); the
 time's own label carries it instead.
 
-The Patterns pill (`#pill-patterns`, from 1.25.0) stands between the six
-quick pills and Custom, outside their radio group: a button that opens a
+The Patterns pill (`#pill-patterns`, from 1.25.0) stands after the six
+quick pills and Custom, outside the six's radio group: a button that opens a
 sheet (`#sheet-patterns`), never a duration itself. It shows its glyph and
 its word on every bar (from 1.26.0). Where it is drawn is the style sheet's alone: the
 row (`#duration-row`) may break in one place, and on a bar under 620 px (a
-phone's, a phone on its side, a window under 900 px) the pill is last in
-the row's order and as wide as the row (`order: 1`, a flex basis of 100 %),
-so it stands on a line of its own under the six and Custom; on the widest
+phone's, a phone on its side, a window under 900 px) the pill is as wide
+as the row (a flex basis of 100 %), so it stands on a line of its own under the six and Custom; on the widest
 bar it stands in the row. Nothing else ever wraps: the six ask for no width
 of their own (a flex basis of 0) and take what Custom leaves, scrolling if
-that is too little, as before. The page's order is not changed, so a
-keyboard and a screen reader meet the pill between the six and Custom
+that is too little, as before. The pill is last in the page too (in
+1.25.0 it came before Custom) and nothing is reordered by the style sheet,
+so the eye, a keyboard and a screen reader meet the row in one order
 everywhere. A bar's layout is a matter of its width alone, never of what
 Custom's label says: the glass, which is laid out between the bars, must
 not change size as a pattern is chosen. The bar is 49 px taller where the
@@ -657,7 +666,9 @@ lower edge 4 px over the sheet's top, placed from where the sheet really is
 (at the top of the screen on a phone on its side), and it fades when the
 sheet is closed. Said anywhere else, a toast keeps its place above the
 controls (higher where the Patterns pill has its own line and the bar is
-taller: every window under 900 px).
+taller: every window under 900 px; 16 px less on a short screen, whose bar
+is lower). In Zen on a short phone it stands 30 px lower still, at the
+dimmed bar's top, clear of the grown glass's neck.
 
 ## `app/settings.js`
 
