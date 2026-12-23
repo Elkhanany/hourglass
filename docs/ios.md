@@ -150,9 +150,17 @@ too. It is at the foot of the run's page:
 
 | In `ios-results` | What it is |
 |---|---|
-| `attachments/` | the tests' screenshots as plain files; `manifest.json` says which test each is from |
+| `summary.txt` | the errors, and one line for each test: what stands under the folded log |
+| `summary.json` | Xcode's own summary of the results, with the text of each failure |
+| `attachments/` | the tests' screenshots and texts as plain files; `manifest.json` says which test each is from |
 | `xcodebuild.log` | the whole log |
-| `Hourglass.xcresult` | the result bundle; open it with Xcode |
+
+The result bundle (`.xcresult`) is not kept: only Xcode opens it, and it can
+be very large. No video is kept either. The scheme in `ios/project.json`
+turns Xcode's own screen capture off (`captureScreenshotsAutomatically`), so
+no recording is made, and the job copies only pictures and texts out of the
+bundle. The screenshots are those the tests take themselves. `manifest.json`
+may name a file of another kind that was not kept.
 
 **How to read a failure.** Look at the first step that is red.
 

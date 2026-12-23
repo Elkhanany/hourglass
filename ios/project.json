@@ -99,6 +99,8 @@
       "run": { "config": "Debug" },
       "test": {
         "config": "Debug",
+        "captureScreenshotsAutomatically": false,
+        "preferredScreenCaptureFormat": "screenshots",
         "targets": ["HourglassTests", "HourglassUITests"]
       },
       "archive": { "config": "Release" }

@@ -64,6 +64,8 @@ jobs:
       XCODEGEN_SHA256: 85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b
       # everything the run keeps goes here, and is uploaded whole at the end
       RESULTS: ios/build/results
+      # not among them: only Xcode opens it, and it can hold hundreds of megabytes
+      BUNDLE: ios/build/Hourglass.xcresult
     steps:
       # Every action is GitHub's own, and pinned to a full commit: a tag can be moved.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -145,7 +147,7 @@ jobs:
       # then stand in the log. A test that hangs is stopped after thirteen minutes: the smoke
       # test's own waits come to about eleven when all goes wrong, and it must live to say what
       # the page showed. The whole log is folded away and kept as a file; under it stand the
-      # results and the errors alone.
+      # results and the errors alone, kept as summary.txt too.
       - name: Build and test
         timeout-minutes: 35
         run: |
@@ -157,7 +159,7 @@ jobs:
             -scheme Hourglass \
             -destination "platform=iOS Simulator,id=$SIMULATOR_ID" \
             -derivedDataPath ios/build/DerivedData \
-            -resultBundlePath "$RESULTS/Hourglass.xcresult" \
+            -resultBundlePath "$BUNDLE" \
             -parallel-testing-enabled NO \
             -test-timeouts-enabled YES \
             -default-test-execution-time-allowance 780 \
@@ -165,7 +167,7 @@ jobs:
             2>&1 | tee "$RESULTS/xcodebuild.log" || status=$?
           echo "::endgroup::"
           grep -E "error: |^Test [Cc]ase .* (passed|failed|skipped)|^\*\* .* \*\*|^Testing failed" \
-            "$RESULTS/xcodebuild.log" | awk '!seen[$0]++' || true
+            "$RESULTS/xcodebuild.log" | awk '!seen[$0]++' | tee "$RESULTS/summary.txt" || true
           exit $status
 
       # What the tests found out about the web view and print for a reader: which sand ran,
@@ -175,17 +177,31 @@ jobs:
         run: |
           grep -h "HOURGLASS-PROBE" "$RESULTS/xcodebuild.log" || echo "No HOURGLASS-PROBE line: the tests did not get that far."
 
-      # The pictures the tests attach, as plain files, so that no Mac is needed to see them. A
-      # test must attach with the lifetime keepAlways, or a pass throws its picture away.
+      # What the result bundle holds for a reader without a Mac: the pictures and the texts the
+      # tests attach, and Xcode's own summary of the results. A test must attach with the lifetime
+      # keepAlways, or a pass throws its picture away. All attachments are taken out to a folder
+      # that is not kept, and only the kinds named here go on to the results: never a video. (The
+      # scheme records none, see ios/project.json; the first run's was 402 MB.) Nothing here can
+      # fail the job: the tests have given their verdict.
       - name: Take the screenshots out of the result bundle
         if: ${{ !cancelled() }}
         run: |
-          if [ -d "$RESULTS/Hourglass.xcresult" ]; then
-            xcrun xcresulttool export attachments --path "$RESULTS/Hourglass.xcresult" \
-              --output-path "$RESULTS/attachments" || echo "::warning::the attachments were not exported"
-          else
+          if [ ! -d "$BUNDLE" ]; then
             echo "No result bundle: the tests did not start."
+            exit 0
           fi
+          xcrun xcresulttool get test-results summary --path "$BUNDLE" > "$RESULTS/summary.json" \
+            || echo "::warning::the result bundle gave no summary"
+          all="$RUNNER_TEMP/attachments"
+          xcrun xcresulttool export attachments --path "$BUNDLE" --output-path "$all" \
+            || echo "::warning::the attachments were not exported"
+          mkdir -p "$RESULTS/attachments"
+          if [ -d "$all" ]; then
+            find "$all" -type f \( -name '*.png' -o -name '*.jpg' -o -name '*.jpeg' -o -name '*.heic' \
+              -o -name '*.txt' -o -name 'manifest.json' \) -exec cp {} "$RESULTS/attachments/" \; \
+              || echo "::warning::not every attachment was kept"
+          fi
+          du -sh "$RESULTS" || true
 
       # Also after a failure: that is when it is needed.
       - name: Keep the results
