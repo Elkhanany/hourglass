@@ -49,6 +49,16 @@ final class TestPage: NSObject, WKNavigationDelegate {
 
     /// Runs the body of an async function in the page, and gives what it returns (never undefined: return something).
     func run(_ body: String, arguments: [String: Any] = [:], seconds: TimeInterval) throws -> Any {
+        do {
+            return try TestPage.run(body, in: webView, arguments: arguments, seconds: seconds)
+        } catch {
+            if let trouble = trouble { throw Trouble(description: trouble) }
+            throw error
+        }
+    }
+
+    /// The same in any web view, so also in the app's own.
+    static func run(_ body: String, in webView: WKWebView, arguments: [String: Any] = [:], seconds: TimeInterval) throws -> Any {
         let answered = XCTestExpectation(description: "the page has answered")
         let answer = Answer()
         webView.callAsyncJavaScript(body, arguments: arguments, in: nil, in: .page) { result in
@@ -57,7 +67,7 @@ final class TestPage: NSObject, WKNavigationDelegate {
         }
         _ = XCTWaiter().wait(for: [answered], timeout: seconds)
         guard let result = answer.result else {
-            throw Trouble(description: trouble ?? "the page had not answered after \(Int(seconds)) s")
+            throw Trouble(description: "the page had not answered after \(Int(seconds)) s")
         }
         switch result {
         case .success(let value):
