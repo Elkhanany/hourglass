@@ -10,6 +10,11 @@
  * realSand: true itself gets Real sand; one that seeds an older version gets the step. o.rawStorage is written exactly as given,
  * with nothing merged ({} writes nothing: a first launch on a new phone).
  *
+ * The same save keeps the first launch's tips (app.js, "The first launch") out of every seeded page: a save without the
+ * setting hintTips comes up with them shown (its record's `from`), so nothing is seeded for it. Only a page with nothing
+ * saved (rawStorage {}) is shown them, as a new install is: they take no tap, but they put their words into #toast and
+ * save hintTips once, which a suite that watches either on a first launch will see (app-firstrun holds them).
+ *
  *   var seed = require('./lib/seed.js');
  *   await context.addInitScript(seed.seedOnce, seed.storageFor({ storage: {...} }));
  */

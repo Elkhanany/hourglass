@@ -1,7 +1,7 @@
 # Quick checks on every pull request and every push to main: the check group and the
 # Node suites that run in seconds. Nothing here needs a browser or an npm install (the
 # app has no dependencies; Playwright is only for the browser suites, which run by hand:
-# see docs/testing.md).
+# see docs/testing.md). The longer Node suites run once a week: weekly.yml.
 name: Checks
 
 on:
@@ -35,11 +35,12 @@ jobs:
       - name: The check group (shell, licences, release, test guards)
         run: node tools/test/run-all.js check-
 
-      # The Node suites that run in seconds (about 2.5 minutes together). Left to a run by hand
-      # with the browser suites: replay-phone, sim-conservation, sim-fracture, sim-shape
-      # (each 1.5 to 2 minutes), sim-grain, sim-repose, sim-tone (25 to 40 s), and sim-perf
-      # (timings, which a shared machine cannot judge). check-harness holds this list whole: a
-      # Node suite that is neither here nor in its left-out list fails the check group.
+      # The Node suites that run in seconds (about 2.5 minutes together). Left to the weekly
+      # workflow (weekly.yml): replay-phone, sim-conservation, sim-fracture, sim-shape
+      # (each 1.5 to 2 minutes), sim-grain, sim-repose, sim-tone (25 to 40 s). Left to a run by
+      # hand with the browser suites: sim-perf (timings, which a shared machine cannot judge).
+      # check-harness holds this list whole: a Node suite that is neither here nor in its
+      # left-out list fails the check group.
       - name: Node suites
         env:
           SUITES: >-

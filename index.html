@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
   <title>Hourglass</title>
-  <!-- this page's release: sw.js's VERSION names the same (check-release); Tune's last line shows it -->
-  <meta name="hourglass-version" content="1.25.0">
+  <!-- this page's release: sw.js's VERSION names the same (check-release); the version line at the foot of Tune's Sand tab shows it -->
+  <meta name="hourglass-version" content="1.26.0">
   <meta name="description" content="A hyper-realistic sand hourglass timer. Every grain is simulated; every sound is synthesised live.">
   <meta name="theme-color" content="#0b0c0e">
   <meta name="color-scheme" content="dark">
@@ -59,7 +59,7 @@
   <div id="ambient" aria-hidden="true"><div id="breath" hidden></div></div>
 
   <!-- the instrument -->
-  <main id="stage" aria-label="Hourglass. Tap to start or pause. Drag to move or turn it. Spread two fingers for Zen, pinch them to come back.">
+  <main id="stage" aria-label="Hourglass. Tap to start or pause. Drag to move or turn it. The Zen button, or two fingers spreading, brings Zen; the button again, or a pinch, leaves it.">
     <div id="zoom">
     <div id="shadow" aria-hidden="true"></div>
     <div id="assembly">
@@ -93,8 +93,9 @@
         <svg class="ic ic-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.2 14.6A7.8 7.8 0 0 1 9.4 4.8a7.8 7.8 0 1 0 9.8 9.8z"/></svg>
         <svg class="ic ic-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.9"/><path d="M12 2.8v2.1M12 19.1v2.1M2.8 12h2.1M19.1 12h2.1M5.5 5.5l1.5 1.5M17 17l1.5 1.5M5.5 18.5L7 17M17 7l1.5-1.5"/></svg>
       </button>
-      <!-- Zen: the glass fills the window (a pinch, or a double-click on the background, does the same) -->
-      <button id="btn-zen" class="icon-btn" type="button" aria-label="Zen: let the glass fill the window">
+      <!-- Zen: the glass fills the window, and the same button leaves Zen again, "Leave Zen" while it is on
+           (a pinch, or a double-click on the background, does the same; app.js: setZen) -->
+      <button id="btn-zen" class="icon-btn" type="button" aria-label="Zen: let the glass fill the window" aria-pressed="false">
         <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.6 9.2V4.6h4.6M14.8 4.6h4.6v4.6M19.4 14.8v4.6h-4.6M9.2 19.4H4.6v-4.6"/></svg>
       </button>
       <button id="btn-mute" class="icon-btn" type="button" aria-label="Mute sound" aria-pressed="false">
@@ -122,14 +123,14 @@
           <button class="pill" type="button" role="radio" aria-checked="false" data-quick="4"></button>
           <button class="pill" type="button" role="radio" aria-checked="false" data-quick="5"></button>
         </div>
+        <button class="pill pill-custom" id="pill-custom" type="button" aria-pressed="false" aria-haspopup="dialog" aria-label="Custom duration">
+          <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="7.2"/><path d="M12 9v4.2l2.6 1.6M9.5 3.2h5"/></svg>
+          <span id="custom-label">Custom</span>
+        </button>
         <!-- named patterns (Focus, Calm): a menu, outside the durations' radio group -->
         <button class="pill pill-patterns" id="pill-patterns" type="button" aria-haspopup="dialog" aria-label="Patterns">
           <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M1.5 8h5M8.5 16h2.5M13 8h5M20 16h2.5"/></svg>
           <span class="pat-word">Patterns</span>
-        </button>
-        <button class="pill pill-custom" id="pill-custom" type="button" aria-pressed="false" aria-haspopup="dialog" aria-label="Custom duration">
-          <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="7.2"/><path d="M12 9v4.2l2.6 1.6M9.5 3.2h5"/></svg>
-          <span id="custom-label">Custom</span>
         </button>
       </div>
 
@@ -241,6 +242,9 @@
         </div>
 
         <p class="colophon"><span id="grain-count">—</span> grains<span id="spilled"></span>, each one simulated<span id="sim-where"></span>. Every sound is synthesised live.</p>
+        <!-- app.js puts the version line here (versionLine), a button that opens the sand engine's view; under it, the way to the About sheet, and then the way to "How it works" -->
+        <button id="about-open" class="quiet-link about-link" type="button" aria-haspopup="dialog">About and licences</button>
+        <button id="how-open" class="quiet-link about-link" type="button" aria-haspopup="dialog">How it works</button>
       </div>
 
       <!-- Glass: its shape, and the frame round it -->
@@ -366,7 +370,7 @@
             </label>
           </div>
           <label class="row" for="opt-silent">
-            <span><b>Sound in silent mode</b><small id="silent-note">On: plays with the ringer off. Off: follows the ringer switch, and other music plays on.</small></span>
+            <span><b>Sound in silent mode</b><small id="silent-note">On: plays in silent mode. Off: silent when the phone is, and other music plays on.</small></span>
             <input id="opt-silent" class="switch" type="checkbox" role="switch" checked>
           </label>
           <!-- the sound all around the listener (the sound engine's stage): Off as the app comes; Around places
@@ -530,7 +534,71 @@
     <div class="sheet-body pat-body"></div>
   </section>
 
+  <!-- About and licences, opened from the foot of Tune's Sand tab: app.js fills the body on the first open
+       (the app and its release, its licence, where the source is, the notices of the sand engine's solver).
+       The body is words to read: it can be scrolled with the keys, and its text selected. -->
+  <section id="sheet-about" class="sheet" role="dialog" aria-modal="true" aria-labelledby="about-title" hidden>
+    <div class="grab" aria-hidden="true"></div>
+    <div class="sheet-head">
+      <h2 id="about-title">About and licences</h2>
+      <button class="icon-btn sheet-close" type="button" aria-label="Close">
+        <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg>
+      </button>
+    </div>
+    <div class="sheet-body about-body" role="document" tabindex="0" aria-labelledby="about-title"></div>
+  </section>
+
+  <!-- The sand engine, opened by the version line at the foot of Tune's Sand tab (app.js makes that line a
+       button): app.js fills the body each time it opens (which sand runs and why, the engine's figures,
+       "Try again" after a start that failed, "Copy the report", and how this device lays the page out).
+       Words to read, as the About sheet's are: the body scrolls with the keys, and its text can be selected. -->
+  <section id="sheet-engine" class="sheet" role="dialog" aria-modal="true" aria-labelledby="engine-title" hidden>
+    <div class="grab" aria-hidden="true"></div>
+    <div class="sheet-head">
+      <h2 id="engine-title">Sand engine</h2>
+      <button class="icon-btn sheet-close" type="button" aria-label="Close">
+        <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg>
+      </button>
+    </div>
+    <div class="sheet-body about-body engine-body" role="document" tabindex="0" aria-labelledby="engine-title"></div>
+  </section>
+
+  <!-- How it works, opened from the foot of Tune's Sand tab, under the way to the About sheet: what the glass is for and
+       everything it answers to, in a user's words. It names only what the app does as it comes, with the sand it comes
+       with. Words to read, as the About sheet's are: they scroll with the keys, and closing it brings Tune back. -->
+  <section id="sheet-how" class="sheet" role="dialog" aria-modal="true" aria-labelledby="how-title" hidden>
+    <div class="grab" aria-hidden="true"></div>
+    <div class="sheet-head">
+      <h2 id="how-title">How it works</h2>
+      <button class="icon-btn sheet-close" type="button" aria-label="Close">
+        <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg>
+      </button>
+    </div>
+    <div class="sheet-body about-body how-body" role="document" tabindex="0" aria-labelledby="how-title">
+      <p data-how="what">An hourglass for meditation and focus. Breathe by it, time work and rest with it, or simply watch the sand run.</p>
+      <h3>The glass</h3>
+      <p data-how="tap"><b>Tap</b> the glass to start it. Tap again to pause.</p>
+      <p data-how="turn"><b>Drag</b> it by a bulb to turn it over. The Flip button does the same.</p>
+      <p data-how="flick"><b>Flick</b> it and it spins on by itself, then settles on one end.</p>
+      <p data-how="catch"><b>Catch</b> it: touch the glass while it moves and it stops under your finger.</p>
+      <p data-how="move">Take it by the waist and it goes where your finger goes. Let go, and it comes back to its place.</p>
+      <h3>The time</h3>
+      <p data-how="time"><b>Tap the time</b> to set your own, from ten seconds to 99:59, with a rest after it and rounds if you wish. The six numbers under the glass are minutes: tap one to set it.</p>
+      <p data-how="patterns"><b>Patterns</b> sets a named rhythm in one tap: four of work and rest, such as 25 minutes and 5, and five to breathe or sit by. The <b>?</b> beside each says where it comes from.</p>
+      <h3>Breathing pace</h3>
+      <p data-how="breath">Turn on <b>Breathing pace</b> in Tune, under Time, and the glow behind the glass swells as you breathe in and fades as you breathe out. Calm, Box and Deep are its three paces.</p>
+      <h3>Real motion</h3>
+      <p data-how="motion">Turn on <b>Real motion</b> in Tune, under Sand, and the sand feels how the phone is held: lean the phone and the sand leans, turn it upside down and the sand runs the other way. The phone may ask you to allow it.</p>
+      <h3>Zen</h3>
+      <p data-how="zen"><b>Spread two fingers</b> anywhere, or tap the <b>Zen button</b> at the top, its four corners, and the controls dim while the glass fills the screen. Pinch, or tap the button again, to come back.</p>
+      <p data-how="more">The rest is in Tune: the sand, the glass, the sound and the clock.</p>
+    </div>
+  </section>
+
   <div id="toast" role="status" aria-live="polite"></div>
+  <!-- the first launch's tips, one line at a time over the upper bulb (app.js, "The first launch"): drawn here, and said
+       through #toast's live region, so a screen reader passes this one by. It takes no tap. -->
+  <p id="tip" aria-hidden="true" hidden></p>
   <div id="veil" class="boot" aria-hidden="true"></div>
   <div id="safe" aria-hidden="true"></div>
 </div>
@@ -550,15 +618,35 @@
 <script src="./app.js" defer></script>
 <!-- app.js says so itself when another script is missing from the offline copy (its pre-flight).
      It cannot say that it is missing itself, or the style sheet: this does, in the same words
-     (online and offline alike). -->
+     (online and offline alike). In the store app no update is on its way: there both say that
+     the app could not start. app.js is not there to ask, so these lines test the native mode
+     object themselves, field by field as app.js's readNative() does (docs/design/bridge.md,
+     section 3): check-shell holds the two tests, and the two notes, to the same. -->
 <script>
   window.addEventListener('load', function () {
     var css = document.querySelector('link[rel="stylesheet"]');
     if (document.getElementById('updating') || (window.Hourglass && !(css && css.hasAttribute('data-failed')))) return;
+    /** Whether the page is the store app's: window.HourglassNative is there, every field of its type and form. */
+    function bundled() {
+      try {
+        var o = window.HourglassNative, plain = Object.prototype.toString, b = o && o.osBuild, s = o && o.settings;
+        return plain.call(o) === '[object Object]' &&
+          typeof o.contract === 'number' && o.contract === Math.floor(o.contract) && o.contract >= 1 && o.contract <= 9999 &&
+          typeof o.platform === 'string' && /^[a-z][a-z0-9]{1,15}$/.test(o.platform) &&
+          typeof o.version === 'string' && /^\d{1,4}(\.\d{1,4}){0,2}$/.test(o.version) &&
+          typeof o.build === 'string' && /^\d{1,9}(\.\d{1,9}){0,2}$/.test(o.build) &&
+          (b === undefined || b === null || (typeof b === 'string' && /^[0-9A-Za-z]{1,16}$/.test(b))) &&
+          (s === undefined || s === null || (typeof s === 'string' && s.length <= 100000 && plain.call(JSON.parse(s)) === '[object Object]'));
+      } catch (e) { return false; }
+    }
+    // The store app's words. SUPPORT ADDRESS: once there is one it goes at the end of them, here
+    // and in app.js's updating(), which says the same.
+    var NOT_STARTED = 'Hourglass could not start. Close it and open it again.';
     var note = document.createElement('p');
     note.id = 'updating';
     note.setAttribute('role', 'alert');
-    note.textContent = navigator.onLine ? 'Hourglass is updating. Open it again in a moment.' : 'Hourglass is updating. Open it again with a connection.';
+    note.textContent = bundled() ? NOT_STARTED :
+      navigator.onLine ? 'Hourglass is updating. Open it again in a moment.' : 'Hourglass is updating. Open it again with a connection.';
     // (in the look the page opened with: the light one, read before the first paint, or the dark)
     var light = document.documentElement && document.documentElement.getAttribute('data-look') === 'light';
     note.style.cssText = 'position:fixed;top:0;right:0;bottom:0;left:0;z-index:2147483647;margin:0;padding:24px;' +

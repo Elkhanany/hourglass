@@ -25,9 +25,12 @@
  *  - Recorders: window.__rec.start(fn) calls fn(H) after every physics step
  *    (or every frame with {frame: true}) and keeps what it returns.
  *  - The foot of Tune's Sand tab: window.__sandFoot() lists whatever follows
- *    its colophon there other than the version line (each element, hidden
- *    or not, with its id and words, and any words between them), so a check
- *    sees a line there whatever it is called or says. From 1.22.1 nothing.
+ *    its colophon there other than the version line and the two ways out of
+ *    the tab, to the About sheet and to "How it works" (the buttons
+ *    #about-open and #how-open, each with its own words and no other: with
+ *    any others it is listed too), each element, hidden or not, with its id
+ *    and words, and any words between them, so a check sees a line there
+ *    whatever it is called or says. From 1.22.1 nothing.
  */
 (function () {
   'use strict';
@@ -37,6 +40,8 @@
     var c = document.querySelector('#panel-sand > p.colophon'), out = [], n;
     if (!c) return ['(no colophon)'];
     for (n = c.nextSibling; n; n = n.nextSibling) {
+      if (n.nodeType === 1 && n.id === 'about-open' && n.tagName === 'BUTTON' && n.textContent.trim() === 'About and licences') continue;
+      if (n.nodeType === 1 && n.id === 'how-open' && n.tagName === 'BUTTON' && n.textContent.trim() === 'How it works') continue;
       if (n.nodeType === 1 && n.id !== 'version-line') out.push((n.id ? '#' + n.id : n.tagName.toLowerCase()) + (n.hidden ? ' (hidden)' : '') + ': ' + n.textContent.trim().slice(0, 80));
       else if (n.nodeType === 3 && n.textContent.trim()) out.push('"' + n.textContent.trim().slice(0, 80) + '"');
     }

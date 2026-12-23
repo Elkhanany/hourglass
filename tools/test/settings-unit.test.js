@@ -33,7 +33,9 @@
  *  4. The names: every settings.<name> in app.js is a record, every key it binds with
  *     bindSwitch is a switch, and every record is named or bound there.
  *  5. save(), a blocked storage, bindSwitch (the loaded value shown; then set, save and the
- *     callback, inside the event), and that the file reads nothing when it loads.
+ *     callback, inside the event), onsave (told of each save that was written, with its text,
+ *     and of no other), save()'s answer (true for a save that was written, and for no other),
+ *     and that the file reads nothing when it loads.
  * Each rule has its control: a store, a table or a copy of app.js that breaks it must fail the
  * same check.
  *
@@ -447,7 +449,7 @@ var SECTION_CONTROLS = [
     function (d) { return d.length === tally.query && d.every(function (x) { return /duration asked null/.test(x.how); }); }],
   ['the settings loaded without the query', /(Store\.load\([^\n]*?)location\.search/, '$1\'\'', function (d) { return d.length >= 60 && d.every(function (x) { return !!S.preset(x.search); }); }],
   ['the settings loaded without the themes', /\{ themes: P\.THEMES[^}]*\}/, '{}', function (d) { return d.length === 500; }],      // (whatever else the checks are handed by then)
-  ['a save() that saves nothing', /function save\(\) \{ Store\.save\(settings\); \}/, 'function save() {}', function (d) { return d.length >= 400; }]
+  ['a save() that saves nothing', /function save\(\) \{ return Store\.save\(settings\); \}/, 'function save() {}', function (d) { return d.length >= 400; }]
 ];
 var weakSection = [];
 SECTION_CONTROLS.forEach(function (c) {
@@ -555,10 +557,12 @@ check(fBad.length === 0 && M.VERSION === 3 && calls.length > 0 && calls.every(Bo
 
 // every record of the app that has a `from` is tried on a save of its own: the saved object (without
 // the key), and the value it must come up with, which is not the default (a `from` that reads a
-// misspelt older key gives the default without a word). None has one yet.
+// misspelt older key gives the default without a word). The first launch's tips read no older key: any
+// save without theirs is someone who has used the app, and comes up with them shown.
 var FROM = {
   sand: [{ v: 2, theme: 'lapis' }, 'lapis'],
-  finish: [{ v: 2, theme: 'lapis' }, 'gold']
+  finish: [{ v: 2, theme: 'lapis' }, 'gold'],
+  hintTips: [{ v: 3 }, true]
 };
 /** What is wrong between a store's `from` records and their examples: [] when each has one that holds. */
 function fromProblems(store, examples) {
@@ -762,6 +766,7 @@ function soundProblems(store) {
     store.KEYS.forEach(function (key) {
       var mine = SOUND_KEYS.some(function (s) { return s[0] === key; });
       if (mine) { if (!Object.is(withKeys[key], changed[key])) out.push(c[1] + ' with the five set: ' + key + ' came up as ' + show(withKeys[key]) + ' for ' + show(changed[key])); return; }
+      if (key === 'hintTips' && c[0] === null) return;   // (nothing saved is a first launch, its tips still to come; any save has had them: section 4l)
       if (!Object.is(old[key], withKeys[key])) out.push(c[1] + ': ' + key + ' ' + show(old[key]) + ' without the five, ' + show(withKeys[key]) + ' with them');
     });
     void without;
@@ -872,9 +877,9 @@ function timeProblems(store) {
   var out = [], keys = store.KEYS, dflt = {};
   store.RECORDS.forEach(function (r) { dflt[r.id] = r.default; });
   var at = keys.indexOf('quick');
-  // (they were the last two until the background came after them, in 1.19.0: section 4e; then the sand's light, section 4f; Headphones' two records after it, sections 4g and 4h; and the long break, the sound at rest and the pattern, sections 4i to 4k)
-  if (at < 0 || keys[at + 1] !== 'endsAt' || at !== keys.indexOf('silentRing') + 1 || keys.indexOf('silentRing') !== keys.indexOf('shape') + 5 || keys[at + 2] !== 'background' || keys[at + 3] !== 'sandLight' || keys[at + 4] !== 'spatial' || keys[at + 5] !== 'spatialDrift' || keys[at + 6] !== 'longMs' || keys[at + 7] !== 'restSound' || keys[at + 8] !== 'pattern' || at + 9 !== keys.length)
-    out.push('the two records are not quick then endsAt, right after the shape and the Sound tab\'s five (silentRing), and then only the background, the sand\'s light, Headphones\' two (spatial, spatialDrift), the long break, the sound at rest and the pattern: ' + keys.slice(-11).join(', '));
+  // (they were the last two until the background came after them, in 1.19.0: section 4e; then the sand's light, section 4f; Headphones' two records after it, sections 4g and 4h; the long break, the sound at rest and the pattern, sections 4i to 4k; and the first launch's tips, section 4l)
+  if (at < 0 || keys[at + 1] !== 'endsAt' || at !== keys.indexOf('silentRing') + 1 || keys.indexOf('silentRing') !== keys.indexOf('shape') + 5 || keys[at + 2] !== 'background' || keys[at + 3] !== 'sandLight' || keys[at + 4] !== 'spatial' || keys[at + 5] !== 'spatialDrift' || keys[at + 6] !== 'longMs' || keys[at + 7] !== 'restSound' || keys[at + 8] !== 'pattern' || keys[at + 9] !== 'hintTips' || at + 10 !== keys.length)
+    out.push('the two records are not quick then endsAt, right after the shape and the Sound tab\'s five (silentRing), and then only the background, the sand\'s light, Headphones\' two (spatial, spatialDrift), the long break, the sound at rest, the pattern and the first launch\'s tips: ' + keys.slice(-12).join(', '));
   if (dflt.quick !== QUICK_DEFAULT) out.push('quick\'s default is ' + show(dflt.quick));
   if (dflt.endsAt !== false) out.push('endsAt\'s default is ' + show(dflt.endsAt));
   // a save from before them: both defaults, every other setting as it gives it
@@ -929,8 +934,8 @@ var SPL_BAD = [['true', 'a word'], ['on', 'another word'], [1, 'a number'], [0, 
 function spatialProblems(store) {
   var out = [], keys = store.KEYS, dflt = {};
   store.RECORDS.forEach(function (r) { dflt[r.id] = r.default; });
-  if (keys.indexOf('spatial') !== 45 || keys[keys.indexOf('spatial') - 1] !== 'sandLight' || keys[keys.indexOf('spatial') + 1] !== 'spatialDrift' || keys[47] !== 'longMs' || keys[48] !== 'restSound' || keys[49] !== 'pattern' || keys.length !== 50)
-    out.push('spatial is not the 46th record, right after the sand\'s light and before only spatialDrift, the long break, the sound at rest and the pattern: ' + keys.length + ' records, ' + keys.slice(-6).join(', '));
+  if (keys.indexOf('spatial') !== 45 || keys[keys.indexOf('spatial') - 1] !== 'sandLight' || keys[keys.indexOf('spatial') + 1] !== 'spatialDrift' || keys[47] !== 'longMs' || keys[48] !== 'restSound' || keys[49] !== 'pattern' || keys[50] !== 'hintTips' || keys.length !== 51)
+    out.push('spatial is not the 46th record, right after the sand\'s light and before only spatialDrift, the long break, the sound at rest, the pattern and the first launch\'s tips: ' + keys.length + ' records, ' + keys.slice(-7).join(', '));
   if (dflt.spatial !== false) out.push('its default is ' + show(dflt.spatial));
   [[SAVE_1_13, 'a save of 1.13.0'], [SAVE_1_10, 'a save of 1.10.0'], [Object.assign({}, SAVE_1_13, { shape: 'delta', sand: 'garnet', quick: '25,5,50,10,90,3', endsAt: true, background: 'light', silentRing: false }), 'a save of 1.20.0'],
     [Object.assign({}, SAVE_1_13, { v: 3, shape: 'delta', sand: 'garnet', quick: '25,5,50,10,90,3', endsAt: true, background: 'light', silentRing: false, sandLight: 'soft' }), 'a save of 1.22.1']].forEach(function (c) {
@@ -972,7 +977,7 @@ var SPD_BAD = [['false', 'a word'], ['off', 'another word'], [0, 'a nought'], [1
 function driftProblems(store) {
   var out = [], keys = store.KEYS, dflt = {};
   store.RECORDS.forEach(function (r) { dflt[r.id] = r.default; });
-  if (keys.length !== 50 || keys[46] !== 'spatialDrift' || keys[45] !== 'spatial' || keys[47] !== 'longMs' || keys[48] !== 'restSound' || keys[49] !== 'pattern') out.push('spatialDrift is not the 47th record, right after spatial and before only the long break, the sound at rest and the pattern: ' + keys.length + ' records, ' + keys.slice(-5).join(', '));
+  if (keys.length !== 51 || keys[46] !== 'spatialDrift' || keys[45] !== 'spatial' || keys[47] !== 'longMs' || keys[48] !== 'restSound' || keys[49] !== 'pattern' || keys[50] !== 'hintTips') out.push('spatialDrift is not the 47th record, right after spatial and before only the long break, the sound at rest, the pattern and the first launch\'s tips: ' + keys.length + ' records, ' + keys.slice(-6).join(', '));
   if (dflt.spatialDrift !== true) out.push('its default is ' + show(dflt.spatialDrift));
   if (store.VERSION !== S.VERSION) out.push('the settings version is ' + show(store.VERSION) + ', not ' + show(S.VERSION));
   [[SAVE_1_13, 'a save of 1.13.0'], [SAVE_1_10, 'a save of 1.10.0'],
@@ -1022,8 +1027,8 @@ function bgProblems(store) {
   var out = [], keys = store.KEYS, dflt = {};
   store.RECORDS.forEach(function (r) { dflt[r.id] = r.default; });
   // (it was the last until the sand's light came after it: section 4f; Headphones' two records after that, sections 4g and 4h; and the long break, the sound at rest and the pattern, sections 4i to 4k)
-  if (keys.length !== 50 || keys[43] !== 'background' || keys[42] !== 'endsAt' || keys[44] !== 'sandLight' || keys[45] !== 'spatial' || keys[46] !== 'spatialDrift' || keys[47] !== 'longMs' || keys[48] !== 'restSound' || keys[49] !== 'pattern')
-    out.push('the background is not the 44th record, right after endsAt and before only the sand\'s light, Headphones\' two (spatial, spatialDrift), the long break, the sound at rest and the pattern: ' + keys.length + ' records, ' + keys.slice(-7).join(', '));
+  if (keys.length !== 51 || keys[43] !== 'background' || keys[42] !== 'endsAt' || keys[44] !== 'sandLight' || keys[45] !== 'spatial' || keys[46] !== 'spatialDrift' || keys[47] !== 'longMs' || keys[48] !== 'restSound' || keys[49] !== 'pattern' || keys[50] !== 'hintTips')
+    out.push('the background is not the 44th record, right after endsAt and before only the sand\'s light, Headphones\' two (spatial, spatialDrift), the long break, the sound at rest, the pattern and the first launch\'s tips: ' + keys.length + ' records, ' + keys.slice(-8).join(', '));
   if (dflt.background !== 'dark') out.push('the background\'s default is ' + show(dflt.background));
   [[SAVE_1_13, 'a save of 1.13.0'], [SAVE_1_10, 'a save of 1.10.0'], [Object.assign({}, SAVE_1_13, { shape: 'delta', sand: 'garnet', finish: 'copper', quick: '25,5,50,10,90,3', endsAt: true }), 'a save of 1.18.0']].forEach(function (c) {
     var old = quickLoad(store, c[0]), withBg = quickLoad(store, Object.assign({}, c[0], { background: 'hours' }));
@@ -1109,7 +1114,7 @@ var LB_SEQ = { restMs: 300000, rounds: 4 };
 function lbProblems(store) {
   var out = [], keys = store.KEYS, dflt = {};
   store.RECORDS.forEach(function (r) { dflt[r.id] = r.default; });
-  if (keys.length !== 50 || keys[47] !== 'longMs' || keys[46] !== 'spatialDrift' || keys[48] !== 'restSound' || keys[49] !== 'pattern') out.push('the long break is not the 48th record, right after Headphones\' Drift and before only the sound at rest and the pattern: ' + keys.length + ' records, ' + keys.slice(-3).join(', '));
+  if (keys.length !== 51 || keys[47] !== 'longMs' || keys[46] !== 'spatialDrift' || keys[48] !== 'restSound' || keys[49] !== 'pattern' || keys[50] !== 'hintTips') out.push('the long break is not the 48th record, right after Headphones\' Drift and before only the sound at rest, the pattern and the first launch\'s tips: ' + keys.length + ' records, ' + keys.slice(-4).join(', '));
   if (dflt.longMs !== 0) out.push('its default is ' + show(dflt.longMs));
   [[SAVE_1_13, 'a save of 1.13.0'], [SAVE_1_10, 'a save of 1.10.0'],
     [Object.assign({}, SAVE_1_13, { v: 3, shape: 'delta', sand: 'garnet', quick: '25,5,50,10,90,3', endsAt: true, background: 'light', silentRing: false, sandLight: 'soft', spatial: true }), 'a save of 1.23.0']].forEach(function (c) {
@@ -1155,14 +1160,14 @@ check(lbAny.length >= 4 && lbOn.length >= 3 && lbFirst.length >= 1 && lbNoRepair
   [lbAny.length, lbOn.length, lbFirst.length, lbNoRepair.length].join(', ') + ' problems');
 
 /* ---- 4j. the sound at rest ---------------------------------------------------------------- */
-// The 49th record (from 1.25.0), after the long break (only the pattern after it, section 4k): `restSound`, Tune's "At rest", 'soft' by default
+// The 49th record (from 1.25.0), after the long break (only the pattern and the first launch's tips after it, sections 4k and 4l): `restSound`, Tune's "At rest", 'soft' by default
 // (the ambience muffled and lower while the glass stands for a rest), or 'birds'. A save from before it comes up
 // 'soft', every other setting as it gives it; 'birds' is kept; anything else is 'soft', and saved so.
 var RS_BAD = [['Birds', 'another case'], ['bird', 'another word'], ['', 'empty'], ['constructor', 'a name every object has'], [1, 'a number'], [true, 'a boolean'], [null, 'null'], [['birds'], 'an array']];
 function rsProblems(store) {
   var out = [], keys = store.KEYS, dflt = {};
   store.RECORDS.forEach(function (r) { dflt[r.id] = r.default; });
-  if (keys.length !== 50 || keys[48] !== 'restSound' || keys[47] !== 'longMs' || keys[49] !== 'pattern') out.push('the sound at rest is not the 49th record, right after the long break and before only the pattern: ' + keys.length + ' records, ' + keys.slice(-3).join(', '));
+  if (keys.length !== 51 || keys[48] !== 'restSound' || keys[47] !== 'longMs' || keys[49] !== 'pattern' || keys[50] !== 'hintTips') out.push('the sound at rest is not the 49th record, right after the long break and before only the pattern and the first launch\'s tips: ' + keys.length + ' records, ' + keys.slice(-4).join(', '));
   if (dflt.restSound !== 'soft') out.push('its default is ' + show(dflt.restSound));
   [[SAVE_1_13, 'a save of 1.13.0'], [SAVE_1_10, 'a save of 1.10.0'],
     [Object.assign({}, SAVE_1_13, { v: 3, shape: 'delta', sand: 'garnet', quick: '25,5,50,10,90,3', endsAt: true, background: 'light', silentRing: false, sandLight: 'soft', spatial: true }), 'a save of 1.23.0']].forEach(function (c) {
@@ -1183,7 +1188,7 @@ function rsProblems(store) {
 }
 var rsp = rsProblems(S);
 check(rsp.length === 0,
-  'the sound at rest: the 49th record, after the long break (only the pattern after it), \'soft\' by default; a save of 1.13.0, 1.10.0 and 1.23.0 comes up soft, every other setting as it gives it; \'birds\' kept; ' +
+  'the sound at rest: the 49th record, after the long break (only the pattern and the first launch\'s tips after it), \'soft\' by default; a save of 1.13.0, 1.10.0 and 1.23.0 comes up soft, every other setting as it gives it; \'birds\' kept; ' +
   RS_BAD.length + ' other values (another case or word, empty, a name every object has, not a string) are soft, and saved so',
   rsp.slice(0, 4).join('; ') + (rsp.length > 4 ? ' (' + rsp.length + ' in all)' : ''));
 var rsAny = rsProblems(withValid('restSound', undefined));
@@ -1194,7 +1199,7 @@ check(rsAny.length >= 4 && rsOn.length >= 3 && rsFirst.length >= 1,
   [rsAny.length, rsOn.length, rsFirst.length].join(', ') + ' problems');
 
 /* ---- 4k. the pattern ---------------------------------------------------------------------- */
-// The 50th and last record (from 1.25.0), after the sound at rest: `pattern`, the pattern the glass was set
+// The 50th record (from 1.25.0), after the sound at rest (only the first launch's tips after it, section 4l): `pattern`, the pattern the glass was set
 // from by the Patterns pill, '' (none) by default, or one of the nine ids of app.js's PATTERNS. A save from
 // before it comes up '', every other setting as it gives it; each of the nine is kept; anything else is '',
 // and saved so; a preset (?t=) ends it, as it ends a sequence.
@@ -1204,7 +1209,7 @@ var PAT_BAD = [['Pomodoro', 'another case'], ['25/5', 'the row\'s name'], ['calm
 function patProblems(store) {
   var out = [], keys = store.KEYS, dflt = {};
   store.RECORDS.forEach(function (r) { dflt[r.id] = r.default; });
-  if (keys.length !== 50 || keys[49] !== 'pattern' || keys[48] !== 'restSound') out.push('the pattern is not the 50th and last record, right after the sound at rest: ' + keys.length + ' records, ' + keys.slice(-3).join(', '));
+  if (keys.length !== 51 || keys[49] !== 'pattern' || keys[48] !== 'restSound' || keys[50] !== 'hintTips') out.push('the pattern is not the 50th record, right after the sound at rest and before only the first launch\'s tips: ' + keys.length + ' records, ' + keys.slice(-3).join(', '));
   if (dflt.pattern !== '') out.push('its default is ' + show(dflt.pattern));
   [[SAVE_1_13, 'a save of 1.13.0'], [SAVE_1_10, 'a save of 1.10.0'],
     [Object.assign({}, SAVE_1_13, { v: 3, shape: 'delta', sand: 'garnet', quick: '25,5,50,10,90,3', endsAt: true, background: 'light', silentRing: false, sandLight: 'soft', spatial: true }), 'a save of 1.23.0']].forEach(function (c) {
@@ -1231,7 +1236,7 @@ function patProblems(store) {
 }
 var patp = patProblems(S);
 check(patp.length === 0,
-  'the pattern: the 50th and last record, after the sound at rest, \'\' (none) by default; a save of 1.13.0, 1.10.0 and 1.23.0 comes up with none, every other setting as it gives it; the nine ids kept; ' +
+  'the pattern: the 50th record, after the sound at rest (only the first launch\'s tips after it), \'\' (none) by default; a save of 1.13.0, 1.10.0 and 1.23.0 comes up with none, every other setting as it gives it; the nine ids kept; ' +
   PAT_BAD.length + ' other values (another case, a row\'s name, a pace, a name every object has, not a string) are none, and saved so; a preset ends it',
   patp.slice(0, 4).join('; ') + (patp.length > 4 ? ' (' + patp.length + ' in all)' : ''));
 var patAny = patProblems(withValid('pattern', undefined));
@@ -1241,6 +1246,59 @@ var patNoRepair = patProblems(variant(function (o) { var rp = o.repair; o.repair
 check(patAny.length >= 4 && patOn.length >= 3 && patFirst.length >= 1 && patNoRepair.length >= 1,
   '... and a store that keeps any value, one with a pattern by default, one with the pattern before the sound at rest, and one whose repair leaves it after a preset are each found out (control)',
   [patAny.length, patOn.length, patFirst.length, patNoRepair.length].join(', ') + ' problems');
+
+/* ---- 4l. the first launch's tips ---------------------------------------------------------- */
+// The 51st and last record, after the pattern: `hintTips`, whether the first launch's tips (app.js, "The first
+// launch") were shown. Nothing saved is a new install: false, so the tips are due. Any save without the key is
+// someone who has used the app (a save of any release before it, or an empty one): it comes up true, by the
+// record's `from`, and is saved so, every other setting as it gives it. A saved true or false is kept; what is
+// no boolean is the default (false: the tips once more, rather than never).
+var TIPS_BAD = [['true', 'a string'], [1, 'a number'], [0, 'nought'], [null, 'null'], [[true], 'an array'], [{ shown: true }, 'an object']];
+function tipsProblems(store) {
+  var out = [], keys = store.KEYS, dflt = {};
+  store.RECORDS.forEach(function (r) { dflt[r.id] = r.default; });
+  if (keys.length !== 51 || keys[50] !== 'hintTips' || keys[49] !== 'pattern') out.push('the first launch\'s tips are not the 51st and last record, right after the pattern: ' + keys.length + ' records, ' + keys.slice(-3).join(', '));
+  if (dflt.hintTips !== false) out.push('its default is ' + show(dflt.hintTips));
+  // nothing saved: the tips are due, and the first save says so
+  var st0 = Storage(null, 'ok'), fresh0 = store.load(st0.reach, '', REG_ALL);
+  store.save(fresh0);
+  if (fresh0.hintTips !== false || JSON.parse(st0.data[KEY]).hintTips !== false) out.push('nothing saved came up with the tips ' + show(fresh0.hintTips));
+  // ... and the launch after that first save (the tips not yet shown: the app was closed before them) still has them due
+  var again0 = store.load(st0.reach, '', REG_ALL);
+  if (again0.hintTips !== false) out.push('a first save with the tips still due came up with ' + show(again0.hintTips));
+  // a save from before the record: shown, and saved so, every other setting as it gives it
+  [[SAVE_1_13, 'a save of 1.13.0'], [SAVE_1_10, 'a save of 1.10.0'], [{}, 'an empty save'], [{ v: 3 }, 'a save of the version alone'],
+    [Object.assign({}, SAVE_1_13, { v: 3, shape: 'delta', sand: 'garnet', quick: '25,5,50,10,90,3', endsAt: true, background: 'light', silentRing: false, sandLight: 'soft', spatial: true, pattern: 'box' }), 'a save of 1.25.0']].forEach(function (c) {
+    var st = Storage(JSON.stringify(c[0]), 'ok'), old = store.load(st.reach, '', REG_ALL);
+    store.save(old);
+    if (old.hintTips !== true || JSON.parse(st.data[KEY]).hintTips !== true) out.push(c[1] + ' came up with the tips ' + show(old.hintTips) + ' (saved ' + show(JSON.parse(st.data[KEY]).hintTips) + ')');
+    var due = quickLoad(store, Object.assign({}, c[0], { hintTips: false })), shown = quickLoad(store, Object.assign({}, c[0], { hintTips: true }));
+    if (due.hintTips !== false) out.push(c[1] + ' with the tips saved as due came up with ' + show(due.hintTips));
+    if (shown.hintTips !== true) out.push(c[1] + ' with the tips saved as shown came up with ' + show(shown.hintTips));
+    keys.forEach(function (k) {
+      if (k !== 'hintTips' && !Object.is(old[k], due[k])) out.push(c[1] + ': ' + k + ' ' + show(old[k]) + ' without it, ' + show(due[k]) + ' with it');
+    });
+  });
+  TIPS_BAD.forEach(function (c) {
+    var st = Storage(JSON.stringify({ v: 3, hintTips: c[0], volume: 0.3 }), 'ok'), v = store.load(st.reach, '', REG_ALL);
+    store.save(v);
+    if (v.hintTips !== false || JSON.parse(st.data[KEY]).hintTips !== false) out.push(c[1] + ' (' + JSON.stringify(c[0]) + ') came up as ' + show(v.hintTips));
+    if (v.volume !== 0.3) out.push(c[1] + ': the other settings of that save were not kept');
+  });
+  return out;
+}
+var tipsp = tipsProblems(S);
+check(tipsp.length === 0,
+  'the first launch\'s tips: the 51st and last record, after the pattern, false (due) with nothing saved and still due at the launch after that first save; a save of 1.13.0, 1.10.0 and 1.25.0, an empty one and one of the version alone come up with them shown, and are saved so, every other setting as it gives it; a saved true or false is kept; ' +
+  TIPS_BAD.length + ' values that are no boolean are the default (due)',
+  tipsp.slice(0, 4).join('; ') + (tipsp.length > 4 ? ' (' + tipsp.length + ' in all)' : ''));
+var tipsNoFrom = tipsProblems(variant(function (o) { o.records[recAt(o, 'hintTips')].from = undefined; }));
+var tipsShown = tipsProblems(variant(function (o) { o.records[recAt(o, 'hintTips')].default = true; }));
+var tipsFirst = tipsProblems(variant(function (o) { var r = o.records.splice(recAt(o, 'hintTips'), 1); o.records.splice.apply(o.records, [recAt(o, 'pattern'), 0].concat(r)); }));
+var tipsByVersion = tipsProblems(variant(function (o) { o.records[recAt(o, 'hintTips')].from = function (saved) { return typeof saved.v === 'number'; }; }));
+check(tipsNoFrom.length >= 5 && tipsShown.length >= 2 && tipsFirst.length >= 1 && tipsByVersion.length >= 1 && /an empty save/.test(tipsByVersion.join()),
+  '... and a store whose record has no `from` (every older save would be shown the tips), one with the tips shown by default (a new install would never see them), one with the record before the pattern, and one that takes only a save with a version for someone who knows the app are each found out (control)',
+  [tipsNoFrom.length, tipsShown.length, tipsFirst.length, tipsByVersion.length].join(', ') + ' problems');
 
 /* ---- 5. save, a blocked storage, bindSwitch, loading ------------------------------------ */
 var st1 = Storage('{"v":2,"realSand":false,"theme":"lapis"}', 'ok'), v1 = S.load(st1.reach, '', REG);
@@ -1316,6 +1374,62 @@ var oldSave = STORE_SRC.replace(/    function save\(values\) \{[\s\S]*?\n    \}\
 var upOld = oldSave !== STORE_SRC ? unreadProblems(storeOf(oldSave)) : ['(the copy is the file itself)'];
 check(oldSave !== STORE_SRC && upOld.length >= 3 && /a save after one failed read became/.test(upOld[0]),
   '... and a copy of ' + STORE_FILE + ' whose save() writes without reading again (as up to 1.15.0) writes the defaults over the save (control)', upOld.join('; ').slice(0, 300));
+// onsave: whoever keeps a copy of the settings is told of each save that was written, and of no other
+/** What a store's onsave does wrong: [] when it is told of every written save, with its text, and of none that wrote nothing. */
+function onsaveProblems(store) {
+  var out = [], told = [], st, v;
+  if (store.onsave !== null) out.push('onsave is ' + typeof store.onsave + ' before anyone sets it');
+  store.onsave = function (text) { told.push(text); };
+  st = Storage(SAVED_TEXT, 'ok'); v = store.load(st.reach, '', REG); v.volume = 0.2; store.save(v);
+  if (told.length !== 1) out.push('a written save was told ' + told.length + ' times');
+  else if (told[0] !== st.data[KEY]) out.push('a written save was told with ' + String(told[0]).slice(0, 60) + ', not the text written');
+  told.length = 0; st = Storage(SAVED_TEXT, 'noset'); v = store.load(st.reach, '', REG); store.save(v);
+  if (told.length) out.push('a save the storage refused was told');
+  told.length = 0; st = Storage(SAVED_TEXT, 'getonce'); v = store.load(st.reach, '', REG); store.save(v);
+  if (told.length) out.push('a save left alone after one failed read was told');
+  told.length = 0; st = Storage(SAVED_TEXT, 'blocked'); v = store.load(st.reach, '', REG); store.save(v);
+  if (told.length) out.push('a save to a storage that cannot be reached was told');
+  store.onsave = function () { throw new Error('a listener that throws'); };
+  st = Storage(null, 'ok'); v = store.load(st.reach, '', REG);
+  try { store.save(v); if (!st.wrote) out.push('a listener that throws stopped the save'); } catch (e) { out.push('a listener that throws threw out of save()'); }
+  store.onsave = null;
+  return out;
+}
+var told1 = onsaveProblems(storeOf(STORE_SRC));
+check(told1.length === 0, 'onsave: null until it is set; then called once after a save that was written, with the JSON text written; not for a save the storage refused, ' +
+  'one left alone after a failed read, or a storage that cannot be reached; a listener that throws stops no save', told1.join('; '));
+var loud = STORE_SRC.replace('      } catch (e) { return; }\n', '      } catch (e) { json = JSON.stringify(values || current); }\n');
+var told2 = loud !== STORE_SRC ? onsaveProblems(storeOf(loud)) : [];
+check(told2.length >= 2 && /refused was told/.test(told2.join()), '... and a copy of ' + STORE_FILE + ' that tells of a save whether it was written or not is found out (control)', told2.join('; '));
+// save() answers whether it wrote: app.js shows the first launch's tips only where the setting that remembers them was written
+var WROTE = [
+  ['ok', SAVED_TEXT, true, 'a storage that takes the save'], ['ok', null, true, 'nothing saved, and a storage that takes the save'],
+  ['getonce', null, true, 'nothing saved, after one failed read'],
+  ['noset', SAVED_TEXT, false, 'a storage that refuses the save'], ['noset', null, false, 'nothing saved, and a storage that refuses the save'],
+  ['noget', null, false, 'a storage whose reads all throw'], ['blocked', null, false, 'a storage that cannot be reached'],
+  ['getonce', SAVED_TEXT, false, 'a save left alone after one failed read']
+];
+/** What a store's save() answers wrongly: [] when it answers true for each save that was written, and for no other. */
+function wroteProblems(store) {
+  var out = [];
+  WROTE.forEach(function (c) {
+    var st = Storage(c[1], c[0]), v = store.load(st.reach, '', REG), said = store.save(v);
+    if (!!st.wrote !== c[2]) out.push(c[3] + ': the save was ' + (st.wrote ? '' : 'not ') + 'written, which is not the case meant');
+    else if ((said === true) !== c[2]) out.push(c[3] + ': save() answered ' + said + ' for a save that was ' + (c[2] ? '' : 'not ') + 'written');
+  });
+  return out;
+}
+var wrote1 = wroteProblems(storeOf(STORE_SRC));
+check(wrote1.length === 0, 'save() answers true when the save was written, and not when it was not: written to a storage that takes it (with a save there, with none, and with none after one failed read); ' +
+  'not written where the storage refuses it, cannot be read or cannot be reached, nor where a save is left alone after one failed read (' + WROTE.length + ' cases)', wrote1.join('; '));
+var mute = STORE_SRC.replace('      return true;\n    }\n', '    }\n');
+var wrote2 = mute !== STORE_SRC ? wroteProblems(storeOf(mute)) : [];
+var glib = STORE_SRC.replace('      } catch (e) { return; }\n', '      } catch (e) { return true; }\n').replace("      if (guard === 'kept') return;", "      if (guard === 'kept') return true;");
+var wrote3 = glib !== STORE_SRC ? wroteProblems(storeOf(glib)) : [];
+check(wrote2.length === 3 && wrote2.every(function (x) { return /answered undefined for a save that was written/.test(x); }) &&
+      wrote3.length === 5 && wrote3.every(function (x) { return /answered true for a save that was not written/.test(x); }),
+  '... and a copy of ' + STORE_FILE + ' whose save() answers nothing (as to 1.25.0) is wrong on the three that were written, and one that answers true whatever came of it on the five that were not (controls)',
+  wrote2.concat(wrote3).join('; ').slice(0, 300));
 // the file reads nothing when it loads: run where every global it could read is watched
 var touched = [], box = {};
 ['localStorage', 'sessionStorage', 'location', 'document', 'navigator', 'HourglassPhysics'].forEach(function (g) {

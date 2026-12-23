@@ -7,17 +7,23 @@
  * ({}: a first launch). From 1.22.1 the line at the Sand tab's foot that said the sand was drawn
  * without the graphics chip on this device, and why (with "Copy a report" after a failure), is gone
  * in every state, and each case finds nothing after the tab's colophon but the version line,
- * whatever it might be called. What still says which sand runs is the colophon's "on the graphics
+ * whatever it might be called. (Under the version line stand the way to the About sheet, the
+ * button "About and licences", and the way to "How it works", the button of that name. They say
+ * nothing of which sand runs and are passed by wherever a case says "nothing but the version
+ * line"; with any other words either would be found: stubs/page-init.js.)
+ * What says which sand runs in Tune itself is the colophon's "on the graphics
  * chip", only while Real sand runs, and a takeover's toast. The
  * state of Real sand, and the reason given with it, are read from the report (realSandReport(),
- * what ?debug=sand copies); the fallback itself is as it was.
+ * what ?debug=sand copies); the fallback itself is as it was. The version line is a button: it
+ * opens the sand engine's view, which says the state and the reason in words (VIEW, below),
+ * and which is no line at the tab's foot.
  *
  *  OFF   the hidden switch off: nothing under realsand/ is requested (by the page's own record,
  *        and at the network through a route, also after a run, Tune, a theme, layered sand and a
  *        Reset; NOGPU's same route is the control), no engine, the CPU Sim is the sim; Tune offers
  *        no choice of sand (no row, switch or note for Real sand; Grain right after Layered sand;
  *        17 rows, with Headphones and At rest), the colophon followed by the version line at the Sand tab's foot, and nothing
- *        else after the colophon (no line, no "Copy a report", nothing by any other name); Grain
+ *        else after the colophon but the ways to the About sheet and to "How it works" (no line, no "Copy a report", nothing by any other name); Grain
  *        and Real motion's crack sentence shown.
  *  NOGPU Real sand on, the real engine, in this Chromium (navigator.gpu, but no adapter): the
  *        engine is loaded, does not start: "na", "Needs WebGPU (iOS 26 or later)" (in the report),
@@ -47,8 +53,9 @@
  *          glass, each landing in the glass's own frame (control: the tree of 1.22.1, --root);
  *        - census every 15 frames through the engine's audit(), no errors.
  *  FAIL  a start failure of the second kind: the CPU sand, the setting kept, the report says why
- *        and nothing on the page does; after three launches in a row it stops trying (nothing requested),
- *        and nothing offers a switch to turn (until 1.22.0 off and on again cleared the count). An engine file that cannot be had with no connection (a hole in the
+ *        and nothing at the Sand tab's foot does; after three launches in a row it stops trying (nothing requested),
+ *        and nothing offers a switch to turn (until 1.22.0 off and on again cleared the count; the
+ *        sand engine's view offers "Try again": VIEW). An engine file that cannot be had with no connection (a hole in the
  *        offline copy) is not counted, and the fourth launch still asks for it; with a
  *        connection (the control) the third launch is the last.
  *  STAMP a build stamp other than app.js's: "updating", nothing said on the page, the setting
@@ -174,13 +181,37 @@
  *        (and the classic sand's), Sunlit puts it back; with a slow start, the look and the row
  *        changed while the engine is not ready break nothing, and the engine takes over with
  *        what they are by then. The control is an app that never tells the engine.
+ *  VIEW  the sand engine's view (a sheet, "Sand engine"), which the version line opens: the line
+ *        is a button, named for a screen reader by its words and "Sand engine"; the view takes
+ *        Tune's place and gives it back, the focus on the version line. It says which sand runs
+ *        and why in the states on (the mock engine), na (the real engine, no adapter here),
+ *        failed (the mock engine's self-test), gaveup (three failed starts saved), starting (a
+ *        slow start), off, updating (an engine of another build) and paused (no adapter where
+ *        Real sand has run before), with "Try again" in failed and gaveup only; its figures: the start's times as the engine's stats have
+ *        them, the heat guard once it has tripped, the graphics chip once it was lost; open
+ *        across a change of state (the device lost), it says the new one; "Copy the report"
+ *        copies realSandReport(): state, why, the start's times, the log, and the state of the
+ *        sound's context; where the clipboard refuses, it is copied by hand and the focus stays
+ *        on the button. "Try again" with no connection and no worker says so and loads nothing;
+ *        a glass that runs goes on across it. "Try again" forgets the failed starts and loads the page again: the
+ *        engine is asked for once more, and the view is open again and says how it went. And the
+ *        whole road: the engine's module served under the wrong content type (as a shell might
+ *        serve .mjs files) for three launches; the fourth asks for nothing and the view says so;
+ *        once the module is served, "Try again" brings Real sand back. The controls are copies of
+ *        app.js with one of these undone (appWithout): the version line left a plain line, a
+ *        view that says of every state what it says of "off", one that never offers "Try again"
+ *        and one that always does, one whose figures, telling, copying and sound are left out,
+ *        one that lets the focus fall, one that looks for no connection, one that keeps no
+ *        session, and a "Try again" that forgets nothing.
  *   node tools/test/app-realsand.test.js [--port 8905] [--only slow]
  *   (cases: off nogpu mock fail stamp again slow wake life norebuild crash residue asleep quiet
- *    sounds defaultna defaultmock migrate build hang restart light waits colophon realrest gone)
+ *    sounds defaultna defaultmock migrate build hang restart light waits colophon realrest gone
+ *    view)
  */
 'use strict';
 var fs = require('fs'), path = require('path');
 var H = require('./stubs/harness.js');
+var tune = require('./lib/tune.js');
 var sleep = H.sleep;
 var KEY = 'hourglass.settings.v1';
 var PLANT = fs.readFileSync(path.join(__dirname, 'lib', 'realsand-plant.js'), 'utf8');
@@ -441,7 +472,7 @@ async function testOff(s, env) {
     });
     // (until 1.22.0 the row "Real sand", a switch, sat here between Layered sand and Grain; Tune had 16 rows then, and has again from 1.23.0, with Headphones; 17 with At rest)
     s.check('OFF: Tune offers no choice of sand: no row, switch or note for Real sand, no row that names Real sand or the classic sand; Grain and its choices right after Layered sand; ' +
-            'at the Sand tab\'s foot the colophon and then the version line, and nothing else after the colophon (no line for the classic sand standing in, from 1.22.1, nor anything by any other name); Tune has 17 rows (the Sand tab\'s Light, the Sound tab\'s four, the Time tab\'s Show when it ends and the Glass tab\'s Background among them)',
+            'at the Sand tab\'s foot the colophon and then the version line, and nothing else after the colophon but the ways to the About sheet and to "How it works" (no line for the classic sand standing in, from 1.22.1, nor anything by any other name); Tune has 17 rows (the Sand tab\'s Light, the Sound tab\'s four, the Time tab\'s Show when it ends and the Glass tab\'s Background among them)',
             !ui.switch && !ui.row && !ui.note && !ui.named && ui.grainNext && ui.footClear && ui.rows === 17, JSON.stringify(ui));
     s.check('OFF: the hidden switch off (the tests\' classic sand, state off): nothing after the Sand tab\'s colophon but the version line (no line); Grain shown with its note, and Real motion\'s crack sentence; no "Copy a report" link',
             st.dstate === 'off' && !st.shown && st.reason === '' && st.grainShown && st.crackShown &&
@@ -473,7 +504,7 @@ async function testNoGpu(s, env) {
     s.check('NOGPU: the engine is loaded (boot.mjs and its modules, seen by the page and at the network) and does not start: this Chromium has no adapter',
             st.requested.indexOf('/realsand/boot.mjs') >= 0 && st.requested.indexOf('/realsand/app-sand.mjs') >= 0 && !st.engine &&
             net.hits.indexOf('/realsand/boot.mjs') >= 0 && net.hits.indexOf('/realsand/app-sand.mjs') >= 0, st.requested.length + ' requested, ' + net.hits.length + ' at the network');
-    s.check('NOGPU: the classic sand stands in (state na, "Needs WebGPU (iOS 26 or later)" in the report), and nothing says so: nothing after the Sand tab\'s colophon but the version line, no line, no report link (it said so until 1.22.1)',
+    s.check('NOGPU: the classic sand stands in (state na, "Needs WebGPU (iOS 26 or later)" in the report), and nothing at the Sand tab\'s foot says so (the sand engine\'s view does: VIEW): nothing after the Sand tab\'s colophon but the version line, no line, no report link (it said so until 1.22.1)',
             st.dstate === 'na' && !st.shown && st.reason === 'Needs WebGPU (iOS 26 or later)' && st.report === null && st.cpu, JSON.stringify(st));
     s.check('NOGPU: the setting is never written off: it stays on, this browser\'s user agent is kept (realSandNa), no failure counted; Grain and the crack sentence shown',
             st.setting === true && st.na === st.ua && !!st.ua && !st.fails && st.why === 'Needs WebGPU (iOS 26 or later)' && st.grainShown && st.crackShown,
@@ -749,7 +780,7 @@ async function testFail(s, env) {
   try {
     await waitFor(t, function () { return /^(failed|gaveup)$/.test(JSON.parse(window.Hourglass.realSandReport()).state); }, 15000);
     var st = await state(t);
-    s.check('FAIL: a start failure of the second kind: the CPU sand, no engine or canvas left, the setting kept, the report says why ("failed": its self-test failed), and nothing says so: nothing after the Sand tab\'s colophon but the version line (no line, no "Copy a report")',
+    s.check('FAIL: a start failure of the second kind: the CPU sand, no engine or canvas left, the setting kept, the report says why ("failed": its self-test failed), and nothing at the Sand tab\'s foot says so (the sand engine\'s view does: VIEW): nothing after the Sand tab\'s colophon but the version line (no line, no "Copy a report")',
             st.cpu && !st.engine && !st.gpu && !st.real && st.setting === true && st.fails === 1 && st.dstate === 'failed' &&
             st.reason === 'its self-test failed' && !st.shown && st.report === null && st.grainShown, JSON.stringify(st));
     for (var i = 0; i < 2; i++) {
@@ -1409,7 +1440,7 @@ async function testNoRebuild(s, env) {
     var MSG = 'Real sand could not restart after the graphics chip was reset; it will try again next launch';
     await waitFor(t, function (m) { return JSON.parse(window.Hourglass.realSandReport()).why === m; }, 45000, MSG).catch(function () {});   // (the rebuild is tried 30 s after the loss)
     var st = await state(t), n = await t.eval(function () { var Hg = window.Hourglass; return { rebuilds: Hg.realSand.stats().n.rebuilds, run: Hg.timer.state }; });
-    s.check('NOREBUILD: the rebuild finds no device: the CPU sand stays (taken over in the frame of the loss), the report says it will try again next launch, and nothing says so: nothing after the Sand tab\'s colophon but the version line (no line, no "Copy a report")',
+    s.check('NOREBUILD: the rebuild finds no device: the CPU sand stays (taken over in the frame of the loss), the report says it will try again next launch, and nothing at the Sand tab\'s foot says so: nothing after the Sand tab\'s colophon but the version line (no line, no "Copy a report")',
             untouched(L) && st.cpu && !st.live && !st.real && st.dstate === 'paused' && st.reason === MSG && !st.shown && st.report === null && n.rebuilds === 1 && n.run === 'running',
             JSON.stringify({ L: L, state: st.dstate, reason: st.reason, shown: st.shown, n: n }));
     s.check('NOREBUILD: ... the setting kept, nothing counted', st.setting === true && !st.fails, JSON.stringify(st));
@@ -2953,6 +2984,475 @@ async function testGone(s, env) {
   } finally { await tr.close(); }
 }
 
+/* ---- VIEW: the sand engine's view, which the version line opens ----------------------------- */
+/** What the view shows now (open or not): its state, its two sentences, its figures by name, its two buttons, the page's measures. */
+function viewRead(t) {
+  return t.eval(function () {
+    var s = document.getElementById('sheet-engine'), b = s && s.querySelector('.engine-body'), tuneEl = document.getElementById('sheet-settings');
+    if (!s || !b) return { there: false, open: false, facts: {}, blocks: [] };
+    var sand = b.querySelector('[data-block="sand"]'), facts = {}, a = document.activeElement;
+    var words = function (q) { var e = sand && sand.querySelector(q); return e ? e.textContent : null; };
+    var btn = function (id) {
+      var e = document.getElementById(id), r = e && e.getBoundingClientRect();
+      return e ? { text: e.textContent, tag: e.tagName, shown: e.getClientRects().length > 0, w: Math.round(r.width), h: Math.round(r.height) } : null;
+    };
+    Array.prototype.forEach.call(b.querySelectorAll('.engine-facts > div'), function (d) { facts[d.querySelector('dt').textContent] = d.querySelector('dd').textContent; });
+    return { there: true, open: !s.hidden && s.classList.contains('open'), tune: !!tuneEl && !tuneEl.hidden && tuneEl.classList.contains('open'),
+      dialog: [s.getAttribute('role'), s.getAttribute('aria-modal'), (document.getElementById(s.getAttribute('aria-labelledby')) || {}).textContent].join(),
+      focus: !a ? null : a === s ? 'sheet' : a.classList.contains('sheet-close') && s.contains(a) ? 'close' : a.id || a.tagName,
+      state: sand ? sand.getAttribute('data-state') : null, now: words('.engine-now'), next: words('.engine-next'),
+      facts: facts, again: btn('engine-again'), copy: btn('engine-copy'),
+      measures: (document.getElementById('engine-measures') || {}).textContent || null,
+      blocks: Array.prototype.map.call(b.children, function (c) { return c.getAttribute('data-block') + (c.hidden ? ' (hidden)' : ''); }) };
+  });
+}
+/** The version line tapped as a person taps it (Tune opened and the line brought into view first), and the view once it stands. */
+async function viewOpen(t) {
+  await tune.tap(t, '#version-line');
+  await waitFor(t, function () { var s = document.getElementById('sheet-engine'); return !!s && !s.hidden && s.classList.contains('open'); }, 5000).catch(function () {});
+  await sleep(700);
+  return viewRead(t);
+}
+/** The report in short (the whole of it is too long to send): what the view's checks ask of it. */
+function reportBrief(text) {
+  var r;
+  try { r = JSON.parse(text); } catch (e) { return null; }
+  var tm = r.stats && r.stats.times, log = r.log || [];
+  return { state: r.state, why: r.why, live: r.live, fails: r.fails, audio: r.audio || null,
+    times: tm ? { device: tm.device, pipelines: tm.pipelines, selfTest: tm.selfTest, firstFrame: tm.firstFrame } : null,
+    log: log.length, started: log.filter(function (l) { return /started in/.test(l); }).length };
+}
+/** A page with Real sand on whose boot.mjs is the mock's, served as `boot` says: asked counts the requests; blocked serves it under a content type no module may have. */
+function viewPage(env, boot, o) {
+  o = o || {};
+  var st = Object.assign({}, o.storage); st[KEY] = Object.assign({ realSand: true, durationMs: 10000 }, o.settings || {});
+  return env.open({ storage: st, init: pageInit, initArg: { plant: PLANT, mock: o.mock || {} },
+    routes: [{ url: '**/realsand/boot.mjs', handler: function (route) {
+      boot.asked++;
+      route.fulfill({ status: 200, contentType: boot.blocked ? 'text/plain; charset=utf-8' : 'text/javascript; charset=utf-8', body: MOCK });
+    } }].concat(o.routes || []) });
+}
+function reportState(t) { return t.eval(function () { return JSON.parse(window.Hourglass.realSandReport()).state; }); }
+function waitState(t, re, ms) {
+  return waitFor(t, function (src) { return new RegExp(src).test(JSON.parse(window.Hourglass.realSandReport()).state); }, ms || 15000, re.source).catch(function () {});
+}
+/** "Try again" tapped: resolves once the page it loads again has started. */
+async function viewAgain(t) {
+  await t.eval(function () { window.__sameDocument = true; });
+  await t.page.tap('#engine-again');
+  await t.page.waitForFunction(function () { return !window.__sameDocument && window.Hourglass && window.__mon && window.__mon.hooked; }, null, { timeout: 15000 });
+}
+/**
+ * The view in each of `which` states, the app as `routes` serve it: on (the mock engine taken over),
+ * na (the real engine, which finds no adapter here), failed (the mock engine's self-test fails),
+ * gaveup (three failed starts saved with this engine build: nothing is asked for), starting (an
+ * engine that takes 30 s to start), off (the hidden setting off: nothing is asked for), updating
+ * (an engine of another build) and paused (no adapter where Real sand has run before).
+ */
+var VIEW_MOCK = { failed: { failStart: 'selftest' }, starting: { seed: 91, startDelay: 30000 }, updating: { build: 'an-older-one' }, paused: { failStart: 'noadapter', failCapability: true } };
+async function viewStates(env, routes, which) {
+  var out = {}, t;
+  for (var k of which) {
+    var boot = { asked: 0, blocked: false };
+    if (k === 'na') t = await env.open({ storage: { 'hourglass.settings.v1': { realSand: true } }, routes: routes });
+    else t = await viewPage(env, boot, { routes: routes, mock: VIEW_MOCK[k] || { seed: 91 }, storage: k === 'paused' ? { 'hourglass.realSandRan': '1' } : {},
+      settings: k === 'gaveup' ? { realSandFails: 3, realSandWhy: 'its self-test failed', realSandBuild: ENGINE_BUILD } : k === 'off' ? { realSand: false } : {} });
+    try {
+      if (k === 'on') await waitLive(t).catch(function () {});
+      else await waitState(t, new RegExp('^' + k + '$'));
+      await sleep(300);
+      out[k] = await viewOpen(t);
+      out[k].report = await reportState(t);
+      out[k].asked = boot.asked;
+      out[k].errors = t.errors.filter(function (e) { return /^pageerror/.test(e); });
+    } finally { await t.close(); }
+  }
+  return out;
+}
+var VIEW_WANT = {
+  on: { now: 'Real sand is running.', next: /simulated on this device's graphics chip/, name: 'Running', reason: undefined, fails: undefined, again: false },
+  na: { now: 'The classic sand is running.', next: /^Real sand cannot run on this device for now\./, name: 'Not available', reason: 'Needs WebGPU (iOS 26 or later)', fails: undefined, again: false },
+  failed: { now: 'The classic sand is running.', next: /^Real sand did not start this time\./, name: 'Did not start', reason: 'Its self-test failed', fails: '1 in a row', again: true },
+  gaveup: { now: 'The classic sand is running.', next: /^Real sand did not start three times in a row/, name: 'No longer tried', reason: 'Its self-test failed', fails: '3 in a row', again: true },
+  starting: { now: 'The classic sand is running while Real sand starts.', next: /^Real sand takes over by itself once it is ready\.$/, name: 'Starting', reason: undefined, fails: undefined, again: false },
+  off: { now: 'The classic sand is running.', next: /^Real sand is switched off in the settings saved on this device\.$/, name: 'Switched off', reason: undefined, fails: undefined, again: false },
+  updating: { now: 'The classic sand is running.', next: /^An update is on its way: .* Close the app and open it again\.$/, name: 'Updating', reason: undefined, fails: undefined, again: false },
+  paused: { now: 'The classic sand is running.', next: /^Real sand is paused for now\. Close the app and open it again to bring it back\.$/, name: 'Paused',
+    reason: 'No graphics adapter at this launch; it will try again next launch', fails: undefined, again: false }
+};
+/** Whether a reading of the view is what the state `k` should show. */
+function viewOk(k, r) {
+  var w = VIEW_WANT[k];
+  return !!r && r.open && r.report === k && r.state === k && r.now === w.now && w.next.test(r.next || '') && r.facts.State === w.name && r.facts.Reason === w.reason &&
+    r.facts['Failed starts'] === w.fails && r.facts['Engine build'] === ENGINE_BUILD && !!r.again && r.again.text === 'Try again' && r.again.shown === w.again &&
+    (!w.again || r.again.h >= 44) && !!r.copy && r.copy.shown && r.copy.text === 'Copy the report' && r.copy.h >= 44 && r.errors.length === 0;
+}
+function viewSays(r) {
+  return r ? JSON.stringify({ open: r.open, report: r.report, state: r.state, now: r.now, next: r.next, facts: r.facts, again: r.again, copy: r.copy, errors: r.errors }) : 'not read';
+}
+/**
+ * The view on Real sand (the mock engine), the app as `routes` serve it: as it opens; "Copy the
+ * report" tapped; opened again once the heat guard has tripped twice (said for the engine: its
+ * stats() given two trips); and, left open, the device lost.
+ */
+async function viewLive(env, routes) {
+  var boot = { asked: 0, blocked: false }, t = await viewPage(env, boot, { routes: routes, mock: { seed: 93 } }), o = {};
+  try {
+    await waitLive(t).catch(function () {});
+    await sleep(300);
+    await watchToasts(t);
+    o.first = await viewOpen(t);
+    o.report = await t.eval(function (brief) { return (new Function('return ' + brief)())(window.Hourglass.realSandReport()); }, String(reportBrief));
+    o.context = await t.eval(function () { var c = window.Hourglass.audio.ctx; return c ? String(c.state) : 'none'; });
+    await t.page.tap('#engine-copy');
+    await sleep(500);
+    o.copied = await t.eval(function (brief) {
+      var el = document.getElementById('toast'), sheet = document.getElementById('sheet-engine');
+      return { n: window.__copied.length, brief: window.__copied.length ? (new Function('return ' + brief)())(window.__copied[0]) : null,
+        whole: window.__copied[0] === undefined ? false : JSON.parse(window.__copied[0]).ua === navigator.userAgent,
+        toasts: window.__toasts.slice(), above: el.getBoundingClientRect().bottom <= sheet.getBoundingClientRect().top };
+    }, String(reportBrief));
+    // closed: Tune again; the engine made to say its heat guard tripped twice; the view opened again
+    await t.page.tap('#sheet-engine .sheet-close');
+    await waitFor(t, function () { return window.__tune.isOpen(); }, 5000).catch(function () {});
+    await sleep(300);
+    await t.eval(function () {
+      var rs = window.Hourglass.realSand, stats = rs.stats.bind(rs);
+      rs.stats = function () { var st = stats(); st.n.guards = 2; st.guard = true; return st; };
+    });
+    o.guard = await viewOpen(t);
+    // left open, the device lost: the view says the new state
+    await t.eval(function () { window.__mockEnv.device.loseIt('unknown', 'mock: lost while the view is open'); });
+    await waitState(t, /^lost$/);
+    await sleep(100);
+    o.lost = await viewRead(t);
+    o.lost.report = await reportState(t);
+    o.errors = t.errors.filter(function (e) { return /^pageerror/.test(e); });
+    o.t = t;
+  } catch (e) { await t.close(); throw e; }
+  return o;
+}
+/**
+ * Three failed starts saved, the mock engine's module served: the view opened and "Try again"
+ * tapped. What was saved before the page loaded again and after it, how often the engine was
+ * asked for, and what the new page shows.
+ */
+async function viewTriedAgain(env, routes, mock) {
+  var boot = { asked: 0, blocked: false }, o = {};
+  var t = await viewPage(env, boot, { routes: routes, mock: mock, settings: { realSandFails: 3, realSandWhy: 'its self-test failed', realSandBuild: ENGINE_BUILD } });
+  try {
+    await waitState(t, /^gaveup$/);
+    await sleep(600);
+    o.before = { view: await viewOpen(t), asked: boot.asked, st: await state(t) };
+    await viewAgain(t);
+    await waitState(t, /^(on|failed|gaveup)$/, 20000);
+    await sleep(900);
+    o.after = { view: await viewRead(t), asked: boot.asked, st: await state(t) };
+    o.errors = t.errors.filter(function (e) { return /^pageerror/.test(e); });
+  } finally { await t.close(); }
+  return o;
+}
+
+/**
+ * "Copy the report" where the clipboard cannot be written: the Clipboard API refuses, and the old
+ * way (a selected field) works (`byHand`) or does not. What the toasts say, and where the focus is.
+ */
+async function viewByHand(env, routes, byHand) {
+  var boot = { asked: 0, blocked: false }, t = await viewPage(env, boot, { routes: routes, mock: VIEW_MOCK.failed }), o = {};
+  try {
+    await waitState(t, /^failed$/);
+    await watchToasts(t);
+    await t.eval(function (works) {
+      Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: function () { return Promise.reject(new Error('refused')); } } });
+      window.__byHand = [];
+      document.execCommand = function (what) { var a = document.activeElement; window.__byHand.push([what, a.tagName, /"release"/.test(a.value || '')]); return works; };
+    }, !!byHand);
+    o.view = await viewOpen(t);
+    await t.eval(function () { document.getElementById('engine-copy').focus(); });
+    await t.page.keyboard.press('Enter');
+    await sleep(400);
+    o.now = await t.eval(function () { return { toasts: window.__toasts.slice(), asked: window.__byHand, focus: (document.activeElement || {}).id || (document.activeElement || {}).tagName, fields: document.querySelectorAll('body > textarea').length }; });
+    o.errors = t.errors.filter(function (e) { return /^pageerror/.test(e); });
+  } finally { await t.close(); }
+  return o;
+}
+/**
+ * "Try again" tapped with no connection and no worker in control: whether the page was asked for
+ * again, and what stands after it. `worker`: with a worker in control, whose offline copy answers.
+ */
+async function viewOffline(env, routes, worker) {
+  var boot = { asked: 0, blocked: false }, o = {}, asked = 0, origin = env.url.replace(/\/$/, '');
+  var gate = { url: function (u) { return u.origin === origin && u.pathname === '/'; },
+    handler: function (route) { asked++; if (asked === 1) route.continue(); else route.abort('aborted'); } };       // (counted; the page stays, to be read)
+  var t = await viewPage(env, boot, { routes: [gate].concat(routes), mock: VIEW_MOCK.failed, settings: { realSandFails: 3, realSandWhy: 'its self-test failed', realSandBuild: ENGINE_BUILD } });
+  try {
+    await waitState(t, /^gaveup$/);
+    await watchToasts(t);
+    o.view = await viewOpen(t);
+    await t.eval(function (w) {
+      Object.defineProperty(navigator, 'onLine', { configurable: true, get: function () { return false; } });
+      if (w) Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: { controller: {}, addEventListener: function () {} } });
+    }, !!worker);
+    await t.page.tap('#engine-again');
+    await sleep(1000);
+    o.now = await t.eval(function () {
+      return { toasts: window.__toasts.slice(), faded: document.getElementById('app').classList.contains('regrain'), mark: sessionStorage.getItem('hourglass.openNow'),
+        fails: JSON.parse(localStorage.getItem('hourglass.settings.v1')).realSandFails, open: document.getElementById('sheet-engine').classList.contains('open') };
+    });
+    o.asked = asked - 1;
+    o.errors = t.errors.filter(function (e) { return /^pageerror/.test(e); });
+  } finally { await t.close(); }
+  return o;
+}
+/** A glass of 2:00 that runs, "Try again" tapped under it: the clock just before, and once the page it loads again has started. */
+async function viewRunning(env, routes) {
+  var boot = { asked: 0, blocked: false }, o = {};
+  var t = await viewPage(env, boot, { routes: routes, mock: { seed: 96 }, settings: { durationMs: 120000, realSandFails: 3, realSandWhy: 'its self-test failed', realSandBuild: ENGINE_BUILD } });
+  var clock = function () { return t.eval(function () { var T = window.Hourglass.timer; return { state: T.state, rem: T.state === 'running' ? T.rem - (Date.now() - T.lastTick) : T.rem, at: Date.now() }; }); };
+  try {
+    await waitState(t, /^gaveup$/);
+    await t.eval(function () { window.Hourglass.start(); });
+    await sleep(2500);
+    o.view = await viewOpen(t);
+    o.before = await clock();
+    await viewAgain(t);
+    await waitLive(t).catch(function () {});
+    await sleep(500);
+    o.after = await clock();
+    o.live = await t.eval(function () { return !!window.Hourglass.realSand && window.Hourglass.sim === window.Hourglass.realSand; });
+    o.errors = t.errors.filter(function (e) { return /^pageerror/.test(e); });
+  } finally { await t.close(); }
+  return o;
+}
+
+async function testView(s, env) {
+  /* the version line is a button, and the view takes Tune's place and gives it back */
+  var button = async function (routes) {
+    var t = await env.open({ routes: routes }), o = {};
+    try {
+      await sleep(700);
+      await tune.show(t, '#version-line');
+      o.line = await t.eval(function () {
+        var v = document.getElementById('version-line'), cs = getComputedStyle(v);
+        return { tag: v.tagName, type: v.getAttribute('type'), popup: v.getAttribute('aria-haspopup'), text: v.textContent, label: v.getAttribute('aria-label'),
+          underlined: /underline/.test(cs.textDecorationLine), foot: window.__sandFoot(), top: window.__tune.scroller(v).scrollTop };
+      });
+      o.named = await t.page.getByRole('button', { name: o.line.text + '. Sand engine', exact: true }).count();
+      o.opened = await viewOpen(t);
+      if (o.opened.open) await t.page.tap('#sheet-engine .sheet-close');
+      await sleep(900);
+      o.closed = await viewRead(t);
+      o.back = await t.eval(function () {
+        return { tab: (document.querySelector('#tune-tabs [aria-selected="true"]') || {}).id, top: window.__tune.scroller(document.getElementById('version-line')).scrollTop };
+      });
+      o.errors = t.errors.slice();
+    } finally { await t.close(); }
+    return o;
+  };
+  var buttonOk = function (b) {
+    return b.line.tag === 'BUTTON' && b.line.type === 'button' && b.line.popup === 'dialog' && /^Version \d+\.\d+\.\d+/.test(b.line.text) && b.line.label === b.line.text + '. Sand engine' &&
+      b.named === 1 && b.line.underlined && b.line.foot.length === 0 && b.opened.open && !b.opened.tune && b.opened.dialog === 'dialog,true,Sand engine' && b.opened.focus === 'close' &&
+      b.opened.blocks.join() === 'sand,figures,again (hidden),report,screen' && !b.closed.open && b.closed.tune && b.closed.focus === 'version-line' && b.back.tab === 'tab-sand' &&
+      Math.abs(b.back.top - b.line.top) <= 1 && b.errors.length === 0;
+  };
+  var b = await button([]);
+  s.check('VIEW: the version line is a button, underlined as the page\'s quiet links are, its words unchanged ("' + b.line.text + '") and named for a screen reader by them and "Sand engine"; it is the only thing after the Sand tab\'s colophon ' +
+          'but the ways to the About sheet and to "How it works"; a tap opens the sheet "Sand engine" in Tune\'s place (a dialog named by its title, the focus on its close button; its boxes: ' + b.opened.blocks.join(', ') +
+          '), and its close button gives Tune back on the Sand tab, scrolled as it was, the focus on the version line',
+          buttonOk(b), JSON.stringify({ line: b.line, named: b.named, opened: { open: b.opened.open, tune: b.opened.tune, dialog: b.opened.dialog, focus: b.opened.focus },
+            closed: { open: b.closed.open, tune: b.closed.tune, focus: b.closed.focus }, back: b.back, errors: b.errors }));
+  var plain = appWithout(env, [["    if (!sheetEngine || !engineBody) return patEl('p', 'colophon version');", "    if (app) return patEl('p', 'colophon version');"]]);
+  var bc = await button([plain.route]);
+  s.check('VIEW (control): app.js that leaves the version line the plain line it was fails that check: no button, no name, and a tap opens nothing',
+          plain.found && !buttonOk(bc) && bc.line.tag === 'P' && !bc.opened.open, JSON.stringify({ line: bc.line, named: bc.named, open: bc.opened.open }));
+
+  /* which sand runs, and why, in eight states (the ninth, lost, below) */
+  var live = await viewLive(env, []), st = await viewStates(env, [], ['na', 'failed', 'gaveup', 'starting', 'off', 'updating', 'paused']), EIGHT = ['on', 'na', 'failed', 'gaveup', 'starting', 'off', 'updating', 'paused'];
+  st.on = live.first; st.on.report = live.report ? live.report.state : null; st.on.errors = live.errors;
+  var saysOf = { on: 'Real sand taken over (the mock engine)', na: 'the real engine, which finds no adapter in this browser', failed: 'the mock engine, whose self-test fails',
+    gaveup: 'three failed starts saved with this engine build (nothing under realsand/ asked for: ' + st.gaveup.asked + ')',
+    starting: 'an engine that takes 30 s to start', off: 'the hidden setting off (nothing under realsand/ asked for: ' + st.off.asked + ')', updating: 'an engine of another build than the page\'s',
+    paused: 'no graphics adapter in a browser where Real sand has run before' };
+  EIGHT.forEach(function (k) {
+    var w = VIEW_WANT[k];
+    s.check('VIEW (' + k + '): ' + saysOf[k] + ': the view says "' + w.now + '" and what happens next, the state by its name ("' + w.name + '")' +
+            (w.reason ? ', the reason ("' + w.reason + '")' : ', no reason') + (w.fails ? ', the failed starts (' + w.fails + ')' : '') + ' and the engine\'s build; "Try again" is ' +
+            (w.again ? 'offered, 44 px high or more' : 'not offered') + '; "Copy the report" is', viewOk(k, st[k]) && ((k !== 'gaveup' && k !== 'off') || st[k].asked === 0), viewSays(st[k]));
+  });
+  var same = appWithout(env, [["      var says = engineWord(ENGINE_SAYS, ENGINE_SAYS_APP) || ['The classic sand is running.', ''];", '      var says = ENGINE_SAYS.off;']]);
+  var never = appWithout(env, [["      box.hidden = !(realState === 'failed' || realState === 'gaveup');", '      box.hidden = true;']]);
+  var always = appWithout(env, [["      box.hidden = !(realState === 'failed' || realState === 'gaveup');", '      box.hidden = false;']]);
+  var c1 = await viewStates(env, [same.route], EIGHT);
+  s.check('VIEW (control): app.js whose view says of every state what it says of "off" fails all the others',
+          same.found && EIGHT.every(function (k) { return viewOk(k, c1[k]) === (k === 'off') && c1[k].open; }),
+          JSON.stringify(EIGHT.map(function (k) { return [k, c1[k].now, c1[k].next]; })));
+  var c2 = await viewStates(env, [never.route], ['failed', 'gaveup']), c3 = await viewStates(env, [always.route], ['on', 'na']);
+  s.check('VIEW (control): app.js that never offers "Try again" fails failed and gaveup, and one that always offers it fails on and na',
+          never.found && always.found && !viewOk('failed', c2.failed) && !viewOk('gaveup', c2.gaveup) && !c2.failed.again.shown && !viewOk('on', c3.on) && !viewOk('na', c3.na) && c3.on.again.shown,
+          JSON.stringify({ never: [c2.failed.again, c2.gaveup.again], always: [c3.on.again, c3.na.again] }));
+
+  /* the figures, the view told of a change, the report copied, the sound's context in it */
+  var ms = function (v) { return Math.round(v) + ' ms'; };
+  var startOf = function (r) {
+    var tm = r && r.times;
+    return tm ? 'device ' + ms(tm.device) + ', pipelines ' + ms(tm.pipelines) + ', self-test ' + ms(tm.selfTest) + '; first frame ' + ms(tm.firstFrame) + ' after the app began' : null;
+  };
+  var figuresOk = function (L) {
+    var f = L.first.facts, g = L.guard.facts;
+    return !!L.report && !!L.report.times && [L.report.times.device, L.report.times.pipelines, L.report.times.selfTest, L.report.times.firstFrame].every(function (v) { return typeof v === 'number'; }) &&
+      f.Start === startOf(L.report) && !('Heat guard' in f) && !('Graphics chip' in f) && g['Heat guard'] === 'tripped twice, running at the calm rate now' && g.Start === f.Start;
+  };
+  var toldOk = function (L) {
+    var r = L.lost;
+    return r.open && r.report === 'lost' && r.state === 'lost' && r.now === 'The classic sand is running for now.' && /comes back by itself/.test(r.next || '') &&
+      r.facts.State === 'Coming back' && r.facts.Reason === 'The graphics chip was reset' && r.facts['Graphics chip'] === 'lost once since the app was opened' && !r.again.shown;
+  };
+  var copiedOk = function (L) {
+    var c = L.copied, r = c.brief;
+    return c.n === 1 && c.whole && !!r && r.state === 'on' && r.why === '' && r.live === true && !!r.times && typeof r.times.device === 'number' && typeof r.times.firstFrame === 'number' &&
+      r.log > 0 && r.started === 1 && c.toasts.join() === 'Copied' && c.above;
+  };
+  var soundOk = function (L) {
+    var a = L.report && L.report.audio;
+    return !!a && a.context === L.context && /^(none|running|suspended|interrupted|closed)$/.test(a.context) && (a.context === 'none' ? a.sampleRate === null : a.sampleRate > 0) && a.muted === false;
+  };
+  try {
+    s.check('VIEW: its figures on Real sand: the start\'s times as the engine\'s stats have them ("' + live.first.facts.Start + '"), no heat guard and no lost chip while there is none; ' +
+            'once the heat guard has tripped twice (said for the engine), "' + live.guard.facts['Heat guard'] + '"',
+            figuresOk(live), JSON.stringify({ first: live.first.facts, guard: live.guard.facts, times: live.report && live.report.times }));
+    s.check('VIEW: left open while the state changes (the graphics chip lost), the view says the new state without being opened again: "' + live.lost.now + '", the reason, the chip lost once, and no "Try again"',
+            toldOk(live), viewSays(live.lost));
+    s.check('VIEW: "Copy the report" copies the report (realSandReport(): this browser, the state on, no reason, the start\'s times, ' + (live.copied.brief ? live.copied.brief.log : 0) +
+            ' lines of the engine\'s log with its start among them), and the toast "Copied" stands above the sheet', copiedOk(live), JSON.stringify(live.copied));
+    s.check('VIEW: the report holds the state of the sound\'s context as the browser gives it (here "' + live.context + '"), its sample rate, and whether the app is muted',
+            soundOk(live), JSON.stringify({ audio: live.report && live.report.audio, context: live.context }));
+    await H.invariants(s, live.t, 'VIEW');
+  } finally { await live.t.close(); }
+  var bare = appWithout(env, [
+    ['    var tm = st && st.times, n = st && st.n;\n', '    var tm = null, n = null;\n'],
+    ['    engineTold();                    // (the view, if it is open, says the new state)\n', ''],
+    ['    engineTold();                    // (... or the sand engine\'s view)\n', ''],
+    ["      b.addEventListener('click', function () { buzz(8); copyReport(); });\n", "      b.addEventListener('click', function () { buzz(8); });\n"],
+    ["      audio: { context: ctx ? String(ctx.state) : 'none', sampleRate: ctx ? ctx.sampleRate : null, muted: !!settings.muted },\n", '']]);
+  var cl = await viewLive(env, [bare.route]);
+  try {
+    s.check('VIEW (control): app.js whose view reads no figures of the engine, is not told of a change, copies nothing, and whose report leaves the sound out, fails each of those four checks',
+            bare.found && !figuresOk(cl) && !toldOk(cl) && !copiedOk(cl) && !soundOk(cl) && cl.first.open && cl.lost.state === 'on' && cl.copied.n === 0,
+            JSON.stringify({ figures: [cl.first.facts, cl.guard.facts], lost: [cl.lost.state, cl.lost.now], copied: cl.copied.n, audio: cl.report && cl.report.audio }));
+  } finally { await cl.t.close(); }
+
+  /* the report copied by hand, where the clipboard refuses */
+  var handOk = function (r, works) {
+    return r.view.open && r.now.toasts.join() === (works ? 'Copied' : 'Could not copy') && r.now.asked.length === 1 && r.now.asked[0].join() === 'copy,TEXTAREA,true' &&
+      r.now.focus === 'engine-copy' && r.now.fields === 0 && r.errors.length === 0;
+  };
+  var h1 = await viewByHand(env, [], false), h2 = await viewByHand(env, [], true);
+  s.check('VIEW: where the clipboard refuses, the report is copied by hand from a field that is then gone: "Copied" where that works, "Could not copy" where it does not, and either way the focus is on "Copy the report" still',
+          handOk(h1, false) && handOk(h2, true), JSON.stringify([h1.now, h2.now, h1.errors, h2.errors]));
+  var falls = appWithout(env, [["      try { if (was && was !== document.body && document.activeElement !== was) was.focus({ preventScroll: true }); } catch (x) {}\n", '']]);
+  var hc = await viewByHand(env, [falls.route], false);
+  s.check('VIEW (control): app.js that does not give the focus back fails it: the focus falls to the page',
+          falls.found && !handOk(hc, false) && hc.now.focus === 'BODY' && hc.now.toasts.join() === 'Could not copy', JSON.stringify(hc.now));
+
+  /* "Try again" with no connection */
+  var NOCONN = 'No connection. Try again when there is one';
+  var offOk = function (r) {
+    return r.view.open && r.view.again.shown && r.asked === 0 && r.now.toasts.join() === NOCONN && !r.now.faded && r.now.mark === null && r.now.fails === 3 && r.now.open && r.errors.length === 0;
+  };
+  var f1 = await viewOffline(env, []), f2 = await viewOffline(env, [], true);
+  s.check('VIEW: "Try again" with no connection and no worker in control: "' + NOCONN + '", and the page is not loaded again: the view stays, the glass is not faded, the failed starts still count',
+          offOk(f1), JSON.stringify([f1.asked, f1.now, f1.errors]));
+  s.check('VIEW: ... with a worker in control, whose offline copy answers, the page is loaded again as ever', f2.asked === 1 && f2.now.faded && f2.now.fails === 0 && f2.now.toasts.length === 0 && f2.errors.length === 0,
+          JSON.stringify([f2.asked, f2.now, f2.errors]));
+  var blind = appWithout(env, [['if (navigator.onLine === false && !bundled() && !workerInControl()) {', 'if (false) {']]);
+  var fc = await viewOffline(env, [blind.route]);
+  s.check('VIEW (control): app.js that does not look for a connection fails the first: the page is asked for, and nothing is said',
+          blind.found && !offOk(fc) && fc.asked === 1 && fc.now.toasts.length === 0, JSON.stringify([fc.asked, fc.now]));
+
+  /* "Try again" under a running glass */
+  var runOk = function (r) {
+    return r.view.open && r.before.state === 'running' && r.before.rem < 118000 && r.after.state === 'running' && r.live &&
+      Math.abs((r.before.rem - r.after.rem) - (r.after.at - r.before.at)) < 400 && r.errors.length === 0;
+  };
+  var g1 = await viewRunning(env, []);
+  s.check('VIEW: "Try again" under a running glass: the page it loads again has the glass running on, the time left what the clock says (within 0.4 s), and Real sand takes it over', runOk(g1), JSON.stringify([g1.before, g1.after, g1.live, g1.errors]));
+  var drops = appWithout(env, [["  function loadAgain(open, lost) {\n    saveSession();\n", "  function loadAgain(open, lost) {\n    saveSession = function () {}; localStorage.removeItem('hourglass.session.v1');\n"],
+    ["  window.addEventListener('pagehide', saveSession);\n", '']]);
+  var gc = await viewRunning(env, [drops.route]);
+  s.check('VIEW (control): app.js whose "Try again" keeps no session fails it: the glass is a new one', drops.found && !runOk(gc) && gc.after.state !== 'running', JSON.stringify([gc.before, gc.after]));
+
+  /* "Try again" */
+  var againOk = function (r, how) {
+    var a = r.after, was = r.before;
+    return was.view.state === 'gaveup' && was.view.again.shown && was.asked === 0 && was.st.fails === 3 && a.asked === 1 && a.st.requested.indexOf('/realsand/boot.mjs') >= 0 &&
+      a.view.open && a.view.focus === 'sheet' && !a.view.tune && a.view.state === a.st.dstate && r.errors.length === 0 &&
+      (how === 'on' ? a.st.dstate === 'on' && a.st.live && !a.st.fails && !a.st.why && a.view.now === 'Real sand is running.' && !a.view.again.shown
+        : a.st.dstate === 'failed' && a.st.fails === 1 && a.view.facts['Failed starts'] === '1 in a row' && a.view.again.shown);
+  };
+  var againSays = function (r) {
+    return JSON.stringify({ before: { view: r.before.view.state, asked: r.before.asked, fails: r.before.st.fails },
+      after: { asked: r.after.asked, dstate: r.after.st.dstate, fails: r.after.st.fails, live: r.after.st.live, view: [r.after.view.open, r.after.view.state, r.after.view.now, r.after.view.focus], again: r.after.view.again }, errors: r.errors });
+  };
+  var a1 = await viewTriedAgain(env, [], { failStart: 'selftest' }), a2 = await viewTriedAgain(env, [], { seed: 95 });
+  s.check('VIEW: "Try again" after three failed starts (nothing asked for at that launch): the count is forgotten and the page loads again; the engine is asked for once more (boot.mjs at the network), ' +
+          'and the view is open again at once, the focus on the sheet, and says how it went: an engine whose self-test still fails: "Did not start", 1 in a row, "Try again" offered again',
+          againOk(a1, 'failed'), againSays(a1));
+  s.check('VIEW: ... and an engine that starts: Real sand takes over, nothing counted or kept, and the view, still open, says "Real sand is running." and offers no "Try again"', againOk(a2, 'on'), againSays(a2));
+  var kept = appWithout(env, [["    engine.again = true;\n    settings.realSandFails = 0; settings.realSandWhy = ''; save();\n", '    engine.again = true;\n']]);
+  var ac = await viewTriedAgain(env, [kept.route], { seed: 95 });
+  s.check('VIEW (control): app.js whose "Try again" forgets nothing fails both: the page loads again, 3 failed starts are still counted, nothing is asked for and the view still says the app no longer tries',
+          kept.found && !againOk(ac, 'on') && !againOk(ac, 'failed') && ac.after.asked === 0 && ac.after.st.fails === 3 && ac.after.st.dstate === 'gaveup' && ac.after.view.state === 'gaveup', againSays(ac));
+
+  /* the whole road: the module blocked for three launches, the fourth says so, "Try again" once it is served */
+  var road = async function (routes) {
+    var boot = { asked: 0, blocked: true }, t = await viewPage(env, boot, { routes: routes, mock: { seed: 97 } }), o = { launches: [] };
+    try {
+      for (var i = 0; i < 4; i++) {
+        if (i) await t.reload();
+        await waitState(t, /^(failed|gaveup)$/);
+        await sleep(300);
+        var st4 = await state(t);
+        o.launches.push({ dstate: st4.dstate, fails: st4.fails | 0, asked: boot.asked, reason: st4.reason, cpu: st4.cpu, foot: st4.shown });
+      }
+      o.fourth = await viewOpen(t);
+      boot.blocked = false;                              // (the module is served as a module from now on)
+      await viewAgain(t);
+      await waitLive(t, 20000).catch(function () {});
+      await sleep(900);
+      o.view = await viewRead(t);
+      o.st = await state(t);
+      o.asked = boot.asked;
+      if (o.view.open) await t.page.tap('#sheet-engine .sheet-close');
+      await sleep(900);
+      o.tune = await t.eval(function () { return { open: window.__tune.isOpen(), where: document.getElementById('sim-where').textContent, focus: (document.activeElement || {}).id }; });
+      o.errors = t.errors.filter(function (e) { return /^pageerror/.test(e); });
+    } finally { await t.close(); }
+    return o;
+  };
+  var LOAD = 'the sand engine could not be loaded';
+  var roadOk = function (r) {
+    var L = r.launches, f = r.fourth;
+    return L.length === 4 && L[0].dstate === 'failed' && L[0].fails === 1 && L[1].dstate === 'failed' && L[1].fails === 2 && L[2].dstate === 'gaveup' && L[2].fails === 3 && L[2].asked === 3 &&
+      L[3].dstate === 'gaveup' && L[3].asked === 3 && L.every(function (x) { return x.reason === LOAD && x.cpu && !x.foot; }) &&
+      f.open && f.state === 'gaveup' && f.now === 'The classic sand is running.' && /^Real sand did not start three times in a row/.test(f.next || '') && f.facts.Reason === 'The sand engine could not be loaded' &&
+      f.facts['Failed starts'] === '3 in a row' && f.again.shown &&
+      r.asked === 4 && r.st.live && r.st.dstate === 'on' && !r.st.fails && !r.st.why && r.view.open && r.view.state === 'on' && r.view.now === 'Real sand is running.' && !r.view.again.shown &&
+      r.tune.open && r.tune.where === ' on the graphics chip' && r.tune.focus === 'version-line' && r.errors.length === 0;
+  };
+  var roadSays = function (r) {
+    return JSON.stringify({ launches: r.launches.map(function (x) { return [x.dstate, x.fails, x.asked]; }), fourth: [r.fourth.state, r.fourth.next, r.fourth.facts, r.fourth.again.shown],
+      then: { asked: r.asked, dstate: r.st.dstate, live: r.st.live, fails: r.st.fails, view: [r.view.open, r.view.state, r.view.now], tune: r.tune }, errors: r.errors });
+  };
+  var r1 = await road([]);
+  s.check('VIEW: the engine\'s module served under a content type no module may have (text/plain), three launches in a row: "failed", "failed", then "gaveup"; the fourth launch asks for nothing, nothing at the Sand tab\'s foot says so, ' +
+          'and the view does: "The classic sand is running.", that Real sand did not start three times in a row and is no longer tried, the reason ("The sand engine could not be loaded") and "Try again". ' +
+          'Once the module is served, "Try again" brings Real sand back: asked for again, taken over, nothing counted; the view says "Real sand is running.", and closed it gives way to Tune, whose colophon says "on the graphics chip"',
+          roadOk(r1), roadSays(r1));
+  var r2 = await road([kept.route]);
+  s.check('VIEW (control): with the "Try again" that forgets nothing, the module served again is never asked for, and Real sand does not come back',
+          kept.found && !roadOk(r2) && r2.asked === 3 && !r2.st.live && r2.st.dstate === 'gaveup', roadSays(r2));
+}
+
 async function main() {
   var s = new H.Suite('app-realsand');
   var env = await H.start();
@@ -2961,7 +3461,7 @@ async function main() {
     var cases = { off: testOff, nogpu: testNoGpu, mock: testMock, fail: testFail, stamp: testStamp, again: testAgain,
       slow: testSlow, wake: testWake, life: testLife, norebuild: testNoRebuild, crash: testCrash, residue: testResidue, realrest: testRealRest, asleep: testAsleep,
       quiet: testQuiet, sounds: testSounds, defaultna: testDefaultNa, defaultmock: testDefaultMock, migrate: testMigrate, build: testBuild, hang: testHang,
-      restart: testRestart, light: testLight, waits: testWaits, colophon: testColophon, gone: testGone };
+      restart: testRestart, light: testLight, waits: testWaits, colophon: testColophon, gone: testGone, view: testView };
     for (var k in cases) {
       if (only && only !== k) continue;
       try { await cases[k](s, env); } catch (e) {

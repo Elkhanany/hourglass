@@ -40,7 +40,12 @@
  *       still cannot, nothing is written; once it can, a save that is missing or is not JSON
  *       is written as usual, but a save that is there is left as it is for the rest of this
  *       launch (the next launch reads it), so that one failed read never writes the defaults
- *       over the settings
+ *       over the settings. -> true when the save was written, and nothing when it was not
+ *       (the storage is blocked or full, or a save is left as it is): app.js shows the first
+ *       launch's tips only where the setting that remembers them was written
+ *   HourglassSettings.onsave            null, or a function the store calls after each save
+ *       that was written, with the JSON text it wrote (never for a save that wrote nothing).
+ *       app.js sets it in the store app, whose shell keeps a copy (docs/design/bridge.md)
  *   HourglassSettings.preset(search)    "?t=300": { durationMs }, else null
  *   HourglassSettings.unpreset(search)  the same query without its "t=" items, every other
  *       item kept in its order ("?t=45&debug=motion" -> "?debug=motion", "?t=300" -> "")
@@ -173,7 +178,11 @@
     // The pattern the glass was set from (the Patterns pill; from 1.25.0): '' none, or one of the nine ids of
     // app.js's PATTERNS. Cleared by a quick pill, a Custom Set that breaks it, ?t=, and (Calm) Tune's breathing.
     { id: 'pattern', default: '',
-      valid: function (v) { return PATTERN_IDS.indexOf(v) >= 0; } }
+      valid: function (v) { return PATTERN_IDS.indexOf(v) >= 0; } },
+    // The first launch's tips (app.js, "The first launch") were shown: false on a new install, which shows
+    // them once and then keeps true. A save from before it is someone who knows the app: it comes up true.
+    { id: 'hintTips', default: false,
+      from: function () { return true; } }
   ];
   var PATTERN_IDS = ['pomodoro', '52-17', '50-10', '90-20', 'coherent', 'box', '478', 'sigh', 'sit'];
 
@@ -272,7 +281,7 @@
     }
 
     function save(values) {
-      var st, text, kept;
+      var st, text, kept, json;
       try {
         st = storage();
         if (guard === 'unread') {          // the load could not read: read again before anything is written
@@ -281,8 +290,12 @@
           guard = kept ? 'kept' : '';
         }
         if (guard === 'kept') return;      // (a save is there: this launch leaves it as it is)
-        st.setItem(KEY, JSON.stringify(values || current));
-      } catch (e) {}
+        json = JSON.stringify(values || current);
+        st.setItem(KEY, json);
+      } catch (e) { return; }
+      // written: whoever keeps a copy is told what was (a listener that throws stops no save)
+      if (typeof api.onsave === 'function') { try { api.onsave(json); } catch (e3) {} }
+      return true;
     }
 
     /**
@@ -304,7 +317,8 @@
       });
     }
 
-    return { KEY: KEY, VERSION: version, RECORDS: records, KEYS: keys, load: load, save: save, preset: preset, bindSwitch: bindSwitch };
+    var api = { KEY: KEY, VERSION: version, RECORDS: records, KEYS: keys, load: load, save: save, preset: preset, bindSwitch: bindSwitch, onsave: null };
+    return api;
   }
 
   var store = make(RECORDS, STEPS, repair);

@@ -19,22 +19,35 @@
  *             without the return)
  *   RUNNING   a running glass keeps its exact time across changes of look
  *   CONTRAST  every text of the page, the bars, the four tabs of Tune and the dial sheet: its colour
- *             against its ground (computed styles), 4.5 to 1 at least in the light look; in the dark
- *             look as it always was (measured; the third ink is under 4.5 there and is left as it
- *             is: the dark look does not change); a control with a paler ink fails
+ *             against its ground (computed styles), 4.5 to 1 at least in both looks, the third ink
+ *             included (to 1.25.0 the dark look's was 0.38 of the ink, 3.1 to 1), the figures in
+ *             a row's own choices too, chosen or not; the state line of a running glass in every
+ *             sand; controls with a paler ink in each look, the dark look's old third ink, the
+ *             chosen figures in it and the state line in four fifths of the glow fail
+ *   MORE      with the system asking for more contrast (prefers-contrast: more, emulated) the
+ *             second and third inks are stronger, the hairlines firmer and the sheets solid in both
+ *             looks, every text 4.5 to 1 and every text in the inks 7 to 1; half way through a
+ *             change of look the inks are between the two stronger ones (controls: a style sheet
+ *             without the rule, one whose fade does not know it)
  *   OUTLINE   on white the glass's outline is drawn: a dark line darker than the paper and the bore
  *             on either side of it, on the drawn glass and (in software WebGL) the rendered one;
  *             a control without the light shading fails each
  *   PALE      Moonstone, and a pale custom sand, stand out of the paper in the light look
  *   LAYOUT    Tune's Background row and the dial sheet in the light look at 393 x 852 and
  *             320 x 568: the four choices fit, the line under them shows whole
- *   ZEN       the Zen button is named for the window, with the corner icon (not the moon)
+ *   ZEN       the Zen button is named for the window, with the corner icon (not the moon), and not
+ *             pressed; in Zen the same button is pressed and "Leave Zen" (a control: an app that
+ *             leaves its name alone)
  *   DBL       a double-click of the mouse on the background brings Zen and takes it away, in Full
  *             Zen too; not on the glass, not on a control, not by a finger's double tap, not with a
  *             slow second click; it starts, pauses and turns nothing (controls: an app without the
- *             double-click, one that takes a finger's, one that waits too long)
- *   KEYS      a keyboard alone gets into Zen (the button) and out of it (Escape), Full Zen too; a
- *             mouse alone, by the button and the double-click
+ *             double-click, one that takes a finger's, one that waits too long); a double-click on
+ *             the Zen button is its two clicks, in and out again (a control: a button that only
+ *             brings Zen)
+ *   KEYS      a keyboard alone gets into Zen (the button) and out of it (Escape, or the button
+ *             again), Full Zen too; a mouse alone, by the button and the double-click, or the
+ *             button again where it was (controls: a button that only brings Zen, a style sheet
+ *             without the button's own rule)
  *
  * Pictures of the looks go to $HOURGLASS_SHOTS when it names a folder.
  *
@@ -191,13 +204,14 @@ function contrasts(t, scope) {
       var cs = getComputedStyle(el);
       if (cs.visibility === 'hidden' || +cs.opacity === 0 || el.closest('.vh, [hidden], .edge')) continue;
       var r = el.getBoundingClientRect();
-      if (r.width < 2 || r.height < 2 || r.bottom < 0 || r.top > innerHeight) continue;
+      if (r.width < 2 || r.height < 2) continue;   // (wherever its sheet is scrolled to: a row below the fold is read as well)
       var c = parse(cs.color), g = ground(el), op = 1;
       for (var e2 = el; e2; e2 = e2.parentElement) op *= +getComputedStyle(e2).opacity;
       if (op < 0.99) continue;                   // (a control fading in or out: measured once it has come)
       var shown = over(c, g);
+      // (rgb: the colour without its strength, by which an ink is known; chosen: in a chosen choice, whose ground is its own)
       out.push({ text: own.slice(0, 28), id: el.id || el.className || el.tagName, color: cs.color, ratio: Math.round(ratio(shown, g) * 100) / 100,
-                 ink3: /0\.38\)$/.test(cs.color) });
+                 rgb: c.slice(0, 3).map(Math.round).join(','), alpha: Math.round(c[3] * 1000) / 1000, chosen: !!el.closest('[aria-checked="true"]') });
     }
     return out;
   }, scope);
@@ -539,46 +553,101 @@ async function running(s, env) {
   await t.close();
 }
 
+/**
+ * Every text of the bars, the state line of a running glass, the four tabs of Tune (each to its last row), the
+ * dial sheet and the Patterns sheet, each with its contrast (contrasts(), above), in `look`. The breathing pace is on, so its pattern's row shows: a row's own
+ * choices, whose ground is raised twice, one of them chosen, with figures in them ("Calm 4·6"). `more`: with the
+ * system asking for more contrast (prefers-contrast: more, emulated).
+ */
+async function texts(env, look, routes, size, more) {
+  var t = await opn(env, { storage: { background: look, endsAt: true, breath: true }, viewport: size || { width: 393, height: 852 }, routes: routes });
+  if (more) await t.page.emulateMedia({ contrast: 'more' });
+  await sleep(700);
+  var out = await contrasts(t, '#app');            // the bars
+  await t.eval(function () { window.Hourglass.setDuration(60000); });
+  await sleep(2600);
+  await t.eval(function () { window.Hourglass.start(); });
+  await sleep(1600);
+  out = out.concat(await contrasts(t, '#hud-top'));   // the state line while it runs
+  for (var tab of ['sand', 'glass', 'sound', 'time']) {
+    await tune.tap(t, '#tune-tabs [data-tab="' + tab + '"]');
+    await sleep(500);
+    out = out.concat((await contrasts(t, '#sheet-settings')).map(function (x) { x.where = tab; return x; }));
+  }
+  await tune.close(t);
+  await t.page.tap('#pill-custom'); await sleep(900);
+  out = out.concat((await contrasts(t, '#sheet-custom')).map(function (x) { x.where = 'dial'; return x; }));
+  await t.page.tap('#sheet-custom .sheet-close'); await sleep(900);
+  await t.page.tap('#pill-patterns'); await sleep(900);
+  out = out.concat((await contrasts(t, '#sheet-patterns')).map(function (x) { x.where = 'patterns'; return x; }));
+  await t.close();
+  return out;
+}
+function lowest(list) { return list.length ? Math.min.apply(null, list.map(function (x) { return x.ratio; })) : 0; }
+function under(list, k) { return list.filter(function (x) { return x.ratio < k; }); }
+function named(list) { return list.slice(0, 6).map(function (x) { return (x.where || 'bars') + ' "' + x.text + '" ' + x.ratio; }).join('; '); }
+/** The figures in a row's own choices (the breathing patterns' "4·6"): those in the chosen choice, and those in the others. */
+function figures(list) { return list.filter(function (x) { return x.where === 'time' && x.id === 'I'; }); }
+var SANDS = ['sahara', 'volcanic', 'moonstone', 'lapis', 'rosequartz', 'seaglass', 'garnet', 'olivine', 'amethyst', 'custom'];
+
 async function contrast(s, env) {
-  async function measure(look, routes, size) {
-    var t = await opn(env, { storage: { background: look, endsAt: true }, viewport: size || { width: 393, height: 852 }, routes: routes });
+  var light = await texts(env, 'light'), small = await texts(env, 'light', null, { width: 320, height: 568 }), dark = await texts(env, 'dark');
+  var low = under(light.concat(small), 4.5);
+  s.check('CONTRAST: in the light look every text of the bars, the state line, all four tabs of Tune to their last row, the dial sheet and the Patterns sheet stands 4.5 to 1 or more against its ground (' + light.length + ' at 393 x 852, ' + small.length + ' at 320 x 568; the lowest ' + lowest(light.concat(small)) + ')',
+    light.length >= 40 && low.length === 0, named(low));
+  // the dark look, the third ink included: what is drawn in it is found by its strength, the least of the three
+  var dlow = under(dark, 4.5), strengths = dark.filter(function (x) { return x.rgb === '236,231,223'; }).map(function (x) { return x.alpha; });
+  var third = Math.min.apply(null, strengths), d3 = dark.filter(function (x) { return x.rgb === '236,231,223' && x.alpha === third; }), fig = figures(dark);
+  s.check('CONTRAST: in the dark look every text likewise, the third ink included (' + dark.length + ' at 393 x 852; ' + d3.length + ' of them in the third ink, ' + third + ' of the ink, the lowest ' + lowest(d3) +
+    '; the figures in a row\'s own choices ' + lowest(fig.filter(function (x) { return !x.chosen; })) + ', in the chosen one ' + lowest(fig.filter(function (x) { return x.chosen; })) + ')',
+    dark.length >= 40 && dlow.length === 0 && d3.length >= 20 && fig.some(function (x) { return x.chosen; }) && fig.some(function (x) { return !x.chosen; }),
+    named(dlow) || (fig.length ? '' : 'no figures in a row\'s own choices were read'));
+  var pale = routed(env, 'styles.css', function (src) { return src.replace('--ink-3: rgba(31, 29, 26, 0.68);', '--ink-3: rgba(31, 29, 26, 0.45);'); });
+  var ctl = await texts(env, 'light', [pale]);
+  s.check('... and a light look with a paler third ink falls under 4.5 to 1 (control)', ctl.some(function (x) { return x.ratio < 4.5; }),
+    ctl.filter(function (x) { return x.ratio < 4.5; }).length + ' texts under');
+  var old3 = routed(env, 'styles.css', function (src) { return src.replace('--ink-3: rgba(236, 231, 223, 0.60);', '--ink-3: rgba(236, 231, 223, 0.38);'); });
+  var dctl = under(await texts(env, 'dark', [old3]), 4.5);
+  s.check('... and a dark look with the third ink as it was to 1.25.0 (0.38 of the ink) falls under 4.5 to 1 (control: ' + dctl.length + ' texts under, the lowest ' + lowest(dctl) + ')',
+    dctl.length >= 20, named(dctl));
+  var noFig = routed(env, 'styles.css', function (src) { return src.replace('.rows .sub [aria-checked="true"] i { color: inherit; color: color-mix(in srgb, currentColor 80%, transparent); }', ''); });
+  var fctl = under(await texts(env, 'dark', [noFig]), 4.5);
+  s.check('... and one whose figures wear the third ink in a chosen choice too falls under 4.5 to 1 there, and nowhere else (control)',
+    fctl.length > 0 && fctl.every(function (x) { return x.chosen && x.id === 'I'; }), named(fctl));
+
+  // the state line of a running glass: the sand's glow in the dark look, the deeper accent on paper, in each of the nine sands and a deep colour of one's own
+  async function line(look, routes) {
+    var t = await opn(env, { storage: { background: look, sandColor: '245,0.9,0.25' }, routes: routes }), out = [];
     await sleep(700);
-    var out = await contrasts(t, '#app');            // the bars
-    await t.eval(function () { window.Hourglass.setDuration(60000); });
+    await t.eval(function () { window.Hourglass.setDuration(600000); });
     await sleep(2600);
     await t.eval(function () { window.Hourglass.start(); });
-    await sleep(1600);
-    out = out.concat(await contrasts(t, '#hud-top'));   // the state line while it runs
-    for (var tab of ['sand', 'glass', 'sound', 'time']) {
-      await tune.tap(t, '#tune-tabs [data-tab="' + tab + '"]');
-      await sleep(500);
-      out = out.concat((await contrasts(t, '#sheet-settings')).map(function (x) { x.where = tab; return x; }));
+    await sleep(1200);
+    for (var id of SANDS) {
+      await t.eval(function (id) { window.Hourglass.setSand(id); }, id);
+      await sleep(400);
+      var m = (await contrasts(t, '#hud-top')).filter(function (x) { return x.id === 'status'; })[0];
+      out.push({ sand: id, state: await t.eval(function () { return window.Hourglass.timer.state; }), ratio: m ? m.ratio : 0, color: m ? m.color : null, text: m ? m.text : '' });
     }
-    await tune.close(t);
-    await t.page.tap('#pill-custom'); await sleep(900);
-    out = out.concat((await contrasts(t, '#sheet-custom')).map(function (x) { x.where = 'dial'; return x; }));
     await t.close();
     return out;
   }
-  var light = await measure('light'), small = await measure('light', null, { width: 320, height: 568 }), dark = await measure('dark');
-  var low = light.concat(small).filter(function (x) { return x.ratio < 4.5; });
-  var lmin = Math.min.apply(null, light.concat(small).map(function (x) { return x.ratio; }));
-  s.check('CONTRAST: in the light look every text of the bars, the state line, all four tabs of Tune and the dial sheet stands 4.5 to 1 or more against its ground (' + light.length + ' at 393 x 852, ' + small.length + ' at 320 x 568; the lowest ' + lmin + ')',
-    light.length >= 40 && low.length === 0, low.slice(0, 6).map(function (x) { return x.where + ' "' + x.text + '" ' + x.ratio; }).join('; '));
-  var dlow = dark.filter(function (x) { return x.ratio < 4.5 && !x.ink3; }), d3 = dark.filter(function (x) { return x.ink3; });
-  s.check('CONTRAST: in the dark look every text in the first two inks stands 4.5 to 1 or more (the third ink, quieter, measured: unchanged from before)',
-    dark.length >= 40 && dlow.length === 0, dlow.slice(0, 6).map(function (x) { return x.where + ' "' + x.text + '" ' + x.ratio; }).join('; ') ||
-    'third ink: ' + (d3.length ? Math.min.apply(null, d3.map(function (x) { return x.ratio; })) + ' to ' + Math.max.apply(null, d3.map(function (x) { return x.ratio; })) : 'none'));
-  var pale = routed(env, 'styles.css', function (src) { return src.replace('--ink-3: rgba(31, 29, 26, 0.68);', '--ink-3: rgba(31, 29, 26, 0.45);'); });
-  var ctl = await measure('light', [pale]);
-  s.check('... and a light look with a paler third ink falls under 4.5 to 1 (control)', ctl.some(function (x) { return x.ratio < 4.5; }),
-    ctl.filter(function (x) { return x.ratio < 4.5; }).length + ' texts under');
+  function lineSays(list) { return list.map(function (x) { return x.sand + ' ' + x.ratio + (x.state === 'running' ? '' : ' (' + x.state + ')'); }).join(', '); }
+  var rd = await line('dark'), rl = await line('light'), rlow = under(rd.concat(rl), 4.5);
+  s.check('CONTRAST: the state line of a running glass stands 4.5 to 1 or more in each of the nine sands and a deep colour of one\'s own, in both looks (in the dark look the sand\'s glow with a third of the ink in it, the lowest ' + lowest(rd) + '; on paper the deeper accent, ' + lowest(rl) + ')',
+    rd.length === SANDS.length && rl.length === SANDS.length && rlow.length === 0 && rd.concat(rl).every(function (x) { return x.state === 'running'; }) &&
+    rd.map(function (x) { return x.color; }).filter(function (c, i, a) { return a.indexOf(c) === i; }).length === SANDS.length,   // (each sand's own glow)
+    'dark: ' + lineSays(rd) + '; light: ' + lineSays(rl));
+  var fifths = routed(env, 'styles.css', function (src) { return src.replace('#app[data-state="running"] #status { color: rgb(var(--glow)); color: color-mix(in srgb, rgb(var(--glow)) 65%, var(--ink)); }', '#app[data-state="running"] #status { color: rgba(var(--glow), 0.8); }'); });
+  var rc = under(await line('dark', [fifths]), 4.5);
+  s.check('... and a style sheet whose state line wears four fifths of the glow, as it did to 1.25.0, falls under 4.5 to 1 in the deep sands (control: ' + lineSays(rc) + ')',
+    rc.length > 0 && rc.some(function (x) { return x.sand === 'lapis'; }), '');
 
   // the Sand button held (a pour): its word in each of the nine sands and a very pale custom one
   async function held(look, routes) {
     var t = await opn(env, { storage: { background: look, sandColor: '45,0.2,0.97' }, routes: routes }), out = [];
     await sleep(700);
-    for (var id of ['sahara', 'volcanic', 'moonstone', 'lapis', 'rosequartz', 'seaglass', 'garnet', 'olivine', 'amethyst', 'custom']) {
+    for (var id of SANDS) {
       await t.eval(function (id) { window.Hourglass.setSand(id); }, id);
       await sleep(300);
       var b = await t.page.$eval('#btn-sand', function (e) { var q = e.getBoundingClientRect(); return { x: q.left + q.width / 2, y: q.top + q.height / 2 }; });
@@ -602,6 +671,84 @@ async function contrast(s, env) {
   var hc = await held('light', [noHeld]), hcl = hc.filter(function (x) { return x.ratio < 4.5; });
   s.check('... and a style sheet whose held Sand button wears the sand\'s own accent on paper falls under 4.5 to 1 (control: ' + hcl.map(function (x) { return x.sand + ' ' + x.ratio; }).join(', ') + ')',
     hcl.length > 0, JSON.stringify(hc.slice(0, 3)));
+}
+
+/* ---- more contrast (the system's Increase Contrast, as prefers-contrast: more) --------------- */
+/** A colour's strength (its alpha), 0 to 1, to three places; null when it is not a colour. */
+function strength(c) {
+  var m = /rgba?\(([^)]+)\)/.exec(c || ''), v;
+  if (m) { v = m[1].split(/[ ,\/]+/).filter(Boolean).map(Number); return Math.round((v.length > 3 ? v[3] : 1) * 1000) / 1000; }
+  m = /color\(srgb ([^)]+)\)/.exec(c || '');
+  if (m) { v = m[1].split(/[ \/]+/).filter(Boolean).map(Number); return Math.round((v.length > 3 ? v[3] : 1) * 1000) / 1000; }
+  return null;
+}
+/**
+ * What the page draws its quiet parts in now: the second ink (the word beside the volume slider), the third (the
+ * readout's tenths), a hairline, a sheet's ground. (Parts whose colour has no transition of its own: one that
+ * eases to a new colour is read on its way.)
+ */
+function quiet(t) {
+  return t.eval(function () {
+    var probe = document.createElement('i'); probe.style.color = 'var(--hair)'; document.body.appendChild(probe);
+    var hair = getComputedStyle(probe).color; document.body.removeChild(probe);
+    return { asked: !!(window.matchMedia && window.matchMedia('(prefers-contrast: more)').matches),
+      ink2: getComputedStyle(document.querySelector('.slider-row .lab')).color, ink3: getComputedStyle(document.getElementById('t-frac')).color,
+      hair: hair, sheet: getComputedStyle(document.getElementById('sheet-custom')).backgroundColor };
+  }).then(function (q) { return { asked: q.asked, ink2: strength(q.ink2), ink3: strength(q.ink3), hair: strength(q.hair), sheet: strength(q.sheet) }; });
+}
+async function moreCase(s, env) {
+  /** The quiet parts in each look, plain and with more contrast asked for, and half way through a change of look with it. */
+  async function quietParts(routes) {
+    var out = {};
+    for (var look of ['dark', 'light']) {
+      var t = await opn(env, { storage: { background: look }, routes: routes });
+      await sleep(700);
+      out[look] = { plain: await quiet(t) };
+      await t.page.emulateMedia({ contrast: 'more' });
+      await sleep(300);
+      out[look].more = await quiet(t);
+      if (look === 'dark') {
+        await t.page.tap('#btn-look');
+        var held = await holdFade(t, 0.5);
+        out.mid = held ? Object.assign({ lk: held.lk }, await quiet(t)) : null;
+        await letGo(t); await settled(t);
+      }
+      out[look].errors = t.errors.slice();
+      await t.close();
+    }
+    return out;
+  }
+  function stronger(q) {
+    return q.more.asked && !q.plain.asked && q.more.ink2 > q.plain.ink2 && q.more.ink3 > q.plain.ink3 && q.more.ink2 > q.more.ink3 &&
+      q.more.hair >= 2 * q.plain.hair && q.plain.sheet < 1 && q.more.sheet === 1 && q.errors.length === 0;
+  }
+  function parts(q) { return 'second ink ' + q.plain.ink2 + ' to ' + q.more.ink2 + ', third ' + q.plain.ink3 + ' to ' + q.more.ink3 + ', hairline ' + q.plain.hair + ' to ' + q.more.hair + ', a sheet\'s ground ' + q.plain.sheet + ' to ' + q.more.sheet; }
+  /** Half way: each ink between the two looks' stronger ones (their mean, as the fade mixes them), the sheet still solid. */
+  function midOk(m) {
+    function mean(k) { return Math.abs(m.mid[k] - (m.dark.more[k] + m.light.more[k]) / 2) < 0.015; }
+    return !!m.mid && m.mid.lk > 0.3 && m.mid.lk < 0.7 && mean('ink2') && mean('ink3') && mean('hair') && m.mid.sheet === 1;
+  }
+  var m = await quietParts();
+  s.check('MORE: with the system asking for more contrast (prefers-contrast: more, emulated) the second and third inks are stronger, the hairlines firmer and a sheet\'s ground solid, in both looks (dark: ' + parts(m.dark) + '; light: ' + parts(m.light) + ')',
+    stronger(m.dark) && stronger(m.light), stronger(m.dark) && stronger(m.light) ? '' : JSON.stringify(m));
+  function mids(q) { return q ? 'second ink ' + q.ink2 + ', third ' + q.ink3 + ', hairline ' + q.hair + ', a sheet\'s ground ' + q.sheet : 'no fade'; }
+  s.check('MORE: half way through a change of look the inks and the hairline are half way between the two looks\' stronger ones, and the sheet is solid (' + mids(m.mid) + ')', midOk(m), midOk(m) ? '' : JSON.stringify(m));
+  var none = routed(env, 'styles.css', function (src) { return src.replace('@media (prefers-contrast: more) {', '@media (prefers-contrast: less) {'); });
+  var c = await quietParts([none]);
+  s.check('... and a style sheet without the rule draws everything as it was, asked or not (control: dark, ' + parts(c.dark) + ')', !stronger(c.dark) && !stronger(c.light) && c.dark.more.asked && c.dark.more.ink3 === c.dark.plain.ink3, '');
+  var noFade = routed(env, 'styles.css', function (src) { return src.replace('\n  html.look-fade {\n', '\n  html.look-fade-never {\n'); });
+  var f = await quietParts([noFade]);
+  s.check('... and one whose fade does not know the stronger inks is not between them half way (control: ' + mids(f.mid) + ')', stronger(f.dark) && stronger(f.light) && !midOk(f), '');
+
+  // every text, as CONTRAST measures them: 4.5 to 1 or more, and those in the inks (the page's own three, by their colour) 7 to 1
+  var rows = [], ok = true;
+  for (var look of ['dark', 'light']) {
+    var all = await texts(env, look, null, null, true), ink = look === 'dark' ? '236,231,223' : '31,29,26';
+    var inks = all.filter(function (x) { return x.rgb === ink; }), low = under(all, 4.5).concat(under(inks, 7));
+    ok = ok && all.length >= 40 && inks.length >= 40 && low.length === 0;
+    rows.push(look + ': ' + all.length + ' texts, the lowest ' + lowest(all) + '; ' + inks.length + ' in the inks, the lowest ' + lowest(inks) + (low.length ? ' UNDER: ' + named(low) : ''));
+  }
+  s.check('MORE: every text then stands 4.5 to 1 or more, and every text in the inks 7 to 1 or more, in both looks (' + rows.join('; ') + ')', ok, '');
 }
 
 async function outlineCase(s, env, label, opts) {
@@ -747,17 +894,45 @@ async function layout(s, env) {
   s.check('LAYOUT: in the light look at 393 x 852 and 320 x 568 the Background row holds its four choices in one row, each whole and a finger tall, the line under them whole; the dial sheet in view on its paper sheet', ok, rows.join(' | '));
 }
 
+/** The Zen button as it is: whether the app is in Zen, the button's name, its pressed state and its icon's path. */
+function zenBtnNow(t) {
+  return t.eval(function () {
+    var b = document.getElementById('btn-zen');
+    return { zen: document.getElementById('app').classList.contains('zen'), label: b.getAttribute('aria-label'), pressed: b.getAttribute('aria-pressed'), d: b.querySelector('svg path').getAttribute('d') };
+  });
+}
+/** The button out of Zen, in Zen (a tap on it) and out again (another). */
+async function zenNames(env, routes) {
+  var t = await opn(env, { routes: routes });
+  try {
+    var out = { a: await zenBtnNow(t) };
+    await t.page.tap('#btn-zen'); await sleep(300);
+    out.b = await zenBtnNow(t);
+    await t.page.tap('#btn-zen'); await sleep(300);
+    out.c = await zenBtnNow(t);
+    return out;
+  } finally { await t.close(); }
+}
+function zenNamesOk(n) {
+  return !n.a.zen && n.a.pressed === 'false' && n.b.zen && n.b.label === 'Leave Zen' && n.b.pressed === 'true' && n.b.d === n.a.d &&
+    !n.c.zen && n.c.label === n.a.label && n.c.pressed === 'false';
+}
 async function zenButton(s, env) {
   var t = await opn(env, {});
   var z = await t.eval(function () {
     var b = document.getElementById('btn-zen'), p = b.querySelector('svg path');
-    return { label: b.getAttribute('aria-label'), d: p.getAttribute('d'), fill: getComputedStyle(p).fill, sw: getComputedStyle(b.querySelector('svg')).strokeWidth,
+    return { label: b.getAttribute('aria-label'), pressed: b.getAttribute('aria-pressed'), d: p.getAttribute('d'), fill: getComputedStyle(p).fill, sw: getComputedStyle(b.querySelector('svg')).strokeWidth,
              box: b.querySelector('svg').getAttribute('viewBox'), moonPath: document.querySelector('#btn-look .ic-moon path').getAttribute('d') };
   });
   await t.close();
-  s.check('ZEN: the Zen button is "Zen: let the glass fill the window" (not the screen), drawn as four outward corners in the top bar\'s style (24 x 24, the same stroke, no fill), and the moon is the background\'s',
-    z.label === 'Zen: let the glass fill the window' && !/screen/.test(z.label) && /^M4\.6 9\.2V4\.6h4\.6M14\.8 4\.6h4\.6v4\.6M19\.4 14\.8v4\.6h-4\.6M9\.2 19\.4H4\.6v-4\.6$/.test(z.d) &&
+  s.check('ZEN: the Zen button is "Zen: let the glass fill the window" (not the screen), not pressed, drawn as four outward corners in the top bar\'s style (24 x 24, the same stroke, no fill), and the moon is the background\'s',
+    z.label === 'Zen: let the glass fill the window' && !/screen/.test(z.label) && z.pressed === 'false' && /^M4\.6 9\.2V4\.6h4\.6M14\.8 4\.6h4\.6v4\.6M19\.4 14\.8v4\.6h-4\.6M9\.2 19\.4H4\.6v-4\.6$/.test(z.d) &&
     z.d !== z.moonPath && z.fill === 'none' && z.sw === '1.6px' && z.box === '0 0 24 24', JSON.stringify(z));
+  var n = await zenNames(env);
+  s.check('ZEN: in Zen the same button, the same four corners, is pressed and "Leave Zen"; tapped again it is out of Zen, not pressed, under its first name', zenNamesOk(n) && n.a.label === z.label, JSON.stringify(n));
+  var sameName = routed(env, 'app.js', function (src) { return src.replace("on ? 'Leave Zen' : ZEN_SAID", 'ZEN_SAID'); });
+  var c = await zenNames(env, [sameName]);
+  s.check('... and an app that leaves the button\'s name alone is not "Leave Zen" in Zen (control)', !zenNamesOk(c) && c.b.zen && c.b.label === z.label, JSON.stringify(c));
 }
 
 /* ---- the double-click ------------------------------------------------------------------- */
@@ -772,6 +947,19 @@ async function dblRun(env, opts, act) {
   var t = await opn(env, Object.assign({ viewport: { width: 1280, height: 800 } }, opts || {}));
   await sleep(700);
   try { return await act(t); } finally { await t.close(); }
+}
+/** On the Zen button: a click, another, then a double-click. The Zen after the first click, and after the double-click. */
+async function onZenButton(t) {
+  var zb = await t.page.$eval('#btn-zen', function (e) { var r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
+  await t.page.mouse.click(zb.x, zb.y); await sleep(300);
+  var oneClick = await zenOf(t);
+  await t.page.mouse.click(zb.x, zb.y); await sleep(900);
+  await t.page.mouse.dblclick(zb.x, zb.y); await sleep(300);
+  return { oneClick: oneClick, onZen: await zenOf(t) };
+}
+/** A copy of app.js whose Zen button only brings Zen, as it did until 1.25.0 (a control). */
+function onlyBrings(env) {
+  return routed(env, 'app.js', function (src) { return src.replace("var on = !app.classList.contains('zen');\n    buzz(8);", 'var on = true;\n    buzz(8);'); });
 }
 async function dbl(s, env) {
   // into Zen and out of it, by the mouse on the background, nothing else changed
@@ -808,9 +996,12 @@ async function dbl(s, env) {
     var pl = await t.page.$eval('#durations .pill[data-quick="1"]', function (e) { var r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
     await t.page.mouse.dblclick(pl.x, pl.y); await sleep(1500);
     var onPill = await zenOf(t);
-    return { onGlass: onGlass, onMute: onMute, onPill: onPill };
+    // on the Zen button it is the button's own two clicks: in, and out again
+    var z = await onZenButton(t);
+    return { onGlass: onGlass, onMute: onMute, onPill: onPill, oneClick: z.oneClick, onZen: z.onZen };
   });
   s.check('DBL: a double-click on the glass, on a button of the top bar or on a pill is not Zen', !r3.onGlass.zen && !r3.onMute.zen && !r3.onPill.zen, JSON.stringify(r3));
+  s.check('DBL: a double-click on the Zen button is its own two clicks (one click brings Zen): in and out again, no Zen', r3.oneClick.zen && !r3.onZen.zen, JSON.stringify({ oneClick: r3.oneClick, onZen: r3.onZen }));
   // not with a slow second click, not by a finger
   var r4 = await dblRun(env, {}, async function (t) {
     var p = await bg(t);
@@ -833,6 +1024,8 @@ async function dbl(s, env) {
   var slowOk = routed(env, 'app.js', function (src) { return src.replace('var DBL = { ms: 500, px: 8 };', 'var DBL = { ms: 2000, px: 8 };'); });
   var c3 = await dblRun(env, { routes: [slowOk] }, async function (t) { var p = await bg(t); await t.page.mouse.click(p.x, p.y); await sleep(750); await t.page.mouse.click(p.x, p.y); await sleep(300); return zenOf(t); });
   s.check('... and an app that waits 2 s for the second click takes the slow pair for a double-click (control)', c3.zen, JSON.stringify(c3));
+  var c4 = await dblRun(env, { routes: [onlyBrings(env)] }, onZenButton);
+  s.check('... and with a button that only brings Zen, a double-click on it leaves the app in Zen (control)', c4.oneClick.zen && c4.onZen.zen, JSON.stringify(c4));
 
   // a touch screen whose browser has no vibration (an iPad with a mouse, a trackpad or a Pencil; Firefox
   // on a touch-screen PC): the app lays its haptic labels over every control and over the glass's stage
@@ -872,27 +1065,53 @@ async function dbl(s, env) {
 }
 
 async function keys(s, env) {
-  // a keyboard alone: Tab to the Zen button, Enter; Escape leaves; Full Zen the same
-  var r = await dblRun(env, { storage: { zenFull: true } }, async function (t) {
-    var steps = 0, f = '';
-    for (; steps < 12 && f !== 'btn-zen'; steps++) { await t.page.keyboard.press('Tab'); f = await t.eval(function () { return document.activeElement && document.activeElement.id; }); }
-    await t.page.keyboard.press('Enter'); await sleep(2000);
-    var inn = await zenOf(t);
-    await t.page.keyboard.press('Escape'); await sleep(300);
-    var out = await zenOf(t);
-    return { tabs: steps, reached: f, inn: inn, out: out };
-  });
+  // a keyboard alone: Tab to the Zen button, Enter; Escape leaves; Full Zen the same. And the button, which
+  // keeps the focus, is the way back too: Enter there again
+  function byKeys(routes) {
+    return dblRun(env, { storage: { zenFull: true }, routes: routes }, async function (t) {
+      var steps = 0, f = '';
+      for (; steps < 12 && f !== 'btn-zen'; steps++) { await t.page.keyboard.press('Tab'); f = await t.eval(function () { return document.activeElement && document.activeElement.id; }); }
+      await t.page.keyboard.press('Enter'); await sleep(2000);
+      var inn = await zenOf(t);
+      await t.page.keyboard.press('Escape'); await sleep(300);
+      var out = await zenOf(t);
+      await t.page.keyboard.press('Enter'); await sleep(2000);
+      var inn2 = await zenOf(t);
+      await t.page.keyboard.press('Enter'); await sleep(300);
+      var out2 = await zenOf(t);
+      return { tabs: steps, reached: f, inn: inn, out: out, inn2: inn2, out2: out2 };
+    });
+  }
+  var r = await byKeys();
   s.check('KEYS: a keyboard alone reaches the Zen button by Tab (' + r.tabs + ' presses), Enter brings Full Zen, Escape leaves it', r.reached === 'btn-zen' && r.inn.zen && r.inn.full && !r.out.zen, JSON.stringify(r));
-  // a mouse alone: the button in, the double-click out
-  var m = await dblRun(env, {}, async function (t) {
-    var b = await t.page.$eval('#btn-zen', function (e) { var q = e.getBoundingClientRect(); return { x: q.left + q.width / 2, y: q.top + q.height / 2 }; });
-    await t.page.mouse.click(b.x, b.y); await sleep(2000);
-    var inn = await zenOf(t), p = await bg(t);
-    await t.page.mouse.dblclick(p.x, p.y); await sleep(300);
-    var out = await zenOf(t);
-    return { inn: inn, out: out };
-  });
+  s.check('KEYS: ... and Enter on the button again brings Full Zen, and Enter there once more, settled, leaves it', r.inn2.zen && r.inn2.full && !r.out2.zen, JSON.stringify({ inn2: r.inn2, out2: r.out2 }));
+  // a mouse alone: the button in, the double-click out; or the button again, where it was
+  function byMouse(opts) {
+    return dblRun(env, opts, async function (t) {
+      var b = await t.page.$eval('#btn-zen', function (e) { var q = e.getBoundingClientRect(); return { x: q.left + q.width / 2, y: q.top + q.height / 2 }; });
+      await t.page.mouse.click(b.x, b.y); await sleep(2000);
+      var inn = await zenOf(t), p = await bg(t);
+      await t.page.mouse.dblclick(p.x, p.y); await sleep(300);
+      var out = await zenOf(t);
+      await sleep(600);
+      await t.page.mouse.click(b.x, b.y); await sleep(2000);
+      var inn2 = await zenOf(t), hud = await t.eval(function () { return getComputedStyle(document.getElementById('hud-top')).opacity; });
+      await t.page.mouse.click(b.x, b.y); await sleep(300);
+      var out2 = await zenOf(t);
+      return { inn: inn, out: out, inn2: inn2, hud: hud, out2: out2 };
+    });
+  }
+  var m = await byMouse({});
   s.check('KEYS: a mouse alone: the Zen button brings Zen, a double-click on the background takes it away', m.inn.zen && !m.out.zen, JSON.stringify(m));
+  var mf = await byMouse({ storage: { zenFull: true } });
+  s.check('KEYS: ... and so does a click on the button itself once Zen has settled, dim, and in Full Zen where nothing shows it',
+    m.inn2.zen && m.hud === '0.12' && !m.out2.zen && mf.inn2.zen && mf.inn2.full && mf.hud === '0' && !mf.out2.zen, JSON.stringify({ dim: m, full: mf }));
+  // controls
+  var c1 = await byKeys([onlyBrings(env)]);
+  s.check('... and with a button that only brings Zen, Enter there again does not leave it (control)', c1.inn2.zen && c1.out2.zen, JSON.stringify({ inn2: c1.inn2, out2: c1.out2 }));
+  var noRule = routed(env, 'styles.css', function (src) { return src.replace('#app.zen #btn-zen { pointer-events: auto; }', ''); });
+  var c2 = await byMouse({ storage: { zenFull: true }, routes: [noRule] });
+  s.check('... and with a style sheet without the button\'s own rule, a click where it was does not leave settled Full Zen (control)', c2.inn2.zen && c2.out2.zen, JSON.stringify(c2));
 }
 
 /* ---- the ground: one paper from the top edge of the screen to the bottom (1.20.1) --------- */
@@ -1366,62 +1585,107 @@ async function standaloneCase(s, env) {
     !!c && c.app[3] > c.h && c.panel > c.h, c ? 'app ' + c.app.join(',') + ' of ' + c.w + 'x' + c.h + ', bar to ' + c.panel : 'git show failed: the commit is not in this clone');
 }
 
-/* ---- the readout under the version line (1.20.2) -------------------------------------------- */
-async function measuresCase(s, env) {
-  var t = await opn(env, { storage: { background: 'light' }, viewport: { width: 393, height: 852 } });
+/* ---- the page's measures, in the sand engine's view (1.20.2; to 1.25.0 a line at the tab's foot) ------ */
+// The measures are the last thing in the view that the version line opens (app.js, "The sand
+// engine's view"). To 1.25.0 a tap on the version line showed them for 8 s in a line of their
+// own at the foot of the Sand tab.
+var ENGINE_BUILD = (/export const BUILD = '([^']+)'/.exec(fs.readFileSync(path.join(__dirname, '..', '..', 'realsand', 'build.mjs'), 'utf8')) || [])[1];
+/** The version line tapped, and the view once it stands (false: no view came). */
+async function engineView(t) {
+  await tune.tap(t, '#version-line');
+  var came = await t.page.waitForFunction(function () { var s = document.getElementById('sheet-engine'); return !!s && !s.hidden && s.classList.contains('open'); }, null, { timeout: 4000 }).then(function () { return true; }, function () { return false; });
+  await sleep(700);
+  return came;
+}
+/** The view opened at 393 x 852 in the light look: what its measures say, against the page's own, and what else the tap left behind. */
+async function measuresRead(env, routes) {
+  var t = await opn(env, { storage: { background: 'light' }, viewport: { width: 393, height: 852 }, routes: routes });
   try {
     await sleep(700);
     await tune.open(t);
-    var before = await t.eval(function () { return !!document.getElementById('measures-line'); });
-    await tune.tap(t, '#version-line');
-    await sleep(200);
+    var before = await t.eval(function () { return { line: !!document.getElementById('measures-line'), foot: window.__sandFoot().length }; });
+    var came = await engineView(t);
     var m = await t.eval(function () {
-      var l = document.getElementById('measures-line'), v = document.getElementById('version-line'), r = document.getElementById('app').getBoundingClientRect();
+      var l = document.getElementById('engine-measures'), b = l && l.closest('.engine-body'), r = document.getElementById('app').getBoundingClientRect(), box = l && l.closest('[data-block]');
       var want = 'screen ' + screen.width + '×' + screen.height + ' · window ' + innerWidth + '×' + innerHeight + ' · root ' + document.documentElement.clientHeight +
         ' · visual ' + Math.round(visualViewport.height * 10) / 10 + ' · insets 0 0 0 0 · standalone no · bar default · dpr ' + Math.round(devicePixelRatio * 10) / 10 +
         ' · app 0,0 ' + r.width + '×' + r.height;
-      return { text: l && l.textContent, want: want, shown: !!l && !l.hidden && l.getBoundingClientRect().height > 0, after: !!l && v.nextElementSibling === l,
-               size: l ? parseFloat(getComputedStyle(l).fontSize) : 0, stored: Object.keys(localStorage).join(',') };
+      return { text: l ? l.textContent : null, want: want, shown: !!l && l.getBoundingClientRect().height > 0, last: !!box && !!b && b.lastElementChild === box && box.lastElementChild === l,
+        size: l ? parseFloat(getComputedStyle(l).fontSize) : 0, select: l ? getComputedStyle(l).userSelect : null,
+        foot: window.__sandFoot(), line: !!document.getElementById('measures-line'), stored: Object.keys(localStorage).join(',') };
     });
-    await sleep(5000);
-    var mid = await t.eval(function () { var l = document.getElementById('measures-line'); return !!l && !l.hidden; });
-    await sleep(3500);
-    var gone = await t.eval(function () { var l = document.getElementById('measures-line'); return !l || l.hidden; });
-    s.check('MEASURES: a tap on the version line shows one small line under it, the page\'s measures exactly (' + m.text + '), still there 5 s later and gone by 8.7 s; nothing more is stored',
-      !before && m.shown && m.after && m.text === m.want && m.size <= 11 && mid && gone && m.stored === 'hourglass.settings.v1', JSON.stringify(m) + ' mid ' + mid + ' gone ' + gone);
+    // the view closed, the window made 30 px narrower, the view opened again: the measures of that moment
+    var again = null;
+    if (came) {
+      await t.page.tap('#sheet-engine .sheet-close');
+      await sleep(900);
+      await t.page.setViewportSize({ width: 363, height: 852 });
+      await sleep(400);
+      await engineView(t);
+      again = await t.eval(function () { var l = document.getElementById('engine-measures'); return { text: l ? l.textContent : null, window: 'window ' + innerWidth + '×' + innerHeight }; });
+    }
+    return { before: before, came: came, m: m, again: again };
   } finally { await t.close(); }
-  // in sight (1.22.0): on a small phone (a home-screen app's, its layout viewport 59 px short at the bottom: GROUND)
-  // the version line is reached with Tune scrolled to its foot, and the line
-  // shown under it is brought into the scroller's view (control: app.js without that, where it shows below the foot)
-  var seen = await measuresSeen(env), unseen = await measuresSeen(env, [routed(env, 'app.js', function (src) {
-    var o = src.replace("    if (m.scrollIntoView) m.scrollIntoView({ block: 'nearest' });", ''); if (o === src) throw new Error('app-mode: the readout\'s scroll is not in app.js'); return o; })]);
-  s.check('MEASURES: at 375 x 667, the layout viewport ' + SHORT + ' px short, Tune scrolled to its foot, the line shown under the version line is in sight in the sheet\'s scroller, whole',
-    seen.whole, JSON.stringify(seen));
-  s.check('... and with app.js not bringing it into view it is below the scroller\'s foot (control)', unseen.shown && !unseen.whole, JSON.stringify(unseen));
 }
-/** Tune open on a small phone, scrolled to its foot, the version line tapped: where the readout is against its scroller. */
+function measuresOk(r) {
+  var m = r.m;
+  return r.came && !r.before.line && r.before.foot === 0 && m.shown && m.last && m.text === m.want && m.size <= 13 && m.select === 'text' && m.foot.length === 0 && !m.line &&
+    m.stored === 'hourglass.settings.v1' && !!r.again && r.again.text !== m.text && r.again.text.indexOf(r.again.window) > 0;
+}
+/** The view at 320 x 568 with the most it can have to say (three failed starts saved): where its measures are once it is scrolled to its end. */
 async function measuresSeen(env, routes) {
-  var t = await opn(env, { storage: { background: 'light' }, viewport: { width: 375, height: 667 }, routes: [shortView(env, 'bottom')].concat(routes || []) });
+  var t = await opn(env, { storage: { background: 'light', realSand: true, realSandFails: 3, realSandWhy: 'the sand engine could not be loaded', realSandBuild: ENGINE_BUILD },
+    viewport: { width: 320, height: 568 }, routes: routes });
   try {
     await sleep(700);
-    await tune.open(t);
-    await sleep(300);
-    await t.eval(function () {
-      var v = document.getElementById('version-line'), e = v.parentNode;
-      while (e && e !== document.body && !(e.scrollHeight > e.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(e).overflowY))) e = e.parentNode;
-      window.__scroller = e;
-      if (e) e.scrollTop = e.scrollHeight;
-    });
-    await sleep(300);
-    await t.eval(function () { document.getElementById('version-line').click(); });
-    await sleep(900);
-    return await t.eval(function () {
-      var l = document.getElementById('measures-line'), e = window.__scroller;
-      if (!l || !e) return { shown: false, scroller: !!e };
-      var r = l.getBoundingClientRect(), b = e.getBoundingClientRect();
-      return { shown: !l.hidden, line: [Math.round(r.top), Math.round(r.bottom)], view: [Math.round(b.top), Math.round(b.bottom)], whole: !l.hidden && r.top >= b.top - 0.5 && r.bottom <= b.bottom + 0.5 };
-    });
+    var came = await engineView(t);
+    return await t.eval(function (came) {
+      var s = document.getElementById('sheet-engine'), b = s && s.querySelector('.engine-body'), l = document.getElementById('engine-measures'), c = s && s.querySelector('.sheet-close');
+      if (!came || !b || !l) return { came: came, whole: false };
+      var long = b.scrollHeight - b.clientHeight;
+      b.scrollTop = b.scrollHeight;
+      var r = l.getBoundingClientRect(), v = b.getBoundingClientRect(), k = c.getBoundingClientRect(), a = document.getElementById('engine-again');
+      return { came: came, again: !!a && a.getClientRects().length > 0, longer: Math.round(long), line: [Math.round(r.top), Math.round(r.bottom)], view: [Math.round(v.top), Math.round(v.bottom)],
+        close: [Math.round(k.top), Math.round(k.bottom)], window: innerHeight,
+        whole: r.height > 0 && r.top >= v.top - 0.5 && r.bottom <= v.bottom + 0.5 && r.bottom <= innerHeight && k.top >= 0 };
+    }, came);
   } finally { await t.close(); }
+}
+/** Every text of the view, in a state with all it can show (three failed starts saved), each with its contrast, in `look`. */
+async function engineInks(env, look, routes) {
+  var t = await opn(env, { storage: { background: look, realSand: true, realSandFails: 3, realSandWhy: 'the sand engine could not be loaded', realSandBuild: ENGINE_BUILD },
+    viewport: { width: 393, height: 852 }, routes: routes });
+  try {
+    await sleep(700);
+    if (!(await engineView(t))) return [];
+    await settled(t);
+    return (await contrasts(t, '#sheet-engine')).map(function (x) { x.where = look; return x; });
+  } finally { await t.close(); }
+}
+async function measuresCase(s, env) {
+  var r = await measuresRead(env);
+  s.check('MEASURES: a tap on the version line opens the sand engine\'s view, and the last thing in it is the page\'s measures exactly (' + r.m.text + '), small, in words that can be selected; ' +
+    'nothing appears at the Sand tab\'s foot (to 1.25.0 a line came under the version line for 8 s); opened again in a window 30 px narrower the view says that window\'s (' + (r.again ? r.again.window : 'not read') + '); nothing more is stored',
+    measuresOk(r), JSON.stringify(r));
+  var blank = await measuresRead(env, [routed(env, 'app.js', function (src) { return src.replace("      box.querySelector('.engine-measures').textContent = measures();", "      box.querySelector('.engine-measures').textContent = '';"); })]);
+  s.check('... and with app.js leaving the measures out of the view the same check fails (control)', blank.came && !measuresOk(blank) && !blank.m.text, JSON.stringify(blank.m));
+  // in sight: on the smallest phone, in the state with the most to say, the view is longer than the
+  // screen has room for; its body scrolls, and at its end the measures are whole (control: a page
+  // whose view's body is not the sheet's scrolling body, where they lie below the screen's foot)
+  var seen = await measuresSeen(env), unseen = await measuresSeen(env, [routed(env, 'index.html', function (src) {
+    return src.replace('<div class="sheet-body about-body engine-body"', '<div class="about-body engine-body"'); })]);
+  s.check('MEASURES: at 320 x 568, three failed starts saved ("Try again" shown), the view has ' + seen.longer + ' px more to say than it has room for: scrolled to its end, the measures are in sight whole, above the screen\'s foot, and the view\'s close button is still in sight',
+    seen.came && seen.again && seen.longer > 40 && seen.whole, JSON.stringify(seen));
+  s.check('... and on a page whose view does not scroll they lie below the screen\'s foot (control)', unseen.came && !unseen.whole && unseen.line[1] > unseen.window, JSON.stringify(unseen));
+  // the view's inks: every text 4.5 to 1 or more against its ground, in both looks
+  var inks = (await engineInks(env, 'light')).concat(await engineInks(env, 'dark')), lowInk = under(inks, 4.5);
+  var names = inks.map(function (x) { return x.text; });
+  s.check('MEASURES: every text of the view (its title, both sentences, the figures and their names, both buttons, the headings, the small words and the measures) stands 4.5 to 1 or more against its ground in both looks (' +
+    inks.length + ' texts; the lowest ' + lowest(inks) + ')',
+    inks.length >= 30 && lowInk.length === 0 && ['Sand engine', 'Try again', 'Copy the report', 'Reason'].every(function (w) { return names.indexOf(w) >= 0; }), named(lowInk));
+  var pale = routed(env, 'styles.css', function (src) { return src + '\n.engine-body .engine-note, .engine-body .engine-measures { color: rgba(128, 128, 128, 0.55) !important; }\n'; });
+  var pinks = (await engineInks(env, 'light', [pale])).concat(await engineInks(env, 'dark', [pale]));
+  s.check('... and with the view\'s small words in a paler grey the same measure finds them under 4.5 to 1 (control)', under(pinks, 4.5).length >= 4, named(under(pinks, 4.5)));
 }
 
 async function pillsCase(s, env) {
@@ -1431,13 +1695,13 @@ async function pillsCase(s, env) {
       var r = await pillsAt(env, w, look, quick);
       var good = r.n === 6 && r.whole && r.scroll <= 0;
       ok = ok && good;
-      // a phone keeps its own pills: no "m", the narrow ones
-      if (w <= 440) phone = phone && r.unit === 'none' && (w <= 340 ? r.minW === '27px' : r.minW === '30px');
+      // a phone keeps its own pills: no "m", the narrow ones (34 px and 30, as before the Patterns glyph stood in their row)
+      if (w <= 440) phone = phone && r.unit === 'none' && (w <= 340 ? r.minW === '30px' : r.minW === '34px');
       if (!good) rows.push(w + ' ' + look + (quick ? ' 99s' : '') + ' ' + JSON.stringify(r));
     }
   }
   s.check('PILLS: the six pills and Custom show whole, with no scroll, at every width from 320 to 2560 px (the quick durations as they come and six of 99), in both looks', ok, rows.join(' | ') || 'all whole');
-  s.check('PILLS: on a phone (440 px and under) they are the phone\'s pills: no "m", 30 px at least (27 on the narrowest; from 1.25.0, to make room for Patterns)', phone, '');
+  s.check('PILLS: on a phone (440 px and under) they are the phone\'s pills: no "m", 34 px at least (30 on the narrowest: in 1.25.0, with the Patterns glyph in their row, 30 and 27; the pill has a line of its own since)', phone, '');
   var old = routed(env, 'styles.css', function (src) { return src.split('@container (max-width: 519px) {').join('@container (max-width: 1px) {').replace('  .panel { max-width: 560px; }\n', '').replace('  .panel { max-width: 660px; }\n', ''); });   // (every such block, and 1.25.0's wider panel)
   var c = await pillsAt(env, 1280, 'dark', null, [old]);
   s.check('... and without the bar\'s own measure (the pills sized by the window alone, as before) the last pill is cut off by Custom at 1280 x 800 (control)', !c.whole || c.scroll > 0, JSON.stringify(c));
@@ -1490,6 +1754,7 @@ async function pictures(env) {
     await run('HOURS', hoursCase);
     await run('RUNNING', running);
     await run('CONTRAST', contrast);
+    await run('MORE', moreCase);
     await run('OUTLINE', outlines);
     await run('PALE', paleSand);
     await run('LAYOUT', layout);

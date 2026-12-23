@@ -11,6 +11,23 @@
  *          the sheet moves; the hint's words; what the Set button and the
  *          Custom pill say ("25·5 ×4+15"), shown and spoken; it fits at 360 px;
  *          a preset ends the sequence; the main screen has no new buttons.
+ *  STEP    the sheet's three steppers, on a page of their own: all six
+ *          buttons are 44 by 44 px at least (at 390 px wide and at 320, with
+ *          one round and with two) in rows 52 px high; each value is a live
+ *          region, read aloud whenever it is written, and a step writes only
+ *          the value it changed, once (the long break's too where a step on
+ *          Rounds turns it off or back on), and none at the end of a range;
+ *          the click that ends a hold steps no further, and it is one click:
+ *          a click alone straight after it (a key, a screen reader) is one
+ *          step; after a hold that ends off the button (the finger slid
+ *          away: no click follows it), the next press from a keyboard (Enter,
+ *          then Space) and from a screen reader (a click alone) each step as
+ *          usual, and a tap at once after such a hold is one step. Up to
+ *          1.25.0 the buttons were 40 px high, every step wrote all three
+ *          values, and that press from a keyboard was lost.
+ *          Each check has its control: the same measurements on a copy with
+ *          that one thing broken (a rule of the style sheet, a line of
+ *          app.js), handed to the page in place of the file, which must fail.
  *  RUN     12 s work, 10 s rest, twice, watched, with Full Zen: every phase
  *          lasts its own length on the wall clock and its last grain leaves
  *          at 00:00.0; at a work's end a soft bowl (0.75 s on) and the rest at
@@ -64,13 +81,15 @@
  *          next phase's time, as before. Control: --root of the tree before
  *          (git archive 0ef3d93 or a62b75d, --only gap).
  *
- *   node tools/test/app-sequence.test.js [--root <dir>] [--port <n>] [--only ui|run|phase|clock|reload|calm|review|again|gap]
+ *   node tools/test/app-sequence.test.js [--root <dir>] [--port <n>] [--only ui|step|run|phase|clock|reload|calm|review|again|gap]
  */
 'use strict';
+var fs = require('fs'), path = require('path');
 var H = require('./stubs/harness.js');
 var sleep = H.sleep;
 
 var BOWL = 750, SETTLE = 1200, TURN = 2600, GAP = SETTLE + TURN;      // app.js: SEQ_BOWL, SEQ_SETTLE, SEQ_TURN
+var STEP_LIFT = 700;                                                  // app.js: STEP_LIFT
 var SKEY = 'hourglass.session.v1', KEY = 'hourglass.settings.v1';
 
 /** Runs before the page's scripts: Date.now() can be moved on (window.__jump), also across a reload (__skewNext). */
@@ -355,6 +374,265 @@ async function testUi(s, env) {
   s.check('UI: a custom time with rest Off is a plain glass', q.ms === 360000 && q.rest === 0 && q.label === '06:00' && q.aria === 'Custom duration', JSON.stringify(q));
   await H.invariants(s, t, 'UI');
   await t.close();
+}
+
+/* ---- STEP: the sheet's steppers under a finger, a keyboard and a screen reader ---------------- */
+/* a copy with something broken, for a control (as app-time): handed to the page in place of the file it stands for */
+function broken(env, file, change) {
+  var src = fs.readFileSync(path.join(env.root, file), 'utf8'), out = change(src);
+  if (out === src) throw new Error('app-sequence: the control\'s change to ' + file + ' changed nothing');
+  var type = /\.css$/.test(file) ? 'text/css' : 'text/javascript', origin = env.url.replace(/\/$/, '');
+  return {
+    url: function (u) { return u.origin === origin && u.pathname === '/' + file; },
+    handler: function (route) { route.fulfill({ status: 200, contentType: type + '; charset=utf-8', body: out }); }
+  };
+}
+/** Every [from, to] of `pairs` in turn, each `from` in the file exactly once. */
+function swap(pairs) {
+  return function (src) {
+    pairs.forEach(function (p) {
+      var n = src.split(p[0]).length - 1;
+      if (n !== 1) throw new Error('app-sequence: a control\'s text is in the file ' + n + ' times: ' + p[0].slice(0, 70));
+      src = src.replace(p[0], function () { return p[1]; });
+    });
+    return src;
+  };
+}
+/** The six buttons and the rows that show, as they are laid out now. */
+function stepSizes(t) {
+  return t.eval(function () {
+    function px(v) { return Math.round(v * 10) / 10; }
+    return {
+      wide: window.innerWidth, why: !document.getElementById('long-why').hidden,
+      buttons: Array.prototype.map.call(document.querySelectorAll('#seq button'), function (b) {
+        var r = b.getBoundingClientRect();
+        return { seq: b.dataset.seq, w: px(r.width), h: px(r.height), shown: b.offsetParent !== null };
+      }),
+      rows: Array.prototype.map.call(document.querySelectorAll('#seq .row:not([hidden])'), function (el) { return px(el.getBoundingClientRect().height); })
+    };
+  });
+}
+/**
+ * The Custom sheet's steppers, measured on a page of their own (o.open: a copy with one thing broken, for a control):
+ * the buttons' sizes, what each step writes, a hold, its lift and a click alone straight after, and a hold that ends
+ * off the button, with a key after it and with a tap at once.
+ */
+async function steppers(env, o) {
+  var t = await env.open((o && o.open) || {});
+  function rest() { return t.eval(function () { return parseInt(document.getElementById('rest-out').textContent, 10) || 0; }); }
+  /** A click alone on a stepper's button, n times: no press of a finger before it (a screen reader's press, a key's). */
+  function press(sel, n) {
+    return t.eval(function (a) { var el = document.querySelector('#seq [data-seq="' + a[0] + '"]'); for (var i = 0; i < a[1]; i++) el.click(); }, [sel, n || 1]);
+  }
+  function centre(sel) {
+    return t.page.$eval('#seq [data-seq="' + sel + '"]', function (el) { var r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
+  }
+  function events() { return t.eval(function () { var e = window.__step.ev; window.__step.ev = []; return e; }); }
+  try {
+    var m = { size: [] };
+    await t.page.tap('#pill-custom');
+    await sleep(800);
+    // every press on the page as it arrives, before the app has heard of it, with the rest's value then
+    await t.eval(function () {
+      var w = window.__step = { ev: [] };
+      ['pointerdown', 'pointerup', 'pointercancel', 'click'].forEach(function (type) {
+        document.addEventListener(type, function (e) {
+          var b = e.target.closest ? e.target.closest('#seq button') : null;
+          w.ev.push({ type: type, on: b ? b.dataset.seq : '', rest: parseInt(document.getElementById('rest-out').textContent, 10) || 0, at: Math.round(performance.now()) });
+        }, true);
+      });
+    });
+
+    // SIZE: a rest of 1 min shows all three rows; one round ("with 2 rounds or more" under Long break), then two
+    await press('rest:1');
+    await sleep(250);
+    m.size.push(await stepSizes(t));
+    await press('rounds:1');
+    await sleep(250);
+    m.size.push(await stepSizes(t));
+
+    // LIVE: what each step writes under #seq (a write of the same words is a write: the text is taken out and put in)
+    m.live = await t.eval(function () {
+      var mo = new MutationObserver(function () {});
+      mo.observe(document.getElementById('seq'), { childList: true, characterData: true, subtree: true });
+      function said() { return ['rest-out', 'rounds-out', 'long-out'].map(function (id) { return document.getElementById(id).textContent; }).join(' / '); }
+      var out = ['rest:1', 'rounds:1', 'long:1', 'long:1', 'rest:-1', 'rounds:-1', 'rounds:-1', 'rounds:-1', 'rounds:1', 'long:-1', 'long:-1', 'long:-1'].map(function (sel) {
+        document.querySelector('#seq [data-seq="' + sel + '"]').click();
+        var ids = mo.takeRecords().map(function (r) { var el = r.target.nodeType === 1 ? r.target : r.target.parentNode; return el.id || el.tagName; });
+        return [sel, ids.sort().join(' + ') || 'nothing', said()];
+      });
+      mo.disconnect();
+      return out;
+    });
+
+    // HOLD: + held for 1.15 s and lifted on the button (its click follows); and in the page's next turn after that
+    // click, a click alone on − (a key or a screen reader pressed straight after the lift: within the hold's time)
+    await press('rest:1', 2);
+    var plus = await centre('rest:1'), minus = await centre('rest:-1');
+    var from = await rest();
+    await t.eval(function () {
+      var w = window.__step;
+      w.key = null;
+      document.addEventListener('click', function once(e) {
+        var b = e.target.closest ? e.target.closest('#seq button') : null;
+        if (!b || b.dataset.seq !== 'rest:1') return;
+        document.removeEventListener('click', once);
+        setTimeout(function () {
+          var out = document.getElementById('rest-out');
+          w.key = { click: parseInt(out.textContent, 10) || 0 };      // (the hold's click has reached the app)
+          document.querySelector('#seq [data-seq="rest:-1"]').click();
+          w.key.after = parseInt(out.textContent, 10) || 0;
+        }, 0);
+      });
+    });
+    await events();
+    await t.touch.down(plus.x, plus.y);
+    await sleep(1150);
+    await t.touch.up();
+    try { await t.page.waitForFunction(function () { return !!window.__step.key; }, null, { timeout: 1500, polling: 10 }); } catch (e) {}
+    await sleep(150);
+    var ev = await events(), up = -1, alone = -1;
+    ev.forEach(function (e, i) {
+      if (e.type === 'pointerup' && e.on === 'rest:1' && up < 0) up = i;
+      if (e.type === 'click' && e.on === 'rest:-1' && up >= 0 && alone < 0) alone = i;
+    });
+    var key = await t.eval(function () { return window.__step.key; });
+    m.hold = up < 0 || alone < 0 || !key ? null : {
+      from: from, lift: ev[up].rest, click: key.click, key: key.after, gap: ev[alone].at - ev[up].at,
+      clicks: ev.slice(up, alone).filter(function (e) { return e.type === 'click' && e.on === 'rest:1'; }).length
+    };
+    m.holdEvents = ev.map(function (e) { return e.type + (e.on ? ' ' + e.on : ''); }).join(', ');
+
+    // OFF: + held, the finger slid away to the left and lifted there; then, with no press of a finger before them,
+    // Enter and Space on − and a click alone (what a screen reader's press is)
+    var before = await rest();
+    await t.touch.down(plus.x, plus.y);
+    await sleep(900);
+    for (var i = 1; i <= 3; i++) { await t.touch.move(plus.x - 50 * i, plus.y); await sleep(60); }
+    await t.touch.up();
+    await sleep(STEP_LIFT + 200);
+    ev = await events();
+    m.off = { from: before, held: await rest(), clicks: ev.filter(function (e) { return e.type === 'click'; }).length,
+              ended: ev.filter(function (e) { return e.type !== 'pointerdown'; }).map(function (e) { return e.type; }).join(', ') || 'nothing' };
+    await t.page.focus('#seq [data-seq="rest:-1"]');
+    await t.page.keyboard.press('Enter');
+    await sleep(150);
+    m.off.enter = await rest();
+    await t.page.keyboard.press('Space');
+    await sleep(150);
+    m.off.space = await rest();
+    await press('rest:-1');
+    await sleep(150);
+    m.off.reader = await rest();
+
+    // TAP: + held and slid away once more, and − tapped at once, within the hold's time: the tap's own press of
+    // a finger forgets the hold, so its click is a press
+    before = await rest();
+    await events();
+    await t.touch.down(plus.x, plus.y);
+    await sleep(900);
+    await t.touch.move(plus.x - 60, plus.y);
+    await t.touch.move(plus.x - 150, plus.y);
+    await t.touch.up();
+    await t.touch.tap(minus.x, minus.y, 40);
+    await sleep(300);
+    ev = await events();
+    var end = -1, down = -1;
+    ev.forEach(function (e, i) {
+      if ((e.type === 'pointercancel' || e.type === 'pointerup') && e.on === 'rest:1' && end < 0) end = i;
+      if (e.type === 'pointerdown' && e.on === 'rest:-1' && end >= 0 && down < 0) down = i;
+    });
+    m.tap = end < 0 || down < 0 ? null : {
+      from: before, held: ev[down].rest, after: await rest(), gap: ev[down].at - ev[end].at, ended: ev[end].type,
+      clicks: ev.slice(end, down).filter(function (e) { return e.type === 'click'; }).length
+    };
+    m.tapEvents = ev.map(function (e) { return e.type + (e.on ? ' ' + e.on : ''); }).join(', ');
+
+    // SIZE again on the narrowest phone (320 x 568), two rounds and then one
+    await t.page.setViewportSize({ width: 320, height: 568 });
+    await sleep(400);
+    m.size.push(await stepSizes(t));
+    await press('rounds:-1');
+    await sleep(250);
+    m.size.push(await stepSizes(t));
+    m.errors = t.errors.slice();
+    return m;
+  } finally { await t.close(); }
+}
+/** What `steppers` measured, check by check: { size, live, lift, key, tap, off, errors }, each { ok, detail }. */
+function stepOk(m) {
+  function few(list) { return list.slice(0, 3).join('; ') + (list.length > 3 ? '; and ' + (list.length - 3) + ' more' : ''); }
+  var small = [], rows = [];
+  m.size.forEach(function (q) {
+    var where = q.wide + ' px wide, ' + (q.why ? 'one round' : 'two rounds');
+    if (q.buttons.length !== 6) small.push(where + ': ' + q.buttons.length + ' buttons');
+    q.buttons.forEach(function (b) { if (!b.shown || !(b.w >= 44 && b.h >= 44)) small.push(where + ': ' + b.seq + ' ' + (b.shown ? b.w + ' x ' + b.h : 'not shown')); });
+    if (q.rows.length !== 3 || !q.rows.every(function (h) { return Math.abs(h - 52) <= 0.5; })) rows.push(where + ': rows ' + q.rows.join(', ') + ' px high');
+  });
+  var widths = m.size.map(function (q) { return q.wide + (q.why ? '/1' : '/2'); }).join();
+  var b0 = m.size[0].buttons[0] || {};
+  // (from rest 1 min, 2 rounds, no long break)
+  var want = [['rest:1', 'rest-out', '2 min / 2 / Off'], ['rounds:1', 'rounds-out', '2 min / 3 / Off'], ['long:1', 'long-out', '2 min / 3 / 1 min'],
+              ['long:1', 'long-out', '2 min / 3 / 2 min'], ['rest:-1', 'rest-out', '1 min / 3 / 2 min'], ['rounds:-1', 'rounds-out', '1 min / 2 / 2 min'],
+              ['rounds:-1', 'long-out + rounds-out', '1 min / 1 / Off'], ['rounds:-1', 'nothing', '1 min / 1 / Off'], ['rounds:1', 'long-out + rounds-out', '1 min / 2 / 2 min'],
+              ['long:-1', 'long-out', '1 min / 2 / 1 min'], ['long:-1', 'long-out', '1 min / 2 / Off'], ['long:-1', 'nothing', '1 min / 2 / Off']];
+  var wrong = m.live.filter(function (q, i) { return !want[i] || q.join('|') !== want[i].join('|'); });
+  var h = m.hold, f = m.off, p = m.tap;
+  return {
+    size: { ok: widths === '390/1,390/2,320/2,320/1' && !small.length && !rows.length,
+            detail: few(small.concat(rows)) || 'all six ' + b0.w + ' x ' + b0.h + ' px, the rows ' + m.size[0].rows.join(', ') + ' px high (' + widths + ')' },
+    live: { ok: m.live.length === want.length && !wrong.length,
+            detail: few(wrong.map(function (q) { return q[0] + ' wrote ' + q[1] + ' (' + q[2] + ')'; })) || m.live.length + ' steps, each wrote what it changed' },
+    lift: { ok: !!h && h.lift >= h.from + 3 && h.clicks === 1 && h.click === h.lift,
+            detail: h ? h.from + ' min, ' + h.lift + ' as the finger lifted, ' + h.click + ' after its click (' + h.clicks + ' of them)' : 'no lift, click and press seen: ' + m.holdEvents },
+    key: { ok: !!h && h.key === h.click - 1,
+           detail: h ? h.click + ' min, ' + h.key + ' after a click alone on − ' + h.gap + ' ms after the lift' : 'no lift, click and press seen: ' + m.holdEvents },
+    tap: { ok: !!p && p.held > p.from && p.clicks === 0 && p.after === p.held - 1,
+           detail: p ? p.from + ' min, ' + p.held + ' held (it ended with ' + p.ended + ', ' + p.clicks + ' clicks), ' + p.after + ' after a tap on − ' + p.gap + ' ms later' : 'no hold\'s end and tap seen: ' + m.tapEvents },
+    off: { ok: f.held > f.from && f.clicks === 0 && f.enter === f.held - 1 && f.space === f.held - 2 && f.reader === f.held - 3,
+           detail: f.from + ' min, ' + f.held + ' held (it ended with ' + f.ended + ', ' + f.clicks + ' clicks); ' + ((STEP_LIFT + 200) / 1000) + ' s on, Enter on −: ' + f.enter +
+                   ', Space: ' + f.space + ', a click alone: ' + f.reader },
+    errors: { ok: m.errors.length === 0, detail: m.errors.slice(0, 3).join(' | ') }
+  };
+}
+async function testStep(s, env) {
+  var v = stepOk(await steppers(env));
+  s.check('STEP: all six stepper buttons are 44 by 44 px at least, at 390 px wide and at 320, with one round and with two; their rows 52 px high, as they were', v.size.ok, v.size.detail);
+  s.check('STEP: a step writes only the value it changed, once (a live value is read aloud whenever it is written): the rest\'s, the rounds\' or the long break\'s alone; the long break\'s too where Rounds turns it off or back on; nothing at the end of a range',
+          v.live.ok, v.live.detail);
+  s.check('STEP: the click that ends a hold steps no further', v.lift.ok, v.lift.detail);
+  s.check('STEP: ... and it is one click: a press with no finger before it (a key, a screen reader), straight after it, is one step', v.key.ok, v.key.detail);
+  s.check('STEP: after a hold that ends off the button (the finger slid away, no click follows), the next press from a keyboard (Enter, then Space) and from a screen reader (a click alone) each step as usual',
+          v.off.ok, v.off.detail);
+  s.check('STEP: ... and after such a hold a tap at once is one step', v.tap.ok, v.tap.detail);
+  s.check('STEP: no page or console errors', v.errors.ok, v.errors.detail);
+
+  // the controls: each a copy with one thing broken, which must fail its check
+  async function control(label, part, file, pairs) {
+    var c = null, why = '';
+    try { c = stepOk(await steppers(env, { open: { routes: [broken(env, file, swap(pairs))] } })); }
+    catch (e) { why = 'the copy could not be measured: ' + String(e && e.message || e).split('\n')[0]; }
+    var bad = c ? Object.keys(c).filter(function (k) { return !c[k].ok; }) : [];
+    var hit = bad.indexOf(part) >= 0;
+    s.check('STEP control: ' + label, hit, why || (hit ? 'fails as it must: ' + c[part].detail : 'PASSES; failing only ' + (bad.join(', ') || 'nothing')));
+  }
+  await control('a style sheet whose stepper buttons are 40 px high (as up to 1.25.0) fails the size', 'size', 'styles.css',
+                [['width: 44px; height: 44px; border-radius: 12px;', 'width: 44px; height: 40px; border-radius: 12px;']]);
+  await control('a style sheet that keeps 6 px above and below the taller buttons has rows of 56 px', 'size', 'styles.css',
+                [['#seq .row { min-height: 52px; padding: 4px 8px 4px 14px; }', '#seq .row { min-height: 52px; padding: 6px 8px 6px 14px; }']]);
+  await control('a copy that writes all three values at every step (as up to 1.25.0) is found out', 'live', 'app.js',
+                [['if (out.textContent !== text) out.textContent = text;', 'out.textContent = text;']]);
+  await control('a copy that forgets a hold at once steps again at its lift', 'lift', 'app.js', [['var STEP_LIFT = 700;', 'var STEP_LIFT = 0;']]);
+  await control('a copy whose click does not forget the hold (every click within the hold\'s time is taken for its lift) loses a key pressed straight after the lift', 'key', 'app.js',
+                [['var lift = performance.now() - stepHeldAt < STEP_LIFT;\n    stepHeldAt = -1e9;', 'var lift = performance.now() - stepHeldAt < STEP_LIFT;']]);
+  await control('a copy whose press of a finger does not forget the hold before it loses a tap straight after a hold that ended off the button', 'tap', 'app.js',
+                [['clearTimeout(stepTimer);\n    stepHeldAt = -1e9;', 'clearTimeout(stepTimer);']]);
+  // (1.25.0's flag: set by a held step, cleared by the next press of a finger or the next click)
+  await control('a copy that remembers a hold by a flag until the next click (as up to 1.25.0) loses the next press from a keyboard', 'off', 'app.js',
+                [['var stepTimer = 0, stepHeldAt = -1e9;', 'var stepTimer = 0, stepRan = false;'],
+                 ['clearTimeout(stepTimer);\n    stepHeldAt = -1e9;', 'clearTimeout(stepTimer);\n    stepRan = false;'],
+                 ['stepHeldAt = performance.now(); stepDraft(b);', 'stepRan = true; stepDraft(b);'],
+                 ['var lift = performance.now() - stepHeldAt < STEP_LIFT;\n    stepHeldAt = -1e9;', 'var lift = stepRan;\n    stepRan = false;']]);
 }
 
 /* ---------------------------------------------------------------------- */
@@ -1242,7 +1520,7 @@ async function testGap(s, env) {
   var s = new H.Suite('app-sequence');
   var env = await H.start();
   var only = env.args.only;
-  var tests = [['ui', testUi], ['run', testRun], ['phase', testPhase], ['clock', testClock], ['reload', testReload], ['calm', testCalm], ['review', testReview], ['again', testAgain], ['gap', testGap]];
+  var tests = [['ui', testUi], ['step', testStep], ['run', testRun], ['phase', testPhase], ['clock', testClock], ['reload', testReload], ['calm', testCalm], ['review', testReview], ['again', testAgain], ['gap', testGap]];
   for (var i = 0; i < tests.length; i++) {
     if (only && only !== tests[i][0]) continue;
     try {

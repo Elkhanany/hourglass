@@ -100,9 +100,9 @@ deep-water teal.
   the device's own spatial audio for this app.
 - **Zen.** Spread two fingers on the screen, tap the Zen button (four corners),
   or double-click the background with a mouse, and the controls fade while the
-  glass grows to fill the window. Pinch, `Esc` or another double-click to come
-  back. Nothing else changes the view: not a tap, not playing with the glass,
-  not time.
+  glass grows to fill the window. Pinch, the Zen button again, `Esc` or another
+  double-click to come back. Nothing else changes the view: not a tap on the
+  glass, not playing with it, not time.
 - **Light and dark.** The moon button turns the app to a light look on paper
   white and back; Tune can also follow the device's own setting, or be light
   from 7:00 to 19:00.
@@ -148,10 +148,13 @@ deep-water teal.
 | A named pattern | **Patterns**: tap a name to set it, a **?** to read about it | `Esc` folds a card, then closes the sheet |
 | Work and rest | **Custom** (or tap the time): *Then rest* 1 to 60 min, *Rounds* 1 to 12, *Long break* 1 to 60 min. The glass stands through a rest; **Flip** goes back to work. **Tune**, Sound, *At rest*: Softer or Birds | |
 | Zen: the glass fills the window | Spread two fingers, the Zen button, or double-click the background (mouse, pen) | |
-| Back from Zen | Pinch two fingers together, or double-click the background | `Esc` |
+| Back from Zen | Pinch two fingers together, the Zen button again (dim where it was; unseen in Full Zen, and still there), or double-click the background | `Esc` |
 | Light or dark | The moon button (a sun in the light look); **Tune**, Glass, *Background* | |
 | Mute | Speaker icon | `M` |
 | Sand, glass, sound and time: sand, shape, frame and its finish, ambience, the bowl, motion, breathing, screen | **Tune** (four tabs) | arrow keys between the tabs and in a set of choices |
+| Which sand runs and why, *Try again* after a start of Real sand that failed, and a report to copy | **Tune**, Sand, the version line at the foot (*Sand engine*) | `Tab` to the words, then the arrow keys; `Esc` goes back to Tune |
+| The version, the licence, where the source is, and the licence notices of the sand engine | **Tune**, Sand, *About and licences* at the foot | `Tab` to the words, then the arrow keys; `Esc` goes back to Tune |
+| What the glass is for and everything it answers to, on one page | **Tune**, Sand, *How it works* at the foot | `Tab` to the words, then the arrow keys; `Esc` goes back to Tune |
 
 ## Documents
 
@@ -164,16 +167,24 @@ deep-water teal.
   sand engine must provide, and how to add a sand, a shape, a sound or a
   setting.
 - [Architecture](docs/architecture.md): the files, the offline cache,
-  running and deploying it, the release checklist, the standing decisions.
+  running and deploying it, the release checklist, the parked branches, the
+  standing decisions.
 - [Tests](docs/testing.md): every suite, how to run them, and the sand lab.
+  The full runs are written down in [Test runs](docs/test-runs.md).
 - [Real sand: the design](docs/design/real-sand.md): the GPU sand in the app,
   section by section.
 - [Settings: the design](docs/design/settings.md): the settings' steps as
-  they are built, starting with Real sand as the default.
+  they are built: Tune's four tabs, the Sound and the Time tab's rows, and
+  Real sand as the default.
+- [The bridge](docs/design/bridge.md): the contract between the page and
+  the native shell of a store app: every message and field, both ways.
+- [Changelog](CHANGELOG.md): every release, newest first, and what it
+  changed on the phone.
 
 ## License
 
 GPL-3.0-or-later. See `LICENSE`. Where a file's header says GPL-3.0, it
 means this licence: version 3 or, at your option, any later version. The GPU
 sand's solver keeps the MIT and BSD-3-Clause notices of the work it is
-derived from (`realsand/LICENSES.md`).
+derived from (`realsand/LICENSES.md`); the app shows them in full in
+**Tune**, under *About and licences*.

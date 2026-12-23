@@ -7,6 +7,11 @@ and a phone test page that measures what the engine costs beside Real sand. Noth
 the app yet. This file says what step 1 built where it differs from or adds to the plan, how the
 stills are drawn again, and what the checks hold. Where it and the code disagree, the code is right.
 
+Three unmerged branches hold later work on this lab: test page 6 (its bursts sized to the device),
+frame-rate page 5, and round 3 of the 3D sand trial. They are parked until after the store release;
+[Parked branches](../architecture.md#parked-branches) says what each holds and its state. Until test
+page 6 lands, the test page on `main` (`lab/light/index.html`) is not to be run on a phone.
+
 ## 1. Where things are
 
 | Path | What |

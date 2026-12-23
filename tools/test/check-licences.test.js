@@ -22,12 +22,27 @@
  * still say GPL-3.0: they change with the next engine build (docs/architecture.md,
  * "Releasing", rule 3), the README says what they mean until then, and this check counts them
  * without failing.
- * Each rule has its control: the same check on a table or a tree that breaks it must fail.
+ * The notices. Smoosh's MIT licence and EA's BSD-3-Clause ask that their copyright line and
+ * their text go with every copy. The file has them, and so has the app, in a sheet a person can
+ * open (Tune, "About and licences"), since nobody can open a file of an installed app. So:
+ *  - each licence the table names for an original (MIT, BSD-3-Clause) has one notice in the
+ *    file: a heading that names it, then its text in a fence, with a copyright line and the
+ *    licence's own words whole (each part of the licence begins and ends as it does, in
+ *    order, and the count of its words is the licence's);
+ *  - the sheet shows them: app.js's "About and licences" section is run here as it is, on a
+ *    stand-in page, its link tapped, and the notices in what it built are the file's, the same
+ *    names in the same order, word for word (white space apart);
+ *  - the sheet names the release's tag in the source, "v" and the version, and that version
+ *    is index.html's hourglass-version, which is sw.js's VERSION: it is read where the version
+ *    line reads it, never typed (on a page of another version the sheet names that one). The
+ *    link beside it goes to the repository's own page, not to a tag's, and opens outside the app.
+ * Each rule has its control: the same check on a table, a tree or a copy of app.js that breaks
+ * it must fail.
  *
  *   node tools/test/check-licences.test.js
  */
 'use strict';
-var fs = require('fs'), path = require('path');
+var fs = require('fs'), path = require('path'), vm = require('vm');
 var paths = require('./lib/paths.js');
 var ROOT = paths.ROOT, TABLE = 'realsand/LICENSES.md', DIRS = ['realsand', 'lab/sand'];
 var count = 0, failures = 0;
@@ -172,6 +187,234 @@ var lightOwn = OWN.filter(function (f) { return f.indexOf('lab/light/') === 0; }
 var c8 = licenceIn(OWN, function (f) { return f === 'lab/light/stills.mjs' ? '/*\n * License: GPL-3.0.\n */\n' : textOf(f); });
 check(lightOwn.length >= 15 && lightStated.length >= 12 && added(c8.bare, bareOnes).length === 1 && /^lab\/light\/stills\.mjs line 2: /.test(added(c8.bare, bareOnes)[0]),
   '... the light lab\'s ' + lightOwn.length + ' files are among them (' + lightStated.length + ' state the licence), and one of them with the bare GPL-3.0 is found (control)', added(c8.bare, bareOnes).join('; '));
+
+/* ---- the notices: whole in the file, and shown by the app ---- */
+function words(t) { return String(t).replace(/\s+/g, ' ').trim(); }
+/** The notices of a LICENSES.md: every heading followed by a fenced text: [{ name, text }], the text's white space made single spaces. */
+function noticesOf(md) {
+  var out = [], re = /^## +(.+?) *\n+```[^\n]*\n([\s\S]*?)\n```/gm, m;
+  while ((m = re.exec(md))) out.push({ name: m[1], text: words(m[2]) });
+  return out;
+}
+// What each licence's own words are, as far as this check needs them: what stands before its copyright line
+// and right after it, the words each of its parts begins and ends with, in order, and how many words it has
+// without the copyright line. (The parts between are held by the count, and by the second copy in app.js.)
+var LICENCES = [
+  { id: 'MIT', head: /\bMIT\b/, before: 'MIT License', after: 'Permission is hereby granted, free of charge, to any person obtaining a copy', count: 164, parts: [
+    'MIT License',
+    'Permission is hereby granted, free of charge, to any person obtaining a copy',
+    'subject to the following conditions:',
+    'The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.',
+    'THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED,',
+    'IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,',
+    'OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.'] },
+  { id: 'BSD-3-Clause', head: /\bBSD-3-Clause\b/, before: '', after: 'Redistribution and use in source and binary forms, with or without modification,', count: 217, parts: [
+    'Redistribution and use in source and binary forms, with or without modification,',
+    'are permitted provided that the following conditions are met:',
+    '1. Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.',
+    '2. Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer',
+    'in the documentation and/or other materials provided with the distribution.',
+    '3. Neither the name of',
+    'may be used to endorse or promote products derived from this software without specific prior written permission.',
+    'THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES,',
+    'ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES',
+    'EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.'] }
+];
+/** What a notice lacks of licence L: [] when it has its copyright line and the licence's words whole. */
+function noticeLacks(text, L) {
+  var out = [], t = words(text), at = t.indexOf(L.after), line = at >= L.before.length && t.indexOf(L.before) === 0 ? t.slice(L.before.length, at).trim() : null, from = 0;
+  if (line === null) out.push('does not begin "' + (L.before ? L.before + ', ' : '') + 'Copyright ..., ' + L.after.slice(0, 30) + '..."');
+  else if (!/^Copyright \(c\) \d{4} \S.*\S$/.test(line)) out.push('its copyright line is "' + line + '"');
+  L.parts.forEach(function (part) {
+    var i = t.indexOf(part, from);
+    if (i < 0) out.push((t.indexOf(part) < 0 ? 'lacks' : 'has out of its place') + ' "' + (part.length > 60 ? part.slice(0, 57) + '...' : part) + '"');
+    else from = i + part.length;
+  });
+  var last = L.parts[L.parts.length - 1], n = (line ? words(t.replace(line, ' ')) : t).split(' ').length;
+  if (t.slice(-last.length) !== last) out.push('does not end "...' + last.slice(-40) + '"');
+  if (n !== L.count) out.push('has ' + n + ' words without its copyright line, where the licence has ' + L.count);
+  return out;
+}
+/** The licences the table's third column names for the originals (the GPL is this project's own: LICENSE, at the root). */
+function namedLicences(md) {
+  var col = rows(md).map(function (r) { return r.cells[2]; }).join(' | ');
+  return LICENCES.filter(function (L) { return L.head.test(col); });
+}
+/** What is wrong with a LICENSES.md's notices: each licence its table names has one, whole; and no fenced text stands under a heading that names none of them. */
+function fileProblems(md) {
+  if (md === null) return [NOTHING];
+  var ns = noticesOf(md), out = [], named = namedLicences(md);
+  if (named.length !== LICENCES.length) out.push('the table names ' + (named.map(function (L) { return L.id; }).join(', ') || 'no licence') + ' for the originals, not ' + LICENCES.map(function (L) { return L.id; }).join(' and '));
+  LICENCES.forEach(function (L) {
+    var mine = ns.filter(function (n) { return L.head.test(n.name); });
+    if (mine.length !== 1) { out.push(L.id + ': ' + (mine.length || 'no') + ' notice' + (mine.length > 1 ? 's' : '') + ' under a heading that names it'); return; }
+    noticeLacks(mine[0].text, L).forEach(function (x) { out.push('"' + mine[0].name + '" ' + x); });
+  });
+  ns.forEach(function (n) { if (!LICENCES.some(function (L) { return L.head.test(n.name); })) out.push('"' + n.name + '" is a notice of none of them'); });
+  return out;
+}
+var FILE_NOTICES = noticesOf(MD), fp = fileProblems(MD);
+check(fp.length === 0 && FILE_NOTICES.length === 2, TABLE + ' has the full text of each licence its table names for an original, with its copyright line: ' +
+  FILE_NOTICES.map(function (n) { return '"' + n.name + '" (' + n.text.split(' ').length + ' words)'; }).join(', '), fp.join('; '));
+// controls: the file with a notice gone, cut short, without its copyright line, with a part taken out of the middle, and with its heading no longer naming the licence
+// (a control whose own change finds nothing to change, its text gone from the file, gives null: its check then fails, saying so)
+var NOTHING = 'THE CONTROL\'S OWN CHANGE CHANGED NOTHING (the text it changes is no longer there)';
+function cut(md, from, to) { var out = md.replace(from, to); return out === md ? null : out; }
+var f1 = fileProblems(cut(MD, /## Smoosh: MIT License\n+```\n[\s\S]*?\n```\n/, '')),
+    f2 = fileProblems(cut(MD, /\nTHIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS[^\n]*\n/, '\n')),
+    f3 = fileProblems(cut(MD, 'Copyright (c) 2024 Alex Birch & Erik Sombroek\n\n', '')),
+    f4 = fileProblems(cut(MD, 'FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. ', '')),
+    f5 = fileProblems(cut(MD, '## EA PB-MPM: BSD-3-Clause', '## EA PB-MPM')),
+    f6 = fileProblems(cut(MD, 'Copyright (c) 2024 Electronic Arts Inc. All rights reserved.', '(c) Electronic Arts'));
+check(f1.length === 1 && /^MIT: no notice/.test(f1[0]) && f2.length >= 2 && f2.every(function (x) { return /^"EA PB-MPM: BSD-3-Clause" /.test(x); }) && /does not end/.test(f2.join()) &&
+      f3.length === 1 && /Smoosh.*copyright line|Smoosh.*does not begin/.test(f3[0]) && f4.length === 1 && /has 157 words/.test(f4[0]) &&
+      f5.length === 2 && /^BSD-3-Clause: no notice/.test(f5[0]) && /is a notice of none/.test(f5[1]) && f6.length === 1 && /its copyright line is/.test(f6[0]),
+  '... a file without the MIT notice, with the BSD disclaimer cut off, without Smoosh\'s copyright line, with seven words gone from the middle of the MIT text, with a heading that no longer names its licence, and with EA\'s copyright line no copyright line, each fails with its own findings (control)',
+  [f1, f2, f3, f4, f5, f6].map(function (f, i) { return (i + 1) + ': ' + (f.join(', ') || 'NOTHING FOUND'); }).join(' | '));
+
+/* the sheet: app.js's own code, run on a stand-in page */
+/** A banner's section of app.js: from the line that opens its banner to the line before the next banner. */
+function section(src, title) {
+  var lines = src.split('\n'), open = /^\s*\/\* =+\s*$/, at = [];
+  lines.forEach(function (l, i) { if (i > 0 && open.test(lines[i - 1]) && l.replace(/^\s*\*\s+/, '').trim() === title) at.push(i - 1); });
+  if (at.length !== 1) throw new Error('app.js has ' + (at.length || 'no') + ' section titled "' + title + '"');
+  var end = at[0] + 2;
+  while (end < lines.length && !open.test(lines[end])) end++;
+  return lines.slice(at[0], end).join('\n') + '\n';
+}
+/** One function of app.js's top level (two spaces in), as text. */
+function fnText(src, name) {
+  var m = new RegExp('\\n  function ' + name + '\\([^)]*\\) \\{\\n[\\s\\S]*?\\n  \\}\\n').exec(src);
+  if (!m) throw new Error('app.js has no function ' + name + ' to run');
+  return m[0];
+}
+/** A stand-in element: what the sheet's code asks of one (a class, attributes, children, its words). */
+function El(tag) { this.tagName = String(tag).toUpperCase(); this.className = ''; this.attrs = {}; this.children = []; this.own = ''; }
+El.prototype.appendChild = function (c) { this.children.push(c); return c; };
+El.prototype.setAttribute = function (k, v) { this.attrs[k] = String(v); };
+Object.defineProperty(El.prototype, 'textContent', {
+  get: function () { return this.own + this.children.map(function (c) { return c.textContent; }).join(''); },
+  set: function (v) { this.children = []; this.own = String(v); }
+});
+function all(el, test, out) {
+  out = out || [];
+  (el.children || []).forEach(function (c) { if (c instanceof El) { if (test(c)) out.push(c); all(c, test, out); } });
+  return out;
+}
+/**
+ * The About sheet as app.js builds it: its "About and licences" section (with the two functions it
+ * takes from elsewhere in app.js, patEl and pageVersion, as they are) run on a stand-in page whose
+ * hourglass-version is `version`, and its link tapped. What the sheet then holds:
+ * { blocks, notices: [{ name, text }], text, links: [{ href, target, rel, text }], opened, focusable }.
+ */
+function aboutBuilt(appSrc, version) {
+  var body = new El('div'), taps = [], opened = [];
+  var page = {
+    document: {
+      createElement: function (t) { return new El(t); },
+      createTextNode: function (t) { return { textContent: String(t) }; },
+      querySelector: function (q) { return /hourglass-version/.test(q) ? { getAttribute: function (k) { return k === 'content' ? version : null; } } : null; }
+    },
+    sheetAbout: { id: 'sheet-about', querySelector: function (q) { return q === '.about-body' ? body : null; } },
+    aboutOpen: { addEventListener: function (type, fn) { if (type === 'click') taps.push(fn); } },
+    buzz: function () {}, openSheet: function (el) { opened.push(el && el.id); }, tuneBody: { scrollTop: 0 }
+  };
+  vm.runInNewContext('(function () {\n' + fnText(appSrc, 'patEl') + fnText(appSrc, 'pageVersion') + section(appSrc, 'About and licences') + '\n})();', page, { filename: 'app.js (About and licences)' });
+  if (taps.length !== 1) throw new Error('the section gives its link ' + taps.length + ' click listeners');
+  taps[0]();
+  taps[0]();                                           // (opened again: built once)
+  return {
+    blocks: body.children.map(function (b) { return b.attrs['data-block'] || ''; }),
+    notices: all(body, function (e) { return e.className === 'about-notice'; }).map(function (n) {
+      return { name: n.children.length ? words(n.children[0].textContent) : '', text: words(n.children.slice(1).map(function (c) { return c.textContent; }).join(' ')) };
+    }),
+    text: words(body.children.map(function (b) { return b.textContent; }).join(' ')),
+    links: all(body, function (e) { return e.tagName === 'A'; }).map(function (a) { return { href: a.href, target: a.target, rel: a.rel, text: a.textContent }; }),
+    opened: opened
+  };
+}
+/** How a sheet's notices differ from a file's: [] when they are the same names in the same order, word for word. */
+function sheetDiffers(built, fileNotices) {
+  var out = [];
+  if (built.notices.length !== fileNotices.length) out.push('the sheet shows ' + built.notices.length + ' notices, the file has ' + fileNotices.length);
+  fileNotices.forEach(function (f, i) {
+    var b = built.notices[i];
+    if (!b) return;
+    if (b.name !== f.name) out.push('notice ' + (i + 1) + ' is named "' + b.name + '" in the sheet, "' + f.name + '" in the file');
+    if (b.text !== f.text) {
+      var x = b.text.split(' '), y = f.text.split(' '), k = 0;
+      while (k < x.length && k < y.length && x[k] === y[k]) k++;
+      out.push('"' + f.name + '": the sheet has ' + x.length + ' words, the file ' + y.length + '; they part at word ' + (k + 1) + ' ("' + (x[k] || '(the end)') + '" for "' + (y[k] || '(the end)') + '")');
+    }
+  });
+  return out;
+}
+var APP = textOf('app.js'), META = paths.attr((/<meta\b[^>]*\bname=["']?hourglass-version["']?[^>]*>/i.exec(textOf('index.html')) || [''])[0], 'content');
+var swBox = { self: { addEventListener: function () {}, location: { origin: 'http://x' } }, URL: URL };
+vm.runInNewContext(textOf('sw.js'), swBox);
+var VERSION = String(swBox.VERSION);
+var built = null, builtWhy = '';
+try { built = aboutBuilt(APP, META); } catch (e) { builtWhy = String(e && e.message || e).split('\n')[0]; }
+var sd = built ? sheetDiffers(built, FILE_NOTICES) : [builtWhy];
+check(!!built && sd.length === 0 && built.notices.length === 2 && built.opened.join() === 'sheet-about,sheet-about',
+  'the sheet app.js builds (its "About and licences" section run on a stand-in page, its link tapped) shows the file\'s notices, the same names in the same order, word for word' +
+  (built ? ': ' + built.notices.map(function (n) { return '"' + n.name + '"'; }).join(', ') + ', after the blocks ' + built.blocks.join(', ') : ''), sd.join('; '));
+// controls: copies of app.js with a notice gone from its table, a word changed, a paragraph gone, and a sheet that
+// leaves the texts out though the table has them; and the file changed where app.js is not
+function appCopy(from, to) { var out = APP.replace(from, to); return out === APP ? null : out; }
+function differs(src, notices) {
+  if (src === null || notices === null) return [NOTHING];
+  try { return sheetDiffers(aboutBuilt(src, META), notices || FILE_NOTICES); } catch (e) { return ['could not be built: ' + String(e && e.message || e).split('\n')[0]]; }
+}
+var yearMd = cut(MD, 'Copyright (c) 2024 Alex Birch & Erik Sombroek', 'Copyright (c) 2025 Alex Birch & Erik Sombroek');
+var s1 = differs(appCopy(/,\n    \{ name: 'EA PB-MPM: BSD-3-Clause', text: \[\n[\s\S]*?\n    \] \}\n  \];/, '\n  ];')),
+    s2 = differs(appCopy('WARRANTIES OF MERCHANTABILITY, FITNESS', 'WARRANTIES OF MERCHANTIBILITY, FITNESS')),
+    s3 = differs(appCopy(/      'The above copyright notice and this permission notice shall be included[^\n]*\n/, '')),
+    s4 = differs(appCopy("        n.text.forEach(function (t) { one.appendChild(patEl('p', '', t)); });\n", '')),
+    s5 = differs(APP, yearMd === null ? null : noticesOf(yearMd)),
+    s6 = differs(appCopy("{ name: 'Smoosh: MIT License', text: [", "{ name: 'MIT License', text: ["));
+check(s1.length === 1 && /shows 1 notices, the file has 2/.test(s1[0]) && s2.length === 1 && /MERCHANTIBILITY/.test(s2[0]) && s3.length === 1 && /Smoosh.*they part at word/.test(s3[0]) &&
+      s4.length === 2 && /the sheet has 1 words/.test(s4[0]) && s5.length === 1 && /"2024" for "2025"/.test(s5[0]) && s6.length === 1 && /is named "MIT License" in the sheet/.test(s6[0]),
+  '... a copy of app.js without the BSD notice, with one word of the MIT text misspelt, with a paragraph of it gone, whose sheet leaves the texts out of each notice (the table whole), and with a notice under another name, ' +
+  'and the file with a year changed that app.js has not, each fails (control)',
+  [s1, s2, s3, s4, s5, s6].map(function (f, i) { return (i + 1) + ': ' + (f.join(', ') || 'NOTHING FOUND'); }).join(' | '));
+
+/** What is wrong with what a built sheet says of the source, on a page of `version` whose worker names `swVersion`: [] when in order. */
+function sourceProblems(b, version, swVersion) {
+  var out = [], tag = /this version is the tag (\S+?)\.(?= |$)/.exec(b.text), a = b.links[0];
+  if (version === null || 'hourglass-v' + version !== swVersion) out.push('index.html\'s hourglass-version is ' + version + ', sw.js\'s VERSION ' + swVersion);
+  if (!tag) out.push('the sheet names no tag ("this version is the tag v...")');
+  else if (tag[1] !== 'v' + version) out.push('the sheet names the tag ' + tag[1] + ' on a page of version ' + version);
+  if (b.text.indexOf('Version ' + version + ' ') < 0) out.push('the sheet does not say "Version ' + version + '"');
+  if (b.links.length !== 1) out.push('the sheet has ' + b.links.length + ' links');
+  else {
+    if (!/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+$/.test(a.href)) out.push('the link goes to ' + a.href + ', not to a repository\'s own page');
+    if (a.target !== '_blank' || !/(^| )noopener( |$)/.test(a.rel || '')) out.push('the link does not open outside the app (target ' + JSON.stringify(a.target) + ', rel ' + JSON.stringify(a.rel) + ')');
+    if (a.href.indexOf(a.text) < 0 || !a.text) out.push('the link\'s words are "' + a.text + '", not its address');
+  }
+  return out;
+}
+var OTHER = '9.87.6', builtOther = null;
+try { builtOther = aboutBuilt(APP, OTHER); } catch (e) { /* (said by the check above) */ }
+var sp = built && builtOther ? sourceProblems(built, META, VERSION).concat(sourceProblems(builtOther, OTHER, 'hourglass-v' + OTHER)) : ['the sheet could not be built'];
+check(sp.length === 0, 'the sheet says "Version ' + META + '" and names the tag v' + META + ', index.html\'s hourglass-version and sw.js\'s VERSION (' + VERSION + '); the number is the page\'s, typed nowhere ' +
+  '(on a page of version ' + OTHER + ' the same code names v' + OTHER + '); its one link goes to the repository\'s own page' + (built && built.links[0] ? ' (' + built.links[0].href + ')' : '') + ', never to a tag\'s, and opens outside the app',
+  sp.join('; '));
+function sourceOf(src, version, sw) {
+  if (src === null) return [NOTHING];
+  try { return sourceProblems(aboutBuilt(src, version), version, sw); } catch (e) { return ['could not be built: ' + String(e && e.message || e).split('\n')[0]]; }
+}
+var t1 = sourceOf(appCopy("    return v === 'unknown' ? '' : 'v' + v;\n", "    return 'v" + META + "';\n"), OTHER, 'hourglass-v' + OTHER),
+    t2 = sourceOf(APP, META, 'hourglass-v' + OTHER),
+    t3 = sourceOf(appCopy("  var SOURCE_URL = 'https://github.com/Elkhanany/hourglass';", "  var SOURCE_URL = 'https://github.com/Elkhanany/hourglass/tree/v" + META + "';"), META, VERSION),
+    t4 = sourceOf(appCopy("      a.target = '_blank'; a.rel = 'noopener';", "      a.target = '_blank';"), META, VERSION),
+    t5 = sourceOf(appCopy("      a.target = '_blank'; a.rel = 'noopener';", "      a.rel = 'noopener';"), META, VERSION),
+    t6 = sourceOf(appCopy("tag ? '; this version is the tag ' + tag + '.' : '.'", "'.'"), META, VERSION);
+check(t1.length === 1 && /names the tag v/.test(t1[0]) && t2.length === 1 && /sw\.js's VERSION/.test(t2[0]) && t3.length === 1 && /not to a repository's own page/.test(t3[0]) &&
+      t4.length === 1 && /does not open outside the app/.test(t4[0]) && t5.length === 1 && /does not open outside the app/.test(t5[0]) && t6.length === 1 && /names no tag/.test(t6[0]),
+  '... a copy of app.js with the tag\'s number typed (found on a page of another version), a page whose version is not the worker\'s, a link to the tag\'s address, a link without rel="noopener", one without target="_blank", ' +
+  'and a sheet that names no tag, each fails with its own one finding (control)',
+  [t1, t2, t3, t4, t5, t6].map(function (f, i) { return (i + 1) + ': ' + (f.join(', ') || 'NOTHING FOUND'); }).join(' | '));
 
 console.log('check-licences: ' + (count - failures) + '/' + count + ' passed');
 if (failures) process.exitCode = 1;

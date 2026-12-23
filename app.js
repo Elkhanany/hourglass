@@ -4,7 +4,8 @@
  * Conducts the physics, renderer, audio engine and motion sensors; owns the
  * wall-clock timer, the glass as a body you can move, turn and spin, the
  * controls, the Zen HUD, settings, real motion, wake-lock and PWA
- * registration.
+ * registration; and, in the store app, the page's half of the bridge to its
+ * native shell.
  * License: GPL-3.0-or-later.
  * ---------------------------------------------------------------------------
  */
@@ -22,7 +23,12 @@
    *  again in a moment: an older copy with a hole, filled from a server
    *  that has moved on, runs this script beside its own page, and the new
    *  release is installing meanwhile.
+   *
+   *  In the store app (bundled(), The bridge) the files come with the app
+   *  and no update is on its way: there the page says that it could not
+   *  start. The native mode object is therefore read first of all.
    * ==================================================================== */
+  var nativeSeen = readNative();     // the native mode object, checked, or null (The bridge)
   var missing = missingParts();
   if (missing.length) { updating(missing); return; }
 
@@ -42,14 +48,22 @@
     if (!w.HourglassSettings || typeof w.HourglassSettings.load !== 'function') out.push('HourglassSettings');
     return out;
   }
-  /** Say that the app is updating, over the whole page (it touches nothing of the page's own). */
+  /**
+   * Say that the app is updating, over the whole page (it touches nothing of the page's own); in
+   * the store app, that it could not start.
+   */
   function updating(what) {
     try {
       var note = document.createElement('p');
       note.id = 'updating';
       note.setAttribute('role', 'alert');
+      // The store app's words. SUPPORT ADDRESS: once there is one it goes at the end of them, here
+      // and in index.html's last lines, which say the same when this script is not there
+      // (check-shell holds the two to the same words).
+      var NOT_STARTED = 'Hourglass could not start. Close it and open it again.';
       // (online, the new release is on its way in: an older copy, with a hole, that met this release's app.js)
-      note.textContent = navigator.onLine ? 'Hourglass is updating. Open it again in a moment.' : 'Hourglass is updating. Open it again with a connection.';
+      note.textContent = bundled() ? NOT_STARTED :
+        navigator.onLine ? 'Hourglass is updating. Open it again in a moment.' : 'Hourglass is updating. Open it again with a connection.';
       // (in the look the page opened with: index.html puts the light one on it before the first paint)
       var light = document.documentElement && document.documentElement.getAttribute('data-look') === 'light';
       note.style.cssText = 'position:fixed;top:0;right:0;bottom:0;left:0;z-index:2147483647;margin:0;padding:24px;' +
@@ -76,6 +90,10 @@
   var btnMute = $('btn-mute'), btnTheme = $('btn-theme'), themeName = $('theme-name');
   var durations = $('durations'), pillCustom = $('pill-custom'), customLabel = $('custom-label'), pillPatterns = $('pill-patterns');
   var scrim = $('scrim'), sheetSettings = $('sheet-settings'), sheetCustom = $('sheet-custom');
+  var sheetAbout = $('sheet-about'), aboutOpen = $('about-open');
+  var sheetEngine = $('sheet-engine');
+  var sheetHow = $('sheet-how'), howOpen = $('how-open');
+  var tipEl = $('tip');
   var toastEl = $('toast'), veil = $('veil'), btnZen = $('btn-zen'), optTilt = $('opt-tilt');
 
   /* ======================================================================
@@ -95,7 +113,232 @@
   // app's own for a shape or a grain, or the browser's) is then a plain launch, which
   // picks the running glass up and keeps the duration chosen since (the boot's saves hold it).
   if (qt) try { history.replaceState(history.state, '', location.pathname + Store.unpreset(location.search) + location.hash); } catch (e) {}
-  function save() { Store.save(settings); }
+  function save() { return Store.save(settings); }   // (true when it was written)
+
+  /* ======================================================================
+   *  The bridge
+   *
+   *  In the store app the page runs inside a native shell, and a few things
+   *  cross between the two: when the glass will end, the haptics, the look,
+   *  the settings, the app's going and coming. docs/design/bridge.md is the
+   *  contract, every message and every field; this is the page's half of it.
+   *
+   *   - Shell to page, before any script of the page runs: the native mode
+   *     object, window.HourglassNative. nativeMode() gives it checked, or
+   *     null: in a browser, and for an object with anything wrong in it.
+   *   - Page to shell: messages through the one handler,
+   *     window.webkit.messageHandlers.hourglass (shellPort). That handler is
+   *     the one test all of this stands behind: without it shellPort is
+   *     null, nothing here runs and nothing is added to the page.
+   *   - Shell to page, while it runs: the functions of window.Hourglass.shell
+   *     (at the foot of this file).
+   *
+   *  The page never waits for the shell and never needs an answer: a shell
+   *  that is gone, or a message it will not take, leaves the glass as the
+   *  web app has it.
+   * ==================================================================== */
+  var CONTRACT = 1;                  // the contract's version this page speaks: `v` in every message
+  /**
+   * The native mode object as the shell gave it, checked: { contract, platform, version, build, osBuild, settings }, or null.
+   * (Read once, as this file's first line: the pre-flight's note asks bundled() before this section is reached.)
+   */
+  function nativeMode() { return nativeSeen; }
+  /**
+   * Whether the page is the store app's, its files in the app's bundle: the native mode object is
+   * there and sound. What the page says or does differently there asks this, and nothing else
+   * decides it: the version line (no worker to ask), the note of a page that could not start, the
+   * worker (none is registered), and in the sand engine's view the words for engine files that do
+   * not match (no update is on its way), the report's native build, and "Try again" (the bundle
+   * answers a reload with no connection).
+   */
+  function bundled() { return nativeMode() !== null; }
+  /**
+   * window.HourglassNative, read once and trusted in nothing: each field of its type and its
+   * form, or the whole object counts as not there (null: the page is the web app). `osBuild` and
+   * `settings` may be left out (null here); a field the contract does not name is not read.
+   */
+  function readNative() {
+    try {
+      var o = window.HourglassNative, plain = Object.prototype.toString, out;
+      if (plain.call(o) !== '[object Object]') return null;
+      out = { contract: o.contract, platform: o.platform, version: o.version, build: o.build,
+              osBuild: o.osBuild === undefined ? null : o.osBuild, settings: o.settings === undefined ? null : o.settings };
+      if (typeof out.contract !== 'number' || out.contract !== Math.floor(out.contract) || out.contract < 1 || out.contract > 9999) return null;
+      if (typeof out.platform !== 'string' || !/^[a-z][a-z0-9]{1,15}$/.test(out.platform)) return null;
+      if (typeof out.version !== 'string' || !/^\d{1,4}(\.\d{1,4}){0,2}$/.test(out.version)) return null;
+      if (typeof out.build !== 'string' || !/^\d{1,9}(\.\d{1,9}){0,2}$/.test(out.build)) return null;
+      if (out.osBuild !== null && (typeof out.osBuild !== 'string' || !/^[0-9A-Za-z]{1,16}$/.test(out.osBuild))) return null;
+      // the settings the shell kept: the text of a settings message, as it was (JSON of one plain object)
+      if (out.settings !== null && (typeof out.settings !== 'string' || out.settings.length > 100000 ||
+          plain.call(JSON.parse(out.settings)) !== '[object Object]')) return null;
+      return Object.freeze(out);
+    } catch (e) { return null; }
+  }
+
+  var shellPort = null;              // the shell's message handler, or null: the page is in a browser
+  try {
+    shellPort = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.hourglass;
+    if (!shellPort || typeof shellPort.postMessage !== 'function') shellPort = null;
+  } catch (e) { shellPort = null; }
+
+  /** A message to the shell. Never throws: a shell that has gone, or will not take a value, stops nothing here. */
+  function tell(type, msg) {
+    msg.type = type; msg.v = CONTRACT;
+    try { shellPort.postMessage(msg); } catch (e) { /* (nothing to do: the page runs on as the web app does) */ }
+  }
+
+  /*
+   * The session: what the glass is doing and when it will end, as wall-clock times (ms since
+   * 1970, Date.now()'s). It is told from saveSession(), where every change of state ends, and
+   * from tickClock(), which sees an end that moves with no change of state: a turn, a glass on
+   * its side or a new glass being made stops the clock (`held`), and sand poured in adds to it.
+   * A change of state, of a sequence's phase or of the glass itself is told at once. One of the
+   * hold, or of the times alone (by more than TELL_SLACK), at most once in TELL_EVERY: the next
+   * tick tells what was held back, and a page that goes away tells it first (shellFlush). A
+   * glass that runs undisturbed tells nothing between its start and its end.
+   *
+   * The end of a running glass is T.lastTick + T.rem: tickClock() takes from T.rem what it adds
+   * to T.lastTick, so the sum stands however long ago the last tick was, and moves only when the
+   * end does. A sequence's later phases follow from it, the turn after each rest counted at its
+   * length (seqAt does the same for a sequence nobody watches).
+   */
+  var TELL_SLACK = 250;              // ms: an end, or a time left, that has moved less than this is told as the same
+  var TELL_EVERY = 1000;             // ms: the least between two tellings of what only moves (the session's times, the settings)
+  var said = { state: '', held: false, phase: -1, gap: false, dur: 0, rest: 0, rounds: 0, long: 0, time: 0, at: -1e9 };
+  /**
+   * A running glass whose clock stands now: a new glass being made (the sweep, and the cross-fade
+   * that Reduce Motion or a hidden page has in its place: until it is made no end is known), a
+   * turn under way, the glass on its side (tickClock).
+   */
+  function clockHeld() { return !!sweep || resetting || (!seq.gap && clockStands()); }
+  /**
+   * A new glass is being made and the old one still stands (the sweep's first half, the
+   * cross-fade; or the one just poured, when another length was chosen meanwhile): the length set
+   * is the new glass's already, the clock's time left still the old one's. The session then says
+   * the new glass's whole run (sessionWhole), never a mix of the two.
+   */
+  function glassComing() { return resetting && !(sweep && sweep.phase === 2 && !sweep.redo); }
+  /** ms the glass that is set has to run from its start: its length; a sequence's phases, the turn after each rest but the last counted. */
+  function sessionWhole() {
+    var last = 2 * seq.rounds - 1, t = T.durationMs, i;
+    if (!seq.rest) return t;
+    for (i = 1; i <= last; i++) t += phaseMs(i) + (i & 1 ? 0 : SEQ_SETTLE + SEQ_TURN);
+    return t;
+  }
+  /**
+   * ms from the last tick to the end of the glass (a sequence: of its last phase), for a glass
+   * that runs or is paused. Into `list`, when given, each phase of a sequence still to end, as
+   * pairs: its number, then ms from the last tick to its end.
+   */
+  function sessionLeft(list) {
+    var last = 2 * seq.rounds - 1, i = seq.phase, turn = SEQ_SETTLE + SEQ_TURN, t;
+    if (!seq.rest || i > last) return Math.max(0, T.rem);          // (a plain glass; a sequence that ended and was given sand)
+    if (seq.gap) {
+      // between a rest and the next work the glass turns itself over (paused there, the turn starts over)
+      t = T.state === 'running' ? Math.max(0, seq.gap + turn - T.lastTick) : turn;
+      i++; t += phaseMs(i);
+    } else t = Math.max(0, T.rem);
+    for (;;) {
+      if (list) list.push(i, t);
+      if (i >= last) return t;
+      if (i & 1) t += turn;                                        // (a turn follows each rest but the last)
+      i++; t += phaseMs(i);
+    }
+  }
+  /** The session told to the shell, if it has changed (above). `away`: the page is going, so what was held back is told now. */
+  function tellSession(away) {
+    var state = T.state, held = state === 'running' && clockHeld(), going = state === 'running' && !held;
+    var left = state === 'running' || state === 'paused' ? (glassComing() ? sessionWhole() : sessionLeft(null)) : 0, time = going ? T.lastTick + left : left;
+    var s = said, t = performance.now();
+    if (state === s.state && seq.phase === s.phase && !!seq.gap === s.gap && T.durationMs === s.dur &&
+        seq.rest === s.rest && seq.rounds === s.rounds && seq.long === s.long) {
+      if (held === s.held && Math.abs(time - s.time) <= TELL_SLACK) return;
+      if (!away && t - s.at < TELL_EVERY) return;
+    }
+    s.state = state; s.held = held; s.phase = seq.phase; s.gap = !!seq.gap; s.dur = T.durationMs;
+    s.rest = seq.rest; s.rounds = seq.rounds; s.long = seq.long; s.time = time; s.at = t;
+    var at = Date.now(), last = 2 * seq.rounds - 1, list = [], phases = [], k, i;
+    if (going && seq.rest) sessionLeft(list);
+    for (k = 0; k < list.length; k += 2) {
+      i = list[k];
+      phases.push({ kind: (i & 1) ? (i === last && seq.long ? 'long' : 'rest') : 'work', round: (i >> 1) + 1,
+                    endsAt: Math.round(T.lastTick + list[k + 1]) });
+    }
+    tell('session', {
+      at: at, state: state, held: held, durationMs: T.durationMs, rounds: seq.rest ? seq.rounds : 1,
+      remainingMs: Math.round(going ? Math.max(0, time - at) : left), endsAt: going ? Math.round(time) : null, phases: phases
+    });
+  }
+
+  /*
+   * The end the shell has signalled itself (a notification, while the phone was locked): the page
+   * then rings no bowl for it, begins no rings and asks for no buzz. The shell says so with the
+   * end's time, the `endsAt` it was told, and the call may land before the page has found that
+   * end (finish() asks shellSignalled) or after (what finish() began is stopped here, and a bowl
+   * still to ring, bowlOwed, is not rung: audio.onstate). Another end than the one named rings as ever.
+   */
+  var END_SLACK = 2000;              // ms: the end the shell names and the end the page finds are the same end within this
+  var shellEnd = 0;                  // the time of the end the shell has signalled (0: none)
+  function shellSignalled(at) { return shellEnd > 0 && Math.abs(at - shellEnd) <= END_SLACK; }
+  function endSignalled(at) {
+    if (typeof at !== 'number' || !(at > 0) || at > Date.now() + END_SLACK) return false;   // (no time, or one still to come: refused)
+    shellEnd = at;
+    if (T.state === 'done' && shellSignalled(bowlEnd - BOWL_AT)) { ringsStop(true); audio.stopChime(); }
+    return true;
+  }
+
+  /*
+   * Haptics. With a shell the page asks it for every tap buzz() is asked for, and plays none
+   * itself: no vibration, and no switch under the finger (HAPTIC_TAPS). A pattern is ms on, off,
+   * on ... as navigator.vibrate takes it. At most one in BUZZ_EVERY: one asked for sooner is
+   * dropped, not kept for later (a tick that comes late is worse than none). The end of a glass
+   * is always told, with its time (`endAt`), so that a shell that signalled that end can leave it out.
+   */
+  var BUZZ_EVERY = 50, buzzAt = -1e9;
+  function tellBuzz(pattern, endAt) {
+    var t = performance.now(), msg;
+    if (endAt === undefined && t - buzzAt < BUZZ_EVERY) return;
+    buzzAt = t;
+    msg = { pattern: typeof pattern === 'number' ? [pattern] : pattern.slice() };
+    if (endAt !== undefined) msg.endAt = Math.round(endAt);
+    tell('buzz', msg);
+  }
+
+  /** The look in use, told when it changes (showLook): 'light' or 'dark', and the page's colour behind the glass. */
+  var lookTold = '';
+  function tellLook(look) {
+    if (look === lookTold) return;
+    lookTold = look;
+    tell('look', { look: look, background: LOOK_PAGE[look][0] });
+  }
+
+  /*
+   * The settings, as the store wrote them (its onsave: only a save that was written), for the
+   * shell to keep: the JSON text, which it hands back as it was in the native mode object. The
+   * first at once, then at most one in TELL_EVERY, the latest (a slider saves at every step); a
+   * page that goes away tells the last first (shellFlush). The same text is not told twice.
+   */
+  var keptText = null, keptTold = null, keptAt = -1e9, keptTimer = 0;
+  function tellSettings(text) {
+    keptText = text;
+    if (keptTimer) return;
+    var wait = TELL_EVERY - (performance.now() - keptAt);
+    if (wait <= 0) settingsNow(); else keptTimer = setTimeout(settingsNow, wait);
+  }
+  function settingsNow() {
+    clearTimeout(keptTimer); keptTimer = 0;
+    if (keptText === null || keptText === keptTold) return;
+    keptTold = keptText; keptAt = performance.now();
+    tell('settings', { json: keptText });
+  }
+  if (shellPort) Store.onsave = tellSettings;
+
+  /** The page is going away (hidden, closing, or the shell says so): whatever was held back is told now. */
+  function shellFlush() {
+    if (!shellPort) return;
+    tellSession(true);
+    settingsNow();
+  }
 
   /* ======================================================================
    *  Engines
@@ -236,6 +479,7 @@
    * phone sleeps, so the glass is right when you come back to it.
    */
   function tickClock() {
+    if (shellPort) tellSession(false);         // the store app: an end that has moved since it was last told (The bridge)
     var now = Date.now(), d = now - T.lastTick;
     T.lastTick = now;
     if (d > 1500) back = true;                 // frames and timers stopped: we were asleep
@@ -246,14 +490,21 @@
       if (document.hidden || (back && now - seq.gap > SEQ_SETTLE + SEQ_TURN + 1500)) phaseEnd(now - seq.gap);
       return;
     }
-    // on its side (real motion) the neck cannot flow, so time stands still too; not in a rest, which
-    // no sand times (from 1.25.0 the glass stands through it, its sand below: only the clock counts)
-    if (flip.active || (!resting() && grav.on && sim.gy < 0.7)) return;
+    if (clockStands()) return;
     T.rem -= d;
     if (T.rem <= 0) {
       if (seq.rest && seq.phase < 2 * seq.rounds - 1) phaseEnd(-T.rem);
       else { var over = -T.rem; T.rem = 0; finish(over); }
     }
+  }
+
+  /**
+   * A glass that is being turned stands still on the clock, and so does one on its side.
+   */
+  function clockStands() {
+    // on its side (real motion) the neck cannot flow, so time stands still too; not in a rest, which
+    // no sand times (from 1.25.0 the glass stands through it, its sand below: only the clock counts)
+    return flip.active || (!resting() && grav.on && sim.gy < 0.7);
   }
 
   /**
@@ -436,11 +687,14 @@
     // a sleep), so that the next is never crowded on it; Until a tap still ends 10 minutes after the end
     bowlEnd = endWall - (over > 0 ? over : 0) + BOWL_AT;
     ringsBegin(endWall + BOWL_AT, bowlEnd);
+    // the store app: an end its shell has signalled already (the phone was locked) has no bowl, no rings and no buzz here
+    var told = shellSignalled(bowlEnd - BOWL_AT);
+    if (told) ringsStop();
     setState('done');
-    audio.chime(BOWL_AT / 1000);     // after the last grain has landed
+    if (!told) audio.chime(BOWL_AT / 1000);     // after the last grain has landed
     audio.end(BOWL_AT / 1000);       // the stream flows on to the bowl, then recedes under it
-    bowlOwed = audio.ready && !audio.isRunning();   // (a stopped context plays nothing: the bowl rings once it runs again)
-    buzz([16, 110, 16, 110, 42]);
+    bowlOwed = !told && audio.ready && !audio.isRunning();   // (a stopped context plays nothing: the bowl rings once it runs again)
+    if (!told) buzz([16, 110, 16, 110, 42], bowlEnd - BOWL_AT);
     setTimeout(syncWakeLock, END_AWAKE + 100);
   }
 
@@ -2220,30 +2474,39 @@
    *
    *  The controls dim and the glass grows to fill the window: the window,
    *  never the system's full screen (a PC's window stays a window). Only
-   *  these change it: two fingers spreading on the screen bring it, and so
-   *  does the Zen button; two fingers pinching together leave it, as Escape
-   *  does for a keyboard; a double-click of a mouse or a pen on the
-   *  background (anywhere but the glass, a control or an open sheet) brings
-   *  it and takes it away again, Full Zen too. Nothing else: not a tap, not
-   *  a finger's double tap, not playing with the glass, not the passing of
-   *  time, not the end of a glass.
+   *  these change it: two fingers spreading on the screen bring it, and
+   *  pinching together leave it, as Escape does for a keyboard; the Zen
+   *  button brings it and takes it away again; and so does a double-click
+   *  of a mouse or a pen on the background (anywhere but the glass, a
+   *  control or an open sheet), Full Zen too. Nothing else: not a tap on
+   *  the glass or beside it, not a finger's double tap, not playing with
+   *  the glass, not the passing of time, not the end of a glass.
+   *
+   *  The button is the way back for whoever has neither a pinch nor Escape
+   *  (a screen reader keeps two-finger gestures for itself, and a phone has
+   *  no keyboard). So it alone goes on taking taps once the controls have
+   *  settled, unseen in Full Zen too (styles.css), and setZen() keeps its
+   *  pressed state and its name, however Zen came or went.
    * ==================================================================== */
-  var ZEN_SETTLE = 1500;             // ms: the fade into Zen (styles.css), after which the dim controls take no taps
+  var ZEN_SETTLE = 1500;             // ms: the fade into Zen (styles.css), after which the dim controls take no taps (but the Zen button)
   var END_AWAKE = 12000, endWall = -1e9;
   /** The glass ended less than END_AWAKE ago (a clock set back to before the end is not "just"). */
   function justEnded() { var ago = Date.now() - endWall; return ago >= -1000 && ago < END_AWAKE; }
   var zenSince = 0;
+  var ZEN_SAID = btnZen.getAttribute('aria-label');   // the button's name out of Zen, as the page has it
   /** Enter or leave Zen. True if that changed anything. */
   function setZen(on) {
     if (on === app.classList.contains('zen')) return false;
     zoom.style.transition = '';                       // even within the launch's first moments: settle softly
     app.classList.toggle('zen', on);
     if (!on) app.classList.remove('zen-deep');
+    btnZen.setAttribute('aria-pressed', on ? 'true' : 'false');       // (a pinch, Escape and the double-click come this way too)
+    btnZen.setAttribute('aria-label', on ? 'Leave Zen' : ZEN_SAID);
     applyZoom();
     return true;
   }
   function updateZen(now) {
-    // settled: once fully dim, stop re-blurring the panel and stop taking taps on the controls
+    // settled: once fully dim, stop re-blurring the panel and stop taking taps on the controls (the Zen button still takes them)
     var on = app.classList.contains('zen');
     if (!on) zenSince = 0; else if (!zenSince) zenSince = now;
     var deep = on && now - zenSince > ZEN_SETTLE;
@@ -2254,7 +2517,7 @@
     var n = settings.hintZen | 0;
     if (n >= 3) return;
     settings.hintZen = n + 1; save();
-    toast(window.matchMedia && window.matchMedia('(pointer: coarse)').matches ? 'Pinch in to come back' : 'Double-click or Esc to come back', 3600);
+    toast(window.matchMedia && window.matchMedia('(pointer: coarse)').matches ? 'Pinch in, or the Zen button, to come back' : 'The Zen button, a double-click or Esc to come back', 3600);
   }
   /*
    * The double-click. Two clicks of a mouse or a pen on the background, the second pressed within
@@ -2263,8 +2526,8 @@
    * there does what it always did (nothing). The background is anything a click lands on that is
    * not the glass (the same box a tap on the glass is measured by), not a control of the top or
    * the bottom bar and not an open sheet; in Zen the dim controls no longer take clicks once they
-   * have settled, so there the whole window is background. A finger is not asked: Zen by touch
-   * is the pinch and the button.
+   * have settled, so there the whole window but the Zen button is background. A finger is not
+   * asked: Zen by touch is the pinch and the button.
    */
   var DBL = { ms: 500, px: 8 };
   var dblDown = null, dblLast = null;
@@ -2429,6 +2692,7 @@
     } else if (!lookFade.anim) lookMetas(0, look);
     if (btnLook) btnLook.setAttribute('aria-pressed', light ? 'true' : 'false');
     checkOne('#looks [data-look]', 'look', settings.background);
+    if (shellPort) tellLook(look);                     // the store app: its shell paints what lies around the page (The bridge)
     // Daytime: again at the next 7:00 or 19:00 (and whenever the app comes back to the front, below),
     // and every 10 s while it is open: a timer counts the time gone by, not the clock, so a clock set by
     // hand or a new time zone (after a flight) would leave it hours early or late
@@ -2710,6 +2974,7 @@
     spill.layout(1.7 * r.width, r.height, window.devicePixelRatio || 1, deskY, mid - half, mid + half);
     applyZoom();
     applyBody(0);
+    if (tip && tip.on) tipPlace();                     // (a tip of the first launch stands over the upper bulb: it goes where the glass goes)
     dirty = true;
   }
   /** Dimmed controls give the glass the whole screen; it grows and settles back slowly. */
@@ -2748,13 +3013,16 @@
    * to flip and the phone ticks. One tick a tap. What happens without a
    * tap cannot tick there: the end of a glass, a landing, a crack from
    * shaking, anything while a finger drags (on iOS 18 to 26.4 the hidden
-   * switch still answers as that finger lifts).
+   * switch still answers as that finger lifts). In the store app none of
+   * this is used: every pattern goes to the shell, which has the phone's
+   * own haptics (The bridge), and no label is laid over anything.
    */
-  var HAPTIC_TAPS = !navigator.vibrate && ('ontouchstart' in window || navigator.maxTouchPoints > 0);
+  var HAPTIC_TAPS = !shellPort && !navigator.vibrate && ('ontouchstart' in window || navigator.maxTouchPoints > 0);
   var gestureUntil = 0, tickWanted = 0;
   var tapOn = null, tapX = 0, tapY = 0, tapAt = 0;   // the label under the finger of a tap in the making
-  function buzz(pattern) {
+  function buzz(pattern, endAt) {
     if (!settings.haptics) return;
+    if (shellPort) { tellBuzz(pattern, endAt); return; }   // the store app: its shell plays it (The bridge; endAt: the end of a glass, its time)
     if (navigator.vibrate) { try { navigator.vibrate(pattern); } catch (e) {} return; }
     var now = performance.now();
     if (tapOn && now - tapAt < 1000) { tickWanted = now; return; }   // the tap's own switch answers, at its click
@@ -2840,15 +3108,18 @@
     hapticMount(stage);
   }
 
-  var toastTimer = 0;
+  var toastTimer = 0, toastUntil = 0;                  // toastUntil: when the toast shown last has gone, its fade too
   /** `high`: show it up under the readout (a note about the glass must not cover the spot it is about). */
   function toast(msg, ms, high) {
+    // (a tip of the first launch gives way to it, and the next one waits until it has gone: "The first launch")
+    toastUntil = performance.now() + (ms || 2200) + 400;
+    if (tip && tip.on) tipGo();
     toastEl.textContent = msg;
     // Said while Tune is open, it would lie on the rows it is about: there it sits just above
     // the sheet, its lower edge 4 px over the sheet's top, in the gap under the glass's neck (and
     // goes when the sheet goes). Where the sheet leaves no room above it (a phone on its side),
-    // at the top of the screen.
-    var y = sheetOpen === sheetSettings ? sheetSettings.offsetTop - 4 : 0, st = toastEl.style;
+    // at the top of the screen. The same over the sand engine's view ("Copied" would lie on its words).
+    var y = sheetOpen && (sheetOpen === sheetSettings || sheetOpen === sheetEngine) ? sheetOpen.offsetTop - 4 : 0, st = toastEl.style;
     toastEl.classList.toggle('high', y > 0);
     toastEl.classList.toggle('up', !!high && !(y > 0));
     st.top = st.bottom = '';
@@ -2871,7 +3142,7 @@
   }
   function showAwake() {
     awakeNote.textContent =
-      wakeState === 'unsupported' ? 'Not supported by this browser' :
+      wakeState === 'unsupported' ? 'Not available here' :
       !settings.keepAwake ? 'Off: the screen may dim and lock' :
       wakeState === 'active' ? 'On now' :
       wakeState === 'failed' ? 'Not available right now' :
@@ -2911,6 +3182,7 @@
   // is the glass itself: its cracks, gold seams and lost sand.
   var SKEY = 'hourglass.session.v1', lastSave = 0;
   function saveSession() {
+    if (shellPort) tellSession(false);                 // the store app: its shell is told too (The bridge)
     try {
       if (T.state === 'idle') { localStorage.removeItem(SKEY); return; }
       if (T.state === 'running') tickClock();          // the time as of now, not as of the last frame
@@ -3368,7 +3640,12 @@
     btnMute.setAttribute('aria-label', m ? 'Unmute sound' : 'Mute sound');
   }
   btnMute.addEventListener('click', function () { setMuted(!settings.muted); buzz(8); });
-  btnZen.addEventListener('click', function () { buzz(8); if (setZen(true)) zenHint(); });
+  // the Zen button: into Zen, and out of it again (the way back is said on the way in only)
+  btnZen.addEventListener('click', function () {
+    var on = !app.classList.contains('zen');
+    buzz(8);
+    if (setZen(on) && on) zenHint();
+  });
 
   /**
    * Change something about the instrument behind a slow cross-fade. What is
@@ -3952,6 +4229,7 @@
   window.addEventListener('resize', function () { if (sheetOpen === sheetPatterns) { patUnpeek(); patHold(); } });
 
   /* ---- sheets ------------------------------------------------------- */
+  var sheetFocus = 0;                                  // the timer that gives an opening sheet the focus
   /**
    * `focusOn`: where the focus goes instead of the close button (Tune open again after the reload
    * of "Use this shape": no tap came first, so a button given the focus would wear its ring).
@@ -3965,16 +4243,18 @@
     void el.offsetHeight;                              // commit start state
     scrim.classList.add('open'); el.classList.add('open');
     var c = focusOn || el.querySelector('.sheet-close');
-    if (c) setTimeout(function () { try { c.focus({ preventScroll: true }); } catch (e) {} }, 60);
+    if (c) sheetFocus = setTimeout(function () { try { c.focus({ preventScroll: true }); } catch (e) {} }, 60);
   }
   function closeSheet(instant) {
     var el = sheetOpen;
     if (!el) return;
     sheetOpen = null;
+    clearTimeout(sheetFocus);                          // (closed before it had the focus: a hidden sheet is given none)
     el.classList.remove('open'); scrim.classList.remove('open');
     if (toastEl.classList.contains('high')) toastEl.classList.remove('show');   // a toast said above Tune fades with it
     if (el === sheetSettings) resetDisarm();
-    var done = function () { el.hidden = true; if (!sheetOpen) scrim.hidden = true; };
+    // (opened again within the 560 ms: it stays, and so does the scrim)
+    var done = function () { if (sheetOpen !== el) el.hidden = true; if (!sheetOpen) scrim.hidden = true; };
     if (instant) done(); else setTimeout(done, 560);
     if (sheetOpener && !instant) { try { sheetOpener.focus({ preventScroll: true }); } catch (e) {} }
     // a quick duration's dial closed (set or not): back to Tune, the focus on that pill's button
@@ -3982,6 +4262,27 @@
       var back = quickBtns[quickEdit];
       tuneOpening();
       openSheet(sheetSettings, btnSettings, back);
+      tuneEdges();
+    }
+    // the About sheet closed: back to Tune as it was left (the Sand tab, scrolled as it was), the focus on the link
+    if (el === sheetAbout && !instant) {
+      tuneOpening();
+      openSheet(sheetSettings, btnSettings, aboutOpen);
+      if (tuneBody) tuneBody.scrollTop = about.back;     // (a browser may forget how far a sheet put away was scrolled)
+      tuneEdges();
+    }
+    // ... and the sand engine's view the same way, the focus on the version line
+    if (el === sheetEngine && !instant) {
+      tuneOpening();
+      openSheet(sheetSettings, btnSettings, engineOpen);
+      if (tuneBody) tuneBody.scrollTop = engine.back;
+      tuneEdges();
+    }
+    // ... and so does the "How it works" sheet: Tune as it was left, the focus on that sheet's link
+    if (el === sheetHow && !instant) {
+      tuneOpening();
+      openSheet(sheetSettings, btnSettings, howOpen);
+      if (tuneBody) tuneBody.scrollTop = how.back;
       tuneEdges();
     }
   }
@@ -4253,7 +4554,9 @@
     });
     bowlLevel.addEventListener('change', function () { if (settings.chime) audio.chime(0); });   // heard at its new level once let go
   }
-  // sound in silent mode: the page's audio session (where the browser lets a page choose)
+  // sound in silent mode: the page's audio session (where the browser lets a page choose). The
+  // note's words are index.html's own (#silent-note), and name no switch and no browser: a phone
+  // may have no ringer switch, and the store app shows no browser.
   var optSilent = $('opt-silent'), silentNote = $('silent-note');
   function showSilent() {
     if (!optSilent) return;
@@ -4261,8 +4564,8 @@
     var choice = false;
     try { choice = !!navigator.audioSession; } catch (e) {}
     if (silentNote) silentNote.textContent = choice ?
-      'On: plays with the ringer off. Off: follows the ringer switch, and other music plays on.' :
-      'This browser decides by itself';
+      'On: plays in silent mode. Off: silent when the phone is, and other music plays on.' :
+      'This device decides by itself';
   }
   if (optSilent) optSilent.addEventListener('change', function (e) {
     settings.silentRing = e.target.checked; save();
@@ -4349,8 +4652,35 @@
     app.classList.toggle('zen-full', settings.zenFull);
   });
   /*
+   * The page loaded again by itself. Three things do it: another grain, "Use this shape", and
+   * the sand engine's "Try again". The session is saved first, so a glass that runs goes on.
+   * `open`, when given, is kept in sessionStorage's hourglass.openNow for the new launch (Boot:
+   * the tab of Tune, or the sand engine's view, open again at once). The glass fades (the class
+   * regrain), and once it has, the page is loaded again.
+   * A reload that does not come must not leave the glass faded. In a browser it comes, late at
+   * worst; a store app's shell could refuse it (the contract asks it not to: bridge design 4.5).
+   * So RELOAD_LOST ms on, this page still here, the glass is shown again and `lost`, when given, is
+   * called. In the store app, where only a refusal explains it, the mark for the new launch is
+   * taken back as well and a note says what to do: what was saved before the reload takes hold at
+   * the next launch.
+   */
+  var RELOAD_FADE = 320, RELOAD_LOST = 5000;
+  function loadAgain(open, lost) {
+    saveSession();
+    if (open) try { sessionStorage.setItem('hourglass.openNow', open); } catch (e) {}
+    app.classList.add('regrain');                    // the glass fades, and comes back made anew
+    setTimeout(function () { location.reload(); }, RELOAD_FADE);
+    setTimeout(function () {
+      app.classList.remove('regrain');
+      if (lost) lost();
+      if (!bundled()) return;
+      try { sessionStorage.removeItem('hourglass.openNow'); } catch (e) {}
+      toast('Close the app and open it again for this to take effect', 4200);
+    }, RELOAD_FADE + RELOAD_LOST);
+  }
+  /*
    * Grain: the same glass in finer sand. Another grain is another lattice,
-   * so the page builds the glass afresh; the running time is kept (the
+   * so the page builds the glass afresh (loadAgain); the running time is kept (the
    * session is saved, and restored by its time), a crack is not.
    */
   function syncGrains() {
@@ -4375,9 +4705,7 @@
     if (g === settings.grain) return;
     settings.grain = g; save(); syncGrains();
     buzz(8);
-    saveSession();
-    app.classList.add('regrain');                    // the glass fades, and comes back made anew
-    setTimeout(function () { location.reload(); }, 320);
+    loadAgain('');
   });
   /*
    * Shape (the Glass tab): the shapes Tune offers, each drawn small at one scale (a wide glass
@@ -4485,10 +4813,7 @@
       if (shapeLooked === glassShape()) return;       // (in use already: nothing to do)
       settings.shape = shapeLooked; save();
       buzz(8);
-      saveSession();
-      try { sessionStorage.setItem('hourglass.openNow', 'glass'); } catch (e) {}   // (open at once, and on Tune's Glass tab)
-      app.classList.add('regrain');
-      setTimeout(function () { location.reload(); }, 320);
+      loadAgain('glass');                              // (open at once, and on Tune's Glass tab)
     });
   }
   $('opt-haptics').addEventListener('change', function (e) {
@@ -4728,12 +5053,17 @@
   var DRAFT_LIM = { rest: [0, 60], rounds: [1, 12], long: [0, 60] };
   /** The long break as the sheet would set it (minutes; 0 where it cannot be: no rest, or one round). */
   function draftLong() { return draft.rest && draft.rounds >= 2 ? draft.long : 0; }
+  /** A stepper's value is a live region, read aloud whenever it is written: so it is written only when its words change. */
+  function sayDraft(id, text) {
+    var out = $(id);
+    if (out.textContent !== text) out.textContent = text;
+  }
   function showDraft() {
     var longOn = draft.rest > 0 && draft.rounds >= 2, long = draftLong();
-    $('rest-out').textContent = draft.rest ? draft.rest + ' min' : 'Off';
+    sayDraft('rest-out', draft.rest ? draft.rest + ' min' : 'Off');
     $('rest-out').classList.toggle('off', !draft.rest);
-    $('rounds-out').textContent = draft.rounds;
-    $('long-out').textContent = long ? long + ' min' : 'Off';
+    sayDraft('rounds-out', '' + draft.rounds);
+    sayDraft('long-out', long ? long + ' min' : 'Off');
     $('long-out').classList.toggle('off', !long);
     $('seq-hint').hidden = draft.rest > 0;              // Rounds and Long break take the hint's place: nothing in the sheet moves
     $('rounds-row').hidden = !draft.rest;
@@ -4753,21 +5083,29 @@
     draft[p[0]] = Math.max(lim[0], Math.min(lim[1], draft[p[0]] + +p[1]));
     showDraft();
   }
-  // a tap steps once; held, a stepper runs on
-  var stepTimer = 0, stepRan = false;
+  // a tap steps once; held, a stepper runs on. The click that ends a hold steps no further: it is known by its
+  // time, within STEP_LIFT of the hold's last step, with no press of its own before it, and it is one click: the
+  // next is a press like any other. Where no click ends the hold (the finger slid off the button), a click alone
+  // within that time, a key's or a screen reader's, is taken for it, once. (Up to 1.25.0 a flag said that a hold
+  // had run, and only the next pointer press or click cleared it: after such a hold the next press from a
+  // keyboard or a screen reader, which is a click alone, did nothing, however much later it came.)
+  var STEP_LIFT = 700;                                  // ms: the lift comes at most a step (110 ms) after the hold's last, and its click may come late; nobody presses a key this soon after lifting a finger
+  var stepTimer = 0, stepHeldAt = -1e9;                 // when a held stepper last stepped (performance.now(); long ago: no hold)
   $('seq').addEventListener('pointerdown', function (e) {
     var b = e.target.closest('button');
     clearTimeout(stepTimer);
-    stepRan = false;
+    stepHeldAt = -1e9;                                  // (a press of its own: its click is its own too)
     if (!b || e.button) return;
-    stepTimer = setTimeout(function run() { stepRan = true; stepDraft(b); stepTimer = setTimeout(run, 110); }, 450);
+    stepTimer = setTimeout(function run() { stepHeldAt = performance.now(); stepDraft(b); stepTimer = setTimeout(run, 110); }, 450);
   });
   ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (t) {
     $('seq').addEventListener(t, function () { clearTimeout(stepTimer); });
   });
   $('seq').addEventListener('click', function (e) {
     var b = e.target.closest('button');
-    if (!b || stepRan) { stepRan = false; return; }     // (the click that ends a hold steps no further)
+    var lift = performance.now() - stepHeldAt < STEP_LIFT;
+    stepHeldAt = -1e9;                                  // (a hold ends with one click: a key pressed straight after it is a press)
+    if (!b || lift) return;
     stepDraft(b);
     buzz(6);
   });
@@ -4854,7 +5192,11 @@
   });
 
   // keep the page still: no context menu, no pinch-zoom, no rubber band
-  app.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+  // (but over the About sheet's words, which are there to be selected and copied: a long press selects them)
+  app.addEventListener('contextmenu', function (e) {
+    if (e.target && e.target.closest && e.target.closest('.about-body')) return;
+    e.preventDefault();
+  });
   document.addEventListener('gesturestart', function (e) { e.preventDefault(); });
   document.addEventListener('touchmove', function (e) {
     if (e.touches && e.touches.length > 1 && e.cancelable) e.preventDefault();   // (a scroll already under way cannot be stopped: let it be)
@@ -4930,27 +5272,37 @@
       soundAway = false; bowlOwed = false;
     } else if (state !== 'closed') soundAway = true;
   };
-  document.addEventListener('visibilitychange', function () {
-    if (realEng) realEng.setHidden(document.hidden);   // Real sand: no GPU work while hidden (catch-up on return)
-    if (document.hidden) realAway = true;              // (a start that fails meanwhile is tried again in view)
+  /**
+   * The page goes away (`away`) or comes back: hidden and shown again, as the browser says it
+   * (visibilitychange), and in the store app as its shell says it too, which may know sooner or
+   * where the browser's event does not come (window.Hourglass.shell, The bridge). Either may be
+   * said twice, or by both: nothing here minds.
+   */
+  function comeOrGo(away) {
+    if (realEng) realEng.setHidden(away);   // Real sand: no GPU work while hidden (catch-up on return)
+    if (away) realAway = true;              // (a start that fails meanwhile is tried again in view)
     else realWatchFrom(performance.now());             // (the watchdog counts only time in view)
-    if (document.hidden) endSweep();     // (a glass being made new is made at once)
-    if (!document.hidden) back = true;   // before tickClock: an end found on return is not held
+    if (away) endSweep();     // (a glass being made new is made at once)
+    if (!away) back = true;   // before tickClock: an end found on return is not held
     tickClock();
-    if (document.hidden) {
+    if (away) {
       backgroundHold();
       pourEnd();
       cancelGesture();                 // a hand on the glass lets go
       finishTurn();                    // and a turn under way is set down at once
       saveSession();
+      shellFlush();                    // (the store app: its shell has the glass's last word before the page stops)
     } else {
       lastFrame = performance.now(); acc = 0; dirty = true;
       motion.reset();                  // stale sensor history is not felt on return
     }
     breathStep(true);                  // away: no timers; back: the breath the clock says it is
     syncWakeLock();
-  });
+    tipAway(away);                     // (a tip of the first launch that showed as the app went was not seen: it comes again)
+  }
+  document.addEventListener('visibilitychange', function () { comeOrGo(document.hidden); });
   window.addEventListener('pagehide', saveSession);
+  window.addEventListener('pagehide', shellFlush);
   // rAF sleeps in a hidden tab; the clock (and the completion bowl) must not.
   setInterval(function () {
     if (!document.hidden) return;
@@ -5072,12 +5424,15 @@
    *  takes over between two frames (handover): `sim` becomes the GPU sand,
    *  which has every member of the CPU Sim this script uses, and the two
    *  canvases cross-fade. Any failure gives the CPU sand back in the same
-   *  frame, the clock untouched. Which sand runs shows only in the Sand
+   *  frame, the clock untouched. Which sand runs shows in the Sand
    *  tab's colophon, "on the graphics chip" (#sim-where) while Real sand
-   *  runs, and in a takeover's toast ("Real sand paused: ..."); nothing
-   *  on the page says why the classic sand stands in (until 1.22.1 a line
-   *  at the foot of Tune's Sand tab did): the state and its reason are
-   *  kept for the report (realReport, which ?debug=sand copies).
+   *  runs, and in a takeover's toast ("Real sand paused: ..."); why the
+   *  classic sand stands in is said in the sand engine's view, which the
+   *  version line opens (below, "The sand engine's view"; until 1.22.1 a
+   *  line at the foot of Tune's Sand tab said it, and from then to 1.25.0
+   *  nothing on the page did). The state and its reason are kept for that
+   *  view and for the report (realReport), which the view and ?debug=sand
+   *  copy.
    *  The setting realSand stays, as a hidden switch: false (set only by
    *  the tests, which run the classic sand, or by an edit of the storage)
    *  loads nothing and says nothing; version 3 of the settings turned it
@@ -5096,9 +5451,10 @@
    *      for the session, and the next launch tries again. Nor is one in
    *      a browser where Real sand has run before (realRan, from 1.23.1):
    *      a pause for that launch;
-   *    - anything else at start: the CPU sand this session, the report
-   *      says why; the next launch tries again, and after three launches
-   *      in a row that failed it stops trying until another engine build;
+   *    - anything else at start: the CPU sand this session, the view and
+   *      the report say why; the next launch tries again, and after three
+   *      launches in a row that failed it stops trying until another engine
+   *      build, or until "Try again" is tapped in the view (engineAgain);
    *    - hidden, or the graphics chip reset, while it started: again once
    *      the page is in view (iOS keeps a home-screen app alive for days,
    *      so "the next launch" can be far off); after a reset, by the
@@ -5182,11 +5538,12 @@
   }
   /**
    * The state of Real sand (design 11; settings design 5.2, 5.5) and the reason given with it, kept
-   * for the report (realReport) alone: 'off' (the hidden switch), 'starting', 'on', and while the
-   * classic sand stands in 'na', 'failed', 'gaveup', 'updating', 'lost' and 'paused'. Nothing on the
-   * page says it (until 1.22.1 a line at the foot of the Sand tab did, with a link that copied the
-   * report after a failure); which sand runs shows only in the Sand tab's colophon, "on the graphics
-   * chip" while Real sand runs (#sim-where), and in a takeover's toast (onRealLost, the watchdog).
+   * for the sand engine's view (engineShow) and the report (realReport): 'off' (the hidden switch),
+   * 'starting', 'on', and while the classic sand stands in 'na', 'failed', 'gaveup', 'updating',
+   * 'lost' and 'paused'. Nothing in Tune itself says it (until 1.22.1 a line at the foot of the Sand
+   * tab did, with a link that copied the report after a failure); there, which sand runs shows only
+   * in the Sand tab's colophon, "on the graphics chip" while Real sand runs (#sim-where), and in a
+   * takeover's toast (onRealLost, the watchdog).
    * Grain and the crack sentence of Real motion are the classic sand's:
    * shown only while it is the sand that runs, or will run for the session.
    */
@@ -5197,18 +5554,22 @@
     if (grainRow) grainRow.hidden = gpu;
     if (grainChoice) grainChoice.hidden = gpu;
     if (tiltCrack) tiltCrack.hidden = gpu;
+    engineTold();                    // (the view, if it is open, says the new state)
   }
   /** The report to the clipboard, and a toast that says whether it went. */
   function copyReport() {
     var txt = realReport();
     var done = function () { toast('Copied'); };
     var byHand = function () {
-      // (no Clipboard API, or it refused: the old way, from a selected text field)
-      var ok = false, ta = document.createElement('textarea');
+      // (no Clipboard API, or it refused: the old way, from a selected text field. The field takes
+      // the focus and is then gone: the focus goes back where it was, on the button that was
+      // pressed, or it would fall out of the sheet to the page)
+      var ok = false, ta = document.createElement('textarea'), was = document.activeElement;
       ta.value = txt; ta.setAttribute('readonly', ''); ta.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0';
       document.body.appendChild(ta);
       try { ta.select(); ta.setSelectionRange(0, txt.length); ok = document.execCommand('copy'); } catch (x) {}
       document.body.removeChild(ta);
+      try { if (was && was !== document.body && document.activeElement !== was) was.focus({ preventScroll: true }); } catch (x) {}
       toast(ok ? 'Copied' : 'Could not copy');
     };
     try { navigator.clipboard.writeText(txt).then(done, byHand); } catch (x) { byHand(); }
@@ -5391,6 +5752,7 @@
       app.classList.remove('real');
     }
     sandColophon();                  // (Tune may be open: its Sand tab says which sand runs)
+    engineTold();                    // (... or the sand engine's view)
     dirty = true;
   }
   /** The graphics chip is gone (design 7.9), or no longer answers (the watchdog: info.why). */
@@ -5478,16 +5840,27 @@
     dbgSand.el.appendChild(copy);
     app.appendChild(dbgSand.el);
   }
-  /** Everything a report needs: the device, the setting, the engine's figures and its log. */
+  /**
+   * Everything a report needs: the app's release (the page's own; in the store app the shell's
+   * version and build with it, `native`, null on the web), when it was made, the device (its user
+   * agent), the setting, the glass, the engine's figures and its log; and the state of the sound's
+   * context (audio.context: 'none' until the first touch has made it, then the browser's own word,
+   * 'running', 'suspended', 'interrupted' or 'closed'), for telling a silent phone from a silent
+   * app. The note above "Copy the report" says what it holds (the sand engine's view): what is
+   * added here is named there.
+   */
   function realReport() {
-    var st = null;
+    var st = null, ctx = audio.ctx, shell = nativeMode();
     try { st = realEng ? realEng.stats() : null; } catch (e) { st = String(e); }
     return JSON.stringify({
+      release: pageVersion(), native: shell ? { version: shell.version, build: shell.build } : null,
       at: new Date().toISOString(), ua: navigator.userAgent, standalone: !!navigator.standalone ||
         !!(window.matchMedia && window.matchMedia('(display-mode: standalone)').matches),
       build: REALSAND_BUILD, setting: settings.realSand, state: realState, why: realWhy, live: !!real,
+      fails: settings.realSandFails | 0,
       watchdog: realHangs.length, losses: realLossN, newDevices: realNews, na: !!settings.realSandNa, ran: realRan(),
       timer: { state: T.state, rem: Math.round(T.rem), durationMs: T.durationMs, total: sim.total, top: sim.nTop },
+      audio: { context: ctx ? String(ctx.state) : 'none', sampleRate: ctx ? ctx.sampleRate : null, muted: !!settings.muted },
       stats: st, log: realLogLines
     }, null, 1);
   }
@@ -5514,64 +5887,38 @@
   /* ======================================================================
    *  The version line
    *
-   *  The last line of Tune: the release this page is (index.html's
+   *  At the foot of Tune's Sand tab: the release this page is (index.html's
    *  hourglass-version) and the one installed for offline use, which the
    *  service worker answers by message. "Version 1.10.0" when the two are
    *  the same; "· offline copy not installed yet" with no worker or no
    *  answer within a second; "· update 1.11.0 ready: close and reopen" when
    *  a newer release is installed. Made by script (no markup of its own),
    *  and only where Tune's sheet is; its state is in data-state.
+   *
+   *  In the store app (bundled()) there is no worker and no offline copy:
+   *  the line is the release and the app's own build, "Version 1.10.0 ·
+   *  build 42" (data-state "bundled"), and nothing is asked.
+   *
+   *  This part makes the line's words and nothing more. The line itself is
+   *  a button, the way to the sand engine's view, and is made there
+   *  (versionButton, below): it takes whatever words it is given here, the
+   *  store app's too, where it opens the view as it does in a browser.
    * ==================================================================== */
-  /**
-   * A tap on the version line shows, for 8 s, one quiet line under it: the screen's size, the
-   * window's (innerWidth x innerHeight), the root's height (clientHeight), the visual viewport's,
-   * the safe-area insets as the page reads them (top right bottom left), whether it is a
-   * home-screen app (display-mode standalone), the status bar's style, the pixel ratio, and the
-   * app's own box (left,top width x height). What the screen shows, nothing kept or sent: for
-   * telling how a phone lays the page out (1.20.2).
-   */
-  var measuresTimer = 0;
-  function measures() {
-    var de = document.documentElement, vv = window.visualViewport, box = app.getBoundingClientRect();
-    var probe = document.createElement('div');
-    probe.style.cssText = 'position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;' +
-      'padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)';
-    document.body.appendChild(probe);
-    var cs = getComputedStyle(probe), ins = [cs.paddingTop, cs.paddingRight, cs.paddingBottom, cs.paddingLeft].map(function (v) { return Math.round(parseFloat(v) || 0); });
-    document.body.removeChild(probe);
-    var standalone = !!((window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || navigator.standalone);
-    var bar = document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]');
-    var r = function (v) { return Math.round(v * 10) / 10; };
-    return 'screen ' + screen.width + '×' + screen.height + ' · window ' + innerWidth + '×' + innerHeight + ' · root ' + de.clientHeight +
-      ' · visual ' + (vv ? r(vv.height) : '–') + ' · insets ' + ins.join(' ') + ' · standalone ' + (standalone ? 'yes' : 'no') +
-      ' · bar ' + (bar ? bar.getAttribute('content') : '–') + ' · dpr ' + r(window.devicePixelRatio || 1) +
-      ' · app ' + r(box.left) + ',' + r(box.top) + ' ' + r(box.width) + '×' + r(box.height);
-  }
-  function measuresLine(line) {
-    var m = $('measures-line');
-    if (!m) {
-      m = document.createElement('p');
-      m.id = 'measures-line';
-      m.className = 'colophon measures';
-      line.parentNode.insertBefore(m, line.nextSibling);
-    }
-    m.textContent = measures();
-    m.hidden = false;
-    if (m.scrollIntoView) m.scrollIntoView({ block: 'nearest' });   // (the version line is the tab's last: below it is out of sight)
-    clearTimeout(measuresTimer);
-    measuresTimer = setTimeout(function () { m.hidden = true; }, 8000);
+  /** This page's release, "1.25.0": index.html's hourglass-version. The version line and the About sheet both read it here. */
+  function pageVersion() {
+    var meta = document.querySelector('meta[name="hourglass-version"]');
+    return (meta && meta.getAttribute('content')) || 'unknown';
   }
   function versionLine() {
     var body = $('panel-sand') || (sheetSettings && sheetSettings.querySelector('.sheet-body'));
     if (!body) return;
-    var meta = document.querySelector('meta[name="hourglass-version"]');
-    var mine = (meta && meta.getAttribute('content')) || 'unknown';
-    var line = document.createElement('p');
+    var mine = pageVersion();
+    var line = versionButton();
     line.id = 'version-line';
-    line.className = 'colophon version';
     line.textContent = 'Version ' + mine;
     line.setAttribute('data-state', 'asking');
-    body.appendChild(line);
+    // (the last line of the tab but for the way to the About sheet, which stands under it)
+    body.insertBefore(line, aboutOpen && aboutOpen.parentNode === body ? aboutOpen : null);
     var sw = null, asked = 0;
     try { sw = navigator.serviceWorker || null; } catch (e) { /* (a browser that forbids it here) */ }
     /** [major, minor, patch] of '1.10.0', or null. */
@@ -5595,6 +5942,9 @@
       line.setAttribute('data-state', state);
     }
     function ask() {
+      // The store app: the release and the app's own build, and no worker is asked (its files are
+      // the bundle's: there is no offline copy to compare with).
+      if (bundled()) { line.textContent = 'Version ' + mine + ' · build ' + nativeMode().build; line.setAttribute('data-state', 'bundled'); return; }
       var ctl = sw && sw.controller, n = ++asked;
       if (!ctl || typeof MessageChannel !== 'function') { show(null); return; }
       var ch = new MessageChannel();
@@ -5607,12 +5957,497 @@
       try { ctl.postMessage({ type: 'version' }, [ch.port2]); } catch (err) { clearTimeout(timer); show(null); }
     }
     ask();
-    line.addEventListener('click', function () { measuresLine(line); });
     // a worker that takes over meanwhile (the first install, or an update) is asked again, and so
     // is the worker each time Tune is opened
     if (sw && sw.addEventListener) sw.addEventListener('controllerchange', ask);
     if (btnSettings) btnSettings.addEventListener('click', ask);
   }
+
+  /* ======================================================================
+   *  The sand engine's view
+   *
+   *  A sheet (#sheet-engine) of the About sheet's family, opened by the
+   *  version line, which is a button for it (from 1.26.0). It says on the
+   *  page what to 1.25.0 only the report of ?debug=sand did, at an address
+   *  an installed app cannot open:
+   *    - which sand runs, and why: the state of Real sand and the reason
+   *      given with it (showReal), a sentence each, and what happens next;
+   *    - the engine's build, the times of its start, the heat guard's trips
+   *      and the graphics devices lost, each only where there is one;
+   *    - after a start that failed, and once three in a row have ended the
+   *      tries, "Try again" (engineAgain);
+   *    - "Copy the report" (copyReport);
+   *    - how this device lays the page out (measures: to 1.25.0 a tap on
+   *      the version line showed them for 8 s at the tab's foot).
+   *  Nothing is kept or sent. The view is a list of boxes (ENGINE), made the
+   *  first time it opens; those that say something of the engine are filled
+   *  each time it opens, and again when the state changes while it is open
+   *  (engineTold: after "Try again" it says how the new start went). Closed,
+   *  it gives way to Tune again, where it was left (closeSheet), as the
+   *  About sheet does.
+   * ==================================================================== */
+  // a state in the view's words: which sand runs, and what happens next
+  var ENGINE_SAYS = {
+    on: ['Real sand is running.', 'Every grain is simulated on this device\'s graphics chip.'],
+    starting: ['The classic sand is running while Real sand starts.', 'Real sand takes over by itself once it is ready.'],
+    off: ['The classic sand is running.', 'Real sand is switched off in the settings saved on this device.'],
+    na: ['The classic sand is running.', 'Real sand cannot run on this device for now. The app looks again after a software update, and in a week at the latest.'],
+    failed: ['The classic sand is running.', 'Real sand did not start this time. The app tries again each time it is opened, and now if you tap Try again.'],
+    gaveup: ['The classic sand is running.', 'Real sand did not start three times in a row, so the app no longer tries when it is opened. Tap Try again to ask for it once more.'],
+    updating: ['The classic sand is running.', 'An update is on its way: the sand engine\'s files are part old and part new. Close the app and open it again.'],
+    lost: ['The classic sand is running for now.', 'Real sand lost the graphics chip and comes back by itself.'],
+    paused: ['The classic sand is running.', 'Real sand is paused for now. Close the app and open it again to bring it back.']
+  };
+  // ... and its name among the figures
+  var ENGINE_STATE = { on: 'Running', starting: 'Starting', off: 'Switched off', na: 'Not available', failed: 'Did not start',
+    gaveup: 'No longer tried', updating: 'Updating', lost: 'Coming back', paused: 'Paused' };
+  // The store app's own words (bundled()), where the web's would be untrue there: its files come
+  // with the app, so engine files that do not match are no update on its way, and opening the app
+  // again brings the same files.
+  var ENGINE_SAYS_APP = {
+    updating: ['The classic sand is running.', 'Real sand cannot start in this version of the app: the sand engine\'s files do not match each other.']
+  };
+  var ENGINE_STATE_APP = { updating: 'Cannot start' };
+  /** What a table has for the state of Real sand: in the store app its own entry where it has one, else the web's. */
+  function engineWord(web, own) { return (bundled() && own[realState]) || web[realState]; }
+  /**
+   * How this device lays the page out, in one line: the screen's size, the window's (innerWidth x
+   * innerHeight), the root's height (clientHeight), the visual viewport's, the safe-area insets as
+   * the page reads them (top right bottom left), whether it is a home-screen app (display-mode
+   * standalone), the status bar's style, the pixel ratio, and the app's own box (left,top width x
+   * height). What the screen shows, nothing kept or sent: for telling how a phone lays the page
+   * out (1.20.2; to 1.25.0 a tap on the version line showed it at the tab's foot).
+   */
+  function measures() {
+    var de = document.documentElement, vv = window.visualViewport, box = app.getBoundingClientRect();
+    var probe = document.createElement('div');
+    probe.style.cssText = 'position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;' +
+      'padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)';
+    document.body.appendChild(probe);
+    var cs = getComputedStyle(probe), ins = [cs.paddingTop, cs.paddingRight, cs.paddingBottom, cs.paddingLeft].map(function (v) { return Math.round(parseFloat(v) || 0); });
+    document.body.removeChild(probe);
+    var standalone = !!((window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || navigator.standalone);
+    var bar = document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]');
+    var r = function (v) { return Math.round(v * 10) / 10; };
+    return 'screen ' + screen.width + '×' + screen.height + ' · window ' + innerWidth + '×' + innerHeight + ' · root ' + de.clientHeight +
+      ' · visual ' + (vv ? r(vv.height) : '–') + ' · insets ' + ins.join(' ') + ' · standalone ' + (standalone ? 'yes' : 'no') +
+      ' · bar ' + (bar ? bar.getAttribute('content') : '–') + ' · dpr ' + r(window.devicePixelRatio || 1) +
+      ' · app ' + r(box.left) + ',' + r(box.top) + ' ' + r(box.width) + '×' + r(box.height);
+  }
+  /** The view's figures, [name, value] each: the state and its reason, and of the rest only what there is. */
+  function engineFacts() {
+    var out = [['State', engineWord(ENGINE_STATE, ENGINE_STATE_APP) || realState]], fails = settings.realSandFails | 0, st = null;
+    var ms = function (v) { return Math.round(v) + ' ms'; };
+    var times = function (n) { return n === 1 ? 'once' : n === 2 ? 'twice' : n + ' times'; };
+    if (realWhy) out.push(['Reason', realWhy.charAt(0).toUpperCase() + realWhy.slice(1)]);
+    if (fails > 0) out.push(['Failed starts', fails + ' in a row']);
+    out.push(['Engine build', REALSAND_BUILD]);
+    try { st = realEng ? realEng.stats() : null; } catch (e) { st = null; }
+    var tm = st && st.times, n = st && st.n;
+    if (tm && typeof tm.device === 'number' && typeof tm.pipelines === 'number' && typeof tm.selfTest === 'number') {
+      out.push(['Start', 'device ' + ms(tm.device) + ', pipelines ' + ms(tm.pipelines) + ', self-test ' + ms(tm.selfTest) +
+        (typeof tm.firstFrame === 'number' ? '; first frame ' + ms(tm.firstFrame) + ' after the app began' : '')]);
+    }
+    // (st.guard: the guard is on now, the engine held to its calm rate)
+    if (n && n.guards > 0) out.push(['Heat guard', 'tripped ' + times(n.guards) + (st.guard ? ', running at the calm rate now' : '')]);
+    if (realLossN > 0) out.push(['Graphics chip', 'lost ' + times(realLossN) + ' since the app was opened']);
+    return out;
+  }
+  function engineButton(id, text, primary) {
+    var b = patEl('button', 'engine-act' + (primary ? ' primary' : ''), text);
+    b.type = 'button'; b.id = id;
+    return b;
+  }
+  // the boxes, in the view's order: each its name (data-block), what it holds from the first (build), and what is
+  // written into it each time the view is shown (fill)
+  var ENGINE = [
+    { id: 'sand', build: function (box) {
+      box.setAttribute('role', 'status');                // (a screen reader hears it when the state changes)
+    }, fill: function (box) {
+      var says = engineWord(ENGINE_SAYS, ENGINE_SAYS_APP) || ['The classic sand is running.', ''];
+      box.setAttribute('data-state', realState);
+      box.textContent = '';
+      box.appendChild(patEl('p', 'engine-now', says[0]));
+      if (says[1]) box.appendChild(patEl('p', 'engine-next', says[1]));
+    } },
+    { id: 'figures', fill: function (box) {
+      var dl = patEl('dl', 'engine-facts');
+      engineFacts().forEach(function (f) {
+        var row = patEl('div');
+        row.appendChild(patEl('dt', '', f[0]));
+        row.appendChild(patEl('dd', '', f[1]));
+        dl.appendChild(row);
+      });
+      box.textContent = '';
+      box.appendChild(dl);
+    } },
+    { id: 'again', build: function (box) {
+      var b = engineButton('engine-again', 'Try again', true);
+      b.addEventListener('click', engineAgain);
+      box.appendChild(b);
+    }, fill: function (box) {
+      box.hidden = !(realState === 'failed' || realState === 'gaveup');
+    } },
+    { id: 'report', build: function (box) {
+      var b = engineButton('engine-copy', 'Copy the report');
+      b.addEventListener('click', function () { buzz(8); copyReport(); });
+      box.appendChild(patEl('h3', '', 'Report'));
+      // (what realReport() holds, each part named: the user agent in words that hold in the store app too)
+      box.appendChild(patEl('p', 'engine-note', 'The report holds what is said above, the app\'s version, the time, the user agent (the kind of device and the software it runs), ' +
+        'the glass\'s length and the time left, the state of the sound, and the sand engine\'s figures and log. It is copied, not sent: paste it into a message.'));
+      box.appendChild(b);
+    } },
+    { id: 'screen', build: function (box) {
+      var m = patEl('p', 'engine-measures');
+      m.id = 'engine-measures';
+      box.appendChild(patEl('h3', '', 'This screen'));
+      box.appendChild(patEl('p', 'engine-note', 'How this device lays the app out, to read out when it does not fill the screen as it should.'));
+      box.appendChild(m);
+    }, fill: function (box) {
+      box.querySelector('.engine-measures').textContent = measures();
+    } }
+  ];
+  var engineBody = sheetEngine ? sheetEngine.querySelector('.engine-body') : null, engineOpen = null;
+  // back: how far Tune was scrolled when the version line was tapped; key: what the view said last (engineKey)
+  var engine = { built: false, back: 0, key: '', boxes: {}, again: false };
+  function buildEngine() {
+    engine.built = true;
+    ENGINE.forEach(function (b) {
+      var box = patEl('div', 'engine-block');
+      box.setAttribute('data-block', b.id);
+      if (b.build) b.build(box);
+      engineBody.appendChild(box);
+      engine.boxes[b.id] = box;
+    });
+    // (an iPhone's finger lands on a control's label: hapticMount)
+    if (HAPTIC_TAPS) Array.prototype.forEach.call(engineBody.querySelectorAll('button'), hapticMount);
+  }
+  /** What the view says depends on: the state, its reason, the failed starts counted, and whether Real sand is the sand. */
+  function engineKey() { return [realState, realWhy, settings.realSandFails | 0, real ? 1 : 0].join('|'); }
+  /** The view filled with what is so now. */
+  function engineShow() {
+    if (!engine.built) buildEngine();
+    engine.key = engineKey();
+    ENGINE.forEach(function (b) { if (b.fill) b.fill(engine.boxes[b.id]); });
+  }
+  /** The state of Real sand changed (showReal), or the sand changed hands (handover): the view, if it is open, says so. */
+  function engineTold() {
+    if (sheetOpen && sheetOpen === sheetEngine && engine.key !== engineKey()) engineShow();
+  }
+  /**
+   * The version line's element: a button that opens the view (on a page without the view's sheet, an
+   * older release's met by this script, the plain line it was). Its words are the version line's
+   * own, whatever they are (versionLine writes them). Each time they are written, a screen reader's
+   * label is made of them and of what the button opens, and on an iPhone the button is given the
+   * label its finger lands on (hapticMount), which new words would otherwise take away with them.
+   */
+  function versionButton() {
+    if (!sheetEngine || !engineBody) return patEl('p', 'colophon version');
+    var b = patEl('button', 'quiet-link version-link');
+    b.type = 'button';
+    b.setAttribute('aria-haspopup', 'dialog');
+    var worded = function () {
+      b.setAttribute('aria-label', b.textContent + '. Sand engine');
+      if (!HAPTIC_TAPS || !b.parentNode) return;
+      if (!b._haptic) hapticMount(b);
+      else if (b._haptic.parentNode !== b) b.appendChild(b._haptic);
+    };
+    if (window.MutationObserver) new MutationObserver(worded).observe(b, { childList: true, characterData: true, subtree: true });
+    b.addEventListener('click', function () {
+      buzz(8);
+      engine.back = tuneBody ? tuneBody.scrollTop : 0;
+      engineShow();
+      openSheet(sheetEngine, null);                    // (Tune closes behind it, and comes back when it closes: closeSheet)
+      engineBody.scrollTop = 0;
+    });
+    engineOpen = b;
+    return b;
+  }
+  /**
+   * "Try again", after a start that failed: the count of failed starts and its reason are forgotten
+   * and the page is loaded again, as a change of shape does it (loadAgain: the session saved first,
+   * so a glass that runs goes on). The new launch asks for the engine once more. 'engine' in
+   * sessionStorage's hourglass.openNow has it open this view again at once (engineReopen), to say
+   * how the start went.
+   * Not where the page could not be had again: with no connection, a page that neither a worker's
+   * offline copy nor the store app's bundle answers for would give way to the browser's own error
+   * page, and the app would be gone until the connection is back. There it says so and changes
+   * nothing: the count stands, and so does the glass.
+   */
+  function engineAgain() {
+    if (engine.again) return;                          // (a second tap while the glass fades)
+    if (navigator.onLine === false && !bundled() && !workerInControl()) { buzz(30); toast('No connection. Try again when there is one', 3200); return; }
+    engine.again = true;
+    settings.realSandFails = 0; settings.realSandWhy = ''; save();
+    buzz(8);
+    loadAgain('engine', function () { engine.again = false; });   // (a reload that did not come: the button answers again)
+  }
+  /** Whether a service worker answers for this page (the offline copy: a reload needs no connection then). */
+  function workerInControl() {
+    try { return !!(navigator.serviceWorker && navigator.serviceWorker.controller); } catch (e) { return false; }
+  }
+  /** After "Try again"'s reload: the view open again at once, with no slide. Closed, it gives way to the Sand tab at its foot, where the version line is. */
+  function engineReopen() {
+    if (!sheetEngine || !engineBody) return;
+    showTab('sand');
+    engine.back = 1e6;
+    engineShow();
+    sheetEngine.style.transition = 'none'; scrim.style.transition = 'none';
+    // (the focus on the sheet itself, which a screen reader reads as the dialog, and no ring)
+    sheetEngine.setAttribute('tabindex', '-1');
+    openSheet(sheetEngine, null, sheetEngine);
+    requestAnimationFrame(function () { requestAnimationFrame(function () { sheetEngine.style.transition = ''; scrim.style.transition = ''; }); });
+  }
+
+  /* ======================================================================
+   *  About and licences
+   *
+   *  A sheet (#sheet-about) opened by the quiet link under the version
+   *  line, at the foot of Tune's Sand tab: the app and its release, its
+   *  licence in one sentence, where its source is, and the notices that
+   *  the licences of the work the sand engine's solver and shaders are
+   *  derived from ask to go with every copy. The sheet is a list of blocks
+   *  (ABOUT), built the first time it opens: one more thing to say is one
+   *  more block. Closed, it gives way to Tune again, where it was left.
+   *
+   *  The notices are typed here, word for word as realsand/LICENSES.md
+   *  has them, and not read from that file (check-licences holds the two
+   *  to each other). So the sheet asks for nothing: it shows them with no
+   *  network, before the offline copy is installed, and wherever the page
+   *  is not served by the worker at all. The release is the page's own
+   *  (pageVersion): no number is typed here.
+   *
+   *  The source's address is the first link the page has had. It opens
+   *  outside the app (a new tab, or the browser from a home-screen app),
+   *  and it is in the page only inside this sheet, which the glass's
+   *  taps and drags never reach.
+   * ==================================================================== */
+  var SOURCE_URL = 'https://github.com/Elkhanany/hourglass';
+  // the notices, a paragraph an item: under each name, the full text as realsand/LICENSES.md gives it
+  var NOTICES = [
+    { name: 'Smoosh: MIT License', text: [
+      'MIT License',
+      'Copyright (c) 2024 Alex Birch & Erik Sombroek',
+      'Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:',
+      'The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.',
+      'THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.'
+    ] },
+    { name: 'EA PB-MPM: BSD-3-Clause', text: [
+      'Copyright (c) 2024 Electronic Arts Inc. All rights reserved.',
+      'Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:',
+      '1. Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.',
+      '2. Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution.',
+      '3. Neither the name of Electronic Arts, Inc. ("EA") nor the names of its contributors may be used to endorse or promote products derived from this software without specific prior written permission.',
+      'THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.'
+    ] }
+  ];
+  /** The tag of this release in the source, "v1.25.0": the page's own version, never typed (none where the page names no version). */
+  function sourceTag() {
+    var v = pageVersion();
+    return v === 'unknown' ? '' : 'v' + v;
+  }
+  // the blocks, in the sheet's order: each its name (data-block) and what it puts into its box
+  var ABOUT = [
+    { id: 'app', build: function (box) {
+      box.appendChild(patEl('p', 'about-name', 'Hourglass'));
+      box.appendChild(patEl('p', 'about-version', 'Version ' + pageVersion()));
+    } },
+    { id: 'licence', build: function (box) {
+      box.appendChild(patEl('p', '', 'Hourglass is free software under the GNU General Public License, version 3 or later, and comes without any warranty.'));
+    } },
+    { id: 'source', build: function (box) {
+      var p = patEl('p', '', 'The source is at '), a = patEl('a', '', SOURCE_URL.replace(/^https:\/\//, '')), tag = sourceTag();
+      a.href = SOURCE_URL;
+      a.target = '_blank'; a.rel = 'noopener';         // outside the app, which stays as it is
+      p.appendChild(a);
+      p.appendChild(document.createTextNode(tag ? '; this version is the tag ' + tag + '.' : '.'));
+      box.appendChild(p);
+    } },
+    { id: 'notices', build: function (box) {
+      box.appendChild(patEl('h3', '', 'Licences of the sand engine'));
+      box.appendChild(patEl('p', '', 'The solver and the shaders of the sand engine are derived from two other projects. Their licences ask that these notices go with every copy.'));
+      NOTICES.forEach(function (n) {
+        var one = patEl('div', 'about-notice');
+        one.appendChild(patEl('h4', '', n.name));
+        n.text.forEach(function (t) { one.appendChild(patEl('p', '', t)); });
+        box.appendChild(one);
+      });
+    } }
+  ];
+  var aboutBody = sheetAbout ? sheetAbout.querySelector('.about-body') : null;
+  var about = { built: false, back: 0 };              // back: how far Tune was scrolled when the link was tapped
+  function buildAbout() {
+    about.built = true;
+    ABOUT.forEach(function (b) {
+      var box = patEl('div', 'about-block');
+      box.setAttribute('data-block', b.id);
+      b.build(box);
+      aboutBody.appendChild(box);
+    });
+  }
+  // (a page without the sheet, an older release's met by this script, is left as it is)
+  if (sheetAbout && aboutBody && aboutOpen) {
+    aboutOpen.addEventListener('click', function () {
+      buzz(8);
+      if (!about.built) buildAbout();
+      about.back = tuneBody ? tuneBody.scrollTop : 0;
+      openSheet(sheetAbout, null);                     // (Tune closes behind it, and comes back when it closes: closeSheet)
+      aboutBody.scrollTop = 0;
+    });
+  }
+
+  /* ======================================================================
+   *  How it works
+   *
+   *  A sheet (#sheet-how) of the About sheet's family, opened by the quiet
+   *  link under the way to that sheet, at the foot of Tune's Sand tab: what
+   *  the glass is for and everything it answers to (a tap, a drag, a flick,
+   *  a catch, two fingers and the Zen button, a tap on the time), Patterns,
+   *  Breathing pace and Real motion, in a user's words. The words are the
+   *  page's own (index.html): nothing is built here. They name only what
+   *  the app does as it comes, with the sand it comes with. Closed, the
+   *  sheet gives way to Tune again, where it was left.
+   * ==================================================================== */
+  var howBody = sheetHow ? sheetHow.querySelector('.how-body') : null;
+  var how = { back: 0 };                              // back: how far Tune was scrolled when the link was tapped
+  // (a page without the sheet, an older release's met by this script, is left as it is)
+  if (sheetHow && howBody && howOpen) {
+    howOpen.addEventListener('click', function () {
+      buzz(8);
+      how.back = tuneBody ? tuneBody.scrollTop : 0;
+      openSheet(sheetHow, null);                       // (Tune closes behind it, and comes back when it closes: closeSheet)
+      howBody.scrollTop = 0;
+    });
+  }
+
+  /* ======================================================================
+   *  The first launch
+   *
+   *  A new install is told, once, what the glass answers to: four tips of
+   *  one line each, one at a time over the upper bulb (#tip), from a moment
+   *  after the app has opened. A tip stays TIP.stay ms and goes by itself,
+   *  or at once at any touch or key that is an act, and the next comes
+   *  TIP.gap ms later. A key that is no act on the app leaves it: Tab,
+   *  which only moves the focus, a modifier pressed alone, and a key with
+   *  Control, Alt or Meta held, which is the browser's (tipKey). It
+   *  is words and nothing else: it takes no tap (styles.css), so the glass
+   *  under it starts, turns and spins as if the tip were not there. The next
+   *  tip waits while a sheet is open, in Zen, with a finger on the glass,
+   *  with the app out of sight, and while a note of the app's own (a toast)
+   *  shows; a toast takes a showing tip's place. With Reduce Motion a tip
+   *  appears and goes where it stands (styles.css).
+   *
+   *  A tip that shows as the app goes out of sight was not seen: it goes
+   *  from the page, is not counted, and comes again when the app is back
+   *  (tipAway, which comeOrGo calls: the browser's word, or the shell's).
+   *
+   *  They name only what the app does as it comes. A finger's tips are a
+   *  finger's; where a mouse points, the two that differ are a mouse's.
+   *
+   *  One setting remembers them, hintTips: set as the first tip shows, so
+   *  the next launch has none. A save from before the setting belongs to
+   *  someone who knows the app, and comes up with them shown
+   *  (app/settings.js). Where the setting cannot be kept (the storage is
+   *  blocked, or takes no save) no tip is shown: they would come again at
+   *  every launch, to someone who may have had the app for months
+   *  (tipsKept). "How it works" says the same, and is always in Tune.
+   *
+   *  A screen reader hears each tip through the toast's polite live region:
+   *  #toast is given the words and is not shown, and #tip, which draws them,
+   *  is hidden from it. So the words are on the screen once and said once.
+   * ==================================================================== */
+  var TIPS = window.matchMedia && window.matchMedia('(pointer: coarse)').matches ? [
+    'Tap the glass to start, and to pause',
+    'Drag a bulb to turn it, flick to spin',
+    'Spread two fingers for Zen: the glass alone',
+    'Tap the time to set it, or try Patterns'
+  ] : [
+    'Click the glass to start, and to pause',
+    'Drag a bulb to turn it, flick to spin',
+    'Double-click beside the glass for Zen',
+    'Click the time to set it, or try Patterns'
+  ];
+  // ms: the first tip after the opening begins to lift, a tip's stay, the pause between two, how soon a tip that
+  // waits looks again, its fade; `at`: how far up the upper bulb it stands (0 the neck, 1 the glass's top)
+  var TIP = { first: 1200, stay: 5200, gap: 700, wait: 400, fade: 320, at: 0.62 };
+  // (away: the app is out of sight, as the page was opened or as comeOrGo last said)
+  var tip = { i: 0, on: false, due: false, away: !!document.hidden, timer: 0, hide: 0 };
+  /** The launch's opening has begun to lift: on a new install the tips are due. */
+  function tipsBegin() {
+    if (!tipEl || settings.hintTips || tip.due) return;
+    tip.due = true;
+    tip.timer = setTimeout(tipNext, TIP.first);
+  }
+  /** No moment for a tip: something else has the screen, or the hand has the glass. */
+  function tipHeld() {
+    return !!sheetOpen || !!grab || pinch.on || tip.away || app.classList.contains('zen') || performance.now() < toastUntil;
+  }
+  /**
+   * That the tips are shown is kept (hintTips, saved as the first one is about to show): false
+   * where the save was not written, and the setting is then as it was.
+   */
+  function tipsKept() {
+    if (settings.hintTips) return true;
+    settings.hintTips = true;
+    if (save()) return true;
+    settings.hintTips = false;
+    return false;
+  }
+  /** Over the upper bulb, as the glass stands at home between the controls. */
+  function tipPlace() {
+    tipEl.style.left = (R0.cx + R0.dx).toFixed(1) + 'px';
+    tipEl.style.top = (R0.cy + R0.dy - TIP.at * R0.height * Z.k0 / 2).toFixed(1) + 'px';
+  }
+  function tipNext() {
+    if (!tip.due) return;
+    if (tipHeld()) { tip.timer = setTimeout(tipNext, TIP.wait); return; }
+    if (!tipsKept()) { tip.due = false; return; }      // (kept from here on: the next launch has none. Not kept: none at this one either)
+    var msg = TIPS[tip.i];
+    clearTimeout(tip.hide);
+    tipEl.textContent = msg;
+    tipEl.hidden = false;
+    tipPlace();
+    void tipEl.offsetWidth;                            // (its resting style, before it comes)
+    tipEl.classList.add('show');
+    toastEl.textContent = msg;                         // said, not shown: the toast's live region reads it out
+    tip.on = true;
+    tip.timer = setTimeout(tipGo, TIP.stay);
+  }
+  /** The tip that shows goes (its time is up, a touch, a key, a toast), and the next one is due. */
+  function tipGo() {
+    if (!tip.on) return;
+    tip.on = false;
+    clearTimeout(tip.timer);
+    tipEl.classList.remove('show');
+    tip.hide = setTimeout(function () { tipEl.hidden = true; }, TIP.fade);
+    if (++tip.i >= TIPS.length) { tip.due = false; return; }
+    tip.timer = setTimeout(tipNext, TIP.gap);
+  }
+  /**
+   * The app goes out of sight (`away`) or is back (comeOrGo). A tip that shows as it goes was not
+   * seen: it is taken from the page at once and not counted, and tipNext, which waits while the
+   * app is away, shows the same one again.
+   */
+  function tipAway(away) {
+    tip.away = !!away;
+    if (!away || !tip.on) return;
+    tip.on = false;
+    clearTimeout(tip.timer); clearTimeout(tip.hide);
+    tipEl.classList.remove('show');
+    tipEl.hidden = true;
+    tip.timer = setTimeout(tipNext, TIP.wait);
+  }
+  /**
+   * A key that is an act on the app, or may be: any but Tab (it moves the focus, and someone who
+   * walks the page by keys would lose a tip at each step), a modifier pressed alone, and a key
+   * with Control, Alt or Meta held (a shortcut of the browser's: the app's own keys pass those by too).
+   */
+  function tipKey(e) {
+    return !(e.key === 'Tab' || e.ctrlKey || e.altKey || e.metaKey || /^(Shift|Control|Alt|AltGraph|Meta|OS|CapsLock|NumLock|ScrollLock|Fn|FnLock|Hyper|Super|Symbol|SymbolLock)$/.test(e.key));
+  }
+  // (heard on the way down, and never stopped: the touch is the glass's, or a control's, as ever)
+  window.addEventListener('pointerdown', function () { tipGo(); }, { capture: true, passive: true });
+  window.addEventListener('keydown', function (e) { if (tipKey(e)) tipGo(); }, { capture: true, passive: true });
 
   /* ======================================================================
    *  Boot
@@ -5698,19 +6533,54 @@
     veil.classList.remove('boot'); void veil.offsetWidth;  //  may already be lifting it: go on from there)
     veil.classList.add('lift'); veil.style.opacity = '';
     setTimeout(function () { zoom.style.transition = ''; veil.classList.remove('lift'); }, 1500);
+    tipsBegin();                                       // (a new install: its tips, once the glass is in sight)
   }
 
   // Synthesise the sound beds while idle so the first touch is instant.
   if (window.requestIdleCallback) window.requestIdleCallback(function () { audio.prepare(); }, { timeout: 2500 });
   else setTimeout(function () { audio.prepare(); }, 900);
 
-  // Offline-first PWA. Relative URL + scope so it works from any sub-path.
-  if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
+  // Offline-first PWA. Relative URL + scope so it works from any sub-path. Never in the store app
+  // (bundled(), The bridge), whatever its shell serves the bundle over: its files come with the
+  // app, and a worker would go on answering with the last release's after the app was updated.
+  if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol) && !bundled()) {
     window.addEventListener('load', function () {
       navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(function () {});
     });
   }
   versionLine();
+
+  /*
+   * What the store app's shell calls (docs/design/bridge.md, "Shell to page"), as
+   * window.Hourglass.shell; made only where the shell's handler is (The bridge). Each returns true
+   * when it was taken, false when what it was given was refused.
+   */
+  /** The app has left the screen: what the page does when it is hidden, and the shell has its last word. */
+  function wentAway() { comeOrGo(true); return true; }
+  /**
+   * The app is on the screen again: what the page does when it is shown again, done here too
+   * because the browser's own event may come late or not at all: the clock caught up, Daytime's
+   * look looked at again, and the sound brought back.
+   */
+  function cameBack() {
+    comeOrGo(false);
+    if (settings.background === 'hours') showLook();
+    audio._recover();
+    return true;
+  }
+  /** A call, an alarm or another app's sound has ended: the sound engine's context is asked to run again (audio.onstate brings the sound in). */
+  function interruptionEnded() { audio._recover(); return true; }
+  /**
+   * A Home Screen quick action, with the app already open: a new plain glass of `ms`, waiting
+   * for Start whatever the glass was doing, as a launch at "./?t=" gives. A length that is no
+   * number, or outside what a glass can be (10 s to 99:59), is refused.
+   */
+  function quickAction(ms) {
+    if (typeof ms !== 'number' || !(ms >= 10000 && ms <= 5999000)) return false;
+    settings.longMs = 0; settings.pattern = '';         // (as a quick pill: no pattern goes with it)
+    setDuration(ms, 0, 1, false);
+    return true;
+  }
 
   // A small handle for the curious (and for automated tests).
   window.Hourglass = {
@@ -5746,7 +6616,16 @@
   });
   window.Hourglass.attachRealSand = attachRealSand;
   window.Hourglass.realSandReport = realReport;
+  // the native mode object, checked (null in a browser); and, in the store app, what its shell calls
+  window.Hourglass.native = nativeMode();
+  if (shellPort) {
+    window.Hourglass.shell = { wentAway: wentAway, cameBack: cameBack, interruptionEnded: interruptionEnded,
+                               quickAction: quickAction, endSignalled: endSignalled };
+  }
   loadRealSand();
+  // Back from the sand engine's "Try again" (its 'hourglass.openNow' is 'engine'): the view is open
+  // again at once, and says how this start goes
+  if (reopen === 'engine') engineReopen();
   Object.defineProperty(window.Hourglass.debug, 'mpg0', {
     get: function () { return T.mpg0; }, enumerable: true
   });

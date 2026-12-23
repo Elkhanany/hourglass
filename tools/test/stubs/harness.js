@@ -13,7 +13,10 @@
  * Every page starts from a version-3 save with Real sand off, merged under what
  * the test seeds (lib/seed.js): Real sand is the app's default, and a page
  * seeds realSand: true to have it. opts.rawStorage seeds exactly what it is
- * given ({}: nothing saved, a first launch on a new phone).
+ * given ({}: nothing saved, a first launch on a new phone). A seeded page
+ * holds a save, so it is shown none of the first launch's tips (a save
+ * without the setting hintTips has had them: app/settings.js); a first
+ * launch is shown them, as on a phone (app-firstrun).
  *
  * Each page is an iPhone 12 (390×844, DPR 3, mobile, touch) in Chromium;
  * opts.viewport ({ width, height }) opens it as a phone of another size;

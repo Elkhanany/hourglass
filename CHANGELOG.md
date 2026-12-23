@@ -1,0 +1,421 @@
+# Changelog
+
+Every release of Hourglass, newest first: what someone holding the installed
+app got with each new `VERSION` in `sw.js`. The date is the day the release's
+pull request was merged into `main` (UTC). A pull request that changed only
+the lab, the tests or the documents is not a release and has no entry.
+
+A release's own pull request adds its entry here, and after the merge its
+commit is tagged `v<version>` ("Releasing" in
+[the architecture](docs/architecture.md#releasing)). The releases up to
+1.25.0 were made before that rule; the table at the end of this file gives
+the commit of each.
+
+## 1.26.0 (2026-12-23)
+
+- **Breathing pace.** The glow of a full breath in is much stronger, in
+  both looks: the swell and the fade can be followed without watching the
+  glass. The calm patterns light the same glow.
+- **The first launch.** A new install is shown four short tips over the
+  glass, once. **How it works**, a new sheet at the foot of Tune's Sand
+  tab, names every gesture and what Patterns, Breathing pace, Real motion
+  and Zen do.
+- **Patterns.** On a phone the pill shows its word, on a line of its own
+  under the six durations and Custom. The glass is a little smaller for it.
+- **The foot of Tune's Sand tab.** **About and licences** gives the
+  version, the licence, where the source is and the notices of the sand
+  engine's parts in full. The version line is a button now: it opens
+  **Sand engine**, which says which sand runs and why, with **Try again**
+  after a start of Real sand that failed, a report to copy, and the
+  screen's measures that a tap on the line used to show.
+- **Easier to read and to tap.** In the dark look the quiet text stands at
+  4.5 to 1 or more, and Increase Contrast is honoured where the browser
+  passes it on. Every control takes a tap over 44 points of height. The Zen
+  button also leaves Zen, and takes a tap while the other controls are
+  dimmed.
+- The notes under Keep screen awake and Sound in silent mode name no
+  browser and no ringer switch.
+
+## 1.25.0 (2026-12-13)
+
+- **Patterns.** A new pill opens nine named patterns: four of work and rest
+  (25/5, 52/17, 50/10 and 90/20) and five for calm (Coherent breathing, Box
+  breathing, 4-7-8 breathing, Cyclic sighing and Quiet sit). Each is set in
+  one tap and has a card that says where it comes from and how well it is
+  supported.
+- In a rest the glass stands still, and the ambience is softer, or further
+  away with two distant birds over it (Tune's Sound tab, *At rest*). A long
+  break can take the place of the last rest.
+- A calm pattern lights the breathing glow at its own pace.
+
+## 1.24.0 (2026-12-13)
+
+- **Headphones: Off, Around or Drift** (Tune's Sound tab, Off as the app
+  comes). Around places the sand, the bowl and the ambience around you; Drift
+  also lets the water move slowly.
+- Anyone who had the Headphones switch of 1.23.0 on gets Drift.
+
+## 1.23.1 (2026-12-13)
+
+- Real sand notices a lost graphics device at once, running or not: the
+  classic sand takes over in that moment with the time kept, and Real sand
+  tries again after 30 seconds, at most twice in a launch.
+- A phone where Real sand has run before is no longer remembered for a week
+  as having no graphics.
+- Engine build 12.
+
+## 1.23.0 (2026-12-12)
+
+- **Headphones: Spatial**, a switch at the end of Tune's Sound tab, off as
+  installed. On, with headphones, the glass is heard in front of you and its
+  sounds move with what you see.
+- With the switch off no sound changed.
+
+## 1.22.1 (2026-12-01)
+
+- The line at the foot of Tune's Sand tab about the fallback sand is gone.
+- A waiting or paused glass with its sand below shows its whole time, and a
+  phone lying flat leaves the glass standing.
+- After the lock screen the sound of a running glass starts gently, as at a
+  start, and a bowl owed while the sound was stopped rings on the way back.
+
+## 1.22.0 (2026-11-28)
+
+- **Real sand is the only sand.** Tune's Real sand row is gone; the classic
+  sand stands in where WebGPU is missing or Real sand does not start.
+- Falling grains are drawn as short comets, never longer than one frame at
+  60 frames a second.
+- Small fixes to turns, pauses, the hidden page and the light after a Flip.
+- Engine build 11.
+
+## 1.21.1 (2026-11-28)
+
+- The control panel is whole again in the home-screen app (1.20.2 cut off
+  its foot on some iPhones).
+- The Sunlit light on Real sand no longer draws dark bars or blocks after
+  the sand has been thrown about.
+- Engine build 10.
+
+## 1.21.0 (2026-11-27)
+
+- Clear glass in the light look.
+- One light on the sand, from the upper left, in both looks and both sands.
+  Tune's Sand tab gains *Light: Sunlit or Soft*.
+- Falling grains that can be seen on paper.
+- Engine build 9.
+
+## 1.20.2 (2026-11-27)
+
+- No lighter band at the foot of the light look in an iPhone's home-screen
+  app.
+- No turn of the glass starts it: a glass starts only by a tap on it or by
+  Start.
+- A tap on Tune's version line shows the screen's numbers for a few seconds.
+
+## 1.20.1 (2026-11-27)
+
+- A fade between the dark and the light look, and in the light look one
+  paper to the screen's edge.
+- The phone's motion never starts a waiting glass.
+- The sand's sound and the ambience rise gently at a start.
+
+## 1.20.0 (2026-11-26)
+
+- With Real sand, the thump of a landing bed is as loud on a phone that runs
+  the sand slowly as on a fast one, and a flick that wakes a resting glass
+  throws the sand no harder on a slow display.
+- Engine build 8.
+
+## 1.19.1 (2026-11-26)
+
+- A running glass is kept after a launch from a shortcut address (`?t=`).
+- The bowl's rings: the second tap after the end works, and a bowl that
+  cannot be heard no longer takes the first tap.
+- With a keyboard, each set of choices is one Tab stop, and the arrow keys
+  choose within it.
+
+## 1.19.0 (2026-11-25)
+
+- **A light look beside the dark one.** The moon button changes between
+  them, and *Background* in Tune's Glass tab offers Dark, Light, Device and
+  Daytime.
+- Zen fills the app's window and no longer asks for full screen. It has its
+  own button (four corners), and a double-click on the background with a
+  mouse or a pen goes into it and out.
+
+## 1.18.0 (2026-11-25)
+
+- Nothing to see or hear. The one file of the classic sand and the glass
+  (`physics.js`) becomes seven files in `glass/` and `sand/`; the sound and
+  the motion sensors move to `sound/` and `motion/`.
+
+## 1.17.0 (2026-11-25)
+
+- Tune's Sound tab: levels for the sand and the bowl, Rings (once, three
+  times or until a tap), a fade of the ambience before the end, and Sound in
+  silent mode.
+- Tune's Time tab: the six quick durations can be changed, and *Show when it
+  ends*.
+
+## 1.16.0 (2026-11-25)
+
+- Two more glass shapes, Trumpet and Florence: nine in all.
+- With headphones, each sound of the sand comes from the side where its sand
+  is seen.
+
+## 1.15.1 (2026-11-24)
+
+- Small fixes: the Haptics row is headed Touch, Tab stays inside an open
+  sheet, and a failed read of the saved settings no longer saves the
+  defaults over them.
+
+## 1.15.0 (2026-11-24)
+
+- **Glass shapes.** Seven shapes in Tune's Glass tab: Classic, Lozenge,
+  Delta, Ampoule, Onion, Bell and Gourd, in both sands. A running glass keeps
+  its time when its shape changes.
+- A glass with no room for more sand says "Full".
+- Engine build 7.
+
+## 1.14.0 (2026-11-24)
+
+- The sand and the frame's finish are chosen apart: nine sands (Red Garnet,
+  Olivine and Amethyst are new) and a colour of your own in Tune's Sand tab,
+  six finishes in the Glass tab.
+
+## 1.13.0 (2026-11-24)
+
+- **Tune in four tabs:** Sand, Glass, Sound and Time, with a link that puts
+  the look and sound back as they came.
+- One file (`app/settings.js`) reads, checks and saves the settings. What is
+  saved is as before.
+
+## 1.11.0 (2026-11-24)
+
+- Real sand is heard when the glass is moved, before the start, while paused
+  and after the end too: a thump when the bed lands, a hiss when it slides.
+- For the classic sand, a slide is heard on the side it runs to.
+- Engine build 6.
+
+## 1.10.0 (2026-11-23)
+
+- Real sand is on by default.
+- **Updates arrive whole.** An installed copy serves only its own release,
+  and a failed install leaves nothing behind.
+- Tune's last line shows the version.
+
+## 1.9.1 (2026-11-23)
+
+- Real sand answers a shake or a jolt of the phone at once; the lag of half
+  a second is gone. A jolt wakes a resting glass at once.
+- Engine build 5.
+
+## 1.9.0 (2026-11-22)
+
+- **Real sand**, a switch in Tune, off by default: the sand lab's sand on
+  the graphics chip, in the app's glass and on exact time, where WebGPU
+  works.
+- Engine build 4.
+
+## 1.8.3 (2026-11-22)
+
+- No change in the app. The sand lab's engine moves to `realsand/` and gets
+  a metered neck that keeps exact time (engine build 2); the service worker
+  leaves `realsand/` to the network.
+
+## 1.8.2 (2026-11-20)
+
+- No change in the app. The sand lab, a test page for a new sand engine, is
+  added at `lab/sand/`; the service worker leaves `lab/` to the network and
+  never caches it.
+
+## 1.8.1 (2026-11-17)
+
+- Eight more glass shapes in the engine and in the drawing, not yet offered
+  in the app.
+- After a very hard shake, a flying grain buried by a landing bed climbs out
+  of the sand instead of keeping the glass awake for good.
+
+## 1.8.0 (2026-11-17)
+
+- The amount of sand shows the time: an hour is a full glass, and a shorter
+  glass holds less by the square root of its time.
+- Reset takes a second: the old sand is drawn into the neck and new sand is
+  poured in from the top.
+
+## 1.7.1 (2026-11-17)
+
+- The sand no longer lets go in bulk as the glass leaves the upright: it
+  gives way evenly over the first 15 degrees of lean.
+
+## 1.7.0 (2026-11-17)
+
+- Tilted sand flows; it no longer waits and then goes in bulk.
+- The motion question waits behind a small tilt icon instead of springing up
+  on the first tap of a launch.
+- Finer sand: *Grain* in Tune (Classic, Fine or Finest).
+
+## 1.6.0 (2026-11-17)
+
+- Sand that behaves like sand when the glass moves: it holds a slope when
+  leaned, slumps after a Flip, and lags and surges when carried.
+- Layered sand draws a pattern of its own for every glass and after every
+  turn.
+- Zen comes only by a pinch or its button. Haptics reach a current iPhone.
+  Quick taps on the material no longer freeze the page.
+
+## 1.5.11 (2026-11-17)
+
+- Three water sounds: Ocean, Waterfall and Drips.
+- Handling the glass is silent: taking, catching, turning and setting it
+  down no longer thud.
+- Work and rest: the bowl no longer sounds twice when the page is hidden
+  between two phases.
+
+## 1.5.9 (2026-11-16)
+
+- Breathing pace: the glow behind the glass swells and fades with the
+  breath.
+- Work and rest: *Then rest* and *Rounds* in the Custom sheet.
+- Layered sand, and a glass that breaks when it is dropped, knocked or
+  flicked hard.
+
+## 1.5.8 (2026-11-16)
+
+- The sand's sound is rebuilt from grains: a fine, dense hush, the first
+  grains ticking on bare glass, and no loop that comes round again.
+
+## 1.5.7 (2026-11-16)
+
+- One family of icons for the sound cards; the water ambiences get icons
+  too.
+
+## 1.5.6 (2026-11-16)
+
+- Dark launch screens for iPhone and install screenshots for Android.
+- All six presets fit a phone's width without scrolling.
+- The acoustic characters are cards with icons.
+
+## 1.5.4 (2026-11-15)
+
+- Knock to crack: a quick, hard burst of taps on the glass cracks it.
+- Presets of 1, 5, 10, 15, 30 and 60 minutes.
+- Three new sands: Lapis Lazuli, Rose Quartz and Sea Glass.
+
+## 1.5.2 (2026-11-15)
+
+- Hard spinning cracks the glass.
+- On an iPhone the haptic tap comes as the finger lifts.
+
+## 1.5.1 (2026-11-15)
+
+- Very hard shaking cracks the glass in about six seconds.
+- Haptics on iPhone, and a soft whoosh when the glass spins.
+
+## 1.5.0 (2026-11-15)
+
+- **A glass you can hold.** Drag it by the waist, turn it by a bulb, flick
+  it into a spin; shake the phone and the sand answers.
+- Shaken very hard it cracks, and a finger held on the crack mends it with
+  gold.
+- "Real gravity" becomes "Real motion".
+
+## 1.4.0 (2026-11-15)
+
+- The Brook is rebuilt to sound like running water. An ambience flows on
+  through the last grain and recedes under the bowl.
+- A calmer glass: the controls dim evenly, a glass that ends while dimmed
+  stays still through the bowl, and the app fades up from dark at launch.
+
+## 1.3.1 (2026-11-15)
+
+- The sand is seen inside the glass: a fine line along the glass's own edge,
+  and the grains, their streaks and the glow kept within its inner wall.
+
+## 1.3.0 (2026-11-15)
+
+- Three more acoustic characters: Singing Glass, Bamboo Rainstick and Desert
+  Dune.
+- Ambience, an optional layer behind the sand: Brook or Rain.
+
+## 1.2.0 (2026-11-15)
+
+- The glass is rendered by a shader (WebGL), with the drawn glass as its
+  fallback.
+- Slopes give way in small avalanches and the stream wanders.
+- The amount of sand follows the duration, and the glass grows when the
+  controls dim.
+
+## 1.1.0 (2026-11-15)
+
+- Real gravity through the full circle, and a glass that can be turned by
+  hand.
+- Keep screen awake, Dim now, and a Frame switch.
+- The clock keeps counting while the phone sleeps, and a running or paused
+  timer comes back after a reload.
+
+## 1.0.0 (2026-11-15)
+
+- The first release: a sand hourglass timer that installs to the home screen
+  and runs offline, with every grain simulated and every sound synthesised.
+- Duration pills and a dial, three materials, three acoustic characters and
+  a singing bowl at the end.
+
+## The commit of each release
+
+Each release was merged into `main` by one pull request. The commit is the
+one on `main` in which `VERSION` became that version. `main` never carried
+1.5.3, 1.5.5, 1.5.10 or 1.12.0: each was a step inside the pull request of
+the release after it.
+
+| Release | Merged (UTC) | Pull request | Commit |
+| --- | --- | --- | --- |
+| 1.25.0 | 2026-12-13 | #52 | `e8539de` |
+| 1.24.0 | 2026-12-13 | #51 | `ae11656` |
+| 1.23.1 | 2026-12-13 | #50 | `3993508` |
+| 1.23.0 | 2026-12-12 | #46 | `9426982` |
+| 1.22.1 | 2026-12-01 | #43 | `b28304a` |
+| 1.22.0 | 2026-11-28 | #42 | `a62b75d` |
+| 1.21.1 | 2026-11-28 | #41 | `bc25789` |
+| 1.21.0 | 2026-11-27 | #40 | `2aba504` |
+| 1.20.2 | 2026-11-27 | #39 | `a540e61` |
+| 1.20.1 | 2026-11-27 | #38 | `f7e10b9` |
+| 1.20.0 | 2026-11-26 | #37 | `19c84db` |
+| 1.19.1 | 2026-11-26 | #36 | `1445237` |
+| 1.19.0 | 2026-11-25 | #35 | `fe7d8b8` |
+| 1.18.0 | 2026-11-25 | #34 | `f7671de` |
+| 1.17.0 | 2026-11-25 | #33 | `54818a9` |
+| 1.16.0 | 2026-11-25 | #32 | `e28e0bb` |
+| 1.15.1 | 2026-11-24 | #31 | `ae35bf0` |
+| 1.15.0 | 2026-11-24 | #30 | `6d3163d` |
+| 1.14.0 | 2026-11-24 | #29 | `f801657` |
+| 1.13.0 | 2026-11-24 | #28 | `d6482bd` |
+| 1.11.0 | 2026-11-24 | #27 | `3d78d73` |
+| 1.10.0 | 2026-11-23 | #26 | `5db58ca` |
+| 1.9.1 | 2026-11-23 | #25 | `9562362` |
+| 1.9.0 | 2026-11-22 | #24 | `13a9772` |
+| 1.8.3 | 2026-11-22 | #23 | `b14b63f` |
+| 1.8.2 | 2026-11-20 | #21 | `29c74a8` |
+| 1.8.1 | 2026-11-17 | #20 | `0c39357` |
+| 1.8.0 | 2026-11-17 | #19 | `f319b3d` |
+| 1.7.1 | 2026-11-17 | #18 | `b070542` |
+| 1.7.0 | 2026-11-17 | #17 | `4d7654e` |
+| 1.6.0 | 2026-11-17 | #16 | `76d78b3` |
+| 1.5.11 | 2026-11-17 | #15 | `d462032` |
+| 1.5.9 | 2026-11-16 | #14 | `4fffe79` |
+| 1.5.8 | 2026-11-16 | #13 | `7f71786` |
+| 1.5.7 | 2026-11-16 | #12 | `027f2fd` |
+| 1.5.6 | 2026-11-16 | #11 | `c53272d` |
+| 1.5.4 | 2026-11-15 | #10 | `f6c801d` |
+| 1.5.2 | 2026-11-15 | #9 | `5606ad7` |
+| 1.5.1 | 2026-11-15 | #8 | `bf4311d` |
+| 1.5.0 | 2026-11-15 | #7 | `cebfbdc` |
+| 1.4.0 | 2026-11-15 | #6 | `f446085` |
+| 1.3.1 | 2026-11-15 | #5 | `0ff09a9` |
+| 1.3.0 | 2026-11-15 | #4 | `2394c84` |
+| 1.2.0 | 2026-11-15 | #3 | `5fdf8f1` |
+| 1.1.0 | 2026-11-15 | #2 | `7223b71` |
+| 1.0.0 | 2026-11-15 | #1 | `4d40805` |
+
+The pull requests between them (#22, #44, #45, #47, #48, #49 and #53)
+changed only the lab, the tests or the documents.

@@ -10,7 +10,7 @@
   --bg: #0b0c0e;
   --ink: #ece7df;
   --ink-2: rgba(236, 231, 223, 0.62);
-  --ink-3: rgba(236, 231, 223, 0.38);
+  --ink-3: rgba(236, 231, 223, 0.60);         /* the quiet ink: 4.5 to 1 or more on the page, a sheet, a raised row and a row's own choices, also while a breath in lights the room behind a sheet */
   --hair: rgba(255, 255, 255, 0.085);
   --panel: rgba(24, 25, 28, 0.58);
   --panel-solid: #17181b;
@@ -161,10 +161,10 @@ button:focus-visible, input:focus-visible, .wheel:focus-visible {
 #ambient {
   position: absolute; inset: 0; z-index: 0; pointer-events: none;
   background:
-    radial-gradient(60% 34% at 50% 34%, rgba(var(--glow), calc(var(--glow-a) * 0.85)), transparent 72%),
-    radial-gradient(62% 36% at 50% 64%, rgba(var(--glow), var(--glow-a)), transparent 74%),
+    radial-gradient(60% 34% at 50% calc(34% - 0.5 * var(--lift)), rgba(var(--glow), calc(var(--glow-a) * 0.85)), transparent 72%),
+    radial-gradient(62% 36% at 50% calc(64% - 1.5 * var(--lift)), rgba(var(--glow), var(--glow-a)), transparent 74%),
     radial-gradient(120% 90% at 50% 50%, #15161a 0%, #0b0c0e 58%, #060709 100%);
-  transition: background 0.9s var(--ease);
+  transition: background 0.9s var(--ease), --lift 1.2s var(--ease);
 }
 #ambient::after {            /* vignette; the room's top and bottom edges flat in --edge, the canvas's colour */
   content: ""; position: absolute; inset: 0;
@@ -174,25 +174,43 @@ button:focus-visible, input:focus-visible, .wheel:focus-visible {
 /* Breathing pace: more of the same light, on a layer of its own. Only its
    opacity and scale ever change, one slow transition for each part of a
    breath (app.js, Breathing pace), so the compositor does the breathing:
-   nothing is laid out or painted again. At rest it is clear. (It lies over
-   the vignette, which is clear where the glow is: under it, the vignette
-   would need a full-screen layer of its own.) Its widths are --b1 to --b3:
-   on a wide screen they follow the height, so the swell stays a halo round
-   the glass and not a band across the screen. */
+   nothing is laid out or painted again. At rest it is clear. At a full
+   breath in its three pools (one behind each bulb, one round the neck) lay
+   1.5, 1.75 and 1.9 times the sand's own glow (--glow-a) over the room at
+   their centres: on the screen, two to three times the glow the room has
+   there of its own. (To 1.25.0 they were 0.6, 0.7 and 0.75, about as much
+   again as the room's own, and on a phone the swell was too faint to
+   follow.) (It lies over the vignette, which is clear where the glow is:
+   under it, the vignette would need a full-screen layer of its own.) Its
+   widths are --b1 to --b3: on a wide screen they follow the height, so the
+   swell stays a halo round the glass and not a band across the screen. */
 #breath {
   position: absolute; inset: 0; z-index: 1;
   background:
-    radial-gradient(var(--b1, 60%) 34% at 50% 34%, rgba(var(--glow), calc(var(--glow-a) * 0.6)), transparent 72%),
-    radial-gradient(var(--b2, 62%) 36% at 50% 64%, rgba(var(--glow), calc(var(--glow-a) * 0.7)), transparent 74%),
-    radial-gradient(var(--b3, 70%) 52% at 50% 49%, rgba(var(--glow), calc(var(--glow-a) * 0.75)), rgba(var(--glow), calc(var(--glow-a) * 0.3)) 42%, transparent 70%);
+    radial-gradient(var(--b1, 60%) 34% at 50% calc(34% - 0.5 * var(--lift)), rgba(var(--glow), calc(var(--glow-a) * 1.5)), transparent 72%),
+    radial-gradient(var(--b2, 62%) 36% at 50% calc(64% - 1.5 * var(--lift)), rgba(var(--glow), calc(var(--glow-a) * 1.75)), transparent 74%),
+    radial-gradient(var(--b3, 70%) 52% at 50% calc(49% - var(--lift)), rgba(var(--glow), calc(var(--glow-a) * 1.9)), rgba(var(--glow), calc(var(--glow-a) * 0.75)) 42%, transparent 70%);
   opacity: 0;
   transform: scale(0.92);
-  transform-origin: 50% 49%;
+  transform-origin: 50% calc(49% - var(--lift));
   transition: opacity 2.4s var(--sine), transform 2.4s var(--sine);   /* easing back to rest */
   will-change: opacity, transform;
 }
 #breath.in { opacity: 1; transform: scale(1.12); }
 #breath.half { opacity: 0.75; transform: scale(1.07); }      /* half swelled: cyclic sighing's first breath in */
+/* The glow stands where the glass stands. Under a bar with the Patterns pill's own line (every window under 900 px;
+   the bar is 49 px taller for it, 45 on a short screen) the glass between the controls is that much shorter, its
+   top where it was: its neck stands half of it higher (--lift), the middle of its upper bulb a quarter and of its lower
+   bulb three quarters. The pools behind them go up as far (the lift, half of it and one and a half times it), and
+   the swell's middle with the neck. In Zen the glass has the whole screen, on a phone on its side it stands beside
+   the bar, and in a wide window the bar has no such line: no lift there. Into Zen and out of it the glow goes with
+   the glass, each way in the time and on the ease of #zoom: all at once, at a full breath in, it would be seen to jump. */
+@property --lift { syntax: '<length>'; inherits: true; initial-value: 0px; }
+#ambient { --lift: 0px; }
+@media (max-width: 899px) { #ambient { --lift: 24.5px; } }
+@media (max-width: 899px) and (max-height: 640px) { #ambient { --lift: 22.5px; } }
+@media (orientation: landscape) and (max-height: 520px) { #ambient { --lift: 0px; } }
+#app.zen #ambient { --lift: 0px; transition: background 0.9s var(--ease), --lift 1.4s var(--sine); }
 @media (orientation: landscape) {
   #breath { --b1: 52vh; --b2: 54vh; --b3: 60vh; }
 }
@@ -286,6 +304,7 @@ button:focus-visible, input:focus-visible, .wheel:focus-visible {
 #app.zen .hud { opacity: 0.12; transition: opacity 1.4s var(--sine); }   /* settle in softly (app.js: ZEN_SETTLE) */
 #app.zen.zen-full .hud { opacity: 0; }
 #app.zen-deep .hud > * { pointer-events: none; }   /* controls stay live while still visibly fading */
+#app.zen #btn-zen { pointer-events: auto; }        /* but the Zen button, the way back, takes taps throughout (Reduce Motion, Full Zen too) */
 #app:not(.zen) .hud { transition-duration: 0.5s; }  /* pinched back, they return promptly */
 #app.zen #zoom { transition: transform 1.4s var(--sine); }
 #app.zen #t-frac { opacity: 0; transition: opacity 1.2s var(--sine); }
@@ -369,7 +388,9 @@ html[data-look="light"] #btn-look .ic-moon { display: none; }
   color: var(--ink-3);
   min-height: 14px;
 }
-#app[data-state="running"] #status { color: rgba(var(--glow), 0.8); }
+/* the glow with a third of the ink in it: the glow alone stood 4.5 to 1 on the page at rest, and fell under it in the
+   deep sands (Lapis, Red Garnet, a deep colour of your own) each time a breath in lit the room behind the line */
+#app[data-state="running"] #status { color: rgb(var(--glow)); color: color-mix(in srgb, rgb(var(--glow)) 65%, var(--ink)); }
 #app[data-state="done"] #status { color: var(--accent); }
 
 /* ---- bottom floating bar ----------------------------------------- */
@@ -391,10 +412,13 @@ html[data-look="light"] #btn-look .ic-moon { display: none; }
     0 18px 50px rgba(0, 0, 0, 0.55);
 }
 
-#duration-row { display: flex; align-items: flex-start; gap: 6px; container-type: inline-size; }
+/* The row may break, in one place: the Patterns pill takes a line of its own under the six and Custom on any bar
+   that has no room for its word (below). Nothing else ever wraps: the six ask for no width of their own (a flex
+   basis of 0) and take what Custom leaves, as they always did, scrolling if that is too little. */
+#duration-row { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 0 6px; container-type: inline-size; }
 #duration-row .pill-custom { flex: none; margin-top: 2px; padding: 0 13px 0 11px; font-size: 14px; }
 #durations {
-  flex: 1 1 auto; min-width: 0;
+  flex: 1 1 0; min-width: 0;
   display: flex; gap: 6px;
   overflow-x: auto; overscroll-behavior-x: contain;
   scroll-snap-type: x proximity;
@@ -456,7 +480,7 @@ html[data-look="light"] #btn-look .ic-moon { display: none; }
   font-variant-numeric: tabular-nums;
   transition: background 0.22s var(--ease), color 0.22s, transform 0.12s, box-shadow 0.22s;
 }
-.pill i { font-style: normal; font-size: 11px; opacity: 0.6; margin-left: 1px; }
+.pill i { font-style: normal; font-size: 11px; margin-left: 1px; }       /* (the unit, in the figure's own ink: dimmed, it stood under 3 to 1) */
 .pill .ic { width: 16px; height: 16px; stroke-width: 1.7; }
 .pill:active { transform: scale(0.94); }
 .pill[aria-checked="true"], .pill[aria-pressed="true"] {
@@ -467,27 +491,30 @@ html[data-look="light"] #btn-look .ic-moon { display: none; }
 }
 .pill[aria-checked="true"] i { opacity: 0.75; }
 
-/* The Patterns pill (from 1.25.0): a glyph of a rhythm on two levels (work high, rest low, twice), with its word on a wide bar.
+/* The Patterns pill (from 1.25.0): a glyph of a rhythm on two levels (work high, rest low, twice) and its word, on every bar.
    A pattern in use takes the accent in its glyph and ring, not a fill: Custom stays the one filled pill. */
 #duration-row .pill-patterns { flex: none; margin-top: 2px; min-width: 0; width: auto; padding: 0 12px; gap: 6px; font-size: 14px; }
 #duration-row .pill-patterns .ic { width: 20px; height: 20px; stroke-width: 1.8; stroke: currentColor; }   /* a rhythm on two levels, long high and short low: drawn larger than the pills' 16 px so it reads as a control */
 #duration-row .pill-patterns.cur { color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); background: transparent; }
 html[data-look="light"] #duration-row .pill-patterns.cur { color: var(--accent-text); box-shadow: inset 0 0 0 1px var(--accent-text); }
-/* a bar between a phone's and a wide window's (a window of 600 to 900 px, a phone on its side): the
-   six keep their "m", the Patterns pill its glyph alone */
+/* Only the widest bar (a window of 900 px or more) has room for the word in the row, after Custom. On every
+   other one (a phone's, a phone on its side, a window under 900 px) the pill stands on a line of its own under
+   them, as wide as the row, glyph and word in its middle: in 1.25.0 it was the glyph alone there, which said
+   nothing to someone new. It is after Custom in the page as well, so the eye, a keyboard and a screen reader
+   meet the row in one order on every bar. The 9 px under it are the room the six keep under themselves, so the
+   buttons below stand as far from it as they stood from the six. */
+@container (max-width: 619px) {
+  #duration-row .pill-patterns { flex: 1 0 100%; margin-bottom: 9px; }
+}
+/* a bar between a phone's and a wide window's (a window of 600 to 900 px): the six keep their "m" */
 @container (min-width: 520px) and (max-width: 619px) {
-  #duration-row .pill-patterns { width: 38px; padding: 0; }
-  #duration-row .pill-patterns .pat-word { display: none; }
   #duration-row .pill-custom.long { padding: 0 8px; font-size: 12px; }   /* the longest ("99:59·60 ×12") without its icon */
   #duration-row .pill-custom.long .ic { display: none; }
 }
-/* a phone's bar (and any bar as narrow): the glyph alone, and the pills a little closer, so all six,
-   the glyph and Custom fit with no scroll */
+/* a phone's bar (and any bar as narrow): Custom without its icon. (In 1.25.0, with the Patterns
+   glyph in the row, the six stood closer here, 30 px at least and 27 on the narrowest phones; with the pill on
+   its own line they have the 34 and 30 px they had before it.) */
 @container (max-width: 519px) {
-  #durations { gap: 3px; padding: 2px 2px 9px 6px; }
-  #durations .pill { min-width: 30px; padding: 0 4px; }
-  #duration-row .pill-patterns { width: 32px; padding: 0; }
-  #duration-row .pill-patterns .pat-word { display: none; }
   #duration-row .pill-custom { padding: 0 10px; }
   #duration-row .pill-custom .ic { display: none; }
   #duration-row .pill-custom.seq { padding: 0 8px; }
@@ -504,12 +531,9 @@ html[data-look="light"] #duration-row .pill-patterns.cur { color: var(--accent-t
 }
 @media (max-width: 340px) {
   #duration-row .pill-custom .long-min { display: none; }   /* "25·5 ×4+": the long break's minutes ("+15") only where there is room */
-  #durations .pill { min-width: 27px; padding: 0 3px; }
-  #duration-row .pill-patterns { width: 30px; }
   #duration-row .pill-custom { padding: 0 7px; font-size: 13px; }
   #duration-row .pill-custom.seq { font-size: 12px; padding: 0 6px; }
-  #duration-row { gap: 3px; }
-  #durations { padding: 2px 2px 9px 5px; }
+  #duration-row { column-gap: 3px; }
 }
 
 #actions {
@@ -631,6 +655,60 @@ html[data-look="light"] .pat-card .pat-src { color: var(--ink-3); }
   position: absolute; z-index: 1; margin: 0; padding: 7px 12px 8px;
   background: rgb(var(--sheet-rgb)); box-shadow: inset 0 0 0 1px var(--hair); border-radius: 0 12px 12px 0;
 }
+
+/* About and licences (app.js, "About and licences"): words to read. The sheet is as tall as it needs,
+   up to the screen's height, and its body scrolls (with the keys too: it takes the focus). The words
+   can be selected, as the page's others cannot (but those of the sand engine's view and of "How it
+   works", whose bodies are this one too). */
+#sheet-about > .grab, #sheet-about > .sheet-head, #sheet-engine > .grab, #sheet-engine > .sheet-head { flex-shrink: 0; }
+/* "How it works" (app.js; the words are index.html's) is the same kind of sheet and wears the same rules */
+#sheet-how > .grab, #sheet-how > .sheet-head { flex-shrink: 0; }
+.about-body {
+  margin-top: 8px; padding: 0 4px 2px; border-radius: 8px;
+  font-size: 14.5px; line-height: 1.5; color: var(--ink);
+  overflow-wrap: break-word;
+  -webkit-user-select: text; user-select: text; -webkit-touch-callout: default;
+}
+.about-body:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.about-body p { margin: 0 0 10px; }
+.about-body .about-name { margin-bottom: 0; font-size: 20px; }
+.about-body .about-version { color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.about-body h3 { margin-left: 0; margin-right: 0; font-size: 12px; color: var(--ink-2); }
+.about-notice h4 { margin: 16px 0 6px; font-size: 14.5px; font-weight: 600; }
+.about-notice p { margin-bottom: 8px; font-size: 12.5px; line-height: 1.45; color: var(--ink-2); }
+/* the source's address, the page's one link: the ink's own colour (no sand's accent is too pale for it),
+   underlined, 44 px or more to the finger (the padding takes no room in the line; the ring a keyboard's
+   focus draws stands 2 px round the words, inside that reach, so it crosses no line above or below). A
+   sheet that is not open, on its way down, takes no tap on it. */
+.about-body a {
+  padding: 14px 0; color: inherit;
+  text-decoration: underline; text-underline-offset: 2px; overflow-wrap: anywhere;
+}
+.about-body a:focus-visible { outline: 2px solid var(--accent); outline-offset: -12px; border-radius: 3px; }
+html[data-look="light"] .about-body:focus-visible, html[data-look="light"] .about-body a:focus-visible { outline-color: var(--accent-text); }
+.sheet:not(.open) a { pointer-events: none; }
+
+/* The sand engine's view (app.js, "The sand engine's view"), in the About sheet's body: which sand runs, in
+   one larger sentence; the engine's figures, a name and a value a line; and its two buttons, each 44 px
+   tall or more: "Try again" in the sand's accent, "Copy the report" quiet. The small words stand in the
+   second ink (4.5 to 1 or more in both looks). */
+.engine-body .engine-now { margin-bottom: 4px; font-size: 18px; line-height: 1.35; }
+.engine-body .engine-next { color: var(--ink-2); }
+.engine-facts { margin: 14px 0 16px; }
+.engine-facts > div { display: flex; gap: 12px; padding: 7px 0; box-shadow: inset 0 1px 0 var(--hair); }
+.engine-facts dt { flex: none; width: 7.2em; color: var(--ink-2); }
+.engine-facts dd { margin: 0; min-width: 0; font-variant-numeric: tabular-nums; }
+.engine-act {
+  display: block; width: 100%; min-height: 46px; margin: 0 0 14px; padding: 8px 14px; border-radius: 14px;
+  font-size: 15px; font-weight: 500; text-align: center;
+  background: var(--raise); box-shadow: inset 0 0 0 1px var(--hair); color: var(--ink);
+  -webkit-user-select: none; user-select: none;
+  transition: background 0.2s, transform 0.12s;
+}
+.engine-act.primary { background: var(--accent); color: var(--accent-ink); box-shadow: none; font-weight: 600; }
+.engine-act:active { transform: scale(0.98); }
+.engine-body .engine-note, .engine-body .engine-measures { font-size: 12.5px; line-height: 1.45; color: var(--ink-2); }
+.engine-body .engine-measures { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 
 /* Tune: four tabs at one height. Its top edge sits 44 px under the glass's neck as it is drawn
    (app.js sets --tune-top: layout, placeTune), so the upper bulb, the neck and the stream stay in
@@ -906,7 +984,7 @@ input[type="range"]::-moz-range-thumb {
   color: var(--ink-2); font-size: 15.5px; font-variant-numeric: tabular-nums;
   transition: background 0.22s var(--ease), color 0.22s, transform 0.12s, box-shadow 0.22s;
 }
-#quick button i { font-style: normal; font-size: 11px; opacity: 0.6; margin-left: 2px; }
+#quick button i { font-style: normal; font-size: 11px; margin-left: 2px; }
 #quick button:active { transform: scale(0.94); }
 #quick button.lit { color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--accent); }   /* the one the glass has now */
 .quick-pick small { display: block; margin: 9px 4px 0; font-size: 12.5px; color: var(--ink-3); line-height: 1.3; }
@@ -934,6 +1012,8 @@ input[type="range"]::-moz-range-thumb {
 .rows .sub { padding: 0 12px 12px; }
 .rows .sub + .row { box-shadow: inset 0 1px 0 var(--hair); }
 .rows .sub i { font-style: normal; font-size: 0.92em; font-variant-numeric: tabular-nums; color: var(--ink-3); margin-left: 2px; }
+/* ... in the chosen button, whose ground is the lightest in the dark look, four fifths of the button's own ink (the third ink is under 4.5 to 1 there) */
+.rows .sub [aria-checked="true"] i { color: inherit; color: color-mix(in srgb, currentColor 80%, transparent); }
 .switch {
   -webkit-appearance: none; appearance: none; flex: none; margin: 0;
   width: 50px; height: 30px; border-radius: 30px;
@@ -950,10 +1030,9 @@ input[type="range"]::-moz-range-thumb {
 .switch:checked { background: var(--accent); }
 .switch:checked::after { transform: translateX(20px); }
 .colophon { margin: 16px 6px 2px; font-size: 12.5px; font-style: italic; line-height: 1.45; color: var(--ink-3); text-align: center; }
-/* the version line (app.js makes it): the release, and that of the offline copy when it differs */
+/* the version line (app.js makes it): the release, and that of the offline copy when it differs (a plain
+   line only on a page without the sand engine's view) */
 .colophon.version { margin-top: 4px; font-size: 11.5px; font-style: normal; font-variant-numeric: tabular-nums; }
-/* a tap on it: how the page is laid out, for 8 s, smaller still (app.js, measures) */
-.colophon.measures { margin-top: 2px; font-size: 10.5px; font-style: normal; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
 /* the way back, at the very end of the Time tab: a quiet link that asks for a second tap (app.js, resetLook) */
 .quiet-link {
   display: block; margin: 6px auto 0; padding: 12px 12px 10px;
@@ -962,6 +1041,15 @@ input[type="range"]::-moz-range-thumb {
   transition: color 0.2s;
 }
 .quiet-link[data-state="armed"] { color: var(--accent); }
+/* the version line as it is made now: a button, the way to the sand engine's view. A quiet link, underlined
+   as the others at the tab's foot are, its words where and as small as the line's always were (the colophon
+   4 px above it, the way to the About sheet 2 px below); its reach to a finger is under "Touch targets" */
+.version-link { margin: 4px auto 2px; padding: 0 12px; font-size: 11.5px; line-height: 1.45; font-variant-numeric: tabular-nums; }
+/* the way to the About sheet, under the version line at the foot of the Sand tab, and under it the way to
+   "How it works": each 44 px tall, its small words in the second ink (4.5 to 1 or more in both looks), and
+   room under it for its focus ring */
+.about-link { margin-top: 0; margin-bottom: 6px; min-height: 44px; color: var(--ink-2); }
+html[data-look="light"] .about-link { color: var(--ink-3); }
 
 /* ---- custom duration dial ---------------------------------------- */
 .dial {
@@ -1013,7 +1101,7 @@ input[type="range"]::-moz-range-thumb {
 .cta:active { transform: scale(0.98); filter: brightness(0.94); }
 /* then rest, rounds and the long break: quiet rows under the dial (a hint holds the last two's place until a rest is set) */
 #seq { margin: 0 0 14px; }
-#seq .row { min-height: 52px; padding: 6px 8px 6px 14px; }
+#seq .row { min-height: 52px; padding: 4px 8px 4px 14px; }   /* (4 + 44 + 4: a stepper's buttons are the whole touch target, and the row is as tall as it was) */
 #seq #seq-hint { min-height: 104px; }   /* the hint holds the place of Rounds and Long break (two rows): nothing in the sheet moves */
 /* "with 2 rounds or more" under Long break while it cannot be set: one line, whatever the width, so the row
    keeps its height (on the narrowest phones it may run a few px into the room before the stepper) */
@@ -1022,7 +1110,7 @@ input[type="range"]::-moz-range-thumb {
 @media (max-width: 340px) { #long-why { font-size: 12px; } }
 .stepper { display: flex; align-items: center; }
 .stepper button {
-  width: 44px; height: 40px; border-radius: 12px;
+  width: 44px; height: 44px; border-radius: 12px;
   display: grid; place-items: center; color: var(--ink-2);
   transition: background 0.2s, color 0.2s, opacity 0.2s, transform 0.12s;
 }
@@ -1064,6 +1152,39 @@ input[type="range"]::-moz-range-thumb {
 #toast.high { left: 50%; }
 /* a note about the glass, shown up under the readout: clear of the lower bulb it is about */
 #toast.up { bottom: auto; top: calc(var(--sat) + 150px); }
+/* where the Patterns pill has its own line (every window under 900 px) the bar is 49 px taller: the toast keeps its
+   place above it (a phone on its side has its own place for it, below) */
+@media (max-width: 899px) {
+  #toast { bottom: calc(var(--sab) + 221px); }
+}
+/* ... 45 px on a short screen, whose bar is lower too */
+@media (max-width: 899px) and (max-height: 640px) {
+  #toast { bottom: calc(var(--sab) + 205px); }
+}
+/* ... and in Zen on such a phone the note stands as low as the dimmed bar's top: any higher it would lie on the
+   waist of the grown glass */
+@media (max-width: 899px) and (max-height: 640px) and (orientation: portrait) {
+  #app.zen #toast { bottom: calc(var(--sab) + 175px); }
+}
+
+/* ---- the first launch's tips (app.js, "The first launch") ----------- *
+ * One line at a time over the upper bulb, in the toast's dress. app.js says where (left and top: the bulb's
+ * middle as the glass stands at home) and when. A tip takes no tap: the glass under it starts and turns as if
+ * the tip were not there. It is as wide as its words, on one line where the window has room for them. */
+#tip {
+  position: absolute; left: 50%; top: 30%; z-index: 4;
+  transform: translate(-50%, calc(-50% + 8px));
+  width: max-content; max-width: min(92vw, 400px); margin: 0;
+  padding: 10px 16px; border-radius: 22px;
+  background: rgba(30, 31, 35, 0.9);
+  -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px);
+  box-shadow: inset 0 0 0 1px var(--hair), 0 10px 30px rgba(0, 0, 0, 0.5);
+  font-size: 13.5px; line-height: 1.35; color: var(--ink); text-align: center;
+  text-wrap: balance;                       /* (where it must break, two even lines: never one word left alone) */
+  opacity: 0; pointer-events: none;
+  transition: opacity 0.3s var(--ease), transform 0.3s var(--ease);
+}
+#tip.show { opacity: 1; transform: translate(-50%, -50%); }
 
 /* ------------------------------------------------------------------ *
  *  Small / short / wide screens
@@ -1089,6 +1210,7 @@ input[type="range"]::-moz-range-thumb {
   #hud-bottom { left: auto; width: 44%; max-width: 400px; padding-bottom: calc(var(--sab) + 8px); }
   #readout { font-size: clamp(34px, 7vw, 54px); }
   #toast { bottom: calc(var(--sab) + 20px); left: 25%; }
+  #tip { max-width: 26vw; }                 /* (between the readout and the controls, where the glass stands) */
   /* the glass is beside the controls here, not above the sheet: Tune keeps the height it always had */
   .sheet.tune { top: calc(var(--sat) + 28px); }
   /* beside the glass there is room for a sequence's phase line */
@@ -1102,8 +1224,57 @@ input[type="range"]::-moz-range-thumb {
 @media (hover: hover) {
   .pill:hover:not([aria-checked="true"]), .chip:hover, .sands button:hover:not([aria-checked="true"]), .finishes button:hover:not([aria-checked="true"]) { background: var(--raise-2); color: var(--ink); }
   .act:hover:not(.primary), .icon-btn:hover, .step:hover, .stepper button:hover, .tabs button:hover, .quiet-link:hover:not([data-state="armed"]) { color: var(--ink); }
-  .act.primary:hover, .cta:hover { filter: brightness(1.05); }
+  .act.primary:hover, .cta:hover, .engine-act.primary:hover { filter: brightness(1.05); }
+  .engine-act:hover:not(.primary) { background: var(--raise-2); }
 }
+/* ------------------------------------------------------------------ *
+ *  Touch targets: every control takes a tap over 44 px at least, a finger's size, also where
+ *  it is drawn smaller. Nothing here is drawn, and nothing moves: a control's reach is a ::before
+ *  with a negative inset (as the patterns' "?" and Tune's tabs have theirs), and the transparent
+ *  label an iPhone's finger lands on (app.js: hapticMount lays it over every control, inset 0)
+ *  reaches exactly as far. The six quick pills stay as wide as they are drawn: six of 44 px do
+ *  not fit a phone's row. tools/test/app-targets.test.js measures every control's area, and that
+ *  with and without this part every control's drawn box stands where it did and the page's
+ *  picture shows no difference that is seen (it cuts from this heading to the mark at the end).
+ * ------------------------------------------------------------------ */
+.chip, .icon-btn, .pill, .step, .quiet-link { position: relative; }
+.chip::before, .icon-btn::before, .pill::before, .step::before, .quiet-link::before { content: ""; position: absolute; left: 0; right: 0; }
+/* (the label is square as the reach is: with the control's own round corners a tap in a corner of the reach
+   would land beside the label, on the control, which acts but does not tick) */
+.chip > .haptic, .icon-btn > .haptic, .pill > .haptic, .step > .haptic, .quiet-link > .haptic { border-radius: 0 !important; }
+/* the sand chip, 34 px high: 5 px above and below */
+.chip::before { top: -5px; bottom: -5px; }
+.chip > .haptic { top: -5px !important; bottom: -5px !important; }
+/* the top bar's buttons, 40 px across: 2 px all round. They stand 42 px apart, so the 2 px between two is in the
+   reach of both, and a tap there is the right-hand one's */
+.icon-btn::before { inset: -2px; }
+.icon-btn > .haptic { inset: -2px !important; }
+/* ... and a sheet's Close: 2 px to either side and 4 px above, none below, where the sheet's first row begins */
+.sheet-close::before { top: -4px; bottom: 0; }
+.sheet-close > .haptic { top: -4px !important; bottom: 0 !important; }
+/* a pill, 38 px high (34 on a short screen): 2 px above, which is all the row that scrolls the six shows there, and
+   below as far as makes 44 */
+.pill::before { top: -2px; bottom: calc(100% - 42px); }
+.pill > .haptic { top: -2px !important; bottom: calc(100% - 42px) !important; }
+/* (the Patterns pill is a pill like the six: wide enough wherever it stands, on its own line or with its word in the row) */
+/* the dial's arrows, 34 px high: 8 px away from the wheel, and the 2 px between the arrow and the wheel */
+.step::before { top: -8px; bottom: -2px; }
+.step > .haptic { top: -8px !important; bottom: -2px !important; }
+.wheel + .step::before { top: -2px; bottom: -8px; }
+.wheel + .step > .haptic { top: -2px !important; bottom: -8px !important; }
+/* Tune's reset link, and the ways to the About sheet and to "How it works" at the foot of the Sand tab (6 px apart): 2 px below, the room the sheet leaves
+   under its last row (more, and the tab would scroll further), and above as far as makes 44, however tall its words stand. The version line likewise: the
+   2 px between it and the way to the About sheet, and above it some 25 px, over the colophon's last line, which takes no tap of its own */
+.quiet-link::before { top: min(0px, 100% - 42px); bottom: -2px; }
+.quiet-link > .haptic { top: min(0px, 100% - 42px) !important; bottom: -2px !important; }
+/* the volume and the ambience's level, 30 px high: the slider itself is 44 px high in the room it had, so its line
+   and its knob stay where they were (a keyboard's focus ring round it is as tall as the Sound tab's other sliders') */
+.slider-row:not(.tall) input[type="range"] { height: 44px; margin-top: -7px; margin-bottom: -7px; }
+/* (a keyboard's ring close round the taller box: 3 px out, as round the other controls, it crossed the cards above
+   the ambience's level and the row below it by 2 px) */
+.slider-row:not(.tall) input[type="range"]:focus-visible { outline-offset: 0; }
+/* (the touch targets end here) */
+
 /* ------------------------------------------------------------------ *
  *  The light look: what differs from the dark (tokens at the top)
  * ------------------------------------------------------------------ */
@@ -1111,18 +1282,23 @@ input[type="range"]::-moz-range-thumb {
    colour lies on it as a faint wash where the dark look has its glow */
 html[data-look="light"] #ambient {
   background:
-    radial-gradient(60% 34% at 50% 34%, rgba(var(--glow), calc(var(--glow-a) * 0.55)), transparent 72%),
-    radial-gradient(62% 36% at 50% 64%, rgba(var(--glow), calc(var(--glow-a) * 0.65)), transparent 74%),
+    radial-gradient(60% 34% at 50% calc(34% - 0.5 * var(--lift)), rgba(var(--glow), calc(var(--glow-a) * 0.55)), transparent 72%),
+    radial-gradient(62% 36% at 50% calc(64% - 1.5 * var(--lift)), rgba(var(--glow), calc(var(--glow-a) * 0.65)), transparent 74%),
     radial-gradient(120% 90% at 50% 50%, #fbf9f5 0%, #f3f0ea 58%, #e9e4db 100%);
 }
 html[data-look="light"] #ambient::after { background: var(--rim), radial-gradient(110% 80% at 50% 46%, transparent 52%, rgba(70, 56, 36, 0.10) 100%); }
 /* the breathing pace on paper: the same swell, as a deepening of that wash with a soft shade round
-   it (a light cannot be seen on white; a colour and a shadow can) */
+   it (a light cannot be seen on white; a colour and a shadow can). At a full breath in the wash
+   beside the neck is deeper by over four times the room's own, and the shade darkens the paper at
+   the screen's edge by 8 levels of 255. (To 1.25.0 the pools were 0.9, 1.05 and 1.1 and the shade
+   0.05: three times the room's own wash and 5 levels, too faint to follow. Paper gets a smaller
+   step up than the dark look does: at the dark look's two and a half times the whole glass turns
+   the sand's colour.) */
 html[data-look="light"] #breath {
   background:
-    radial-gradient(var(--b1, 60%) 34% at 50% 34%, rgba(var(--glow), calc(var(--glow-a) * 0.9)), transparent 72%),
-    radial-gradient(var(--b2, 62%) 36% at 50% 64%, rgba(var(--glow), calc(var(--glow-a) * 1.05)), transparent 74%),
-    radial-gradient(var(--b3, 70%) 52% at 50% 49%, rgba(var(--glow), calc(var(--glow-a) * 1.1)), rgba(70, 56, 36, 0.05) 46%, transparent 72%);
+    radial-gradient(var(--b1, 60%) 34% at 50% calc(34% - 0.5 * var(--lift)), rgba(var(--glow), calc(var(--glow-a) * 1.45)), transparent 72%),
+    radial-gradient(var(--b2, 62%) 36% at 50% calc(64% - 1.5 * var(--lift)), rgba(var(--glow), calc(var(--glow-a) * 1.7)), transparent 74%),
+    radial-gradient(var(--b3, 70%) 52% at 50% calc(49% - var(--lift)), rgba(var(--glow), calc(var(--glow-a) * 1.75)), rgba(70, 56, 36, 0.08) 46%, transparent 72%);
 }
 html[data-look="light"] #breath.half { opacity: 0.75; }     /* (half swelled on paper too: the same share of the wash) */
 html[data-look="light"] #shadow { background: radial-gradient(50% 50% at 50% 50%, rgba(50, 40, 28, 0.30), rgba(50, 40, 28, 0.12) 45%, transparent 72%); }
@@ -1167,7 +1343,7 @@ html[data-look="light"] .switch { background: rgba(40, 32, 20, 0.16); }
 html[data-look="light"] .switch:checked { background: var(--accent-text); }
 html[data-look="light"] .switch::after { background: #fffefb; box-shadow: 0 1px 4px rgba(40, 32, 20, 0.3); }
 html[data-look="light"] .well { box-shadow: inset 0 0 0 1px rgba(40, 32, 20, 0.16), 0 0 0 3px var(--raise-2), 0 3px 8px rgba(60, 46, 28, 0.22); }
-html[data-look="light"] #toast { background: rgba(252, 250, 246, 0.94); box-shadow: inset 0 0 0 1px var(--hair), 0 8px 24px rgba(60, 46, 28, 0.18); }
+html[data-look="light"] #toast, html[data-look="light"] #tip { background: rgba(252, 250, 246, 0.94); box-shadow: inset 0 0 0 1px var(--hair), 0 8px 24px rgba(60, 46, 28, 0.18); }
 
 /* ------------------------------------------------------------------ *
  *  Between the looks (app.js, "Light and dark"): a change of look while the app is open is one
@@ -1185,7 +1361,7 @@ html.look-fade {
   --edge: color-mix(in srgb, #090a0c, #ece9e2 var(--lp));
   --ink: color-mix(in srgb, #ece7df, #1f1d1a var(--lp));
   --ink-2: color-mix(in srgb, rgba(236, 231, 223, 0.62), rgba(31, 29, 26, 0.80) var(--lp));
-  --ink-3: color-mix(in srgb, rgba(236, 231, 223, 0.38), rgba(31, 29, 26, 0.68) var(--lp));
+  --ink-3: color-mix(in srgb, rgba(236, 231, 223, 0.60), rgba(31, 29, 26, 0.68) var(--lp));
   --hair: color-mix(in srgb, rgba(255, 255, 255, 0.085), rgba(40, 32, 20, 0.12) var(--lp));
   --panel: color-mix(in srgb, rgba(24, 25, 28, 0.58), rgba(251, 249, 245, 0.72) var(--lp));
   --panel-solid: color-mix(in srgb, #17181b, #fbf9f5 var(--lp));
@@ -1200,21 +1376,21 @@ html.look-fade { background: var(--edge); }
 html.look-fade body { background: var(--bg); }
 html.look-fade #ambient {
   background:
-    radial-gradient(60% 34% at 50% 34%, rgba(var(--glow), calc(var(--glow-a) * (0.85 - 0.30 * var(--lk)))), transparent 72%),
-    radial-gradient(62% 36% at 50% 64%, rgba(var(--glow), calc(var(--glow-a) * (1 - 0.35 * var(--lk)))), transparent 74%),
+    radial-gradient(60% 34% at 50% calc(34% - 0.5 * var(--lift)), rgba(var(--glow), calc(var(--glow-a) * (0.85 - 0.30 * var(--lk)))), transparent 72%),
+    radial-gradient(62% 36% at 50% calc(64% - 1.5 * var(--lift)), rgba(var(--glow), calc(var(--glow-a) * (1 - 0.35 * var(--lk)))), transparent 74%),
     radial-gradient(120% 90% at 50% 50%, color-mix(in srgb, #15161a, #fbf9f5 var(--lp)) 0%, color-mix(in srgb, #0b0c0e, #f3f0ea var(--lp)) 58%, color-mix(in srgb, #060709, #e9e4db var(--lp)) 100%);
 }
 html.look-fade #ambient::after { background: var(--rim), radial-gradient(110% 80% at 50% 46%, transparent calc(48% + 4% * var(--lk)), color-mix(in srgb, rgba(0, 0, 0, 0.55), rgba(70, 56, 36, 0.10) var(--lp)) 100%); }
 html.look-fade #breath {
   background:
-    radial-gradient(var(--b1, 60%) 34% at 50% 34%, rgba(var(--glow), calc(var(--glow-a) * (0.6 + 0.3 * var(--lk)))), transparent 72%),
-    radial-gradient(var(--b2, 62%) 36% at 50% 64%, rgba(var(--glow), calc(var(--glow-a) * (0.7 + 0.35 * var(--lk)))), transparent 74%),
-    radial-gradient(var(--b3, 70%) 52% at 50% 49%, rgba(var(--glow), calc(var(--glow-a) * (0.75 + 0.35 * var(--lk)))),
-      color-mix(in srgb, rgba(var(--glow), calc(var(--glow-a) * 0.3)), rgba(70, 56, 36, 0.05) var(--lp)) calc(42% + 4% * var(--lk)), transparent calc(70% + 2% * var(--lk)));
+    radial-gradient(var(--b1, 60%) 34% at 50% calc(34% - 0.5 * var(--lift)), rgba(var(--glow), calc(var(--glow-a) * (1.5 - 0.05 * var(--lk)))), transparent 72%),
+    radial-gradient(var(--b2, 62%) 36% at 50% calc(64% - 1.5 * var(--lift)), rgba(var(--glow), calc(var(--glow-a) * (1.75 - 0.05 * var(--lk)))), transparent 74%),
+    radial-gradient(var(--b3, 70%) 52% at 50% calc(49% - var(--lift)), rgba(var(--glow), calc(var(--glow-a) * (1.9 - 0.15 * var(--lk)))),
+      color-mix(in srgb, rgba(var(--glow), calc(var(--glow-a) * 0.75)), rgba(70, 56, 36, 0.08) var(--lp)) calc(42% + 4% * var(--lk)), transparent calc(70% + 2% * var(--lk)));
 }
 html.look-fade #shadow { background: radial-gradient(50% 50% at 50% 50%, color-mix(in srgb, rgba(0, 0, 0, 0.62), rgba(50, 40, 28, 0.30) var(--lp)), color-mix(in srgb, rgba(0, 0, 0, 0.28), rgba(50, 40, 28, 0.12) var(--lp)) 45%, transparent 72%); }
 html.look-fade #readout { text-shadow: 0 0 34px rgba(var(--glow), calc(0.20 * (1 - var(--lk)))); }
-html.look-fade #app[data-state="running"] #status { color: color-mix(in srgb, rgba(var(--glow), 0.8), var(--deep) var(--lp)); }
+html.look-fade #app[data-state="running"] #status { color: color-mix(in srgb, color-mix(in srgb, rgb(var(--glow)) 65%, #ece7df), var(--deep) var(--lp)); }
 html.look-fade #app[data-state="done"] #status, html.look-fade #btn-motion { color: var(--accent-text); }
 html.look-fade button:focus-visible, html.look-fade input:focus-visible, html.look-fade .wheel:focus-visible { outline-color: var(--accent-text); }
 /* the moon and the sun, one into the other */
@@ -1256,6 +1432,8 @@ html.look-fade .shapes button[aria-checked="true"], html.look-fade #quick button
 html.look-fade .shapes button.in-use b::after { background: var(--accent-text); }
 html.look-fade .shape-art .bore { fill: color-mix(in srgb, rgba(236, 231, 223, 0.05), rgba(31, 29, 26, 0.04) var(--lp)); stroke: color-mix(in srgb, rgba(236, 231, 223, 0.62), rgba(31, 29, 26, 0.62) var(--lp)); }
 html.look-fade .segmented.chars button[aria-checked="true"] .ic, html.look-fade .quiet-link[data-state="armed"] { color: var(--accent-text); }
+html.look-fade .about-link { color: color-mix(in srgb, rgba(236, 231, 223, 0.62), rgba(31, 29, 26, 0.68) var(--lp)); }
+html.look-fade .about-body:focus-visible, html.look-fade .about-body a:focus-visible { outline-color: var(--accent-text); }
 html.look-fade input[type="range"]::-webkit-slider-runnable-track {
   background: linear-gradient(90deg, var(--accent-text) var(--fill, 80%), color-mix(in srgb, rgba(255, 255, 255, 0.14), rgba(40, 32, 20, 0.14) var(--lp)) var(--fill, 80%));
 }
@@ -1277,15 +1455,45 @@ html.look-fade .well {
   box-shadow: inset 0 0 0 1px color-mix(in srgb, rgba(255, 255, 255, 0.18), rgba(40, 32, 20, 0.16) var(--lp)), 0 0 0 3px var(--raise-2),
     0 calc(4px - 1px * var(--lk)) calc(12px - 4px * var(--lk)) color-mix(in srgb, rgba(0, 0, 0, 0.45), rgba(60, 46, 28, 0.22) var(--lp));
 }
-html.look-fade #toast {
+html.look-fade #toast, html.look-fade #tip {
   background: color-mix(in srgb, rgba(30, 31, 35, 0.9), rgba(252, 250, 246, 0.94) var(--lp));
   box-shadow: inset 0 0 0 1px var(--hair), 0 calc(10px - 2px * var(--lk)) calc(30px - 6px * var(--lk)) color-mix(in srgb, rgba(0, 0, 0, 0.5), rgba(60, 46, 28, 0.18) var(--lp));
+}
+
+/* ------------------------------------------------------------------ *
+ *  More contrast: the system's Increase Contrast, where the browser passes it on
+ *  (prefers-contrast: more). In both looks the second and third inks are stronger, the hairlines
+ *  firmer and the sheets solid, so nothing of the glass shows through under a sheet's words.
+ *  Tokens only, which every rule above reads; the fade between the looks mixes these.
+ * ------------------------------------------------------------------ */
+@media (prefers-contrast: more) {
+  :root {
+    --ink-2: rgba(236, 231, 223, 0.86);
+    --ink-3: rgba(236, 231, 223, 0.78);
+    --hair: rgba(255, 255, 255, 0.26);
+    --sheet-a: 1;
+  }
+  html[data-look="light"] {
+    --ink-2: rgba(31, 29, 26, 0.92);
+    --ink-3: rgba(31, 29, 26, 0.84);
+    --hair: rgba(40, 32, 20, 0.36);
+    --sheet-a: 1;
+  }
+  html.look-fade {
+    --ink-2: color-mix(in srgb, rgba(236, 231, 223, 0.86), rgba(31, 29, 26, 0.92) var(--lp));
+    --ink-3: color-mix(in srgb, rgba(236, 231, 223, 0.78), rgba(31, 29, 26, 0.84) var(--lp));
+    --hair: color-mix(in srgb, rgba(255, 255, 255, 0.26), rgba(40, 32, 20, 0.36) var(--lp));
+    --sheet-a: 1;
+  }
+  .rows .sub [aria-checked="true"] i { color: inherit; }   /* (the figures in a chosen button: its own ink, whole) */
 }
 
 @media (prefers-reduced-motion: reduce) {
   .hud, .sheet, #scrim, #toast, .pill, .act, .sands button, .finishes button, #quick button { transition-duration: 0.01s !important; }
   .edge { transition: none; }                                 /* Tune's edges appear and go, nothing fades */
   #zoom, #t-frac { transition-duration: 0.01s !important; }   /* the glass does not grow or shrink either */
+  #ambient, #app.zen #ambient { transition: background 0.9s var(--ease); }       /* ... and the glow is with it at once */
   #breath, #breath.in, #breath.half { transform: none; }      /* a breath only brightens and dims */
-  #app.zen .hud > * { pointer-events: none; }                 /* dim at once: they take no taps */
+  #tip, #tip.show { transform: translate(-50%, -50%); transition: none; }   /* a tip of the first launch appears and goes where it stands */
+  #app.zen .hud > * { pointer-events: none; }                 /* dim at once: they take no taps (but the Zen button, above) */
 }
