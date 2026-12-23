@@ -23,7 +23,12 @@
    *  again in a moment: an older copy with a hole, filled from a server
    *  that has moved on, runs this script beside its own page, and the new
    *  release is installing meanwhile.
+   *
+   *  In the store app (bundled(), The bridge) the files come with the app
+   *  and no update is on its way: there the page says that it could not
+   *  start. The native mode object is therefore read first of all.
    * ==================================================================== */
+  var nativeSeen = readNative();     // the native mode object, checked, or null (The bridge)
   var missing = missingParts();
   if (missing.length) { updating(missing); return; }
 
@@ -43,14 +48,22 @@
     if (!w.HourglassSettings || typeof w.HourglassSettings.load !== 'function') out.push('HourglassSettings');
     return out;
   }
-  /** Say that the app is updating, over the whole page (it touches nothing of the page's own). */
+  /**
+   * Say that the app is updating, over the whole page (it touches nothing of the page's own); in
+   * the store app, that it could not start.
+   */
   function updating(what) {
     try {
       var note = document.createElement('p');
       note.id = 'updating';
       note.setAttribute('role', 'alert');
+      // The store app's words. SUPPORT ADDRESS: once there is one it goes at the end of them, here
+      // and in index.html's last lines, which say the same when this script is not there
+      // (check-shell holds the two to the same words).
+      var NOT_STARTED = 'Hourglass could not start. Close it and open it again.';
       // (online, the new release is on its way in: an older copy, with a hole, that met this release's app.js)
-      note.textContent = navigator.onLine ? 'Hourglass is updating. Open it again in a moment.' : 'Hourglass is updating. Open it again with a connection.';
+      note.textContent = bundled() ? NOT_STARTED :
+        navigator.onLine ? 'Hourglass is updating. Open it again in a moment.' : 'Hourglass is updating. Open it again with a connection.';
       // (in the look the page opened with: index.html puts the light one on it before the first paint)
       var light = document.documentElement && document.documentElement.getAttribute('data-look') === 'light';
       note.style.cssText = 'position:fixed;top:0;right:0;bottom:0;left:0;z-index:2147483647;margin:0;padding:24px;' +
@@ -122,9 +135,17 @@
    *  web app has it.
    * ==================================================================== */
   var CONTRACT = 1;                  // the contract's version this page speaks: `v` in every message
-  var nativeSeen = readNative();
-  /** The native mode object as the shell gave it, checked: { contract, platform, version, build, osBuild, settings }, or null. */
+  /**
+   * The native mode object as the shell gave it, checked: { contract, platform, version, build, osBuild, settings }, or null.
+   * (Read once, as this file's first line: the pre-flight's note asks bundled() before this section is reached.)
+   */
   function nativeMode() { return nativeSeen; }
+  /**
+   * Whether the page is the store app's, its files in the app's bundle: the native mode object is
+   * there and sound. What the page says or does differently there asks this, and nothing else
+   * decides it: the version line (no worker to ask) and the note of a page that could not start.
+   */
+  function bundled() { return nativeMode() !== null; }
   /**
    * window.HourglassNative, read once and trusted in nothing: each field of its type and its
    * form, or the whole object counts as not there (null: the page is the web app). `osBuild` and
@@ -5783,6 +5804,10 @@
    *  answer within a second; "· update 1.11.0 ready: close and reopen" when
    *  a newer release is installed. Made by script (no markup of its own),
    *  and only where Tune's sheet is; its state is in data-state.
+   *
+   *  In the store app (bundled()) there is no worker and no offline copy:
+   *  the line is the release and the app's own build, "Version 1.10.0 ·
+   *  build 42" (data-state "bundled"), and nothing is asked.
    * ==================================================================== */
   /**
    * A tap on the version line shows, for 8 s, one quiet line at the tab's foot: the screen's size, the
@@ -5864,6 +5889,9 @@
       line.setAttribute('data-state', state);
     }
     function ask() {
+      // The store app: the release and the app's own build, and no worker is asked (its files are
+      // the bundle's: there is no offline copy to compare with).
+      if (bundled()) { line.textContent = 'Version ' + mine + ' · build ' + nativeMode().build; line.setAttribute('data-state', 'bundled'); return; }
       var ctl = sw && sw.controller, n = ++asked;
       if (!ctl || typeof MessageChannel !== 'function') { show(null); return; }
       var ch = new MessageChannel();

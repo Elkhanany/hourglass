@@ -567,15 +567,35 @@
 <script src="./app.js" defer></script>
 <!-- app.js says so itself when another script is missing from the offline copy (its pre-flight).
      It cannot say that it is missing itself, or the style sheet: this does, in the same words
-     (online and offline alike). -->
+     (online and offline alike). In the store app no update is on its way: there both say that
+     the app could not start. app.js is not there to ask, so these lines test the native mode
+     object themselves, field by field as app.js's readNative() does (docs/design/bridge.md,
+     section 3): check-shell holds the two tests, and the two notes, to the same. -->
 <script>
   window.addEventListener('load', function () {
     var css = document.querySelector('link[rel="stylesheet"]');
     if (document.getElementById('updating') || (window.Hourglass && !(css && css.hasAttribute('data-failed')))) return;
+    /** Whether the page is the store app's: window.HourglassNative is there, every field of its type and form. */
+    function bundled() {
+      try {
+        var o = window.HourglassNative, plain = Object.prototype.toString, b = o && o.osBuild, s = o && o.settings;
+        return plain.call(o) === '[object Object]' &&
+          typeof o.contract === 'number' && o.contract === Math.floor(o.contract) && o.contract >= 1 && o.contract <= 9999 &&
+          typeof o.platform === 'string' && /^[a-z][a-z0-9]{1,15}$/.test(o.platform) &&
+          typeof o.version === 'string' && /^\d{1,4}(\.\d{1,4}){0,2}$/.test(o.version) &&
+          typeof o.build === 'string' && /^\d{1,9}(\.\d{1,9}){0,2}$/.test(o.build) &&
+          (b === undefined || b === null || (typeof b === 'string' && /^[0-9A-Za-z]{1,16}$/.test(b))) &&
+          (s === undefined || s === null || (typeof s === 'string' && s.length <= 100000 && plain.call(JSON.parse(s)) === '[object Object]'));
+      } catch (e) { return false; }
+    }
+    // The store app's words. SUPPORT ADDRESS: once there is one it goes at the end of them, here
+    // and in app.js's updating(), which says the same.
+    var NOT_STARTED = 'Hourglass could not start. Close it and open it again.';
     var note = document.createElement('p');
     note.id = 'updating';
     note.setAttribute('role', 'alert');
-    note.textContent = navigator.onLine ? 'Hourglass is updating. Open it again in a moment.' : 'Hourglass is updating. Open it again with a connection.';
+    note.textContent = bundled() ? NOT_STARTED :
+      navigator.onLine ? 'Hourglass is updating. Open it again in a moment.' : 'Hourglass is updating. Open it again with a connection.';
     // (in the look the page opened with: the light one, read before the first paint, or the dark)
     var light = document.documentElement && document.documentElement.getAttribute('data-look') === 'light';
     note.style.cssText = 'position:fixed;top:0;right:0;bottom:0;left:0;z-index:2147483647;margin:0;padding:24px;' +
