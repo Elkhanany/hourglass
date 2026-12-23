@@ -37,6 +37,7 @@ docs/                       the guide, how it works, the architecture, the tests
 docs/images/                the pictures in the README and the install screenshots
 CHANGELOG.md                every release, newest first, and what it changed (see Releasing)
 tools/icons.html            regenerates the icons from one SVG
+tools/ios/stage.js          copies the shipped files, and their version, to where the iOS project takes them
 tools/audio-identity.js     run by hand: shows that a change to sound/audio.js changed no sound
 tools/split-physics.js      run by hand: cuts a physics.js of a branch from before the split into the pieces
 tools/test/                 development-only tests (not part of the app)
