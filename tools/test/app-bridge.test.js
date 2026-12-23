@@ -818,12 +818,13 @@ async function tipsCase(env, routes) {
   function count(n) { return until(t, function (n) { return window.__tips.length >= n; }, n, 9000); }
   function none() { return until(t, function () { var e = document.getElementById('tip'); return !e || e.hidden || !e.classList.contains('show'); }, null, 9000); }
   try {
-    // the first tip is left to go by itself; the other three are sent off by a key that does nothing else
+    // the first tip is left to go by itself; the other three are sent off by a key that is an act and does nothing else here
+    // (Escape, with no sheet open and out of Zen; Tab or a modifier alone would leave the tip where it is)
     var came = await count(1), went = came && await none();
     for (var n = 2; n <= 4 && went; n++) {
       if (!(await count(n))) break;
       await sleep(250);
-      await t.page.keyboard.press('Shift');
+      await t.page.keyboard.press('Escape');
       await none();
     }
     await sleep(1600);                                   // (a telling of the settings held back for its second; and no fifth tip)
@@ -982,7 +983,7 @@ var CONTROLS = {
     { name: 'whose tip ticks as it shows', checks: ['quiet'], route: fault('app.js', [[TIP_ON, '    tip.on = true; buzz(8);\n']]) },
     { name: 'whose first tip starts the glass', checks: ['session'], route: fault('app.js', [[TIP_ON, '    tip.on = true; if (tip.i === 0) start();\n']]) },
     { name: 'that does not keep that the tips were shown', checks: ['kept'], route: fault('app.js', [
-      ['    if (!settings.hintTips) { settings.hintTips = true; save(); }', '    if (false) { settings.hintTips = true; save(); }']]) }
+      ['    if (!tipsKept()) { tip.due = false; return; }', '    if (false) { tip.due = false; return; }']]) }
   ],
   throws: [
     { name: 'whose message to the shell is not guarded', checks: ['runs', 'starts'], route: fault('app.js', [

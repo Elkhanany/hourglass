@@ -13,6 +13,18 @@
  *            none; the setting hintTips is kept as the first shows, and the next launch has none
  *   TAP      a tip takes no tap: a finger on the tip itself starts the glass under it, and the tip
  *            goes at that touch; the next tap pauses the glass, as ever
+ *   KEYS     a key that is no act on the app leaves a tip where it is: Tab and Shift+Tab (the focus
+ *            moves), a modifier pressed alone, a key with Control held; a key that is an act, or
+ *            may be, sends it off at once (Escape, which does nothing else here; a letter)
+ *   AWAY     a tip that shows as the app goes out of sight is taken from the page, and none shows
+ *            while it is away, however long; back in sight the same tip comes again, stays its
+ *            time, and the next follows
+ *   BLOCKED  where the phone keeps nothing (its storage cannot be reached, or takes no save) no
+ *            tip is shown, at the first launch or at the next: they would come at every launch.
+ *            "How it works" is in Tune all the same
+ *   WAITS    the next tip waits while a sheet is open (Tune, 4 s) and in Zen (6.5 s, longer than
+ *            Zen's own note), and comes once it is closed or left; a note of the app's own (a
+ *            toast) takes a showing tip's place, and the next tip waits until the note has gone
  *   SAID     each tip is put into #toast (role="status", polite) as it shows, and #toast is not
  *            shown for it: the words are on the screen once, in #tip, which a screen reader passes
  *   MOUSE    where the pointer is a mouse the two tips that a finger alone can follow are a mouse's
@@ -41,6 +53,7 @@
  * (rawStorage {}), which is shown them as a phone's is.
  *
  *   node tools/test/app-firstrun.test.js [--root <dir>] [--port <n>] [--only NAME,NAME]
+ *   (the names: FIRST,TAP,SAID,KEYS,AWAY,BLOCKED,WAITS,MOUSE,UPDATE,REDUCE,HOW,PILL)
  */
 'use strict';
 var fs = require('fs'), path = require('path');
@@ -81,11 +94,26 @@ function swap(from, to) {
 /**
  * Before the page's scripts. events: each change of the tip shown, of the toast's words or of its being shown; frames:
  * the tip's top and opacity while it is in the page. With a.fine the pointer is a mouse: the media query a finger's tips
- * are chosen by says no.
+ * are chosen by says no. window.__hide(on) puts the page out of sight, or back, as the page is told of it (document.hidden
+ * and the event; the frames go on, so the recorder still sees what the page holds). With a.block the phone keeps nothing:
+ * 'reach', localStorage itself throws (a browser that blocks all of a site's storage); 'write', it reads and takes no save.
  */
 function watchTips(a) {
   'use strict';
   var W = window.__first = { t0: performance.now(), events: [], frames: [], missing: false };
+  var hid = false;
+  Object.defineProperty(document, 'hidden', { configurable: true, get: function () { return hid; } });
+  Object.defineProperty(document, 'visibilityState', { configurable: true, get: function () { return hid ? 'hidden' : 'visible'; } });
+  window.__hide = function (on) { hid = !!on; document.dispatchEvent(new Event('visibilitychange')); return Math.round(performance.now() - W.t0); };
+  if (a && a.block === 'reach') {
+    Object.defineProperty(window, 'localStorage', { configurable: true, get: function () { throw new DOMException('The operation is insecure.', 'SecurityError'); } });
+  } else if (a && a.block === 'write') {
+    var real = window.localStorage, set = Storage.prototype.setItem;
+    Storage.prototype.setItem = function () {
+      if (this === real) throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
+      return set.apply(this, arguments);
+    };
+  }
   if (a && a.fine) {
     var mm = window.matchMedia;
     window.matchMedia = function (q) {
@@ -238,6 +266,203 @@ function launchOk(m, tips) {
                     ', ' + (loud.length ? 'SHOWN ' + loud.length + ' times' : 'never shown') + ' (role ' + f.toast.role + ', aria-live ' + f.toast.live + ', opacity ' + f.toast.opacity + '); #tip aria-hidden ' + f.aria },
     errors: { ok: (m.errors || ['not measured']).length === 0, detail: (m.errors || []).slice(0, 2).join(' | ') }
   };
+}
+
+/* ---- KEYS: a key that is no act leaves a tip -------------------------------------------------- */
+// no act on the app: Tab moves the focus, a modifier alone does nothing, and with Control held a key is the browser's
+var IDLE_KEYS = ['Tab', 'Tab', 'Shift+Tab', 'Shift', 'Control', 'Alt', 'Meta', 'CapsLock', 'Control+l'];
+function pageNow(t) { return t.eval(function () { return Math.round(performance.now() - window.__first.t0); }); }
+/** One launch with nothing saved: the keys that are no act while the first tip shows, then Escape; a letter at the second tip. */
+async function keys(env, o) {
+  var t = await env.open(Object.assign({ rawStorage: {}, init: watchTips, initArg: {} }, o || {})), m = { pressed: [] };
+  async function act(key) {
+    var before = await look(t);
+    await t.page.keyboard.press(key);
+    var gone = await tipGoes(t, 1500);
+    return { key: key, shown: before.shown, tip: before.text, gone: gone, state: await stateOf(t) };
+  }
+  try {
+    m.came = await tipShows(t, '', 9000);
+    await sleep(350);
+    m.first = (await look(t)).text;
+    for (var i = 0; i < IDLE_KEYS.length; i++) {
+      await t.page.keyboard.press(IDLE_KEYS[i]);
+      await sleep(100);
+      var l = await look(t);
+      m.pressed.push({ key: IDLE_KEYS[i], shown: l.shown, tip: l.text,
+                       focus: await t.eval(function () { var a = document.activeElement; return !a || a === document.body ? 'none' : a.id || a.tagName; }) });
+    }
+    m.took = await pageNow(t);
+    m.escape = await act('Escape');                     // (out of Zen and with no sheet open it does nothing else)
+    m.next = await tipShows(t, m.first, 2800);
+    await sleep(350);
+    m.letter = await act('a');                          // (a key the app has no use for: it cannot know that the person has none)
+    m.events = await events(t);
+    m.errors = t.errors.slice();
+  } finally { await t.close(); }
+  return m;
+}
+function keysOk(m) {
+  var left = m.pressed.filter(function (p) { return !(p.shown && p.tip === m.first); }), tab = m.pressed[0] || {}, on = m.pressed[1] || {}, back = m.pressed[2] || {};
+  var e = m.escape || {}, a = m.letter || {};
+  return {
+    stays: { ok: m.came >= 0 && m.first === TIPS[0] && m.pressed.length === IDLE_KEYS.length && left.length === 0 && tab.focus !== 'none' && on.focus !== 'none' && on.focus !== tab.focus && back.focus === tab.focus && m.errors.length === 0,
+             detail: '"' + m.first + '" ' + (left.length ? 'WENT at ' + left.map(function (p) { return p.key; }).join(', ') : 'still shows after ' + m.pressed.map(function (p) { return p.key; }).join(', ')) +
+                     '; Tab took the focus to ' + tab.focus + ', a second to ' + on.focus + ' and Shift+Tab back to ' + back.focus + ' ' + m.errors.slice(0, 2).join(' | ') },
+    goes: { ok: e.shown && e.tip === TIPS[0] && e.gone >= 0 && e.gone <= 600 && e.state === 'idle' && a.shown && a.tip === TIPS[1] && a.gone >= 0 && a.gone <= 600 && a.state === 'idle',
+            detail: 'Escape: "' + e.tip + '" ' + (e.shown ? (e.gone < 0 ? 'STILL THERE after 1.5 s' : 'gone ' + e.gone + ' ms after the key') : 'was NOT SHOWING') + ', the glass ' + e.state +
+                    '; a letter: "' + a.tip + '" ' + (a.shown ? (a.gone < 0 ? 'STILL THERE after 1.5 s' : 'gone ' + a.gone + ' ms after the key') : 'was NOT SHOWING') + ', the glass ' + a.state }
+  };
+}
+
+/* ---- what showed between two moments ---------------------------------------------------------- */
+/** The tips that showed at any time from `from` to `to` (ms on the recorder's clock), from its events: each holds until the next. */
+function tipsBetween(ev, from, to) {
+  var out = [];
+  (ev || []).forEach(function (e, i) {
+    var end = i + 1 < ev.length ? ev[i + 1].t : Infinity;
+    if (e.tip && e.t < to && end > from && out.indexOf(e.tip) < 0) out.push(e.tip);
+  });
+  return out;
+}
+function quoted(list) { return list.map(function (x) { return '"' + x + '"'; }).join(', '); }
+
+/* ---- AWAY: a tip that showed as the app went out of sight -------------------------------------- */
+var AWAY_MS = 7000;                  // longer than a tip's stay and the pause after it (5.2 s and 0.7 s): a tip counted as shown would be past, and the next one due
+async function away(env, o) {
+  var t = await env.open(Object.assign({ rawStorage: {}, init: watchTips, initArg: {} }, o || {})), m = {};
+  try {
+    m.came = await tipShows(t, '', 9000);
+    await sleep(600);
+    m.first = await look(t);
+    m.hidAt = await t.eval(function () { return window.__hide(true); });
+    m.gone = await tipGoes(t, 1000);
+    await sleep(AWAY_MS);
+    m.hidden = await t.eval(function () { return document.hidden; });
+    m.backAt = await t.eval(function () { return window.__hide(false); });
+    m.again = await tipShows(t, '', 2500);
+    await sleep(350);
+    m.back = await look(t);
+    // left alone: it stays its time, and the next one follows
+    m.stay = await tipGoes(t, 8500);
+    m.stay = m.stay < 0 ? -1 : m.stay + 350;
+    m.next = await tipShows(t, m.back.text, 2800);
+    await sleep(350);
+    m.second = await look(t);
+    m.events = await events(t);
+    m.errors = t.errors.slice();
+  } finally { await t.close(); }
+  return m;
+}
+function awayOk(m) {
+  var f = m.first || {}, b = m.back || {}, s2 = m.second || {}, while_ = tipsBetween(m.events, m.hidAt + 150, m.backAt);
+  return {
+    unseen: { ok: f.shown && f.text === TIPS[0] && m.hidden === true && m.gone >= 0 && m.gone <= 150 && while_.length === 0 && m.errors.length === 0,
+              detail: '"' + f.text + '" showing, the app out of sight for ' + (m.backAt - m.hidAt) + ' ms: the tip ' + (m.gone < 0 ? 'STAYED IN THE PAGE' : 'out of the page ' + m.gone + ' ms later') + ', and ' +
+                      (while_.length ? 'SHOWN WHILE AWAY: ' + quoted(while_) : 'none shown while away') + ' ' + m.errors.slice(0, 2).join(' | ') },
+    again: { ok: m.again >= 0 && m.again <= 1500 && b.shown && b.text === TIPS[0] && m.stay >= 3000 && m.stay <= 8000 && m.next >= 0 && s2.shown && s2.text === TIPS[1],
+             detail: 'back in sight: ' + (m.again < 0 ? 'NO TIP in 2.5 s' : '"' + b.text + '" ' + m.again + ' ms later' + (b.text === TIPS[0] ? ', the same again' : ', NOT THE ONE THAT WAS NOT SEEN')) +
+                     '; left alone it ' + (m.stay < 0 ? 'NEVER WENT' : 'went after ' + m.stay + ' ms') + ', and then ' + (s2.shown ? '"' + s2.text + '"' : 'NO TIP') }
+  };
+}
+
+/* ---- BLOCKED: a phone that keeps nothing ------------------------------------------------------ */
+/** Two launches in a row with the storage blocked as `how` says (watchTips): the tips each showed in 3.5 s, and what the page holds. */
+async function blocked(env, how, o) {
+  var t = await env.open(Object.assign({ rawStorage: {}, init: watchTips, initArg: { block: how } }, o || {})), m = { how: how, launches: [] };
+  try {
+    for (var n = 0; n < 2; n++) {
+      if (n) await t.reload();
+      await sleep(3500);                                // (a new install's first tip is there 1.2 s after the app has opened)
+      var page = await t.eval(function (k) {
+        var tip = document.getElementById('tip'), link = document.getElementById('how-open'), kept;
+        try { localStorage.setItem('hourglass.test', '1'); localStorage.removeItem('hourglass.test'); kept = localStorage.getItem(k) === null ? 'takes a save, and holds none' : 'HOLDS A SAVE'; }
+        catch (e) { kept = 'refused (' + e.name + ')'; }
+        return { shown: !!tip && !tip.hidden && tip.classList.contains('show'), text: tip ? tip.textContent : null, how: link ? link.tagName + ',' + link.textContent.trim() : 'NO LINK', kept: kept, state: window.Hourglass.timer.state };
+      }, KEY);
+      m.launches.push({ tips: shownOf(await events(t)), page: page });
+    }
+    m.errors = t.errors.slice();
+  } finally { await t.close(); }
+  return m;
+}
+function blockedOk(m) {
+  var bad = m.launches.filter(function (l) { return l.tips.length || l.page.shown; });
+  var sound = m.launches.length === 2 && m.launches.every(function (l) { return /^refused/.test(l.page.kept) && l.page.how === 'BUTTON,' + HOW_NAME && l.page.state === 'idle'; });
+  return { none: { ok: sound && bad.length === 0 && m.errors.length === 0,
+                   detail: m.launches.map(function (l, i) { return 'launch ' + (i + 1) + ': ' + (l.tips.length ? l.tips.length + ' TIPS (' + quoted(l.tips.slice(0, 2)) + ')' : 'no tip in 3.5 s') + ', a save ' + l.page.kept + ', the way to How it works ' + l.page.how; }).join('; ') +
+                           ' ' + m.errors.slice(0, 2).join(' | ') } };
+}
+
+/* ---- WAITS: the next tip waits its turn -------------------------------------------------------- */
+var NOTE = /^Breathe in as the glow swells/;         // the note Breathing pace says as it is switched on (3.6 s)
+/**
+ * One launch with nothing saved, and what the tips do while something else has the screen. Each step begins with a tip
+ * showing and ends as the next one shows (or after 3 s without one):
+ *   'sheet'  a finger opens Tune (the tip goes at the touch); Tune stays open 4 s; Escape closes it
+ *   'toast'  Breathing pace is switched on from the page, with no finger and no key, so that nothing but its note
+ *            touches the tip that shows
+ *   'zen'    a finger on the Zen button (the tip goes at the touch, and Zen's own note shows for 3.6 s); 6.5 s in Zen,
+ *            which is longer than that note keeps a tip waiting; Escape leaves it
+ */
+async function waits(env, steps, o) {
+  var t = await env.open(Object.assign({ rawStorage: {}, init: watchTips, initArg: {} }, o || {})), m = { steps: [] };
+  try {
+    m.came = await tipShows(t, '', 9000);
+    for (var i = 0; i < steps.length && m.came >= 0; i++) {
+      await sleep(400);
+      var was = await look(t), st = { what: steps[i], tip: was.text, shown: was.shown };
+      if (steps[i] === 'sheet' || steps[i] === 'zen') {
+        var zen = steps[i] === 'zen';
+        await t.page.tap(zen ? '#btn-zen' : '#btn-settings');
+        st.from = await pageNow(t);
+        await sleep(zen ? 6500 : 4000);
+        st.held = await t.eval(function (zen) { return zen ? document.getElementById('app').classList.contains('zen') : window.__tune.isOpen(); }, zen);
+        st.to = await pageNow(t);
+        await t.page.keyboard.press('Escape');
+        await sleep(60);
+        st.let = await t.eval(function (zen) { return zen ? !document.getElementById('app').classList.contains('zen') : !window.__tune.isOpen(); }, zen);
+      } else {
+        st.from = await t.eval(function () { document.getElementById('opt-breath').click(); return Math.round(performance.now() - window.__first.t0); });
+        await t.page.waitForFunction(function () { return document.getElementById('toast').classList.contains('show'); }, null, { timeout: 2000, polling: 20 }).catch(function () {});
+        await t.page.waitForFunction(function () { return !document.getElementById('toast').classList.contains('show'); }, null, { timeout: 7000, polling: 20 }).catch(function () {});
+        st.to = await pageNow(t);
+      }
+      st.next = await tipShows(t, st.tip, 3000);
+      st.nextAt = await pageNow(t);
+      m.steps.push(st);
+    }
+    await sleep(350);
+    m.last = await look(t);
+    m.events = await events(t);
+    m.errors = t.errors.slice();
+  } finally { await t.close(); }
+  return m;
+}
+function waitsOk(m) {
+  var out = { errors: { ok: (m.errors || ['not measured']).length === 0, detail: (m.errors || []).slice(0, 2).join(' | ') } }, ev = m.events || [];
+  function nextSays(st) { return st.next < 0 ? 'NO TIP in 3 s' : 'the next tip ' + st.next + ' ms later'; }
+  m.steps.forEach(function (st) {
+    var at = TIPS.indexOf(st.tip), follows = tipsBetween(ev, st.nextAt - 40, st.nextAt + 40);
+    var inOrder = st.shown && at >= 0 && follows.length === 1 && follows[0] === TIPS[at + 1];
+    if (st.what === 'toast') {
+      // the note as the recorder saw it come and go, and what showed with it
+      var came = ev.filter(function (e) { return e.t >= st.from - 30 && e.toastShown && NOTE.test(e.toast); })[0];
+      var went = came ? ev.filter(function (e) { return e.t > came.t && !e.toastShown; })[0] : null;
+      var under = came && went ? tipsBetween(ev, came.t, went.t) : [], after = went ? ev.filter(function (e) { return e.t >= went.t && e.tip; })[0] : null;
+      out.place = { ok: st.shown && at >= 0 && !!came && !came.tip && came.t - st.from <= 250,
+                    detail: '"' + st.tip + '" showing, and Breathing pace switched on with no touch: ' + (came ? 'its note shown ' + (came.t - st.from) + ' ms later, ' + (came.tip ? 'THE TIP STILL THERE under it' : 'the tip gone as it came') : 'NO NOTE') };
+      out.holds = { ok: !!came && !!went && went.t - came.t >= 2000 && under.length === 0 && inOrder && !!after && after.t >= went.t && st.next <= 2000,
+                    detail: (came && went ? 'the note shown for ' + (went.t - came.t) + ' ms: ' + (under.length ? 'A TIP SHOWED WITH IT: ' + quoted(under) : 'no tip with it') : 'the note never went') + '; once it had gone, ' + nextSays(st) +
+                            (follows.length ? ' ("' + follows[0] + '")' : '') };
+      return;
+    }
+    var during = tipsBetween(ev, st.from + 100, st.to), name = st.what === 'zen' ? 'Zen' : 'Tune';
+    out[st.what] = { ok: inOrder && st.held === true && st.let === true && during.length === 0 && st.next <= 2000,
+                     detail: '"' + st.tip + '" showing, then ' + (st.what === 'zen' ? 'in Zen' : 'Tune open') + ' for ' + (st.to - st.from) + ' ms (' + (st.held ? 'still so at the end' : name + ' DID NOT LAST') + '): ' +
+                             (during.length ? 'A TIP SHOWED meanwhile: ' + quoted(during) : 'no tip meanwhile') + '; Escape (' + (st.let ? 'out of it' : 'STILL IN IT') + '), and ' + nextSays(st) + (follows.length ? ' ("' + follows[0] + '")' : '') };
+  });
+  return out;
 }
 
 /* ---- UPDATE: a save from before the setting --------------------------------------------------- */
@@ -523,7 +748,7 @@ function pillOk(m) {
         await control('FIRST: a copy with the second and third tips the other way round', 'order', copyOf('app.js', swap(
           "    'Drag a bulb to turn it, flick to spin',\n    'Spread two fingers for Zen: the glass alone',", "    'Spread two fingers for Zen: the glass alone',\n    'Drag a bulb to turn it, flick to spin',"), 'taps'), launchOk);
         await control('FIRST: a copy that does not keep that they were shown shows them at the next launch too', 'once', copyOf('app.js', swap(
-          '    if (!settings.hintTips) { settings.hintTips = true; save(); }   // (shown from here on: the next launch has none)\n', ''), 'again'), launchOk);
+          '    if (!tipsKept()) { tip.due = false; return; }      // (kept from here on: the next launch has none. Not kept: none at this one either)\n', ''), 'again'), launchOk);
       }
       if (want('TAP')) await control('TAP: a style sheet whose tip takes taps keeps the first one from the glass', 'tap', copyOf('styles.css', add('#tip { pointer-events: auto !important; }'), 'taps'), launchOk);
       if (want('SAID')) {
@@ -531,6 +756,60 @@ function pillOk(m) {
         await control('SAID: a copy that says them with a toast draws the words twice', 'said', copyOf('app.js', swap(
           "    toastEl.textContent = msg;                         // said, not shown: the toast's live region reads it out\n", '    toast(msg, TIP.stay);\n'), 'first'), launchOk);
       }
+    }
+    var once = function (measure) { var p = null; return function () { return p || (p = measure()); }; };
+    var appCopy = function (change) { return { routes: [broken(env, 'app.js', change)] }; };
+    if (want('KEYS')) {
+      var K = keysOk(await keys(env));
+      s.check('KEYS: a key that is no act on the app leaves a tip where it is: Tab and Shift+Tab, which move the focus, each modifier pressed alone, and a key with Control held', K.stays.ok, K.stays.detail);
+      s.check('KEYS: a key that is an act, or may be, sends it off at once: Escape, which does nothing else to a waiting glass, and a letter', K.goes.ok, K.goes.detail);
+      await control('KEYS: a copy whose tip goes at any key (as it first did) loses it at Tab', 'stays', function () {
+        return keys(env, appCopy(swap('function (e) { if (tipKey(e)) tipGo(); }', 'function () { tipGo(); }')));
+      }, keysOk);
+      await control('KEYS: a copy whose tip no key sends off', 'goes', function () {
+        return keys(env, appCopy(swap('function (e) { if (tipKey(e)) tipGo(); }', 'function () {}')));
+      }, keysOk);
+    }
+    if (want('AWAY')) {
+      var A = awayOk(await away(env));
+      s.check('AWAY: a tip that shows as the app goes out of sight is taken from the page at once, and no tip shows while the app is away (7 s: longer than a tip\'s stay and the pause after it)', A.unseen.ok, A.unseen.detail);
+      s.check('AWAY: back in sight the tip that was not seen comes again, stays its time (3 to 8 s) and goes by itself, and the second follows', A.again.ok, A.again.detail);
+      var untold = once(function () { return away(env, appCopy(swap('    tipAway(away);                     // (a tip of the first launch that showed as the app went was not seen: it comes again)\n', ''))); });
+      await control('AWAY: a copy whose tips are not told that the app went leaves the tip to run out unseen, and shows the next to nobody', 'unseen', untold, awayOk);
+      await control('AWAY: ... and has the second tip waiting on return, the first counted as shown', 'again', untold, awayOk);
+    }
+    if (want('BLOCKED')) {
+      var B1 = blockedOk(await blocked(env, 'reach')), B2 = blockedOk(await blocked(env, 'write'));
+      s.check('BLOCKED: where the storage cannot be reached at all (localStorage itself throws) no tip is shown, at the first launch or at the next; the way to "How it works" is in Tune all the same, and nothing fails', B1.none.ok, B1.none.detail);
+      s.check('BLOCKED: ... and none where the storage reads and takes no save', B2.none.ok, B2.none.detail);
+      await control('BLOCKED: a copy that shows the tips whether their setting was kept or not shows them at every launch', 'none', function () {
+        return blocked(env, 'reach', appCopy(swap('    if (save()) return true;\n', '    save(); return true;\n')));
+      }, blockedOk);
+    }
+    if (want('WAITS')) {
+      var W = waitsOk(await waits(env, ['sheet', 'toast', 'zen']));
+      s.check('WAITS: while a sheet is open (Tune, opened with the first tip showing and left open 4 s) no tip shows; closed by Escape, the second comes', !!W.sheet && W.sheet.ok, W.sheet ? W.sheet.detail : 'not reached');
+      s.check('WAITS: a note of the app\'s own takes a showing tip\'s place: the tip is gone as the note comes (Breathing pace switched on with no touch)', !!W.place && W.place.ok, W.place ? W.place.detail : 'not reached');
+      s.check('WAITS: ... and the next tip waits until the note has gone: none shows with it, and the third comes after it', !!W.holds && W.holds.ok, W.holds ? W.holds.detail : 'not reached');
+      s.check('WAITS: in Zen (6.5 s, longer than Zen\'s own note keeps a tip waiting) no tip shows; Zen left by Escape, the fourth comes', !!W.zen && W.zen.ok, W.zen ? W.zen.detail : 'not reached');
+      s.check('WAITS: no page or console errors', W.errors.ok, W.errors.detail);
+      var HELD = "    return !!sheetOpen || !!grab || pinch.on || tip.away || app.classList.contains('zen') || performance.now() < toastUntil;";
+      var never = once(function () { return waits(env, ['sheet', 'zen'], appCopy(swap(HELD, '    return false;'))); });
+      await control('WAITS: a copy whose tips never wait (tipHeld answers false) shows one over the open sheet', 'sheet', never, waitsOk);
+      await control('WAITS: ... and one in Zen', 'zen', never, waitsOk);
+      await control('WAITS: a copy whose tips wait for everything but a sheet', 'sheet', function () {
+        return waits(env, ['sheet'], appCopy(swap(HELD, HELD.replace('!!sheetOpen || ', ''))));
+      }, waitsOk);
+      await control('WAITS: a copy whose tips wait for everything but Zen shows one there once Zen\'s note has gone', 'zen', function () {
+        return waits(env, ['zen'], appCopy(swap(HELD, HELD.replace("app.classList.contains('zen') || ", ''))));
+      }, waitsOk);
+      var TOAST_HOLD = '    toastUntil = performance.now() + (ms || 2200) + 400;\n', TOAST_GO = '    if (tip && tip.on) tipGo();\n';
+      var deaf = once(function () { return waits(env, ['toast'], appCopy(swap(TOAST_HOLD + TOAST_GO, ''))); });
+      await control('WAITS: a copy whose toast() has neither of its two lines for the tips leaves the tip under the note', 'place', deaf, waitsOk);
+      await control('WAITS: ... and so a tip shows with the note', 'holds', deaf, waitsOk);
+      await control('WAITS: a copy whose toast() sends the tip off and holds nothing back shows the next tip with the note', 'holds', function () {
+        return waits(env, ['toast'], appCopy(swap(TOAST_HOLD, '')));
+      }, waitsOk);
     }
     if (want('MOUSE')) {
       var mouseOk = function (m) { return launchOk(m, MOUSE_TIPS); };
@@ -570,7 +849,6 @@ function pillOk(m) {
       s.check('HOW: at 320 x 568 the sheet is in the window and no word runs out of it sideways', hl.fits.ok, hl.fits.detail);
       s.check('HOW: ... and there, in the light look, every word and the link are 4.5 to 1 or more, none under 12 px', hl.ink.ok && hl.errors.ok, hl.ink.detail + ' ' + hl.errors.detail);
       // the controls: the walk on a copy with one thing undone (two or three where they are apart: each named part must fail)
-      var once = function (measure) { var p = null; return function () { return p || (p = measure()); }; };
       var howCopy = function (file, change, o) { return once(function () { return how(env, Object.assign({ open: { routes: [broken(env, file, change)] } }, o || {})); }); };
       await control('HOW: a page whose way in is a line of words, no button', 'link', howCopy('index.html',
         swap('<button id="how-open" class="quiet-link about-link" type="button" aria-haspopup="dialog">How it works</button>', '<p id="how-open" class="quiet-link about-link">How it works</p>'), { upTo: 'opened' }), howOk);

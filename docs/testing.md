@@ -241,7 +241,10 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   told once of each save that was written, with the text written, and of
   none that wrote nothing: a storage that refused, one that cannot be
   reached, a save left alone after a failed read; a listener that throws
-  stops no save; a store that tells of every save is found out); and that
+  stops no save; a store that tells of every save is found out); what
+  `save()` answers (true for a save that was written and for no other, in
+  eight cases, with a store that answers nothing and one that always answers
+  true as controls); and that
   the file reads nothing when it loads. `app-boot-trace`, in the browser: what the app
   reads, saves and calls on the Sim, the Renderer, the sound engine and the
   sensors as it starts, in order, for six saved states (nothing saved; a
@@ -1701,7 +1704,7 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   choose nothing.
   About 3 minutes.
   `app-firstrun` covers the first launch, "How it works" and the Patterns
-  pill's word (`--only FIRST,TAP,SAID,MOUSE,UPDATE,REDUCE,HOW,PILL`). Its
+  pill's word (`--only FIRST,TAP,SAID,KEYS,AWAY,BLOCKED,WAITS,MOUSE,UPDATE,REDUCE,HOW,PILL`). Its
   pages are opened with `rawStorage`: `{}`, a new install, or a save of the
   suite's own; a recorder put in before the page's scripts notes, frame by
   frame, the tip that shows, the toast's words and whether the toast is
@@ -1713,7 +1716,18 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   saved by the time the first shows, and the next launch shows none in 3 s.
   TAP: a finger on the tip itself, which stands over the upper bulb, starts
   the glass, the tip gone within 0.6 s of the touch, and the next tap
-  pauses it. SAID: at each tip `#toast` (role status, polite) holds that
+  pauses it. KEYS: `Tab` twice and Shift+Tab (the focus moves on and back),
+  each modifier alone and Control+L leave the first tip where it is; Escape
+  sends it off within 0.6 s, and a letter the second. AWAY: 7 s out of sight
+  with the first tip showing: it is out of the page at once, none shows
+  meanwhile, and on return the same tip comes again, stays its time and is
+  followed by the second. BLOCKED: with `localStorage` itself throwing, and
+  with every write refused, two launches show no tip in 3.5 s each, and "How
+  it works" is in Tune all the same. WAITS: with a tip showing Tune is
+  opened and left open for 4 s, then Breathing pace is switched on with no
+  touch (its note takes the tip's place), then Zen is entered for 6.5 s: no
+  tip shows meanwhile, and the next comes within 2 s of the end of each.
+  SAID: at each tip `#toast` (role status, polite) holds that
   tip's words and is not shown, in no frame of the launch, and `#tip` is
   hidden from a screen reader. MOUSE: with the media query a finger is
   known by answering no, the four are a mouse's. UPDATE: a save without
@@ -1743,7 +1757,11 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   are whole with no scroll. Each check has a control, the same walk on a
   copy with one thing undone: the tip stood over the bar, never going by
   itself, two tips the other way round, the setting not kept, a tip that
-  takes taps, the words not given to `#toast`, the words said with a
+  takes taps, a tip that goes at any key and one that goes at none, tips not
+  told that the app went out of sight, tips shown whether they are
+  remembered or not, tips that wait for nothing, for all but a sheet and for
+  all but Zen, a toast that neither sends a tip off nor holds the next, and
+  one that only sends it off, the words not given to `#toast`, the words said with a
   toast (drawn twice), a mouse told to spread two fingers, a store that
   takes a save without the setting for a new install, the style sheet
   without its rule for Reduce Motion; the link a line of words, a line of
@@ -1752,7 +1770,7 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   the focus, Tune not brought back, the link and the close button as they
   are drawn, the headings in a pale ink, paragraphs that do not wrap; the
   word hidden, and the pill kept in the row (where six of 99 and Custom no
-  longer fit at 320 px). About 2.5 minutes.
+  longer fit at 320 px). About 5.5 minutes.
   `app-shape` covers the glass's shape (`--only pick,look,use,shapes,sand,full,old`):
   the Glass tab's Shape section above the frame's, the nine offered shapes
   in their order, three a row, drawn at one scale, the one in use drawn

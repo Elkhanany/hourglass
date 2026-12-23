@@ -40,7 +40,9 @@
  *       still cannot, nothing is written; once it can, a save that is missing or is not JSON
  *       is written as usual, but a save that is there is left as it is for the rest of this
  *       launch (the next launch reads it), so that one failed read never writes the defaults
- *       over the settings
+ *       over the settings. -> true when the save was written, and nothing when it was not
+ *       (the storage is blocked or full, or a save is left as it is): app.js shows the first
+ *       launch's tips only where the setting that remembers them was written
  *   HourglassSettings.onsave            null, or a function the store calls after each save
  *       that was written, with the JSON text it wrote (never for a save that wrote nothing).
  *       app.js sets it in the store app, whose shell keeps a copy (docs/design/bridge.md)
@@ -293,6 +295,7 @@
       } catch (e) { return; }
       // written: whoever keeps a copy is told what was (a listener that throws stops no save)
       if (typeof api.onsave === 'function') { try { api.onsave(json); } catch (e3) {} }
+      return true;
     }
 
     /**

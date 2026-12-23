@@ -604,20 +604,33 @@ the glass's top, where the glass stands at home; a new layout moves a tip
 that shows). They are due on a new install only: `tipsBegin`, called as
 the opening veil begins to lift, does nothing once the setting `hintTips`
 is true. The first comes `TIP.first` (1.2 s) later; each stays `TIP.stay`
-(5.2 s) and goes by itself, or at once at any `pointerdown` or `keydown`
-(heard on the window, on the way down, and never stopped), and the next
-comes `TIP.gap` (0.7 s) after it. `hintTips` is set and saved as the first
-tip shows, so a launch cut short before it shows them the next time. Four
-things about them are decided:
+(5.2 s) and goes by itself, or at once at any `pointerdown` or any
+`keydown` that may be an act (heard on the window, on the way down, and
+never stopped), and the next comes `TIP.gap` (0.7 s) after it. A key that is
+no act leaves it (`tipKey`): `Tab`, which only moves the focus, a modifier
+pressed alone, and any key with Control, Alt or Meta held, which is the
+browser's. `hintTips` is set and saved as the first tip shows, so a launch
+cut short before it shows them the next time. Six things about them are
+decided:
 
 - **A tip takes no tap.** `#tip` has `pointer-events: none`, so whatever is
   under it takes the touch: the glass must start on the first tap, tip or
   no tip.
 - **A tip waits its turn** (`tipHeld`): while a sheet is open, in Zen, with
-  a finger on the glass or two on the screen, with the page hidden, and
+  a finger on the glass or two on the screen, with the app out of sight, and
   until a toast has gone (`toastUntil`, which `toast` sets). A toast takes
   a showing tip's place (`toast` calls `tipGo`), so the two never show
   together.
+- **A tip nobody saw is not counted.** `comeOrGo`, which hears that the app
+  goes out of sight or is back from the browser and from a shell, tells
+  `tipAway`: a tip that shows as the app goes is taken from the page at
+  once, and `tipNext`, which waits while the app is away, shows the same one
+  again on return.
+- **No tips where they cannot be remembered** (`tipsKept`). The store's
+  `save()` answers true when the save was written. Where it was not (the
+  storage is blocked or full) the setting is put back to false and no tip
+  is shown: they would come at every launch, to someone who may have had
+  the app for months.
 - **A screen reader hears it through `#toast`**, the page's polite status:
   `tipNext` writes the tip's words into it and does not show it, and
   `#tip` is `aria-hidden`. The words are on the screen once and said once.
@@ -724,7 +737,8 @@ with `history.replaceState`, every other item kept (`unpreset(search)`), so
 that a reload is a plain launch and keeps the running glass; `?t=` also takes the long break and the pattern away; a rest out of range is no rest; without a rest there is one
 round; without a rest and two rounds or more there is no long break; a custom sand without a colour is its material's sand). `save(values)` writes them back. Storage that throws, or cannot be
 reached at all (private mode, storage blocked), runs with the defaults and
-saves nothing. When the load could not read the storage (`getItem` threw)
+saves nothing. `save()` answers true when the save was written, and nothing
+when it was not (from 1.26.0: the first launch's tips ask it). When the load could not read the storage (`getItem` threw)
 but writing works, `save()` first reads it again: while that throws too,
 nothing is written; once it reads, a save that is missing or is not JSON is
 written as usual, and a save that is there is left as it is for the rest of

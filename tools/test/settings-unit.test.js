@@ -34,7 +34,8 @@
  *     bindSwitch is a switch, and every record is named or bound there.
  *  5. save(), a blocked storage, bindSwitch (the loaded value shown; then set, save and the
  *     callback, inside the event), onsave (told of each save that was written, with its text,
- *     and of no other), and that the file reads nothing when it loads.
+ *     and of no other), save()'s answer (true for a save that was written, and for no other),
+ *     and that the file reads nothing when it loads.
  * Each rule has its control: a store, a table or a copy of app.js that breaks it must fail the
  * same check.
  *
@@ -448,7 +449,7 @@ var SECTION_CONTROLS = [
     function (d) { return d.length === tally.query && d.every(function (x) { return /duration asked null/.test(x.how); }); }],
   ['the settings loaded without the query', /(Store\.load\([^\n]*?)location\.search/, '$1\'\'', function (d) { return d.length >= 60 && d.every(function (x) { return !!S.preset(x.search); }); }],
   ['the settings loaded without the themes', /\{ themes: P\.THEMES[^}]*\}/, '{}', function (d) { return d.length === 500; }],      // (whatever else the checks are handed by then)
-  ['a save() that saves nothing', /function save\(\) \{ Store\.save\(settings\); \}/, 'function save() {}', function (d) { return d.length >= 400; }]
+  ['a save() that saves nothing', /function save\(\) \{ return Store\.save\(settings\); \}/, 'function save() {}', function (d) { return d.length >= 400; }]
 ];
 var weakSection = [];
 SECTION_CONTROLS.forEach(function (c) {
@@ -1400,6 +1401,35 @@ check(told1.length === 0, 'onsave: null until it is set; then called once after 
 var loud = STORE_SRC.replace('      } catch (e) { return; }\n', '      } catch (e) { json = JSON.stringify(values || current); }\n');
 var told2 = loud !== STORE_SRC ? onsaveProblems(storeOf(loud)) : [];
 check(told2.length >= 2 && /refused was told/.test(told2.join()), '... and a copy of ' + STORE_FILE + ' that tells of a save whether it was written or not is found out (control)', told2.join('; '));
+// save() answers whether it wrote: app.js shows the first launch's tips only where the setting that remembers them was written
+var WROTE = [
+  ['ok', SAVED_TEXT, true, 'a storage that takes the save'], ['ok', null, true, 'nothing saved, and a storage that takes the save'],
+  ['getonce', null, true, 'nothing saved, after one failed read'],
+  ['noset', SAVED_TEXT, false, 'a storage that refuses the save'], ['noset', null, false, 'nothing saved, and a storage that refuses the save'],
+  ['noget', null, false, 'a storage whose reads all throw'], ['blocked', null, false, 'a storage that cannot be reached'],
+  ['getonce', SAVED_TEXT, false, 'a save left alone after one failed read']
+];
+/** What a store's save() answers wrongly: [] when it answers true for each save that was written, and for no other. */
+function wroteProblems(store) {
+  var out = [];
+  WROTE.forEach(function (c) {
+    var st = Storage(c[1], c[0]), v = store.load(st.reach, '', REG), said = store.save(v);
+    if (!!st.wrote !== c[2]) out.push(c[3] + ': the save was ' + (st.wrote ? '' : 'not ') + 'written, which is not the case meant');
+    else if ((said === true) !== c[2]) out.push(c[3] + ': save() answered ' + said + ' for a save that was ' + (c[2] ? '' : 'not ') + 'written');
+  });
+  return out;
+}
+var wrote1 = wroteProblems(storeOf(STORE_SRC));
+check(wrote1.length === 0, 'save() answers true when the save was written, and not when it was not: written to a storage that takes it (with a save there, with none, and with none after one failed read); ' +
+  'not written where the storage refuses it, cannot be read or cannot be reached, nor where a save is left alone after one failed read (' + WROTE.length + ' cases)', wrote1.join('; '));
+var mute = STORE_SRC.replace('      return true;\n    }\n', '    }\n');
+var wrote2 = mute !== STORE_SRC ? wroteProblems(storeOf(mute)) : [];
+var glib = STORE_SRC.replace('      } catch (e) { return; }\n', '      } catch (e) { return true; }\n').replace("      if (guard === 'kept') return;", "      if (guard === 'kept') return true;");
+var wrote3 = glib !== STORE_SRC ? wroteProblems(storeOf(glib)) : [];
+check(wrote2.length === 3 && wrote2.every(function (x) { return /answered undefined for a save that was written/.test(x); }) &&
+      wrote3.length === 5 && wrote3.every(function (x) { return /answered true for a save that was not written/.test(x); }),
+  '... and a copy of ' + STORE_FILE + ' whose save() answers nothing (as to 1.25.0) is wrong on the three that were written, and one that answers true whatever came of it on the five that were not (controls)',
+  wrote2.concat(wrote3).join('; ').slice(0, 300));
 // the file reads nothing when it loads: run where every global it could read is watched
 var touched = [], box = {};
 ['localStorage', 'sessionStorage', 'location', 'document', 'navigator', 'HourglassPhysics'].forEach(function (g) {

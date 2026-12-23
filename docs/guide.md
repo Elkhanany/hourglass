@@ -17,7 +17,10 @@ has opened.
 - *Tap the time to set it, or try Patterns*
 
 A tip stays about five seconds and goes by itself, or at once at any touch
-or key, and the next comes a moment later. A tip is only words: it takes no
+or key, and the next comes a moment later. Keys that only find a way about
+(`Tab`, `Shift` and the like, a shortcut of the browser's) leave it where it
+is. A tip that is showing as the app goes out of sight comes again when the
+app is back. A tip is only words: it takes no
 tap, so a finger on it starts the glass under it, as a finger beside it
 does. The next tip waits while a sheet is open, in Zen, while a finger has
 the glass and while a note of the app's own shows. With *Reduce Motion* a
@@ -26,7 +29,10 @@ it shows. Where a mouse points instead of a finger the first and the last
 say *Click*, and the third is *Double-click beside the glass for Zen*.
 
 They are shown once: the next launch has none. Neither has anyone who had
-the app before the tips came, so an update shows none. The same and more is
+the app before the tips came, so an update shows none. Where the browser
+keeps nothing for the app (its storage is blocked, or full) no tip is shown
+at all: the app could not know that it had shown them, and they would come
+again at every launch. The same and more is
 always in **How it works**, at the foot of Tune's Sand tab (see *Tune*
 below).
 

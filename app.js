@@ -113,7 +113,7 @@
   // app's own for a shape or a grain, or the browser's) is then a plain launch, which
   // picks the running glass up and keeps the duration chosen since (the boot's saves hold it).
   if (qt) try { history.replaceState(history.state, '', location.pathname + Store.unpreset(location.search) + location.hash); } catch (e) {}
-  function save() { Store.save(settings); }
+  function save() { return Store.save(settings); }   // (true when it was written)
 
   /* ======================================================================
    *  The bridge
@@ -5296,6 +5296,7 @@
     }
     breathStep(true);                  // away: no timers; back: the breath the clock says it is
     syncWakeLock();
+    tipAway(away);                     // (a tip of the first launch that showed as the app went was not seen: it comes again)
   }
   document.addEventListener('visibilitychange', function () { comeOrGo(document.hidden); });
   window.addEventListener('pagehide', saveSession);
@@ -6323,7 +6324,10 @@
    *  A new install is told, once, what the glass answers to: four tips of
    *  one line each, one at a time over the upper bulb (#tip), from a moment
    *  after the app has opened. A tip stays TIP.stay ms and goes by itself,
-   *  or at once at any touch or key, and the next comes TIP.gap ms later. It
+   *  or at once at any touch or key that is an act, and the next comes
+   *  TIP.gap ms later. A key that is no act on the app leaves it: Tab,
+   *  which only moves the focus, a modifier pressed alone, and a key with
+   *  Control, Alt or Meta held, which is the browser's (tipKey). It
    *  is words and nothing else: it takes no tap (styles.css), so the glass
    *  under it starts, turns and spins as if the tip were not there. The next
    *  tip waits while a sheet is open, in Zen, with a finger on the glass,
@@ -6331,13 +6335,20 @@
    *  shows; a toast takes a showing tip's place. With Reduce Motion a tip
    *  appears and goes where it stands (styles.css).
    *
+   *  A tip that shows as the app goes out of sight was not seen: it goes
+   *  from the page, is not counted, and comes again when the app is back
+   *  (tipAway, which comeOrGo calls: the browser's word, or the shell's).
+   *
    *  They name only what the app does as it comes. A finger's tips are a
    *  finger's; where a mouse points, the two that differ are a mouse's.
    *
    *  One setting remembers them, hintTips: set as the first tip shows, so
    *  the next launch has none. A save from before the setting belongs to
    *  someone who knows the app, and comes up with them shown
-   *  (app/settings.js).
+   *  (app/settings.js). Where the setting cannot be kept (the storage is
+   *  blocked, or takes no save) no tip is shown: they would come again at
+   *  every launch, to someone who may have had the app for months
+   *  (tipsKept). "How it works" says the same, and is always in Tune.
    *
    *  A screen reader hears each tip through the toast's polite live region:
    *  #toast is given the words and is not shown, and #tip, which draws them,
@@ -6357,7 +6368,8 @@
   // ms: the first tip after the opening begins to lift, a tip's stay, the pause between two, how soon a tip that
   // waits looks again, its fade; `at`: how far up the upper bulb it stands (0 the neck, 1 the glass's top)
   var TIP = { first: 1200, stay: 5200, gap: 700, wait: 400, fade: 320, at: 0.62 };
-  var tip = { i: 0, on: false, due: false, timer: 0, hide: 0 };
+  // (away: the app is out of sight, as the page was opened or as comeOrGo last said)
+  var tip = { i: 0, on: false, due: false, away: !!document.hidden, timer: 0, hide: 0 };
   /** The launch's opening has begun to lift: on a new install the tips are due. */
   function tipsBegin() {
     if (!tipEl || settings.hintTips || tip.due) return;
@@ -6366,7 +6378,18 @@
   }
   /** No moment for a tip: something else has the screen, or the hand has the glass. */
   function tipHeld() {
-    return !!sheetOpen || !!grab || pinch.on || document.hidden || app.classList.contains('zen') || performance.now() < toastUntil;
+    return !!sheetOpen || !!grab || pinch.on || tip.away || app.classList.contains('zen') || performance.now() < toastUntil;
+  }
+  /**
+   * That the tips are shown is kept (hintTips, saved as the first one is about to show): false
+   * where the save was not written, and the setting is then as it was.
+   */
+  function tipsKept() {
+    if (settings.hintTips) return true;
+    settings.hintTips = true;
+    if (save()) return true;
+    settings.hintTips = false;
+    return false;
   }
   /** Over the upper bulb, as the glass stands at home between the controls. */
   function tipPlace() {
@@ -6376,8 +6399,8 @@
   function tipNext() {
     if (!tip.due) return;
     if (tipHeld()) { tip.timer = setTimeout(tipNext, TIP.wait); return; }
+    if (!tipsKept()) { tip.due = false; return; }      // (kept from here on: the next launch has none. Not kept: none at this one either)
     var msg = TIPS[tip.i];
-    if (!settings.hintTips) { settings.hintTips = true; save(); }   // (shown from here on: the next launch has none)
     clearTimeout(tip.hide);
     tipEl.textContent = msg;
     tipEl.hidden = false;
@@ -6398,9 +6421,31 @@
     if (++tip.i >= TIPS.length) { tip.due = false; return; }
     tip.timer = setTimeout(tipNext, TIP.gap);
   }
+  /**
+   * The app goes out of sight (`away`) or is back (comeOrGo). A tip that shows as it goes was not
+   * seen: it is taken from the page at once and not counted, and tipNext, which waits while the
+   * app is away, shows the same one again.
+   */
+  function tipAway(away) {
+    tip.away = !!away;
+    if (!away || !tip.on) return;
+    tip.on = false;
+    clearTimeout(tip.timer); clearTimeout(tip.hide);
+    tipEl.classList.remove('show');
+    tipEl.hidden = true;
+    tip.timer = setTimeout(tipNext, TIP.wait);
+  }
+  /**
+   * A key that is an act on the app, or may be: any but Tab (it moves the focus, and someone who
+   * walks the page by keys would lose a tip at each step), a modifier pressed alone, and a key
+   * with Control, Alt or Meta held (a shortcut of the browser's: the app's own keys pass those by too).
+   */
+  function tipKey(e) {
+    return !(e.key === 'Tab' || e.ctrlKey || e.altKey || e.metaKey || /^(Shift|Control|Alt|AltGraph|Meta|OS|CapsLock|NumLock|ScrollLock|Fn|FnLock|Hyper|Super|Symbol|SymbolLock)$/.test(e.key));
+  }
   // (heard on the way down, and never stopped: the touch is the glass's, or a control's, as ever)
   window.addEventListener('pointerdown', function () { tipGo(); }, { capture: true, passive: true });
-  window.addEventListener('keydown', function () { tipGo(); }, { capture: true, passive: true });
+  window.addEventListener('keydown', function (e) { if (tipKey(e)) tipGo(); }, { capture: true, passive: true });
 
   /* ======================================================================
    *  Boot
