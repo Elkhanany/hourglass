@@ -253,7 +253,9 @@ one chosen; the arrow keys, `Home` and `End` choose another in it.
   direction, the glass creaks and then cracks (its note says so only then).
   An iPhone forgets its permission for this whenever the app is closed, so
   after a fresh launch a small tilt icon waits in the top bar: tap it and
-  allow, or leave it and the glass stands still that time.
+  allow, or leave it and the glass stands still that time. (Two
+  diagnostics for tuning it, `?debug=motion` and `&rec=N`, are under
+  *Browser notes*.)
 - At the foot of the Sand tab, how many grains there
   are, and the version: "Version 1.26.0" when the copy installed for offline use is that same release. "Offline
   copy not installed yet" after it means the app does not yet work offline
@@ -265,7 +267,7 @@ one chosen; the arrow keys, `Home` and `End` choose another in it.
   sheet in Tune's place that
   says which sand runs and why (see *Real sand*, below). The last thing in
   that sheet, under *This screen*, is one line of numbers: how the phone
-  lays the page out (the screen, the window, the page's height, the visible
+  lays the app out (the screen, the window, the page's height, the visible
   part, the safe-area margins, whether it runs as a home-screen app, the
   status bar's style, the pixel ratio and the app's own box). Nothing is
   kept or sent; it is there to be read out when the page does not fill a
@@ -1069,24 +1071,27 @@ over by itself; that it cannot run on this device for now, and when the app
 looks again; that it did not start this time; that it did not start three
 times in a row and is no longer tried; that an update is on its way; that
 the graphics chip was lost and Real sand comes back by itself; or that it
-is paused until the app is opened again. Then a short list: the state in a
+is paused for now, and comes back when you close the app and open it
+again. Then a short list: the state in a
 word or two, the reason where there is one, how many starts in a row have
 failed, the engine's build and, once Real sand has started, how long its
 start took; and, only if they happened, how often the heat guard tripped
-and how often the graphics chip was lost since the app was opened. The
-sheet follows what happens while it is open. Closing it brings Tune back
-where it was.
+(and whether the engine runs at its calm rate for it now) and how often the
+graphics chip was lost since the app was opened. The sheet follows what
+happens while it is open. Closing it brings Tune back where it was.
 
 After a start that failed the sheet has a button, **Try again**. It forgets
 the failed starts and loads the app again (a glass that runs goes on),
 which asks for Real sand once more; the sheet opens again by itself and
 says how it went. This is the way back once three failed starts in a row
 have ended the tries: without it the app waits for an update that brings a
-new engine.
+new engine. With no connection, in a browser that has no offline copy yet,
+the app could not be loaded again: the button then says *No connection. Try
+again when there is one* and changes nothing.
 
 **Copy the report** puts the report (below) on the clipboard, to paste into
 a message; nothing is sent. Under *This screen* is the line of numbers that
-says how the phone lays the page out (see the foot of the Sand tab, under
+says how the phone lays the app out (see the foot of the Sand tab, under
 *Tune*).
 
 What stays as it was: the clock (the last grain leaves the neck at
@@ -1239,7 +1244,7 @@ report (below) gives them as `state` and `why`:
 | `gaveup` | it did not start 3 times (why): it stops trying, until **Try again** in Sand engine, or an update that brings a new engine |
 | `updating` | old and new files of an update met; the next launch has the new ones |
 | `lost` | *the graphics chip was reset*: the classic sand took over at once, at the same time and with the same sand above, and Real sand comes back by itself, 30 s later; or *the graphics chip stopped answering*: the same, when Real sand sent nothing back for 4 s |
-| `paused` | the classic sand until the app is opened again: the chip stopped answering three times, was reset twice, was lost a third time since the app was opened, could not be opened again, no graphics adapter was found right after it was reset or stopped answering (*It could not restart; it will try again next launch*), or none was found at a launch on a phone where Real sand has run before (*No graphics adapter at this launch; it will try again next launch*): nothing is remembered or counted |
+| `paused` | the classic sand until you close the app and open it again (going back to an app that is still open is not enough): the chip stopped answering three times, was reset twice, was lost a third time since the app was opened, could not be opened again, no graphics adapter was found right after it was reset or stopped answering (*It could not restart; it will try again next launch*), or none was found at a launch on a phone where Real sand has run before (*No graphics adapter at this launch; it will try again next launch*): nothing is remembered or counted |
 
 Around a lock or a switch to another app, a reset graphics chip is
 rebuilt without a word.
@@ -1248,11 +1253,17 @@ To report how it does: open Sand engine (the version line at the foot of
 Tune's Sand tab) and tap **Copy the report**; paste the report into your
 message, with what you did (which
 glass, the phone still or in the hand, Real motion on or off) and what you
-saw. It holds how long the start took, the stream's first fall from the neck
-to the floor, the power mode and rate, each heat guard trip and the engine's
-log, the state and its reason (above), and under `audio` the state of the
-app's sound as the browser gives it (`running`, `suspended`, `interrupted`,
-`closed`, or `none` until the first touch). Its `ends`
+saw. It holds the app's version (`release`; in the store app its version and
+build too, under `native`), when it was made (`at`, in UTC), the browser's
+user agent (`ua`: the kind of device, the system's version and the
+browser's), whether it runs as a home-screen app, the glass's state, its
+length and the time left (`timer`), how long the start took, the stream's
+first fall from the neck to the floor, the power mode and rate, each heat
+guard trip and the engine's log, the state and its reason (above), and under
+`audio` the state of the app's sound as the browser gives it (`running`,
+`suspended`, `interrupted`, `closed`, or `none` until the first touch), its
+sample rate and whether the app is muted. It holds no name, no place and none
+of your other settings. Its `ends`
 part says, for each glass that ended, when the last grain crossed the neck
 against 00:00.0 (in ms, from the graphics chip's own record), and counts any
 run that let sand through ahead of the clock, any crossing while the neck
@@ -1342,6 +1353,18 @@ others. Drift with an ambience is the full effect.
   Left alone, the glass simply stands still that time and Real motion stays
   on for the next. Where the site is still allowed (the same session, a
   reload) the readings arrive unasked and the icon never shows.
+- For tuning Real motion on a phone there are two diagnostics, which only
+  an address reaches: a web app on the home screen always opens at its own
+  address, and the store app shows none, so neither has them. `?debug=motion`
+  after the app's address shows two small faint lines at the top left, four
+  times a second: the sign of the phone's sensors as the app has learned it
+  (`σ`), whether readings arrive (`live`), how hard the sand feels the
+  phone move, how restless the readings are, how stirred the sand is in
+  each bulb, and the sand's quality and the frames a second. With `&rec=N`
+  as well (`?debug=motion&rec=20`; 1 to 999) it records the raw readings of
+  the motion and orientation sensors for N seconds from the first one, and
+  then shows a link that saves them as a file on the device. Nothing is
+  sent. Real motion has to be on and allowed for readings to come.
 - Keep screen awake needs the Screen Wake Lock API: Safari 16.4+ on iOS, and
   iOS 18.4+ when installed to the home screen. Where it is missing, the row
   says *Not available here*.
@@ -1386,11 +1409,15 @@ others. Drift with an ambience is the full effect.
 - The same page is being made ready to run inside an app of its own, the
   store app. No such app is out yet. No row of Tune names a browser, and
   neither do Sand engine, How it works and the first launch's tips, so
-  that the words hold there too; and two things read otherwise in it than
+  that the words hold there too; and three things read otherwise in it than
   on the web. The version line shows the version and the app's build
   number and nothing more ("Version", the number, "· build" and the
   build): its files come with the app, so there is no offline copy to
   speak of. A tap on it opens **Sand engine**, as on the web. And an app
   that could not start says *Hourglass could not start. Close it and open
   it again.* instead of *Hourglass is updating*: one of its own files would
-  not load, and no update is on its way.
+  not load, and no update is on its way. For the same reason Sand engine,
+  should the engine's files not match the app, says that Real sand cannot
+  start in this version of the app. The store app shows no address to add
+  anything to, so it has none of the diagnostics that only an address
+  reaches (`?debug=sand`, `?debug=motion`, `&rec=N`).

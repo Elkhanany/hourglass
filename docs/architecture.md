@@ -481,7 +481,12 @@ as another grain does. Before it reloads it puts `glass` in
 sessionStorage's `hourglass.openNow` (the note that already skips the held
 veil), and the next start reads that note once and opens Tune on the Glass
 tab at once, with no slide. (The sand engine's "Try again" loads the page
-again the same way, with `engine` in that note: below.)
+again the same way, with `engine` in that note: below.) All three go
+through `loadAgain`, which fades the glass (the class `regrain`) and calls
+`location.reload()`. Should the page still be there 5 s later, the glass is
+shown again; in the store app, where only a shell that refused the reload
+explains it, the note is taken back and a toast asks for the app to be
+closed and opened again.
 
 About and licences (`#sheet-about`) is the fourth sheet, opened by a quiet
 link (`#about-open`, a button of the page's own markup) under the version
@@ -564,15 +569,19 @@ that say something of the engine are filled each time it opens, and again
 whenever the state changes while it is open (`engineTold`, called by
 `showReal` and by the handover): the first box, a `role="status"`, holds
 which sand runs and what happens next, one sentence each from a table
-keyed by the state (`ENGINE_SAYS`); the second the figures
-(`engineFacts`): the state by a name, the reason given with it
+keyed by the state (`ENGINE_SAYS`, over which `ENGINE_SAYS_APP` has the
+store app's own words where the web's would be untrue there); the second the
+figures (`engineFacts`): the state by a name, the reason given with it
 (`realWhy`), the failed starts counted (`realSandFails`), the engine's
 build, and from the engine's `stats()` the times of its start and the heat
 guard's trips, with the graphics devices lost in this session
 (`realLossN`), each only where there is one. "Try again" shows in the
 states `failed` and `gaveup` alone. It sets `realSandFails` to 0, clears
 `realSandWhy`, saves the settings and the session, and loads the page
-again, as "Use this shape" does; its note in `hourglass.openNow` is
+again, as "Use this shape" does. With no connection, no worker in control
+and no bundle to answer (`navigator.onLine`, `workerInControl`,
+`bundled()`) the browser would put its own error page in the app's place,
+so it says so in a toast and changes nothing. Its note in `hourglass.openNow` is
 `engine`, on which the next start opens the view again at once, with no
 slide, after `loadRealSand` has begun the new start, so that the view says
 how it goes. That is the only way out of `gaveup` short of a new engine
@@ -581,10 +590,11 @@ start is as it was (`realFail`): a file of the engine that cannot be
 loaded counts, unless the phone has no connection. "Copy the report" calls
 `copyReport`, which `?debug=sand` calls too; its toast stands just above
 the sheet, as a toast said over Tune does. The last box holds the page's
-measures (`measures`: how the device lays the page out), which to
+measures (`measures`: how the device lays the app out), which to
 1.25.0 a tap on the version line showed for 8 s in a line of their own at
-the tab's foot. The report (`realReport`) also holds the state of the
-sound's context (`audio.context`: `none` until a touch has made it, then
+the tab's foot. The report (`realReport`) also holds the app's release
+(`release`, and the shell's version and build in `native`), and the state
+of the sound's context (`audio.context`: `none` until a touch has made it, then
 the browser's own word), its sample rate and whether the app is muted.
 
 The first launch's tips (`app.js`, "The first launch"; from 1.26.0) are four lines of
@@ -805,14 +815,15 @@ against a stub of one ([Tests](testing.md)).
   place that says whether the page is bundled; `window.Hourglass.native`
   shows the same. `bundled()` is true when it gives an object, and what
   the page says differently in the store app asks that: Tune's version line
-  (the release and the app's build, no worker asked) and the note of a page
+  (the release and the app's build, no worker asked), the sand engine's
+  view where the engine's files do not match, and the note of a page
   that could not start ("Hourglass could not start. Close it and open it
   again." where a browser's copy says it is updating). That note is also
   said by the last lines of `index.html`, when `app.js` itself is missing:
   they cannot ask `bundled()`, so they test the object themselves, field
   by field as `readNative()` does, and `check-shell` holds the two tests to
-  the same answers. The suite `app-bundled` tries both wordings with the
-  object stubbed, and without it.
+  the same answers. A bundled page registers no service worker. The suite
+  `app-bundled` tries all of it with the object stubbed, and without it.
 - **Page to shell**: messages through one handler,
   `window.webkit.messageHandlers.hourglass` (`shellPort`). `session` is
   what the glass is doing and when it will end, as wall-clock times, with
@@ -917,7 +928,8 @@ look's launch shows the dark screen and then the page in paper.
 ## Running locally
 
 Any static file server works. The page must be served over `http://localhost`
-or HTTPS for the service worker to register.
+or HTTPS for the service worker to register (in the store app,
+`bundled()`, none is registered).
 
 ```bash
 npm start                      # or: python3 -m http.server 8000

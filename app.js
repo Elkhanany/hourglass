@@ -146,7 +146,10 @@
   /**
    * Whether the page is the store app's, its files in the app's bundle: the native mode object is
    * there and sound. What the page says or does differently there asks this, and nothing else
-   * decides it: the version line (no worker to ask) and the note of a page that could not start.
+   * decides it: the version line (no worker to ask), the note of a page that could not start, the
+   * worker (none is registered), and in the sand engine's view the words for engine files that do
+   * not match (no update is on its way), the report's native build, and "Try again" (the bundle
+   * answers a reload with no connection).
    */
   function bundled() { return nativeMode() !== null; }
   /**
@@ -4647,8 +4650,35 @@
     app.classList.toggle('zen-full', settings.zenFull);
   });
   /*
+   * The page loaded again by itself. Three things do it: another grain, "Use this shape", and
+   * the sand engine's "Try again". The session is saved first, so a glass that runs goes on.
+   * `open`, when given, is kept in sessionStorage's hourglass.openNow for the new launch (Boot:
+   * the tab of Tune, or the sand engine's view, open again at once). The glass fades (the class
+   * regrain), and once it has, the page is loaded again.
+   * A reload that does not come must not leave the glass faded. In a browser it comes, late at
+   * worst; a store app's shell could refuse it (the contract asks it not to: bridge design 4.5).
+   * So RELOAD_LOST ms on, this page still here, the glass is shown again and `lost`, when given, is
+   * called. In the store app, where only a refusal explains it, the mark for the new launch is
+   * taken back as well and a note says what to do: what was saved before the reload takes hold at
+   * the next launch.
+   */
+  var RELOAD_FADE = 320, RELOAD_LOST = 5000;
+  function loadAgain(open, lost) {
+    saveSession();
+    if (open) try { sessionStorage.setItem('hourglass.openNow', open); } catch (e) {}
+    app.classList.add('regrain');                    // the glass fades, and comes back made anew
+    setTimeout(function () { location.reload(); }, RELOAD_FADE);
+    setTimeout(function () {
+      app.classList.remove('regrain');
+      if (lost) lost();
+      if (!bundled()) return;
+      try { sessionStorage.removeItem('hourglass.openNow'); } catch (e) {}
+      toast('Close the app and open it again for this to take effect', 4200);
+    }, RELOAD_FADE + RELOAD_LOST);
+  }
+  /*
    * Grain: the same glass in finer sand. Another grain is another lattice,
-   * so the page builds the glass afresh; the running time is kept (the
+   * so the page builds the glass afresh (loadAgain); the running time is kept (the
    * session is saved, and restored by its time), a crack is not.
    */
   function syncGrains() {
@@ -4673,9 +4703,7 @@
     if (g === settings.grain) return;
     settings.grain = g; save(); syncGrains();
     buzz(8);
-    saveSession();
-    app.classList.add('regrain');                    // the glass fades, and comes back made anew
-    setTimeout(function () { location.reload(); }, 320);
+    loadAgain('');
   });
   /*
    * Shape (the Glass tab): the shapes Tune offers, each drawn small at one scale (a wide glass
@@ -4783,10 +4811,7 @@
       if (shapeLooked === glassShape()) return;       // (in use already: nothing to do)
       settings.shape = shapeLooked; save();
       buzz(8);
-      saveSession();
-      try { sessionStorage.setItem('hourglass.openNow', 'glass'); } catch (e) {}   // (open at once, and on Tune's Glass tab)
-      app.classList.add('regrain');
-      setTimeout(function () { location.reload(); }, 320);
+      loadAgain('glass');                              // (open at once, and on Tune's Glass tab)
     });
   }
   $('opt-haptics').addEventListener('change', function (e) {
@@ -5533,12 +5558,15 @@
     var txt = realReport();
     var done = function () { toast('Copied'); };
     var byHand = function () {
-      // (no Clipboard API, or it refused: the old way, from a selected text field)
-      var ok = false, ta = document.createElement('textarea');
+      // (no Clipboard API, or it refused: the old way, from a selected text field. The field takes
+      // the focus and is then gone: the focus goes back where it was, on the button that was
+      // pressed, or it would fall out of the sheet to the page)
+      var ok = false, ta = document.createElement('textarea'), was = document.activeElement;
       ta.value = txt; ta.setAttribute('readonly', ''); ta.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0';
       document.body.appendChild(ta);
       try { ta.select(); ta.setSelectionRange(0, txt.length); ok = document.execCommand('copy'); } catch (x) {}
       document.body.removeChild(ta);
+      try { if (was && was !== document.body && document.activeElement !== was) was.focus({ preventScroll: true }); } catch (x) {}
       toast(ok ? 'Copied' : 'Could not copy');
     };
     try { navigator.clipboard.writeText(txt).then(done, byHand); } catch (x) { byHand(); }
@@ -5810,15 +5838,19 @@
     app.appendChild(dbgSand.el);
   }
   /**
-   * Everything a report needs: the device, the setting, the engine's figures and its log; and the
-   * state of the sound's context (audio.context: 'none' until the first touch has made it, then the
-   * browser's own word, 'running', 'suspended', 'interrupted' or 'closed'), for telling a silent
-   * phone from a silent app.
+   * Everything a report needs: the app's release (the page's own; in the store app the shell's
+   * version and build with it, `native`, null on the web), when it was made, the device (its user
+   * agent), the setting, the glass, the engine's figures and its log; and the state of the sound's
+   * context (audio.context: 'none' until the first touch has made it, then the browser's own word,
+   * 'running', 'suspended', 'interrupted' or 'closed'), for telling a silent phone from a silent
+   * app. The note above "Copy the report" says what it holds (the sand engine's view): what is
+   * added here is named there.
    */
   function realReport() {
-    var st = null, ctx = audio.ctx;
+    var st = null, ctx = audio.ctx, shell = nativeMode();
     try { st = realEng ? realEng.stats() : null; } catch (e) { st = String(e); }
     return JSON.stringify({
+      release: pageVersion(), native: shell ? { version: shell.version, build: shell.build } : null,
       at: new Date().toISOString(), ua: navigator.userAgent, standalone: !!navigator.standalone ||
         !!(window.matchMedia && window.matchMedia('(display-mode: standalone)').matches),
       build: REALSAND_BUILD, setting: settings.realSand, state: realState, why: realWhy, live: !!real,
@@ -5961,11 +5993,20 @@
     gaveup: ['The classic sand is running.', 'Real sand did not start three times in a row, so the app no longer tries when it is opened. Tap Try again to ask for it once more.'],
     updating: ['The classic sand is running.', 'An update is on its way: the sand engine\'s files are part old and part new. Close the app and open it again.'],
     lost: ['The classic sand is running for now.', 'Real sand lost the graphics chip and comes back by itself.'],
-    paused: ['The classic sand is running.', 'Real sand is paused until the app is opened again.']
+    paused: ['The classic sand is running.', 'Real sand is paused for now. Close the app and open it again to bring it back.']
   };
   // ... and its name among the figures
   var ENGINE_STATE = { on: 'Running', starting: 'Starting', off: 'Switched off', na: 'Not available', failed: 'Did not start',
     gaveup: 'No longer tried', updating: 'Updating', lost: 'Coming back', paused: 'Paused' };
+  // The store app's own words (bundled()), where the web's would be untrue there: its files come
+  // with the app, so engine files that do not match are no update on its way, and opening the app
+  // again brings the same files.
+  var ENGINE_SAYS_APP = {
+    updating: ['The classic sand is running.', 'Real sand cannot start in this version of the app: the sand engine\'s files do not match each other.']
+  };
+  var ENGINE_STATE_APP = { updating: 'Cannot start' };
+  /** What a table has for the state of Real sand: in the store app its own entry where it has one, else the web's. */
+  function engineWord(web, own) { return (bundled() && own[realState]) || web[realState]; }
   /**
    * How this device lays the page out, in one line: the screen's size, the window's (innerWidth x
    * innerHeight), the root's height (clientHeight), the visual viewport's, the safe-area insets as
@@ -5992,7 +6033,7 @@
   }
   /** The view's figures, [name, value] each: the state and its reason, and of the rest only what there is. */
   function engineFacts() {
-    var out = [['State', ENGINE_STATE[realState] || realState]], fails = settings.realSandFails | 0, st = null;
+    var out = [['State', engineWord(ENGINE_STATE, ENGINE_STATE_APP) || realState]], fails = settings.realSandFails | 0, st = null;
     var ms = function (v) { return Math.round(v) + ' ms'; };
     var times = function (n) { return n === 1 ? 'once' : n === 2 ? 'twice' : n + ' times'; };
     if (realWhy) out.push(['Reason', realWhy.charAt(0).toUpperCase() + realWhy.slice(1)]);
@@ -6002,9 +6043,10 @@
     var tm = st && st.times, n = st && st.n;
     if (tm && typeof tm.device === 'number' && typeof tm.pipelines === 'number' && typeof tm.selfTest === 'number') {
       out.push(['Start', 'device ' + ms(tm.device) + ', pipelines ' + ms(tm.pipelines) + ', self-test ' + ms(tm.selfTest) +
-        (typeof tm.firstFrame === 'number' ? '; first frame ' + ms(tm.firstFrame) + ' after the page began' : '')]);
+        (typeof tm.firstFrame === 'number' ? '; first frame ' + ms(tm.firstFrame) + ' after the app began' : '')]);
     }
-    if (n && n.guards > 0) out.push(['Heat guard', 'tripped ' + times(n.guards) + (st.guard ? ', calm now' : '')]);
+    // (st.guard: the guard is on now, the engine held to its calm rate)
+    if (n && n.guards > 0) out.push(['Heat guard', 'tripped ' + times(n.guards) + (st.guard ? ', running at the calm rate now' : '')]);
     if (realLossN > 0) out.push(['Graphics chip', 'lost ' + times(realLossN) + ' since the app was opened']);
     return out;
   }
@@ -6019,7 +6061,7 @@
     { id: 'sand', build: function (box) {
       box.setAttribute('role', 'status');                // (a screen reader hears it when the state changes)
     }, fill: function (box) {
-      var says = ENGINE_SAYS[realState] || ['The classic sand is running.', ''];
+      var says = engineWord(ENGINE_SAYS, ENGINE_SAYS_APP) || ['The classic sand is running.', ''];
       box.setAttribute('data-state', realState);
       box.textContent = '';
       box.appendChild(patEl('p', 'engine-now', says[0]));
@@ -6047,14 +6089,16 @@
       var b = engineButton('engine-copy', 'Copy the report');
       b.addEventListener('click', function () { buzz(8); copyReport(); });
       box.appendChild(patEl('h3', '', 'Report'));
-      box.appendChild(patEl('p', 'engine-note', 'The report holds what is said above, the system this device runs, the times of the engine\'s start and its log. It is copied, not sent: paste it into a message.'));
+      // (what realReport() holds, each part named: the user agent in words that hold in the store app too)
+      box.appendChild(patEl('p', 'engine-note', 'The report holds what is said above, the app\'s version, the time, the user agent (the kind of device and the software it runs), ' +
+        'the glass\'s length and the time left, the state of the sound, and the sand engine\'s figures and log. It is copied, not sent: paste it into a message.'));
       box.appendChild(b);
     } },
     { id: 'screen', build: function (box) {
       var m = patEl('p', 'engine-measures');
       m.id = 'engine-measures';
       box.appendChild(patEl('h3', '', 'This screen'));
-      box.appendChild(patEl('p', 'engine-note', 'How this device lays the page out, to read out when the page does not fill the screen as it should.'));
+      box.appendChild(patEl('p', 'engine-note', 'How this device lays the app out, to read out when it does not fill the screen as it should.'));
       box.appendChild(m);
     }, fill: function (box) {
       box.querySelector('.engine-measures').textContent = measures();
@@ -6118,19 +6162,26 @@
   }
   /**
    * "Try again", after a start that failed: the count of failed starts and its reason are forgotten
-   * and the page is loaded again, as a change of shape does it (the session saved first, so a glass
-   * that runs goes on). The new launch asks for the engine once more. 'engine' in sessionStorage's
-   * hourglass.openNow has it open this view again at once (engineReopen), to say how the start went.
+   * and the page is loaded again, as a change of shape does it (loadAgain: the session saved first,
+   * so a glass that runs goes on). The new launch asks for the engine once more. 'engine' in
+   * sessionStorage's hourglass.openNow has it open this view again at once (engineReopen), to say
+   * how the start went.
+   * Not where the page could not be had again: with no connection, a page that neither a worker's
+   * offline copy nor the store app's bundle answers for would give way to the browser's own error
+   * page, and the app would be gone until the connection is back. There it says so and changes
+   * nothing: the count stands, and so does the glass.
    */
   function engineAgain() {
     if (engine.again) return;                          // (a second tap while the glass fades)
+    if (navigator.onLine === false && !bundled() && !workerInControl()) { buzz(30); toast('No connection. Try again when there is one', 3200); return; }
     engine.again = true;
     settings.realSandFails = 0; settings.realSandWhy = ''; save();
     buzz(8);
-    saveSession();
-    try { sessionStorage.setItem('hourglass.openNow', 'engine'); } catch (e) {}
-    app.classList.add('regrain');
-    setTimeout(function () { location.reload(); }, 320);
+    loadAgain('engine', function () { engine.again = false; });   // (a reload that did not come: the button answers again)
+  }
+  /** Whether a service worker answers for this page (the offline copy: a reload needs no connection then). */
+  function workerInControl() {
+    try { return !!(navigator.serviceWorker && navigator.serviceWorker.controller); } catch (e) { return false; }
   }
   /** After "Try again"'s reload: the view open again at once, with no slide. Closed, it gives way to the Sand tab at its foot, where the version line is. */
   function engineReopen() {
@@ -6442,8 +6493,10 @@
   if (window.requestIdleCallback) window.requestIdleCallback(function () { audio.prepare(); }, { timeout: 2500 });
   else setTimeout(function () { audio.prepare(); }, 900);
 
-  // Offline-first PWA. Relative URL + scope so it works from any sub-path.
-  if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
+  // Offline-first PWA. Relative URL + scope so it works from any sub-path. Never in the store app
+  // (bundled(), The bridge), whatever its shell serves the bundle over: its files come with the
+  // app, and a worker would go on answering with the last release's after the app was updated.
+  if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol) && !bundled()) {
     window.addEventListener('load', function () {
       navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(function () {});
     });

@@ -1146,18 +1146,25 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   thing after the colophon but the ways to the About sheet and to "How it
   works"; the view takes
   Tune's place and gives it back on the Sand tab where it was, the focus on
-  the version line. It says which sand runs and why in four states: on (the
+  the version line. It says which sand runs and why in eight states: on (the
   mock engine taken over), na (the real engine, which finds no adapter
-  here), failed (the mock engine's self-test) and gaveup (three failed
-  starts saved with this engine build, nothing asked for), with the state by
-  its name, the reason, the failed starts and the engine's build, and "Try
-  again" in the last two only. On Real sand its figures hold the start's
-  times as the engine's `stats()` have them, the heat guard once it has
+  here), failed (the mock engine's self-test), gaveup (three failed
+  starts saved with this engine build, nothing asked for), starting (an
+  engine 30 s slow), off (nothing asked for), updating (an engine of
+  another build) and paused (no adapter where Real sand has run before), with
+  the state by its name, the reason, the failed starts and the engine's build,
+  and "Try again" in failed and gaveup only. On Real sand its figures hold the
+  start's times as the engine's `stats()` have them, the heat guard once it has
   tripped (said for the engine) and the graphics chip once it was lost;
   left open while the device is lost, it says the new state; "Copy the
   report" copies `realSandReport()` (the state, the reason, the start's
   times, the log) with the toast above the sheet, and the report holds the
-  state of the sound's context. "Try again" forgets the failed starts and
+  state of the sound's context. Where the clipboard refuses, the report is
+  copied by hand from a field ("Copied", or "Could not copy" where that
+  fails too) and the focus is still on the button. "Try again" with no
+  connection and no worker says so and loads nothing, with a worker it
+  loads the page as ever; under a running glass of 2:00 the time left goes
+  on by the clock across the load. "Try again" forgets the failed starts and
   loads the page again: the engine is asked for once more, and the view is
   open again and says how it went (a self-test that still fails: one failed
   start, "Try again" again; an engine that starts: Real sand, and no "Try
@@ -1169,12 +1176,13 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   copies of `app.js` with one thing undone: the version line left a plain
   line; a view that says of every state what it says of "off"; one that
   never offers "Try again" and one that always does; one whose figures,
-  telling, copying and sound are left out; and a "Try again" that forgets
-  nothing, under which the page loads again, three failed starts are still
-  counted and Real sand never comes back. Its LIGHT case holds that
-  Tune's Light and the look reach Real sand, with the real adapter and the
-  app's own Renderer on the mock chip: at the handover the engine is told
-  the saved light and the look shown, and its frames are drawn with that
+  telling, copying and sound are left out; one that lets the focus fall,
+  one that looks for no connection and one that keeps no session; and a "Try
+  again" that forgets nothing, under which the page loads again, three failed
+  starts are still counted and Real sand never comes back. Its LIGHT case
+  holds that Tune's Light and the look reach Real sand, with the real adapter
+  and the app's own Renderer on the mock chip: at the handover the engine is
+  told the saved light and the look shown, and its frames are drawn with that
   look's constants and the room's key; a change of look is told on the
   frames of the fade, with shares between the looks that never go back, and
   ends on exactly the light look's; the row's Soft takes the light out of
@@ -1831,9 +1839,9 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   `app-bundled` covers what the page says differently where it is the store
   app's (`bundled()`: the native mode object there and sound), with the
   object stubbed before the page's scripts, and that nothing changes
-  without it (`--only version,note,words`). `version`: with the stub Tune's
-  version line is the release and the app's build and nothing more
-  ("Version 1.26.0 · build 42"), and a stand-in worker in control, which
+  without it (`--only version,note,words,worker,engine`). `version`: with
+  the stub Tune's version line is the release and the app's build and nothing
+  more ("Version 1.26.0 · build 42"), and a stand-in worker in control, which
   counts what it is asked, is never asked: not at the launch, not when Tune
   is opened, not when a worker takes over; the line is still the button
   that opens the sand engine's view, named for a screen reader by its words
@@ -1858,7 +1866,15 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   does what the page can come to say and does not hold yet, read from the
   `app.js` it was served: the two sentences and the name the sand engine's
   view has for each state of Real sand, the reasons given with a state, and
-  the first launch's tips, a finger's and a mouse's. Each check has
+  the first launch's tips, a finger's and a mouse's. `worker`: with the stub
+  no service worker is registered, though the page is served over http;
+  without it, and with a damaged object, `./sw.js` is, as ever. `engine`:
+  the sand engine's view with engine files of another build, in the store
+  app's words and in the web's, neither of which speaks of a page; the
+  report's release and native build, and the note that says what it holds;
+  "Try again" with no connection, which the bundle answers; and a shell
+  that refuses that reload, after which the glass is shown again, a note
+  says what to do and the button answers again. Each check has
   a control: a copy of `app.js` or of `index.html` with the one thing
   undone (the line that asks the worker all the same, the version line left
   the plain line it was, the note that does
@@ -1867,7 +1883,8 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   engine's view whose report names the browser, a "How it works" in which
   the browser asks for Real motion, a state's sentence and a tip that name
   a browser), under
-  which it must fail (`--nocontrol` leaves them out). Under a minute.
+  which it must fail (`--nocontrol` leaves them out). About two and a
+  half minutes.
   What a shell and a phone make of it is not tested here.
 - `realsand-*`: the parts of the GPU sand engine (`realsand/`) that need no
   GPU, in Node, in seconds. `realsand-valve` checks the valve

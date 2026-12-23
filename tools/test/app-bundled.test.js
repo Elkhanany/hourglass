@@ -5,7 +5,7 @@
  * here: the object is a stub, set before any script of the page runs, as a shell sets it.
  *
  *   version   Tune's version line. With the stub it is the release and the app's build and
- *             nothing more ("Version 1.25.0 · build 42"), and the worker is never asked: not at
+ *             nothing more ("Version 1.26.0 · build 42"), and the worker is never asked: not at
  *             the launch, not when Tune is opened, not when a worker takes over. It is still
  *             the button that opens the sand engine's view (app.js, versionButton): named for a
  *             screen reader by its words and "Sand engine", a tap opens that sheet in Tune's
@@ -29,13 +29,31 @@
  *             sand engine's view among it (it is made when it first opens, so it is opened
  *             first) and "How it works", whose words are the page's own. Nor does anything the
  *             page can come to say and does not hold yet, read from the app.js it was served:
- *             what the sand engine's view says of each state of Real sand, the reasons given
- *             with a state, and the first launch's tips, a finger's and a mouse's
+ *             what the sand engine's view says of each state of Real sand, the web's words and
+ *             the store app's own, the reasons given with a state, and the first launch's tips,
+ *             a finger's and a mouse's
+ *   worker    the service worker. With the stub the page registers none, though it is served
+ *             over http as here (a shell might serve its bundle so): the stand-in for
+ *             navigator.serviceWorker counts what is registered. Without the stub, and with an
+ *             object that has one field wrong, the page registers ./sw.js once it has loaded,
+ *             as ever
+ *   engine    the sand engine's view in the store app. Engine files that do not match (the
+ *             module's build stamp is not the page's: the state "updating") are no update on
+ *             its way there: with the stub the view says that Real sand cannot start in this
+ *             version of the app, and nothing of an update or of opening the app again; without
+ *             it, the web's words. Nothing the view says with the stub speaks of a page. The
+ *             report holds the app's release, and with the stub the shell's version and build
+ *             (null without it); the note above "Copy the report" names what the report holds,
+ *             the user agent among it. And "Try again" with no connection: the bundle answers
+ *             for the page, so it is asked for again (in a browser with no worker it is not:
+ *             app-realsand's VIEW). The test then cancels the load, as a shell that refuses
+ *             the reload: 5 s on the glass shows again, a note says to close the app and open it
+ *             again, the mark for the new launch is gone, and the button answers a second tap
  *
  * Each check has its control: a copy of app.js or of index.html with the one thing undone,
  * served in its place, under which the check must fail.
  *
- *   node tools/test/app-bundled.test.js [--root <dir>] [--port <n>] [--only version,note,words] [--nocontrol]
+ *   node tools/test/app-bundled.test.js [--root <dir>] [--port <n>] [--only version,note,words,worker,engine] [--nocontrol]
  */
 'use strict';
 var fs = require('fs'), path = require('path');
@@ -59,7 +77,7 @@ function pageInit(a) {
   if (a.offline) Object.defineProperty(navigator, 'onLine', { configurable: true, get: function () { return false; } });
   // a worker in control that answers the version line's question, and counts what it is asked
   if (a.worker) {
-    var W = window.__worker = { asked: 0, change: null };
+    var W = window.__worker = { asked: 0, change: null, registered: [] };
     var fake = {
       controller: { postMessage: function (m, ports) {
         W.asked++;
@@ -67,10 +85,12 @@ function pageInit(a) {
       } },
       addEventListener: function (type, fn) { if (type === 'controllerchange') W.change = fn; },
       removeEventListener: function () {},
-      register: function () { return Promise.resolve({}); }
+      register: function (url) { W.registered.push(String(url)); return Promise.resolve({}); }
     };
     Object.defineProperty(navigator, 'serviceWorker', { configurable: true, get: function () { return fake; } });
   }
+  // a phone that has WebGPU to ask (the page asks for the sand engine only where navigator.gpu is)
+  if (a.gpu && !('gpu' in navigator)) { try { Object.defineProperty(Navigator.prototype, 'gpu', { configurable: true, value: {} }); } catch (e) {} }
   // a phone whose screen cannot be kept awake by a page
   if (a.noWakeLock) { try { delete Navigator.prototype.wakeLock; delete navigator.wakeLock; } catch (e) {} }
   // a phone that lets a page choose how it sounds in silent mode
@@ -80,7 +100,7 @@ function pageInit(a) {
   }
 }
 function init(o) {
-  return { native: o.native === undefined ? null : o.native, offline: !!o.offline, worker: o.worker || '', noWakeLock: !!o.noWakeLock, session: !!o.session };
+  return { native: o.native === undefined ? null : o.native, offline: !!o.offline, worker: o.worker || '', noWakeLock: !!o.noWakeLock, session: !!o.session, gpu: !!o.gpu };
 }
 
 /* ---- a copy with one thing undone, for a control ---------------------------------------------- */
@@ -303,7 +323,8 @@ function tablesOf(t) {
         if (m) while ((s = q.exec(m[0]))) out.push(s[1]);
         return out;
       }
-      var says = strings(/\n  var ENGINE_SAYS = \{[\s\S]*?\n  \};/), names = strings(/\n  var ENGINE_STATE = \{[\s\S]*?\};/);
+      var says = strings(/\n  var ENGINE_SAYS = \{[\s\S]*?\n  \};/).concat(strings(/\n  var ENGINE_SAYS_APP = \{[\s\S]*?\n  \};/));
+      var names = strings(/\n  var ENGINE_STATE = \{[\s\S]*?\};/).concat(strings(/\n  var ENGINE_STATE_APP = \{[\s\S]*?\};/));
       var why = strings(/\n  var REAL_WHY = \{[\s\S]*?\n  \};/).concat(strings(/\n  var REAL_NO_MORE = [^\n]*/)), tips = strings(/\n  var TIPS = [\s\S]*?\n  \];/);
       var bad = says.concat(names, why, tips).filter(function (s) { return /browser|ringer/i.test(s); });
       return { says: says.length, names: names.length, why: why.length, tips: tips.length, bad: bad.slice(0, 6) };
@@ -356,10 +377,121 @@ async function wordsCase(env, routes, keys) {
     t = await env.open({ init: pageInit, initArg: init({ native: NATIVE }), routes: routes });
     try {
       a = await tablesOf(t);
-      out.says = res('WORDS: ... nor does anything the page can come to say and does not hold yet, as the app.js it was served has it: the sand engine\'s view for each state of Real sand (two sentences and a name each), the reasons given with a state, and the first launch\'s tips, a finger\'s and a mouse\'s',
-        a.says >= 18 && a.names >= 9 && a.why >= 11 && a.tips >= 8 && a.bad.length === 0 && t.errors.length === 0,
+      out.says = res('WORDS: ... nor does anything the page can come to say and does not hold yet, as the app.js it was served has it: the sand engine\'s view for each state of Real sand (two sentences and a name each, and the store app\'s own for engine files that do not match), the reasons given with a state, and the first launch\'s tips, a finger\'s and a mouse\'s',
+        a.says >= 20 && a.names >= 10 && a.why >= 11 && a.tips >= 8 && a.bad.length === 0 && t.errors.length === 0,
         a.says + ' sentences, ' + a.names + ' names, ' + a.why + ' reasons and ' + a.tips + ' pieces of the tips read; ' + (a.bad.length ? 'found: ' + j(a.bad) : 'none speaks of either') + ' ' + t.errors.slice(0, 2).join(' | '));
     } finally { await t.close(); }
+  }
+  return out;
+}
+
+/* ---------------------------------------------------------------------------------------------- */
+/* WORKER */
+/** What the page has registered with the stand-in for navigator.serviceWorker, a while after its load event. */
+async function registeredBy(env, native, routes) {
+  var t = await env.open({ init: pageInit, initArg: init({ native: native, worker: NEWER }), routes: routes });
+  try {
+    await sleep(600);
+    var r = await t.eval(function () { return { urls: window.__worker.registered.slice(), loaded: document.readyState, scheme: location.protocol }; });
+    r.errors = t.errors.slice(0, 2);
+    return r;
+  } finally { await t.close(); }
+}
+async function workerCase(env, routes, keys) {
+  var out = {}, a, b;
+  if (wants(keys, 'bundled')) {
+    a = await registeredBy(env, NATIVE, routes);
+    out.bundled = res('WORKER: with the native mode object the page registers no service worker, though it is served over http',
+      a.loaded === 'complete' && a.scheme === 'http:' && a.urls.length === 0 && a.errors.length === 0, j(a));
+  }
+  if (wants(keys, 'web')) {
+    a = await registeredBy(env, null, routes); b = await registeredBy(env, DAMAGED, routes);
+    out.web = res('WORKER: without it, and with an object that has one field wrong, the page registers ./sw.js once it has loaded, as ever',
+      j(a.urls) === '["./sw.js"]' && j(b.urls) === '["./sw.js"]' && a.errors.length + b.errors.length === 0, j(a) + ' / ' + j(b));
+  }
+  return out;
+}
+
+/* ---------------------------------------------------------------------------------------------- */
+/* ENGINE */
+var KEY = 'hourglass.settings.v1';
+/** The build of the sand engine app.js was written for (a save that names another has its failed starts forgotten). */
+function engineBuild(root) { return /\n  var REALSAND_BUILD = '([^']+)'/.exec(fs.readFileSync(path.join(root, 'app.js'), 'utf8'))[1]; }
+/** The sand engine's module of another build than the page's: a mix of old and new files. */
+function mixedEngine(env) {
+  var origin = env.url.replace(/\/$/, '');
+  return { url: function (u) { return u.origin === origin && u.pathname === '/realsand/boot.mjs'; },
+           handler: function (route) { route.fulfill({ status: 200, contentType: 'text/javascript; charset=utf-8', body: 'window.Hourglass.attachRealSand(function () {}, "another-build");' }); } };
+}
+/** The sand engine's view opened by the version line: what it says, all its text, the note above "Copy the report", and the report. */
+async function engineRead(t) {
+  await tune.tap(t, '#version-line');
+  await sleep(900);
+  return t.eval(function () {
+    var e = document.getElementById('sheet-engine'), w = function (q) { var x = e.querySelector(q); return x ? x.textContent : null; }, state = null;
+    Array.prototype.forEach.call(e.querySelectorAll('.engine-facts > div'), function (d) { if (d.querySelector('dt').textContent === 'State') state = d.querySelector('dd').textContent; });
+    var r = JSON.parse(window.Hourglass.realSandReport());
+    return { open: !e.hidden && e.classList.contains('open'), now: w('.engine-now'), next: w('.engine-next'), name: state, note: w('[data-block="report"] .engine-note'),
+             text: e.textContent, report: { state: r.state, release: r.release, native: r.native, ua: r.ua === navigator.userAgent } };
+  });
+}
+async function mixedPage(env, native, routes) {
+  var st = {}; st[KEY] = { realSand: true };
+  var t = await env.open({ init: pageInit, initArg: init({ native: native, gpu: true }), storage: st, routes: [mixedEngine(env)].concat(routes) });
+  try {
+    try { await t.page.waitForFunction(function () { return JSON.parse(window.Hourglass.realSandReport()).state === 'updating'; }, null, { timeout: 8000, polling: 50 }); } catch (e) { /* (read below) */ }
+    var r = await engineRead(t);
+    r.errors = t.errors.slice(0, 2);
+    return r;
+  } finally { await t.close(); }
+}
+/** The store app's view after three failed starts, with no connection, and a shell that refuses the reload: what the first tap on "Try again" does, 5 s later, and what a second does. */
+async function refusedCase(env, routes) {
+  var origin = env.url.replace(/\/$/, ''), asked = 0, st = {}, o = {};
+  st[KEY] = { realSand: true, realSandFails: 3, realSandWhy: 'its self-test failed', realSandBuild: engineBuild(env.root) };
+  var gate = { url: function (u) { return u.origin === origin && u.pathname === '/'; },
+               handler: function (route) { asked++; if (asked === 1) route.continue(); else route.abort('aborted'); } };   // (cancelled, as a shell's navigation policy does it: the page stays)
+  var t = await env.open({ init: pageInit, initArg: init({ native: NATIVE, offline: true, gpu: true }), storage: st, routes: [gate].concat(routes) });
+  function now() {
+    return t.eval(function () {
+      return { faded: document.getElementById('app').classList.contains('regrain'), mark: sessionStorage.getItem('hourglass.openNow'), toast: document.getElementById('toast').textContent,
+               fails: JSON.parse(localStorage.getItem('hourglass.settings.v1')).realSandFails };
+    });
+  }
+  try {
+    o.view = await engineRead(t);
+    await t.page.tap('#engine-again');
+    await sleep(900);
+    o.tapped = await now(); o.tapped.asked = asked - 1;
+    await sleep(5200);
+    o.later = await now();
+    await t.page.tap('#engine-again');
+    await sleep(900);
+    o.again = await now(); o.again.asked = asked - 1;
+    o.errors = t.errors.filter(function (e) { return /^pageerror/.test(e); });
+  } finally { await t.close(); }
+  return o;
+}
+async function engineCase(env, routes, keys) {
+  var out = {}, rel = releaseOf(env.root), a = null, b = null, o, parts = /version.*time.*user agent.*glass.*sound.*log/;
+  if (wants(keys, 'updating') || wants(keys, 'report')) a = await mixedPage(env, NATIVE, routes);
+  if (wants(keys, 'web') || wants(keys, 'report')) b = await mixedPage(env, null, routes);
+  function brief(r) { return j([r.open, r.report.state, r.name, r.now, r.next]) + ' ' + r.errors.join(' | '); }
+  if (wants(keys, 'updating')) out.updating = res('ENGINE: with the native mode object, engine files that do not match the page: the sand engine\'s view says that Real sand cannot start in this version of the app ("Cannot start"), nothing of an update or of opening the app again, and nothing in the view speaks of a page',
+    a.open && a.report.state === 'updating' && a.name === 'Cannot start' && a.now === 'The classic sand is running.' &&
+    a.next === 'Real sand cannot start in this version of the app: the sand engine\'s files do not match each other.' && !/update|open it again|\bpages?\b|browser/i.test(a.text) && a.errors.length === 0, brief(a));
+  if (wants(keys, 'web')) out.web = res('ENGINE: ... without it, that an update is on its way ("Updating"), and to close the app and open it again; nothing in the view speaks of a page there either',
+    b.open && b.report.state === 'updating' && b.name === 'Updating' && /^An update is on its way: .* Close the app and open it again\.$/.test(b.next || '') && !/\bpages?\b/i.test(b.text) && b.errors.length === 0, brief(b));
+  if (wants(keys, 'report')) out.report = res('ENGINE: the report holds the app\'s release ("' + rel + '"), and with the native mode object the shell\'s version and build, null without it; the note above "Copy the report" names the app\'s version, the time, the user agent, the glass, the sound and the log',
+    a.report.release === rel && b.report.release === rel && j(a.report.native) === '{"version":"1.0.0","build":"42"}' && b.report.native === null && a.report.ua && parts.test(a.note || '') && b.note === a.note,
+    j(a.report) + ' / ' + j(b.report) + '; ' + a.note);
+  if (wants(keys, 'offline') || wants(keys, 'refused')) {
+    o = await refusedCase(env, routes);
+    out.offline = res('ENGINE: with the native mode object and no connection "Try again" loads the page again all the same (the bundle answers), and the failed starts are forgotten',
+      o.view.open && o.view.report.state === 'gaveup' && o.tapped.asked === 1 && o.tapped.faded && o.tapped.fails === 0 && o.errors.length === 0, j([o.view.report.state, o.tapped]) + ' ' + o.errors.join(' | '));
+    out.refused = res('ENGINE: ... and a shell that refuses the reload does not leave the glass faded: 5 s on it shows again, a note says "Close the app and open it again for this to take effect", the mark for the new launch is gone, and the button answers a second tap',
+      o.tapped.faded && o.tapped.mark === 'engine' && !o.later.faded && o.later.mark === null && o.later.toast === 'Close the app and open it again for this to take effect' && o.again.asked === 2 && o.again.faded,
+      j(o.tapped) + ' then ' + j(o.later) + ' then ' + j(o.again));
   }
   return out;
 }
@@ -393,13 +525,35 @@ var CONTROLS = {
     { name: 'of index.html whose markup still speaks of the ringer switch', checks: ['markup'], routes: [fault('index.html', [
       ['<small id="silent-note">' + SILENT + '</small>', '<small id="silent-note">On: plays with the ringer off. Off: follows the ringer switch, and other music plays on.</small>']])] },
     { name: 'of app.js whose sand engine\'s view says that its report names the browser', checks: ['bundled'], routes: [fault('app.js', [
-      ['the system this device runs', 'the browser this device runs']])] },
+      ['the kind of device and the software it runs', 'the kind of device and the browser it runs']])] },
     { name: 'of index.html whose "How it works" has the browser ask for Real motion', checks: ['bundled'], routes: [fault('index.html', [
       ['The phone may ask you to allow it.', 'The browser may ask you to allow it.']])] },
     { name: 'of app.js whose sand engine\'s view says, where Real sand cannot run, that this browser cannot run it', checks: ['says'], routes: [fault('app.js', [
       ['Real sand cannot run on this device for now.', 'Real sand cannot run in this browser for now.']])] },
     { name: 'of app.js whose first tip names the browser', checks: ['says'], routes: [fault('app.js', [
       ['\'Tap the glass to start, and to pause\'', '\'Tap the glass in your browser to start it\'']])] }
+  ],
+  worker: [
+    { name: 'of app.js that registers its worker in the store app too', checks: ['bundled'], routes: [fault('app.js', [
+      [' && /^https?:$/.test(location.protocol) && !bundled()) {', ' && /^https?:$/.test(location.protocol)) {']])] },
+    { name: 'of app.js that never registers its worker', checks: ['web'], routes: [fault('app.js', [
+      [' && /^https?:$/.test(location.protocol) && !bundled()) {', ' && /^https?:$/.test(location.protocol) && bundled()) {']])] }
+  ],
+  engine: [
+    { name: 'of app.js whose sand engine\'s view has the web\'s words in the store app too', checks: ['updating'], routes: [fault('app.js', [
+      ['(bundled() && own[realState]) || web[realState]', 'web[realState]']])] },
+    { name: 'of app.js whose sand engine\'s view speaks of the page', checks: ['updating', 'web'], routes: [fault('app.js', [
+      ['How this device lays the app out', 'How this device lays the page out']])] },
+    { name: 'of app.js whose sand engine\'s view has the store app\'s words in a browser too', checks: ['web'], routes: [fault('app.js', [
+      ['(bundled() && own[realState]) || web[realState]', 'own[realState] || web[realState]']])] },
+    { name: 'of app.js whose report leaves the release and the shell\'s build out', checks: ['report'], routes: [fault('app.js', [
+      ['      release: pageVersion(), native: shell ? { version: shell.version, build: shell.build } : null,\n', '']])] },
+    { name: 'of app.js whose note leaves the user agent out', checks: ['report'], routes: [fault('app.js', [
+      ['the user agent (the kind of device and the software it runs), ', '']])] },
+    { name: 'of app.js whose "Try again" asks for a connection in the store app too', checks: ['offline'], routes: [fault('app.js', [
+      ['navigator.onLine === false && !bundled() && !workerInControl()', 'navigator.onLine === false && !workerInControl()']])] },
+    { name: 'of app.js that waits for its reload for ever', checks: ['refused'], routes: [fault('app.js', [
+      ['    }, RELOAD_FADE + RELOAD_LOST);', '    }, 1e9);']])] }
   ]
 };
 
@@ -414,6 +568,8 @@ var CONTROLS = {
     if (wanted('version')) await group(s, env, 'version', versionCase, CONTROLS.version);
     if (wanted('note')) await group(s, env, 'note', noteCase, CONTROLS.note);
     if (wanted('words')) await group(s, env, 'words', wordsCase, CONTROLS.words);
+    if (wanted('worker')) await group(s, env, 'worker', workerCase, CONTROLS.worker);
+    if (wanted('engine')) await group(s, env, 'engine', engineCase, CONTROLS.engine);
   } catch (e) {
     s.check('no exception', false, e && e.stack ? e.stack.split('\n').slice(0, 4).join(' | ') : String(e));
   } finally {
