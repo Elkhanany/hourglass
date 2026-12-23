@@ -1704,7 +1704,7 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   choose nothing.
   About 3 minutes.
   `app-firstrun` covers the first launch, "How it works" and the Patterns
-  pill's word (`--only FIRST,TAP,SAID,KEYS,AWAY,BLOCKED,WAITS,MOUSE,UPDATE,REDUCE,HOW,PILL,ROOM,LINES`). Its
+  pill's word (`--only FIRST,TAP,SAID,KEYS,AWAY,BLOCKED,WAITS,MOUSE,UPDATE,REDUCE,HOW,PILL,ROOM,LINES,TWICE`). Its
   pages are opened with `rawStorage`: `{}`, a new install, or a save of the
   suite's own; a recorder put in before the page's scripts notes, frame by
   frame, the tip that shows, the toast's words and whether the toast is
@@ -1763,7 +1763,9 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   on the way into Zen glass and glow are never more than 15 % of the way
   apart; and Zen's note is 45 px or more under the neck. LINES: each tip's
   words as they fall in `#tip` on three phones on their side and at 320 px:
-  no line is one word. Each
+  no line is one word. TWICE: Escape twice in one turn of the page, from
+  each of the three sheets at the Sand tab's foot and from a quick
+  duration's dial: every sheet closed, the focus on the Tune button. Each
   check has a control, the same walk on a
   copy with one thing undone: the tip stood over the bar, never going by
   itself, two tips the other way round, the setting not kept, a tip that
@@ -1783,7 +1785,8 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   longer fit at 320 px), and Custom drawn under it; the glow left where it
   stood, in one look alone too, lifted in Zen or on a phone on its side,
   and jumping into Zen; one height for the note on every phone; a tip
-  broken wherever its line is full. About 6.5 minutes.
+  broken wherever its line is full; and the focus of a closed sheet not
+  called off. About 7 minutes.
   `app-shape` covers the glass's shape (`--only pick,look,use,shapes,sand,full,old`):
   the Glass tab's Shape section above the frame's, the nine offered shapes
   in their order, three a row, drawn at one scale, the one in use drawn

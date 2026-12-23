@@ -48,6 +48,8 @@
  *            in Zen, on a phone on its side and in a wide window they stand where they always did;
  *            and Zen's note is clear of the neck on the shortest phones too
  *   LINES    where a tip must break, no line of it is a single word
+ *   TWICE    Escape pressed twice at once, from a sheet that Tune opens (How it works, About, Sand
+ *            engine, a quick duration's dial): all closed, the focus on the Tune button
  *
  * Each check has its control: the same walk on a copy of the page, the style sheet or a script
  * with the thing under test undone must fail that check.
@@ -58,7 +60,7 @@
  * (rawStorage {}), which is shown them as a phone's is.
  *
  *   node tools/test/app-firstrun.test.js [--root <dir>] [--port <n>] [--only NAME,NAME]
- *   (the names: FIRST,TAP,SAID,KEYS,AWAY,BLOCKED,WAITS,MOUSE,UPDATE,REDUCE,HOW,PILL,ROOM,LINES)
+ *   (the names: FIRST,TAP,SAID,KEYS,AWAY,BLOCKED,WAITS,MOUSE,UPDATE,REDUCE,HOW,PILL,ROOM,LINES,TWICE)
  */
 'use strict';
 var fs = require('fs'), path = require('path');
@@ -842,6 +844,37 @@ function linesOk(m) {
                    detail: broke.length + ' of ' + m.tips.length + ' break: ' + (alone.length ? alone.length + ' WITH A WORD ALONE: ' + say(alone) : say(broke)) + ' ' + m.errors.slice(0, 2).join(' | ') } };
 }
 
+/* ---- TWICE: Escape pressed twice, from a sheet that Tune opens ------------------------------------ */
+var TWICE = [['How it works', '#how-open', 'sheet-how'], ['About', '#about-open', 'sheet-about'], ['Sand engine', '#version-line', 'sheet-engine'], ['a quick duration\'s dial', '#quick button[data-quick="1"]', 'sheet-custom']];
+async function twice(env, routes) {
+  var t = await env.open({ routes: routes }), m = { rows: [] };
+  try {
+    await sleep(500);
+    for (var i = 0; i < TWICE.length; i++) {
+      await tune.show(t, TWICE[i][1]);
+      await t.page.tap(TWICE[i][1]);
+      await sleep(800);
+      var was = await t.eval(function (id) {
+        var s = document.getElementById(id), open = !!s && !s.hidden && s.classList.contains('open');
+        // (both in one turn of the page: no timer of its own can run between them)
+        for (var n = 0; n < 2; n++) (document.activeElement || document.body).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true }));
+        return open;
+      }, TWICE[i][2]);
+      await sleep(900);
+      m.rows.push(await t.eval(function (a) {
+        var e = document.activeElement;
+        return { what: a.what, opened: a.was, open: document.querySelectorAll('.sheet.open').length, scrim: !document.getElementById('scrim').hidden, focus: !e || e === document.body ? 'none' : e.id || e.className };
+      }, { what: TWICE[i][0], was: was }));
+    }
+    m.errors = t.errors.slice();
+  } finally { await t.close(); }
+  return m;
+}
+function twiceOk(m) {
+  return { focus: { ok: m.rows.length === TWICE.length && m.rows.every(function (r) { return r.opened && r.open === 0 && !r.scrim && r.focus === 'btn-settings'; }) && m.errors.length === 0,
+                    detail: m.rows.map(function (r) { return r.what + (r.opened ? '' : ' (NEVER OPENED)') + ': ' + (r.open || r.scrim ? 'A SHEET STILL OPEN' : 'all closed') + ', the focus on ' + (r.focus === 'none' ? 'NOTHING' : r.focus); }).join('; ') + ' ' + m.errors.slice(0, 2).join(' | ') } };
+}
+
 /* ---- the run -------------------------------------------------------------------------------- */
 (async function main() {
   var s = new H.Suite('app-firstrun');
@@ -1053,6 +1086,13 @@ function linesOk(m) {
       await control('LINES: a style sheet that breaks a tip wherever the line is full leaves a word alone', 'even', function () {
         return lines(env, [broken(env, 'styles.css', add('#tip { text-wrap: wrap; }'))]);
       }, linesOk);
+    }
+    if (want('TWICE')) {
+      var TW = twiceOk(await twice(env));
+      s.check('TWICE: Escape pressed twice with nothing between, from each sheet that Tune opens (' + TWICE.map(function (x) { return x[0]; }).join(', ') + '), closes it and Tune, and the focus is on the Tune button, as at an ordinary pace', TW.focus.ok, TW.focus.detail);
+      await control('TWICE: a copy that lets the closed sheet\'s focus come after all loses it', 'focus', function () {
+        return twice(env, [broken(env, 'app.js', swap('    clearTimeout(sheetFocus);                          // (closed before it had the focus: a hidden sheet is given none)\n', ''))]);
+      }, twiceOk);
     }
   } catch (e) {
     s.check('the suite ran', false, String(e && e.stack || e).split('\n').slice(0, 3).join(' '));

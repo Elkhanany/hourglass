@@ -4229,6 +4229,7 @@
   window.addEventListener('resize', function () { if (sheetOpen === sheetPatterns) { patUnpeek(); patHold(); } });
 
   /* ---- sheets ------------------------------------------------------- */
+  var sheetFocus = 0;                                  // the timer that gives an opening sheet the focus
   /**
    * `focusOn`: where the focus goes instead of the close button (Tune open again after the reload
    * of "Use this shape": no tap came first, so a button given the focus would wear its ring).
@@ -4242,12 +4243,13 @@
     void el.offsetHeight;                              // commit start state
     scrim.classList.add('open'); el.classList.add('open');
     var c = focusOn || el.querySelector('.sheet-close');
-    if (c) setTimeout(function () { try { c.focus({ preventScroll: true }); } catch (e) {} }, 60);
+    if (c) sheetFocus = setTimeout(function () { try { c.focus({ preventScroll: true }); } catch (e) {} }, 60);
   }
   function closeSheet(instant) {
     var el = sheetOpen;
     if (!el) return;
     sheetOpen = null;
+    clearTimeout(sheetFocus);                          // (closed before it had the focus: a hidden sheet is given none)
     el.classList.remove('open'); scrim.classList.remove('open');
     if (toastEl.classList.contains('high')) toastEl.classList.remove('show');   // a toast said above Tune fades with it
     if (el === sheetSettings) resetDisarm();
