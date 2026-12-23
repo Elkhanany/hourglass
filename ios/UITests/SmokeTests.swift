@@ -1,8 +1,10 @@
 import XCTest
 
-/// The app as a person first meets it (#94): the page is there, a tap on the glass starts it, and
-/// the sand flows. It passes with either sand. The waits are long, because a cold simulator on a
-/// shared machine is slow, and every failure says what the page did show.
+/// The app as a person meets it (#94): the page is there, a tap on the glass starts it, and the
+/// sand flows. It passes with either sand. The waits are long, because a cold simulator on a
+/// shared machine is slow, and every failure says what the page did show. For that the test must
+/// outlive its own waits, 634 s in all: the job stops a test after 780 s (.github/workflows/ios.yml).
+/// Whoever makes a wait longer looks there too.
 final class SmokeTests: XCTestCase {
     private static let waiting = "Tap the glass to begin"
     private static let running = "Flowing"
@@ -37,8 +39,9 @@ final class SmokeTests: XCTestCase {
             return
         }
 
-        // On a new install the first launch's tips lie over the upper bulb. They take no touch: the
-        // tap goes through to the glass, and sends the tip away. The point is on the glass, a little
+        // On a new install the first launch's tips lie over the upper bulb. In the job the unit tests
+        // have usually used them up already, so a tap with a tip showing is not what this tries. (They
+        // take no touch: such a tap goes through to the glass.) The point is on the glass, a little
         // above its neck. A second tap comes only if the page still waits, and long after the first
         // (two in quick succession are a knock, which starts nothing).
         for attempt in 1...3 {

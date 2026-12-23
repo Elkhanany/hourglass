@@ -32,6 +32,8 @@ on:
       - 'motion/**'
       - 'realsand/**'
       - 'icons/**'
+      # and the licence, which the staging step puts beside them
+      - 'LICENSE'
   schedule:
     - cron: '41 4 * * 3'
   workflow_dispatch:
@@ -140,8 +142,10 @@ jobs:
         run: xcrun simctl bootstatus "$SIMULATOR_ID" -b
 
       # Unsigned: no certificate, no team. One simulator, no copies of it: the tests' own lines
-      # then stand in the log. A test that hangs is stopped after five minutes. The whole log
-      # is folded away and kept as a file; under it stand the results and the errors alone.
+      # then stand in the log. A test that hangs is stopped after thirteen minutes: the smoke
+      # test's own waits come to about eleven when all goes wrong, and it must live to say what
+      # the page showed. The whole log is folded away and kept as a file; under it stand the
+      # results and the errors alone.
       - name: Build and test
         timeout-minutes: 35
         run: |
@@ -156,7 +160,7 @@ jobs:
             -resultBundlePath "$RESULTS/Hourglass.xcresult" \
             -parallel-testing-enabled NO \
             -test-timeouts-enabled YES \
-            -default-test-execution-time-allowance 300 \
+            -default-test-execution-time-allowance 780 \
             CODE_SIGNING_ALLOWED=NO \
             2>&1 | tee "$RESULTS/xcodebuild.log" || status=$?
           echo "::endgroup::"
