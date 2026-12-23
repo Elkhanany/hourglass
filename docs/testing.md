@@ -36,17 +36,18 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   last lines of `index.html`; an object with one field wrong is none. Those
   last lines test the object themselves, `app.js` not being there to ask:
   their test and `app.js`'s `readNative()` must give the same answer, the
-  table's, for every object of `lib/native-table.js` (37 damaged, 5
-  sound), for one with a getter that throws and for none at all; a copy of
+  table's, for every object of `lib/native-table.js` (45 damaged, 7
+  sound, among them each field at the limit of its length and one past it),
+  for one with a getter that throws and for none at all; a copy of
   the page whose test leaves one field out must differ on just those
-  objects. `check-licences`: every file under `realsand/`
-  and `lab/sand/` is in `realsand/LICENSES.md`, every file the table
-  names exists, and a file of the page (the root's, and the scripts
-  `index.html` loads wherever they live) or the lab that states the project's
-  licence says GPL-3.0-or-later. And the notices: each licence the table
-  names for an original (MIT, BSD-3-Clause) has one notice in the file, a
-  heading that names it and then its text in a fence, with a copyright line
-  and the licence's own words whole (each part of the licence begins and
+  objects, and so must one with any one limit moved by one. `check-licences`:
+  every file under `realsand/` and `lab/sand/` is in `realsand/LICENSES.md`,
+  every file the table names exists, and a file of the page (the root's, and
+  the scripts `index.html` loads wherever they live) or the lab that states
+  the project's licence says GPL-3.0-or-later. And the notices: each licence
+  the table names for an original (MIT, BSD-3-Clause) has one notice in the
+  file, a heading that names it and then its text in a fence, with a copyright
+  line and the licence's own words whole (each part of the licence begins and
   ends as it does, in order, and it has the licence's count of words); the
   About sheet shows them (the "About and licences" section of `app.js`, with
   the two functions it takes from elsewhere in the file, is run as it is on

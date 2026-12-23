@@ -409,9 +409,23 @@ check(differs.length === 0, 'app.js\'s readNative() and the test in index.html\'
   ' damaged native mode objects, ' + TABLE.taken.length + ' sound ones, one with a getter that throws and none at all', differs.slice(0, 4).join(' | '));
 var LOOSE = "          typeof o.build === 'string' && /^\\d{1,9}(\\.\\d{1,9}){0,2}$/.test(o.build) &&\n";
 var c13 = nativeDiffers(app, HTML.split(LOOSE).join('')), c14 = nativeDiffers(app, HTML.split('s.length <= 100000 && ').join(''));
-check(HTML.split(LOOSE).length === 2 && c13.length === 4 && c13.every(function (d) { return /build/.test(d) && /the page takes it/.test(d); }) &&
+check(HTML.split(LOOSE).length === 2 && c13.length === 6 && c13.every(function (d) { return /build/.test(d) && /the page takes it/.test(d); }) &&
   HTML.split('s.length <= 100000 && ').length === 2 && c14.length === 1 && /longer than 100,000: app\.js does not, the page takes it/.test(c14[0]),
   '... and a copy of the page whose test leaves the build out, or the settings\' length, differs from app.js on just those objects (control)', c13.concat(c14).join(' | '));
+// ... and each limit moved by one, up or down, in the page alone: [what, the text once in the page, the text then].
+var LIMITS = [
+  ['a contract to 10000', 'o.contract <= 9999', 'o.contract <= 10000'], ['a contract to 9998', 'o.contract <= 9999', 'o.contract <= 9998'],
+  ['a platform to 17', '[a-z0-9]{1,15}$/.test(o.platform)', '[a-z0-9]{1,16}$/.test(o.platform)'], ['a platform to 15', '[a-z0-9]{1,15}$/.test(o.platform)', '[a-z0-9]{1,14}$/.test(o.platform)'],
+  ['a version\'s part to 5', '/^\\d{1,4}(\\.\\d{1,4}){0,2}$/.test(o.version)', '/^\\d{1,5}(\\.\\d{1,5}){0,2}$/.test(o.version)'],
+  ['a version\'s part to 3', '/^\\d{1,4}(\\.\\d{1,4}){0,2}$/.test(o.version)', '/^\\d{1,3}(\\.\\d{1,3}){0,2}$/.test(o.version)'],
+  ['a build\'s part to 10', '/^\\d{1,9}(\\.\\d{1,9}){0,2}$/.test(o.build)', '/^\\d{1,10}(\\.\\d{1,10}){0,2}$/.test(o.build)'],
+  ['a build\'s part to 8', '/^\\d{1,9}(\\.\\d{1,9}){0,2}$/.test(o.build)', '/^\\d{1,8}(\\.\\d{1,8}){0,2}$/.test(o.build)'],
+  ['an osBuild to 17', '[0-9A-Za-z]{1,16}$/.test(b)', '[0-9A-Za-z]{1,17}$/.test(b)'], ['an osBuild to 15', '[0-9A-Za-z]{1,16}$/.test(b)', '[0-9A-Za-z]{1,15}$/.test(b)'],
+  ['the settings to 100,001', 's.length <= 100000', 's.length <= 100001'], ['the settings to 99,999', 's.length <= 100000', 's.length <= 99999']
+];
+var limitsMissed = LIMITS.filter(function (l) { return HTML.split(l[1]).length !== 2 || nativeDiffers(app, HTML.split(l[1]).join(l[2])).length === 0; });
+check(limitsMissed.length === 0, '... and so does a copy whose test has any one limit of length moved by one, up or down (' + LIMITS.length + ' copies: control)',
+  limitsMissed.map(function (l) { return l[0]; }).join(' | '));
 
 console.log('check-shell: ' + (count - failures) + '/' + count + ' passed');
 if (failures) process.exitCode = 1;
