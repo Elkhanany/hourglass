@@ -365,7 +365,12 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   differ only by 1.25.0's changes above (its three keys after
   `spatialDrift`, `setRestSound` in every boot, the At rest entries after
   the three Headphones entries), and against 1.25.0's before the join only
-  by 1.23.1's and 1.24.0's above. A traced page is at
+  by 1.23.1's and 1.24.0's above. The Tune trace was made again for About
+  and licences, the link at the foot of the Sand tab: two new entries
+  between Light: Sunlit and the reset link's first tap (the sheet opened:
+  one buzz and nothing saved or told; the sheet closed by its close
+  button, Tune again: nothing), and nothing else: no other entry changed,
+  nor the settings saved at the end. A traced page is at
   noon (the recorder sets the hour of `new Date()`), so Daytime traces the
   same at any hour of the run.
   The two traces use three ports: the suite's own and the next two.

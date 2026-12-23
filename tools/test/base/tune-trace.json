@@ -1,5 +1,5 @@
 {
-  "from": "9077a0318386400fb7d141832714f573f1c8f730, with the changes not yet committed",
+  "from": "777cd900c0071261cd7f4000101f7caf06d91ea1",
   "what": "What every control that changes a setting saves, calls on the engines and buzzes, in order: in its own tap (now) and after it (later) (tools/test/lib/trace.js)",
   "controls": [
     {
@@ -1279,6 +1279,21 @@
         ["save",{"sandLight":"sunlit"}],
         ["renderer.setSandLight","sunlit"],
         ["buzz",8]
+      ],
+      "later": []
+    },
+    {
+      "name": "about and licences: the sheet opened",
+      "now": [
+        ["audio.unlock"],
+        ["buzz",8]
+      ],
+      "later": []
+    },
+    {
+      "name": "about and licences: the sheet closed, Tune again",
+      "now": [
+        ["audio.unlock"]
       ],
       "later": []
     },
