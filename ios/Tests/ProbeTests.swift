@@ -33,7 +33,7 @@ final class ProbeTests: XCTestCase {
                 } catch (error) { seen.storage = 'threw ' + error; }
                 return seen;
                 """, seconds: 60) as? [String: Any] ?? [:]
-            log("iOS " + UIDevice.current.systemVersion
+            probe("iOS " + UIDevice.current.systemVersion
                 + " | gpu in navigator: " + text(seen["gpu"])
                 + " | requestAdapter: " + text(seen["adapter"])
                 + " | isSecureContext: " + text(seen["secure"])
@@ -49,25 +49,58 @@ final class ProbeTests: XCTestCase {
                 }
                 return 'still starting after 20 s';
                 """, seconds: 60)
-            log("Real sand: " + text(sand))
+            probe("Real sand: " + text(sand))
         } catch {
-            log("no answer: \(error)")
+            probe("no answer: \(error)")
+        }
+    }
+
+    /// When the safe areas reach a page, and what its glass does then. This page has no bridge, so
+    /// nothing tells it to measure again: the line shows the web view and the page as they are without
+    /// the shell's help (Bridge.watchSafeAreas). If a later web view gives them in time, or sends a
+    /// "resize", it is seen here. The app's own page has its line from BridgeTests.
+    @MainActor
+    func testProbeWhenTheSafeAreasCome() {
+        let page = TestPage(startScript: """
+            window.hourglassLayout = [];
+            (function () {
+              const began = performance.now();
+              function look(when) {
+                const safe = document.getElementById('safe');
+                if (!safe) return;
+                const pad = getComputedStyle(safe);
+                const box = function (s) { return document.querySelector(s).getBoundingClientRect(); };
+                hourglassLayout.push(when + ' at ' + Math.round(performance.now() - began) + ' ms: safe '
+                  + parseFloat(pad.paddingTop) + '/' + parseFloat(pad.paddingBottom) + ', window ' + innerWidth + 'x' + innerHeight
+                  + ', bar to ' + box('#hud-top').bottom.toFixed(1)
+                  + ', glass ' + box('#zoom').top.toFixed(1) + ' to ' + box('#zoom').bottom.toFixed(1)
+                  + ', panel from ' + box('#hud-bottom .panel').top.toFixed(1));
+              }
+              addEventListener('DOMContentLoaded', function () { look('ready'); });   // (app.js is deferred: it has run)
+              addEventListener('load', function () {
+                look('load');
+                requestAnimationFrame(function () { requestAnimationFrame(function () { look('second frame'); }); });
+                [500, 5000].forEach(function (ms) { setTimeout(function () { look('later'); }, ms); });
+              });
+              addEventListener('resize', function () { look('resize'); });
+            })();
+            """)
+        defer { page.close() }
+        do {
+            try page.load(seconds: 120)
+            let seen = try page.run("""
+                await new Promise(function (resolve) { setTimeout(resolve, 6000); });
+                return hourglassLayout.join(' | ');
+                """, seconds: 60)
+            let safe = page.webView.safeAreaInsets
+            probe("layout, a page without the shell: the view's safe areas \(safe.top)/\(safe.bottom) | " + text(seen))
+        } catch {
+            probe("layout, a page without the shell: no answer: \(error)")
         }
     }
 
     private func text(_ value: Any?) -> String {
         if let flag = value as? Bool { return flag ? "yes" : "no" }
         return value as? String ?? "not told"
-    }
-
-    /// To the job's log, and beside the test in the result bundle.
-    private func log(_ words: String) {
-        let line = "HOURGLASS-PROBE " + words
-        print(line)
-        fflush(nil)   // (a line still in a buffer is lost if the app is ended)
-        let attachment = XCTAttachment(string: line)
-        attachment.name = "probe"
-        attachment.lifetime = .keepAlways
-        add(attachment)
     }
 }

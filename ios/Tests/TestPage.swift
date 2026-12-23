@@ -22,13 +22,19 @@ final class TestPage: NSObject, WKNavigationDelegate {
     private var loaded: XCTestExpectation?
     private var trouble: String?
 
-    init(frame: CGRect = CGRect(x: 0, y: 0, width: 390, height: 844)) {
+    /// `startScript` runs in the page before the page's own scripts.
+    init(frame: CGRect = CGRect(x: 0, y: 0, width: 390, height: 844), startScript: String? = nil) {
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = WKWebsiteDataStore.nonPersistent()
         configuration.setURLSchemeHandler(BundleSchemeHandler(), forURLScheme: Origin.scheme)
+        if let source = startScript {
+            configuration.userContentController.addUserScript(
+                WKUserScript(source: source, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        }
         webView = WKWebView(frame: frame, configuration: configuration)
         super.init()
         webView.navigationDelegate = self
+        webView.scrollView.contentInsetAdjustmentBehavior = .never   // (as WebShell has it)
     }
 
     /// Loads the origin, over the app's own screen: a page in no window counts as hidden, and draws nothing.
