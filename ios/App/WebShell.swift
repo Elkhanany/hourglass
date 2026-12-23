@@ -163,10 +163,13 @@ extension WebShell: WKNavigationDelegate {
 }
 
 extension WebShell: WKUIDelegate {
-    /// The page asked for a new window. It is never given one: a link out was refused and handed to
-    /// the system before this is asked (above), and the page opens no window of its own.
+    /// The page asked for a new window, and is never given one. A link out goes to the system. (One
+    /// that was refused above does not come here, so no address is opened twice.)
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
                  for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
+        if let url = navigationAction.request.url, Origin.destination(of: url) == .system {
+            UIApplication.shared.open(url)
+        }
         return nil
     }
 
