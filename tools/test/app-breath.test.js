@@ -362,8 +362,9 @@ async function tune(s, env) {
   s.check('TUNE: choosing Box checks it alone and saves it', pick === 'false,true,false' && st.breathPattern === 'box', pick + ', saved "' + st.breathPattern + '"');
 
   // one line at every phone width
-  var fits = [], widths = [360, 390, 430];
-  for (var i = 0; i < widths.length; i++) {
+  async function labelFits(widths) {
+   var fits = [];
+   for (var i = 0; i < widths.length; i++) {
     await t.page.setViewportSize({ width: widths[i], height: 844 });
     await sleep(450);
     await t.page.$eval('#breath-row', function (el) { el.scrollIntoView({ block: 'center' }); });
@@ -375,23 +376,39 @@ async function tune(s, env) {
         var r = x.getBoundingClientRect(), range = document.createRange();
         range.selectNodeContents(x);
         var tr = range.getBoundingClientRect(), lines = range.getClientRects();
-        var ys = {};
-        for (var k = 0; k < lines.length; k++) ys[Math.round(lines[k].bottom / 6)] = 1;
+        // the lines of a label: its pieces' feet, a new line wherever one stands more than 6 px under the one before
+        // (the name and its smaller count end a px or two apart on one line; counted by where the feet fell in a
+        // grid of 6 px, as until the row stood elsewhere on the screen, one line was two wherever its feet lay
+        // either side of a grid line)
+        var feet = [], n = 0;
+        for (var k = 0; k < lines.length; k++) if (lines[k].width > 0) feet.push(lines[k].bottom);
+        feet.sort(function (p, q) { return p - q; });
+        for (k = 0; k < feet.length; k++) if (k === 0 || feet[k] - feet[k - 1] > 6) n++;
         out.tops.push(Math.round(r.top)); out.h.push(Math.round(r.height));
         out.spare.push(Math.round(Math.min(tr.left - r.left, r.right - tr.right)));
-        out.lines = Math.max(out.lines || 0, Object.keys(ys).length);
+        out.lines = Math.max(out.lines || 0, n);
       });
       out.inside = g.left >= sheet.left + 16 && g.right <= sheet.right - 16;
       out.w = window.innerWidth;
       return out;
     }));
+   }
+   return fits;
   }
-  var fitOk = fits.every(function (f) {
-    return f.lines === 1 && f.inside && f.tops[0] === f.tops[1] && f.tops[1] === f.tops[2] &&
-           f.h.every(function (h) { return h === 44; }) && f.spare.every(function (x) { return x >= 4; });
-  });
-  s.check('TUNE: the three labels with their counts fit on one line at 360, 390 and 430 px', fitOk,
-          fits.map(function (f) { return f.w + ' px: ' + f.lines + ' line, ' + f.h[0] + ' px high, spare ' + f.spare.join('/') + ' px'; }).join('; '));
+  function oneLine(fits) {
+    return fits.every(function (f) {
+      return f.lines === 1 && f.inside && f.tops[0] === f.tops[1] && f.tops[1] === f.tops[2] &&
+             f.h.every(function (h) { return h === 44; }) && f.spare.every(function (x) { return x >= 4; });
+    });
+  }
+  function fitSays(fits) { return fits.map(function (f) { return f.w + ' px: ' + f.lines + ' line, ' + f.h[0] + ' px high, spare ' + f.spare.join('/') + ' px'; }).join('; '); }
+  var fits = await labelFits([360, 390, 430]);
+  s.check('TUNE: the three labels with their counts fit on one line at 360, 390 and 430 px', oneLine(fits), fitSays(fits));
+  // control: each count put on a line of its own under its name, the same measure finds two lines
+  var under = await t.page.addStyleTag({ content: '#breaths button i { display: block !important; }' });
+  var two = await labelFits([390]);
+  await under.evaluate(function (el) { el.remove(); });
+  s.check('... and with each count on a line of its own under its name the same measure finds two lines (control)', !oneLine(two) && two[0].lines === 2, fitSays(two));
   await t.page.setViewportSize({ width: 390, height: 844 });
   await sleep(450);
 
@@ -478,11 +495,13 @@ async function tune(s, env) {
   await sleep(500);
   var low = await t.eval(function () {
     var toast = document.getElementById('toast'), r = toast.getBoundingClientRect();
-    return { text: toast.textContent, shown: toast.classList.contains('show'), up: window.innerHeight - r.bottom, mid: (r.left + r.right) / 2 };
+    return { text: toast.textContent, shown: toast.classList.contains('show'), up: window.innerHeight - r.bottom, mid: (r.left + r.right) / 2,
+             bar: window.innerHeight - document.querySelector('#hud-bottom .panel').getBoundingClientRect().top };
   });
-  s.check('TUNE: ... and a toast with no Tune under it keeps its usual place, 172 px above the bottom',
-          low.shown && /Shortest glass/.test(low.text) && Math.abs(low.up - 172) < 1 && Math.abs(low.mid - 195) < 1,
-          '"' + low.text + '" ' + low.up.toFixed(1) + ' px above the bottom, centred at x ' + low.mid.toFixed(1));
+  // (221 px: 30 px over the bar, as ever; to 1.26.0, before the Patterns pill had its own line in the bar, 172)
+  s.check('TUNE: ... and a toast with no Tune under it keeps its usual place, 221 px above the bottom, over the bar',
+          low.shown && /Shortest glass/.test(low.text) && Math.abs(low.up - 221) < 1 && Math.abs(low.mid - 195) < 1 && low.up > low.bar + 20,
+          '"' + low.text + '" ' + low.up.toFixed(1) + ' px above the bottom (the bar\'s top ' + low.bar.toFixed(1) + '), centred at x ' + low.mid.toFixed(1));
   s.check('TUNE: no page or console errors', t.errors.length === 0, t.errors.slice(0, 3).join(' | '));
   await t.close();
 }

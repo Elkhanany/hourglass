@@ -46,7 +46,7 @@
  *             pills choose nothing
  *
  * No height is under 44 px, and no width but the six quick pills': six of 44 do not fit a 390 px
- * row with Patterns and Custom beside them.
+ * row with Custom beside them (the Patterns pill has a line of its own there).
  *
  *   node tools/test/app-targets.test.js [--root <dir>] [--port <n>] [--only NAME,NAME]
  */
@@ -264,8 +264,9 @@ async function areas(s, env, want) {
     var pills = m.bars.filter(quickPill);
     judge(s, 'BARS: at 390 x 844 every control of the two bars takes a tap over 44 px or more of height, and of width but for the six quick pills', m.bars, 18,
       '; the six quick pills ' + least(pills, 'w') + ' to ' + Math.max.apply(null, pills.map(function (x) { return x.w; })) + ' wide, ' + least(pills, 'h') + ' high');
-    s.check('BARS: the six quick pills are there, and each is under 44 px wide as it is drawn: six of 44 do not fit the row (' + pills.map(function (x) { return x.box[0]; }).join(', ') + ')',
-      pills.length === 6 && pills.every(function (x) { return x.box[0] < MIN; }), pills.map(says).join('; '));
+    // (to 1.26.0, with the Patterns glyph in their row, every one was under 44 px; with that pill on its own line the two of one figure still are)
+    s.check('BARS: the six quick pills are there, and not every one is 44 px wide as it is drawn: six of 44 do not fit the row beside Custom (' + pills.map(function (x) { return x.box[0]; }).join(', ') + ')',
+      pills.length === 6 && pills.some(function (x) { return x.box[0] < MIN; }), pills.map(says).join('; '));
     judge(s, 'BARS: with the tilt button shown the top bar\'s four buttons and the chip likewise', m.tilt, 5);
     var short = await barsAt(env, [390, 600]), sp = short.filter(quickPill);
     judge(s, 'BARS: on a short screen (390 x 600), where a pill is drawn ' + (sp[0] ? sp[0].box[1] : '?') + ' px high, likewise', short, 18);

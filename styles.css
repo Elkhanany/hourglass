@@ -399,10 +399,13 @@ html[data-look="light"] #btn-look .ic-moon { display: none; }
     0 18px 50px rgba(0, 0, 0, 0.55);
 }
 
-#duration-row { display: flex; align-items: flex-start; gap: 6px; container-type: inline-size; }
+/* The row may break, in one place: the Patterns pill takes a line of its own under the six and Custom on any bar
+   that has no room for its word (below). Nothing else ever wraps: the six ask for no width of their own (a flex
+   basis of 0) and take what Custom leaves, as they always did, scrolling if that is too little. */
+#duration-row { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 0 6px; container-type: inline-size; }
 #duration-row .pill-custom { flex: none; margin-top: 2px; padding: 0 13px 0 11px; font-size: 14px; }
 #durations {
-  flex: 1 1 auto; min-width: 0;
+  flex: 1 1 0; min-width: 0;
   display: flex; gap: 6px;
   overflow-x: auto; overscroll-behavior-x: contain;
   scroll-snap-type: x proximity;
@@ -475,27 +478,30 @@ html[data-look="light"] #btn-look .ic-moon { display: none; }
 }
 .pill[aria-checked="true"] i { opacity: 0.75; }
 
-/* The Patterns pill (from 1.25.0): a glyph of a rhythm on two levels (work high, rest low, twice), with its word on a wide bar.
+/* The Patterns pill (from 1.25.0): a glyph of a rhythm on two levels (work high, rest low, twice) and its word, on every bar.
    A pattern in use takes the accent in its glyph and ring, not a fill: Custom stays the one filled pill. */
 #duration-row .pill-patterns { flex: none; margin-top: 2px; min-width: 0; width: auto; padding: 0 12px; gap: 6px; font-size: 14px; }
 #duration-row .pill-patterns .ic { width: 20px; height: 20px; stroke-width: 1.8; stroke: currentColor; }   /* a rhythm on two levels, long high and short low: drawn larger than the pills' 16 px so it reads as a control */
 #duration-row .pill-patterns.cur { color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); background: transparent; }
 html[data-look="light"] #duration-row .pill-patterns.cur { color: var(--accent-text); box-shadow: inset 0 0 0 1px var(--accent-text); }
-/* a bar between a phone's and a wide window's (a window of 600 to 900 px, a phone on its side): the
-   six keep their "m", the Patterns pill its glyph alone */
+/* Only the widest bar (a window of 900 px or more) has room for the word between the six and Custom. On every
+   other one (a phone's, a phone on its side, a window under 900 px) the pill stands on a line of its own under
+   them, as wide as the row, glyph and word in its middle: to 1.26.0 it was the glyph alone there, which said
+   nothing to someone new. It comes after Custom to the eye only; a keyboard and a screen reader still meet it
+   between the six and Custom, where the page has it. The 9 px under it are the room the six keep under
+   themselves, so the buttons below stand as far from it as they stood from the six. */
+@container (max-width: 619px) {
+  #duration-row .pill-patterns { order: 1; flex: 1 0 100%; margin-bottom: 9px; }
+}
+/* a bar between a phone's and a wide window's (a window of 600 to 900 px): the six keep their "m" */
 @container (min-width: 520px) and (max-width: 619px) {
-  #duration-row .pill-patterns { width: 38px; padding: 0; }
-  #duration-row .pill-patterns .pat-word { display: none; }
   #duration-row .pill-custom.long { padding: 0 8px; font-size: 12px; }   /* the longest ("99:59·60 ×12") without its icon */
   #duration-row .pill-custom.long .ic { display: none; }
 }
-/* a phone's bar (and any bar as narrow): the glyph alone, and the pills a little closer, so all six,
-   the glyph and Custom fit with no scroll */
+/* a phone's bar (and any bar as narrow): Custom without its icon. (In 1.25.0 and 1.26.0, with the Patterns
+   glyph in the row, the six stood closer here, 30 px at least and 27 on the narrowest phones; with the pill on
+   its own line they have the 34 and 30 px they had before it.) */
 @container (max-width: 519px) {
-  #durations { gap: 3px; padding: 2px 2px 9px 6px; }
-  #durations .pill { min-width: 30px; padding: 0 4px; }
-  #duration-row .pill-patterns { width: 32px; padding: 0; }
-  #duration-row .pill-patterns .pat-word { display: none; }
   #duration-row .pill-custom { padding: 0 10px; }
   #duration-row .pill-custom .ic { display: none; }
   #duration-row .pill-custom.seq { padding: 0 8px; }
@@ -512,12 +518,9 @@ html[data-look="light"] #duration-row .pill-patterns.cur { color: var(--accent-t
 }
 @media (max-width: 340px) {
   #duration-row .pill-custom .long-min { display: none; }   /* "25·5 ×4+": the long break's minutes ("+15") only where there is room */
-  #durations .pill { min-width: 27px; padding: 0 3px; }
-  #duration-row .pill-patterns { width: 30px; }
   #duration-row .pill-custom { padding: 0 7px; font-size: 13px; }
   #duration-row .pill-custom.seq { font-size: 12px; padding: 0 6px; }
-  #duration-row { gap: 3px; }
-  #durations { padding: 2px 2px 9px 5px; }
+  #duration-row { column-gap: 3px; }
 }
 
 #actions {
@@ -1133,6 +1136,11 @@ html[data-look="light"] .about-link { color: var(--ink-3); }
 #toast.high { left: 50%; }
 /* a note about the glass, shown up under the readout: clear of the lower bulb it is about */
 #toast.up { bottom: auto; top: calc(var(--sat) + 150px); }
+/* where the Patterns pill has its own line (every window under 900 px) the bar is 49 px taller: the toast keeps its
+   place above it (a phone on its side has its own place for it, below) */
+@media (max-width: 899px) {
+  #toast { bottom: calc(var(--sab) + 221px); }
+}
 
 /* ------------------------------------------------------------------ *
  *  Small / short / wide screens
@@ -1203,13 +1211,7 @@ html[data-look="light"] .about-link { color: var(--ink-3); }
    below as far as makes 44 */
 .pill::before { top: -2px; bottom: calc(100% - 42px); }
 .pill > .haptic { top: -2px !important; bottom: calc(100% - 42px) !important; }
-/* the Patterns pill, 32 px wide on a phone: the gap on either side as well */
-#duration-row .pill-patterns::before { left: -6px; right: -6px; }
-#duration-row .pill-patterns > .haptic { left: -6px !important; right: -6px !important; }
-@media (max-width: 340px) {
-  #duration-row .pill-patterns::before { left: -3px; right: -3px; }
-  #duration-row .pill-patterns > .haptic { left: -3px !important; right: -3px !important; }
-}
+/* (the Patterns pill is a pill like the six: wide enough wherever it stands, on its own line or with its word in the row) */
 /* the dial's arrows, 34 px high: 8 px away from the wheel, and the 2 px between the arrow and the wheel */
 .step::before { top: -8px; bottom: -2px; }
 .step > .haptic { top: -8px !important; bottom: -2px !important; }
