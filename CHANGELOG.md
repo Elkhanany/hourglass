@@ -27,6 +27,15 @@ the commit of each.
   passes it on. Every control takes a tap over 44 points of height, and of
   width but for the six quick pills; the Custom sheet's steppers are 44 by
   44, and a screen reader hears only the value a press changed.
+- **The first launch.** A new install is shown four short tips over the
+  glass, once: what a tap, a drag, two fingers and a tap on the time do.
+  **How it works**, a new sheet at the foot of Tune's Sand tab, says the
+  same and more.
+- **Patterns.** The pill shows its word on a phone too, on a line of its
+  own under the six durations and Custom.
+- **Sand engine.** The version line at the foot of Tune's Sand tab opens a
+  sheet that says which sand runs and why, with **Try again** after a start
+  of Real sand that failed.
 
 ## 1.25.0 (2026-12-13)
 
