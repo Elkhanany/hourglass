@@ -88,8 +88,10 @@ final class WebShell: UIViewController {
     // MARK: Going away and coming back
 
     /// The scene is in the background. The system is asked for the moment the page needs for its last
-    /// word. Each time away has a task of its own, which its own two closures end, whichever comes
-    /// first: a late answer cannot end the next one's, and it is ended though the shell be gone.
+    /// word. Each time away has a task of its own, and one closure that ends it, handed to two places:
+    /// the system calls it when the time is up, the bridge when the page has answered. The first call
+    /// ends the task and the second does nothing. A late answer cannot end the next one's, and the
+    /// task is ended though the shell be gone.
     func wentAway() {
         var task = UIBackgroundTaskIdentifier.invalid
         let end: @MainActor @Sendable () -> Void = {
