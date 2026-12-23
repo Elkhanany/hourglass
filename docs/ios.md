@@ -207,8 +207,10 @@ the document's end the shell therefore runs a second script
 (`Bridge.watchSafeAreas`). It watches the page's element `#safe`, whose
 padding is the safe areas, and sends the page a `resize` at each change. The
 page then measures again. `BridgeTests` looks in the app's own web view
-whether the glass stands between the bars, and one probe line shows a page
-without the script. When the page watches `#safe` itself, the script can go.
+whether the glass stands between the bars. Another test there makes the safe
+areas larger while the app runs, and holds that the shell's script sends a
+`resize` and that the glass follows. One probe line shows a page without the
+script. When the page watches `#safe` itself, the script can go.
 
 | Call | When the shell makes it |
 |---|---|

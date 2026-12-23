@@ -104,16 +104,7 @@ final class BridgeTests: XCTestCase {
         // The glass takes 1.2 s to settle, and a slow machine longer. The fault does not go away by itself.
         var seen: [String: Double] = [:]
         for _ in 1...40 {
-            let answer = try TestPage.run("""
-                const box = function (s) { return document.querySelector(s).getBoundingClientRect(); };
-                const pad = getComputedStyle(document.getElementById('safe'));
-                return {
-                  safeTop: parseFloat(pad.paddingTop), safeBottom: parseFloat(pad.paddingBottom),
-                  roomTop: box('#hud-top').bottom, roomBottom: box('#hud-bottom .panel').top,
-                  top: box('#zoom').top, bottom: box('#zoom').bottom
-                };
-                """, in: shell.webView, seconds: 30)
-            seen = try XCTUnwrap(answer as? [String: Double], "\(answer)")
+            seen = try look(in: shell.webView)
             if fits(seen) && abs(seen["safeTop", default: -1] - top) < 1 { break }
             pause(0.5)
         }
@@ -124,7 +115,159 @@ final class BridgeTests: XCTestCase {
         XCTAssertTrue(fits(seen), "the glass is not between the bars: " + told)
     }
 
+    /// The glass follows a change of the safe areas while the web view keeps its size. This shows the
+    /// shell's script at work (Bridge.watchSafeAreas), whenever the areas came at the launch: they are
+    /// made larger here, more at the top than at the bottom, so that a glass that stays where it was
+    /// does not fit. The page's resize events are counted, those the browser made apart from those a
+    /// script sent; the page itself sends none. Whether the browser sends one too is only logged.
+    @MainActor
+    func testTheGlassFollowsWhenTheSafeAreasChange() throws {
+        let shell = try XCTUnwrap(waitFor(60) { self.appsShell() }, "the app shows no WebShell")
+        _ = try XCTUnwrap(waitFor(150) { shell.bridge.endSignal.latest }, "the page has told no session after 150 s")
+        let webView = shell.webView
+        let top = Double(webView.safeAreaInsets.top), bottom = Double(webView.safeAreaInsets.bottom)
+
+        // The page lays out once more at its "load": that must be over, or it could pass for an answer to the change.
+        defer { _ = try? TestPage.run(BridgeTests.stopCounting, in: webView, seconds: 30) }
+        _ = try TestPage.run(BridgeTests.countResizes, in: webView, seconds: 60)
+        let before = try settled(in: webView, top: top, bottom: bottom)
+        guard shows(before, top: top, bottom: bottom), fits(before) else {
+            XCTFail("the glass is not between the bars before anything is changed: " + words(before))
+            return
+        }
+        let countedBefore = try numbers(BridgeTests.counted, in: webView)
+
+        defer { putTheSafeAreasBack(shell, top: top, bottom: bottom) }
+        shell.additionalSafeAreaInsets = UIEdgeInsets(top: 30, left: 0, bottom: 20, right: 0)
+        let taken = waitFor(10) { abs(Double(webView.safeAreaInsets.top) - top - 30) < 1 ? true : nil }
+        XCTAssertNotNil(taken, "the web view itself was not given the new safe areas: \(webView.safeAreaInsets)")
+
+        var after = before
+        for _ in 1...60 {
+            after = try look(in: webView)
+            if shows(after, top: top + 30, bottom: bottom + 20) { break }
+            pause(0.5)
+        }
+        let came = shows(after, top: top + 30, bottom: bottom + 20)
+        if came { after = try settled(in: webView, top: top + 30, bottom: bottom + 20) }
+        let countedAfter = try numbers(BridgeTests.counted, in: webView)
+        let sent = count("sent", countedBefore, countedAfter)
+        let told = "before: " + words(before) + ", " + size(countedBefore)
+            + " | after: " + words(after) + ", " + size(countedAfter)
+            + " | resize events after the change: \(sent) sent by a script"
+            + ", \(count("made", countedBefore, countedAfter)) made by the browser on window"
+            + ", \(count("viewport", countedBefore, countedAfter)) on visualViewport"
+        probe("safe areas changed: " + told)
+
+        guard came else {
+            XCTFail("the web view did not pass the new safe areas on to the page, so nothing is shown about the glass: " + told)
+            return
+        }
+        XCTAssertTrue(fits(after), "the glass did not follow the safe areas: " + told)
+        XCTAssertGreaterThan(sent, 0, "the shell's script sent no resize: " + told)
+    }
+
     // MARK: Helpers
+
+    /// The page's safe areas (the padding of #safe), the room between its bars and the box of its glass.
+    private static let boxes = """
+        const box = function (s) { return document.querySelector(s).getBoundingClientRect(); };
+        const pad = getComputedStyle(document.getElementById('safe'));
+        return {
+          safeTop: parseFloat(pad.paddingTop), safeBottom: parseFloat(pad.paddingBottom),
+          roomTop: box('#hud-top').bottom, roomBottom: box('#hud-bottom .panel').top,
+          top: box('#zoom').top, bottom: box('#zoom').bottom
+        };
+        """
+
+    /// Counts the resize events from here on, once the page has loaded. The page measures again at one
+    /// of visualViewport too, so those are counted as well.
+    private static let countResizes = """
+        if (document.readyState !== 'complete') {
+          await new Promise(function (resolve) { addEventListener('load', resolve, { once: true }); });
+        }
+        const seen = { sent: 0, made: 0, viewport: 0 };
+        seen.onWindow = function (event) { if (event.isTrusted) seen.made += 1; else seen.sent += 1; };
+        seen.onViewport = function () { seen.viewport += 1; };
+        window.hourglassResizes = seen;
+        window.addEventListener('resize', seen.onWindow);
+        if (window.visualViewport) window.visualViewport.addEventListener('resize', seen.onViewport);
+        return true;
+        """
+
+    private static let counted = """
+        const seen = window.hourglassResizes;
+        return { sent: seen.sent, made: seen.made, viewport: seen.viewport, width: innerWidth, height: innerHeight };
+        """
+
+    private static let stopCounting = """
+        const seen = window.hourglassResizes;
+        if (!seen) return false;
+        window.removeEventListener('resize', seen.onWindow);
+        if (window.visualViewport) window.visualViewport.removeEventListener('resize', seen.onViewport);
+        delete window.hourglassResizes;
+        return true;
+        """
+
+    /// Runs a script that returns an object of numbers.
+    @MainActor
+    private func numbers(_ script: String, in webView: WKWebView) throws -> [String: Double] {
+        let answer = try TestPage.run(script, in: webView, seconds: 30)
+        return try XCTUnwrap(answer as? [String: Double], "\(answer)")
+    }
+
+    @MainActor
+    private func look(in webView: WKWebView) throws -> [String: Double] {
+        return try numbers(BridgeTests.boxes, in: webView)
+    }
+
+    /// Looks until the page shows these safe areas and its glass stands between the bars, in the same
+    /// place twice: on its way there (1.2 s) it may pass through a fit. Gives the last look, right or not.
+    @MainActor
+    private func settled(in webView: WKWebView, top: Double, bottom: Double) throws -> [String: Double] {
+        var last: [String: Double] = [:]
+        for _ in 1...60 {
+            let seen = try look(in: webView)
+            let still = abs(seen["top", default: -1] - last["top", default: -9]) < 0.5
+                && abs(seen["bottom", default: -1] - last["bottom", default: -9]) < 0.5
+            last = seen
+            if still && shows(seen, top: top, bottom: bottom) && fits(seen) { break }
+            pause(0.5)
+        }
+        return last
+    }
+
+    /// Leaves the app as the other tests are to meet it, whatever became of the test, and holds that it is so.
+    @MainActor
+    private func putTheSafeAreasBack(_ shell: WebShell, top: Double, bottom: Double) {
+        shell.additionalSafeAreaInsets = .zero
+        do {
+            let seen = try settled(in: shell.webView, top: top, bottom: bottom)
+            XCTAssertTrue(shows(seen, top: top, bottom: bottom), "the page does not show the old safe areas again: " + words(seen))
+            XCTAssertTrue(fits(seen), "the glass did not come back between the bars: " + words(seen))
+        } catch {
+            XCTFail("the page did not answer after the safe areas were put back: \(error)")
+        }
+    }
+
+    private func shows(_ seen: [String: Double], top: Double, bottom: Double) -> Bool {
+        return abs(seen["safeTop", default: -1] - top) < 1 && abs(seen["safeBottom", default: -1] - bottom) < 1
+    }
+
+    private func words(_ seen: [String: Double]) -> String {
+        func number(_ key: String) -> String { return String(format: "%.1f", seen[key, default: -1]) }
+        return "safe " + number("safeTop") + "/" + number("safeBottom")
+            + ", room " + number("roomTop") + " to " + number("roomBottom")
+            + ", glass " + number("top") + " to " + number("bottom")
+    }
+
+    private func size(_ counted: [String: Double]) -> String {
+        return "window \(Int(counted["width", default: -1]))x\(Int(counted["height", default: -1]))"
+    }
+
+    private func count(_ key: String, _ before: [String: Double], _ after: [String: Double]) -> Int {
+        return Int(after[key, default: 0] - before[key, default: 0])
+    }
 
     /// Clear of both bars, and in the middle of the room: layout() in app.js leaves 6 px above the
     /// glass and 12 px under it, so its middle is up to 6 px above the room's.

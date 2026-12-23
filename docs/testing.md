@@ -143,7 +143,9 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   the app read one of each type. The script that tells the page of its safe
   areas is run against a stub: it watches the border box of `#safe`, sends
   one `resize` for each change and touches nothing else, and the page has
-  that element, its padding and that listener. The two notices of
+  that element, its padding and that listener. That the glass follows is not
+  seen here: a unit test of the app changes the safe areas in the simulator,
+  and holds that it does. The two notices of
   `realsand/LICENSES.md` are the texts they were (by a hash), and the project
   uses no package. `Info.plist`, as the project gives it, has the launch
   screen, the scene, portrait, iPhone and iOS 26.0, and none of the keys the
