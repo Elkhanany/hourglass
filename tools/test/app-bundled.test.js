@@ -1,0 +1,342 @@
+/*
+ * Bundled mode: what the page says where it is the store app's, its files in the app's bundle
+ * (app.js's bundled(): the native mode object a shell sets before the page's scripts,
+ * window.HourglassNative, there and sound; docs/design/bridge.md, section 3). No shell exists
+ * here: the object is a stub, set before any script of the page runs, as a shell sets it.
+ *
+ *   version   Tune's version line. With the stub it is the release and the app's build and
+ *             nothing more ("Version 1.25.0 · build 42"), and the worker is never asked: not at
+ *             the launch, not when Tune is opened, not when a worker takes over. Without the
+ *             stub, and with an object that has one field wrong, the line is as ever: it asks
+ *             the worker and says what the answer means (an update ready, the same release), or
+ *             that no offline copy is installed yet. The worker is a stand-in that answers and
+ *             counts what it is asked
+ *   note      a page that could not start, a file withheld (a 404, as a file missing from the
+ *             bundle): one of the scripts (app.js's pre-flight says so), app.js itself, or the
+ *             style sheet (index.html's last lines do). With the stub the page says "Hourglass
+ *             could not start. Close it and open it again.", with or without a connection.
+ *             Without the stub it says that it is updating, as ever: to open it again in a
+ *             moment with a connection, with a connection without one. An object with one
+ *             field wrong is no object: the update's words
+ *   words     the rows of Tune that spoke of a browser or of a ringer switch, in both editions:
+ *             Keep screen awake where the screen cannot be kept awake ("Not available here"),
+ *             Sound in silent mode where there is a choice (the words of the markup itself)
+ *             and where there is none ("This device decides by itself"); and with the stub
+ *             nothing the page holds, shown or hidden, speaks of a browser or a ringer
+ *
+ * Each check has its control: a copy of app.js or of index.html with the one thing undone,
+ * served in its place, under which the check must fail.
+ *
+ *   node tools/test/app-bundled.test.js [--root <dir>] [--port <n>] [--only version,note,words] [--nocontrol]
+ */
+'use strict';
+var fs = require('fs'), path = require('path');
+var H = require('./stubs/harness.js');
+var paths = require('./lib/paths.js');
+var seed = require('./lib/seed.js');
+var sleep = H.sleep, j = JSON.stringify;
+
+var NOT_STARTED = 'Hourglass could not start. Close it and open it again.';
+var UPDATING = 'Hourglass is updating. Open it again with a connection.';          // without a connection
+var UPDATING_ONLINE = 'Hourglass is updating. Open it again in a moment.';           // with one
+var SILENT = 'On: plays in silent mode. Off: silent when the phone is, and other music plays on.';
+var NATIVE = { contract: 1, platform: 'ios', version: '1.0.0', build: '42', osBuild: '23B85' };
+var DAMAGED = { contract: 1, platform: 'ios', version: '1.0.0', build: 42 };         // one field wrong: its build a number
+var NEWER = '99.0.0';                // the release the stand-in worker answers with
+
+/* ---- the page's side, before any of its scripts ---------------------------------------------- */
+function pageInit(a) {
+  if (a.native !== null && a.native !== undefined) window.HourglassNative = a.native;
+  if (a.offline) Object.defineProperty(navigator, 'onLine', { configurable: true, get: function () { return false; } });
+  // a worker in control that answers the version line's question, and counts what it is asked
+  if (a.worker) {
+    var W = window.__worker = { asked: 0, change: null };
+    var fake = {
+      controller: { postMessage: function (m, ports) {
+        W.asked++;
+        if (m && m.type === 'version' && ports && ports[0]) ports[0].postMessage({ version: 'hourglass-v' + a.worker });
+      } },
+      addEventListener: function (type, fn) { if (type === 'controllerchange') W.change = fn; },
+      removeEventListener: function () {},
+      register: function () { return Promise.resolve({}); }
+    };
+    Object.defineProperty(navigator, 'serviceWorker', { configurable: true, get: function () { return fake; } });
+  }
+  // a phone whose screen cannot be kept awake by a page
+  if (a.noWakeLock) { try { delete Navigator.prototype.wakeLock; delete navigator.wakeLock; } catch (e) {} }
+  // a phone that lets a page choose how it sounds in silent mode
+  if (a.session) {
+    var s = { type: 'auto' };
+    Object.defineProperty(navigator, 'audioSession', { configurable: true, value: s });
+  }
+}
+function init(o) {
+  return { native: o.native === undefined ? null : o.native, offline: !!o.offline, worker: o.worker || '', noWakeLock: !!o.noWakeLock, session: !!o.session };
+}
+
+/* ---- a copy with one thing undone, for a control ---------------------------------------------- */
+function fault(file, pairs) {
+  return function (env) {
+    var src = fs.readFileSync(path.join(env.root, file), 'utf8'), origin = env.url.replace(/\/$/, ''), page = file === 'index.html';
+    pairs.forEach(function (p) {
+      if (src.split(p[0]).length !== 2) throw new Error('control: "' + p[0].slice(0, 70) + '" is not in ' + file + ' exactly once');
+      src = src.replace(p[0], function () { return p[1]; });
+    });
+    return { url: function (u) { return u.origin === origin && (u.pathname === '/' + file || (page && u.pathname === '/')); },
+             handler: function (route) { route.fulfill({ status: 200, contentType: (page ? 'text/html' : 'text/javascript') + '; charset=utf-8', body: src }); } };
+  };
+}
+/**
+ * A case: run(env, routes, keys) -> { key: { label, ok, detail } }; with `keys`, only those are
+ * made. Run on the tree; then under each control { name, routes, checks }, whose named checks
+ * must fail in a run that finishes. --nocontrol leaves the controls out.
+ */
+async function group(s, env, name, run, controls) {
+  var res = await run(env, [], null);
+  Object.keys(res).forEach(function (k) { s.check(res[k].label, res[k].ok, res[k].detail); });
+  if (env.args.nocontrol) return;
+  for (var i = 0; i < controls.length; i++) {
+    var c = controls[i], rc = null, err = '';
+    try { rc = await run(env, c.routes.map(function (r) { return r(env); }), c.checks); } catch (e) { err = String(e && e.message || e).split('\n')[0]; }
+    c.checks.forEach(function (k) {
+      var r = rc && rc[k];
+      s.check(name.toUpperCase() + ': ... and a copy ' + c.name + ' fails "' + (res[k] ? res[k].label : k).slice(0, 70) + '" (control)', !!r && !r.ok,
+              r ? (r.ok ? 'PASSES under the control: ' : 'fails: ') + r.detail.slice(0, 400) : (rc ? 'the control\'s run has no such check' : 'the control\'s run did not finish: ' + err));
+    });
+  }
+}
+function res(label, ok, detail) { return { label: label, ok: !!ok, detail: detail === undefined ? '' : String(detail) }; }
+function wants(keys, k) { return !keys || keys.indexOf(k) >= 0; }
+/** The page's own release (index.html's hourglass-version), as the tree served has it. */
+function releaseOf(root) {
+  var m = /<meta\s+name=["']hourglass-version["']\s+content=["']([^"']+)["']/i.exec(fs.readFileSync(path.join(root, 'index.html'), 'utf8'));
+  return m ? m[1] : 'unknown';
+}
+
+/* ---------------------------------------------------------------------------------------------- */
+/* VERSION */
+/** Tune's version line once it has its answer, and what the stand-in worker was asked. */
+async function lineOf(t) {
+  var end = Date.now() + 3000, v;
+  for (;;) {
+    v = await t.eval(function () {
+      var l = document.getElementById('version-line'), W = window.__worker;
+      return { text: l ? l.textContent : null, state: l ? l.getAttribute('data-state') : null, asked: W ? W.asked : -1, listens: !!(W && W.change) };
+    });
+    if (v.state !== 'asking' || Date.now() > end) return v;
+    await sleep(60);
+  }
+}
+/** Tune opened and a worker taking over: the two things at which the line asks again. */
+async function askAgain(t) {
+  await t.eval(function () { document.getElementById('btn-settings').click(); if (window.__worker && window.__worker.change) window.__worker.change(); });
+  await sleep(1300);                 // (longer than the second the line waits for an answer)
+  return lineOf(t);
+}
+async function versionCase(env, routes, keys) {
+  var out = {}, rel = releaseOf(env.root), t, a, b;
+  if (wants(keys, 'bundled')) {
+    t = await env.open({ init: pageInit, initArg: init({ native: NATIVE, worker: NEWER }), routes: routes });
+    try {
+      a = await lineOf(t); b = await askAgain(t);
+      out.bundled = res('VERSION: with the native mode object the line reads "Version ' + rel + ' · build 42", the release and the app\'s build and nothing more, and the worker in control is never asked: not at the launch, not when Tune is opened, not when a worker takes over',
+        a.text === 'Version ' + rel + ' · build 42' && a.state === 'bundled' && a.asked === 0 && b.text === a.text && b.state === 'bundled' && b.asked === 0 && t.errors.length === 0,
+        j(a) + ' then ' + j(b) + (t.errors.length ? '; ' + t.errors.slice(0, 2).join(' | ') : ''));
+    } finally { await t.close(); }
+  }
+  if (wants(keys, 'web')) {
+    t = await env.open({ init: pageInit, initArg: init({ worker: NEWER }), routes: routes });
+    var u = await env.open({ init: pageInit, initArg: init({ worker: rel }), routes: routes });
+    var w = await env.open({ init: pageInit, initArg: init({}), routes: routes });
+    try {
+      a = await lineOf(t); b = await askAgain(t);
+      var same = await lineOf(u), none = await lineOf(w);
+      out.web = res('VERSION: without it the line is as ever: the worker is asked, at the launch and again when Tune is opened ("· update ' + NEWER + ' ready: close and reopen"; "Version ' + rel + '" alone when it answers the same release), and with no worker "· offline copy not installed yet"',
+        a.text === 'Version ' + rel + ' · update ' + NEWER + ' ready: close and reopen' && a.state === 'update' && a.asked >= 1 && a.listens && b.asked > a.asked && b.text === a.text &&
+        same.text === 'Version ' + rel && same.state === 'same' && none.text === 'Version ' + rel + ' · offline copy not installed yet' && none.state === 'none' &&
+        t.errors.length + u.errors.length + w.errors.length === 0,
+        j(a) + ' then ' + j(b) + '; the same release: ' + j(same) + '; no worker: ' + j(none) + ' ' + t.errors.concat(u.errors, w.errors).slice(0, 2).join(' | '));
+    } finally { await t.close(); await u.close(); await w.close(); }
+  }
+  if (wants(keys, 'damaged')) {
+    t = await env.open({ init: pageInit, initArg: init({ native: DAMAGED, worker: NEWER }), routes: routes });
+    try {
+      a = await lineOf(t);
+      out.damaged = res('VERSION: a native mode object with one field wrong (its build a number) is none: the line asks the worker and says what it answers, as in a browser',
+        a.text === 'Version ' + rel + ' · update ' + NEWER + ' ready: close and reopen' && a.state === 'update' && a.asked >= 1 && t.errors.length === 0, j(a) + ' ' + t.errors.slice(0, 2).join(' | '));
+    } finally { await t.close(); }
+  }
+  return out;
+}
+
+/* ---------------------------------------------------------------------------------------------- */
+/* NOTE */
+/**
+ * A page that may not start, opened without the harness's wait for the app: `withheld` (paths
+ * of the tree) answered 404. What it says over itself (#updating) once its load event has come,
+ * whether the app was built, and what threw.
+ */
+async function bare(env, o, withheld, routes) {
+  var origin = env.url.replace(/\/$/, ''), gone = withheld.map(function (f) { return '/' + f; });
+  var context = await env.browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
+  try {
+    await context.addInitScript(seed.seedOnce, seed.storageFor({}));
+    await context.addInitScript(pageInit, init(o));
+    for (var i = 0; i < routes.length; i++) await context.route(routes[i].url, routes[i].handler);
+    await context.route(function (u) { return u.origin === origin && gone.indexOf(u.pathname) >= 0; }, function (route) {
+      route.fulfill({ status: 404, contentType: 'text/plain; charset=utf-8', body: 'Not found' });
+    });
+    var page = await context.newPage(), threw = [];
+    page.on('pageerror', function (e) { threw.push(String(e && e.message).split('\n')[0]); });
+    await page.goto(env.url, { waitUntil: 'load', timeout: 20000 });
+    try { await page.waitForFunction(function () { return !!document.getElementById('updating'); }, null, { timeout: 4000, polling: 50 }); } catch (e) { /* (it says nothing: read below) */ }
+    await sleep(150);
+    var r = await page.evaluate(function () {
+      var all = document.querySelectorAll('#updating'), u = all[0];
+      return { note: u ? u.textContent : null, notes: all.length, alert: !!u && u.getAttribute('role') === 'alert', built: !!(window.Hourglass && window.Hourglass.sim), handle: !!window.Hourglass };
+    });
+    r.threw = threw;
+    return r;
+  } finally { await context.close(); }
+}
+/** One page for each of `list` ([what is withheld, options]), side by side. */
+function bares(env, list, routes) {
+  return Promise.all(list.map(function (x) { return bare(env, x[1], x[0], routes); }));
+}
+function said(r, words, built) { return r.note === words && r.notes === 1 && r.alert && r.built === !!built && r.threw.length === 0; }
+function tell(list) { return list.map(function (r) { return j(r.note) + (r.built ? ' (the app built)' : '') + (r.threw.length ? ' threw: ' + r.threw[0] : ''); }).join(' / '); }
+async function noteCase(env, routes, keys) {
+  var out = {}, script = [paths.script('audio.js', env.root)], app = ['app.js'], css = ['styles.css'], r;
+  var on = { native: NATIVE }, off = { native: NATIVE, offline: true };
+  if (wants(keys, 'script')) {
+    r = await bares(env, [[script, on], [script, off]], routes);
+    out.script = res('NOTE: with the native mode object and a script withheld (' + script[0] + '), the page says "' + NOT_STARTED + '", with a connection and without one, builds nothing and throws nothing',
+      said(r[0], NOT_STARTED) && said(r[1], NOT_STARTED) && !r[0].handle, tell(r));
+  }
+  if (wants(keys, 'app')) {
+    r = await bares(env, [[app, on], [app, off]], routes);
+    out.app = res('NOTE: ... and with app.js itself withheld it says the same, by index.html\'s last lines',
+      said(r[0], NOT_STARTED) && said(r[1], NOT_STARTED) && !r[0].handle, tell(r));
+  }
+  if (wants(keys, 'css')) {
+    r = await bares(env, [[css, on]], routes);
+    out.css = res('NOTE: ... and with the style sheet withheld, over the app that runs unstyled', said(r[0], NOT_STARTED, true), tell(r));
+  }
+  if (wants(keys, 'web')) {
+    r = await bares(env, [[script, {}], [app, {}], [css, {}], [script, { offline: true }], [app, { offline: true }]], routes);
+    out.web = res('NOTE: without it the page says that it is updating, as ever: "' + UPDATING_ONLINE + '" with a connection (a script, app.js or the style sheet withheld), "' + UPDATING + '" without one',
+      said(r[0], UPDATING_ONLINE) && said(r[1], UPDATING_ONLINE) && said(r[2], UPDATING_ONLINE, true) && said(r[3], UPDATING) && said(r[4], UPDATING), tell(r));
+  }
+  if (wants(keys, 'damaged')) {
+    r = await bares(env, [[script, { native: DAMAGED }], [app, { native: DAMAGED }]], routes);
+    out.damaged = res('NOTE: a native mode object with one field wrong (its build a number) is none: the update\'s words, from app.js and from index.html\'s last lines alike',
+      said(r[0], UPDATING_ONLINE) && said(r[1], UPDATING_ONLINE), tell(r));
+  }
+  return out;
+}
+
+/* ---------------------------------------------------------------------------------------------- */
+/* WORDS */
+/** The two rows' notes, and every word the page holds: its text, shown or hidden, and what its controls are called. */
+function wordsOf(t) {
+  return t.eval(function () {
+    var text = [], all = document.body.querySelectorAll('*'), i, k, el, v;
+    for (i = 0; i < all.length; i++) {
+      el = all[i];
+      if (/^(SCRIPT|STYLE|NOSCRIPT)$/.test(el.tagName)) continue;
+      for (k = 0; k < el.childNodes.length; k++) if (el.childNodes[k].nodeType === 3 && el.childNodes[k].nodeValue.trim()) text.push(el.childNodes[k].nodeValue.trim());
+      ['aria-label', 'title', 'alt', 'placeholder'].forEach(function (n) { v = el.getAttribute(n); if (v) text.push(v); });
+    }
+    var bad = text.filter(function (s) { return /browser|ringer/i.test(s); });
+    return { awake: document.getElementById('awake-note').textContent, silent: document.getElementById('silent-note').textContent,
+             wake: 'wakeLock' in navigator, session: !!navigator.audioSession, n: text.length, bad: bad.slice(0, 6), native: !!window.Hourglass.native };
+  });
+}
+/** #silent-note as index.html itself has it, before any script has touched it. */
+function markupNote(t) {
+  return t.eval(function () {
+    return fetch('./index.html').then(function (r) { return r.text(); }).then(function (html) {
+      var n = new DOMParser().parseFromString(html, 'text/html').getElementById('silent-note');
+      return n ? n.textContent : null;
+    });
+  });
+}
+async function wordsCase(env, routes, keys) {
+  var out = {}, t, u, a, b;
+  if (wants(keys, 'rows') || wants(keys, 'markup')) {
+    // in a browser: a phone that offers neither, and one that offers the choice of the sound
+    t = await env.open({ init: pageInit, initArg: init({ noWakeLock: true }), routes: routes });
+    u = await env.open({ init: pageInit, initArg: init({ session: true }), routes: routes });
+    try {
+      await sleep(300);
+      a = await wordsOf(t); b = await wordsOf(u);
+      var own = await markupNote(u);
+      out.rows = res('WORDS: where the screen cannot be kept awake the row says "Not available here"; Sound in silent mode says "This device decides by itself" where there is no choice, and "' + SILENT + '" where there is',
+        !a.wake && !a.session && a.awake === 'Not available here' && a.silent === 'This device decides by itself' && b.session && b.silent === SILENT && t.errors.length + u.errors.length === 0,
+        j({ awake: a.awake, silent: a.silent, wakeLock: a.wake, session: a.session }) + ' / with a choice: ' + j(b.silent) + ' ' + t.errors.concat(u.errors).slice(0, 2).join(' | '));
+      out.markup = res('WORDS: ... the words of the page\'s own markup, which shows them before any script runs', own === SILENT && b.silent === own, 'index.html: ' + j(own) + '; the page: ' + j(b.silent));
+    } finally { await t.close(); await u.close(); }
+  }
+  if (wants(keys, 'bundled')) {
+    // in the store app: the same two phones
+    t = await env.open({ init: pageInit, initArg: init({ native: NATIVE, noWakeLock: true }), routes: routes });
+    u = await env.open({ init: pageInit, initArg: init({ native: NATIVE, session: true }), routes: routes });
+    try {
+      await sleep(300);
+      a = await wordsOf(t); b = await wordsOf(u);
+      out.bundled = res('WORDS: with the native mode object the rows say the same, and nothing the page holds (its text, shown or hidden, and what its controls are called) speaks of a browser or of a ringer',
+        a.native && b.native && a.awake === 'Not available here' && a.silent === 'This device decides by itself' && b.silent === SILENT &&
+        a.n > 150 && a.bad.length === 0 && b.bad.length === 0 && t.errors.length + u.errors.length === 0,
+        a.n + ' pieces of text read; ' + (a.bad.concat(b.bad).length ? 'found: ' + j(a.bad.concat(b.bad)) : 'none speaks of either') + ' ' + t.errors.concat(u.errors).slice(0, 2).join(' | '));
+    } finally { await t.close(); await u.close(); }
+  }
+  return out;
+}
+
+/* ---- the controls ----------------------------------------------------------------------------- */
+var ASKS = 'bundled() ? NOT_STARTED :';
+// (the two tests of the object, each without its look at the build: the object with a number there is then taken)
+var LOOSE_APP = ['      if (typeof out.build !== \'string\' || !/^\\d{1,9}(\\.\\d{1,9}){0,2}$/.test(out.build)) return null;\n', ''];
+var LOOSE_PAGE = ['          typeof o.build === \'string\' && /^\\d{1,9}(\\.\\d{1,9}){0,2}$/.test(o.build) &&\n', ''];
+var CONTROLS = {
+  version: [
+    { name: 'of app.js whose version line asks the worker in the store app too', checks: ['bundled'], routes: [fault('app.js', [
+      ['      if (bundled()) { line.textContent = \'Version \' + mine + \' · build \' + nativeMode().build; line.setAttribute(\'data-state\', \'bundled\'); return; }\n', '']])] },
+    { name: 'of app.js that writes the store app\'s line and asks the worker all the same', checks: ['bundled'], routes: [fault('app.js', [
+      ['      if (bundled()) { line.textContent', '      if (bundled()) { if (sw && sw.controller) sw.controller.postMessage({ type: \'version\' }); line.textContent']])] },
+    { name: 'of app.js whose test of the native mode object leaves its build out', checks: ['damaged'], routes: [fault('app.js', [LOOSE_APP])] }
+  ],
+  note: [
+    { name: 'of app.js whose note does not ask whether the page is bundled', checks: ['script'], routes: [fault('app.js', [[ASKS, '']])] },
+    { name: 'of index.html whose last lines do not ask whether the page is bundled', checks: ['app', 'css'], routes: [fault('index.html', [[ASKS, '']])] },
+    { name: 'of app.js and of index.html whose tests of the native mode object leave its build out', checks: ['damaged'], routes: [fault('app.js', [LOOSE_APP]), fault('index.html', [LOOSE_PAGE])] },
+    { name: 'of app.js and of index.html that say the store app\'s words in a browser too', checks: ['web'], routes: [
+      fault('app.js', [[ASKS, 'true ? NOT_STARTED :']]), fault('index.html', [[ASKS, 'true ? NOT_STARTED :']])] }
+  ],
+  words: [
+    { name: 'of app.js with the words as they were ("this browser", "the ringer switch")', checks: ['rows', 'bundled'], routes: [fault('app.js', [
+      ['\'Not available here\'', '\'Not supported by this browser\''], ['\'This device decides by itself\'', '\'This browser decides by itself\''],
+      ['\'' + SILENT + '\'', '\'On: plays with the ringer off. Off: follows the ringer switch, and other music plays on.\'']])] },
+    { name: 'of index.html whose markup still speaks of the ringer switch', checks: ['markup'], routes: [fault('index.html', [
+      ['<small id="silent-note">' + SILENT + '</small>', '<small id="silent-note">On: plays with the ringer off. Off: follows the ringer switch, and other music plays on.</small>']])] }
+  ]
+};
+
+/* ---- the run ---------------------------------------------------------------------------------- */
+(async function main() {
+  var s = new H.Suite('app-bundled');
+  var env = await H.start();
+  var only = env.args.only ? env.args.only.split(',') : null;
+  env.args.nocontrol = process.argv.indexOf('--nocontrol') > 0;
+  function wanted(name) { return !only || only.indexOf(name) >= 0; }
+  try {
+    if (wanted('version')) await group(s, env, 'version', versionCase, CONTROLS.version);
+    if (wanted('note')) await group(s, env, 'note', noteCase, CONTROLS.note);
+    if (wanted('words')) await group(s, env, 'words', wordsCase, CONTROLS.words);
+  } catch (e) {
+    s.check('no exception', false, e && e.stack ? e.stack.split('\n').slice(0, 4).join(' | ') : String(e));
+  } finally {
+    await env.close();
+  }
+  s.done();
+})();

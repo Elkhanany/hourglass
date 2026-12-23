@@ -28,7 +28,13 @@
  *    with a connection." instead of throwing: the page's scripts are run here in its order, in
  *    a bare context, once with each of the others left out. When the browser is online it
  *    says "Hourglass is updating. Open it again in a moment." instead, and index.html's last
- *    lines (app.js not started) say the same words, online and offline.
+ *    lines (app.js not started) say the same words, online and offline;
+ *  - in the store app (the native mode object a shell sets, window.HourglassNative:
+ *    docs/design/bridge.md) no update is on its way: both say "Hourglass could not start. Close
+ *    it and open it again." instead, online and offline, and an object with one field wrong is
+ *    none (the update words). index.html's last lines test the object themselves, app.js not
+ *    being there to ask: their test and app.js's readNative() give the same answer for every
+ *    object of lib/native-table.js, a getter that throws and none at all.
  * Each rule has its control: the same check on a copy that breaks it must fail.
  *
  *   node tools/test/check-shell.test.js
@@ -267,7 +273,7 @@ check(added(c6, inlineBad).length === 2 && /const/.test(c6.join(';')) && /a modu
 /* ---- 4. a script missing from the copy: app.js says so, and builds nothing ---- */
 var UPDATING = 'Hourglass is updating. Open it again with a connection.';
 /** The page's scripts run in order in a bare context, but `skip`: what app.js put on the page, warned, and what threw. */
-function launch(skip, appSrc, nav) {
+function launch(skip, appSrc, nav, native) {
   var notes = [], warns = [], threw = [];
   function el() { return { style: {}, setAttribute: function () {}, appendChild: function () {} }; }
   var box = {
@@ -275,6 +281,7 @@ function launch(skip, appSrc, nav) {
     document: { createElement: el, getElementById: function () { return null; }, body: { appendChild: function (n) { notes.push(n.textContent); } } },
     navigator: nav || {}, location: { search: '' }
   };
+  if (native !== undefined) box.HourglassNative = native;      // (what a shell sets before the page's scripts)
   box.window = box;
   vm.createContext(box);
   scripts.forEach(function (f) {
@@ -312,7 +319,7 @@ var c8 = launch(lastOther, app.split(ONLINE_WORDS).join(''), { onLine: true });
 check(app.split(ONLINE_WORDS).length === 2 && c8.notes.join() === UPDATING,
   '... and a copy of app.js without its online words says "' + UPDATING + '" online (control)', c8.notes.join());
 /** index.html's last lines run as at the page's load event, app.js not started: what they put on the page. */
-function lastLines(html, nav) {
+function lastLines(html, nav, native) {
   var notes = [], load = [];
   var box = {
     addEventListener: function (t, fn) { if (t === 'load') load.push(fn); },
@@ -320,6 +327,7 @@ function lastLines(html, nav) {
                 createElement: function () { return { style: {}, setAttribute: function () {} }; }, body: { appendChild: function (n) { notes.push(n.textContent); } } },
     navigator: nav
   };
+  if (native !== undefined) box.HourglassNative = native;
   box.window = box;
   vm.createContext(box);
   inlineScripts(html).forEach(function (sc) { try { vm.runInContext(sc.code, box); } catch (e) { notes.push('threw: ' + e.message); } });
@@ -332,6 +340,78 @@ check(pOn.join() === UPDATING_ONLINE && pOff.join() === UPDATING,
 var c9 = lastLines(HTML.split(ONLINE_WORDS).join(''), { onLine: true });
 check(HTML.split(ONLINE_WORDS).length === 2 && c9.join() === UPDATING,
   '... and a copy of the page without its online words says "' + UPDATING + '" online (control)', c9.join());
+
+/* ---- 5. the store app: no update is on its way, the page could not start ---- */
+// With the native mode object a shell sets before the page's scripts, a missing script is no
+// update: app.js says that the app could not start, with or without a connection, and index.html's
+// last lines say the same. An object with one field wrong is no object: the update words.
+var NOT_STARTED = 'Hourglass could not start. Close it and open it again.', ASKS_BUNDLED = 'bundled() ? NOT_STARTED :';
+var NATIVE = { contract: 1, platform: 'ios', version: '1.0.0', build: '42' }, DAMAGED = { contract: 1, platform: 'ios', version: '1.0.0', build: 42 };
+var ONLINE = { onLine: true }, OFFLINE = { onLine: false };
+function saysOnly(r, words) {
+  return r.notes.length === 1 && r.notes[0] === words && r.warns.length === 1 && /missing Hourglass/.test(r.warns[0]) && !r.threw.some(function (t) { return t.indexOf('app.js: ') === 0; });
+}
+var bOn = launch(lastOther, null, ONLINE, NATIVE), bOff = launch(lastOther, null, OFFLINE, NATIVE), bEach = others.filter(function (f) { return !saysOnly(launch(f, null, OFFLINE, NATIVE), NOT_STARTED); });
+check(saysOnly(bOn, NOT_STARTED) && saysOnly(bOff, NOT_STARTED) && bEach.length === 0,
+  'in the store app (the native mode object set), with any one of the scripts before it missing, app.js says "' + NOT_STARTED + '", online and offline, names what it lacks, and throws nothing',
+  JSON.stringify({ online: bOn.notes, offline: bOff.notes, threw: bOn.threw.concat(bOff.threw), not: bEach }));
+var c10 = launch(lastOther, app.split(ASKS_BUNDLED).join(''), ONLINE, NATIVE);
+check(app.split(ASKS_BUNDLED).length === 2 && c10.notes.join() === UPDATING_ONLINE,
+  '... and a copy of app.js whose note does not ask whether the page is bundled says "' + UPDATING_ONLINE + '" there (control)', c10.notes.join());
+var dOn = launch(lastOther, null, ONLINE, DAMAGED), dOff = launch(lastOther, null, OFFLINE, DAMAGED);
+check(saysOnly(dOn, UPDATING_ONLINE) && saysOnly(dOff, UPDATING),
+  'a native mode object with one field wrong (its build a number) is none: app.js says the update\'s words, online and offline', JSON.stringify({ online: dOn.notes, offline: dOff.notes }));
+var ANY = '  function bundled() { return nativeMode() !== null; }\n';
+var c11 = launch(lastOther, app.split(ANY).join('  function bundled() { return !!window.HourglassNative; }\n'), ONLINE, DAMAGED);
+check(app.split(ANY).length === 2 && c11.notes.join() === NOT_STARTED,
+  '... and a copy of app.js that takes any object for the native mode object says "' + NOT_STARTED + '" for that one (control)', c11.notes.join());
+var lOn = lastLines(HTML, ONLINE, NATIVE), lOff = lastLines(HTML, OFFLINE, NATIVE), lBad = lastLines(HTML, ONLINE, DAMAGED), lBadOff = lastLines(HTML, OFFLINE, DAMAGED);
+check(lOn.join() === NOT_STARTED && lOff.join() === NOT_STARTED && lBad.join() === UPDATING_ONLINE && lBadOff.join() === UPDATING,
+  'index.html\'s last lines, with app.js not started, say the same in the store app: "' + NOT_STARTED + '", online and offline; and the update\'s words for the object with one field wrong',
+  JSON.stringify({ online: lOn, offline: lOff, damaged: lBad.concat(lBadOff) }));
+var c12 = lastLines(HTML.split(ASKS_BUNDLED).join(''), ONLINE, NATIVE);
+check(HTML.split(ASKS_BUNDLED).length === 2 && c12.join() === UPDATING_ONLINE,
+  '... and a copy of the page whose last lines do not ask whether it is bundled says "' + UPDATING_ONLINE + '" there (control)', c12.join());
+
+// The two tests of the object, app.js's readNative() and the one in index.html's last lines, each
+// taken from its file and run on every object of the table (lib/native-table.js), on one with a
+// getter that throws and on none at all: the same answer, and the answer the table names.
+var TABLE = require('./lib/native-table.js').nativeTable();
+/** A function declared in `src` at `indent`, by name, made in a bare context whose window is `win`. */
+function taken(src, name, indent, win) {
+  var m = new RegExp('\\n' + indent + 'function ' + name + '\\(\\) \\{[\\s\\S]*?\\n' + indent + '\\}\\n').exec(src);
+  if (!m) return null;
+  var box = { window: win };
+  vm.createContext(box);
+  return vm.runInContext('(function () {' + m[0] + 'return ' + name + '; })()', box);
+}
+/** Where the two tests differ, or differ from the table: ['name: app.js takes it, the page does not', ...]. */
+function nativeDiffers(appSrc, html) {
+  var win = {}, read = taken(appSrc, 'readNative', '  ', win), page = null, bad = [];
+  inlineScripts(html).forEach(function (sc) { page = page || taken(sc.code, 'bundled', '    ', win); });
+  if (!read || !page) return ['no ' + (read ? 'bundled() in index.html\'s last lines' : 'readNative() in app.js')];
+  var thrower = { contract: 1, platform: 'ios', build: '42' };
+  Object.defineProperty(thrower, 'version', { enumerable: true, get: function () { throw new Error('no'); } });
+  var cases = TABLE.refused.map(function (c) { return [c[0], c[1], false]; }).concat(TABLE.taken.map(function (c) { return [c[0], c[1], true]; }), [['a getter that throws', thrower, false]]);
+  cases.forEach(function (c) {
+    win.HourglassNative = c[1];
+    var a, p;
+    try { a = read() !== null; } catch (e) { a = 'threw'; }
+    try { p = page(); } catch (e2) { p = 'threw'; }
+    if (a !== c[2] || p !== c[2]) bad.push(c[0] + ': app.js ' + (a === true ? 'takes it' : a === false ? 'does not' : a) + ', the page ' + (p === true ? 'takes it' : p === false ? 'does not' : p));
+  });
+  delete win.HourglassNative;
+  if (read() !== null || page() !== false) bad.push('no object at all: taken');
+  return bad;
+}
+var differs = nativeDiffers(app, HTML);
+check(differs.length === 0, 'app.js\'s readNative() and the test in index.html\'s last lines give the same answer, the table\'s, for each of ' + TABLE.refused.length +
+  ' damaged native mode objects, ' + TABLE.taken.length + ' sound ones, one with a getter that throws and none at all', differs.slice(0, 4).join(' | '));
+var LOOSE = "          typeof o.build === 'string' && /^\\d{1,9}(\\.\\d{1,9}){0,2}$/.test(o.build) &&\n";
+var c13 = nativeDiffers(app, HTML.split(LOOSE).join('')), c14 = nativeDiffers(app, HTML.split('s.length <= 100000 && ').join(''));
+check(HTML.split(LOOSE).length === 2 && c13.length === 4 && c13.every(function (d) { return /build/.test(d) && /the page takes it/.test(d); }) &&
+  HTML.split('s.length <= 100000 && ').length === 2 && c14.length === 1 && /longer than 100,000: app\.js does not, the page takes it/.test(c14[0]),
+  '... and a copy of the page whose test leaves the build out, or the settings\' length, differs from app.js on just those objects (control)', c13.concat(c14).join(' | '));
 
 console.log('check-shell: ' + (count - failures) + '/' + count + ' passed');
 if (failures) process.exitCode = 1;
