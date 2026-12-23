@@ -35,7 +35,8 @@
  *             Zen too; not on the glass, not on a control, not by a finger's double tap, not with a
  *             slow second click; it starts, pauses and turns nothing (controls: an app without the
  *             double-click, one that takes a finger's, one that waits too long); a double-click on
- *             the Zen button is its two clicks, in and out again
+ *             the Zen button is its two clicks, in and out again (a control: a button that only
+ *             brings Zen)
  *   KEYS      a keyboard alone gets into Zen (the button) and out of it (Escape, or the button
  *             again), Full Zen too; a mouse alone, by the button and the double-click, or the
  *             button again where it was (controls: a button that only brings Zen, a style sheet
@@ -806,6 +807,19 @@ async function dblRun(env, opts, act) {
   await sleep(700);
   try { return await act(t); } finally { await t.close(); }
 }
+/** On the Zen button: a click, another, then a double-click. The Zen after the first click, and after the double-click. */
+async function onZenButton(t) {
+  var zb = await t.page.$eval('#btn-zen', function (e) { var r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
+  await t.page.mouse.click(zb.x, zb.y); await sleep(300);
+  var oneClick = await zenOf(t);
+  await t.page.mouse.click(zb.x, zb.y); await sleep(900);
+  await t.page.mouse.dblclick(zb.x, zb.y); await sleep(300);
+  return { oneClick: oneClick, onZen: await zenOf(t) };
+}
+/** A copy of app.js whose Zen button only brings Zen, as it did until 1.25.0 (a control). */
+function onlyBrings(env) {
+  return routed(env, 'app.js', function (src) { return src.replace("var on = !app.classList.contains('zen');\n    buzz(8);", 'var on = true;\n    buzz(8);'); });
+}
 async function dbl(s, env) {
   // into Zen and out of it, by the mouse on the background, nothing else changed
   var r1 = await dblRun(env, {}, async function (t) {
@@ -842,13 +856,8 @@ async function dbl(s, env) {
     await t.page.mouse.dblclick(pl.x, pl.y); await sleep(1500);
     var onPill = await zenOf(t);
     // on the Zen button it is the button's own two clicks: in, and out again
-    var zb = await t.page.$eval('#btn-zen', function (e) { var r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
-    await t.page.mouse.click(zb.x, zb.y); await sleep(300);
-    var oneClick = await zenOf(t);
-    await t.page.mouse.click(zb.x, zb.y); await sleep(900);
-    await t.page.mouse.dblclick(zb.x, zb.y); await sleep(300);
-    var onZen = await zenOf(t);
-    return { onGlass: onGlass, onMute: onMute, onPill: onPill, oneClick: oneClick, onZen: onZen };
+    var z = await onZenButton(t);
+    return { onGlass: onGlass, onMute: onMute, onPill: onPill, oneClick: z.oneClick, onZen: z.onZen };
   });
   s.check('DBL: a double-click on the glass, on a button of the top bar or on a pill is not Zen', !r3.onGlass.zen && !r3.onMute.zen && !r3.onPill.zen, JSON.stringify(r3));
   s.check('DBL: a double-click on the Zen button is its own two clicks (one click brings Zen): in and out again, no Zen', r3.oneClick.zen && !r3.onZen.zen, JSON.stringify({ oneClick: r3.oneClick, onZen: r3.onZen }));
@@ -874,6 +883,8 @@ async function dbl(s, env) {
   var slowOk = routed(env, 'app.js', function (src) { return src.replace('var DBL = { ms: 500, px: 8 };', 'var DBL = { ms: 2000, px: 8 };'); });
   var c3 = await dblRun(env, { routes: [slowOk] }, async function (t) { var p = await bg(t); await t.page.mouse.click(p.x, p.y); await sleep(750); await t.page.mouse.click(p.x, p.y); await sleep(300); return zenOf(t); });
   s.check('... and an app that waits 2 s for the second click takes the slow pair for a double-click (control)', c3.zen, JSON.stringify(c3));
+  var c4 = await dblRun(env, { routes: [onlyBrings(env)] }, onZenButton);
+  s.check('... and with a button that only brings Zen, a double-click on it leaves the app in Zen (control)', c4.oneClick.zen && c4.onZen.zen, JSON.stringify(c4));
 
   // a touch screen whose browser has no vibration (an iPad with a mouse, a trackpad or a Pencil; Firefox
   // on a touch-screen PC): the app lays its haptic labels over every control and over the glass's stage
@@ -955,8 +966,7 @@ async function keys(s, env) {
   s.check('KEYS: ... and so does a click on the button itself once Zen has settled, dim, and in Full Zen where nothing shows it',
     m.inn2.zen && m.hud === '0.12' && !m.out2.zen && mf.inn2.zen && mf.inn2.full && mf.hud === '0' && !mf.out2.zen, JSON.stringify({ dim: m, full: mf }));
   // controls
-  var onlyIn = routed(env, 'app.js', function (src) { return src.replace("var on = !app.classList.contains('zen');\n    buzz(8);", 'var on = true;\n    buzz(8);'); });
-  var c1 = await byKeys([onlyIn]);
+  var c1 = await byKeys([onlyBrings(env)]);
   s.check('... and with a button that only brings Zen, Enter there again does not leave it (control)', c1.inn2.zen && c1.out2.zen, JSON.stringify({ inn2: c1.inn2, out2: c1.out2 }));
   var noRule = routed(env, 'styles.css', function (src) { return src.replace('#app.zen #btn-zen { pointer-events: auto; }', ''); });
   var c2 = await byMouse({ storage: { zenFull: true }, routes: [noRule] });

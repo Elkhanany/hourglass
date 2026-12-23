@@ -1228,7 +1228,8 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   not on the glass, a button or a pill, not by a finger, not with a second
   click 0.75 s late, nothing started or turned (copies without it, with a
   finger's taken, with a 2 s wait must fail), on the Zen button its own two
-  clicks, in and out again; and a keyboard alone (Tab,
+  clicks, in and out again (a button that only brings Zen must fail); and a
+  keyboard alone (Tab,
   Enter, then Escape or Enter again) and a mouse alone (the button, then a
   double-click or the button again where it was, dim and in Full Zen) in and
   out (a button that only brings Zen, and a style sheet without the button's
@@ -1430,7 +1431,8 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   Zen, a `setZen` that leaves the button as it was, the button's state kept
   in its own handler (a pinch then leaves it not pressed), the way back said
   on the way out too, a style sheet without the button's rule (settled Full
-  Zen, and Reduce Motion), and one that lets every button take taps in Zen.
+  Zen, the same on a phone that cannot vibrate, and Reduce Motion), and one
+  that lets every button take taps in Zen.
   `app-haptics` covers the iPhone's taps: a
   label over a hidden switch on every control and on the stage, the switch
   flipping exactly when the app asked for a tap, every control still doing

@@ -764,6 +764,9 @@ async function testZenButton(s, env) {
   await control('ZEN BUTTON: a style sheet without the button\'s rule: in settled Full Zen a finger lands on no control, and a tap where the Zen button is does not leave it', ['alone', 'out'], function () {
     return { open: copy('styles.css', swap(RULE, ''), { storage: FULL }) };
   }, '0');
+  await control('ZEN BUTTON: ... nor on a phone that cannot vibrate, where the tap would land on the button\'s haptic label', ['alone', 'out'], function () {
+    return { open: copy('styles.css', swap(RULE, ''), { storage: FULL, init: noVibrate }) };
+  }, '0');
   await control('ZEN BUTTON: ... nor, with Reduce Motion, does a tap 0.3 s after the one that brought Zen', ['alone', 'out'], function () {
     return { open: copy('styles.css', swap(RULE, ''), { reducedMotion: true }), soon: true };
   }, '0.12');
