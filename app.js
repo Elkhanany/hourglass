@@ -4759,9 +4759,11 @@
     showDraft();
   }
   // a tap steps once; held, a stepper runs on. The click that ends a hold steps no further: it is known by its
-  // time, within STEP_LIFT of the hold's last step, with no press of its own before it. (Up to 1.25.0 a flag said
-  // that a hold had run, and only the next pointer press or click cleared it: a hold that ends off the button has
-  // no click, so the next press from a keyboard or a screen reader, which is a click alone, did nothing.)
+  // time, within STEP_LIFT of the hold's last step, with no press of its own before it, and it is one click: the
+  // next is a press like any other. Where no click ends the hold (the finger slid off the button), a click alone
+  // within that time, a key's or a screen reader's, is taken for it, once. (Up to 1.25.0 a flag said that a hold
+  // had run, and only the next pointer press or click cleared it: after such a hold the next press from a
+  // keyboard or a screen reader, which is a click alone, did nothing, however much later it came.)
   var STEP_LIFT = 700;                                  // ms: the lift comes at most a step (110 ms) after the hold's last, and its click may come late; nobody presses a key this soon after lifting a finger
   var stepTimer = 0, stepHeldAt = -1e9;                 // when a held stepper last stepped (performance.now(); long ago: no hold)
   $('seq').addEventListener('pointerdown', function (e) {
@@ -4776,7 +4778,9 @@
   });
   $('seq').addEventListener('click', function (e) {
     var b = e.target.closest('button');
-    if (!b || performance.now() - stepHeldAt < STEP_LIFT) return;
+    var lift = performance.now() - stepHeldAt < STEP_LIFT;
+    stepHeldAt = -1e9;                                  // (a hold ends with one click: a key pressed straight after it is a press)
+    if (!b || lift) return;
     stepDraft(b);
     buzz(6);
   });

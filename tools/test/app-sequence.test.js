@@ -17,12 +17,14 @@
  *          region, read aloud whenever it is written, and a step writes only
  *          the value it changed, once (the long break's too where a step on
  *          Rounds turns it off or back on), and none at the end of a range;
- *          the click that ends a hold steps no further, and a tap straight
- *          after it is one step; after a hold that ends off the button (the
- *          finger slid away: no click follows it), the next press from a
- *          keyboard (Enter, then Space) and from a screen reader (a click
- *          alone) each step as usual. Up to 1.25.0 the buttons were 40 px
- *          high, every step wrote all three values, and that press was lost.
+ *          the click that ends a hold steps no further, and it is one click:
+ *          a click alone straight after it (a key, a screen reader) is one
+ *          step; after a hold that ends off the button (the finger slid
+ *          away: no click follows it), the next press from a keyboard (Enter,
+ *          then Space) and from a screen reader (a click alone) each step as
+ *          usual, and a tap at once after such a hold is one step. Up to
+ *          1.25.0 the buttons were 40 px high, every step wrote all three
+ *          values, and that press from a keyboard was lost.
  *          Each check has its control: the same measurements on a copy with
  *          that one thing broken (a rule of the style sheet, a line of
  *          app.js), handed to the page in place of the file, which must fail.
@@ -412,7 +414,8 @@ function stepSizes(t) {
 }
 /**
  * The Custom sheet's steppers, measured on a page of their own (o.open: a copy with one thing broken, for a control):
- * the buttons' sizes, what each step writes, a hold and its lift, a tap straight after, and a hold that ends off the button.
+ * the buttons' sizes, what each step writes, a hold, its lift and a click alone straight after, and a hold that ends
+ * off the button, with a key after it and with a tap at once.
  */
 async function steppers(env, o) {
   var t = await env.open((o && o.open) || {});
@@ -462,28 +465,41 @@ async function steppers(env, o) {
       return out;
     });
 
-    // HOLD: + held for 1.15 s, lifted on the button (its click follows), and − tapped straight after
+    // HOLD: + held for 1.15 s and lifted on the button (its click follows); and in the page's next turn after that
+    // click, a click alone on − (a key or a screen reader pressed straight after the lift: within the hold's time)
     await press('rest:1', 2);
     var plus = await centre('rest:1'), minus = await centre('rest:-1');
     var from = await rest();
+    await t.eval(function () {
+      var w = window.__step;
+      w.key = null;
+      document.addEventListener('click', function once(e) {
+        var b = e.target.closest ? e.target.closest('#seq button') : null;
+        if (!b || b.dataset.seq !== 'rest:1') return;
+        document.removeEventListener('click', once);
+        setTimeout(function () {
+          var out = document.getElementById('rest-out');
+          w.key = { click: parseInt(out.textContent, 10) || 0 };      // (the hold's click has reached the app)
+          document.querySelector('#seq [data-seq="rest:-1"]').click();
+          w.key.after = parseInt(out.textContent, 10) || 0;
+        }, 0);
+      });
+    });
     await events();
     await t.touch.down(plus.x, plus.y);
     await sleep(1150);
     await t.touch.up();
-    // (the lift's click comes a few ms after it: the tap waits for it, so that it is a press after the hold, not within it)
-    try {
-      await t.page.waitForFunction(function () { return window.__step.ev.some(function (e) { return e.type === 'click' && e.on === 'rest:1'; }); }, null, { timeout: 400, polling: 10 });
-    } catch (e) {}
-    await t.touch.tap(minus.x, minus.y, 40);
-    await sleep(300);
-    var ev = await events(), up = -1, down = -1;
+    try { await t.page.waitForFunction(function () { return !!window.__step.key; }, null, { timeout: 1500, polling: 10 }); } catch (e) {}
+    await sleep(150);
+    var ev = await events(), up = -1, alone = -1;
     ev.forEach(function (e, i) {
       if (e.type === 'pointerup' && e.on === 'rest:1' && up < 0) up = i;
-      if (e.type === 'pointerdown' && e.on === 'rest:-1' && up >= 0 && down < 0) down = i;
+      if (e.type === 'click' && e.on === 'rest:-1' && up >= 0 && alone < 0) alone = i;
     });
-    m.hold = up < 0 || down < 0 ? null : {
-      from: from, lift: ev[up].rest, tap: ev[down].rest, after: await rest(), gap: ev[down].at - ev[up].at,
-      clicks: ev.slice(up, down).filter(function (e) { return e.type === 'click' && e.on === 'rest:1'; }).length
+    var key = await t.eval(function () { return window.__step.key; });
+    m.hold = up < 0 || alone < 0 || !key ? null : {
+      from: from, lift: ev[up].rest, click: key.click, key: key.after, gap: ev[alone].at - ev[up].at,
+      clicks: ev.slice(up, alone).filter(function (e) { return e.type === 'click' && e.on === 'rest:1'; }).length
     };
     m.holdEvents = ev.map(function (e) { return e.type + (e.on ? ' ' + e.on : ''); }).join(', ');
 
@@ -509,6 +525,29 @@ async function steppers(env, o) {
     await sleep(150);
     m.off.reader = await rest();
 
+    // TAP: + held and slid away once more, and − tapped at once, within the hold's time: the tap's own press of
+    // a finger forgets the hold, so its click is a press
+    before = await rest();
+    await events();
+    await t.touch.down(plus.x, plus.y);
+    await sleep(900);
+    await t.touch.move(plus.x - 60, plus.y);
+    await t.touch.move(plus.x - 150, plus.y);
+    await t.touch.up();
+    await t.touch.tap(minus.x, minus.y, 40);
+    await sleep(300);
+    ev = await events();
+    var end = -1, down = -1;
+    ev.forEach(function (e, i) {
+      if ((e.type === 'pointercancel' || e.type === 'pointerup') && e.on === 'rest:1' && end < 0) end = i;
+      if (e.type === 'pointerdown' && e.on === 'rest:-1' && end >= 0 && down < 0) down = i;
+    });
+    m.tap = end < 0 || down < 0 ? null : {
+      from: before, held: ev[down].rest, after: await rest(), gap: ev[down].at - ev[end].at, ended: ev[end].type,
+      clicks: ev.slice(end, down).filter(function (e) { return e.type === 'click'; }).length
+    };
+    m.tapEvents = ev.map(function (e) { return e.type + (e.on ? ' ' + e.on : ''); }).join(', ');
+
     // SIZE again on the narrowest phone (320 x 568), two rounds and then one
     await t.page.setViewportSize({ width: 320, height: 568 });
     await sleep(400);
@@ -520,7 +559,7 @@ async function steppers(env, o) {
     return m;
   } finally { await t.close(); }
 }
-/** What `steppers` measured, check by check: { size, live, lift, tap, off, errors }, each { ok, detail }. */
+/** What `steppers` measured, check by check: { size, live, lift, key, tap, off, errors }, each { ok, detail }. */
 function stepOk(m) {
   function few(list) { return list.slice(0, 3).join('; ') + (list.length > 3 ? '; and ' + (list.length - 3) + ' more' : ''); }
   var small = [], rows = [];
@@ -538,15 +577,18 @@ function stepOk(m) {
               ['rounds:-1', 'long-out + rounds-out', '1 min / 1 / Off'], ['rounds:-1', 'nothing', '1 min / 1 / Off'], ['rounds:1', 'long-out + rounds-out', '1 min / 2 / 2 min'],
               ['long:-1', 'long-out', '1 min / 2 / 1 min'], ['long:-1', 'long-out', '1 min / 2 / Off'], ['long:-1', 'nothing', '1 min / 2 / Off']];
   var wrong = m.live.filter(function (q, i) { return !want[i] || q.join('|') !== want[i].join('|'); });
-  var h = m.hold, f = m.off;
+  var h = m.hold, f = m.off, p = m.tap;
   return {
     size: { ok: widths === '390/1,390/2,320/2,320/1' && !small.length && !rows.length,
             detail: few(small.concat(rows)) || 'all six ' + b0.w + ' x ' + b0.h + ' px, the rows ' + m.size[0].rows.join(', ') + ' px high (' + widths + ')' },
     live: { ok: m.live.length === want.length && !wrong.length,
             detail: few(wrong.map(function (q) { return q[0] + ' wrote ' + q[1] + ' (' + q[2] + ')'; })) || m.live.length + ' steps, each wrote what it changed' },
-    lift: { ok: !!h && h.lift >= h.from + 3 && h.clicks === 1 && h.tap === h.lift,
-            detail: h ? h.from + ' min, ' + h.lift + ' as the finger lifted, ' + h.tap + ' after its click (' + h.clicks + ' of them)' : 'no lift and tap seen: ' + m.holdEvents },
-    tap: { ok: !!h && h.after === h.tap - 1, detail: h ? h.tap + ' min, ' + h.after + ' after a tap on − ' + h.gap + ' ms after the lift' : 'no lift and tap seen: ' + m.holdEvents },
+    lift: { ok: !!h && h.lift >= h.from + 3 && h.clicks === 1 && h.click === h.lift,
+            detail: h ? h.from + ' min, ' + h.lift + ' as the finger lifted, ' + h.click + ' after its click (' + h.clicks + ' of them)' : 'no lift, click and press seen: ' + m.holdEvents },
+    key: { ok: !!h && h.key === h.click - 1,
+           detail: h ? h.click + ' min, ' + h.key + ' after a click alone on − ' + h.gap + ' ms after the lift' : 'no lift, click and press seen: ' + m.holdEvents },
+    tap: { ok: !!p && p.held > p.from && p.clicks === 0 && p.after === p.held - 1,
+           detail: p ? p.from + ' min, ' + p.held + ' held (it ended with ' + p.ended + ', ' + p.clicks + ' clicks), ' + p.after + ' after a tap on − ' + p.gap + ' ms later' : 'no hold\'s end and tap seen: ' + m.tapEvents },
     off: { ok: f.held > f.from && f.clicks === 0 && f.enter === f.held - 1 && f.space === f.held - 2 && f.reader === f.held - 3,
            detail: f.from + ' min, ' + f.held + ' held (it ended with ' + f.ended + ', ' + f.clicks + ' clicks); ' + ((STEP_LIFT + 200) / 1000) + ' s on, Enter on −: ' + f.enter +
                    ', Space: ' + f.space + ', a click alone: ' + f.reader },
@@ -559,9 +601,10 @@ async function testStep(s, env) {
   s.check('STEP: a step writes only the value it changed, once (a live value is read aloud whenever it is written): the rest\'s, the rounds\' or the long break\'s alone; the long break\'s too where Rounds turns it off or back on; nothing at the end of a range',
           v.live.ok, v.live.detail);
   s.check('STEP: the click that ends a hold steps no further', v.lift.ok, v.lift.detail);
-  s.check('STEP: ... and a tap straight after the hold is one step', v.tap.ok, v.tap.detail);
+  s.check('STEP: ... and it is one click: a press with no finger before it (a key, a screen reader), straight after it, is one step', v.key.ok, v.key.detail);
   s.check('STEP: after a hold that ends off the button (the finger slid away, no click follows), the next press from a keyboard (Enter, then Space) and from a screen reader (a click alone) each step as usual',
           v.off.ok, v.off.detail);
+  s.check('STEP: ... and after such a hold a tap at once is one step', v.tap.ok, v.tap.detail);
   s.check('STEP: no page or console errors', v.errors.ok, v.errors.detail);
 
   // the controls: each a copy with one thing broken, which must fail its check
@@ -580,14 +623,16 @@ async function testStep(s, env) {
   await control('a copy that writes all three values at every step (as up to 1.25.0) is found out', 'live', 'app.js',
                 [['if (out.textContent !== text) out.textContent = text;', 'out.textContent = text;']]);
   await control('a copy that forgets a hold at once steps again at its lift', 'lift', 'app.js', [['var STEP_LIFT = 700;', 'var STEP_LIFT = 0;']]);
-  await control('a copy whose press of a finger does not forget the hold before it loses the tap after it', 'tap', 'app.js',
+  await control('a copy whose click does not forget the hold (every click within the hold\'s time is taken for its lift) loses a key pressed straight after the lift', 'key', 'app.js',
+                [['var lift = performance.now() - stepHeldAt < STEP_LIFT;\n    stepHeldAt = -1e9;', 'var lift = performance.now() - stepHeldAt < STEP_LIFT;']]);
+  await control('a copy whose press of a finger does not forget the hold before it loses a tap straight after a hold that ended off the button', 'tap', 'app.js',
                 [['clearTimeout(stepTimer);\n    stepHeldAt = -1e9;', 'clearTimeout(stepTimer);']]);
   // (1.25.0's flag: set by a held step, cleared by the next press of a finger or the next click)
   await control('a copy that remembers a hold by a flag until the next click (as up to 1.25.0) loses the next press from a keyboard', 'off', 'app.js',
                 [['var stepTimer = 0, stepHeldAt = -1e9;', 'var stepTimer = 0, stepRan = false;'],
                  ['clearTimeout(stepTimer);\n    stepHeldAt = -1e9;', 'clearTimeout(stepTimer);\n    stepRan = false;'],
                  ['stepHeldAt = performance.now(); stepDraft(b);', 'stepRan = true; stepDraft(b);'],
-                 ['if (!b || performance.now() - stepHeldAt < STEP_LIFT) return;', 'if (!b || stepRan) { stepRan = false; return; }']]);
+                 ['var lift = performance.now() - stepHeldAt < STEP_LIFT;\n    stepHeldAt = -1e9;', 'var lift = stepRan;\n    stepRan = false;']]);
 }
 
 /* ---------------------------------------------------------------------- */

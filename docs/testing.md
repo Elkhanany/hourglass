@@ -810,17 +810,20 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   with two, in rows of 52 px; a step writes only the live value it changed,
   once (every write under `#seq` is counted: the long break's too where a
   step on Rounds turns it off or back on, and nothing at the end of a
-  range); the click that ends a hold steps no further, and a tap straight
-  after the hold is one step; after a hold that ends off the button (the
-  finger slid away, and no click follows), the next press from a keyboard
-  (Enter, then Space) and from a screen reader (a click alone) each step as
-  usual. Each has its control, a copy with one thing broken handed to the
-  page in place of the file: a style sheet with the buttons 40 px high, one
-  with the rows padded as before (56 px), an `app.js` that writes all three
-  values at every step, one that forgets a hold at once, one whose press of
-  a finger does not forget the hold before it, and one with the flag that
-  1.25.0 had. The 1.25.0 tree itself (`--root`) fails the size, the values
-  and the press after the hold. From 1.25.0 the
+  range); the click that ends a hold steps no further, and it is one click:
+  a click alone in the page's next turn after it (a key or a screen reader
+  pressed straight after the lift) is one step; after a hold that ends off
+  the button (the finger slid away, and no click follows), the next press
+  from a keyboard (Enter, then Space) and from a screen reader (a click
+  alone), 0.9 s on, each step as usual, and a tap at once after such a hold
+  is one step. Each has its control, a copy with one thing broken handed to
+  the page in place of the file: a style sheet with the buttons 40 px high,
+  one with the rows padded as before (56 px), an `app.js` that writes all
+  three values at every step, one that forgets a hold at once, one whose
+  click does not forget the hold, one whose press of a finger does not
+  forget the hold before it, and one with the flag that 1.25.0 had. The
+  1.25.0 tree itself (`--root`) fails the size, the values and the press
+  after the hold. From 1.25.0 the
   rest stands still (no turn at a work's end, its sand below, only the clock
   counting it) and a sequence may end on a long break: `app-sequence`'s
   cases were rewritten for that with the same precision (the bowl and the
