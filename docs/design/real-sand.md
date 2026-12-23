@@ -116,8 +116,9 @@ whole file that held `import()`. So at boot, only with the setting
 `'gpu' in navigator`, it appends `<script type="module"
 src="./realsand/boot.mjs">` (`loadRealSand`). `boot.mjs` imports the adapter
 and calls `Hourglass.attachRealSand(RealSand, BUILD)`. `attachRealSand`
-refuses a build other than its own `REALSAND_BUILD` (the note says Real sand
-is updating, the CPU sand runs this launch, the setting is kept), and
+refuses a build other than its own `REALSAND_BUILD` (the state is
+`updating`, kept for the report; until 1.22.0 the row's note said Real sand
+is updating; the CPU sand runs this launch, the setting is kept), and
 otherwise starts the engine (`startReal`): `RealSand.create(...)`, `start()`
 (section 10.1), `adopt()` (section 7.8). Once the engine is ready the next
 quiet frame hands the sand over (`handover`).
@@ -158,8 +159,9 @@ in `lab/sand/main.mjs`. A page fetches its shaders once (one shader library
 per base URL), so a rebuild after a lost device, or a retried start, compiles
 the sources the page started with, never a newer copy a new release's worker
 has put in the cache meanwhile. Shaders of another build than the modules
-fail the start with the code `stamp`: the note says Real sand is updating,
-and it is not counted as a failure. As belt and braces, the lab, which
+fail the start with the code `stamp`: the state is `updating` (the row's
+note said Real sand is updating, until 1.22.0), and it is not counted as a
+failure. As belt and braces, the lab, which
 holds the stamp it expects, says so in its status line, with both stamps,
 should an engine of another build reach it, and its Copy results prints both
 stamps. (Until 1.10.0 it also dropped the engine from the app's caches and
@@ -1097,8 +1099,8 @@ meanwhile.
   the dead device's work fails first (`compile`, `selftest`) or is never
   answered; it is never counted as a failure, and its retry waits for the
   session's rule (30 s after the loss).
-- **A stamp of another build:** the note says Real sand is updating; not
-  counted.
+- **A stamp of another build:** the state is `updating` (the row's note
+  said Real sand is updating, until 1.22.0); not counted.
 - **Anything else:** the CPU sand this session, the setting kept, the
   report says why (the row's note did until 1.22.0), and the next launch
   tries again; after three launches in a row it stops trying until another
