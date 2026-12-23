@@ -16,11 +16,13 @@
  *             button shown; and the bars at 390 x 600, where a pill is drawn 34 px high
  *   TUNE      every control of Tune's four tabs, each brought to the middle of its tab: the tabs
  *             and Close, the swatches, the choices, the switches' rows, the sliders, the quick
- *             durations, the reset link (the breathing pace on, an ambience chosen and fading
- *             out: their rows show)
+ *             durations, the version line (a button), the reset link (the breathing pace on, an
+ *             ambience chosen and fading out: their rows show)
  *   DIAL      the Custom sheet: Close, the dial's four arrows, Set (its three steppers of rest,
  *             rounds and the long break are left to the Custom sheet's own checks)
  *   PATTERNS  the Patterns sheet: Close, every row's name and "?"
+ *   ENGINE    the sand engine's view, which the version line opens: Close, "Try again" and "Copy
+ *             the report" (three failed starts saved, so that "Try again" shows)
  *   SHARED    no area is another control's as well, but the 2 px between two of the top bar's
  *             buttons, which stand 42 px apart
  *   LABEL     in a browser of an iPhone's shape (a touch screen, no navigator.vibrate) every
@@ -39,8 +41,9 @@
  *   controls  SAME: a chip made 44 px high itself, and the chip's swatch drawn 1 px aside (which
  *             no box shows), each fail it;
  *             without "Touch targets" (the style sheet as it was to 1.25.0) the pills, the chip,
- *             the top buttons, each Close, the dial's arrows, the reset link and the two short
- *             sliders are under 44 px again, and the two clicks beside the pills choose nothing
+ *             the top buttons, each Close, the dial's arrows, the version line, the reset link
+ *             and the two short sliders are under 44 px again, and the two clicks beside the
+ *             pills choose nothing
  *
  * No height is under 44 px, and no width but the six quick pills': six of 44 do not fit a 390 px
  * row with Patterns and Custom beside them.
@@ -67,6 +70,8 @@ var CONTROLS = 'button, input[type="range"], input[type="color"], label.row, #re
 var LEFT_OUT = '.stepper button';
 // a state in which Tune shows all it can: the breathing pattern's row, the ambience's level and its fade
 var SHOWN = { breath: true, ambience: 'rain', ambFade: 300000, muted: true };
+// the sand engine's build, with which three failed starts are saved for ENGINE (with another build they would be forgotten)
+var ENGINE_BUILD = (/export const BUILD = '([^']+)'/.exec(fs.readFileSync(path.join(__dirname, '..', '..', 'realsand', 'build.mjs'), 'utf8')) || [])[1];
 
 /* ---- the page's side: one control's area, by the page's own hit test -------------------- */
 function pageSide(a) {
@@ -287,12 +292,33 @@ async function areas(s, env, want) {
   var c = await measured(env, { routes: [untargeted(env)] });
   var under = wrong(c.bars.concat(c.tune, c.dial, c.patterns)).map(function (x) { return x.name; });
   var must = ['#btn-theme', '#btn-look', '#btn-zen', '#btn-mute', '#pill-patterns', '#pill-custom', '#sheet-settings .icon-btn.sheet-close', '#sheet-custom .icon-btn.sheet-close',
-    '#sheet-patterns .icon-btn.sheet-close', '#sheet-custom [step=min:+1]', '#sheet-custom [step=min:-1]', '#sheet-custom [step=sec:+5]', '#sheet-custom [step=sec:-5]', '#tune-reset', '#volume', '#amb-level']
+    '#sheet-patterns .icon-btn.sheet-close', '#sheet-custom [step=min:+1]', '#sheet-custom [step=min:-1]', '#sheet-custom [step=sec:+5]', '#sheet-custom [step=sec:-5]', '#version-line', '#tune-reset', '#volume', '#amb-level']
     .concat([0, 1, 2, 3, 4, 5].map(function (k) { return '#durations [quick=' + k + ']'; }));
   var missed = must.filter(function (n) { return under.indexOf(n) < 0; }), more = under.filter(function (n) { return must.indexOf(n) < 0; });
   s.check('... and without the style sheet\'s "Touch targets" (as to 1.25.0) the ' + must.length + ' controls drawn smaller are under 44 px again, and only they (control: ' +
     wrong(c.bars.concat(c.tune, c.dial, c.patterns)).slice(0, 8).map(function (x) { return x.name + ' ' + x.w + ' x ' + x.h; }).join(', ') + ', ...)',
     missed.length === 0 && more.length === 0, 'not under: ' + missed.join(', ') + '; under as well: ' + more.join(', '));
+}
+
+/* ---- ENGINE: the sand engine's view --------------------------------------------------------- */
+/** The view opened by the version line, three failed starts saved so that "Try again" shows: its controls, measured. */
+async function engineAreas(env, routes) {
+  var t = await opn(env, { storage: { realSand: true, realSandFails: 3, realSandWhy: 'its self-test failed', realSandBuild: ENGINE_BUILD }, routes: routes });
+  try {
+    await sleep(900);
+    await tune.tap(t, '#version-line');
+    await sleep(1000);
+    return { list: await all(t, '#sheet-engine'), errors: t.errors.slice() };
+  } finally { await t.close(); }
+}
+async function engineCase(s, env) {
+  var m = await engineAreas(env), got = m.list.map(function (x) { return x.name; }).sort().join(', ');
+  judge(s, 'ENGINE: the sand engine\'s view, opened by the version line with three failed starts saved: its Close, "Try again" and "Copy the report" each take a tap over 44 px or more of height and of width', m.list, 3);
+  s.check('ENGINE: those three are the view\'s controls (' + got + '), and no page errors while they were measured',
+    got === '#engine-again, #engine-copy, #sheet-engine .icon-btn.sheet-close' && m.errors.length === 0, got + ' ' + m.errors.slice(0, 2).join(' | '));
+  var c = await engineAreas(env, [untargeted(env)]), under = wrong(c.list).map(function (x) { return x.name; });
+  s.check('... and without "Touch targets" its Close is under 44 px again, and only it (control: ' + wrong(c.list).map(says).join('; ') + ')',
+    under.join() === '#sheet-engine .icon-btn.sheet-close', 'under: ' + under.join(', '));
 }
 
 /* ---- LABEL: an iPhone's finger lands on the control's label -------------------------------- */
@@ -427,6 +453,7 @@ async function sameCase(s, env) {
   }
   try {
     if (['BARS', 'TUNE', 'DIAL', 'PATTERNS', 'SHARED'].some(want)) await run('BARS, TUNE, DIAL, PATTERNS, SHARED', function () { return areas(s, env, want); });
+    if (want('ENGINE')) await run('ENGINE', function () { return engineCase(s, env); });
     if (want('LABEL')) await run('LABEL', function () { return labelCase(s, env); });
     if (want('SAME')) await run('SAME', function () { return sameCase(s, env); });
   } finally {

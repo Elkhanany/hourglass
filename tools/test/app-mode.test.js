@@ -1585,67 +1585,107 @@ async function standaloneCase(s, env) {
     !!c && c.app[3] > c.h && c.panel > c.h, c ? 'app ' + c.app.join(',') + ' of ' + c.w + 'x' + c.h + ', bar to ' + c.panel : 'git show failed: the commit is not in this clone');
 }
 
-/* ---- the readout under the version line (1.20.2) -------------------------------------------- */
-async function measuresCase(s, env) {
-  var t = await opn(env, { storage: { background: 'light' }, viewport: { width: 393, height: 852 } });
+/* ---- the page's measures, in the sand engine's view (1.20.2; until 1.26.0 a line at the tab's foot) ---- */
+// The measures are the last thing in the view that the version line opens (app.js, "The sand
+// engine's view"). Until 1.26.0 a tap on the version line showed them for 8 s in a line of their
+// own at the foot of the Sand tab.
+var ENGINE_BUILD = (/export const BUILD = '([^']+)'/.exec(fs.readFileSync(path.join(__dirname, '..', '..', 'realsand', 'build.mjs'), 'utf8')) || [])[1];
+/** The version line tapped, and the view once it stands (false: no view came). */
+async function engineView(t) {
+  await tune.tap(t, '#version-line');
+  var came = await t.page.waitForFunction(function () { var s = document.getElementById('sheet-engine'); return !!s && !s.hidden && s.classList.contains('open'); }, null, { timeout: 4000 }).then(function () { return true; }, function () { return false; });
+  await sleep(700);
+  return came;
+}
+/** The view opened at 393 x 852 in the light look: what its measures say, against the page's own, and what else the tap left behind. */
+async function measuresRead(env, routes) {
+  var t = await opn(env, { storage: { background: 'light' }, viewport: { width: 393, height: 852 }, routes: routes });
   try {
     await sleep(700);
     await tune.open(t);
-    var before = await t.eval(function () { return !!document.getElementById('measures-line'); });
-    await tune.tap(t, '#version-line');
-    await sleep(200);
+    var before = await t.eval(function () { return { line: !!document.getElementById('measures-line'), foot: window.__sandFoot().length }; });
+    var came = await engineView(t);
     var m = await t.eval(function () {
-      var l = document.getElementById('measures-line'), v = document.getElementById('version-line'), a = document.getElementById('about-open'), r = document.getElementById('app').getBoundingClientRect();
+      var l = document.getElementById('engine-measures'), b = l && l.closest('.engine-body'), r = document.getElementById('app').getBoundingClientRect(), box = l && l.closest('[data-block]');
       var want = 'screen ' + screen.width + '×' + screen.height + ' · window ' + innerWidth + '×' + innerHeight + ' · root ' + document.documentElement.clientHeight +
         ' · visual ' + Math.round(visualViewport.height * 10) / 10 + ' · insets 0 0 0 0 · standalone no · bar default · dpr ' + Math.round(devicePixelRatio * 10) / 10 +
         ' · app 0,0 ' + r.width + '×' + r.height;
-      return { text: l && l.textContent, want: want, shown: !!l && !l.hidden && l.getBoundingClientRect().height > 0, after: !!l && !!a && v.nextElementSibling === a && a.nextElementSibling === l,
-               size: l ? parseFloat(getComputedStyle(l).fontSize) : 0, stored: Object.keys(localStorage).join(',') };
+      return { text: l ? l.textContent : null, want: want, shown: !!l && l.getBoundingClientRect().height > 0, last: !!box && !!b && b.lastElementChild === box && box.lastElementChild === l,
+        size: l ? parseFloat(getComputedStyle(l).fontSize) : 0, select: l ? getComputedStyle(l).userSelect : null,
+        foot: window.__sandFoot(), line: !!document.getElementById('measures-line'), stored: Object.keys(localStorage).join(',') };
     });
-    await sleep(5000);
-    var mid = await t.eval(function () { var l = document.getElementById('measures-line'); return !!l && !l.hidden; });
-    await sleep(3500);
-    var gone = await t.eval(function () { var l = document.getElementById('measures-line'); return !l || l.hidden; });
-    s.check('MEASURES: a tap on the version line shows one small line at the tab\'s foot, under the way to the About sheet, which stays right under the version line (nothing under the finger moves): the page\'s measures exactly (' + m.text + '), still there 5 s later and gone by 8.7 s; nothing more is stored',
-      !before && m.shown && m.after && m.text === m.want && m.size <= 11 && mid && gone && m.stored === 'hourglass.settings.v1', JSON.stringify(m) + ' mid ' + mid + ' gone ' + gone);
+    // the view closed, the window made 30 px narrower, the view opened again: the measures of that moment
+    var again = null;
+    if (came) {
+      await t.page.tap('#sheet-engine .sheet-close');
+      await sleep(900);
+      await t.page.setViewportSize({ width: 363, height: 852 });
+      await sleep(400);
+      await engineView(t);
+      again = await t.eval(function () { var l = document.getElementById('engine-measures'); return { text: l ? l.textContent : null, window: 'window ' + innerWidth + '×' + innerHeight }; });
+    }
+    return { before: before, came: came, m: m, again: again };
   } finally { await t.close(); }
-  // in sight (1.22.0): on a small phone (a home-screen app's, its layout viewport 59 px short at the bottom: GROUND)
-  // the version line is reached with Tune scrolled to its foot, and the line
-  // shown is brought into the scroller's view (control: app.js without that, where it shows below the foot).
-  // The new line is put under the way to the About sheet, the last thing in the tab; Tune is scrolled until the
-  // version line is the last thing in sight, the link and the new line's place both below the foot.
-  var seen = await measuresSeen(env), unseen = await measuresSeen(env, [routed(env, 'app.js', function (src) {
-    var o = src.replace("    if (m.scrollIntoView) m.scrollIntoView({ block: 'nearest' });", ''); if (o === src) throw new Error('app-mode: the readout\'s scroll is not in app.js'); return o; })]);
-  s.check('MEASURES: at 375 x 667, the layout viewport ' + SHORT + ' px short, Tune scrolled until the version line is the last thing in sight (what stands under it below the foot), the line shown at the tab\'s foot is in sight in the sheet\'s scroller, whole',
-    seen.whole, JSON.stringify(seen));
-  s.check('... and with app.js not bringing it into view it is below the scroller\'s foot (control)', unseen.shown && !unseen.whole, JSON.stringify(unseen));
 }
-/** Tune open on a small phone, scrolled until the version line is the last thing in sight, the version line tapped: where the readout is against its scroller. */
+function measuresOk(r) {
+  var m = r.m;
+  return r.came && !r.before.line && r.before.foot === 0 && m.shown && m.last && m.text === m.want && m.size <= 13 && m.select === 'text' && m.foot.length === 0 && !m.line &&
+    m.stored === 'hourglass.settings.v1' && !!r.again && r.again.text !== m.text && r.again.text.indexOf(r.again.window) > 0;
+}
+/** The view at 320 x 568 with the most it can have to say (three failed starts saved): where its measures are once it is scrolled to its end. */
 async function measuresSeen(env, routes) {
-  var t = await opn(env, { storage: { background: 'light' }, viewport: { width: 375, height: 667 }, routes: [shortView(env, 'bottom')].concat(routes || []) });
+  var t = await opn(env, { storage: { background: 'light', realSand: true, realSandFails: 3, realSandWhy: 'the sand engine could not be loaded', realSandBuild: ENGINE_BUILD },
+    viewport: { width: 320, height: 568 }, routes: routes });
   try {
     await sleep(700);
-    await tune.open(t);
-    await sleep(300);
-    await t.eval(function () {
-      var v = document.getElementById('version-line'), e = v.parentNode;
-      while (e && e !== document.body && !(e.scrollHeight > e.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(e).overflowY))) e = e.parentNode;
-      window.__scroller = e;
-      if (e) {
-        e.scrollTop = e.scrollHeight;
-        e.scrollTop -= Math.max(0, e.getBoundingClientRect().bottom - v.getBoundingClientRect().bottom);   // (the version line's foot at the view's)
-      }
-    });
-    await sleep(300);
-    await t.eval(function () { document.getElementById('version-line').click(); });
-    await sleep(900);
-    return await t.eval(function () {
-      var l = document.getElementById('measures-line'), e = window.__scroller;
-      if (!l || !e) return { shown: false, scroller: !!e };
-      var r = l.getBoundingClientRect(), b = e.getBoundingClientRect();
-      return { shown: !l.hidden, line: [Math.round(r.top), Math.round(r.bottom)], view: [Math.round(b.top), Math.round(b.bottom)], whole: !l.hidden && r.top >= b.top - 0.5 && r.bottom <= b.bottom + 0.5 };
-    });
+    var came = await engineView(t);
+    return await t.eval(function (came) {
+      var s = document.getElementById('sheet-engine'), b = s && s.querySelector('.engine-body'), l = document.getElementById('engine-measures'), c = s && s.querySelector('.sheet-close');
+      if (!came || !b || !l) return { came: came, whole: false };
+      var long = b.scrollHeight - b.clientHeight;
+      b.scrollTop = b.scrollHeight;
+      var r = l.getBoundingClientRect(), v = b.getBoundingClientRect(), k = c.getBoundingClientRect(), a = document.getElementById('engine-again');
+      return { came: came, again: !!a && a.getClientRects().length > 0, longer: Math.round(long), line: [Math.round(r.top), Math.round(r.bottom)], view: [Math.round(v.top), Math.round(v.bottom)],
+        close: [Math.round(k.top), Math.round(k.bottom)], window: innerHeight,
+        whole: r.height > 0 && r.top >= v.top - 0.5 && r.bottom <= v.bottom + 0.5 && r.bottom <= innerHeight && k.top >= 0 };
+    }, came);
   } finally { await t.close(); }
+}
+/** Every text of the view, in a state with all it can show (three failed starts saved), each with its contrast, in `look`. */
+async function engineInks(env, look, routes) {
+  var t = await opn(env, { storage: { background: look, realSand: true, realSandFails: 3, realSandWhy: 'the sand engine could not be loaded', realSandBuild: ENGINE_BUILD },
+    viewport: { width: 393, height: 852 }, routes: routes });
+  try {
+    await sleep(700);
+    if (!(await engineView(t))) return [];
+    await settled(t);
+    return (await contrasts(t, '#sheet-engine')).map(function (x) { x.where = look; return x; });
+  } finally { await t.close(); }
+}
+async function measuresCase(s, env) {
+  var r = await measuresRead(env);
+  s.check('MEASURES: a tap on the version line opens the sand engine\'s view, and the last thing in it is the page\'s measures exactly (' + r.m.text + '), small, in words that can be selected; ' +
+    'nothing appears at the Sand tab\'s foot (until 1.26.0 a line came under the way to the About sheet for 8 s); opened again in a window 30 px narrower the view says that window\'s (' + (r.again ? r.again.window : 'not read') + '); nothing more is stored',
+    measuresOk(r), JSON.stringify(r));
+  var blank = await measuresRead(env, [routed(env, 'app.js', function (src) { return src.replace("      box.querySelector('.engine-measures').textContent = measures();", "      box.querySelector('.engine-measures').textContent = '';"); })]);
+  s.check('... and with app.js leaving the measures out of the view the same check fails (control)', blank.came && !measuresOk(blank) && !blank.m.text, JSON.stringify(blank.m));
+  // in sight: on the smallest phone, in the state with the most to say, the view is longer than the
+  // screen has room for; its body scrolls, and at its end the measures are whole (control: a page
+  // whose view's body is not the sheet's scrolling body, where they lie below the screen's foot)
+  var seen = await measuresSeen(env), unseen = await measuresSeen(env, [routed(env, 'index.html', function (src) {
+    return src.replace('<div class="sheet-body about-body engine-body"', '<div class="about-body engine-body"'); })]);
+  s.check('MEASURES: at 320 x 568, three failed starts saved ("Try again" shown), the view has ' + seen.longer + ' px more to say than it has room for: scrolled to its end, the measures are in sight whole, above the screen\'s foot, and the view\'s close button is still in sight',
+    seen.came && seen.again && seen.longer > 40 && seen.whole, JSON.stringify(seen));
+  s.check('... and on a page whose view does not scroll they lie below the screen\'s foot (control)', unseen.came && !unseen.whole && unseen.line[1] > unseen.window, JSON.stringify(unseen));
+  // the view's inks: every text 4.5 to 1 or more against its ground, in both looks
+  var inks = (await engineInks(env, 'light')).concat(await engineInks(env, 'dark')), lowInk = under(inks, 4.5);
+  var names = inks.map(function (x) { return x.text; });
+  s.check('MEASURES: every text of the view (its title, both sentences, the figures and their names, both buttons, the headings, the small words and the measures) stands 4.5 to 1 or more against its ground in both looks (' +
+    inks.length + ' texts; the lowest ' + lowest(inks) + ')',
+    inks.length >= 30 && lowInk.length === 0 && ['Sand engine', 'Try again', 'Copy the report', 'Reason'].every(function (w) { return names.indexOf(w) >= 0; }), named(lowInk));
+  var pale = routed(env, 'styles.css', function (src) { return src + '\n.engine-body .engine-note, .engine-body .engine-measures { color: rgba(128, 128, 128, 0.55) !important; }\n'; });
+  var pinks = (await engineInks(env, 'light', [pale])).concat(await engineInks(env, 'dark', [pale]));
+  s.check('... and with the view\'s small words in a paler grey the same measure finds them under 4.5 to 1 (control)', under(pinks, 4.5).length >= 4, named(under(pinks, 4.5)));
 }
 
 async function pillsCase(s, env) {

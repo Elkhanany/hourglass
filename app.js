@@ -91,6 +91,7 @@
   var durations = $('durations'), pillCustom = $('pill-custom'), customLabel = $('custom-label'), pillPatterns = $('pill-patterns');
   var scrim = $('scrim'), sheetSettings = $('sheet-settings'), sheetCustom = $('sheet-custom');
   var sheetAbout = $('sheet-about'), aboutOpen = $('about-open');
+  var sheetEngine = $('sheet-engine');
   var toastEl = $('toast'), veil = $('veil'), btnZen = $('btn-zen'), optTilt = $('opt-tilt');
 
   /* ======================================================================
@@ -3090,8 +3091,8 @@
     // Said while Tune is open, it would lie on the rows it is about: there it sits just above
     // the sheet, its lower edge 4 px over the sheet's top, in the gap under the glass's neck (and
     // goes when the sheet goes). Where the sheet leaves no room above it (a phone on its side),
-    // at the top of the screen.
-    var y = sheetOpen === sheetSettings ? sheetSettings.offsetTop - 4 : 0, st = toastEl.style;
+    // at the top of the screen. The same over the sand engine's view ("Copied" would lie on its words).
+    var y = sheetOpen && (sheetOpen === sheetSettings || sheetOpen === sheetEngine) ? sheetOpen.offsetTop - 4 : 0, st = toastEl.style;
     toastEl.classList.toggle('high', y > 0);
     toastEl.classList.toggle('up', !!high && !(y > 0));
     st.top = st.bottom = '';
@@ -4241,6 +4242,13 @@
       if (tuneBody) tuneBody.scrollTop = about.back;     // (a browser may forget how far a sheet put away was scrolled)
       tuneEdges();
     }
+    // ... and the sand engine's view the same way, the focus on the version line
+    if (el === sheetEngine && !instant) {
+      tuneOpening();
+      openSheet(sheetSettings, btnSettings, engineOpen);
+      if (tuneBody) tuneBody.scrollTop = engine.back;
+      tuneEdges();
+    }
   }
   scrim.addEventListener('click', function () { closeSheet(); });
   var closers = document.querySelectorAll('.sheet-close');
@@ -5357,12 +5365,15 @@
    *  takes over between two frames (handover): `sim` becomes the GPU sand,
    *  which has every member of the CPU Sim this script uses, and the two
    *  canvases cross-fade. Any failure gives the CPU sand back in the same
-   *  frame, the clock untouched. Which sand runs shows only in the Sand
+   *  frame, the clock untouched. Which sand runs shows in the Sand
    *  tab's colophon, "on the graphics chip" (#sim-where) while Real sand
-   *  runs, and in a takeover's toast ("Real sand paused: ..."); nothing
-   *  on the page says why the classic sand stands in (until 1.22.1 a line
-   *  at the foot of Tune's Sand tab did): the state and its reason are
-   *  kept for the report (realReport, which ?debug=sand copies).
+   *  runs, and in a takeover's toast ("Real sand paused: ..."); why the
+   *  classic sand stands in is said in the sand engine's view, which the
+   *  version line opens (below, "The sand engine's view"; until 1.22.1 a
+   *  line at the foot of Tune's Sand tab said it, and from then to 1.26.0
+   *  nothing on the page did). The state and its reason are kept for that
+   *  view and for the report (realReport), which the view and ?debug=sand
+   *  copy.
    *  The setting realSand stays, as a hidden switch: false (set only by
    *  the tests, which run the classic sand, or by an edit of the storage)
    *  loads nothing and says nothing; version 3 of the settings turned it
@@ -5381,9 +5392,10 @@
    *      for the session, and the next launch tries again. Nor is one in
    *      a browser where Real sand has run before (realRan, from 1.23.1):
    *      a pause for that launch;
-   *    - anything else at start: the CPU sand this session, the report
-   *      says why; the next launch tries again, and after three launches
-   *      in a row that failed it stops trying until another engine build;
+   *    - anything else at start: the CPU sand this session, the view and
+   *      the report say why; the next launch tries again, and after three
+   *      launches in a row that failed it stops trying until another engine
+   *      build, or until "Try again" is tapped in the view (engineAgain);
    *    - hidden, or the graphics chip reset, while it started: again once
    *      the page is in view (iOS keeps a home-screen app alive for days,
    *      so "the next launch" can be far off); after a reset, by the
@@ -5467,11 +5479,12 @@
   }
   /**
    * The state of Real sand (design 11; settings design 5.2, 5.5) and the reason given with it, kept
-   * for the report (realReport) alone: 'off' (the hidden switch), 'starting', 'on', and while the
-   * classic sand stands in 'na', 'failed', 'gaveup', 'updating', 'lost' and 'paused'. Nothing on the
-   * page says it (until 1.22.1 a line at the foot of the Sand tab did, with a link that copied the
-   * report after a failure); which sand runs shows only in the Sand tab's colophon, "on the graphics
-   * chip" while Real sand runs (#sim-where), and in a takeover's toast (onRealLost, the watchdog).
+   * for the sand engine's view (engineShow) and the report (realReport): 'off' (the hidden switch),
+   * 'starting', 'on', and while the classic sand stands in 'na', 'failed', 'gaveup', 'updating',
+   * 'lost' and 'paused'. Nothing in Tune itself says it (until 1.22.1 a line at the foot of the Sand
+   * tab did, with a link that copied the report after a failure); there, which sand runs shows only
+   * in the Sand tab's colophon, "on the graphics chip" while Real sand runs (#sim-where), and in a
+   * takeover's toast (onRealLost, the watchdog).
    * Grain and the crack sentence of Real motion are the classic sand's:
    * shown only while it is the sand that runs, or will run for the session.
    */
@@ -5482,6 +5495,7 @@
     if (grainRow) grainRow.hidden = gpu;
     if (grainChoice) grainChoice.hidden = gpu;
     if (tiltCrack) tiltCrack.hidden = gpu;
+    engineTold();                    // (the view, if it is open, says the new state)
   }
   /** The report to the clipboard, and a toast that says whether it went. */
   function copyReport() {
@@ -5676,6 +5690,7 @@
       app.classList.remove('real');
     }
     sandColophon();                  // (Tune may be open: its Sand tab says which sand runs)
+    engineTold();                    // (... or the sand engine's view)
     dirty = true;
   }
   /** The graphics chip is gone (design 7.9), or no longer answers (the watchdog: info.why). */
@@ -5763,16 +5778,23 @@
     dbgSand.el.appendChild(copy);
     app.appendChild(dbgSand.el);
   }
-  /** Everything a report needs: the device, the setting, the engine's figures and its log. */
+  /**
+   * Everything a report needs: the device, the setting, the engine's figures and its log; and the
+   * state of the sound's context (audio.context: 'none' until the first touch has made it, then the
+   * browser's own word, 'running', 'suspended', 'interrupted' or 'closed'), for telling a silent
+   * phone from a silent app.
+   */
   function realReport() {
-    var st = null;
+    var st = null, ctx = audio.ctx;
     try { st = realEng ? realEng.stats() : null; } catch (e) { st = String(e); }
     return JSON.stringify({
       at: new Date().toISOString(), ua: navigator.userAgent, standalone: !!navigator.standalone ||
         !!(window.matchMedia && window.matchMedia('(display-mode: standalone)').matches),
       build: REALSAND_BUILD, setting: settings.realSand, state: realState, why: realWhy, live: !!real,
+      fails: settings.realSandFails | 0,
       watchdog: realHangs.length, losses: realLossN, newDevices: realNews, na: !!settings.realSandNa, ran: realRan(),
       timer: { state: T.state, rem: Math.round(T.rem), durationMs: T.durationMs, total: sim.total, top: sim.nTop },
+      audio: { context: ctx ? String(ctx.state) : 'none', sampleRate: ctx ? ctx.sampleRate : null, muted: !!settings.muted },
       stats: st, log: realLogLines
     }, null, 1);
   }
@@ -5810,48 +5832,11 @@
    *  In the store app (bundled()) there is no worker and no offline copy:
    *  the line is the release and the app's own build, "Version 1.10.0 ·
    *  build 42" (data-state "bundled"), and nothing is asked.
+   *
+   *  This part makes the line's words and nothing more. The line itself is
+   *  a button, the way to the sand engine's view, and is made there
+   *  (versionButton, below): it takes whatever words it is given here.
    * ==================================================================== */
-  /**
-   * A tap on the version line shows, for 8 s, one quiet line at the tab's foot: the screen's size, the
-   * window's (innerWidth x innerHeight), the root's height (clientHeight), the visual viewport's,
-   * the safe-area insets as the page reads them (top right bottom left), whether it is a
-   * home-screen app (display-mode standalone), the status bar's style, the pixel ratio, and the
-   * app's own box (left,top width x height). What the screen shows, nothing kept or sent: for
-   * telling how a phone lays the page out (1.20.2).
-   */
-  var measuresTimer = 0;
-  function measures() {
-    var de = document.documentElement, vv = window.visualViewport, box = app.getBoundingClientRect();
-    var probe = document.createElement('div');
-    probe.style.cssText = 'position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;' +
-      'padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)';
-    document.body.appendChild(probe);
-    var cs = getComputedStyle(probe), ins = [cs.paddingTop, cs.paddingRight, cs.paddingBottom, cs.paddingLeft].map(function (v) { return Math.round(parseFloat(v) || 0); });
-    document.body.removeChild(probe);
-    var standalone = !!((window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || navigator.standalone);
-    var bar = document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]');
-    var r = function (v) { return Math.round(v * 10) / 10; };
-    return 'screen ' + screen.width + '×' + screen.height + ' · window ' + innerWidth + '×' + innerHeight + ' · root ' + de.clientHeight +
-      ' · visual ' + (vv ? r(vv.height) : '–') + ' · insets ' + ins.join(' ') + ' · standalone ' + (standalone ? 'yes' : 'no') +
-      ' · bar ' + (bar ? bar.getAttribute('content') : '–') + ' · dpr ' + r(window.devicePixelRatio || 1) +
-      ' · app ' + r(box.left) + ',' + r(box.top) + ' ' + r(box.width) + '×' + r(box.height);
-  }
-  function measuresLine(line) {
-    var m = $('measures-line');
-    if (!m) {
-      m = document.createElement('p');
-      m.id = 'measures-line';
-      m.className = 'colophon measures';
-      // under the way to the About sheet, which stands right under the version line: nothing under the finger moves
-      var over = aboutOpen && aboutOpen.parentNode === line.parentNode ? aboutOpen : line;
-      over.parentNode.insertBefore(m, over.nextSibling);
-    }
-    m.textContent = measures();
-    m.hidden = false;
-    if (m.scrollIntoView) m.scrollIntoView({ block: 'nearest' });   // (the version line is at the tab's foot: what comes under it may be out of sight)
-    clearTimeout(measuresTimer);
-    measuresTimer = setTimeout(function () { m.hidden = true; }, 8000);
-  }
   /** This page's release, "1.25.0": index.html's hourglass-version. The version line and the About sheet both read it here. */
   function pageVersion() {
     var meta = document.querySelector('meta[name="hourglass-version"]');
@@ -5861,9 +5846,8 @@
     var body = $('panel-sand') || (sheetSettings && sheetSettings.querySelector('.sheet-body'));
     if (!body) return;
     var mine = pageVersion();
-    var line = document.createElement('p');
+    var line = versionButton();
     line.id = 'version-line';
-    line.className = 'colophon version';
     line.textContent = 'Version ' + mine;
     line.setAttribute('data-state', 'asking');
     // (the last line of the tab but for the way to the About sheet, which stands under it)
@@ -5906,11 +5890,227 @@
       try { ctl.postMessage({ type: 'version' }, [ch.port2]); } catch (err) { clearTimeout(timer); show(null); }
     }
     ask();
-    line.addEventListener('click', function () { measuresLine(line); });
     // a worker that takes over meanwhile (the first install, or an update) is asked again, and so
     // is the worker each time Tune is opened
     if (sw && sw.addEventListener) sw.addEventListener('controllerchange', ask);
     if (btnSettings) btnSettings.addEventListener('click', ask);
+  }
+
+  /* ======================================================================
+   *  The sand engine's view
+   *
+   *  A sheet (#sheet-engine) of the About sheet's family, opened by the
+   *  version line, which is a button for it. It says on the page what until
+   *  1.26.0 only the report of ?debug=sand did, at an address an installed
+   *  app cannot open:
+   *    - which sand runs, and why: the state of Real sand and the reason
+   *      given with it (showReal), a sentence each, and what happens next;
+   *    - the engine's build, the times of its start, the heat guard's trips
+   *      and the graphics devices lost, each only where there is one;
+   *    - after a start that failed, and once three in a row have ended the
+   *      tries, "Try again" (engineAgain);
+   *    - "Copy the report" (copyReport);
+   *    - how this device lays the page out (measures: until 1.26.0 a tap on
+   *      the version line showed them for 8 s at the tab's foot).
+   *  Nothing is kept or sent. The view is a list of boxes (ENGINE), made the
+   *  first time it opens; those that say something of the engine are filled
+   *  each time it opens, and again when the state changes while it is open
+   *  (engineTold: after "Try again" it says how the new start went). Closed,
+   *  it gives way to Tune again, where it was left (closeSheet), as the
+   *  About sheet does.
+   * ==================================================================== */
+  // a state in the view's words: which sand runs, and what happens next
+  var ENGINE_SAYS = {
+    on: ['Real sand is running.', 'Every grain is simulated on this device\'s graphics chip.'],
+    starting: ['The classic sand is running while Real sand starts.', 'Real sand takes over by itself once it is ready.'],
+    off: ['The classic sand is running.', 'Real sand is switched off in the settings saved on this device.'],
+    na: ['The classic sand is running.', 'Real sand cannot run on this device for now. The app looks again after a software update, and in a week at the latest.'],
+    failed: ['The classic sand is running.', 'Real sand did not start this time. The app tries again each time it is opened, and now if you tap Try again.'],
+    gaveup: ['The classic sand is running.', 'Real sand did not start three times in a row, so the app no longer tries when it is opened. Tap Try again to ask for it once more.'],
+    updating: ['The classic sand is running.', 'An update is on its way: the sand engine\'s files are part old and part new. Close the app and open it again.'],
+    lost: ['The classic sand is running for now.', 'Real sand lost the graphics chip and comes back by itself.'],
+    paused: ['The classic sand is running.', 'Real sand is paused until the app is opened again.']
+  };
+  // ... and its name among the figures
+  var ENGINE_STATE = { on: 'Running', starting: 'Starting', off: 'Switched off', na: 'Not available', failed: 'Did not start',
+    gaveup: 'No longer tried', updating: 'Updating', lost: 'Coming back', paused: 'Paused' };
+  /**
+   * How this device lays the page out, in one line: the screen's size, the window's (innerWidth x
+   * innerHeight), the root's height (clientHeight), the visual viewport's, the safe-area insets as
+   * the page reads them (top right bottom left), whether it is a home-screen app (display-mode
+   * standalone), the status bar's style, the pixel ratio, and the app's own box (left,top width x
+   * height). What the screen shows, nothing kept or sent: for telling how a phone lays the page
+   * out (1.20.2; until 1.26.0 a tap on the version line showed it at the tab's foot).
+   */
+  function measures() {
+    var de = document.documentElement, vv = window.visualViewport, box = app.getBoundingClientRect();
+    var probe = document.createElement('div');
+    probe.style.cssText = 'position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;' +
+      'padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)';
+    document.body.appendChild(probe);
+    var cs = getComputedStyle(probe), ins = [cs.paddingTop, cs.paddingRight, cs.paddingBottom, cs.paddingLeft].map(function (v) { return Math.round(parseFloat(v) || 0); });
+    document.body.removeChild(probe);
+    var standalone = !!((window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || navigator.standalone);
+    var bar = document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]');
+    var r = function (v) { return Math.round(v * 10) / 10; };
+    return 'screen ' + screen.width + '×' + screen.height + ' · window ' + innerWidth + '×' + innerHeight + ' · root ' + de.clientHeight +
+      ' · visual ' + (vv ? r(vv.height) : '–') + ' · insets ' + ins.join(' ') + ' · standalone ' + (standalone ? 'yes' : 'no') +
+      ' · bar ' + (bar ? bar.getAttribute('content') : '–') + ' · dpr ' + r(window.devicePixelRatio || 1) +
+      ' · app ' + r(box.left) + ',' + r(box.top) + ' ' + r(box.width) + '×' + r(box.height);
+  }
+  /** The view's figures, [name, value] each: the state and its reason, and of the rest only what there is. */
+  function engineFacts() {
+    var out = [['State', ENGINE_STATE[realState] || realState]], fails = settings.realSandFails | 0, st = null;
+    var ms = function (v) { return Math.round(v) + ' ms'; };
+    var times = function (n) { return n === 1 ? 'once' : n === 2 ? 'twice' : n + ' times'; };
+    if (realWhy) out.push(['Reason', realWhy.charAt(0).toUpperCase() + realWhy.slice(1)]);
+    if (fails > 0) out.push(['Failed starts', fails + ' in a row']);
+    out.push(['Engine build', REALSAND_BUILD]);
+    try { st = realEng ? realEng.stats() : null; } catch (e) { st = null; }
+    var tm = st && st.times, n = st && st.n;
+    if (tm && typeof tm.device === 'number' && typeof tm.pipelines === 'number' && typeof tm.selfTest === 'number') {
+      out.push(['Start', 'device ' + ms(tm.device) + ', pipelines ' + ms(tm.pipelines) + ', self-test ' + ms(tm.selfTest) +
+        (typeof tm.firstFrame === 'number' ? '; first frame ' + ms(tm.firstFrame) + ' after the page began' : '')]);
+    }
+    if (n && n.guards > 0) out.push(['Heat guard', 'tripped ' + times(n.guards) + (st.guard ? ', calm now' : '')]);
+    if (realLossN > 0) out.push(['Graphics chip', 'lost ' + times(realLossN) + ' since the app was opened']);
+    return out;
+  }
+  function engineButton(id, text, primary) {
+    var b = patEl('button', 'engine-act' + (primary ? ' primary' : ''), text);
+    b.type = 'button'; b.id = id;
+    return b;
+  }
+  // the boxes, in the view's order: each its name (data-block), what it holds from the first (build), and what is
+  // written into it each time the view is shown (fill)
+  var ENGINE = [
+    { id: 'sand', build: function (box) {
+      box.setAttribute('role', 'status');                // (a screen reader hears it when the state changes)
+    }, fill: function (box) {
+      var says = ENGINE_SAYS[realState] || ['The classic sand is running.', ''];
+      box.setAttribute('data-state', realState);
+      box.textContent = '';
+      box.appendChild(patEl('p', 'engine-now', says[0]));
+      if (says[1]) box.appendChild(patEl('p', 'engine-next', says[1]));
+    } },
+    { id: 'figures', fill: function (box) {
+      var dl = patEl('dl', 'engine-facts');
+      engineFacts().forEach(function (f) {
+        var row = patEl('div');
+        row.appendChild(patEl('dt', '', f[0]));
+        row.appendChild(patEl('dd', '', f[1]));
+        dl.appendChild(row);
+      });
+      box.textContent = '';
+      box.appendChild(dl);
+    } },
+    { id: 'again', build: function (box) {
+      var b = engineButton('engine-again', 'Try again', true);
+      b.addEventListener('click', engineAgain);
+      box.appendChild(b);
+    }, fill: function (box) {
+      box.hidden = !(realState === 'failed' || realState === 'gaveup');
+    } },
+    { id: 'report', build: function (box) {
+      var b = engineButton('engine-copy', 'Copy the report');
+      b.addEventListener('click', function () { buzz(8); copyReport(); });
+      box.appendChild(patEl('h3', '', 'Report'));
+      box.appendChild(patEl('p', 'engine-note', 'The report holds what is said above, the system this device runs, the times of the engine\'s start and its log. It is copied, not sent: paste it into a message.'));
+      box.appendChild(b);
+    } },
+    { id: 'screen', build: function (box) {
+      var m = patEl('p', 'engine-measures');
+      m.id = 'engine-measures';
+      box.appendChild(patEl('h3', '', 'This screen'));
+      box.appendChild(patEl('p', 'engine-note', 'How this device lays the page out, to read out when the page does not fill the screen as it should.'));
+      box.appendChild(m);
+    }, fill: function (box) {
+      box.querySelector('.engine-measures').textContent = measures();
+    } }
+  ];
+  var engineBody = sheetEngine ? sheetEngine.querySelector('.engine-body') : null, engineOpen = null;
+  // back: how far Tune was scrolled when the version line was tapped; key: what the view said last (engineKey)
+  var engine = { built: false, back: 0, key: '', boxes: {}, again: false };
+  function buildEngine() {
+    engine.built = true;
+    ENGINE.forEach(function (b) {
+      var box = patEl('div', 'engine-block');
+      box.setAttribute('data-block', b.id);
+      if (b.build) b.build(box);
+      engineBody.appendChild(box);
+      engine.boxes[b.id] = box;
+    });
+    // (an iPhone's finger lands on a control's label: hapticMount)
+    if (HAPTIC_TAPS) Array.prototype.forEach.call(engineBody.querySelectorAll('button'), hapticMount);
+  }
+  /** What the view says depends on: the state, its reason, the failed starts counted, and whether Real sand is the sand. */
+  function engineKey() { return [realState, realWhy, settings.realSandFails | 0, real ? 1 : 0].join('|'); }
+  /** The view filled with what is so now. */
+  function engineShow() {
+    if (!engine.built) buildEngine();
+    engine.key = engineKey();
+    ENGINE.forEach(function (b) { if (b.fill) b.fill(engine.boxes[b.id]); });
+  }
+  /** The state of Real sand changed (showReal), or the sand changed hands (handover): the view, if it is open, says so. */
+  function engineTold() {
+    if (sheetOpen && sheetOpen === sheetEngine && engine.key !== engineKey()) engineShow();
+  }
+  /**
+   * The version line's element: a button that opens the view (on a page without the view's sheet, an
+   * older release's met by this script, the plain line it was). Its words are the version line's
+   * own, whatever they are (versionLine writes them). Each time they are written, a screen reader's
+   * label is made of them and of what the button opens, and on an iPhone the button is given the
+   * label its finger lands on (hapticMount), which new words would otherwise take away with them.
+   */
+  function versionButton() {
+    if (!sheetEngine || !engineBody) return patEl('p', 'colophon version');
+    var b = patEl('button', 'quiet-link version-link');
+    b.type = 'button';
+    b.setAttribute('aria-haspopup', 'dialog');
+    var worded = function () {
+      b.setAttribute('aria-label', b.textContent + '. Sand engine');
+      if (!HAPTIC_TAPS || !b.parentNode) return;
+      if (!b._haptic) hapticMount(b);
+      else if (b._haptic.parentNode !== b) b.appendChild(b._haptic);
+    };
+    if (window.MutationObserver) new MutationObserver(worded).observe(b, { childList: true, characterData: true, subtree: true });
+    b.addEventListener('click', function () {
+      buzz(8);
+      engine.back = tuneBody ? tuneBody.scrollTop : 0;
+      engineShow();
+      openSheet(sheetEngine, null);                    // (Tune closes behind it, and comes back when it closes: closeSheet)
+      engineBody.scrollTop = 0;
+    });
+    engineOpen = b;
+    return b;
+  }
+  /**
+   * "Try again", after a start that failed: the count of failed starts and its reason are forgotten
+   * and the page is loaded again, as a change of shape does it (the session saved first, so a glass
+   * that runs goes on). The new launch asks for the engine once more. 'engine' in sessionStorage's
+   * hourglass.openNow has it open this view again at once (engineReopen), to say how the start went.
+   */
+  function engineAgain() {
+    if (engine.again) return;                          // (a second tap while the glass fades)
+    engine.again = true;
+    settings.realSandFails = 0; settings.realSandWhy = ''; save();
+    buzz(8);
+    saveSession();
+    try { sessionStorage.setItem('hourglass.openNow', 'engine'); } catch (e) {}
+    app.classList.add('regrain');
+    setTimeout(function () { location.reload(); }, 320);
+  }
+  /** After "Try again"'s reload: the view open again at once, with no slide. Closed, it gives way to the Sand tab at its foot, where the version line is. */
+  function engineReopen() {
+    if (!sheetEngine || !engineBody) return;
+    showTab('sand');
+    engine.back = 1e6;
+    engineShow();
+    sheetEngine.style.transition = 'none'; scrim.style.transition = 'none';
+    // (the focus on the sheet itself, which a screen reader reads as the dialog, and no ring)
+    sheetEngine.setAttribute('tabindex', '-1');
+    openSheet(sheetEngine, null, sheetEngine);
+    requestAnimationFrame(function () { requestAnimationFrame(function () { sheetEngine.style.transition = ''; scrim.style.transition = ''; }); });
   }
 
   /* ======================================================================
@@ -6181,6 +6381,9 @@
                                quickAction: quickAction, endSignalled: endSignalled };
   }
   loadRealSand();
+  // Back from the sand engine's "Try again" (its 'hourglass.openNow' is 'engine'): the view is open
+  // again at once, and says how this start goes
+  if (reopen === 'engine') engineReopen();
   Object.defineProperty(window.Hourglass.debug, 'mpg0', {
     get: function () { return T.mpg0; }, enumerable: true
   });

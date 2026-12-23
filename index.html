@@ -242,7 +242,7 @@
         </div>
 
         <p class="colophon"><span id="grain-count">—</span> grains<span id="spilled"></span>, each one simulated<span id="sim-where"></span>. Every sound is synthesised live.</p>
-        <!-- app.js puts the version line here (versionLine); under it, the way to the About sheet -->
+        <!-- app.js puts the version line here (versionLine), a button that opens the sand engine's view; under it, the way to the About sheet -->
         <button id="about-open" class="quiet-link about-link" type="button" aria-haspopup="dialog">About and licences</button>
       </div>
 
@@ -545,6 +545,21 @@
       </button>
     </div>
     <div class="sheet-body about-body" role="document" tabindex="0" aria-labelledby="about-title"></div>
+  </section>
+
+  <!-- The sand engine, opened by the version line at the foot of Tune's Sand tab (app.js makes that line a
+       button): app.js fills the body each time it opens (which sand runs and why, the engine's figures,
+       "Try again" after a start that failed, "Copy the report", and how this device lays the page out).
+       Words to read, as the About sheet's are: the body scrolls with the keys, and its text can be selected. -->
+  <section id="sheet-engine" class="sheet" role="dialog" aria-modal="true" aria-labelledby="engine-title" hidden>
+    <div class="grab" aria-hidden="true"></div>
+    <div class="sheet-head">
+      <h2 id="engine-title">Sand engine</h2>
+      <button class="icon-btn sheet-close" type="button" aria-label="Close">
+        <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg>
+      </button>
+    </div>
+    <div class="sheet-body about-body engine-body" role="document" tabindex="0" aria-labelledby="engine-title"></div>
   </section>
 
   <div id="toast" role="status" aria-live="polite"></div>
