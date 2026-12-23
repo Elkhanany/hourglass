@@ -13,9 +13,11 @@
  *    into a temporary folder holds exactly those files, byte for byte; the spec puts them in the
  *    app as the folder "web", where the Swift sources look for them;
  *  - bridge (docs/design/bridge.md): every message app.js posts is one the Swift sources read,
- *    every field they read of a message is one the page sends, every call they make is a function
- *    of window.Hourglass.shell, and the native mode object has the fields the page reads; the
- *    handler's name and the contract's version are the same on both sides;
+ *    every field they read of a message is one the page sends in a message of that type (a
+ *    phase's fields apart from the session's own), the words sent as values (the states, a
+ *    phase's kinds, the looks) are the contract's on both sides, every call they make is a
+ *    function of window.Hourglass.shell, and the native mode object has the fields the page
+ *    reads; the handler's name and the contract's version are the same on both sides;
  *  - licences: LICENSE is staged; realsand/LICENSES.md has the two notices with their copyright
  *    lines, unchanged (by a hash kept here); the project uses no package;
  *  - Info.plist, read from the spec's info.properties: the launch screen in the page's dark
@@ -24,6 +26,8 @@
  *    a well-formed property list that says what docs/ios.md says;
  *  - origin: "app://hourglass/" in the one Swift constant and in docs/ios.md;
  *  - inspector: off by default, on in the Debug configuration alone;
+ *  - files: nothing in ios/ but Swift sources, the spec, the privacy manifest and the asset
+ *    catalogue: a source of another kind would be compiled, and the next rule does not read it;
  *  - network: no network API in ios/, and in the app no other address to load than the origin;
  *  - content types: the Swift table has its nine rows and covers every extension in SHELL.
  * The Swift sources are scanned, not parsed: comments and strings are told from code, and the
@@ -334,39 +338,85 @@ controls('a spec', folderProblems, [
 ]);
 
 /* ---- 3. the bridge ---- */
-var MESSAGE = 'ios/App/PageMessage.swift', SESSION = 'ios/App/GlassSession.swift', CALL = 'ios/App/PageCall.swift', MODE = 'ios/App/NativeMode.swift', BRIDGE = 'ios/App/Bridge.swift';
-/** The keys of the object literal whose bracket opens at or after `from`, its own only: [{ key, value }], the value as code. */
+var MESSAGE = 'ios/App/PageMessage.swift', SESSION = 'ios/App/GlassSession.swift', CALL = 'ios/App/PageCall.swift', MODE = 'ios/App/NativeMode.swift', BRIDGE = 'ios/App/Bridge.swift', LOOK = 'ios/App/Look.swift';
+/** The keys of the object literal whose bracket opens at or after `from`, its own only: [{ key, value, at, end }], the value as code, and where it stands. */
 function keysAt(code, from) {
-  var w = within(code, from, '{', '}'), out = [], depth = 0, part = '', m;
+  var w = within(code, from, '{', '}'), out = [], depth = 0, a, k, m;
   if (!w) return out;
-  (code.slice(w[0], w[1]) + ',').split('').forEach(function (c) {
-    if (/[({[]/.test(c)) depth++;
-    if (/[)}\]]/.test(c)) depth--;
-    if (c === ',' && !depth) { if ((m = /^\s*(\w+)\s*:([\s\S]*)$/.exec(part))) out.push({ key: m[1], value: m[2].trim() }); part = ''; } else part += c;
-  });
+  for (a = k = w[0]; k <= w[1]; k++) {
+    if (k === w[1] || (code[k] === ',' && !depth)) {
+      if ((m = /^\s*(\w+)\s*:/.exec(code.slice(a, k)))) out.push({ key: m[1], value: code.slice(a + m[0].length, k).trim(), at: a + m[0].length, end: k });
+      a = k + 1;
+    } else if (/[({[]/.test(code[k])) depth++;
+    else if (/[)}\]]/.test(code[k])) depth--;
+  }
   return out;
 }
 function names(list) { return list.map(function (x) { return x.key; }); }
-/** The page's side, read from app.js: { types, fields, calls, handler, contract, reads, problems }. */
+function once(list) { return list.filter(function (x, i, a) { return a.indexOf(x) === i; }); }
+// the words sent as values, as the contract has them (bridge design 4.1 and 4.3), and the Swift enum that reads each
+var WORDS = {
+  'session.state': { words: ['done', 'idle', 'paused', 'running'], file: SESSION, name: 'State' },
+  'session.phases.kind': { words: ['long', 'rest', 'work'], file: SESSION, name: 'Kind' },
+  'look.look': { words: ['dark', 'light'], file: LOOK, name: 'Name' }
+};
+/** The words a stretch of app.js has in quotes. */
+function quoted(src, a, b) { return (src.slice(a, b).match(/'\w+'|"\w+"/g) || []).map(function (x) { return x.slice(1, -1); }); }
+/** The words the page's timer has as its state: what it begins with, what setState() is given, what T.state is set to or compared with. */
+function stateWords(src, code) {
+  var out = [], t = /\bvar T\s*=\s*(?=\{)/.exec(code), re = /(?<![.\w$])setState(?=\()|\bT\.state\s*(?:[!=]==?|=)\s*/g, m, w;
+  if (t) keysAt(code, t.index).forEach(function (k) { if (k.key === 'state') out = quoted(src, k.at, k.end); });
+  while ((m = re.exec(code))) {
+    if (m[0] === 'setState') { w = within(code, m.index, '(', ')'); out = out.concat(quoted(src, w[0], w[1])); }
+    else if ((w = /^(['"])(\w+)\1/.exec(src.slice(m.index + m[0].length)))) out.push(w[2]);
+  }
+  return once(out).sort();
+}
+/**
+ * The page's side, read from app.js: { types, fields, words, calls, handler, contract, reads, problems }. `fields` are kept
+ * by where they stand: '*' those of every message, 'session' the session's own, 'session.phases' those of an entry of its
+ * phases. `words` are the values of WORDS the same way; one whose field is not sent is left out (the fields then say so).
+ */
 function pageSide(src) {
-  var code = blank(src).code, out = { types: [], fields: [], calls: [], problems: [] }, m, re = /(?<![.\w$])(function\s+)?tell\s*\(/g;
+  var code = blank(src).code, out = { types: [], fields: { '*': [] }, words: {}, calls: [], problems: [] }, m, re = /(?<![.\w$])(function\s+)?tell\s*\(/g;
+  function sent(where, list) { out.fields[where] = once((out.fields[where] || []).concat(list)); }
   while ((m = re.exec(code))) {
     if (m[1]) {
       // tell() itself: what it puts in every message
       var own = within(code, m.index, '{', '}'), set = /\bmsg\.(\w+)\s*=/g, k;
-      while (own && (k = set.exec(code.slice(own[0], own[1])))) out.fields.push(k[1]);
+      while (own && (k = set.exec(code.slice(own[0], own[1])))) sent('*', [k[1]]);
       continue;
     }
     var arg = m.index + m[0].length, t = /^\s*(['"])(\w+)\1\s*,\s*/.exec(src.slice(arg));
     if (!t) { out.problems.push('app.js line ' + src.slice(0, arg).split('\n').length + ': a message whose type this check cannot read'); continue; }
     out.types.push(t[2]);
-    // its fields: those of the object given, and of the names it is made of, as the function around it fills them
-    var rest = arg + t[0].length, around = code.slice(code.lastIndexOf('\n  function ', arg), rest), vars = [], word = /^(\w+)\s*\)/.exec(code.slice(rest));
-    if (word) vars.push(word[1]);
-    else keysAt(code, rest).forEach(function (f) { out.fields.push(f.key); if (/^\w+$/.test(f.value)) vars.push(f.value); });
-    vars.forEach(function (v) {
+    // its fields: those of the object given, or of the name given, as the function around it fills it; and what a field
+    // that is itself a name is filled with, in a place of its own (type.field)
+    var rest = arg + t[0].length, begin = code.lastIndexOf('\n  function ', arg), around = code.slice(begin, rest), word = /^(\w+)\s*\)/.exec(code.slice(rest));
+    var filled = function (v, where) {
       var fill = new RegExp('(?<![.\\w$])' + v + '(?:\\s*=\\s*(?=\\{)|\\.push\\(\\s*(?=\\{)|\\.(\\w+)\\s*=(?!=))', 'g'), g;
-      while ((g = fill.exec(around))) { if (g[1]) out.fields.push(g[1]); else out.fields = out.fields.concat(names(keysAt(around, g.index + g[0].length))); }
+      while ((g = fill.exec(around))) {
+        if (g[1]) { sent(where, [g[1]]); continue; }
+        var keys = keysAt(code, begin + g.index + g[0].length);
+        sent(where, names(keys));
+        keys.forEach(function (f) { if (where + '.' + f.key === 'session.phases.kind') out.words[where + '.' + f.key] = once(quoted(src, f.at, f.end)).sort(); });
+      }
+    };
+    sent(t[2], []);
+    if (word) { filled(word[1], t[2]); continue; }
+    keysAt(code, rest).forEach(function (f) {
+      sent(t[2], [f.key]);
+      if (/^\w+$/.test(f.value)) filled(f.value, t[2] + '.' + f.key);
+      // a word that is a name here: the timer's state as it is, and a look the page has colours for
+      if (t[2] + '.' + f.key === 'session.state') {
+        if (f.value === 'state' && (around.match(/(?<![.\w$])state\s*=(?!=)/g) || []).length === 1 && /\bvar state = T\.state[,;]/.test(around)) out.words['session.state'] = stateWords(src, code);
+        else out.problems.push('app.js sends a state that is not the timer\'s own as it is: ' + src.slice(f.at, f.end).trim());
+      }
+      if (t[2] + '.' + f.key === 'look.look') {
+        var page = /\bvar LOOK_PAGE\s*=\s*(?=\{)/.exec(code);
+        if (page && f.value === 'look' && code.indexOf('LOOK_PAGE[look]', rest) > 0) out.words['look.look'] = names(keysAt(code, page.index)).sort();
+        else out.problems.push('app.js sends a look that is not a key of LOOK_PAGE as it is: ' + src.slice(f.at, f.end).trim());
+      }
     });
   }
   if (code.split('shellPort.postMessage(').length !== 2) out.problems.push('app.js posts to the shell in another place than tell()');
@@ -375,17 +425,79 @@ function pageSide(src) {
   var shell = /\bwindow\.Hourglass\.shell\s*=\s*(?=\{)/.exec(code);
   if (shell) out.calls = names(keysAt(code, shell.index)); else out.problems.push('app.js makes no window.Hourglass.shell');
   var rn = /\bfunction readNative\s*\(\s*\)\s*\{/.exec(code), rb = rn && within(code, rn.index, '{', '}');
-  out.reads = (rb ? code.slice(rb[0], rb[1]).match(/(?<![.\w$])o\.\w+/g) || [] : []).map(function (x) { return x.slice(2); }).filter(function (x, i, a) { return a.indexOf(x) === i; }).sort();
+  out.reads = once((rb ? code.slice(rb[0], rb[1]).match(/(?<![.\w$])o\.\w+/g) || [] : []).map(function (x) { return x.slice(2); })).sort();
   return out;
+}
+/** The words of `enum <name>: String { case ... }` in a Swift source, sorted; null when there is none this check can read. */
+function enumWords(tree, f, name) {
+  var b = bodyOf(swift(tree[f]), new RegExp('\\benum\\s+' + name + '\\s*:\\s*String\\s*\\{'), '{', '}'), out = [];
+  if (!b) return null;
+  b.text.split('\n').forEach(function (l) {
+    if (!l.trim() || !out) return;
+    var m = /^\s*case\s+(.+?)\s*$/.exec(l);
+    if (!m) { out = null; return; }
+    m[1].split(/\s*,\s*/).forEach(function (c) { var w = /^(\w+)(?:\s*=\s*"([^"]*)")?$/.exec(c); if (!w) out = null; else if (out) out.push(w[2] === undefined ? w[1] : w[2]); });
+  });
+  return out && out.sort();
+}
+/**
+ * The fields the shell reads of a message, kept as pageSide keeps them, into out.types, out.fields and out.problems:
+ * '*' what PageMessage.read looks at before it knows the type; then for each case what stands in it, and in the function
+ * or the init the message is handed to. message["x"] is a field of the message; entry["x"] is one of an entry of the
+ * list that `entry` is found to come from. A field read anywhere else in the two files is a problem.
+ */
+function shellFields(tree, out) {
+  var msg = swift(tree[MESSAGE]), files = [msg, swift(tree[SESSION])], ANY = /(\w+)\["(\w+)"\]/g, seen = {}, told = 0, all = 0;
+  function add(where, f) { out.fields[where] = once((out.fields[where] || []).concat([f])); }
+  /** The field of the message a name in this body comes from: `entry = item as?`, `for item in list`, `list = message["phases"]`. */
+  function origin(b, name) {
+    for (var hop = 0; hop < 6; hop++) {
+      var field = new RegExp('\\b' + name + '\\s*=\\s*message\\["(\\w+)"\\]').exec(b.text);
+      if (field) return field[1];
+      var from = new RegExp('\\bfor\\s+' + name + '\\s+in\\s+(\\w+)|\\b' + name + '\\s*=\\s*(\\w+)\\s+as\\?').exec(b.code);
+      if (!from) return null;
+      name = from[1] || from[2];
+    }
+    return null;
+  }
+  function reads(b, type) {
+    var m, re = new RegExp(ANY.source, 'g'), from;
+    while ((m = re.exec(b.text))) {
+      told++;
+      if (m[1] === 'message') { add(type, m[2]); continue; }
+      from = origin(b, m[1]);
+      if (from && type !== '*') add(type + '.' + from, m[2]); else out.problems.push('the shell reads ' + m[0] + ', and this check cannot tell of which message');
+    }
+  }
+  var fn = bodyOf(msg, /\bfunc\s+read\s*\([^)]*\)[^{]*\{/, '{', '}'), at = fn ? fn.code.search(/\bswitch\s+type\s*\{/) : -1, sw = at < 0 ? null : within(fn.code, at, '{', '}');
+  if (!sw) { out.problems.push(MESSAGE + ' has no switch over the type'); return; }
+  reads({ code: fn.code.slice(0, at), text: fn.text.slice(0, at) }, '*');
+  var labels = [], re = /\bcase\s+((?:"\w+"\s*,?\s*)+):|\bdefault\s*:/g, text = fn.text.slice(sw[0], sw[1]), code = fn.code.slice(sw[0], sw[1]), m;
+  while ((m = re.exec(text))) labels.push({ types: m[1] ? m[1].match(/\w+/g) : [], from: m.index, to: m.index + m[0].length });
+  labels.forEach(function (l, i) {
+    var end = i + 1 < labels.length ? labels[i + 1].from : text.length, part = { code: code.slice(l.to, end), text: text.slice(l.to, end) }, handed = /\b(\w+)\((?:message: )?message\)/g, h;
+    var bodies = [part];
+    while ((h = handed.exec(part.code))) {
+      var body = bodyOf(msg, new RegExp('\\bfunc\\s+' + h[1] + '\\s*\\([^)]*\\)[^{]*\\{'), '{', '}') ||
+                 (new RegExp('\\bstruct\\s+' + h[1] + '\\b').test(files[1].code) ? bodyOf(files[1], /\binit\?\(message:[^)]*\)\s*\{/, '{', '}') : null);
+      if (body) bodies.push(body); else out.problems.push(MESSAGE + ' hands a message to ' + h[1] + ', which this check cannot find');
+    }
+    out.types = out.types.concat(l.types);
+    bodies.forEach(function (b) {
+      var before = told;
+      l.types.forEach(function (t) { told = before; reads(b, t); });
+      if (seen[b.text]) told = before;                                       // (one function for two cases is counted once)
+      seen[b.text] = true;
+    });
+  });
+  files.forEach(function (s) { all += (s.text.match(ANY) || []).length; });
+  if (all !== told) out.problems.push('the shell reads ' + all + ' fields, ' + (all - told) + ' of them where this check cannot tell of which message');
 }
 /** The shell's side, read from the Swift sources: the same names. */
 function shellSide(tree) {
-  var out = { problems: [] }, msg = swift(tree[MESSAGE]), call = swift(tree[CALL]), mode = swift(tree[MODE]), m, re;
-  var sw = bodyOf(msg, /\bswitch\s+type\s*\{/, '{', '}');
-  out.types = [];
-  if (sw) { re = /\bcase\s+((?:"\w+"\s*,?\s*)+):/g; while ((m = re.exec(sw.text))) out.types = out.types.concat(m[1].match(/\w+/g)); }
-  out.fields = [];
-  [msg, swift(tree[SESSION])].forEach(function (s) { re = /\w\["(\w+)"\]/g; while ((m = re.exec(s.text))) out.fields.push(m[1]); });
+  var out = { types: [], fields: {}, words: {}, problems: [] }, call = swift(tree[CALL]), mode = swift(tree[MODE]), m, re;
+  shellFields(tree, out);
+  Object.keys(WORDS).forEach(function (w) { out.words[w] = enumWords(tree, WORDS[w].file, WORDS[w].name); });
   var fn = bodyOf(call, /\bvar\s+function\s*:\s*String\s*\{/, '{', '}');
   out.calls = (fn ? fn.strings : []).map(function (s) {
     var c = /^(\w+)\((?:\\\(\w+\))?\)$/.exec(s);
@@ -414,7 +526,18 @@ function bridgeProblems(tree) {
   if (page.types.length < 4) out.push('app.js posts ' + page.types.length + ' messages, not the four of the contract');
   if (!shell.calls.length) out.push(CALL + ' has no call this check can find');
   page.types.forEach(function (t) { if (shell.types.indexOf(t) < 0) out.push('app.js posts "' + t + '", which ' + MESSAGE + ' does not read'); });
-  shell.fields.forEach(function (f) { if (page.fields.indexOf(f) < 0) out.push('the shell reads the field "' + f + '", which app.js does not send'); });
+  // one way only: the page may send a new field that this shell does not read (bridge design 2)
+  Object.keys(shell.fields).forEach(function (w) {
+    var type = w.split('.')[0], sent = (page.fields[w] || []).concat(w.indexOf('.') < 0 ? page.fields['*'] : []), of = w === '*' ? 'every message' : w === type ? w : 'an entry of ' + w;
+    if (type !== '*' && page.types.indexOf(type) < 0) return;                // (a message app.js does not post)
+    shell.fields[w].forEach(function (f) { if (sent.indexOf(f) < 0) out.push('the shell reads the field "' + f + '" of ' + of + ', which app.js does not send there'); });
+  });
+  Object.keys(WORDS).forEach(function (w) {
+    var want = WORDS[w].words;
+    if (!shell.words[w]) out.push(WORDS[w].file + ' has no enum ' + WORDS[w].name + ' this check can read');
+    else if (!same(shell.words[w], want)) out.push('the shell knows the words ' + shell.words[w].join(', ') + ' for ' + w + ', the contract ' + want.join(', '));
+    if (page.words[w] && !same(page.words[w], want)) out.push('app.js has the words ' + page.words[w].join(', ') + ' for ' + w + ', the contract ' + want.join(', '));
+  });
   shell.calls.forEach(function (c) { if (page.calls.indexOf(c) < 0) out.push(CALL + ' calls ' + c + '(), which window.Hourglass.shell in app.js does not have'); });
   if (!page.handler || page.handler !== shell.handler) out.push('the handler is "' + shell.handler + '" in the shell, and app.js looks for "' + page.handler + '"');
   if (!page.contract || page.contract !== shell.contract) out.push('the contract is ' + shell.contract + ' in the shell and ' + page.contract + ' in app.js');
@@ -422,7 +545,7 @@ function bridgeProblems(tree) {
   return out;
 }
 var PAGE = pageSide(TREE['app.js']), SHELLS = shellSide(TREE);
-rule('the bridge: the messages app.js posts (' + PAGE.types.join(', ') + ') are read by the shell, with fields the page sends (' + SHELLS.fields.length + ' read); the shell\'s calls (' + SHELLS.calls.join(', ') +
+rule('the bridge: the messages app.js posts (' + PAGE.types.join(', ') + ') are read by the shell, with fields the page sends in that message (' + texts(SHELLS.fields).length + ' read) and the contract\'s words for ' + Object.keys(PAGE.words).join(', ') + '; the shell\'s calls (' + SHELLS.calls.join(', ') +
   ') are functions of window.Hourglass.shell; the native mode object has the fields the page reads (' + PAGE.reads.join(', ') + '); handler "' + PAGE.handler + '" and contract ' + PAGE.contract + ' on both sides', bridgeProblems);
 controls('one side changed alone', bridgeProblems, [
   ['a message renamed in app.js', edit('app.js', "tell('look',", "tell('theme',"), /posts "theme"/],
@@ -432,7 +555,14 @@ controls('one side changed alone', bridgeProblems, [
   ['a type that is no plain word', edit('app.js', "tell('look',", 'tell(look,'), /cannot read|posts 3 messages|the field "(?:look|background)"/],
   ['a message past tell()', edit('app.js', "tell('look',", "shellPort.postMessage({ type: 'look' }); tell('look',"), /another place than tell/],
   ['a field renamed in app.js', edit('app.js', "{ json: keptText }", "{ text: keptText }"), /the field "json"/],
-  ['a field of a phase renamed in app.js', edit('app.js', "phases.push({ kind:", "phases.push({ sort:"), /the field "kind"/],
+  ['a field of a phase renamed in app.js', edit('app.js', "phases.push({ kind:", "phases.push({ sort:"), /the field "kind" of an entry of session\.phases/],
+  ['the session\'s end renamed in app.js, though a phase has one of that name', edit('app.js', 'endsAt: going ?', 'endsOn: going ?'), /^the shell reads the field "endsAt" of session,/],
+  ['a phase\'s end renamed in app.js, though the session has one of that name', edit('app.js', /endsAt: Math\.round\(T\.lastTick \+ list/, 'endsOn: Math.round(T.lastTick + list'), /^the shell reads the field "endsAt" of an entry of session\.phases,/],
+  ['the list of phases renamed in app.js', edit('app.js', 'phases: phases', 'parts: phases'), /of session,|of an entry of session\.phases,/],
+  ['the session\'s end read by the name of a buzz\'s', edit(SESSION, /message\["endsAt"\]/g, 'message["endAt"]'), /^the shell reads the field "endAt" of session,/],
+  ['a phase\'s end read by the name of the session\'s time', edit(SESSION, 'entry["endsAt"]', 'entry["at"]'), /^the shell reads the field "at" of an entry of session\.phases,/],
+  ['a buzz\'s end read by the name of the session\'s', edit(MESSAGE, 'message["endAt"]', 'message["endsAt"]'), /^the shell reads the field "endsAt" of buzz,/],
+  ['a field read past the cases', edit(MESSAGE, 'private static func readBuzz', 'static func at(_ message: [String: Any]) -> Any? { return message["at"] }\n    private static func readBuzz'), /cannot tell of which message/],
   ['a field renamed in Swift', edit(SESSION, 'message["held"]', 'message["still"]'), /the field "still"/],
   ['a call renamed in app.js', edit('app.js', 'shell = { wentAway: wentAway', 'shell = { goneAway: wentAway'), /calls wentAway\(\)/],
   ['a call renamed in Swift', edit(CALL, '"cameBack()"', '"isBack()"'), /calls isBack\(\)/],
@@ -442,8 +572,18 @@ controls('one side changed alone', bridgeProblems, [
   ['the handler renamed in Swift', edit(BRIDGE, 'handlerName = "hourglass"', 'handlerName = "glass"'), /the handler is "glass"/],
   ['the contract\'s version raised in app.js', edit('app.js', /var CONTRACT = \d+/, 'var CONTRACT = 99'), /the contract is/],
   ['a field of the native mode object renamed in Swift', edit(MODE, '"platform": ', '"system": '), /HourglassNative has/],
-  ['a field of it left out', edit(MODE, 'object["settings"] = settings', '_ = settings'), /HourglassNative has/]
+  ['a field of it left out', edit(MODE, 'object["settings"] = settings', '_ = settings'), /HourglassNative has/],
+  ['a state renamed in Swift', edit(SESSION, 'case paused', 'case paused = "stopped"'), /^the shell knows the words .*stopped.* for session\.state/],
+  ['a kind of phase renamed in Swift', edit(SESSION, 'case long', 'case long = "longrest"'), /^the shell knows the words longrest.* for session\.phases\.kind/],
+  ['a look renamed in Swift', edit(LOOK, 'case light', 'case light = "bright"'), /^the shell knows the words bright.* for look\.look/],
+  ['a state renamed in app.js', edit('app.js', "setState('paused')", "setState('stopped')"), /^app\.js has the words .*stopped.* for session\.state/],
+  ['a state changed as app.js sends it', edit('app.js', 'state: state, held:', "state: state === 'paused' ? 'stopped' : state, held:"), /^app\.js sends a state that is not/],
+  ['a kind of phase renamed in app.js', edit('app.js', "? 'long' : 'rest'", "? 'longrest' : 'rest'"), /^app\.js has the words longrest.* for session\.phases\.kind/],
+  ['a look renamed in app.js', edit('app.js', "light: ['#f3f0ea'", "bright: ['#f3f0ea'"), /^app\.js has the words bright.* for look\.look/]
 ]);
+var newer = edit('app.js', 'remainingMs: Math.round(', 'pace: 1, remainingMs: Math.round(');
+check(newer !== null && pageSide(newer['app.js']).fields.session.indexOf('pace') >= 0 && same(bridgeProblems(newer), bridgeProblems(TREE)),
+  '... and a field more in app.js, which a shell leaves alone, is no fault (control)', newer ? bridgeProblems(newer).join('; ') : 'the control changed nothing');
 
 /* ---- 4. the licences ---- */
 // each notice's text, its white space made single spaces, as release 1.26.0 has it: a licence is not edited
@@ -469,6 +609,11 @@ controls('a file', noticeProblems, [
   ['without a copyright line', edit(NOTICES, 'Copyright (c) 2024 Electronic Arts Inc. All rights reserved.\n', ''), /^"EA/],
   ['with one word changed', edit(NOTICES, 'free of charge, to any person', 'free of charge, to a person'), /not the text it was/]
 ]);
+var LINE = 'has lost its copyright line', noLine = edit(NOTICES, 'Copyright (c) 2024 Alex Birch & Erik Sombroek', ''), noLine2 = edit(NOTICES, NOTICE[1].line, '');
+function lineLost(tree) { return tree ? noticeProblems(tree).filter(function (p) { return p.indexOf(LINE) > 0; }).length : -1; }
+check(lineLost(noLine) === 1 && lineLost(noLine2) === 1 && lineLost(edit(NOTICES, 'free of charge, to any person', 'free of charge, to a person')) === 0,
+  '... and it is the line that is missed, not the text\'s hash alone: each notice without its line is said to have lost it, and one with another word changed is not (control)',
+  [noLine, noLine2].map(lineLost).join(', '));
 function licenceStaged(list) { return ['LICENSE', NOTICES].filter(function (f) { return list.indexOf(f) < 0; }); }
 check(licenceStaged(LIST).length === 0 && /GNU GENERAL PUBLIC LICENSE\s+Version 3,/.test(read('LICENSE').slice(0, 200)) &&
       licenceStaged(LIST.filter(function (f) { return f !== 'LICENSE'; })).join() === 'LICENSE' && licenceStaged(LIST.filter(function (f) { return f !== NOTICES; })).join() === NOTICES,
@@ -676,7 +821,22 @@ controls('a project', inspectProblems, [
   ['whose code reads the key the other way', edit('ios/App/WebShell.swift', 'as? String == "YES"', 'as? String != "NO"'), /being "YES"/]
 ]);
 
-/* ---- 8. no network ---- */
+/* ---- 8. what lies in ios/, and no network ---- */
+// XcodeGen compiles every kind of source it finds in the folders the spec names (C, Objective-C, C++, Metal, ...), so what
+// may lie there is a list: anything else is a problem, whatever it holds
+var MAY_LIE = [/^ios\/(?:App|Tests|UITests)\/(?:[^\/]+\/)*[^\/]+\.swift$/, /^ios\/App\/Assets\.xcassets\/.+$/];
+function kindProblems(tree) {
+  return Object.keys(tree).filter(function (f) { return f.indexOf('ios/') === 0 && f !== SPEC && f !== PRIVACY && !MAY_LIE.some(function (re) { return re.test(f); }); })
+    .map(function (f) { return f + ' is of a kind that ios/ may not have'; });
+}
+rule('ios/ holds Swift sources in its three folders, the spec, the privacy manifest and the asset catalogue, and nothing else', kindProblems);
+controls('a tree', kindProblems, [
+  ['with an Objective-C source', put('ios/App/Net.m', '[[NSURLSession sharedSession] dataTaskWithURL:url];\n'), /^ios\/App\/Net\.m is/],
+  ['with a C++ source in a folder of its own', put('ios/App/Net/Net.cc', ''), /Net\.cc is/],
+  ['with a C source among the unit tests', put('ios/Tests/Net.c', ''), /Tests\/Net\.c is/],
+  ['with a header among the UI tests', put('ios/UITests/Net.h', ''), /UITests\/Net\.h is/],
+  ['with a Swift source outside the three folders', put('ios/Extra/Net.swift', ''), /Extra\/Net\.swift is/]
+]);
 // what opens a connection, in the system's frameworks a Swift source could use; then, for the app's own sources, what they may import
 var NET = /\b(?:(?:NS)?URLSession\w*|NSURLConnection|URLDownload|NW[A-Z]\w+|nw_\w+|CF(?:HTTP|Socket|Host|NetService|ReadStream|WriteStream|Stream|FTP|URLConnection|Network)\w*|(?:NS)?NetService\w*|SCNetwork\w*|MC(?:Session|NearbyService)\w*|SFSafariViewController|ASWebAuthenticationSession|getaddrinfo|gethostbyname|AsyncImage)\b|\b(?:socket|getStreamsToHost)\s*\(|\bimport\s+(?:Network|CFNetwork|SafariServices|MultipeerConnectivity|FoundationNetworking)\b/g;
 var MAY_IMPORT = ['Foundation', 'UIKit', 'WebKit'];

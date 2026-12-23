@@ -131,18 +131,25 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   project (`ios/project.json`) holds no version, bundle identifier or team
   of its own. The staged files are `SHELL` and `LICENSE`, and a real staging
   into a temporary folder holds just those, byte for byte. Every message
-  `app.js` posts is read by the shell, every field the shell reads is one
-  the page sends, every call the shell makes is a function of
+  `app.js` posts has its case in the shell. Every field the shell reads of a
+  message is one the page sends in a message of that type, and the fields of
+  a phase are held apart from the session's own. The words sent as values
+  (the states, the kinds of a phase, the looks) are the contract's on both
+  sides. Every call the shell makes is a function of
   `window.Hourglass.shell`, and the native mode object has the fields the
-  page reads: a name changed on one side alone fails. The two notices of
+  page reads. So one of these names changed on one side alone fails. A new
+  field that the page sends and the shell does not read is no fault. What
+  the shell does with a message is not looked at here: the unit tests of
+  the app read one of each type. The two notices of
   `realsand/LICENSES.md` are the texts they were (by a hash), and the project
   uses no package. `Info.plist`, as the project gives it, has the launch
   screen, the scene, portrait, iPhone and iOS 26.0, and none of the keys the
   app must not have; the privacy manifest is a whole property list. The
   origin is `app://hourglass/` in the code and in the guide, the Web
-  Inspector is off by default, `ios/` uses no network API, and the shell's
-  content types cover every kind of file in `SHELL`. Its controls are copies
-  of these files with one thing wrong, some ninety of them. A web change can
+  Inspector is off by default, and the shell's content types cover every
+  kind of file in `SHELL`. The Swift sources of `ios/` use no network API,
+  and no source of another kind may lie there. Its controls are copies
+  of these files with one thing wrong, more than a hundred of them. A web change can
   fail it: a new kind of file in `SHELL` needs a row in
   `ios/App/WebFiles.swift`, and a new message to the shell needs its case in
   `ios/App/PageMessage.swift`.
