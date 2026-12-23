@@ -33,6 +33,7 @@ realsand/                   the GPU sand engine: the sand lab's, and the app's s
 lab/sand/                   the sand lab, a test page that is not the app
 icons/                      app icons and iPhone launch screens (icons/splash)
 docs/                       the guide, how it works, the architecture, the tests, and the designs
+CHANGELOG.md                every release, newest first, and what it changed (see Releasing)
 docs/images/                the pictures in the README and the install screenshots
 tools/icons.html            regenerates the icons from one SVG
 tools/audio-identity.js     run by hand: shows that a change to sound/audio.js changed no sound
@@ -648,7 +649,18 @@ the tests, the lab) needs none of this. For every change to a shipped file:
    among them, runs once a week on `main` instead of before each release (the
    owner's decision of 2026-12-01). Timing checks are judged on a quiet
    machine: a failure under load is run again alone before it counts.
-6. **After the merge, on a phone with the app installed:** open it once
+6. **The pull request adds the release's entry to
+   [`CHANGELOG.md`](../CHANGELOG.md)**, at the top: the version, the day of
+   the merge, and two or three plain lines on what changes on the phone. A
+   store build's "What's New" is written from these entries.
+7. **After the merge, the release commit is tagged `v<version>` and the tag
+   is pushed:** `git tag -a v<version> <commit> -m "Release <version>"`,
+   then `git push origin v<version>`. The release commit is the one on
+   `main` in which `VERSION` became that version: the pull request's merge.
+   Every store build is cut from a tagged commit, and its tag is on the
+   remote before the build is uploaded: the tag is where the build's source
+   is offered.
+8. **After the merge, on a phone with the app installed:** open it once
    with a connection, close it, and open it again; Tune's version line shows
    the new version and nothing after it. Then, in airplane mode, it opens
    and runs.

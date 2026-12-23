@@ -20,6 +20,7 @@
 - `index.html`'s `hourglass-version` meta: equal to VERSION
 - Engine build (only if `realsand/` changed): before → after, the same in `realsand/build.mjs`, `realsand/shaders/common.inc.wgsl`, `app.js` (REALSAND_BUILD), `lab/sand/main.mjs` (BUILD_EXPECTED) and `lab/light/test.mjs` (BUILD_EXPECTED, with the light test page's PAGE_BUILD)
 - A file the page loads added, moved or removed: its `<script>` tag, its line in SHELL, its row in `realsand/LICENSES.md` if the table names it
+- `CHANGELOG.md`: this release's entry at the top (the version, the day of the merge, two or three plain lines on what changes on the phone)
 
 ## Suites run
 
@@ -36,6 +37,9 @@
 - [ ] `README.md` and `docs/` say what changed (the user's guide for what the phone does; the other documents for how)
 - [ ] `realsand/LICENSES.md` names every new or moved file under `realsand/` and `lab/sand/` (`check-licences`)
 
-## After the merge, on the phone
+## After the merge
 
-For a release (nothing to fill in here): open the installed app online once, close it and open it again. The last line of Tune's Sand tab shows the new version and nothing after the number. Then open it once in airplane mode: it opens and runs.
+For a release (nothing to fill in here):
+
+- **The tag.** Tag the merge commit `v<version>` and push the tag: `git tag -a v<version> <commit> -m "Release <version>"`, then `git push origin v<version>`. A store build is cut only from a tagged commit, its tag pushed before the upload.
+- **On the phone.** Open the installed app online once, close it and open it again. The last line of Tune's Sand tab shows the new version and nothing after the number. Then open it once in airplane mode: it opens and runs.

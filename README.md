@@ -170,6 +170,8 @@ deep-water teal.
   section by section.
 - [Settings: the design](docs/design/settings.md): the settings' steps as
   they are built, starting with Real sand as the default.
+- [Changelog](CHANGELOG.md): every release, newest first, and what it
+  changed on the phone.
 
 ## License
 
