@@ -804,7 +804,23 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   degrees, past half a turn and back, and by the Flip button, every
   frame's readout never above the next phase's time, no step from one frame
   to the next, landing on it (or on 00:00.0 when turned back); 0ef3d93 and
-  a62b75d step 20 s and 30 s at the swaps under the hand. From 1.25.0 the
+  a62b75d step 20 s and 30 s at the swaps under the hand. STEP (`--only
+  step`): the sheet's three steppers on a page of their own. All six buttons
+  are 44 by 44 px at least, at 390 px wide and at 320, with one round and
+  with two, in rows of 52 px; a step writes only the live value it changed,
+  once (every write under `#seq` is counted: the long break's too where a
+  step on Rounds turns it off or back on, and nothing at the end of a
+  range); the click that ends a hold steps no further, and a tap straight
+  after the hold is one step; after a hold that ends off the button (the
+  finger slid away, and no click follows), the next press from a keyboard
+  (Enter, then Space) and from a screen reader (a click alone) each step as
+  usual. Each has its control, a copy with one thing broken handed to the
+  page in place of the file: a style sheet with the buttons 40 px high, one
+  with the rows padded as before (56 px), an `app.js` that writes all three
+  values at every step, one that forgets a hold at once, one whose press of
+  a finger does not forget the hold before it, and one with the flag that
+  1.25.0 had. The 1.25.0 tree itself (`--root`) fails the size, the values
+  and the press after the hold. From 1.25.0 the
   rest stands still (no turn at a work's end, its sand below, only the clock
   counting it) and a sequence may end on a long break: `app-sequence`'s
   cases were rewritten for that with the same precision (the bowl and the

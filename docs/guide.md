@@ -723,7 +723,8 @@ a rest of 1 to 60 minutes after the dial's time (Off by default; hold + or −
 to run through the numbers). Once a rest is set, **Rounds** says how often the
 pair is repeated, 1 to 12, and **Long break** (Off, or 1 to 60 minutes; from
 1.25.0) can take the place of the last rest, with two rounds or more (until
-then the row says so: *with 2 rounds or more*). The
+then the row says so: *with 2 rounds or more*). A screen reader reads what
+a press has changed, and nothing else. The
 Set button and the Custom pill say what is set: `Set 25:00, rest 5, ×4` and
 `25·5 ×4`; with a long break, `Set 25:00, rest 5, ×4, long 15` and
 `25·5 ×4+15` (`25·5 ×4+` on a phone 340 px wide or less). The Focus

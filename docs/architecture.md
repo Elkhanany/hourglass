@@ -362,6 +362,17 @@ on Custom or on the quick pill of that length. The Custom sheet's Long
 break row (`#long-row`: Off, or 1 to 60 minutes) is shown with a rest and
 steps only with two rounds or more; Set writes the setting `longMs` before
 it calls `setDuration`, which keeps it only with a rest and two rounds.
+The sheet's three steppers (Then rest, Rounds, Long break) have buttons of
+44 by 44 px in rows of 52 px. Each value is a polite live region, which a
+screen reader reads whenever it is written, so `showDraft` writes a value
+only when its words change (`sayDraft`): a step is read as the one value it
+changed. A tap is one step; held, a stepper steps after 450 ms and then
+every 110 ms. The click that ends a hold must step no further, and it is
+known by its time: a click within `STEP_LIFT` (700 ms) of the hold's last
+step, with no press of a finger before it (`pointerdown` forgets the hold).
+Up to 1.25.0 a flag said that a hold had run until the next press or click
+cleared it; a hold that ends off the button has no click, so the flag took
+the next press from a keyboard or a screen reader, which is a click alone.
 
 At the top of the Glass tab, a tap on a shape only shows it; "Use this
 shape" saves the setting `shape` and the session, and loads the page again,

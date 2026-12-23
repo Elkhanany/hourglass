@@ -1013,7 +1013,7 @@ input[type="range"]::-moz-range-thumb {
 .cta:active { transform: scale(0.98); filter: brightness(0.94); }
 /* then rest, rounds and the long break: quiet rows under the dial (a hint holds the last two's place until a rest is set) */
 #seq { margin: 0 0 14px; }
-#seq .row { min-height: 52px; padding: 6px 8px 6px 14px; }
+#seq .row { min-height: 52px; padding: 4px 8px 4px 14px; }   /* (4 + 44 + 4: a stepper's buttons are the whole touch target, and the row is as tall as it was) */
 #seq #seq-hint { min-height: 104px; }   /* the hint holds the place of Rounds and Long break (two rows): nothing in the sheet moves */
 /* "with 2 rounds or more" under Long break while it cannot be set: one line, whatever the width, so the row
    keeps its height (on the narrowest phones it may run a few px into the room before the stepper) */
@@ -1022,7 +1022,7 @@ input[type="range"]::-moz-range-thumb {
 @media (max-width: 340px) { #long-why { font-size: 12px; } }
 .stepper { display: flex; align-items: center; }
 .stepper button {
-  width: 44px; height: 40px; border-radius: 12px;
+  width: 44px; height: 44px; border-radius: 12px;
   display: grid; place-items: center; color: var(--ink-2);
   transition: background 0.2s, color 0.2s, opacity 0.2s, transform 0.12s;
 }

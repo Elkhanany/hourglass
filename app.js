@@ -4728,12 +4728,17 @@
   var DRAFT_LIM = { rest: [0, 60], rounds: [1, 12], long: [0, 60] };
   /** The long break as the sheet would set it (minutes; 0 where it cannot be: no rest, or one round). */
   function draftLong() { return draft.rest && draft.rounds >= 2 ? draft.long : 0; }
+  /** A stepper's value is a live region, read aloud whenever it is written: so it is written only when its words change. */
+  function sayDraft(id, text) {
+    var out = $(id);
+    if (out.textContent !== text) out.textContent = text;
+  }
   function showDraft() {
     var longOn = draft.rest > 0 && draft.rounds >= 2, long = draftLong();
-    $('rest-out').textContent = draft.rest ? draft.rest + ' min' : 'Off';
+    sayDraft('rest-out', draft.rest ? draft.rest + ' min' : 'Off');
     $('rest-out').classList.toggle('off', !draft.rest);
-    $('rounds-out').textContent = draft.rounds;
-    $('long-out').textContent = long ? long + ' min' : 'Off';
+    sayDraft('rounds-out', '' + draft.rounds);
+    sayDraft('long-out', long ? long + ' min' : 'Off');
     $('long-out').classList.toggle('off', !long);
     $('seq-hint').hidden = draft.rest > 0;              // Rounds and Long break take the hint's place: nothing in the sheet moves
     $('rounds-row').hidden = !draft.rest;
@@ -4753,21 +4758,25 @@
     draft[p[0]] = Math.max(lim[0], Math.min(lim[1], draft[p[0]] + +p[1]));
     showDraft();
   }
-  // a tap steps once; held, a stepper runs on
-  var stepTimer = 0, stepRan = false;
+  // a tap steps once; held, a stepper runs on. The click that ends a hold steps no further: it is known by its
+  // time, within STEP_LIFT of the hold's last step, with no press of its own before it. (Up to 1.25.0 a flag said
+  // that a hold had run, and only the next pointer press or click cleared it: a hold that ends off the button has
+  // no click, so the next press from a keyboard or a screen reader, which is a click alone, did nothing.)
+  var STEP_LIFT = 700;                                  // ms: the lift comes at most a step (110 ms) after the hold's last, and its click may come late; nobody presses a key this soon after lifting a finger
+  var stepTimer = 0, stepHeldAt = -1e9;                 // when a held stepper last stepped (performance.now(); long ago: no hold)
   $('seq').addEventListener('pointerdown', function (e) {
     var b = e.target.closest('button');
     clearTimeout(stepTimer);
-    stepRan = false;
+    stepHeldAt = -1e9;                                  // (a press of its own: its click is its own too)
     if (!b || e.button) return;
-    stepTimer = setTimeout(function run() { stepRan = true; stepDraft(b); stepTimer = setTimeout(run, 110); }, 450);
+    stepTimer = setTimeout(function run() { stepHeldAt = performance.now(); stepDraft(b); stepTimer = setTimeout(run, 110); }, 450);
   });
   ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (t) {
     $('seq').addEventListener(t, function () { clearTimeout(stepTimer); });
   });
   $('seq').addEventListener('click', function (e) {
     var b = e.target.closest('button');
-    if (!b || stepRan) { stepRan = false; return; }     // (the click that ends a hold steps no further)
+    if (!b || performance.now() - stepHeldAt < STEP_LIFT) return;
     stepDraft(b);
     buzz(6);
   });
