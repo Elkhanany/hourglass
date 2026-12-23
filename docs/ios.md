@@ -206,9 +206,6 @@ what it saved. After three such loads within a minute it stops, and shows
 
 ## What is not built yet
 
-- The staging step `tools/ios/stage.js` (#88), the check of the shell's
-  inputs (#93), the pull-request job (#94) and the simulator tests (#86)
-  are the rest of this first step.
 - Signing, the release job and TestFlight: #83, #84, and the release half of
   #94.
 - A notification at the end of a glass: #95. An alarm: #96.
