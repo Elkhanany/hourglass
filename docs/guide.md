@@ -93,7 +93,8 @@ light, so that even the palest (Moonstone, a pale colour of your own) can be
 watched as it falls, and a pale sand is drawn a shade deeper where it lies
 against the paper, at the top of each heap and along the glass; the warm glow
 behind the glass, which white cannot show, is a quiet wash of the sand's
-colour, and the breathing pace deepens it as you breathe in.
+colour, and the breathing pace deepens it as you breathe in, to a clear tint
+round the glass with a soft shade about it.
 
 Tune's **Glass** tab has the same choice as a row, **Background**, with four:
 
@@ -393,16 +394,19 @@ one chosen; the arrow keys, `Home` and `End` choose another in it.
   Lock API).
 - **Breathing pace**: while the sand is running, the warm light behind the
   glass swells and brightens through the in-breath, holds, and fades through
-  the out-breath, slowly and without a sound. Choose *Calm* (in 4 s, out 6 s:
-  six breaths a minute), *Box* (in 4, hold 4, out 4, hold 4) or *Deep* (in 4,
-  hold 7, out 8). A breath begins with the in-breath when the glass starts,
-  and the glow eases back to rest when the glass is paused, finished or
-  reset. It works in Zen and Full Zen; with *Reduce Motion* the glow only
-  brightens and dims. A Calm pattern (see *Patterns* below) lights the glow
-  in its own rhythm, or keeps it off. While it does, the switch shows what
-  the glow does, with *Set by the pattern* and the pattern's name under it,
-  but your own setting and pace are kept. Touch either and the pattern ends,
-  and they rule again; the switch pressed asks for the other of what it
+  the out-breath, slowly and without a sound. At a full breath in it adds two
+  to three times the glow that is there at rest (in the light look, a clearly
+  deeper wash of the sand's colour), so the breath can be followed from the
+  corner of the eye, without watching the glass. Choose *Calm* (in 4 s,
+  out 6 s: six breaths a minute), *Box* (in 4, hold 4, out 4, hold 4) or
+  *Deep* (in 4, hold 7, out 8). A breath begins with the in-breath when the
+  glass starts, and the glow eases back to rest when the glass is paused,
+  finished or reset. It works in Zen and Full Zen; with *Reduce Motion* the
+  glow only brightens and dims. A Calm pattern (see *Patterns* below) lights
+  the glow in its own rhythm, or keeps it off. While it does, the switch shows
+  what the glow does, with *Set by the pattern* and the pattern's name under
+  it, but your own setting and pace are kept. Touch either and the pattern
+  ends, and they rule again; the switch pressed asks for the other of what it
   showed (on under Coherent breathing: off; off under a Quiet sit: on).
 - **Full Zen**: Zen hides the controls completely instead of dimming them
   (a pinch, `Esc`, a double-click of the background or a tap where the Zen
@@ -554,15 +558,16 @@ minutes is.
 
 **The light.** Coherent breathing, Box breathing, 4-7-8 breathing and Cyclic
 sighing light the breathing glow (Tune, Time, *Breathing pace*) in their own
-rhythm while the glass runs, whether your own switch is on or off. A Quiet
-sit keeps the glow off, whether it is on or off. A Focus pattern leaves the
-glow to your own setting. Your own switch and pace are never changed by a
-pattern: they are in Tune as you left them, and they rule again when the
-pattern ends, or as soon as you touch the switch or one of its three paces,
-which ends a Calm pattern (the glass keeps its time). While a Calm pattern
-runs, the *Breathing pace* switch in Tune shows the pattern's light, with the
-line *Set by the pattern:* and the pattern's name under it, and one press of
-the switch ends the pattern.
+rhythm while the glass runs, whether your own switch is on or off: the same
+glow, as strong as under your own switch, to breathe by without watching the
+glass. A Quiet sit keeps the glow off, whether it is on or off. A Focus
+pattern leaves the glow to your own setting. Your own switch and pace are
+never changed by a pattern: they are in Tune as you left them, and they rule
+again when the pattern ends, or as soon as you touch the switch or one of its
+three paces, which ends a Calm pattern (the glass keeps its time). While a
+Calm pattern runs, the *Breathing pace* switch in Tune shows the pattern's
+light, with the line *Set by the pattern:* and the pattern's name under it,
+and one press of the switch ends the pattern.
 
 ### Sources
 

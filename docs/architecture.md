@@ -256,7 +256,21 @@ page that was hidden or a phone that slept comes back in the breath the clock
 says. When the glass is paused, finished or reset, the glow is stopped where
 it is and eases back to rest in 2.4 s. On a wide screen the layer's three
 pools of light take their width from the height (`--b1` to `--b3`), so the
-swell stays a halo round the glass instead of a band across the screen. A
+swell stays a halo round the glass instead of a band across the screen. The
+pools (one behind each bulb, one round the neck) are 1.5, 1.75 and 1.9 times
+the sand's own glow (`--glow-a`) at their centres in the dark look, and 1.45,
+1.7 and 1.75 on paper, where the swell is a deeper wash of the sand's colour
+with a shade of 0.08 round it. On the screen, a full breath in adds two to
+three times the glow the room has there of its own, and on paper over four
+times the room's own wash beside the neck. Up to 1.25.0 the pools were 0.6,
+0.7 and 0.75 (0.9, 1.05 and 1.1 on paper, the shade 0.05), which added about
+as much again as the room's own, and on a phone the swell was too faint to
+follow; paper got the smaller step up, because at two and a half times the
+whole glass turns the sand's colour. While the two looks fade into each
+other the layer is drawn by a third rule (`html.look-fade #breath`), each
+strength a straight line between the two looks', so that it is the dark
+look's rule at `--lk` 0 and the paper's at 1. `app-breath` (SWELL) measures
+all of it on the screen. A
 saved pattern this version does not know falls back to Calm. Whether the
 glow breathes, and in whose parts, is asked in one place (`lightOn`,
 `lightKey`): a Calm pattern of the Patterns pill has its own say (Coherent

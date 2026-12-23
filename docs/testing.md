@@ -812,7 +812,26 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   the wall clock, a blocked main thread, a hidden page and a long sleep,
   easing back to rest, Reduce Motion, Full Zen, the landscape halo, a damaged
   saved pattern, and that only a compositor transition of opacity and scale
-  ever runs. `app-sequence` covers work and rest: the Custom sheet's rest and
+  ever runs; and SWELL, how strong the light of a full breath in is on the
+  screen. On a standing glass, under each of the six sands, the layer is
+  held at rest and at `.in` and the screen is read at four places: beside
+  the glass's neck, through the upper bulb above the sand, through the empty
+  lower bulb, and at the screen's left edge; and once more with the sand's
+  colour taken out of the room (`--glow-a: 0`), which leaves the room's own
+  ground, and on paper the breath's shade. What the sand's light adds at a
+  full breath in is held as a multiple of what the room has there of its own
+  (the sand's colour, its strength and the glass's tint are in both, and
+  cancel): in the dark look at least 2 beside the neck and 1.5 through each
+  bulb (it is 3.0 to 3.2 and 2.1 to 2.5), on paper at least 3.6 of the wash
+  beside the neck (4.2 to 4.6) and a shade that darkens the edge by at least
+  6.5 levels (7.9); and the rule that draws the layer while the looks fade
+  (`html.look-fade`, held at `--lk` 0 and 1) gives each look's own swell at
+  its end, as strong and the same picture to a level. The controls:
+  1.25.0's three rules served after the style sheet's own, whose swell was
+  too faint to follow (1.3 and 0.9 to 1.05; 2.9 to 3.0 and 5.3 levels: every
+  sand falls short at every place), and the fade's rule alone left at them
+  (55 and 21 levels from its looks' pictures).
+  `app-sequence` covers work and rest: the Custom sheet's rest and
   rounds, a watched sequence (the length and last grain of every phase, the
   bowls, the turns, Zen), pause, Flip and Reset inside a phase, the clock
   moved on through phase ends (asleep, hidden), reloads, and Reduce Motion;

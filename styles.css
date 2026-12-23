@@ -174,17 +174,22 @@ button:focus-visible, input:focus-visible, .wheel:focus-visible {
 /* Breathing pace: more of the same light, on a layer of its own. Only its
    opacity and scale ever change, one slow transition for each part of a
    breath (app.js, Breathing pace), so the compositor does the breathing:
-   nothing is laid out or painted again. At rest it is clear. (It lies over
-   the vignette, which is clear where the glow is: under it, the vignette
-   would need a full-screen layer of its own.) Its widths are --b1 to --b3:
-   on a wide screen they follow the height, so the swell stays a halo round
-   the glass and not a band across the screen. */
+   nothing is laid out or painted again. At rest it is clear. At a full
+   breath in its three pools (one behind each bulb, one round the neck) lay
+   1.5, 1.75 and 1.9 times the sand's own glow (--glow-a) over the room at
+   their centres: on the screen, two to three times the glow the room has
+   there of its own. (To 1.25.0 they were 0.6, 0.7 and 0.75, about as much
+   again as the room's own, and on a phone the swell was too faint to
+   follow.) (It lies over the vignette, which is clear where the glow is:
+   under it, the vignette would need a full-screen layer of its own.) Its
+   widths are --b1 to --b3: on a wide screen they follow the height, so the
+   swell stays a halo round the glass and not a band across the screen. */
 #breath {
   position: absolute; inset: 0; z-index: 1;
   background:
-    radial-gradient(var(--b1, 60%) 34% at 50% 34%, rgba(var(--glow), calc(var(--glow-a) * 0.6)), transparent 72%),
-    radial-gradient(var(--b2, 62%) 36% at 50% 64%, rgba(var(--glow), calc(var(--glow-a) * 0.7)), transparent 74%),
-    radial-gradient(var(--b3, 70%) 52% at 50% 49%, rgba(var(--glow), calc(var(--glow-a) * 0.75)), rgba(var(--glow), calc(var(--glow-a) * 0.3)) 42%, transparent 70%);
+    radial-gradient(var(--b1, 60%) 34% at 50% 34%, rgba(var(--glow), calc(var(--glow-a) * 1.5)), transparent 72%),
+    radial-gradient(var(--b2, 62%) 36% at 50% 64%, rgba(var(--glow), calc(var(--glow-a) * 1.75)), transparent 74%),
+    radial-gradient(var(--b3, 70%) 52% at 50% 49%, rgba(var(--glow), calc(var(--glow-a) * 1.9)), rgba(var(--glow), calc(var(--glow-a) * 0.75)) 42%, transparent 70%);
   opacity: 0;
   transform: scale(0.92);
   transform-origin: 50% 49%;
@@ -1199,12 +1204,17 @@ html[data-look="light"] #ambient {
 }
 html[data-look="light"] #ambient::after { background: var(--rim), radial-gradient(110% 80% at 50% 46%, transparent 52%, rgba(70, 56, 36, 0.10) 100%); }
 /* the breathing pace on paper: the same swell, as a deepening of that wash with a soft shade round
-   it (a light cannot be seen on white; a colour and a shadow can) */
+   it (a light cannot be seen on white; a colour and a shadow can). At a full breath in the wash
+   beside the neck is deeper by over four times the room's own, and the shade darkens the paper at
+   the screen's edge by 8 levels of 255. (To 1.25.0 the pools were 0.9, 1.05 and 1.1 and the shade
+   0.05: three times the room's own wash and 5 levels, too faint to follow. Paper gets a smaller
+   step up than the dark look does: at the dark look's two and a half times the whole glass turns
+   the sand's colour.) */
 html[data-look="light"] #breath {
   background:
-    radial-gradient(var(--b1, 60%) 34% at 50% 34%, rgba(var(--glow), calc(var(--glow-a) * 0.9)), transparent 72%),
-    radial-gradient(var(--b2, 62%) 36% at 50% 64%, rgba(var(--glow), calc(var(--glow-a) * 1.05)), transparent 74%),
-    radial-gradient(var(--b3, 70%) 52% at 50% 49%, rgba(var(--glow), calc(var(--glow-a) * 1.1)), rgba(70, 56, 36, 0.05) 46%, transparent 72%);
+    radial-gradient(var(--b1, 60%) 34% at 50% 34%, rgba(var(--glow), calc(var(--glow-a) * 1.45)), transparent 72%),
+    radial-gradient(var(--b2, 62%) 36% at 50% 64%, rgba(var(--glow), calc(var(--glow-a) * 1.7)), transparent 74%),
+    radial-gradient(var(--b3, 70%) 52% at 50% 49%, rgba(var(--glow), calc(var(--glow-a) * 1.75)), rgba(70, 56, 36, 0.08) 46%, transparent 72%);
 }
 html[data-look="light"] #breath.half { opacity: 0.75; }     /* (half swelled on paper too: the same share of the wash) */
 html[data-look="light"] #shadow { background: radial-gradient(50% 50% at 50% 50%, rgba(50, 40, 28, 0.30), rgba(50, 40, 28, 0.12) 45%, transparent 72%); }
@@ -1289,10 +1299,10 @@ html.look-fade #ambient {
 html.look-fade #ambient::after { background: var(--rim), radial-gradient(110% 80% at 50% 46%, transparent calc(48% + 4% * var(--lk)), color-mix(in srgb, rgba(0, 0, 0, 0.55), rgba(70, 56, 36, 0.10) var(--lp)) 100%); }
 html.look-fade #breath {
   background:
-    radial-gradient(var(--b1, 60%) 34% at 50% 34%, rgba(var(--glow), calc(var(--glow-a) * (0.6 + 0.3 * var(--lk)))), transparent 72%),
-    radial-gradient(var(--b2, 62%) 36% at 50% 64%, rgba(var(--glow), calc(var(--glow-a) * (0.7 + 0.35 * var(--lk)))), transparent 74%),
-    radial-gradient(var(--b3, 70%) 52% at 50% 49%, rgba(var(--glow), calc(var(--glow-a) * (0.75 + 0.35 * var(--lk)))),
-      color-mix(in srgb, rgba(var(--glow), calc(var(--glow-a) * 0.3)), rgba(70, 56, 36, 0.05) var(--lp)) calc(42% + 4% * var(--lk)), transparent calc(70% + 2% * var(--lk)));
+    radial-gradient(var(--b1, 60%) 34% at 50% 34%, rgba(var(--glow), calc(var(--glow-a) * (1.5 - 0.05 * var(--lk)))), transparent 72%),
+    radial-gradient(var(--b2, 62%) 36% at 50% 64%, rgba(var(--glow), calc(var(--glow-a) * (1.75 - 0.05 * var(--lk)))), transparent 74%),
+    radial-gradient(var(--b3, 70%) 52% at 50% 49%, rgba(var(--glow), calc(var(--glow-a) * (1.9 - 0.15 * var(--lk)))),
+      color-mix(in srgb, rgba(var(--glow), calc(var(--glow-a) * 0.75)), rgba(70, 56, 36, 0.08) var(--lp)) calc(42% + 4% * var(--lk)), transparent calc(70% + 2% * var(--lk)));
 }
 html.look-fade #shadow { background: radial-gradient(50% 50% at 50% 50%, color-mix(in srgb, rgba(0, 0, 0, 0.62), rgba(50, 40, 28, 0.30) var(--lp)), color-mix(in srgb, rgba(0, 0, 0, 0.28), rgba(50, 40, 28, 0.12) var(--lp)) 45%, transparent 72%); }
 html.look-fade #readout { text-shadow: 0 0 34px rgba(var(--glow), calc(0.20 * (1 - var(--lk)))); }
