@@ -219,8 +219,12 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   the names (every `settings.…` in `app.js` is a record,
   every record but the version is named there, none is read by a computed
   name); `bindSwitch` (the loaded value shown as it binds; then set, save
-  and the callback inside the event); and that the file reads nothing when
-  it loads. `app-boot-trace`, in the browser: what the app
+  and the callback inside the event); `onsave` (null until it is set; then
+  told once of each save that was written, with the text written, and of
+  none that wrote nothing: a storage that refused, one that cannot be
+  reached, a save left alone after a failed read; a listener that throws
+  stops no save; a store that tells of every save is found out); and that
+  the file reads nothing when it loads. `app-boot-trace`, in the browser: what the app
   reads, saves and calls on the Sim, the Renderer, the sound engine and the
   sensors as it starts, in order, for six saved states (nothing saved; a
   save from before version 2 with everything changed; Real motion left on; a

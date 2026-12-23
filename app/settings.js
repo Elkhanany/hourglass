@@ -41,6 +41,9 @@
  *       is written as usual, but a save that is there is left as it is for the rest of this
  *       launch (the next launch reads it), so that one failed read never writes the defaults
  *       over the settings
+ *   HourglassSettings.onsave            null, or a function the store calls after each save
+ *       that was written, with the JSON text it wrote (never for a save that wrote nothing).
+ *       app.js sets it in the store app, whose shell keeps a copy (docs/design/bridge.md)
  *   HourglassSettings.preset(search)    "?t=300": { durationMs }, else null
  *   HourglassSettings.unpreset(search)  the same query without its "t=" items, every other
  *       item kept in its order ("?t=45&debug=motion" -> "?debug=motion", "?t=300" -> "")
@@ -272,7 +275,7 @@
     }
 
     function save(values) {
-      var st, text, kept;
+      var st, text, kept, json;
       try {
         st = storage();
         if (guard === 'unread') {          // the load could not read: read again before anything is written
@@ -281,8 +284,11 @@
           guard = kept ? 'kept' : '';
         }
         if (guard === 'kept') return;      // (a save is there: this launch leaves it as it is)
-        st.setItem(KEY, JSON.stringify(values || current));
-      } catch (e) {}
+        json = JSON.stringify(values || current);
+        st.setItem(KEY, json);
+      } catch (e) { return; }
+      // written: whoever keeps a copy is told what was (a listener that throws stops no save)
+      if (typeof api.onsave === 'function') { try { api.onsave(json); } catch (e3) {} }
     }
 
     /**
@@ -304,7 +310,8 @@
       });
     }
 
-    return { KEY: KEY, VERSION: version, RECORDS: records, KEYS: keys, load: load, save: save, preset: preset, bindSwitch: bindSwitch };
+    var api = { KEY: KEY, VERSION: version, RECORDS: records, KEYS: keys, load: load, save: save, preset: preset, bindSwitch: bindSwitch, onsave: null };
+    return api;
   }
 
   var store = make(RECORDS, STEPS, repair);

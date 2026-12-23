@@ -33,7 +33,8 @@
  *  4. The names: every settings.<name> in app.js is a record, every key it binds with
  *     bindSwitch is a switch, and every record is named or bound there.
  *  5. save(), a blocked storage, bindSwitch (the loaded value shown; then set, save and the
- *     callback, inside the event), and that the file reads nothing when it loads.
+ *     callback, inside the event), onsave (told of each save that was written, with its text,
+ *     and of no other), and that the file reads nothing when it loads.
  * Each rule has its control: a store, a table or a copy of app.js that breaks it must fail the
  * same check.
  *
@@ -1316,6 +1317,33 @@ var oldSave = STORE_SRC.replace(/    function save\(values\) \{[\s\S]*?\n    \}\
 var upOld = oldSave !== STORE_SRC ? unreadProblems(storeOf(oldSave)) : ['(the copy is the file itself)'];
 check(oldSave !== STORE_SRC && upOld.length >= 3 && /a save after one failed read became/.test(upOld[0]),
   '... and a copy of ' + STORE_FILE + ' whose save() writes without reading again (as up to 1.15.0) writes the defaults over the save (control)', upOld.join('; ').slice(0, 300));
+// onsave: whoever keeps a copy of the settings is told of each save that was written, and of no other
+/** What a store's onsave does wrong: [] when it is told of every written save, with its text, and of none that wrote nothing. */
+function onsaveProblems(store) {
+  var out = [], told = [], st, v;
+  if (store.onsave !== null) out.push('onsave is ' + typeof store.onsave + ' before anyone sets it');
+  store.onsave = function (text) { told.push(text); };
+  st = Storage(SAVED_TEXT, 'ok'); v = store.load(st.reach, '', REG); v.volume = 0.2; store.save(v);
+  if (told.length !== 1) out.push('a written save was told ' + told.length + ' times');
+  else if (told[0] !== st.data[KEY]) out.push('a written save was told with ' + String(told[0]).slice(0, 60) + ', not the text written');
+  told.length = 0; st = Storage(SAVED_TEXT, 'noset'); v = store.load(st.reach, '', REG); store.save(v);
+  if (told.length) out.push('a save the storage refused was told');
+  told.length = 0; st = Storage(SAVED_TEXT, 'getonce'); v = store.load(st.reach, '', REG); store.save(v);
+  if (told.length) out.push('a save left alone after one failed read was told');
+  told.length = 0; st = Storage(SAVED_TEXT, 'blocked'); v = store.load(st.reach, '', REG); store.save(v);
+  if (told.length) out.push('a save to a storage that cannot be reached was told');
+  store.onsave = function () { throw new Error('a listener that throws'); };
+  st = Storage(null, 'ok'); v = store.load(st.reach, '', REG);
+  try { store.save(v); if (!st.wrote) out.push('a listener that throws stopped the save'); } catch (e) { out.push('a listener that throws threw out of save()'); }
+  store.onsave = null;
+  return out;
+}
+var told1 = onsaveProblems(storeOf(STORE_SRC));
+check(told1.length === 0, 'onsave: null until it is set; then called once after a save that was written, with the JSON text written; not for a save the storage refused, ' +
+  'one left alone after a failed read, or a storage that cannot be reached; a listener that throws stops no save', told1.join('; '));
+var loud = STORE_SRC.replace('      } catch (e) { return; }\n', '      } catch (e) { json = JSON.stringify(values || current); }\n');
+var told2 = loud !== STORE_SRC ? onsaveProblems(storeOf(loud)) : [];
+check(told2.length >= 2 && /refused was told/.test(told2.join()), '... and a copy of ' + STORE_FILE + ' that tells of a save whether it was written or not is found out (control)', told2.join('; '));
 // the file reads nothing when it loads: run where every global it could read is watched
 var touched = [], box = {};
 ['localStorage', 'sessionStorage', 'location', 'document', 'navigator', 'HourglassPhysics'].forEach(function (g) {
