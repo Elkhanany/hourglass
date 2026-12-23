@@ -10,6 +10,7 @@ npm test                       # every suite, one line each (about 45 minutes)
 npm run test:physics           # the simulation only, in Node (about 3 minutes)
 node tools/test/app-gestures.test.js     # any single suite
 node tools/test/run-all.js --port 8900   # every suite on one port, one after another
+node tools/test/run-all.js --log run.md  # and the run written down, for docs/test-runs.md
 node tools/test/run-all.js realsand-gpu  # Real sand on WebGPU in software (only when named)
 node tools/test/run-all.js check-        # the check group, in Node, in seconds
 ```
@@ -45,9 +46,21 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   themselves: `tools/test/lib/paths.js` reads the page's scripts from
   `index.html`, a suite that still reads one `physics.js` fails at once, the
   browser harness refuses a tree that lacks a script the page loads, naming
-  it, `run-all.js` fails when its filter matches no suite, and every suite
-  that needs no browser is either in GitHub's list or in the check's own
-  list of the eight left to a run by hand; and every question a suite asks
+  it, `run-all.js` fails when its filter matches no suite, with `--log` it
+  writes the run down (on a made-up folder of suites that is a git checkout
+  of its own: the command, the commit and that the tree is clean, its own
+  log aside, and a file added said; the start; each suite's result, seconds
+  and last line; a failed suite's checks, a bar and a backtick made safe;
+  the suites that run only when named left out of a plain run and named
+  apart; a second run written after the first; a runner that writes no log,
+  one that writes a failed suite down as ok, one that runs `realsand-gpu`
+  with the rest and one that counts its own log as a change must fail), and
+  every suite that needs no browser is either in GitHub's list or in the
+  check's own list of the eight a pull request leaves out, of which the
+  weekly workflow's list holds all but `sim-perf`, the one left to a run by
+  hand (a weekly list without one of them, with `sim-perf`, with a suite
+  the pull request runs or with a name twice, and a workflow with no
+  schedule or a shallow checkout, must fail); and every question a suite asks
   a page through the harness (`t.eval`, of `stubs/harness.js` and
   `lib/replay-iphone.js`, through `lib/ask.js`) ends after 30 s with an
   error that names it, and an answer of more than 20,000 values is refused
@@ -85,6 +98,20 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   `sim-fracture`, `sim-shape`, `sim-grain`, `sim-repose`, `sim-tone`,
   `sim-perf`) and `realsand-gpu` are run by hand, as above, and their
   results go in the pull request (`.github/pull_request_template.md`).
+  Once a week, and when asked, GitHub also runs the longer Node suites but
+  `sim-perf` on `main` (`.github/workflows/weekly.yml`; `sim-perf` is
+  timings, which a shared machine cannot judge), and writes each one's
+  result to the run's summary. GitHub runs a schedule on the default branch
+  only, and stops it in a public repository after 60 days without activity
+  there; it is then enabled again by hand.
+- Every suite runs once a week on `main`, by hand: the browser suites are
+  in no workflow. That full run is written down in
+  [Test runs](test-runs.md), which says what an entry holds. The runner
+  writes most of it: `node tools/test/run-all.js --log <file>` adds the run
+  to the file as Markdown (the command, the commit and whether the working
+  tree was that commit's, the start, each suite's result, seconds and last
+  line as it ends, the failed checks, and the suites that run only when
+  named and were not in the run).
 - `settings-unit`, `app-boot-trace` and `app-tune-trace` hold the settings
   store (`app/settings.js`), and whatever is built on it, each against a
   file kept in `tools/test/base/` (see
@@ -1725,7 +1752,9 @@ tests serve the app themselves: `app-*` and `e2e-*` take `--port <n>` (default
 8804) and `--root <dir>` to test another checkout, the `render-*`, `audio-*`
 and `motion-permission` tests take the port as their first argument, and all
 of them read `PORT`. `run-all.js` gives each suite its own port from 8811
-up, or with `--port <n>` that one port to every suite in turn. `lab-sand`
+up, or with `--port <n>` that one port to every suite in turn; with
+`--log <file>` it also writes the run down
+([Test runs](test-runs.md)). `lab-sand`
 and `realsand-gpu`, the two that need WebGPU in software and take a long
 while, run only when their name is given (`run-all.js lab-`,
 `run-all.js realsand-gpu`). `light-sand3d-fps` is the suite of the light lab's

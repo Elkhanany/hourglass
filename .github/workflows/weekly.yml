@@ -1,0 +1,59 @@
+# Once a week on main, and when asked (Actions, "Weekly", "Run workflow"): the Node suites that
+# take too long for every pull request. Like checks.yml, nothing here needs a browser or an npm
+# install. The browser suites and sim-perf (timings, which a shared machine cannot judge) are
+# not run here: they run by hand, and a full run is written into docs/test-runs.md
+# (docs/testing.md says how).
+#
+# GitHub runs a schedule on the default branch only, and in a public repository it stops a
+# schedule after 60 days without activity in the repository: the workflow is then enabled again
+# by hand, in Actions.
+name: Weekly
+
+on:
+  schedule:
+    - cron: '23 4 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: weekly
+  cancel-in-progress: false
+
+jobs:
+  node-suites:
+    name: The slower Node suites
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # the whole history: sim-tone and sim-shape read their baselines from git
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      # replay-phone, sim-conservation, sim-fracture, sim-shape (each 1.5 to 2 minutes), sim-grain,
+      # sim-repose, sim-tone (25 to 40 s). check-harness holds this list whole: every Node suite
+      # the pull-request run leaves out is here or in its BY_HAND (sim-perf), and nothing else is.
+      # The runner writes each suite's result to the run's summary (--log), in the form
+      # docs/test-runs.md keeps; a suite that fails is run once more, for every line of it.
+      - name: Node suites
+        env:
+          SUITES: >-
+            replay-phone sim-conservation sim-fracture sim-shape
+            sim-grain sim-repose sim-tone
+        run: |
+          failed=""
+          for s in $SUITES; do
+            if ! node tools/test/run-all.js "$s" --log "$GITHUB_STEP_SUMMARY"; then
+              failed="$failed $s"
+              echo "::group::$s again, every line"
+              node "tools/test/$s.test.js" || true
+              echo "::endgroup::"
+            fi
+          done
+          if [ -n "$failed" ]; then echo "::error::failed:$failed"; exit 1; fi

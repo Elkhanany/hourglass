@@ -32,14 +32,14 @@ realsand/                   the GPU sand engine: the sand lab's, and the app's s
   modes.mjs  rate.mjs  pace.mjs  felt.mjs  palette.mjs  build.mjs  LICENSES.md
 lab/sand/                   the sand lab, a test page that is not the app
 icons/                      app icons and iPhone launch screens (icons/splash)
-docs/                       the guide, how it works, the architecture, the tests, and the designs
+docs/                       the guide, how it works, the architecture, the tests and their full runs, and the designs
 CHANGELOG.md                every release, newest first, and what it changed (see Releasing)
 docs/images/                the pictures in the README and the install screenshots
 tools/icons.html            regenerates the icons from one SVG
 tools/audio-identity.js     run by hand: shows that a change to sound/audio.js changed no sound
 tools/split-physics.js      run by hand: cuts a physics.js of a branch from before the split into the pieces
 tools/test/                 development-only tests (not part of the app)
-.github/                    the quick checks on every pull request, and the pull request template
+.github/                    the quick checks on every pull request, the weekly Node suites, and the pull request template
 ```
 
 The app is plain files with no build step: whatever is in the repository is
@@ -648,7 +648,10 @@ the tests, the lab) needs none of this. For every change to a shipped file:
    run** (see [Tests](testing.md)). Every suite, every `app-*` and `e2e-*`
    among them, runs once a week on `main` instead of before each release (the
    owner's decision of 2026-12-01). Timing checks are judged on a quiet
-   machine: a failure under load is run again alone before it counts.
+   machine: a failure under load is run again alone before it counts. Each
+   of those full runs is written down in [Test runs](test-runs.md), with
+   its commit, its failures and how each went when run again alone: the
+   newest entry says which commit was last tested whole.
 6. **The pull request adds the release's entry to
    [`CHANGELOG.md`](../CHANGELOG.md)**, at the top: the version, the day of
    the merge, and two or three plain lines on what changes on the phone. A

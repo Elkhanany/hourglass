@@ -167,6 +167,7 @@ deep-water teal.
   running and deploying it, the release checklist, the parked branches, the
   standing decisions.
 - [Tests](docs/testing.md): every suite, how to run them, and the sand lab.
+  The full runs are written down in [Test runs](docs/test-runs.md).
 - [Real sand: the design](docs/design/real-sand.md): the GPU sand in the app,
   section by section.
 - [Settings: the design](docs/design/settings.md): the settings' steps as

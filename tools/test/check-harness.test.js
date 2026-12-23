@@ -15,10 +15,17 @@
  * And the runs that are meant to run something must:
  *  - the runner (run-all.js) fails when its filter matches no suite, so a mistyped filter or a
  *    renamed file is not a green run of nothing;
+ *  - with --log <file> the runner writes the run down as it goes (docs/test-runs.md is made of
+ *    these): the command, the commit and whether the working tree was that commit's, the start,
+ *    each suite's result, seconds and last line, the failed checks, and the suites that run only
+ *    when named and were not in the run, which a plain run still leaves out; a second run is
+ *    written after the first;
  *  - GitHub's workflow (.github/workflows/checks.yml) runs the check group and then a list of
  *    Node suites by name. Every suite that needs no browser (none of the files it requires asks
  *    for Playwright) is either in that list or in LEFT_OUT below, with its reason, and every name
- *    in the two lists is such a suite: a new suite cannot be left out by forgetting it.
+ *    in the two lists is such a suite: a new suite cannot be left out by forgetting it;
+ *  - the weekly workflow (.github/workflows/weekly.yml) runs, on a schedule and when asked, every
+ *    suite of LEFT_OUT but those of BY_HAND, and nothing else.
  * And every question a suite asks a page through the harness (t.eval, of stubs/harness.js and of
  * lib/replay-iphone.js) has an end and a small answer (lib/ask.js): it ends after 30 s with an
  * error that names it, and an answer of more than 20,000 values is refused in the page, with a
@@ -51,16 +58,19 @@ function tree(name, files) {
   return dir;
 }
 /**
- * The Node suites GitHub does not run, by name, with the reason. They run by hand with the
- * browser suites (docs/testing.md). A suite that needs no browser and is not here must be in
- * the workflow's SUITES.
+ * The Node suites GitHub does not run on a pull request, by name, with the reason. A suite that
+ * needs no browser and is not here must be in the workflow's SUITES. Those left out for their
+ * length run once a week on GitHub (.github/workflows/weekly.yml names them); those of BY_HAND
+ * run nowhere on GitHub, only by hand with the browser suites (docs/testing.md).
  */
 var LEFT_OUT_WHY = {
-  'replay-phone': '1.5 to 2 minutes', 'sim-conservation': '1.5 to 2 minutes', 'sim-fracture': '1.5 to 2 minutes', 'sim-shape': '1.5 to 2 minutes',
-  'sim-grain': '25 to 40 s', 'sim-repose': '25 to 40 s', 'sim-tone': '25 to 40 s',
-  'sim-perf': 'timings, which a shared machine cannot judge'
+  'replay-phone': '1.5 to 2 minutes: once a week', 'sim-conservation': '1.5 to 2 minutes: once a week',
+  'sim-fracture': '1.5 to 2 minutes: once a week', 'sim-shape': '1.5 to 2 minutes: once a week',
+  'sim-grain': '25 to 40 s: once a week', 'sim-repose': '25 to 40 s: once a week', 'sim-tone': '25 to 40 s: once a week',
+  'sim-perf': 'timings, which a shared machine cannot judge: by hand'
 };
 var LEFT_OUT = Object.keys(LEFT_OUT_WHY);
+var BY_HAND = ['sim-perf'];
 /** Does this file, or a file of this folder it requires (however deep), ask for Playwright? */
 function loadsBrowser(file, seen) {
   seen = seen || {};
@@ -102,6 +112,113 @@ function workflowProblems(kinds, listed, left) {
     else if (/^check-/.test(n)) out.push(n + ' (' + where + ') is in the check group already');
   });
   listed.forEach(function (n, k) { if (listed.indexOf(n) !== k) out.push(n + ' is in the workflow\'s SUITES twice'); });
+  return out;
+}
+/**
+ * weekly: the weekly workflow's SUITES; left: LEFT_OUT; byHand: BY_HAND. Every suite the pull-request run leaves
+ * out is in the weekly list or by hand, not both, and the weekly list holds nothing else and no name twice.
+ */
+function weeklyProblems(weekly, left, byHand) {
+  var out = [];
+  left.forEach(function (n) {
+    var w = weekly.indexOf(n) >= 0, h = byHand.indexOf(n) >= 0;
+    if (!w && !h) out.push(n + ' is left out of the pull-request run, and is neither in the weekly workflow\'s SUITES nor in BY_HAND');
+    if (w && h) out.push(n + ' is in the weekly workflow\'s SUITES and in BY_HAND');
+  });
+  weekly.forEach(function (n, k) {
+    if (left.indexOf(n) < 0) out.push(n + ' (the weekly workflow\'s SUITES) is not in LEFT_OUT');
+    if (weekly.indexOf(n) !== k) out.push(n + ' is in the weekly workflow\'s SUITES twice');
+  });
+  byHand.forEach(function (n) { if (left.indexOf(n) < 0) out.push(n + ' (BY_HAND) is not in LEFT_OUT'); });
+  return out;
+}
+/** What the weekly workflow's text must have: a schedule, a start by hand, and the whole history (sim-tone and sim-shape read git). */
+function weeklyShape(yml) {
+  var out = [];
+  if (!/^on:\n(?:[ \t]+.*\n|\n)*?[ \t]+schedule:\n[ \t]+- cron: '[^'\n]+'/m.test(yml)) out.push('no schedule (on: schedule: - cron)');
+  if (!/^[ \t]+workflow_dispatch:[ \t]*$/m.test(yml)) out.push('no start by hand (workflow_dispatch)');
+  if (!/^[ \t]+fetch-depth: 0[ \t]*$/m.test(yml)) out.push('no whole history (fetch-depth: 0)');
+  return out;
+}
+/**
+ * The environment for git on a made-up checkout: nothing of a git that may be running this check (a hook sets
+ * GIT_DIR, and a commit would then go to the real repository), and none of the machine's own settings (its ignores,
+ * hooks or signing).
+ */
+function gitEnv() {
+  var env = {};
+  Object.keys(process.env).forEach(function (k) { if (!/^GIT_/.test(k)) env[k] = process.env[k]; });
+  env.GIT_CONFIG_GLOBAL = os.devNull;
+  env.GIT_CONFIG_NOSYSTEM = '1';
+  return env;
+}
+/** git in dir, with that environment: what it printed, or null when it failed. */
+function gitIn(dir, args) {
+  var r = cp.spawnSync('git', ['-c', 'user.name=check', '-c', 'user.email=check@localhost', '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=' + os.devNull].concat(args),
+    { cwd: dir, env: gitEnv(), encoding: 'utf8' });
+  return r.status === 0 ? r.stdout.trim() : null;
+}
+/**
+ * The runner's --log, on a made-up folder of suites that is a git checkout of its own: one suite that passes, one that
+ * fails (its FAIL line has a bar and a backtick), and two that run only when named (each leaves a file beside the
+ * folder when it runs). The runner, whose text is given so that a changed copy can be tried, runs three times into one
+ * log kept in the checkout: every suite; then the filter "gpu"; then, with a file added to the folder, the filter "aa-".
+ * Returns what is wrong with the runs and the log: [] when nothing is.
+ */
+function logRun(name, runnerSrc) {
+  var dir = tree(name, {
+    'run-all.js': runnerSrc,
+    'aa-good.test.js': "console.log('ok    one');\nconsole.log('aa-good: 1/1 passed');\n",
+    'bb-bad.test.js': "console.log('FAIL  a | b `c`');\nconsole.log('bb-bad: 0/1 passed');\nprocess.exit(1);\n",
+    'realsand-gpu.test.js': "require('fs').writeFileSync(__dirname + '-ran-gpu', '');\nconsole.log('realsand-gpu: 1/1 passed');\n",
+    'lab-sand.test.js': "require('fs').writeFileSync(__dirname + '-ran-lab', '');\nconsole.log('lab-sand: 1/1 passed');\n"
+  });
+  var out = [], logFile = path.join(dir, 'run.md'), ran = function (which) { return fs.existsSync(dir + '-ran-' + which); };
+  gitIn(dir, ['init', '-q']);
+  var top = gitIn(dir, ['rev-parse', '--show-toplevel']);
+  if (top === null || fs.realpathSync(top) !== fs.realpathSync(dir)) return ['git made no checkout of the made-up folder'];
+  gitIn(dir, ['add', '.']);
+  gitIn(dir, ['commit', '-q', '-m', 'made-up suites']);
+  var head = gitIn(dir, ['rev-parse', 'HEAD']);
+  if (!/^[0-9a-f]{40,}$/.test(head || '')) return ['git made no commit in the made-up folder'];
+  var run = function (args) { return cp.spawnSync(process.execPath, [path.join(dir, 'run-all.js')].concat(args, ['--log', logFile]), { env: gitEnv(), encoding: 'utf8' }); };
+  var read = function () { return fs.existsSync(logFile) ? fs.readFileSync(logFile, 'utf8') : ''; };
+  var has = function (text, what, line) { if (text.indexOf(line) < 0) out.push(what + ': the log lacks "' + line + '"'); };
+
+  var before = Date.now(), r1 = run(['--port', '8999']), after = Date.now(), log1 = read();
+  if (r1.status !== 1 || !/1 of 2 suites passed/.test(r1.stdout)) out.push('the plain run: exit ' + r1.status + ', "' + r1.stdout.trim().split('\n').pop() + '" (one of the two suites fails)');
+  if (!log1) out.push('the plain run wrote no log');
+  else {
+    has(log1, 'the plain run', '#### `node tools/test/run-all.js --port 8999`\n');
+    has(log1, 'the plain run', '- Commit: `' + head + '`, the working tree clean\n');
+    var started = Date.parse((/^- Started: (\S+Z)$/m.exec(log1) || [])[1]);
+    if (!(started >= before - 1000 && started <= after)) out.push('the plain run: no start in the log within the run (' + (/^- Started:.*$/m.exec(log1) || [''])[0] + ')');
+    has(log1, 'the plain run', '- Suites: every suite but those that run only when named (2)\n');
+    has(log1, 'the plain run', '- Only when named, not in this run: `lab-sand`, `realsand-gpu`\n');
+    if (!/^\| aa-good \| ok \| \d+ \| `aa-good: 1\/1 passed` \|$/m.test(log1)) out.push('the plain run: no row for aa-good as ok, with its seconds and last line');
+    if (!/^\| bb-bad \| FAIL \| \d+ \| `bb-bad: 0\/1 passed` \|$/m.test(log1)) out.push('the plain run: no row for bb-bad as FAIL, with its seconds and last line');
+    if (!/^1 of 2 suites passed in \d+ s; failed: bb-bad\.$/m.test(log1)) out.push('the plain run: no count that names bb-bad as failed');
+    has(log1, 'the plain run', '- `bb-bad`\n  - `FAIL  a \\| b \'c\'`\n');
+    if (/realsand-gpu \||lab-sand \|/.test(log1)) out.push('the plain run: a suite that runs only when named has a row');
+  }
+  if (ran('gpu') || ran('lab')) out.push('the plain run ran a suite that runs only when named (' + (ran('gpu') ? 'realsand-gpu' : 'lab-sand') + ')');
+
+  var r2 = run(['gpu']), log2 = read(), second = log2.slice(log1.length);
+  if (r2.status !== 0 || !ran('gpu') || ran('lab')) out.push('the run of "gpu": exit ' + r2.status + ', realsand-gpu ' + (ran('gpu') ? 'run' : 'not run') + ', lab-sand ' + (ran('lab') ? 'run' : 'not run'));
+  if (!log1 || log2.indexOf(log1) !== 0 || !second) out.push('the run of "gpu" is not written after the first run\'s log');
+  else {
+    has(second, 'the run of "gpu"', '\n#### `node tools/test/run-all.js gpu`\n');
+    has(second, 'the run of "gpu"', '- Commit: `' + head + '`, the working tree clean\n');      // the log itself, new in the folder, is no change
+    has(second, 'the run of "gpu"', '- Suites: the one that matches "gpu"\n');
+    has(second, 'the run of "gpu"', '- Only when named, not in this run: `lab-sand`\n');
+    if (!/^\| realsand-gpu \| ok \| \d+ \| `realsand-gpu: 1\/1 passed` \|$/m.test(second)) out.push('the run of "gpu": no row for realsand-gpu as ok');
+    if (!/^1 of 1 suites passed in \d+ s\.$/m.test(second)) out.push('the run of "gpu": no count');
+  }
+
+  fs.writeFileSync(path.join(dir, 'added.js'), '// not committed\n');
+  var r3 = run(['aa-']), third = read().slice(log2.length);
+  if (r3.status !== 0) out.push('the run of "aa-": exit ' + r3.status);
+  has(third, 'the run of "aa-", a file added', '- Commit: `' + head + '`, with 1 uncommitted change (a run of the working tree, not of the commit)\n');
   return out;
 }
 function page(tags) { return '<!doctype html><html><head><meta charset="utf-8"></head><body>\n' + tags.join('\n') + '\n</body></html>\n'; }
@@ -183,6 +300,19 @@ function page(tags) { return '<!doctype html><html><head><meta charset="utf-8"><
     var rr = cp.spawnSync(process.execPath, [runner, 'no-such-suite-'], { encoding: 'utf8' });
     check(rr.status === 1 && /no suite matches "no-such-suite-"/.test(rr.stdout),
       'run-all.js fails when its filter matches no suite', 'exit ' + rr.status + ': ' + rr.stdout.trim().split('\n').pop());
+    var runnerSrc = fs.readFileSync(runner, 'utf8'), lp = logRun('log', runnerSrc);
+    check(lp.length === 0, 'run-all.js --log writes the run down: the command, the commit and that the tree is clean (the log itself aside; a file added is said), the start, ' +
+      'each suite\'s result, seconds and last line, the failed checks (a bar and a backtick made safe), the suites that run only when named and did not; a second run after the first',
+      lp.join('; '));
+    var noLog = runnerSrc.replace('function log(text) { if (logFile) fs.appendFileSync(logFile, text); }', 'function log(text) {}'),
+        allOk = runnerSrc.replace("' | ' + (ok ? 'ok' : 'FAIL') + ' | '", "' | ' + 'ok' + ' | '"),
+        gpuToo = runnerSrc.replace("'realsand-gpu': 'gpu'", "'realsand-gpu': ''"),
+        ownLog = runnerSrc.replace('l.slice(3) !== own', 'true');
+    var c1 = logRun('log-none', noLog), c2 = logRun('log-allok', allOk), c3 = logRun('log-gputoo', gpuToo), c4 = logRun('log-own', ownLog);
+    check([noLog, allOk, gpuToo, ownLog].every(function (v) { return v !== runnerSrc; }) && /wrote no log/.test(c1.join()) && c2.length === 1 && /no row for bb-bad as FAIL/.test(c2[0]) &&
+          /ran a suite that runs only when named \(realsand-gpu\)/.test(c3.join()) && c4.length === 2 && /the run of "gpu": the log lacks "- Commit: .*the working tree clean/.test(c4[0]),
+      '... and that check finds a runner that writes no log, one that writes a failed suite down as ok, one that runs realsand-gpu with the rest, and one that counts its own log as a change (control)',
+      [c1, c2, c3, c4].map(function (c) { return c.length + ': ' + (c[0] || '').slice(0, 90); }).join(' | '));
     var wf = fs.readFileSync(path.join(paths.ROOT, '.github', 'workflows', 'checks.yml'), 'utf8');
     var listed = workflowSuites(wf), tests = fs.readdirSync(__dirname).filter(function (f) { return /\.test\.js$/.test(f); }).sort();
     var kinds = {};
@@ -200,6 +330,19 @@ function page(tags) { return '<!doctype html><html><head><meta charset="utf-8"><
           w3.length === wp.length + 1 && /realsand-felt/.test(w3.join()) && w4.length === wp.length + 1 && /sim-perf.*both/.test(w4.join()),
       '... and that check finds a new suite in neither list, realsand-felt left out of the workflow, a listed name with no file, a listed browser suite, and a name in both lists (control)',
       [w1, w2, w3, w4].map(function (w) { return w.join('; '); }).join(' | '));
+
+    var weeklyYml = fs.readFileSync(path.join(paths.ROOT, '.github', 'workflows', 'weekly.yml'), 'utf8'), weekly = workflowSuites(weeklyYml);
+    var kp = weeklyProblems(weekly, LEFT_OUT, BY_HAND).concat(weeklyShape(weeklyYml));
+    check(kp.length === 0 && weekly.length === LEFT_OUT.length - BY_HAND.length,
+      'the weekly workflow runs, on a schedule and when asked, with the whole history, the ' + weekly.length + ' suites the pull-request run leaves out for their length; ' +
+      BY_HAND.join(', ') + ' is left to a run by hand', kp.join('; '));
+    var k1 = weeklyProblems(weekly.filter(function (n) { return n !== 'sim-tone'; }), LEFT_OUT, BY_HAND), k2 = weeklyProblems(weekly.concat(['sim-perf']), LEFT_OUT, BY_HAND),
+        k3 = weeklyProblems(weekly.concat(['sim-identity', 'replay-phone']), LEFT_OUT, BY_HAND), k4 = weeklyShape(weeklyYml.replace(/^[ \t]+schedule:\n[ \t]+- cron:.*\n/m, '')),
+        k5 = weeklyShape(weeklyYml.replace(/fetch-depth: 0/, 'fetch-depth: 1'));
+    check(k1.length === 1 && /sim-tone.*neither/.test(k1[0]) && k2.length === 1 && /sim-perf.*and in BY_HAND/.test(k2[0]) && k3.length === 2 && /sim-identity.*not in LEFT_OUT/.test(k3.join()) &&
+          /replay-phone.*twice/.test(k3.join()) && k4.length === 1 && /no schedule/.test(k4[0]) && k5.length === 1 && /whole history/.test(k5[0]),
+      '... and that check finds sim-tone left out of the weekly list, sim-perf in it, a suite the pull-request run has, a name twice, a workflow with no schedule and one with a shallow checkout (control)',
+      [k1, k2, k3, k4, k5].map(function (k) { return k.join('; '); }).join(' | '));
 
     /* ---- every question to a page has an end and a small answer (lib/ask.js) ---- */
     // a page stood in for by Node: the function the harness hands to page.evaluate, called here

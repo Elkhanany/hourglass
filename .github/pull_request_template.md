@@ -27,8 +27,8 @@
 <!-- Each suite and its last line, for example "sim-identity: 12/12 passed". Say which were not run and why. -->
 
 - [ ] `node tools/test/run-all.js check-` (the check group; also run on GitHub for every pull request)
-- [ ] the quick Node suites (run on GitHub); the slow ones by hand (`replay-phone`, `sim-conservation`, `sim-fracture`, `sim-shape`, `sim-grain`, `sim-repose`, `sim-tone`, `sim-perf`)
-- [ ] the browser suites this change touches, and `app-upgrade` if a shipped file changed (every suite runs once a week on `main`)
+- [ ] the quick Node suites (run on GitHub); the slow ones by hand (`replay-phone`, `sim-conservation`, `sim-fracture`, `sim-shape`, `sim-grain`, `sim-repose`, `sim-tone`, `sim-perf`; GitHub runs all but `sim-perf` once a week on `main`)
+- [ ] the browser suites this change touches, and `app-upgrade` if a shipped file changed (every suite runs once a week on `main`, and that run is written down in `docs/test-runs.md`)
 - [ ] `render-regression` and `sim-identity` bit-identical, or the new baseline in its own reviewed commit
 - [ ] `realsand-gpu` (only named runs; if `realsand/` changed)
 
