@@ -149,8 +149,8 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   Inspector is off by default, and the shell's content types cover every
   kind of file in `SHELL`. The Swift sources of `ios/` use no network API,
   and no source of another kind may lie there. Its controls are copies
-  of these files with one thing wrong, more than a hundred of them. A web change can
-  fail it: a new kind of file in `SHELL` needs a row in
+  of these files with one thing wrong, more than a hundred of them. A web
+  change can fail it: a new kind of file in `SHELL` needs a row in
   `ios/App/WebFiles.swift`, and a new message to the shell needs its case in
   `ios/App/PageMessage.swift`.
 - `node tools/ios/stage.js` puts the files of the web release where the iOS

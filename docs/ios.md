@@ -64,9 +64,9 @@ In the built app the staged files are the folder `web`, their tree kept.
   root `LICENSE` is in the bundle, but has no extension, so the page cannot
   ask for it.)
 - **No network code in `ios/`.** No `URLSession`, no other network API, no
-  package (#92). A link that leaves the origin, `https:` or `mailto:`, is
-  refused in the web view and handed to the system. Any other address is
-  refused and opened nowhere.
+  package (#92), and no source in another language than Swift. A link that
+  leaves the origin, `https:` or `mailto:`, is refused in the web view and
+  handed to the system. Any other address is refused and opened nowhere.
 - **iOS 26.0, iPhone only, portrait only** (#90). Real sand needs WebGPU,
   which WebKit has from iOS 26. An older phone keeps the web app.
 - **The scene life cycle, in code**: no storyboard, no SwiftUI. An app built
@@ -77,10 +77,12 @@ In the built app the staged files are the folder `web`, their tree kept.
   look.
 - **`Info.plist` is written by XcodeGen** from the spec's `info.properties`.
   It has no `NSAppTransportSecurity` and no `UIBackgroundModes`.
-- **Nothing in the repository names a bundle identifier or a team.** The
+- **Nothing in the repository names a real bundle identifier or a team.** The
   version, the build and the identifier come from `ios/build/Version.xcconfig`,
   which the staging step writes. The version is the web release's
-  (`VERSION` in `sw.js`).
+  (`VERSION` in `sw.js`). The other two are given to the step as
+  `--build <n>` and `--bundle-id <id>`. Left out, they are 1 and the
+  placeholder `hourglass.unsigned.build`.
 - **The Web Inspector is off by default.** The build setting
   `HOURGLASS_INSPECTABLE` is `NO`, and `YES` in the Debug configuration. It
   reaches the code as the `Info.plist` key `HourglassInspectable` (#91).
@@ -124,11 +126,12 @@ a change can be checked without a Mac. It has one job, on the standard
 `macos-26` runner.
 
 **When it runs.** On a pull request that touches `ios/`, `tools/ios/`, the
-workflow file or a shipped web file. Once a week on `main`, because the
-runner's image changes. And by hand: Actions, "iOS", "Run workflow". A new
-push to a pull request stops the run before it. A pull request that touches
-none of these files has no iOS run at all, so do not make the job a required
-check: such a pull request would wait for it for ever.
+workflow file, a shipped web file or the root `LICENSE`. Once a week on
+`main`, because the runner's image changes. And by hand: Actions, "iOS", "Run
+workflow". A new push to a pull request stops the run before it. A pull
+request that touches none of these files has no iOS run at all, so do not
+make the job a required check: such a pull request would wait for it for
+ever.
 
 **What it does.** It selects Xcode by its path, stages the web files with the
 run's number as the build number, installs XcodeGen and generates the project.
@@ -217,3 +220,10 @@ what it saved. After three such loads within a minute it stops, and shows
   (`ASSETCATALOG_COMPILER_APPICON_NAME` is empty).
 - The count of ended web processes and the last page error in the sand
   engine's report, and the test-build actions: the rest of #91.
+- The settings put back when the web view's storage was cleared: the second
+  half of #89. With it the page must send the settings it still holds back
+  before it loads itself again. Today a setting changed within a second of
+  another may reach the shell too late for that load.
+- The logged run on the `xcode-27` image, and the simulator's result in
+  [Tests](testing.md): the rest of #86 and #90. #127 moves the build to
+  Xcode 27.
