@@ -11,9 +11,11 @@
  *   PLACE     the tab row and the close button stand at the same place on all four tabs, at
  *             390 × 844, 375 × 667 and 430 × 932; a tab that scrolls (under a finger, and to
  *             its end) leaves them, the sheet and the page where they were
- *   TOP       the sheet's top edge is 44 px under the glass's neck at those three sizes (454,
- *             365 and 502 px down), again once the frame is switched off (the glass sits
- *             larger) and when the window changes size; its lower edge is the screen's
+ *   TOP       the sheet's top edge is 44 px under the glass's neck at those three sizes (430,
+ *             341 and 477 px down: 24 px higher than to 1.26.0, the bar being a line taller for
+ *             the Patterns pill and the glass standing higher over it), again once the frame is
+ *             switched off (the glass sits larger) and when the window changes size; its lower
+ *             edge is the screen's
  *   TARGET    each tab takes a tap 3 px above and 3 px below its drawn box (at 393 × 852 and
  *             320 × 568), and its reach covers neither the close button, the gap to the next
  *             tab, nor the rows under the tab row
@@ -63,7 +65,7 @@
  *             go (Grain; from 1.22.1 no line at the Sand tab's foot comes with it, in any state)
  *             keep it right; with reduced motion they
  *             appear and go without a fade
- *   ABOUT     "About and licences": a button under the version line at the foot of the Sand tab
+ *   ABOUT     "About and licences": a button under the version line at the foot of the Sand tab (after it only the way to "How it works")
  *             (44 px tall; until its first tap the page holds no link); one tap opens a sheet in
  *             Tune's place, a dialog with the focus on its close button, that says the app's name
  *             and the page's own version, the licence in one sentence, where the source is and the
@@ -99,7 +101,8 @@ var KEY = 'hourglass.settings.v1';
 var TABS = ['sand', 'glass', 'sound', 'time'], NAMES = ['Sand', 'Glass', 'Sound', 'Time'];
 var GAP = 44;                                        // the sheet's top edge under the neck (px)
 var SIZES = [[390, 844], [375, 667], [430, 932]];
-var TOP_AT = { '390 x 844': 454, '375 x 667': 365, '430 x 932': 502 };   // the design's measurements of the app
+// the sheet's top as measured on the app (to 1.26.0: 454, 365 and 502; the Patterns pill's own line in the bar, 49 px, lifts the neck by half of that)
+var TOP_AT = { '390 x 844': 430, '375 x 667': 341, '430 x 932': 477 };
 var ASK = 'Put the look and sound back as they came', SURE = 'Tap again to put them back', DONE = 'Look and sound put back';
 // what the reset puts back: a new install's values
 var BACK = { theme: 'sahara', sand: 'sahara', finish: 'walnut', frame: true, layers: false, background: 'dark', sandLight: 'sunlit', volume: 0.8, character: 'asmr', ambience: 'none', ambienceLevel: 0.5, chime: true,
@@ -575,7 +578,7 @@ function sizedOk(m) {
                       Math.round(m.end.scrolled) + ' px at its end; the tab row at y ' + mid(m.start) + ', then ' + mid(m.finger) + ', then ' + mid(m.end) + '; the page scrolled ' + (m.finger.page + m.end.page) + ' px' },
     top: { ok: !m.closed.open && m.opened.open && under(m.opened) && near(m.opened.neck, m.closed.neck, 0.01) && m.closed.prop === m.opened.prop &&
                near(m.opened.top, TOP_AT[m.size], 1) && near(m.opened.bottom, m.opened.ih, 0.5) && m.opened.neck > 0,
-           detail: m.size + ': ' + topSays(m.opened) + ' (' + (m.opened.top - m.opened.neck).toFixed(1) + ' px under; the design measured ' + TOP_AT[m.size] + '), its lower edge at ' +
+           detail: m.size + ': ' + topSays(m.opened) + ' (' + (m.opened.top - m.opened.neck).toFixed(1) + ' px under; pinned at ' + TOP_AT[m.size] + '), its lower edge at ' +
                    m.opened.bottom.toFixed(1) + ' of ' + m.opened.ih + '; ' + Math.round(100 * m.opened.height / m.opened.ih) + ' % of the screen' },
     errors: { ok: m.errors.length === 0, detail: m.errors.slice(0, 2).join(' | ') }
   };
@@ -1207,17 +1210,20 @@ function resetOk(m, save) {
 // row or slider row), [left, top, right, bottom] in CSS px. The edges are laid over the rows and
 // must move none of them.
 var HINT_SIZE = [393, 852];
+// (All of it stands 25 px higher than at 122a7fd, and than to 1.26.0, where the sheet's top was at 459: the bar under the
+// glass is a line taller for the Patterns pill, the glass stands higher over it, and the sheet's top is 44 px under its
+// neck. Nothing else moved: each box is as wide and as tall as it was, and the rows' box ends where it did.)
 var BEFORE = {
-  sheet: [0, 459, 393, 852], tabs: [16, 479, 329, 521], body: [16, 527, 377, 836],
+  sheet: [0, 434, 393, 852], tabs: [16, 454, 329, 496], body: [16, 502, 377, 836],
   // (Sand's first control is its first sand since 1.14.0, measured at 393 x 852 with the edges taken out of the page;
-  // it stands where the first material card stood, its top at 555)
-  row: { sand: [16, 555, 85, 644.05], glass: [16, 555, 377, 801], sound: [20, 541, 373, 571], time: [16, 555, 377, 644.25] }
+  // it stands where the first material card stood, its top at 530)
+  row: { sand: [16, 530, 85, 619.05], glass: [16, 530, 377, 776], sound: [20, 516, 373, 546], time: [16, 530, 377, 619.25] }
 };
-// (The Time tab's first row is its six quick durations, .quick-pick, since they came: its top at
-// 555, 3 px above where Keep screen awake's row stood at 122a7fd, [16, 558, 377, 616], and taller;
+// (The Time tab's first row is its six quick durations, .quick-pick, since they came: 3 px above
+// where Keep screen awake's row stood at 122a7fd ([16, 558, 377, 616] then), and taller;
 // the heading above it is where it was)
 // (1.15.0: the Glass tab's first row is its shape picker, .shape-pick, in the place where the
-// frame's row stood at 122a7fd: [16, 555, 377, 609.25] then; it is taller, and the frame's row is
+// frame's row stood at 122a7fd ([16, 555, 377, 609.25] then); it is taller, and the frame's row is
 // now under it)
 /** The edges as they are now: shown or not (their opacity, once a transition is done), where, and what they are. */
 function edges(t) {
@@ -1275,26 +1281,38 @@ async function hint(env, o) {
         await scrollBody(t, 'end'); await sleep(400);
         m.end[TABS[k]] = await edges(t);
       }
-      // a finger where the hint is, on the Sand tab at its top: the row or sand under it answers (the
-      // lowest point of the hint over one)
-      await tapTab(t, 'sand'); await sleep(400);
-      var e = await edges(t), pt = { x: (e.body[0] + e.body[2]) / 2, y: e.body[3] - 10 };
+      // a finger where the hint is, on a tab at its top: the row or sand under it answers (the lowest
+      // point of the hint over one). The Sand tab first; where its hint lies over no row or sand (as
+      // since the sheet stands taller: Grain's name and note are under it there, which take no tap),
+      // the first of the other tabs whose hint lies over one
+      var e, pt, onTab = null, TRY = ['sand', 'time', 'sound', 'glass'];
       var STATE = function (q) {
         var p = document.querySelector('#sheet-settings [role="tabpanel"]:not([hidden])'), hosts = p.querySelectorAll('#sands button, label.row'), host = null, i, r;
         for (i = 0; i < hosts.length; i++) { r = hosts[i].getBoundingClientRect(); if (q.x >= r.left && q.x <= r.right && q.y >= r.top && q.y <= r.bottom) host = hosts[i]; }
         var hit = document.elementFromPoint(q.x, q.y);
         var name = !host ? null : host.dataset.sand ? 'the ' + host.dataset.sand + ' sand' : 'the row of #' + host.htmlFor;
         var on = !host ? null : host.dataset.sand ? host.getAttribute('aria-checked') : String(document.getElementById(host.htmlFor).checked);
-        return { host: name, on: on, hit: hit ? (hit.closest('.edge') ? 'the hint' : hit.closest('#sands button, label.row') ? 'a row' : hit.tagName) : null };
+        return { host: name, on: on, hit: hit ? (hit.closest('.edge') ? 'the hint' : hit.closest('#sands button, label.row') ? 'a row' : hit.tagName) : null,
+                 sel: !host ? null : host.dataset.sand ? '#sands [data-sand="' + host.dataset.sand + '"]' : 'label.row[for="' + host.htmlFor + '"]' };
       };
-      for (var y = e.body[3] - 10; e.more && y > e.more.box[1] + 4; y -= 4) {
-        var under = await t.eval(STATE, { x: pt.x, y: y });
-        if (under.host) { pt.y = y; break; }
+      // (the same row or sand after the tap, wherever it then stands: a switch may show a row more and scroll its tab)
+      var AGAIN = function (sel) {
+        var host = sel ? document.querySelector(sel) : null;
+        return { host: !host ? null : host.dataset.sand ? 'the ' + host.dataset.sand + ' sand' : 'the row of #' + host.htmlFor,
+                 on: !host ? null : host.dataset.sand ? host.getAttribute('aria-checked') : String(document.getElementById(host.htmlFor).checked) };
+      };
+      for (var ti = 0; ti < TRY.length && !onTab; ti++) {
+        await tapTab(t, TRY[ti]); await sleep(400);
+        e = await edges(t); pt = { x: (e.body[0] + e.body[2]) / 2, y: e.body[3] - 10 };
+        for (var y = e.body[3] - 10; e.more && y > e.more.box[1] + 4; y -= 4) {
+          var under = await t.eval(STATE, { x: pt.x, y: y });
+          if (under.host) { pt.y = y; onTab = TRY[ti]; break; }
+        }
       }
-      m.tap = { at: pt, more: e.more ? e.more.opacity : null, before: await t.eval(STATE, pt) };
+      m.tap = { at: pt, tab: onTab, more: e.more ? e.more.opacity : null, before: await t.eval(STATE, pt) };
       await t.touch.tap(pt.x, pt.y, 60);
       await sleep(500);
-      m.tap.after = await t.eval(STATE, pt);
+      m.tap.after = await t.eval(AGAIN, m.tap.before.sel);
     }
     m.errors = t.errors.slice();
   } finally { await t.close(); }
@@ -1395,7 +1413,7 @@ function hintOk(m) {
             detail: 'the hint ' + JSON.stringify(more) + ', its chevron ' + JSON.stringify(e0.mark) + ' (pointer-events ' + e0.markEvents + ') under the rows\' lower edge at ' + e0.body[3] +
                     '; the top edge ' + JSON.stringify(top) },
     tap: { ok: tap.more >= 0.99 && !!b.host && a.host === b.host && a.on !== b.on && b.hit !== 'the hint',
-           detail: 'a finger at ' + JSON.stringify(tap.at) + ' on the hint (shown: ' + tap.more + '): under it ' + b.host + ' (hit test: ' + b.hit + '), ' + b.on + ' → ' + a.on },
+           detail: 'a finger at ' + JSON.stringify(tap.at) + ' on the hint of ' + (tap.tab ? 'the ' + tap.tab + ' tab' : 'NO TAB (no row under any tab\'s hint)') + ' (shown: ' + tap.more + '): under it ' + b.host + ' (hit test: ' + b.hit + '), ' + b.on + ' → ' + a.on },
     place: { ok: placeBad.length === 0,
              detail: placeBad.length ? 'MOVED on ' + placeBad.map(function (k) { var e = at[k] || {}; return k + ': sheet ' + JSON.stringify(e.sheet) + ', tabs ' + JSON.stringify(e.tabs) + ', rows in ' + JSON.stringify(e.body) + ', first row ' + JSON.stringify(e.row); }).join('; ')
                                      : 'on all four tabs as at 122a7fd: the sheet ' + JSON.stringify(BEFORE.sheet) + ', the tab row ' + JSON.stringify(BEFORE.tabs) + ', the rows in ' + JSON.stringify(BEFORE.body) +
@@ -1569,7 +1587,8 @@ function aboutRead(t) {
       sheet: sr ? [sr.left, sr.top, sr.right, sr.bottom] : null, win: [window.innerWidth, window.innerHeight],
       // the way in: the button under the version line
       link: link ? { tag: link.tagName, type: link.getAttribute('type'), text: words(link.textContent), popup: link.getAttribute('aria-haspopup'), panel: panel ? panel.id : null,
-                     after: prev ? prev.id : null, last: !link.nextElementSibling, box: [lr.left, lr.top, lr.right, lr.bottom],
+                     after: prev ? prev.id : null, next: link.nextElementSibling ? link.nextElementSibling.id || link.nextElementSibling.tagName : null,
+                     last: !link.nextElementSibling || (link.nextElementSibling.id === 'how-open' && !link.nextElementSibling.nextElementSibling), box: [lr.left, lr.top, lr.right, lr.bottom],
                      inView: lr.height > 0 && lr.top >= tr.top - 0.5 && lr.bottom <= tr.bottom + 0.5 } : null,
       state: window.Hourglass.timer.state
     };
@@ -1982,10 +2001,12 @@ function failing(v) { return Object.keys(v).filter(function (k) { return !v[k].o
       }, sideOk);
     }
     if (wanted('floor')) {
-      var fl = floorOk(await odd(env, [320, 440]));
+      // (320 x 400: to 1.26.0 the floor held the sheet up at 320 x 440 too; the glass stands higher over the taller bar
+      // since, and at that size the sheet is 221 px tall by the neck alone)
+      var fl = floorOk(await odd(env, [320, 400]));
       s.check('FLOOR: on a very short screen the sheet is still 220 px tall, on every tab', fl.ok, fl.detail);
       await control('FLOOR: a copy that puts the sheet 44 px under the neck however little is left is shorter', null, function () {
-        return odd(env, [320, 440], { routes: [broken(env, 'app.js', after(function () {
+        return odd(env, [320, 400], { routes: [broken(env, 'app.js', after(function () {
           var s = document.getElementById('sheet-settings'), set = s.style.setProperty;
           function neck() { var a = document.getElementById('assembly').getBoundingClientRect(); return Math.round(a.top + a.height / 2 + 44) + 'px'; }
           s.style.setProperty = function (k, v) { return set.call(this, k, k === '--tune-top' ? neck() : v); };
@@ -2341,7 +2362,7 @@ function failing(v) { return Object.keys(v).filter(function (k) { return !v[k].o
     if (wanted('about')) {
       var NOTICES = fileNotices(env.root), noticeNames = NOTICES.map(function (n) { return '"' + n.name + '"'; }).join(' and ');
       var ab = aboutOk(await about(env), NOTICES);
-      s.check('ABOUT: the Sand tab ends, under the version line, with the button "' + ABOUT_NAME + '", in view at the tab\'s foot and 44 px tall or more; until it is first tapped the page holds no link at all, and the sheet is put away', ab.link.ok, ab.link.detail);
+      s.check('ABOUT: under the version line the Sand tab has the button "' + ABOUT_NAME + '", in view at the tab\'s foot and 44 px tall or more, and after it only the way to "How it works" (app-firstrun), with which the tab ends; until it is first tapped the page holds no link at all, and the sheet is put away', ab.link.ok, ab.link.detail);
       s.check('ABOUT: one tap opens the sheet in Tune\'s place: a dialog named "' + ABOUT_NAME + '" with its close button, the darker scrim behind it, the focus on the close button, the words at their top, the glass as it was', ab.opens.ok, ab.opens.detail);
       s.check('ABOUT: it says, in four blocks: Hourglass and the page\'s own version; that it is free software under the GNU General Public License, version 3 or later, without warranty; where the source is, and that this version is the tag "v" and that same version', ab.says.ok, ab.says.detail);
       s.check('ABOUT: it shows the ' + NOTICES.length + ' notices of realsand/LICENSES.md, ' + noticeNames + ', each under its name with its copyright line, word for word', ab.notices.ok, ab.notices.detail);
