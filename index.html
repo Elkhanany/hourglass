@@ -59,7 +59,7 @@
   <div id="ambient" aria-hidden="true"><div id="breath" hidden></div></div>
 
   <!-- the instrument -->
-  <main id="stage" aria-label="Hourglass. Tap to start or pause. Drag to move or turn it. Spread two fingers for Zen, pinch them to come back.">
+  <main id="stage" aria-label="Hourglass. Tap to start or pause. Drag to move or turn it. The Zen button, or two fingers spreading, brings Zen; the button again, or a pinch, leaves it.">
     <div id="zoom">
     <div id="shadow" aria-hidden="true"></div>
     <div id="assembly">
@@ -93,8 +93,9 @@
         <svg class="ic ic-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.2 14.6A7.8 7.8 0 0 1 9.4 4.8a7.8 7.8 0 1 0 9.8 9.8z"/></svg>
         <svg class="ic ic-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.9"/><path d="M12 2.8v2.1M12 19.1v2.1M2.8 12h2.1M19.1 12h2.1M5.5 5.5l1.5 1.5M17 17l1.5 1.5M5.5 18.5L7 17M17 7l1.5-1.5"/></svg>
       </button>
-      <!-- Zen: the glass fills the window (a pinch, or a double-click on the background, does the same) -->
-      <button id="btn-zen" class="icon-btn" type="button" aria-label="Zen: let the glass fill the window">
+      <!-- Zen: the glass fills the window, and the same button leaves Zen again, "Leave Zen" while it is on
+           (a pinch, or a double-click on the background, does the same; app.js: setZen) -->
+      <button id="btn-zen" class="icon-btn" type="button" aria-label="Zen: let the glass fill the window" aria-pressed="false">
         <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.6 9.2V4.6h4.6M14.8 4.6h4.6v4.6M19.4 14.8v4.6h-4.6M9.2 19.4H4.6v-4.6"/></svg>
       </button>
       <button id="btn-mute" class="icon-btn" type="button" aria-label="Mute sound" aria-pressed="false">

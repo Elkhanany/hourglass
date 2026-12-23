@@ -100,9 +100,9 @@ deep-water teal.
   the device's own spatial audio for this app.
 - **Zen.** Spread two fingers on the screen, tap the Zen button (four corners),
   or double-click the background with a mouse, and the controls fade while the
-  glass grows to fill the window. Pinch, `Esc` or another double-click to come
-  back. Nothing else changes the view: not a tap, not playing with the glass,
-  not time.
+  glass grows to fill the window. Pinch, the Zen button again, `Esc` or another
+  double-click to come back. Nothing else changes the view: not a tap on the
+  glass, not playing with it, not time.
 - **Light and dark.** The moon button turns the app to a light look on paper
   white and back; Tune can also follow the device's own setting, or be light
   from 7:00 to 19:00.
@@ -148,7 +148,7 @@ deep-water teal.
 | A named pattern | **Patterns**: tap a name to set it, a **?** to read about it | `Esc` folds a card, then closes the sheet |
 | Work and rest | **Custom** (or tap the time): *Then rest* 1 to 60 min, *Rounds* 1 to 12, *Long break* 1 to 60 min. The glass stands through a rest; **Flip** goes back to work. **Tune**, Sound, *At rest*: Softer or Birds | |
 | Zen: the glass fills the window | Spread two fingers, the Zen button, or double-click the background (mouse, pen) | |
-| Back from Zen | Pinch two fingers together, or double-click the background | `Esc` |
+| Back from Zen | Pinch two fingers together, the Zen button again (dim where it was; unseen in Full Zen, and still there), or double-click the background | `Esc` |
 | Light or dark | The moon button (a sun in the light look); **Tune**, Glass, *Background* | |
 | Mute | Speaker icon | `M` |
 | Sand, glass, sound and time: sand, shape, frame and its finish, ambience, the bowl, motion, breathing, screen | **Tune** (four tabs) | arrow keys between the tabs and in a set of choices |

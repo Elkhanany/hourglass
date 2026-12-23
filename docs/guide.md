@@ -16,17 +16,29 @@ a phone the status bar stays.
   button** in the top bar (four corners pointing outward), or, with a mouse
   or a pen, **double-click the background**: anywhere that is not the glass,
   a button, a pill or an open sheet.
-- **Out of Zen**: pinch two fingers together, press `Esc` on a keyboard, or
-  double-click the background again (in Full Zen, with every control hidden,
-  that is anywhere off the glass). A trackpad's pinch works both ways too.
+- **Out of Zen**: pinch two fingers together, tap the **Zen button** again,
+  press `Esc` on a keyboard, or double-click the background again (in Full
+  Zen, with every control hidden, that is anywhere off the glass and off the
+  Zen button's place). A trackpad's pinch works both ways too.
 
-So a mouse alone needs no keyboard (the Zen button, then a double-click to
-come back), and a keyboard alone needs no mouse (`Tab` to the Zen button,
-`Enter`, then `Esc`). A finger's double tap does nothing new: on a touch
-screen Zen is the pinch and the button. A double-click is two clicks close
-together, in time (half a second) and in place; a slower second click is two
-single clicks, which off the glass do nothing, and a double-click never
-starts, pauses, moves or turns the glass.
+The Zen button is the one control that goes on working in Zen. The others
+take no taps once they have dimmed; the Zen button stays where it was, as
+dim as the rest, and a tap on it leaves Zen. In Full Zen it is unseen and
+still there: a tap in its place, second from the right in the top bar,
+leaves Zen too. To a screen reader it is "Leave Zen" for as long as Zen
+lasts and "Zen: let the glass fill the window" otherwise, however Zen came
+or went. It is there as the way back for VoiceOver, which keeps two-finger
+gestures for itself, and for Switch Control, on a phone that has no `Esc`
+key.
+
+So a mouse alone needs no keyboard (the Zen button, then the button again or
+a double-click to come back), and a keyboard alone needs no mouse (`Tab` to
+the Zen button, `Enter`, then `Enter` again or `Esc`). A finger's double tap
+does nothing new: on a touch screen Zen is the pinch and the button. A
+double-click is two clicks close together, in time (half a second) and in
+place; a slower second click is two single clicks, which off the glass do
+nothing, and a double-click never starts, pauses, moves or turns the glass.
+On the Zen button it is the button's own two clicks: in and out again.
 
 Nothing else changes the view. A tap on the glass
 starts or pauses it in Zen as it does at home; playing with the glass
@@ -37,7 +49,8 @@ and the end of a glass leaves Zen as it is. The fingers must travel a little
 already being carried or turned is not let go for a second finger, and
 turning back within the same pinch undoes it. The first three times, Zen
 says how to come back. With *Reduce Motion* turned on in the system settings, all of this
-happens at once instead. With *Reduce Motion* a glass that is let go glides
+happens at once instead: the controls are dim, and but for the Zen button
+take no taps, from the first moment. With *Reduce Motion* a glass that is let go glides
 home instead of falling, nothing flashes and the phone's shaking cannot crack
 the glass; what a finger does to it (a slam on the desk, knocks, hard spins)
 still counts.
@@ -369,7 +382,8 @@ one chosen; the arrow keys, `Home` and `End` choose another in it.
   and they rule again; the switch pressed asks for the other of what it
   showed (on under Coherent breathing: off; off under a Quiet sit: on).
 - **Full Zen**: Zen hides the controls completely instead of dimming them
-  (a pinch, `Esc` or a double-click of the background still brings them back).
+  (a pinch, `Esc`, a double-click of the background or a tap where the Zen
+  button was still brings them back).
 - **Touch: Haptics**: a light tick from taps on the glass, buttons and
   switches, where the phone supports it. On a phone that can vibrate it also
   covers the end of a glass, landings and cracks. Turn it off and all of them

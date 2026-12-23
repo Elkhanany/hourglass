@@ -286,6 +286,7 @@ button:focus-visible, input:focus-visible, .wheel:focus-visible {
 #app.zen .hud { opacity: 0.12; transition: opacity 1.4s var(--sine); }   /* settle in softly (app.js: ZEN_SETTLE) */
 #app.zen.zen-full .hud { opacity: 0; }
 #app.zen-deep .hud > * { pointer-events: none; }   /* controls stay live while still visibly fading */
+#app.zen #btn-zen { pointer-events: auto; }        /* but the Zen button, the way back, takes taps throughout (Reduce Motion, Full Zen too) */
 #app:not(.zen) .hud { transition-duration: 0.5s; }  /* pinched back, they return promptly */
 #app.zen #zoom { transition: transform 1.4s var(--sine); }
 #app.zen #t-frac { opacity: 0; transition: opacity 1.2s var(--sine); }
@@ -1287,5 +1288,5 @@ html.look-fade #toast {
   .edge { transition: none; }                                 /* Tune's edges appear and go, nothing fades */
   #zoom, #t-frac { transition-duration: 0.01s !important; }   /* the glass does not grow or shrink either */
   #breath, #breath.in, #breath.half { transform: none; }      /* a breath only brightens and dims */
-  #app.zen .hud > * { pointer-events: none; }                 /* dim at once: they take no taps */
+  #app.zen .hud > * { pointer-events: none; }                 /* dim at once: they take no taps (but the Zen button, above) */
 }

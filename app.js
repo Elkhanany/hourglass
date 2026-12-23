@@ -2220,30 +2220,39 @@
    *
    *  The controls dim and the glass grows to fill the window: the window,
    *  never the system's full screen (a PC's window stays a window). Only
-   *  these change it: two fingers spreading on the screen bring it, and so
-   *  does the Zen button; two fingers pinching together leave it, as Escape
-   *  does for a keyboard; a double-click of a mouse or a pen on the
-   *  background (anywhere but the glass, a control or an open sheet) brings
-   *  it and takes it away again, Full Zen too. Nothing else: not a tap, not
-   *  a finger's double tap, not playing with the glass, not the passing of
-   *  time, not the end of a glass.
+   *  these change it: two fingers spreading on the screen bring it, and
+   *  pinching together leave it, as Escape does for a keyboard; the Zen
+   *  button brings it and takes it away again; and so does a double-click
+   *  of a mouse or a pen on the background (anywhere but the glass, a
+   *  control or an open sheet), Full Zen too. Nothing else: not a tap on
+   *  the glass or beside it, not a finger's double tap, not playing with
+   *  the glass, not the passing of time, not the end of a glass.
+   *
+   *  The button is the way back for whoever has neither a pinch nor Escape
+   *  (a screen reader keeps two-finger gestures for itself, and a phone has
+   *  no keyboard). So it alone goes on taking taps once the controls have
+   *  settled, unseen in Full Zen too (styles.css), and setZen() keeps its
+   *  pressed state and its name, however Zen came or went.
    * ==================================================================== */
-  var ZEN_SETTLE = 1500;             // ms: the fade into Zen (styles.css), after which the dim controls take no taps
+  var ZEN_SETTLE = 1500;             // ms: the fade into Zen (styles.css), after which the dim controls take no taps (but the Zen button)
   var END_AWAKE = 12000, endWall = -1e9;
   /** The glass ended less than END_AWAKE ago (a clock set back to before the end is not "just"). */
   function justEnded() { var ago = Date.now() - endWall; return ago >= -1000 && ago < END_AWAKE; }
   var zenSince = 0;
+  var ZEN_SAID = btnZen.getAttribute('aria-label');   // the button's name out of Zen, as the page has it
   /** Enter or leave Zen. True if that changed anything. */
   function setZen(on) {
     if (on === app.classList.contains('zen')) return false;
     zoom.style.transition = '';                       // even within the launch's first moments: settle softly
     app.classList.toggle('zen', on);
     if (!on) app.classList.remove('zen-deep');
+    btnZen.setAttribute('aria-pressed', on ? 'true' : 'false');       // (a pinch, Escape and the double-click come this way too)
+    btnZen.setAttribute('aria-label', on ? 'Leave Zen' : ZEN_SAID);
     applyZoom();
     return true;
   }
   function updateZen(now) {
-    // settled: once fully dim, stop re-blurring the panel and stop taking taps on the controls
+    // settled: once fully dim, stop re-blurring the panel and stop taking taps on the controls (the Zen button still takes them)
     var on = app.classList.contains('zen');
     if (!on) zenSince = 0; else if (!zenSince) zenSince = now;
     var deep = on && now - zenSince > ZEN_SETTLE;
@@ -2263,8 +2272,8 @@
    * there does what it always did (nothing). The background is anything a click lands on that is
    * not the glass (the same box a tap on the glass is measured by), not a control of the top or
    * the bottom bar and not an open sheet; in Zen the dim controls no longer take clicks once they
-   * have settled, so there the whole window is background. A finger is not asked: Zen by touch
-   * is the pinch and the button.
+   * have settled, so there the whole window but the Zen button is background. A finger is not
+   * asked: Zen by touch is the pinch and the button.
    */
   var DBL = { ms: 500, px: 8 };
   var dblDown = null, dblLast = null;
@@ -3368,7 +3377,12 @@
     btnMute.setAttribute('aria-label', m ? 'Unmute sound' : 'Mute sound');
   }
   btnMute.addEventListener('click', function () { setMuted(!settings.muted); buzz(8); });
-  btnZen.addEventListener('click', function () { buzz(8); if (setZen(true)) zenHint(); });
+  // the Zen button: into Zen, and out of it again (the way back is said on the way in only)
+  btnZen.addEventListener('click', function () {
+    var on = !app.classList.contains('zen');
+    buzz(8);
+    if (setZen(on) && on) zenHint();
+  });
 
   /**
    * Change something about the instrument behind a slow cross-fade. What is

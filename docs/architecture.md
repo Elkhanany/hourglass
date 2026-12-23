@@ -138,8 +138,17 @@ Zen fills the window: the controls dim and the glass grows (`setZen`); it does
 not ask for the system's full screen. It comes by a pinch, the Zen button, or
 a double-click of a mouse or a pen on the background (two clicks within 0.5 s
 and 8 px, each pressed and let go in place, off the glass, the bars' controls
-and the sheets: `isBackground`), which also takes it away; a pinch and `Esc`
-take it away too. A finger's double tap is not a double-click.
+and the sheets: `isBackground`); the button and the double-click also take it
+away, and so do a pinch and `Esc`. A finger's double tap is not a double-click.
+The Zen button is the way back for whoever has neither a pinch nor `Esc`: a
+screen reader keeps two-finger gestures for itself, and a phone has no
+keyboard. So `setZen`, which every way in and out goes through, keeps the
+button's `aria-pressed` and its name ("Leave Zen" while Zen is on, the page's
+own label otherwise), and the style sheet lets that one button go on taking
+taps (`#app.zen #btn-zen`) where the bars' other controls take none: once
+they have settled (`zen-deep`, 1.5 s in), and from the first moment with
+Reduce Motion. In Full Zen it is unseen and still there, for a finger as for
+a screen reader.
 
 A new glass (Reset, or another duration) takes about a second. The old sand
 is drawn into the neck: the picture of it is carried as an incompressible
