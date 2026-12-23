@@ -1105,7 +1105,7 @@ the engine's figures and its log, also from a home-screen app, where
 | Tilt out of the page's plane | ignored: the sand is 2-D |
 | Bloom, rim light, depth shading, gloss | not drawn; the lab's lit grains |
 | Fine and Finest | no effect on the GPU sand; they set the CPU sand's grain |
-| The lab's known faults | a turned bed slides round the glass as a block before it breaks up, a bed at rest creeps, heaps stand steep |
+| The lab's known faults | a turned bed slides round the glass as a block before it breaks up, a bed at rest creeps, heaps stand steep (an unfinished answer to the first, the surface push, is on the parked branch `wip/eng8-tilt-wip`: [Parked branches](../architecture.md#parked-branches)) |
 | Glass shapes other than the classic | the GPU's glass is built from the app's own geometry; every shape Tune offers is filled and run out on time by `realsand-gpu`'s SHAPES case |
 
 ---

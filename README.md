@@ -164,7 +164,8 @@ deep-water teal.
   sand engine must provide, and how to add a sand, a shape, a sound or a
   setting.
 - [Architecture](docs/architecture.md): the files, the offline cache,
-  running and deploying it, the release checklist, the standing decisions.
+  running and deploying it, the release checklist, the parked branches, the
+  standing decisions.
 - [Tests](docs/testing.md): every suite, how to run them, and the sand lab.
 - [Real sand: the design](docs/design/real-sand.md): the GPU sand in the app,
   section by section.

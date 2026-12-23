@@ -1,8 +1,8 @@
 # Architecture
 
 The files and how they fit together: the layout, the controller, the page
-and its look, the offline cache, running and deploying the app, and the
-rules every release follows. How the sand, the glass, the motion and the
+and its look, the offline cache, running and deploying the app, the
+rules every release follows, and the branches that are parked. How the sand, the glass, the motion and the
 sound work is in [How it works](engines.md).
 
 ## Project structure
@@ -664,6 +664,73 @@ the tests, the lab) needs none of this. For every change to a shipped file:
    with a connection, close it, and open it again; Tune's version line shows
    the new version and nothing after it. Then, in airplane mode, it opens
    and runs.
+
+## Parked branches
+
+Four branches on the remote hold work that was stopped on purpose. All four
+are parked until after the store release: until then none is merged, and
+none may be merged as it stands. Each entry says what the branch holds, its
+state against `main` at `b51c3e1` (release 1.25.0), and what to do first if
+it is taken up. An unmerged branch that is not in this list is not parked:
+it is work in hand, or a leftover to be settled and deleted.
+
+- **`claude/light-page-6`** (7 commits, tip `c889593`; the light lab's test
+  page, its two suites and `docs/design/light.md`; no shipped file). Test
+  page 6 of the light lab: the page's measuring bursts are sized to the
+  device, so that no command buffer holds the graphics chip for more than
+  0.8 s, and the results an earlier page kept are still offered after an
+  update. **Until it lands, the light test page on `main` is not to be run
+  on a phone:** its bursts are of fixed sizes, and on a slow phone one of
+  them can hold the graphics chip for longer than the 3 s after which a
+  browser ends its graphics process.
+  - *State:* it cannot merge as it is. `main` has used page build 6 for
+    another change (`PAGE_BUILD` in `lab/light/measure.mjs`, raised with
+    engine build 12 in 1.23.1); the branch names engine build 11
+    (`BUILD_EXPECTED` in `lab/light/test.mjs`) where `main` has 12; and a
+    trial merge conflicts in `tools/test/light-page.test.js`, which keeps
+    the hash of the page's files.
+  - *First:* merge `main` into it, make its page build 7 in the page's six
+    files, name engine build 12, write the hash again, and run `light-page`,
+    `light-unit` and `light-page-smoke`.
+- **`claude/sand3d-fps-page5`** (8 commits, tip `26a05d7`; the light lab's
+  frame-rate page, its suite `light-sand3d-fps`, and their text in
+  `docs/design/light.md` and `docs/testing.md`; no shipped file). Frame-rate
+  page 5 for the 3D sand trial: one tap climbs a ladder of cheaper settings
+  of the light, measures the sand alone beside it, and stops a run whose
+  wait for the graphics gets no answer. `main` has page 4 (`PAGE_STAMP` in
+  `lab/light/sand3d-fps.mjs`).
+  - *State:* described in its own documents up to its tip. A trial merge
+    with `main` has no conflict.
+  - *First:* merge `main` into it and run `light-sand3d-fps`, `light-unit`,
+    `light-page` and the check group on the merged tree, before the page is
+    opened on a phone.
+- **`wip/light-sand3d`** (6 commits, tip `83d2626`; the light engine's
+  `wgsl/sand3d.mjs` and `light.mjs`, and section 7 of
+  `docs/design/light.md`; no shipped file). Round 3 of the 3D sand trial: a
+  grain's colour from a low-pass grid of the slice, the bounce tint, pale
+  grains kept against the tone, and the glass's veil given back over the
+  sand.
+  - *State:* unfinished. Its tip ("round 3, build 2") was stopped part way
+    and, as its own message says, has never been run or checked. The last
+    commit the document describes is `c03443d`, the one before it. A trial
+    merge conflicts in `docs/design/light.md`.
+  - *First:* go back to `c03443d`, or run and check the tip's change to
+    `sand3d.mjs` before anything is built on it.
+- **`wip/eng8-tilt-wip`** (12 commits, tip `4da6e99`, paused on 27 November
+  2026). The unfinished surface push for steep heaps: left to the solver, a
+  bed that is leaned slowly stands too steep and then slides as a block
+  (one of the lab's known faults, section 12 of
+  [Real sand: the design](design/real-sand.md)); the push sets the sand of
+  such a surface moving down it, behind a gate that leaves a poured heap
+  alone.
+  - *State:* a trial, paused. It starts from release 1.18.0 and changes
+    shipped files (the engine under `realsand/`, `app.js`,
+    `app/settings.js`, `sand/sim.js`) under 1.18.0's `VERSION`; it names
+    engine build 8, and `main` is at build 12. A trial merge conflicts in
+    eight files.
+  - *First:* build the idea again on the current engine, from the branch's
+    own account of it (section 7.2 of its `docs/design/real-sand.md`). Do
+    not rebase it, and do not merge it.
 
 ## Standing decisions
 
