@@ -813,7 +813,7 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   easing back to rest, Reduce Motion, Full Zen, the landscape halo, a damaged
   saved pattern, and that only a compositor transition of opacity and scale
   ever runs; and SWELL, how strong the light of a full breath in is on the
-  screen. On a standing glass, under each of the six sands, the layer is
+  screen. On a standing glass, under each of the nine sands, the layer is
   held at rest and at `.in` and the screen is read at four places: beside
   the glass's neck, through the upper bulb above the sand, through the empty
   lower bulb, and at the screen's left edge; and once more with the sand's
@@ -830,7 +830,18 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   1.25.0's three rules served after the style sheet's own, whose swell was
   too faint to follow (1.3 and 0.9 to 1.05; 2.9 to 3.0 and 5.3 levels: every
   sand falls short at every place), and the fade's rule alone left at them
-  (55 and 21 levels from its looks' pictures).
+  (55 and 21 levels from its looks' pictures). INK (`--only ink`): the line
+  under the time of a running glass stands in the room where the breath
+  swells. On a phone with a home-screen app's insets (393 x 852, 59 px
+  above: of the screens tried, the line's ground is lit most there), with
+  the layer held at rest and at `.in`, the line's
+  ink as the browser resolves it is laid over every px of the screen within
+  the words' box (the words hidden, the picture read by `lib/png.js`), under
+  each of the nine sands and a deep blue of one's own: no px leaves it under
+  4.5 to 1 (the lowest is 4.9, under the deep blue; 5.4 under the nine). The
+  control is the line in the sand's glow alone, as it first was: at a full
+  breath in it falls under 4.5 in the deep sands (Lapis 3.8, Red Garnet 4.0,
+  the deep blue 3.4), and under none at rest.
   `app-sequence` covers work and rest: the Custom sheet's rest and
   rounds, a watched sequence (the length and last grain of every phase, the
   bowls, the turns, Zen), pause, Flip and Reset inside a phase, the clock
@@ -1390,11 +1401,13 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   home-screen rule, from 1.20.2, made the box as tall as the larger of the
   window, 100vh and 100lvh) played the same way: its box and bar run past
   the window, and the bar's foot is lost. MEASURES: a tap
-  on Tune's version line shows one small line of the page's measures under
-  it, exactly what the page reads, for 8 s, and stores nothing; on a small
+  on Tune's version line shows one small line of the page's measures at
+  the tab's foot, under the way to the About sheet (which stays right under
+  the version line, so nothing under the finger moves), exactly what the
+  page reads, for 8 s, and stores nothing; on a small
   phone it is brought into sight (Tune is scrolled until the version line is
-  the last thing in sight, since the way to the About sheet stands under
-  it: at the very foot the new line would only take that link's place).
+  the last thing in sight: the way to the About sheet and the new line's
+  place under it are both below the foot).
   The screen's pixels (a screenshot, read back in the page) and the glass's
   drawn layers are kept and measured in the page, and only the measure comes
   to Node: a mean, a scan's result, a distance, or a picture's size, hash
@@ -1553,11 +1566,22 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   control wears its label, the areas are the same under the labels, and a
   click 1.5 px above one pill and 3.5 px below the next chooses each and
   flips its switch. SAME: with and without the style sheet's "Touch
-  targets" part the page is the same to the pixel and every control's drawn
-  box stands where it did, in 24 pictures (the bars at 390 x 844 in both
-  looks, at 390 x 600 and 320 x 568; Tune's four tabs at their tops and
-  ends, the dial sheet and the Patterns sheet in both looks); a style sheet
-  that makes the chip itself 44 px high must fail it. The control of the
+  targets" part every control's drawn box stands where it did and the
+  page's picture shows no difference that is seen, in 24 pictures (the bars
+  at 390 x 844 in both looks, at 390 x 600 and 320 x 568; Tune's four tabs
+  at their tops and ends, the dial sheet and the Patterns sheet in both
+  looks). Two launches of one style sheet give the same picture to the px,
+  and the case says so first; with and without the part they do not: a
+  positioned control is laid out in the browser's layers otherwise, and the
+  fine edge of a round button or a letter falls a part of a device px
+  elsewhere. `lib/png.js` reads the two screenshots (Node's zlib, no
+  dependency) and counts the px that differ by 16 levels or more in a
+  channel: a picture may hold 100 of them (the most met is 14, of 2.9
+  million px). A style sheet that makes the chip itself 44 px high must
+  fail it (some 32,000 such px, and the chip's box), and so must one that
+  draws the chip's swatch 1 px to the right, every box where it was (some
+  370). A change of under 16 levels everywhere is not found by this
+  measure; the check says how many px differ at all (5,880 at most). The control of the
   rest is the style sheet without that part, as it was to 1.25.0: the 22
   controls drawn smaller (eight pills, the chip, three top buttons, three
   Close buttons, four arrows, the reset link, two sliders) are under 44 px

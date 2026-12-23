@@ -42,4 +42,4 @@
 For a release (nothing to fill in here):
 
 - **The tag.** Tag the merge commit `v<version>` and push the tag: `git tag -a v<version> <commit> -m "Release <version>"`, then `git push origin v<version>`. A store build is cut only from a tagged commit, its tag pushed before the upload.
-- **On the phone.** Open the installed app online once, close it and open it again. The last line of Tune's Sand tab shows the new version and nothing after the number. Then open it once in airplane mode: it opens and runs.
+- **On the phone.** Open the installed app online once, close it and open it again. The version line at the foot of Tune's Sand tab shows the new version and nothing after the number. Then open it once in airplane mode: it opens and runs.

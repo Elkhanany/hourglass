@@ -124,13 +124,17 @@ then on (`showLook`), with the metas and the moon button (`#btn-look`,
 `--accent-text`, the sand's accent deepened where it is text or a thin line)
 and the few rules that differ, below the dark ones, untouched. Every text
 stands 4.5 to 1 or more against its ground in both looks. The dark look's
-third ink, `--ink-3`, is 0.58 of the ink for that (0.38 to 1.25.0, 3.1 to
-1): 5.8 on the page, 5.6 on a sheet, 5.3 on a raised row (`--raise`) and 4.8
-on a row's own choices, a ground raised twice (at 0.55 it is 4.46 there). The
+third ink, `--ink-3`, is 0.60 of the ink for that (0.38 to 1.25.0, 3.1 to
+1): 6.1 on the page, 6.0 on a sheet, 5.5 on a raised row (`--raise`) and 5.0
+on a row's own choices, a ground raised twice (at 0.55 it is 4.46 there, and
+at 0.58, 4.78 at rest, the figures of a breathing pattern fell under 4.5
+each time a breath in lit the room behind Tune's sheet). The
 figures in a chosen choice of such a row ("Calm 4·6"), whose ground is the
 lightest, take four fifths of the choice's own ink, and the state line of a
-running glass the sand's glow whole (at four fifths Lapis, Red Garnet and a
-deep colour of one's own were under 4.5). Under `@media (prefers-contrast:
+running glass the sand's glow with a third of the ink in it (at four fifths
+of the glow Lapis, Red Garnet and a deep colour of one's own were under 4.5
+at rest; the glow whole was under it while a breath in lit the room, see
+Breathing pace below). Under `@media (prefers-contrast:
 more)`, the system's Increase Contrast where the browser passes it on, both
 looks have stronger second and third inks, firmer hairlines (`--hair`) and
 solid sheets (`--sheet-a`), by their tokens alone, and the fade between the
@@ -163,9 +167,15 @@ tab, 2 px below (the room the sheet leaves under its rows: more, and the tab
 would scroll further) and above as far as makes 44; and the two short sliders (the volume, the ambience's level) are 44 px high
 themselves in the 30 px of room they had, by a negative margin, their line
 where it was. Nothing that is drawn moves: `app-targets` measures every
-control's area with the page's own hit test, and holds the page with and
-without the part to the same pixels. Two things are left: the six quick
-pills are under 44 px wide, as six of 44 do not fit a phone's row, and the
+control's area with the page's own hit test, and holds that with and
+without the part every control's drawn box stands where it did and the
+page's picture shows no difference that is seen. (The two pictures are not
+the same to the last px: a positioned control is laid out in the browser's
+layers otherwise, and the fine edge of a round button then falls a part of a
+device px elsewhere. Of a picture's 2.9 million px at most some 5,900
+differ, 14 of them by 16 levels or more.) Three things are left: the six quick pills are under
+44 px wide, as six of 44 do not fit a phone's row; on a phone 340 px wide or
+less the Patterns pill reaches 36 px from side to side; and the
 top bar's buttons stand 42 px apart, so the 2 px between two lies in the
 reach of both, and a tap there is the right-hand one's (the later in the
 page). The Custom sheet's steppers are not in that part.
@@ -270,7 +280,13 @@ whole glass turns the sand's colour. While the two looks fade into each
 other the layer is drawn by a third rule (`html.look-fade #breath`), each
 strength a straight line between the two looks', so that it is the dark
 look's rule at `--lk` 0 and the paper's at 1. `app-breath` (SWELL) measures
-all of it on the screen. A
+the two looks' swell and the fade's rule at its two ends on the screen,
+under each of the nine sands. The line under the time of a running glass
+stands in that light: it wears the sand's glow with a third of the ink mixed
+in (`color-mix`; the glow alone stood under 4 to 1 at a full breath in under
+Lapis), and `app-breath` (INK) holds it at 4.5 to 1 or more over every px of
+its ground at a full breath in, on a phone with a home-screen app's insets
+(393 x 852, 59 px above), where its ground is lit most. A
 saved pattern this version does not know falls back to Calm. Whether the
 glow breathes, and in whose parts, is asked in one place (`lightOn`,
 `lightKey`): a Calm pattern of the Patterns pill has its own say (Coherent
@@ -795,7 +811,7 @@ state against `main` at `b51c3e1` (release 1.25.0), and what to do first if
 it is taken up. An unmerged branch that is not in this list is not parked:
 it is work in hand, or a leftover to be settled and deleted.
 
-- **`claude/light-page-6`** (7 commits, tip `c889593`; the light lab's test
+- **The light lab's test page 6** (the branch whose name ends in `light-page-6`; 7 commits, tip `c889593`; the light lab's test
   page, its two suites and `docs/design/light.md`; no shipped file). Test
   page 6 of the light lab: the page's measuring bursts are sized to the
   device, so that no command buffer holds the graphics chip for more than
@@ -813,7 +829,7 @@ it is work in hand, or a leftover to be settled and deleted.
   - *First:* merge `main` into it, make its page build 7 in the page's six
     files, name engine build 12, write the hash again, and run `light-page`,
     `light-unit` and `light-page-smoke`.
-- **`claude/sand3d-fps-page5`** (8 commits, tip `26a05d7`; the light lab's
+- **The 3D sand trial's frame-rate page 5** (the branch whose name ends in `sand3d-fps-page5`; 8 commits, tip `26a05d7`; the light lab's
   frame-rate page, its suite `light-sand3d-fps`, and their text in
   `docs/design/light.md` and `docs/testing.md`; no shipped file). Frame-rate
   page 5 for the 3D sand trial: one tap climbs a ladder of cheaper settings

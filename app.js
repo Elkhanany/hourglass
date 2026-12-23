@@ -2264,7 +2264,7 @@
     var n = settings.hintZen | 0;
     if (n >= 3) return;
     settings.hintZen = n + 1; save();
-    toast(window.matchMedia && window.matchMedia('(pointer: coarse)').matches ? 'Pinch in to come back' : 'Double-click or Esc to come back', 3600);
+    toast(window.matchMedia && window.matchMedia('(pointer: coarse)').matches ? 'Pinch in, or the Zen button, to come back' : 'The Zen button, a double-click or Esc to come back', 3600);
   }
   /*
    * The double-click. Two clicks of a mouse or a pen on the background, the second pressed within
@@ -3989,7 +3989,8 @@
     el.classList.remove('open'); scrim.classList.remove('open');
     if (toastEl.classList.contains('high')) toastEl.classList.remove('show');   // a toast said above Tune fades with it
     if (el === sheetSettings) resetDisarm();
-    var done = function () { el.hidden = true; if (!sheetOpen) scrim.hidden = true; };
+    // (opened again within the 560 ms: it stays, and so does the scrim)
+    var done = function () { if (sheetOpen !== el) el.hidden = true; if (!sheetOpen) scrim.hidden = true; };
     if (instant) done(); else setTimeout(done, 560);
     if (sheetOpener && !instant) { try { sheetOpener.focus({ preventScroll: true }); } catch (e) {} }
     // a quick duration's dial closed (set or not): back to Tune, the focus on that pill's button
@@ -5553,7 +5554,7 @@
   /* ======================================================================
    *  The version line
    *
-   *  The last line of Tune: the release this page is (index.html's
+   *  At the foot of Tune's Sand tab: the release this page is (index.html's
    *  hourglass-version) and the one installed for offline use, which the
    *  service worker answers by message. "Version 1.10.0" when the two are
    *  the same; "· offline copy not installed yet" with no worker or no
@@ -5562,7 +5563,7 @@
    *  and only where Tune's sheet is; its state is in data-state.
    * ==================================================================== */
   /**
-   * A tap on the version line shows, for 8 s, one quiet line under it: the screen's size, the
+   * A tap on the version line shows, for 8 s, one quiet line at the tab's foot: the screen's size, the
    * window's (innerWidth x innerHeight), the root's height (clientHeight), the visual viewport's,
    * the safe-area insets as the page reads them (top right bottom left), whether it is a
    * home-screen app (display-mode standalone), the status bar's style, the pixel ratio, and the
@@ -5592,7 +5593,9 @@
       m = document.createElement('p');
       m.id = 'measures-line';
       m.className = 'colophon measures';
-      line.parentNode.insertBefore(m, line.nextSibling);
+      // under the way to the About sheet, which stands right under the version line: nothing under the finger moves
+      var over = aboutOpen && aboutOpen.parentNode === line.parentNode ? aboutOpen : line;
+      over.parentNode.insertBefore(m, over.nextSibling);
     }
     m.textContent = measures();
     m.hidden = false;

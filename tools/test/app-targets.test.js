@@ -26,11 +26,19 @@
  *   LABEL     in a browser of an iPhone's shape (a touch screen, no navigator.vibrate) every
  *             control wears its label, and the areas are the same; a click 1.5 px above one pill
  *             and 3.5 px below another chooses each, and its switch flips (the phone would tick)
- *   SAME      nothing that is drawn moved: without the style sheet's "Touch targets" the page is
- *             the same to the pixel (the bars, also on a short screen and a narrow one, Tune's
- *             four tabs at their tops and ends, the dial sheet, the Patterns sheet, both looks;
- *             the glass and its sand, which every launch scatters anew, left out of the picture)
- *   controls  without "Touch targets" (the style sheet as it was to 1.25.0) the pills, the chip,
+ *   SAME      nothing that is drawn moved: with and without the style sheet's "Touch targets"
+ *             every control's drawn box stands where it did, and the two pictures of the page
+ *             show no difference that is seen (the bars, also on a short screen and a narrow
+ *             one, Tune's four tabs at their tops and ends, the dial sheet, the Patterns sheet,
+ *             both looks; the glass and its sand, which every launch scatters anew, left out of
+ *             the picture). The two are not the same to the last px: a control that is
+ *             positioned is laid out in the browser's layers otherwise, and the fine edge of a
+ *             round button or a letter then falls a part of a device px elsewhere. Such px are
+ *             few and faint; lib/png.js counts those that differ by 16 levels or more, and a
+ *             picture may hold EDGE of them at most (100 of 2.9 million; 14 are met)
+ *   controls  SAME: a chip made 44 px high itself, and the chip's swatch drawn 1 px aside (which
+ *             no box shows), each fail it;
+ *             without "Touch targets" (the style sheet as it was to 1.25.0) the pills, the chip,
  *             the top buttons, each Close, the dial's arrows, the reset link and the two short
  *             sliders are under 44 px again, and the two clicks beside the pills choose nothing
  *
@@ -43,10 +51,16 @@
 var fs = require('fs'), path = require('path');
 var H = require('./stubs/harness.js');
 var tune = require('./lib/tune.js');
+var png = require('./lib/png.js');
 var sleep = H.sleep;
 
 var KEY = 'hourglass.settings.v1';
 var MIN = 44;                       // a finger, in px
+// SAME: the px of a picture (1170 x 2532 at 390 x 844) that may differ by 16 levels or more with and without the part:
+// the fine edges of the round buttons and a few letters. The most met is 14 (the check says it each run): 100 is seven
+// times that, under a third of what the smallest move tried gives (the chip's swatch 1 px aside: some 370), and a
+// three-hundredth of a chip made 10 px taller (some 32,000).
+var EDGE = 100;
 // what takes a tap (the switch itself is in its row; a label of a slider only names it)
 var CONTROLS = 'button, input[type="range"], input[type="color"], label.row, #readout';
 // the Custom sheet's steppers (rest, rounds, long break) have their own checks
@@ -333,7 +347,7 @@ async function labelCase(s, env) {
  * Pictures of the app at rest, each a PNG, with every control's drawn box: the bars, Tune's tabs at top and end, the
  * dial, Patterns. The glass and its sand are not in them: every launch scatters the sand's tones anew, and no rule
  * of the style sheet's "Touch targets" is about the glass. Each is taken once the picture holds still (two the same,
- * 120 ms apart).
+ * 120 ms apart). Two launches of one style sheet give the same picture to the px (the case says so first).
  */
 async function pictured(env, look, size, routes, parts) {
   var t = await opn(env, { storage: { background: look }, viewport: { width: size[0], height: size[1] }, reducedMotion: true, routes: routes }), out = [];
@@ -367,26 +381,39 @@ async function pictured(env, look, size, routes, parts) {
   return out;
 }
 async function sameCase(s, env) {
-  var plain = untargeted(env), rows = [], n = 0, moved = [];
+  var plain = untargeted(env), rows = [], n = 0, moved = [], most = { seen: 0, px: 0, greatest: 0 };
+  // two launches of the same page are the same picture to the px: what differs below is the style sheet's doing
+  var once = await pictured(env, 'dark', [390, 844], null, false), twice = await pictured(env, 'dark', [390, 844], null, false);
+  s.check('SAME: two launches of the page as it is give the same picture to the px (the bars at 390 x 844: what the next check finds is the style sheet\'s doing)',
+    once[0].still && twice[0].still && once[0].png.equals(twice[0].png), JSON.stringify(png.differ(once[0].png, twice[0].png)));
   // (a short slider's own box is the one thing that differs: 44 px high in the 30 px of room it had. Of those two: where
   // each begins and ends from side to side, and the height of its middle, where its line is drawn)
   function unsized(b) { var v = b.split(' '); return /^#(volume|amb-level) /.test(b) ? [v[0], v[1], v[3], +v[2] + v[4] / 2].join(' ') : b; }
   for (var q of [['dark', [390, 844], true], ['light', [390, 844], true], ['dark', [390, 600], false], ['dark', [320, 568], false]]) {
     var now = await pictured(env, q[0], q[1], null, q[2]), was = await pictured(env, q[0], q[1], [plain], q[2]);
     now.forEach(function (p, k) {
-      var w = was[k], same = !!w && p.png.equals(w.png), put = !!w && p.boxes.map(unsized).join('|') === w.boxes.map(unsized).join('|');
+      var w = was[k], d = w ? png.differ(p.png, w.png) : { sized: false, seen: -1, px: -1, greatest: 255 };
+      var same = d.sized && d.seen <= EDGE, put = !!w && p.boxes.map(unsized).join('|') === w.boxes.map(unsized).join('|');
       n++;
-      if (!same || !put || !p.still) rows.push(p.name + (p.still ? '' : ': the picture did not hold still') + (same ? '' : ': the picture differs') + (put ? '' : ': a control stands elsewhere'));
+      if (d.sized) { most.seen = Math.max(most.seen, d.seen); most.px = Math.max(most.px, d.px); most.greatest = Math.max(most.greatest, d.greatest); }
+      if (!same || !put || !p.still) rows.push(p.name + (p.still ? '' : ': the picture did not hold still') +
+        (same ? '' : ': the picture differs (' + d.seen + ' px by ' + png.SEEN + ' levels or more, in ' + JSON.stringify(d.box) + ')') + (put ? '' : ': a control stands elsewhere'));
       if (w && !put) moved = moved.concat(p.boxes.filter(function (b, i) { return unsized(b) !== unsized(w.boxes[i] || ''); }).slice(0, 3));
     });
   }
-  s.check('SAME: nothing that is drawn moved: with and without the style sheet\'s "Touch targets" the page is the same to the pixel, and every control\'s drawn box stands where it did (' + n +
-    ' pictures: the bars at 390 x 844 in both looks, at 390 x 600 and at 320 x 568, Tune\'s four tabs at their tops and ends, the dial sheet and the Patterns sheet in both looks)',
-    n === 24 && rows.length === 0, rows.join('; ') + ' ' + moved.join('; '));
+  s.check('SAME: nothing that is drawn moved: with and without the style sheet\'s "Touch targets" every control\'s drawn box stands where it did, and no picture differs by more than the fine edge of a few shapes (' +
+    EDGE + ' px by ' + png.SEEN + ' levels or more at most; ' + n + ' pictures: the bars at 390 x 844 in both looks, at 390 x 600 and at 320 x 568, Tune\'s four tabs at their tops and ends, the dial sheet and the Patterns sheet in both looks)',
+    n === 24 && rows.length === 0, rows.join('; ') + ' ' + moved.join('; ') + ' the most met: ' + most.seen + ' px by ' + png.SEEN + ' or more, ' + most.px + ' px at all, a greatest step of ' + most.greatest);
   var nudge = routed(env, 'styles.css', function (src) { return src.replace('.chip::before { top: -5px; bottom: -5px; }', '.chip::before { top: -5px; bottom: -5px; } .chip { height: 44px; }'); });
   var c = await pictured(env, 'dark', [390, 844], [nudge], false), d = await pictured(env, 'dark', [390, 844], [plain], false);
-  s.check('... and a style sheet that makes the chip itself 44 px high is found out: the picture differs, and the chip\'s box (control)',
-    !c[0].png.equals(d[0].png) && c[0].boxes.join('|') !== d[0].boxes.join('|'), '');
+  var cd = png.differ(c[0].png, d[0].png);
+  s.check('... and a style sheet that makes the chip itself 44 px high is found out: the picture differs by far more than an edge (' + cd.seen + ' px by ' + png.SEEN + ' levels or more), and the chip\'s box (control)',
+    cd.sized && cd.seen > EDGE * 10 && c[0].boxes.join('|') !== d[0].boxes.join('|'), JSON.stringify(cd));
+  // ... and a move the boxes cannot find, near the allowance: the chip's swatch drawn 1 px to the right
+  var aside = routed(env, 'styles.css', function (src) { return src + '\n.chip .swatch { position: relative; left: 1px; }\n'; });
+  var e = await pictured(env, 'dark', [390, 844], [aside], false), ed = png.differ(e[0].png, once[0].png);
+  s.check('... and one that draws the chip\'s swatch 1 px to the right, every box where it was, is found out by the picture alone (' + ed.seen + ' px by ' + png.SEEN + ' levels or more; control)',
+    ed.sized && ed.seen > EDGE && e[0].boxes.join('|') === once[0].boxes.join('|'), JSON.stringify(ed));
 }
 
 (async function main() {

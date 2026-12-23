@@ -606,7 +606,7 @@ async function contrast(s, env) {
   var ctl = await texts(env, 'light', [pale]);
   s.check('... and a light look with a paler third ink falls under 4.5 to 1 (control)', ctl.some(function (x) { return x.ratio < 4.5; }),
     ctl.filter(function (x) { return x.ratio < 4.5; }).length + ' texts under');
-  var old3 = routed(env, 'styles.css', function (src) { return src.replace('--ink-3: rgba(236, 231, 223, 0.58);', '--ink-3: rgba(236, 231, 223, 0.38);'); });
+  var old3 = routed(env, 'styles.css', function (src) { return src.replace('--ink-3: rgba(236, 231, 223, 0.60);', '--ink-3: rgba(236, 231, 223, 0.38);'); });
   var dctl = under(await texts(env, 'dark', [old3]), 4.5);
   s.check('... and a dark look with the third ink as it was to 1.25.0 (0.38 of the ink) falls under 4.5 to 1 (control: ' + dctl.length + ' texts under, the lowest ' + lowest(dctl) + ')',
     dctl.length >= 20, named(dctl));
@@ -634,11 +634,11 @@ async function contrast(s, env) {
   }
   function lineSays(list) { return list.map(function (x) { return x.sand + ' ' + x.ratio + (x.state === 'running' ? '' : ' (' + x.state + ')'); }).join(', '); }
   var rd = await line('dark'), rl = await line('light'), rlow = under(rd.concat(rl), 4.5);
-  s.check('CONTRAST: the state line of a running glass stands 4.5 to 1 or more in each of the nine sands and a deep colour of one\'s own, in both looks (in the dark look the sand\'s glow, the lowest ' + lowest(rd) + '; on paper the deeper accent, ' + lowest(rl) + ')',
+  s.check('CONTRAST: the state line of a running glass stands 4.5 to 1 or more in each of the nine sands and a deep colour of one\'s own, in both looks (in the dark look the sand\'s glow with a third of the ink in it, the lowest ' + lowest(rd) + '; on paper the deeper accent, ' + lowest(rl) + ')',
     rd.length === SANDS.length && rl.length === SANDS.length && rlow.length === 0 && rd.concat(rl).every(function (x) { return x.state === 'running'; }) &&
     rd.map(function (x) { return x.color; }).filter(function (c, i, a) { return a.indexOf(c) === i; }).length === SANDS.length,   // (each sand's own glow)
     'dark: ' + lineSays(rd) + '; light: ' + lineSays(rl));
-  var fifths = routed(env, 'styles.css', function (src) { return src.replace('#app[data-state="running"] #status { color: rgb(var(--glow)); }', '#app[data-state="running"] #status { color: rgba(var(--glow), 0.8); }'); });
+  var fifths = routed(env, 'styles.css', function (src) { return src.replace('#app[data-state="running"] #status { color: rgb(var(--glow)); color: color-mix(in srgb, rgb(var(--glow)) 65%, var(--ink)); }', '#app[data-state="running"] #status { color: rgba(var(--glow), 0.8); }'); });
   var rc = under(await line('dark', [fifths]), 4.5);
   s.check('... and a style sheet whose state line wears four fifths of the glow, as it did to 1.25.0, falls under 4.5 to 1 in the deep sands (control: ' + lineSays(rc) + ')',
     rc.length > 0 && rc.some(function (x) { return x.sand === 'lapis'; }), '');
@@ -1595,28 +1595,28 @@ async function measuresCase(s, env) {
     await tune.tap(t, '#version-line');
     await sleep(200);
     var m = await t.eval(function () {
-      var l = document.getElementById('measures-line'), v = document.getElementById('version-line'), r = document.getElementById('app').getBoundingClientRect();
+      var l = document.getElementById('measures-line'), v = document.getElementById('version-line'), a = document.getElementById('about-open'), r = document.getElementById('app').getBoundingClientRect();
       var want = 'screen ' + screen.width + '×' + screen.height + ' · window ' + innerWidth + '×' + innerHeight + ' · root ' + document.documentElement.clientHeight +
         ' · visual ' + Math.round(visualViewport.height * 10) / 10 + ' · insets 0 0 0 0 · standalone no · bar default · dpr ' + Math.round(devicePixelRatio * 10) / 10 +
         ' · app 0,0 ' + r.width + '×' + r.height;
-      return { text: l && l.textContent, want: want, shown: !!l && !l.hidden && l.getBoundingClientRect().height > 0, after: !!l && v.nextElementSibling === l,
+      return { text: l && l.textContent, want: want, shown: !!l && !l.hidden && l.getBoundingClientRect().height > 0, after: !!l && !!a && v.nextElementSibling === a && a.nextElementSibling === l,
                size: l ? parseFloat(getComputedStyle(l).fontSize) : 0, stored: Object.keys(localStorage).join(',') };
     });
     await sleep(5000);
     var mid = await t.eval(function () { var l = document.getElementById('measures-line'); return !!l && !l.hidden; });
     await sleep(3500);
     var gone = await t.eval(function () { var l = document.getElementById('measures-line'); return !l || l.hidden; });
-    s.check('MEASURES: a tap on the version line shows one small line under it, the page\'s measures exactly (' + m.text + '), still there 5 s later and gone by 8.7 s; nothing more is stored',
+    s.check('MEASURES: a tap on the version line shows one small line at the tab\'s foot, under the way to the About sheet, which stays right under the version line (nothing under the finger moves): the page\'s measures exactly (' + m.text + '), still there 5 s later and gone by 8.7 s; nothing more is stored',
       !before && m.shown && m.after && m.text === m.want && m.size <= 11 && mid && gone && m.stored === 'hourglass.settings.v1', JSON.stringify(m) + ' mid ' + mid + ' gone ' + gone);
   } finally { await t.close(); }
   // in sight (1.22.0): on a small phone (a home-screen app's, its layout viewport 59 px short at the bottom: GROUND)
   // the version line is reached with Tune scrolled to its foot, and the line
-  // shown under it is brought into the scroller's view (control: app.js without that, where it shows below the foot).
-  // The way to the About sheet now stands under the version line, and at the very foot the new line would only
-  // take its place in the view; so Tune is scrolled until the version line is the last thing in sight.
+  // shown is brought into the scroller's view (control: app.js without that, where it shows below the foot).
+  // The new line is put under the way to the About sheet, the last thing in the tab; Tune is scrolled until the
+  // version line is the last thing in sight, the link and the new line's place both below the foot.
   var seen = await measuresSeen(env), unseen = await measuresSeen(env, [routed(env, 'app.js', function (src) {
     var o = src.replace("    if (m.scrollIntoView) m.scrollIntoView({ block: 'nearest' });", ''); if (o === src) throw new Error('app-mode: the readout\'s scroll is not in app.js'); return o; })]);
-  s.check('MEASURES: at 375 x 667, the layout viewport ' + SHORT + ' px short, Tune scrolled until the version line is the last thing in sight (what stands under it below the foot), the line shown under the version line is in sight in the sheet\'s scroller, whole',
+  s.check('MEASURES: at 375 x 667, the layout viewport ' + SHORT + ' px short, Tune scrolled until the version line is the last thing in sight (what stands under it below the foot), the line shown at the tab\'s foot is in sight in the sheet\'s scroller, whole',
     seen.whole, JSON.stringify(seen));
   s.check('... and with app.js not bringing it into view it is below the scroller\'s foot (control)', unseen.shown && !unseen.whole, JSON.stringify(unseen));
 }

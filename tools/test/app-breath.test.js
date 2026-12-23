@@ -34,7 +34,7 @@
  *           pattern this version does not know (or a damaged one) is Calm
  *   swell   how strong the light of a full breath in is, as the screen shows
  *           it: the layer held at rest and at .in on a standing glass, under
- *           each of the six sands. In the dark look the breath adds at least
+ *           each of the nine sands. In the dark look the breath adds at least
  *           twice the room's own glow beside the glass's neck and one and a
  *           half times through each bulb; on paper the wash deepens by at
  *           least 3.6 times the room's own and the shade round it darkens
@@ -42,6 +42,15 @@
  *           the looks fade gives each look's own picture at its end
  *           (controls: 1.25.0's strengths, which were too faint to follow,
  *           fail every one; the fade's rule alone left at them fails its own)
+ *   ink     the state line of a running glass ("Flowing"), which wears the
+ *           sand's glow, stands in the room where the breath swells: at the
+ *           top of a breath in its ground is lit. Read from the screen on a
+ *           phone with a home-screen app's insets (393 x 852, 59 px above),
+ *           where the line stands lowest in the swell: under each of the nine
+ *           sands and a deep blue of one's own, no px of the ground under the
+ *           words leaves the line under 4.5 to 1, at rest or at a full breath
+ *           in (control: the line in the glow alone, as it was, falls under
+ *           it in the deep sands at a full breath in, and only then)
  *
  *   node tools/test/app-breath.test.js [--root <dir>] [--port <n>] [--only <name>]
  */
@@ -49,6 +58,7 @@
 var fs = require('fs'), path = require('path');
 var H = require('./stubs/harness.js');
 var tuneSheet = require('./lib/tune.js');
+var png = require('./lib/png.js');
 var sleep = H.sleep;
 
 var SKEY = 'hourglass.settings.v1';
@@ -56,7 +66,8 @@ var PATTERNS = { calm: [4, 0, 6, 0], box: [4, 4, 4, 4], deep: [4, 7, 8, 0] };   
 var TOAST = 'Breathe in as the glow swells, out as it fades';
 var NOTE = 'The glow swells as you breathe in and fades as you breathe out';
 var GLOW = { sahara: '255, 176, 92', volcanic: '214, 164, 78', moonstone: '168, 196, 235',
-             lapis: '104, 136, 230', rosequartz: '236, 168, 178', seaglass: '150, 212, 198' };
+             lapis: '104, 136, 230', rosequartz: '236, 168, 178', seaglass: '150, 212, 198',
+             garnet: '226, 110, 122', olivine: '196, 210, 138', amethyst: '188, 150, 228' };
 
 function sine(u) { u = u < 0 ? 0 : (u > 1 ? 1 : u); return (1 - Math.cos(Math.PI * u)) / 2; }
 /** The glow pattern p asks for, t seconds into a run of breaths: 0 at rest, 1 full. */
@@ -865,7 +876,7 @@ async function zen(s, env) {
   await t.close();
 }
 
-/* ---- saved, restored, all six sands ------------------------------------ */
+/* ---- saved, restored, all nine sands ----------------------------------- */
 async function saved(s, env) {
   var t = await env.open({ storage: seed({ breath: true, breathPattern: 'deep' }) });
   await sleep(1000);
@@ -886,14 +897,14 @@ async function saved(s, env) {
           a.sw && !a.hidden && a.sel === 'deep' && a.layer === 'block' && !a.on && !a.cls, JSON.stringify(a));
   var tints = await t.eval(function (ids) {
     var out = {}, el = document.getElementById('breath');
-    ids.forEach(function (id) { window.Hourglass.setTheme(id); out[id] = getComputedStyle(el).backgroundImage; });
-    window.Hourglass.setTheme('sahara');
+    ids.forEach(function (id) { window.Hourglass.setSand(id); out[id] = getComputedStyle(el).backgroundImage; });
+    window.Hourglass.setSand('sahara');
     return out;
   }, Object.keys(GLOW));
   var bad = Object.keys(GLOW).filter(function (id) {
     return tints[id].split('rgba(' + GLOW[id] + ',').length - 1 < 3 || /rgba?\((?!\d+, \d+, \d+, 0\))/.test(tints[id].replace(new RegExp('rgba\\(' + GLOW[id] + ',', 'g'), ''));
   });
-  s.check('SAVED: each of the six sands tints the layer with its own glow, and with nothing else', bad.length === 0,
+  s.check('SAVED: each of the nine sands tints the layer with its own glow, and with nothing else', bad.length === 0 && Object.keys(GLOW).length === 9,
           bad.length ? bad.join(', ') + ': ' + tints[bad[0]] : Object.keys(GLOW).join(', '));
 
   // upright, the swell is as wide as the screen; on its side it follows the height: a halo round the glass, not a band
@@ -1081,7 +1092,7 @@ async function swellIn(env, look, routes, ids) {
   var rows = [], end = look === 'light' ? 1 : 0;
   await sleep(1200);
   for (var i = 0; i < ids.length; i++) {
-    await t.eval(function (id) { window.Hourglass.setTheme(id); }, ids[i]);
+    await t.eval(function (id) { window.Hourglass.setSand(id); }, ids[i]);
     var g = await t.glass();
     var clip = { x: 0, y: Math.round(g.top + g.h * 0.2), width: Math.round(g.cx + 14), height: Math.round(g.h * 0.6) };
     var rects = {
@@ -1146,12 +1157,12 @@ async function swell(s, env) {
   }
   var dark = await swellIn(env, 'dark', null, ids), light = await swellIn(env, 'light', null, ids);
   s.check('SWELL: in the dark look a full breath in adds, of the room\'s own glow there, at least ' + SWELL_MIN.neck + ' times beside the glass\'s neck and ' + SWELL_MIN.bulb +
-          ' times through each bulb where no sand lies, under each of the six sands (a standing glass, the layer held at rest and at .in)',
-          dark.rows.length === 6 && dark.rows.every(function (r) { return sound(r) && swellDark(r); }),
+          ' times through each bulb where no sand lies, under each of the nine sands (a standing glass, the layer held at rest and at .in)',
+          ids.length === 9 && dark.rows.length === ids.length && dark.rows.every(function (r) { return sound(r) && swellDark(r); }),
           'neck / upper bulb / lower bulb (and the levels gained beside the neck): ' + saidDark(dark) + '; beside the neck under ' + dark.rows[0].id + ' the room goes from ' + dark.rows[0].from + ' to ' + dark.rows[0].to + unsound(dark));
   s.check('SWELL: on paper it deepens the wash beside the neck by at least ' + SWELL_MIN.wash + ' times the room\'s own, and the shade round it darkens the paper at the screen\'s edge by at least ' +
           SWELL_MIN.shade + ' levels, under each sand',
-          light.rows.length === 6 && light.rows.every(function (r) { return sound(r) && swellLight(r); }),
+          light.rows.length === ids.length && light.rows.every(function (r) { return sound(r) && swellLight(r); }),
           'wash and shade (and the levels beside the neck): ' + saidLight(light) + '; beside the neck under ' + light.rows[0].id + ' the paper goes from ' + light.rows[0].from + ' to ' + light.rows[0].to + unsound(light));
   // (to a level, not to the pixel: the fade's rule holds a colour made by color-mix, and Chromium draws a
   // gradient through one up to half a level from the same gradient through the plain colour)
@@ -1165,12 +1176,12 @@ async function swell(s, env) {
   var old = [sheetWith(env, [OLD_SWELL.dark, OLD_SWELL.light, OLD_SWELL.fade])];
   var oDark = await swellIn(env, 'dark', old, ids), oLight = await swellIn(env, 'light', old, ids);
   s.check('... and with 1.25.0\'s strengths put back the dark look\'s swell adds less than that at all three places under every sand, at its end of a fade too (control)',
-          oDark.rows.length === 6 && oDark.rows.every(function (r) {
+          oDark.rows.length === ids.length && oDark.rows.every(function (r) {
             return sound(r) && r.neck < SWELL_MIN.neck && r.upper < SWELL_MIN.bulb && r.lower < SWELL_MIN.bulb && r.fNeck < SWELL_MIN.neck && r.fUpper < SWELL_MIN.bulb && r.fLower < SWELL_MIN.bulb;
           }),
           'neck / upper bulb / lower bulb (and the levels gained beside the neck): ' + saidDark(oDark) + '; beside the neck under ' + oDark.rows[0].id + ' the room goes from ' + oDark.rows[0].from + ' to ' + oDark.rows[0].to + unsound(oDark));
   s.check('... and on paper the wash and the shade both fall short under every sand, at its end of a fade too (control)',
-          oLight.rows.length === 6 && oLight.rows.every(function (r) {
+          oLight.rows.length === ids.length && oLight.rows.every(function (r) {
             return sound(r) && r.neck < SWELL_MIN.wash && r.shade < SWELL_MIN.shade && r.fNeck < SWELL_MIN.wash && r.fShade < SWELL_MIN.shade;
           }),
           'wash and shade (and the levels beside the neck): ' + saidLight(oLight) + '; beside the neck under ' + oLight.rows[0].id + ' the paper goes from ' + oLight.rows[0].from + ' to ' + oLight.rows[0].to + unsound(oLight));
@@ -1184,6 +1195,85 @@ async function swell(s, env) {
           ' from the paper\'s (' + saidLight(lLight, true) + ')');
 }
 
+/* ---- ink: the running state line over a full breath in ------------------- */
+var INK_SANDS = Object.keys(GLOW).concat(['custom']);
+var INK_OWN = '240,0.55,0.56';                       // a deep blue of one's own: the hardest ground met
+/** The line in the sand's glow alone, as it first was (4.5 to 1 on the page at rest, and no more). A control serves it after the style sheet's own. */
+var OLD_INK = '#app[data-state="running"] #status { color: rgb(var(--glow)); }';
+function lum3(c) {
+  var f = function (v) { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+  return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]);
+}
+function ratio3(a, b) { var x = lum3(a), y = lum3(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); }
+/**
+ * The line's contrast under each sand, read from the screen: its ink as the browser resolves it
+ * (drawn into a canvas and read back: a color-mix has no plain rgb() to parse), over every px of
+ * the screen within the words' box with the words hidden, the layer held at rest and at .in.
+ * The breathing pace itself is off, so that nothing but the hold moves the layer; the layer is
+ * shown by hand and wears the style sheet's own classes. -> a row a sand: the lowest contrast of
+ * any px at rest and at a full breath in, the ink, and whether the layer was where it was asked.
+ */
+async function inkIn(env, routes) {
+  var t = await env.open({ storage: seed({ background: 'dark', sandColor: INK_OWN }), viewport: { width: 393, height: 852 }, routes: routes });
+  var rows = [];
+  try {
+    await sleep(900);
+    await t.eval(function () {
+      var r = document.documentElement.style;
+      r.setProperty('--sat', '59px'); r.setProperty('--sab', '34px');     // a home-screen app's insets on an iPhone with a Dynamic Island: of the screens tried, the line's ground is lit most here
+      window.dispatchEvent(new Event('resize'));
+    });
+    await t.eval(function () { window.Hourglass.setDuration(600000); });
+    await sleep(2600);
+    await t.eval(function () { window.Hourglass.start(); });
+    await sleep(1200);
+    for (var i = 0; i < INK_SANDS.length; i++) {
+      await t.eval(function (id) { window.Hourglass.setSand(id); document.getElementById('breath').hidden = false; }, INK_SANDS[i]);
+      await sleep(400);
+      var m = await t.eval(function () {
+        var el = document.getElementById('status'), r = document.createRange();
+        r.selectNodeContents(el);
+        var b = r.getBoundingClientRect(), c = document.createElement('canvas');
+        c.width = c.height = 1;
+        var g = c.getContext('2d');
+        g.fillStyle = getComputedStyle(el).color; g.fillRect(0, 0, 1, 1);
+        var d = g.getImageData(0, 0, 1, 1).data;
+        el.style.visibility = 'hidden';
+        return { box: [b.left, b.top, b.width, b.height], ink: [d[0], d[1], d[2]], solid: d[3] === 255, text: el.textContent, state: window.Hourglass.timer.state };
+      });
+      var clip = { x: Math.ceil(m.box[0]), y: Math.ceil(m.box[1]), width: Math.floor(m.box[2]) - 1, height: Math.floor(m.box[3]) - 1 };
+      var at = {}, held = m.solid && m.state === 'running' && clip.width >= 40 && clip.height >= 8;
+      for (var k of ['rest', 'full']) {
+        var is = await swellHold(t, { full: k === 'full' });
+        held = held && is.shown && (k === 'full' ? is.o === 1 : is.o === 0);
+        var shot = await stillShot(t, clip);
+        if (!shot) throw new Error('ink: the picture under ' + INK_SANDS[i] + ' (' + k + ') never held still');
+        var p = png.read(shot), low = Infinity;
+        for (var y = 0; y < p.height; y++) for (var x = 0; x < p.width; x++) low = Math.min(low, ratio3(m.ink, p.at(x, y)));
+        at[k] = low;
+      }
+      await t.eval(function () { document.getElementById('status').style.visibility = ''; });
+      rows.push({ id: INK_SANDS[i], rest: at.rest, full: at.full, ink: m.ink.join('/'), held: held, text: m.text });
+    }
+    await swellHold(t, {});
+    await t.eval(function () { var el = document.getElementById('breath'); el.style.transition = ''; el.hidden = true; });
+    return { rows: rows, errors: t.errors.slice(0, 3) };
+  } finally { await t.close(); }
+}
+async function ink(s, env) {
+  function said(m) { return m.rows.map(function (r) { return r.id + ' ' + f2(r.rest) + ' -> ' + f2(r.full) + (r.held ? '' : ' (NOT MEASURED AS MEANT)'); }).join(', '); }
+  var now = await inkIn(env, null);
+  s.check('INK: the state line of a running glass stands 4.5 to 1 or more over every px of its ground at rest and at a full breath in, under each of the nine sands and a deep blue of one\'s own ' +
+          '(the dark look at 393 x 852 with a home-screen app\'s insets, 59 px above, the layer held at rest and at .in)',
+          now.rows.length === 10 && now.rows.every(function (r) { return r.held && r.rest >= 4.5 && r.full >= 4.5; }), 'at rest -> at a full breath in: ' + said(now));
+  s.check('INK: no page or console errors', now.errors.length === 0, now.errors.join(' | '));
+  var old = await inkIn(env, [sheetWith(env, [OLD_INK])]);
+  var under = old.rows.filter(function (r) { return r.full < 4.5; }).map(function (r) { return r.id; });
+  s.check('... and a line in the glow alone, as it was, falls under 4.5 to 1 at a full breath in under the deep sands (Lapis, Red Garnet and the deep blue among them), and under none at rest (control)',
+          old.rows.length === 10 && old.rows.every(function (r) { return r.held && r.rest >= 4.5; }) && ['lapis', 'garnet', 'custom'].every(function (id) { return under.indexOf(id) >= 0; }),
+          'at rest -> at a full breath in: ' + said(old));
+}
+
 (async function main() {
   var s = new H.Suite('app-breath');
   var env = await H.start();
@@ -1191,7 +1281,7 @@ async function swell(s, env) {
   var all = [['tune', tune], ['calm', calm], ['rest', rest],
              ['box', function (su, en) { return pattern(su, en, 'box'); }],
              ['deep', function (su, en) { return pattern(su, en, 'deep'); }],
-             ['clock', clock], ['reduce', reduce], ['zen', zen], ['saved', saved], ['swell', swell]];
+             ['clock', clock], ['reduce', reduce], ['zen', zen], ['saved', saved], ['swell', swell], ['ink', ink]];
   try {
     for (var i = 0; i < all.length; i++) {
       if (only && only !== all[i][0]) continue;

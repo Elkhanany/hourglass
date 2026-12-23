@@ -18,18 +18,15 @@ the commit of each.
   the swell and the fade can be followed without watching the glass. The
   calm patterns light the same glow.
 - **About and licences.** A new sheet at the foot of Tune's Sand tab: the
-  version, the licence (the GNU General Public License, version 3 or later),
-  where the source is, and the notices of the sand engine's MIT and BSD
-  parts in full.
+  version, the licence, where the source is, and the notices of the sand
+  engine's MIT and BSD parts in full.
 - **Zen.** The Zen button also leaves Zen, and it takes a tap while the other
   controls are dimmed, in Full Zen too.
-- **Easier to read and to tap.** In the dark look the small grey text stands
-  at 4.5 to 1 or more, and the phone's Increase Contrast setting is
-  honoured. Every control takes a tap over 44 points at least; nothing that
-  is drawn has moved.
-- Custom sheet: the steppers are 44 by 44, a screen reader hears only the
-  value a press changed, and a hold that ends off the button no longer
-  takes the next press.
+- **Easier to read and to tap.** In the dark look the quiet text stands at
+  4.5 to 1 or more, and Increase Contrast is honoured where the browser
+  passes it on. Every control takes a tap over 44 points of height, and of
+  width but for the six quick pills; the Custom sheet's steppers are 44 by
+  44, and a screen reader hears only the value a press changed.
 
 ## 1.25.0 (2026-12-13)
 

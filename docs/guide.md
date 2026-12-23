@@ -21,11 +21,14 @@ a phone the status bar stays.
   Zen, with every control hidden, that is anywhere off the glass and off the
   Zen button's place). A trackpad's pinch works both ways too.
 
-The Zen button is the one control that goes on working in Zen. The others
-take no taps once they have dimmed; the Zen button stays where it was, as
-dim as the rest, and a tap on it leaves Zen. In Full Zen it is unseen and
-still there: a tap in its place, second from the right in the top bar,
-leaves Zen too. To a screen reader it is "Leave Zen" for as long as Zen
+The Zen button is the one control that goes on taking taps in Zen (from
+1.26.0). The others take no taps once they have dimmed (a keyboard's `Tab`
+still reaches them); the Zen button stays where it was, as dim as the rest,
+and a tap on it leaves Zen. In Full Zen it is unseen and still there: a tap
+in its place, second from the right in the top bar, leaves Zen too. On a
+small phone, and under an iPhone's status bar in a home-screen app, that
+place lies over the top right corner of the grown glass's frame: a tap there
+leaves Zen and does not start or pause the glass. To a screen reader it is "Leave Zen" for as long as Zen
 lasts and "Zen: let the glass fill the window" otherwise, however Zen came
 or went. It is there as the way back for VoiceOver, which keeps two-finger
 gestures for itself, and for Switch Control, on a phone that has no `Esc`
@@ -55,9 +58,9 @@ home instead of falling, nothing flashes and the phone's shaking cannot crack
 the glass; what a finger does to it (a slam on the desk, knocks, hard spins)
 still counts.
 
-When the sand runs out while the controls are dimmed, the glass stays still
-through the last grains and the bowl, then the controls return slowly. A
-touch brings them back at once. The app itself opens by fading up from the
+When the sand runs out in Zen, the glass stays still through the last
+grains and the bowl, and Zen stays until a pinch, the Zen button, `Esc` or a
+double-click. The app itself opens by fading up from the
 page's own colour (dark, or paper in the light look), with the glass already
 in its place.
 
@@ -120,8 +123,10 @@ to Dark.
 
 The quiet words (a setting's description, the small headings, the line under
 the time) can be read without effort in both looks: every text stands at
-least 4.5 to 1 against what it is written on, and the line under the time of
-a running glass is written in the sand's glow at its full strength. With
+least 4.5 to 1 against what it is written on (from 1.26.0 the quietest of
+them too), and the line under the time of a running glass is written in the
+sand's glow with a little of the ink in it, so that it still stands so while
+a breath in lights the room behind it. With
 *Increase Contrast* turned on in the system settings, where the browser
 passes it on, the quiet words are stronger still, the fine lines round the
 controls are firmer, and the sheets are solid: nothing of the glass shows
@@ -223,18 +228,18 @@ one chosen; the arrow keys, `Home` and `End` choose another in it.
   after a fresh launch a small tilt icon waits in the top bar: tap it and
   allow, or leave it and the glass stands still that time.
 - At the foot of the Sand tab, how many grains there
-  are, and the version: "Version 1.25.0" when the copy installed for offline use is that same release. "Offline
+  are, and the version: "Version 1.26.0" when the copy installed for offline use is that same release. "Offline
   copy not installed yet" after it means the app does not yet work offline
   (open it once more with a connection); "update ... ready: close and
   reopen" means a newer release has arrived, and the next launch runs it;
   "offline copy" with another number means the installed copy is another
   release than the page. A tap on the version line shows, for a few seconds,
-  one small line of numbers under it: how the phone lays the page out (the
+  one small line of numbers at the tab's foot: how the phone lays the page out (the
   screen, the window, the page's height, the visible part, the safe-area
   margins, whether it runs as a home-screen app, the status bar's style, the
   pixel ratio and the app's own box). Nothing is kept or sent; it is there to
   be read out when the page does not fill a screen as it should.
-- **About and licences**, the link under the version, opens a sheet in
+- **About and licences** (from 1.26.0), the link under the version, opens a sheet in
   Tune's place. It gives the app's name and its version; says that Hourglass
   is free software under the GNU General Public License, version 3 or later,
   and comes without any warranty; says where the source is, and which tag
@@ -1266,14 +1271,15 @@ others. Drift with an ambience is the full effect.
   (`app-haptics`), which has no Taptic Engine: whether the phone ticks can
   only be felt on a phone.
 - Every control takes a tap over a finger's size, 44 px wide and high, also
-  where it is drawn smaller: the pills, the sand chip, the top bar's
+  where it is drawn smaller (from 1.26.0): the pills, the sand chip, the top bar's
   buttons, a sheet's close button, the Custom sheet's arrows, Tune's reset
   link and its volume slider. A tap just above or below a pill chooses it,
   and ticks on an iPhone as a tap on the pill does. Nothing looks different
-  for it. Two things stay as they are: the six quick pills are as wide as
+  for it. Three things stay as they are: the six quick pills are as wide as
   they are drawn (six of 44 px do not fit a phone's row with Patterns and
-  Custom beside them), and the top bar's buttons stand 42 px apart, so a tap
-  on the 2 px between two is the right-hand one's.
+  Custom beside them); on a phone 340 px wide or less the Patterns pill
+  reaches 36 px from side to side; and the top bar's buttons stand 42 px
+  apart, so a tap on the 2 px between two is the right-hand one's.
 - The completion sound can only play in a hidden tab if the browser keeps the
   page's audio running; on a locked phone it generally will not. The bowl's
   repeats (*Rings*) are rung only while the app is on screen.

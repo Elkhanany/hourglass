@@ -10,7 +10,7 @@
   --bg: #0b0c0e;
   --ink: #ece7df;
   --ink-2: rgba(236, 231, 223, 0.62);
-  --ink-3: rgba(236, 231, 223, 0.58);         /* the quiet ink: 4.5 to 1 or more on the page, a sheet, a raised row and a row's own choices */
+  --ink-3: rgba(236, 231, 223, 0.60);         /* the quiet ink: 4.5 to 1 or more on the page, a sheet, a raised row and a row's own choices, also while a breath in lights the room behind a sheet */
   --hair: rgba(255, 255, 255, 0.085);
   --panel: rgba(24, 25, 28, 0.58);
   --panel-solid: #17181b;
@@ -375,7 +375,9 @@ html[data-look="light"] #btn-look .ic-moon { display: none; }
   color: var(--ink-3);
   min-height: 14px;
 }
-#app[data-state="running"] #status { color: rgb(var(--glow)); }   /* the glow at its full strength: at 0.8 the deep sands (Lapis, Red Garnet, a deep colour of your own) fell under 4.5 to 1 */
+/* the glow with a third of the ink in it: the glow alone stood 4.5 to 1 on the page at rest, and fell under it in the
+   deep sands (Lapis, Red Garnet, a deep colour of your own) each time a breath in lit the room behind the line */
+#app[data-state="running"] #status { color: rgb(var(--glow)); color: color-mix(in srgb, rgb(var(--glow)) 65%, var(--ink)); }
 #app[data-state="done"] #status { color: var(--accent); }
 
 /* ---- bottom floating bar ----------------------------------------- */
@@ -462,7 +464,7 @@ html[data-look="light"] #btn-look .ic-moon { display: none; }
   font-variant-numeric: tabular-nums;
   transition: background 0.22s var(--ease), color 0.22s, transform 0.12s, box-shadow 0.22s;
 }
-.pill i { font-style: normal; font-size: 11px; opacity: 0.6; margin-left: 1px; }
+.pill i { font-style: normal; font-size: 11px; margin-left: 1px; }       /* (the unit, in the figure's own ink: dimmed, it stood under 3 to 1) */
 .pill .ic { width: 16px; height: 16px; stroke-width: 1.7; }
 .pill:active { transform: scale(0.94); }
 .pill[aria-checked="true"], .pill[aria-pressed="true"] {
@@ -656,13 +658,14 @@ html[data-look="light"] .pat-card .pat-src { color: var(--ink-3); }
 .about-notice h4 { margin: 16px 0 6px; font-size: 14.5px; font-weight: 600; }
 .about-notice p { margin-bottom: 8px; font-size: 12.5px; line-height: 1.45; color: var(--ink-2); }
 /* the source's address, the page's one link: the ink's own colour (no sand's accent is too pale for it),
-   underlined, 44 px to the finger (the padding takes no room in the line). A sheet that is not open, on
-   its way down, takes no tap on it. */
+   underlined, 44 px or more to the finger (the padding takes no room in the line; the ring a keyboard's
+   focus draws stands 2 px round the words, inside that reach, so it crosses no line above or below). A
+   sheet that is not open, on its way down, takes no tap on it. */
 .about-body a {
-  padding: 13px 0; color: inherit;
+  padding: 14px 0; color: inherit;
   text-decoration: underline; text-underline-offset: 2px; overflow-wrap: anywhere;
 }
-.about-body a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }
+.about-body a:focus-visible { outline: 2px solid var(--accent); outline-offset: -12px; border-radius: 3px; }
 html[data-look="light"] .about-body:focus-visible, html[data-look="light"] .about-body a:focus-visible { outline-color: var(--accent-text); }
 .sheet:not(.open) a { pointer-events: none; }
 
@@ -940,7 +943,7 @@ input[type="range"]::-moz-range-thumb {
   color: var(--ink-2); font-size: 15.5px; font-variant-numeric: tabular-nums;
   transition: background 0.22s var(--ease), color 0.22s, transform 0.12s, box-shadow 0.22s;
 }
-#quick button i { font-style: normal; font-size: 11px; opacity: 0.6; margin-left: 2px; }
+#quick button i { font-style: normal; font-size: 11px; margin-left: 2px; }
 #quick button:active { transform: scale(0.94); }
 #quick button.lit { color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--accent); }   /* the one the glass has now */
 .quick-pick small { display: block; margin: 9px 4px 0; font-size: 12.5px; color: var(--ink-3); line-height: 1.3; }
@@ -1151,11 +1154,14 @@ html[data-look="light"] .about-link { color: var(--ink-3); }
  *  label an iPhone's finger lands on (app.js: hapticMount lays it over every control, inset 0)
  *  reaches exactly as far. The six quick pills stay as wide as they are drawn: six of 44 px do
  *  not fit a phone's row. tools/test/app-targets.test.js measures every control's area, and that
- *  the page with and without this part is the same to the pixel (it cuts from this heading to
- *  the mark at the end).
+ *  with and without this part every control's drawn box stands where it did and the page's
+ *  picture shows no difference that is seen (it cuts from this heading to the mark at the end).
  * ------------------------------------------------------------------ */
 .chip, .icon-btn, .pill, .step, .quiet-link { position: relative; }
 .chip::before, .icon-btn::before, .pill::before, .step::before, .quiet-link::before { content: ""; position: absolute; left: 0; right: 0; }
+/* (the label is square as the reach is: with the control's own round corners a tap in a corner of the reach
+   would land beside the label, on the control, which acts but does not tick) */
+.chip > .haptic, .icon-btn > .haptic, .pill > .haptic, .step > .haptic, .quiet-link > .haptic { border-radius: 0 !important; }
 /* the sand chip, 34 px high: 5 px above and below */
 .chip::before { top: -5px; bottom: -5px; }
 .chip > .haptic { top: -5px !important; bottom: -5px !important; }
@@ -1182,13 +1188,16 @@ html[data-look="light"] .about-link { color: var(--ink-3); }
 .step > .haptic { top: -8px !important; bottom: -2px !important; }
 .wheel + .step::before { top: -2px; bottom: -8px; }
 .wheel + .step > .haptic { top: -2px !important; bottom: -8px !important; }
-/* Tune's reset link, the last thing in its tab: 2 px below, the room the sheet leaves under its rows (more, and the
+/* Tune's reset link and the way to the About sheet, each the last thing in its tab: 2 px below, the room the sheet leaves under its rows (more, and the
    tab would scroll further), and above as far as makes 44, however tall its words stand */
 .quiet-link::before { top: min(0px, 100% - 42px); bottom: -2px; }
 .quiet-link > .haptic { top: min(0px, 100% - 42px) !important; bottom: -2px !important; }
 /* the volume and the ambience's level, 30 px high: the slider itself is 44 px high in the room it had, so its line
    and its knob stay where they were (a keyboard's focus ring round it is as tall as the Sound tab's other sliders') */
 .slider-row:not(.tall) input[type="range"] { height: 44px; margin-top: -7px; margin-bottom: -7px; }
+/* (a keyboard's ring close round the taller box: 3 px out, as round the other controls, it crossed the cards above
+   the ambience's level and the row below it by 2 px) */
+.slider-row:not(.tall) input[type="range"]:focus-visible { outline-offset: 0; }
 /* (the touch targets end here) */
 
 /* ------------------------------------------------------------------ *
@@ -1277,7 +1286,7 @@ html.look-fade {
   --edge: color-mix(in srgb, #090a0c, #ece9e2 var(--lp));
   --ink: color-mix(in srgb, #ece7df, #1f1d1a var(--lp));
   --ink-2: color-mix(in srgb, rgba(236, 231, 223, 0.62), rgba(31, 29, 26, 0.80) var(--lp));
-  --ink-3: color-mix(in srgb, rgba(236, 231, 223, 0.58), rgba(31, 29, 26, 0.68) var(--lp));
+  --ink-3: color-mix(in srgb, rgba(236, 231, 223, 0.60), rgba(31, 29, 26, 0.68) var(--lp));
   --hair: color-mix(in srgb, rgba(255, 255, 255, 0.085), rgba(40, 32, 20, 0.12) var(--lp));
   --panel: color-mix(in srgb, rgba(24, 25, 28, 0.58), rgba(251, 249, 245, 0.72) var(--lp));
   --panel-solid: color-mix(in srgb, #17181b, #fbf9f5 var(--lp));
@@ -1306,7 +1315,7 @@ html.look-fade #breath {
 }
 html.look-fade #shadow { background: radial-gradient(50% 50% at 50% 50%, color-mix(in srgb, rgba(0, 0, 0, 0.62), rgba(50, 40, 28, 0.30) var(--lp)), color-mix(in srgb, rgba(0, 0, 0, 0.28), rgba(50, 40, 28, 0.12) var(--lp)) 45%, transparent 72%); }
 html.look-fade #readout { text-shadow: 0 0 34px rgba(var(--glow), calc(0.20 * (1 - var(--lk)))); }
-html.look-fade #app[data-state="running"] #status { color: color-mix(in srgb, rgb(var(--glow)), var(--deep) var(--lp)); }
+html.look-fade #app[data-state="running"] #status { color: color-mix(in srgb, color-mix(in srgb, rgb(var(--glow)) 65%, #ece7df), var(--deep) var(--lp)); }
 html.look-fade #app[data-state="done"] #status, html.look-fade #btn-motion { color: var(--accent-text); }
 html.look-fade button:focus-visible, html.look-fade input:focus-visible, html.look-fade .wheel:focus-visible { outline-color: var(--accent-text); }
 /* the moon and the sun, one into the other */
