@@ -12,7 +12,11 @@
  *   session    the snapshots: the launch (idle), Start (running, the end as a wall-clock time),
  *              nothing while the glass runs on, Pause, Start again, the Flip button's turn (held,
  *              then the end the turned glass has), the glass on its side (held; then the end,
- *              later by the time it lay). A change of state is told in the turn it happens in
+ *              later by the time it lay). A change of state is told in the turn it happens in. A
+ *              new glass in a running one's place is held while it is made (the sweep, and the
+ *              cross-fade of Reduce Motion), and what is told meanwhile is the new glass's whole
+ *              run, never the old one's time left: a plain glass, a sequence, and another length
+ *              chosen while the first is being poured
  *   sand       + Sand held: the end moves at every frame, and is told at most once a second, the
  *              last word after the finger lifts
  *   sequence   a pattern's eight phases, their kinds, rounds and ends, the turn after each rest
@@ -21,7 +25,10 @@
  *   end        a glass that runs out: done, and the end's buzz with its time, the end the first
  *              snapshot named; an end signalled by the stub, before the page finds it (no bowl
  *              asked, no rings, no buzz) and after (the bowl still to ring stays silent on return);
- *              another end than the one named rings as ever, and a bad time is refused
+ *              another end than the one named rings as ever, and a bad time is refused. Found in
+ *              view with the sound running and Rings as it comes (Once), then signalled: the
+ *              bowl that rings is stopped. And a page that still runs at the end, hidden: the
+ *              stub's word in the last 2 s before it is taken, and the page is silent
  *   calls      each call from the shell: wentAway (a turn set down, the session saved and told at
  *              once), cameBack with the browser's own event left out (the clock's return, Daytime's
  *              look, the sound running again), interruptionEnded (the sound), quickAction (a new
@@ -331,6 +338,65 @@ async function sessionCase(env, routes, c) {
   return out;
 }
 
+/** What each session told from message n on says: [state, held, durationMs, remainingMs, endsAt]. */
+function saidOf(list, n) { return of(list.slice(n), 'session').map(function (x) { return [x.m.state, x.m.held, x.m.durationMs, x.m.remainingMs, x.m.endsAt]; }); }
+/** A new glass in a running one's place: told as held while it is made, with its own whole run. */
+async function anewCase(env, routes, c) {
+  var out = {}, t = await env.open(opts({ routes: routes })), n, a, b, whole = 3 * 600000 + 3 * 120000 + 2 * TURN;
+  var held = function (list, dur, left) { var h = list.filter(function (x) { return x[1]; }); return h.length >= 1 && h.every(function (x) { return x[0] === 'running' && x[2] === dur && x[3] === left && x[4] === null; }); };
+  var ends = function () { var T = window.Hourglass.timer; return T.lastTick + T.rem; };
+  try {
+    await sleep(600);
+    await t.eval(function () { window.Hourglass.start(); });
+    await sleep(300);
+    n = (await log(t)).length;
+    await t.eval(function () { window.Hourglass.shell.quickAction(60000); });
+    await until(t, function () { return window.Hourglass.timer.state === 'idle' && !document.getElementById('app').classList.contains('sweep'); }, null, 5000);
+    await sleep(300);
+    a = saidOf(await log(t), n);
+    // a running glass again, and a sequence chosen that runs on at once
+    await t.eval(function () { window.Hourglass.start(); });
+    await sleep(300);
+    n = (await log(t)).length;
+    await t.eval(function () { window.Hourglass.setDuration(600000, 120000, 3); });
+    await until(t, function (k) { var s = window.__shell.slice(k).filter(function (x) { return x.m.type === 'session'; }); return s.length > 1 && s[s.length - 1].m.endsAt !== null; }, n, 6000);
+    b = saidOf(await log(t), n);
+    var end = await t.eval(ends), lb = b[b.length - 1] || [];
+    out.anew = res('SESSION: a new glass in a running one\'s place is told as held, with no end, while it is made, and what is left is the new glass\'s whole run, not the old one\'s time: 1:00 by a quick action, which then waits; and three rounds of 10:00 and 2:00, the turns between counted, which then run to the page\'s own end',
+      held(a, 60000, 60000) && a[a.length - 1][0] === 'idle' && a[a.length - 1][2] === 60000 && a.every(function (x) { return x[2] === 60000 && x[4] === null; }) &&
+      held(b, 600000, whole) && lb[0] === 'running' && lb[1] === false && near(lb[4], end + whole - 600000, 20) && t.errors.length === 0, j(a) + ' then ' + j(b) + ' ' + t.errors.join(' | '));
+    if (c && c.stop === 'anew') return out;
+    // another length chosen while the sand of the last is being poured
+    n = (await log(t)).length;
+    await t.eval(function () {
+      var Hg = window.Hourglass;
+      Hg.setDuration(60000);
+      (function frame() { if (Hg.timer.rem === 60000) Hg.setDuration(120000); else requestAnimationFrame(frame); })();
+    });
+    await until(t, function (k) { var s = window.__shell.slice(k).filter(function (x) { return x.m.type === 'session'; }), l = s.length ? s[s.length - 1].m : {}; return l.durationMs === 120000 && l.endsAt !== null; }, n, 8000);
+    a = saidOf(await log(t), n);
+    b = a.filter(function (x) { return x[2] === 120000; });
+    out.twice = res('SESSION: ... and another length chosen while that glass is being poured: from then on the later one\'s, held with 2:00 left, then running',
+      held(b, 120000, 120000) && b.length < a.length && b[b.length - 1][1] === false && b[b.length - 1][4] !== null && t.errors.length === 0, j(a) + ' ' + t.errors.join(' | '));
+  } finally { await t.close(); }
+  if (c && c.stop === 'twice') return out;
+  // Reduce Motion: the new glass by a cross-fade, 0.46 s
+  var u = await env.open(opts({ routes: routes }, { reducedMotion: true }));
+  try {
+    await sleep(600);
+    await u.eval(function () { window.Hourglass.start(); });
+    await sleep(300);
+    n = (await log(u)).length;
+    await u.eval(function () { window.Hourglass.setDuration(60000); });
+    await sleep(2200);
+    a = saidOf(await log(u), n);
+    var own = await u.eval(ends), la = a[a.length - 1] || [];
+    out.fade = res('SESSION: ... and the same where Reduce Motion has a cross-fade in the sweep\'s place: held with the new glass\'s 1:00 left and no end, then running to the page\'s own',
+      held(a, 60000, 60000) && a[0][1] === true && la[1] === false && near(la[4], own, 20) && u.errors.length === 0, j(a) + ', the page\'s end ' + Math.round(own) + ' ' + u.errors.join(' | '));
+  } finally { await u.close(); }
+  return out;
+}
+
 /* ---------------------------------------------------------------------------------------------- */
 /* SAND: + Sand held */
 async function sandCase(env, routes, c) {
@@ -436,8 +502,8 @@ async function sequenceCase(env, routes, c) {
 
 /* ---------------------------------------------------------------------------------------------- */
 /* END: a glass that runs out, and an end the shell has signalled itself */
-function tenSeconds(env, routes) {
-  var st = {}; st[KEY] = { durationMs: 10000, chime: true, bowlRings: 'three' };
+function tenSeconds(env, routes, asItComes) {
+  var st = {}; st[KEY] = asItComes ? { durationMs: 10000 } : { durationMs: 10000, chime: true, bowlRings: 'three' };
   return env.open(opts({ routes: routes }, { storage: st }));
 }
 async function begun(t) {
@@ -519,6 +585,40 @@ async function endAfter(env, routes) {
     out.after = res('END: an end signalled by the shell leaves the bowl silent on return: found while away with the sound stopped (its bowl still to ring, its rings due), then the shell\'s word, then back: no bowl is asked for once the sound runs, none rings, and the rings are gone',
       away.state === 'done' && away.ctx === 'suspended' && !!away.rings && took === true && w.state === 'done' && w.ctx === 'running' && w.heard.length === 0 && w.ringing === 0 && w.rings === null && t.errors.length === 0,
       'away: ' + j(away) + '; the call gave ' + took + '; back: bowls asked for with the sound running ' + j(w.heard) + ', ringing ' + w.ringing + ', rings ' + j(w.rings) + ' ' + t.errors.join(' | '));
+  } finally { await t.close(); }
+  return out;
+}
+
+/** The end found in view, the sound running and Rings as it comes (Once): the bowl rings; then the shell's word. */
+async function endFound(env, routes) {
+  var t = await tenSeconds(env, routes, true), out = {};
+  function now() { return t.eval(function () { var A = window.Hourglass.audio; return { state: window.Hourglass.timer.state, ctx: A.ctx.state, asked: window.__bowl.length, ringing: A._bowls.length, rings: window.Hourglass.debug.rings }; }); }
+  try {
+    var E = await begun(t);
+    await toward(t, 700);
+    await until(t, function () { return window.Hourglass.timer.state === 'done'; }, null, 5000);
+    await sleep(1200);                 // (the bowl sounds 0.75 s after the end)
+    var a = await now(), took = await t.eval(function (e) { return window.Hourglass.shell.endSignalled(e); }, E), b = await now();
+    out.found = res('END: an end found in view with the sound running and Rings as it comes (Once) rings its bowl; signalled by the shell then, no bowl is left ringing',
+      a.state === 'done' && a.ctx === 'running' && a.asked === 1 && a.ringing === 1 && a.rings === null && took === true && b.ringing === 0 && b.state === 'done' && t.errors.length === 0,
+      j(a) + ', the call gave ' + took + ', then ' + j(b) + ' ' + t.errors.join(' | '));
+  } finally { await t.close(); }
+  return out;
+}
+/** A page that still runs at the end, hidden (a shell that keeps it running): the shell's word in the last 2 s before the end. */
+async function endAhead(env, routes) {
+  var t = await tenSeconds(env, routes), out = {};
+  try {
+    var E = await begun(t);
+    await toward(t, 1500);
+    var n0 = (await log(t)).length;
+    var r = await t.eval(function (e) { window.__hide(true); return { took: window.Hourglass.shell.endSignalled(e), before: e - Date.now(), state: window.Hourglass.timer.state }; }, E);
+    await until(t, function () { return window.Hourglass.timer.state === 'done'; }, null, 5000);
+    await sleep(1200);
+    var told = (await log(t)).slice(n0), w = await t.eval(function () { return { bowl: window.__bowl.length, rings: window.Hourglass.debug.rings, state: window.Hourglass.timer.state, ringing: window.Hourglass.audio._bowls.length }; });
+    out.ahead = res('END: a page that still runs at the end, hidden, told of it by the shell in the last 2 s before it: the word is taken, and the page finds the end in silence: done, no bowl, no rings, no buzz',
+      r.took === true && r.before > 0 && r.state === 'running' && w.state === 'done' && w.bowl === 0 && w.ringing === 0 && w.rings === null && of(told, 'buzz').length === 0 &&
+      of(told, 'session').some(function (x) { return x.m.state === 'done'; }) && t.errors.length === 0, j(r) + ' then ' + j(w) + ', buzzes ' + of(told, 'buzz').length + ' ' + t.errors.join(' | '));
   } finally { await t.close(); }
   return out;
 }
@@ -900,8 +1000,22 @@ var END_CONTROLS = {
   before: [{ name: 'whose finish() does not ask whether the shell signalled the end', checks: ['before'], route: fault('app.js', [
     ['    var told = shellSignalled(bowlEnd - BOWL_AT);\n', '    var told = false;\n']]) }],
   after: [{ name: 'whose endSignalled() stops nothing of an end already found', checks: ['after'], route: fault('app.js', [
-    ['    if (T.state === \'done\' && shellSignalled(bowlEnd - BOWL_AT)) { ringsStop(true); audio.stopChime(); }\n', '']]) }]
+    ['    if (T.state === \'done\' && shellSignalled(bowlEnd - BOWL_AT)) { ringsStop(true); audio.stopChime(); }\n', '']]) }],
+  found: [{ name: 'whose endSignalled() stops nothing of an end already found', checks: ['found'], route: fault('app.js', [
+    ['    if (T.state === \'done\' && shellSignalled(bowlEnd - BOWL_AT)) { ringsStop(true); audio.stopChime(); }\n', '']]) },
+          { name: 'whose endSignalled() ends the rings and leaves the bowl', checks: ['found'], route: fault('app.js', [
+    ['{ ringsStop(true); audio.stopChime(); }\n', '{ ringsStop(true); }\n']]) }],
+  ahead: [{ name: 'whose endSignalled() refuses every time still to come', checks: ['ahead'], route: fault('app.js', [
+    ['!(at > 0) || at > Date.now() + END_SLACK)', '!(at > 0) || at > Date.now())']]) }]
 };
+var ANEW_CONTROLS = [
+  { name: 'that tells the old glass\'s time left while the new one is made', checks: ['anew'], stop: 'anew', route: fault('app.js', [
+    ['(glassComing() ? sessionWhole() : sessionLeft(null))', 'sessionLeft(null)']]) },
+  { name: 'that forgets the length chosen while a glass is poured', checks: ['twice'], stop: 'twice', route: fault('app.js', [
+    ['sweep.phase === 2 && !sweep.redo)', 'sweep.phase === 2)']]) },
+  { name: 'whose clock is not held through the cross-fade', checks: ['fade'], route: fault('app.js', [
+    ['return !!sweep || resetting || (', 'return !!sweep || (']]) }
+];
 
 /* ---- the run ---------------------------------------------------------------------------------- */
 (async function main() {
@@ -912,13 +1026,18 @@ var END_CONTROLS = {
   function wanted(name) { return !only || only.indexOf(name) >= 0; }
   try {
     if (wanted('native')) await group(s, env, 'native', nativeCase, CONTROLS.native);
-    if (wanted('session')) await group(s, env, 'session', sessionCase, CONTROLS.session);
+    if (wanted('session')) {
+      await group(s, env, 'session', sessionCase, CONTROLS.session);
+      await group(s, env, 'session', anewCase, ANEW_CONTROLS);
+    }
     if (wanted('sand')) await group(s, env, 'sand', sandCase, CONTROLS.sand);
     if (wanted('sequence')) await group(s, env, 'sequence', sequenceCase, CONTROLS.sequence);
     if (wanted('end')) {
       await group(s, env, 'end', endPlain, END_CONTROLS.plain);
       await group(s, env, 'end', endBefore, END_CONTROLS.before);
       await group(s, env, 'end', endAfter, END_CONTROLS.after);
+      await group(s, env, 'end', endFound, END_CONTROLS.found);
+      await group(s, env, 'end', endAhead, END_CONTROLS.ahead);
     }
     if (wanted('calls')) await group(s, env, 'calls', callsCase, CONTROLS.calls);
     if (wanted('told')) await group(s, env, 'told', toldCase, CONTROLS.told);

@@ -188,7 +188,7 @@
    * The session: what the glass is doing and when it will end, as wall-clock times (ms since
    * 1970, Date.now()'s). It is told from saveSession(), where every change of state ends, and
    * from tickClock(), which sees an end that moves with no change of state: a turn, a glass on
-   * its side or a new glass being poured stops the clock (`held`), and sand poured in adds to it.
+   * its side or a new glass being made stops the clock (`held`), and sand poured in adds to it.
    * A change of state, of a sequence's phase or of the glass itself is told at once. One of the
    * hold, or of the times alone (by more than TELL_SLACK), at most once in TELL_EVERY: the next
    * tick tells what was held back, and a page that goes away tells it first (shellFlush). A
@@ -202,8 +202,26 @@
   var TELL_SLACK = 250;              // ms: an end, or a time left, that has moved less than this is told as the same
   var TELL_EVERY = 1000;             // ms: the least between two tellings of what only moves (the session's times, the settings)
   var said = { state: '', held: false, phase: -1, gap: false, dur: 0, rest: 0, rounds: 0, long: 0, time: 0, at: -1e9 };
-  /** A running glass whose clock stands now: a new glass being poured, a turn under way, the glass on its side (tickClock). */
-  function clockHeld() { return !!sweep || (!seq.gap && clockStands()); }
+  /**
+   * A running glass whose clock stands now: a new glass being made (the sweep, and the cross-fade
+   * that Reduce Motion or a hidden page has in its place: until it is made no end is known), a
+   * turn under way, the glass on its side (tickClock).
+   */
+  function clockHeld() { return !!sweep || resetting || (!seq.gap && clockStands()); }
+  /**
+   * A new glass is being made and the old one still stands (the sweep's first half, the
+   * cross-fade; or the one just poured, when another length was chosen meanwhile): the length set
+   * is the new glass's already, the clock's time left still the old one's. The session then says
+   * the new glass's whole run (sessionWhole), never a mix of the two.
+   */
+  function glassComing() { return resetting && !(sweep && sweep.phase === 2 && !sweep.redo); }
+  /** ms the glass that is set has to run from its start: its length; a sequence's phases, the turn after each rest but the last counted. */
+  function sessionWhole() {
+    var last = 2 * seq.rounds - 1, t = T.durationMs, i;
+    if (!seq.rest) return t;
+    for (i = 1; i <= last; i++) t += phaseMs(i) + (i & 1 ? 0 : SEQ_SETTLE + SEQ_TURN);
+    return t;
+  }
   /**
    * ms from the last tick to the end of the glass (a sequence: of its last phase), for a glass
    * that runs or is paused. Into `list`, when given, each phase of a sequence still to end, as
@@ -227,7 +245,7 @@
   /** The session told to the shell, if it has changed (above). `away`: the page is going, so what was held back is told now. */
   function tellSession(away) {
     var state = T.state, held = state === 'running' && clockHeld(), going = state === 'running' && !held;
-    var left = state === 'running' || state === 'paused' ? sessionLeft(null) : 0, time = going ? T.lastTick + left : left;
+    var left = state === 'running' || state === 'paused' ? (glassComing() ? sessionWhole() : sessionLeft(null)) : 0, time = going ? T.lastTick + left : left;
     var s = said, t = performance.now();
     if (state === s.state && seq.phase === s.phase && !!seq.gap === s.gap && T.durationMs === s.dur &&
         seq.rest === s.rest && seq.rounds === s.rounds && seq.long === s.long) {

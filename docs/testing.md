@@ -1787,7 +1787,10 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   not there, and it is read with or without the handler. `session`: the
   snapshots of the launch, Start, Pause, Start again, the glass on its side
   and the Flip button's turn (held, then the new end), a change of state
-  told in the turn it happens in, and nothing told while the glass runs on.
+  told in the turn it happens in, and nothing told while the glass runs on;
+  and a new glass in a running one's place, held while it is made with its
+  own whole run left (a plain glass, a sequence, another length chosen
+  while the first is poured, and Reduce Motion's cross-fade).
   `sand`: sand poured in moves the end at every frame and is told at most
   once a second, the last word after the finger lifts; in a paused glass
   too, where only the clock's tick tells it. `sequence`: a pattern's eight
@@ -1796,7 +1799,10 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   ends; and a rest that runs out watched. `end`: a glass that runs out
   (done, and the end's buzz with its time); an end signalled by the stub
   before the page finds it (no bowl, no rings, no buzz) and after (the bowl
-  still to ring stays silent on return); another end rings as ever.
+  still to ring stays silent on return; and, found in view with the sound
+  running and Rings as it comes, the bowl that rings is stopped); a page
+  that still runs at the end, hidden, told in the last 2 s before it;
+  another end rings as ever.
   `calls`: `wentAway`, `cameBack` with the browser's own event left out,
   `interruptionEnded` and `quickAction`, and what each refuses. `told`: the
   look, the settings (as the store wrote them, at most one a second, none
