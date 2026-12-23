@@ -164,7 +164,10 @@ there, and below as far as makes 44; the Patterns pill (32 px wide on a
 phone) the 6 px gap on either side; the dial's arrows (34 px) 8 px away from
 the wheel and the 2 px towards it; the reset link, the last thing in its
 tab, 2 px below (the room the sheet leaves under its rows: more, and the tab
-would scroll further) and above as far as makes 44; and the two short sliders (the volume, the ambience's level) are 44 px high
+would scroll further) and above as far as makes 44; the version line, a
+button drawn as small as the line always was, the 2 px between it and the
+way to the About sheet and some 25 px above it, over the last line of the
+colophon, which takes no tap of its own; and the two short sliders (the volume, the ambience's level) are 44 px high
 themselves in the 30 px of room they had, by a negative margin, their line
 where it was. Nothing that is drawn moves: `app-targets` measures every
 control's area with the page's own hit test, and holds that with and
@@ -458,7 +461,8 @@ shape" saves the setting `shape` and the session, and loads the page again,
 as another grain does. Before it reloads it puts `glass` in
 sessionStorage's `hourglass.openNow` (the note that already skips the held
 veil), and the next start reads that note once and opens Tune on the Glass
-tab at once, with no slide.
+tab at once, with no slide. (The sand engine's "Try again" loads the page
+again the same way, with `engine` in that note: below.)
 
 About and licences (`#sheet-about`) is the fourth sheet, opened by a quiet
 link (`#about-open`, a button of the page's own markup) under the version
@@ -499,8 +503,51 @@ the scrim, `Esc`) opens Tune again on the Sand tab, scrolled as it was (put
 back by `app.js`: some browsers forget how far a hidden sheet was scrolled),
 with the focus on the link. Its body is a `role="document"` that takes the
 focus, so the keys scroll it, and its text can be selected, as nothing
-else on the page can but the measures line (`user-select: text`; a long
-press there is not swallowed by the page's `contextmenu` handler).
+else on the page can but the sand engine's view, whose body is of the same
+class (`user-select: text`; a long press there is not swallowed by the
+page's `contextmenu` handler).
+
+The sand engine's view (`#sheet-engine`, titled "Sand engine") is the fifth
+sheet, of the About sheet's family: an empty shell in `index.html`, filled
+by `app.js` ("The sand engine's view"), taking Tune's place and giving it
+back the same way, the focus on the version line. It says on the page what
+only the report of `?debug=sand` said from 1.22.1 to 1.26.0, at an address
+an installed app cannot open. Its way in is the version line, which
+`app.js` makes a button for it (`versionButton`); `versionLine` only writes
+the line's words, so whoever changes the words changes nothing of the
+button. Each time the words are written, an observer on the button makes its
+`aria-label` of them and "Sand engine", and gives the button back the label
+an iPhone's finger lands on (`hapticMount`), which new words would take
+away with them. On a page without the sheet the line is the plain
+paragraph it was.
+
+The view is a list of boxes (`ENGINE`), made the first time it opens. Those
+that say something of the engine are filled each time it opens, and again
+whenever the state changes while it is open (`engineTold`, called by
+`showReal` and by the handover): the first box, a `role="status"`, holds
+which sand runs and what happens next, one sentence each from a table
+keyed by the state (`ENGINE_SAYS`); the second the figures
+(`engineFacts`): the state by a name, the reason given with it
+(`realWhy`), the failed starts counted (`realSandFails`), the engine's
+build, and from the engine's `stats()` the times of its start and the heat
+guard's trips, with the graphics devices lost in this session
+(`realLossN`), each only where there is one. "Try again" shows in the
+states `failed` and `gaveup` alone. It sets `realSandFails` to 0, clears
+`realSandWhy`, saves the settings and the session, and loads the page
+again, as "Use this shape" does; its note in `hourglass.openNow` is
+`engine`, on which the next start opens the view again at once, with no
+slide, after `loadRealSand` has begun the new start, so that the view says
+how it goes. That is the only way out of `gaveup` short of a new engine
+build: nothing else asks for the engine again. What counts as a failed
+start is as it was (`realFail`): a file of the engine that cannot be
+loaded counts, unless the phone has no connection. "Copy the report" calls
+`copyReport`, which `?debug=sand` calls too; its toast stands just above
+the sheet, as a toast said over Tune does. The last box holds the page's
+measures (`measures`: how the device lays the page out), which until
+1.26.0 a tap on the version line showed for 8 s in a line of their own at
+the tab's foot. The report (`realReport`) also holds the state of the
+sound's context (`audio.context`: `none` until a touch has made it, then
+the browser's own word), its sample rate and whether the app is muted.
 
 A toast said while Tune is open (the breathing hint, a Real motion message)
 would lie on the rows it is about, so it sits just above the sheet, its
@@ -747,7 +794,8 @@ the app's page.
 The worker answers which release it serves: a message `{ type: 'version' }`
 with a port gets `{ version: VERSION }`. `index.html` says the page's own
 release in `<meta name="hourglass-version">`, equal to `VERSION`
-(`check-release`). The version line at the foot of Tune's Sand tab shows both, made by `app.js`:
+(`check-release`). The version line at the foot of Tune's Sand tab shows both, made by `app.js`
+(it is also the button that opens the sand engine's view, which changes nothing of its words):
 "Version 1.10.0" when they agree; "· offline copy not installed yet" with
 no worker or no answer within a second; "· update 1.11.0 ready: close and
 reopen" when a newer release was installed while the page ran; "· offline
@@ -981,9 +1029,11 @@ These hold until a change says otherwise, with its reason.
 - **Real sand is the only sand** (the default from 1.10.0, [settings design
   5](design/settings.md); from 1.22.0 Tune has no switch for it): the app
   never writes it off, and the classic sand is the fallback, always there to
-  run instead, and nothing on the page says why (from 1.22.1; until then a
-  quiet line at the foot of Tune's Sand tab did; the report of `?debug=sand`
-  keeps the state and its reason): which sand runs shows only in the Sand
+  run instead. Why it runs is said in the sand engine's view, which the
+  version line opens, and in the report that view and `?debug=sand` copy
+  (until 1.22.1 a quiet line at the foot of Tune's Sand tab said it; from
+  then to 1.26.0 the report alone did, which an installed app could not
+  reach). In Tune itself which sand runs shows only in the Sand
   tab's colophon, "on the graphics chip" while Real sand runs, and in a
   takeover's toast. A browser that cannot have it is remembered by its user agent and
   tried again after seven days, an iOS update that changes the user agent or

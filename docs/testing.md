@@ -249,7 +249,10 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   switch, choice and slider of Tune's sheet must be one the trace drives
   (`DRIVE` in `tools/test/lib/trace.js`), so a control added to Tune and not
   to the driver fails instead of going untraced; a copy of the page with one
-  switch more must be found out. Each control is tapped on a page at rest:
+  switch more must be found out. A button of Tune that sets nothing is one
+  of them: the version line, which opens the sand engine's view, and the way
+  to the About sheet each have two lines, the tap and the close button of
+  the sheet it opens. Each control is tapped on a page at rest:
   no fade of the glass, no sweep, swap or new grain, and no change of look
   still fading (`html.look-fade`). A tap that finds the look before's fade
   not yet drawn a frame (a frame very late, under load) is a change back
@@ -992,7 +995,8 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   `app-realsand` covers Real sand in this harness, which has no WebGPU
   adapter, reading its state and the reason given with it from the report
   (`Hourglass.realSandReport()`, what `?debug=sand` copies), since nothing
-  on the page says them: in every case nothing follows the Sand tab's
+  in Tune says them (the sand engine's view does, and VIEW, below, reads
+  it): in every case nothing follows the Sand tab's
   colophon but the version line, whatever it might be called or say
   (`stubs/page-init.js` lists what is there, `__sandFoot`; the way to the
   About sheet, the button "About and licences" under the version line, says
@@ -1104,8 +1108,39 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   it whole, and a theme or layered sand chosen while the GPU sand runs (the
   new colours at once; a re-tone that moves no grain); and `?debug=sand`
   and its "copy the report", which carries the start-up times and the
-  stream's first fall to the reports (from 1.22.1 the only way to one: a
-  home-screen web app cannot open `?debug=sand`, and has none). Its LIGHT case holds that
+  stream's first fall to the reports (a home-screen web app cannot open
+  `?debug=sand`: its report is the one the sand engine's view copies). Its
+  VIEW case (`--only view`) holds the sand engine's view, the sheet that the
+  version line opens: the line is a button, underlined, its words unchanged,
+  named for a screen reader by them and "Sand engine", and still the only
+  thing after the colophon but the way to the About sheet; the view takes
+  Tune's place and gives it back on the Sand tab where it was, the focus on
+  the version line. It says which sand runs and why in four states: on (the
+  mock engine taken over), na (the real engine, which finds no adapter
+  here), failed (the mock engine's self-test) and gaveup (three failed
+  starts saved with this engine build, nothing asked for), with the state by
+  its name, the reason, the failed starts and the engine's build, and "Try
+  again" in the last two only. On Real sand its figures hold the start's
+  times as the engine's `stats()` have them, the heat guard once it has
+  tripped (said for the engine) and the graphics chip once it was lost;
+  left open while the device is lost, it says the new state; "Copy the
+  report" copies `realSandReport()` (the state, the reason, the start's
+  times, the log) with the toast above the sheet, and the report holds the
+  state of the sound's context. "Try again" forgets the failed starts and
+  loads the page again: the engine is asked for once more, and the view is
+  open again and says how it went (a self-test that still fails: one failed
+  start, "Try again" again; an engine that starts: Real sand, and no "Try
+  again"). And the whole road: the engine's module served as `text/plain`
+  (a shell that serves `.mjs` files under the wrong content type) for three
+  launches, "failed", "failed", "gaveup"; the fourth asks for nothing and
+  the view says so; once the module is served, "Try again" brings Real sand
+  back, and Tune's colophon says "on the graphics chip". The controls are
+  copies of `app.js` with one thing undone: the version line left a plain
+  line; a view that says of every state what it says of "off"; one that
+  never offers "Try again" and one that always does; one whose figures,
+  telling, copying and sound are left out; and a "Try again" that forgets
+  nothing, under which the page loads again, three failed starts are still
+  counted and Real sand never comes back. Its LIGHT case holds that
   Tune's Light and the look reach Real sand, with the real adapter and the
   app's own Renderer on the mock chip: at the handover the engine is told
   the saved light and the look shown, and its frames are drawn with that
@@ -1414,13 +1449,19 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   home-screen rule, from 1.20.2, made the box as tall as the larger of the
   window, 100vh and 100lvh) played the same way: its box and bar run past
   the window, and the bar's foot is lost. MEASURES: a tap
-  on Tune's version line shows one small line of the page's measures at
-  the tab's foot, under the way to the About sheet (which stays right under
-  the version line, so nothing under the finger moves), exactly what the
-  page reads, for 8 s, and stores nothing; on a small
-  phone it is brought into sight (Tune is scrolled until the version line is
-  the last thing in sight: the way to the About sheet and the new line's
-  place under it are both below the foot).
+  on Tune's version line opens the sand engine's view, and the last thing in
+  it is one small line of the page's measures, exactly what the page reads,
+  in words that can be selected; nothing appears at the Sand tab's foot
+  (until 1.26.0 the line came there for 8 s), the view opened again in a
+  narrower window says that window's, and nothing is stored (the control: an
+  `app.js` that leaves the measures out of the view). At 320 x 568, with
+  three failed starts saved so that the view has the most to say, the view
+  is longer than the screen has room for: scrolled to its end, the measures
+  are in sight whole and its close button still is (the control: a page
+  whose view does not scroll, where they lie below the screen's foot). And
+  every text of the view stands 4.5 to 1 or more against its ground in both
+  looks, measured as CONTRAST measures (the control: its small words in a
+  paler grey).
   The screen's pixels (a screenshot, read back in the page) and the glass's
   drawn layers are kept and measured in the page, and only the measure comes
   to Node: a mean, a scan's result, a distance, or a picture's size, hash
@@ -1562,7 +1603,7 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   flipping exactly when the app asked for a tap, every control still doing
   its work once, and scrolling, pouring, carrying and pinching unchanged.
   `app-targets` covers the touch targets (`--only
-  BARS,TUNE,DIAL,PATTERNS,SHARED,LABEL,SAME`): at 390 x 844 every control
+  BARS,TUNE,DIAL,PATTERNS,SHARED,ENGINE,LABEL,SAME`): at 390 x 844 every control
   outside the glass (a button, a slider, the colour well, a switch's whole
   row, the readout) takes a tap over 44 px or more of height, and of width
   but for the six quick pills. The measure is the page's own hit test
@@ -1571,8 +1612,12 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   is the control's, each control of a sheet brought to the middle of its
   tab first. The bars, also with the tilt button shown; Tune's four tabs
   with the breathing pattern's row, the ambience's level and its fade
-  shown; the Custom sheet's Close, arrows and Set (its three steppers are
-  left to the Custom sheet's own checks); the Patterns sheet. SHARED: a
+  shown (the version line, a button, among them); the Custom sheet's Close,
+  arrows and Set (its three steppers are
+  left to the Custom sheet's own checks); the Patterns sheet. ENGINE: the
+  sand engine's view, opened by the version line with three failed starts
+  saved: its Close, "Try again" and "Copy the report" (without "Touch
+  targets" its Close is under 44 px again, and only it). SHARED: a
   point that is under another control's undrawn reach as well counts for
   both, and is found only in the 2 px between two of the top bar's buttons,
   which stand 42 px apart. LABEL, in a browser of an iPhone's shape: every
@@ -1595,10 +1640,11 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   draws the chip's swatch 1 px to the right, every box where it was (some
   370). A change of under 16 levels everywhere is not found by this
   measure; the check says how many px differ at all (5,880 at most). The control of the
-  rest is the style sheet without that part, as it was to 1.25.0: the 22
+  rest is the style sheet without that part, as it was to 1.25.0: the 23
   controls drawn smaller (eight pills, the chip, three top buttons, three
-  Close buttons, four arrows, the reset link, two sliders) are under 44 px
-  again, and only they, and the two clicks beside the pills choose nothing.
+  Close buttons, four arrows, the version line, the reset link, two sliders)
+  are under 44 px again, and only they, and the two clicks beside the pills
+  choose nothing.
   About 3 minutes.
   `app-shape` covers the glass's shape (`--only pick,look,use,shapes,sand,full,old`):
   the Glass tab's Shape section above the frame's, the nine offered shapes

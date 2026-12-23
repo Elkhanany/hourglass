@@ -1401,7 +1401,10 @@ and after any gap (a lock, another app) the app's catch-up moves what is
 owed through the engine's transfer.
 
 Where it cannot run, the CPU sand stays, with the clock untouched, and the
-report says why (until 1.22.1 the line at the foot of the Sand tab did): its
+sand engine's view (the sheet the version line opens:
+[Architecture](architecture.md)) and the report say why (until 1.22.1 the
+line at the foot of the Sand tab did, and from then to 1.26.0 the report
+alone): its
 state is one of `on`, `starting`, `off`, `na`, `failed`, `gaveup`,
 `updating`, `lost`, `paused`. Without `navigator.gpu` it is *Needs WebGPU*,
 found at every launch for nothing, and nothing is stored. With it, but no adapter or
@@ -1424,7 +1427,8 @@ Such a failure in a page that was put away since the
 start began is not believed (iOS may refuse an adapter to a page in the
 background): it is retried once in view. Any other failure at the start
 keeps the setting and tries again at the next launch, and after three
-launches in a row it stops trying until another engine build; a start cut
+launches in a row it stops trying until another engine build, or until
+"Try again" in the sand engine's view forgets the count; a start cut
 short by the app being put away tries
 again once it is in view. All of this was found with one engine build:
 `realSandBuild` keeps it, and another build forgets `realSandFails`,
@@ -1628,11 +1632,13 @@ the classic sand's and is hidden meanwhile; the GPU sand keeps its own.
 `?debug=sand` shows the engine's figures on screen (its power mode, rate,
 counts, the stream's first fall, the start-up times, the heat guard's
 trips) and its **copy the report** copies them with its log, the state and
-its reason: from 1.22.1 the only way to a report, and one a home-screen web
-app cannot reach (its own storage, its own address; until 1.22.1 the line's
-**Copy a report** gave one there after a failure, and until 1.22.0 the
-switch's row did); `?offscreen=1` is for the tests only (the engine draws
-offscreen and accepts a software adapter).
+its reason. A home-screen web app cannot reach that address (its own
+storage, its own address): there, and anywhere, the sand engine's view
+copies the same report with **Copy the report** (from 1.22.1 to 1.26.0
+`?debug=sand` was the only way to one; until 1.22.1 the line's **Copy a
+report** gave one after a failure, and until 1.22.0 the switch's row did);
+`?offscreen=1` is for the tests only (the engine draws offscreen and
+accepts a software adapter).
 
 ## Real sand: the engine, the frame and the valve
 

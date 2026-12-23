@@ -13,8 +13,10 @@ Section 5's **Real sand** row went in 1.22.0 (Real sand is the only sand,
 the setting a hidden switch the tests use), and the line at the foot of
 the Sand tab that took over its words while the classic sand stood in went
 in 1.22.1: what 5.2 says the row says, and its `data-state`, held until
-then. The state and the reason are now kept for the report alone
-(`?debug=sand`); nothing on the page says why the classic sand stands in.
+then. From 1.22.1 to 1.26.0 the state and the reason were kept for the
+report alone (`?debug=sand`), and nothing on the page said why the classic
+sand stands in; since then the sand engine's view, which the version line
+opens, says them, and copies the report ([Architecture](../architecture.md)).
 
 ---
 

@@ -233,12 +233,16 @@ one chosen; the arrow keys, `Home` and `End` choose another in it.
   (open it once more with a connection); "update ... ready: close and
   reopen" means a newer release has arrived, and the next launch runs it;
   "offline copy" with another number means the installed copy is another
-  release than the page. A tap on the version line shows, for a few seconds,
-  one small line of numbers at the tab's foot: how the phone lays the page out (the
-  screen, the window, the page's height, the visible part, the safe-area
-  margins, whether it runs as a home-screen app, the status bar's style, the
-  pixel ratio and the app's own box). Nothing is kept or sent; it is there to
-  be read out when the page does not fill a screen as it should.
+  release than the page. The version line is a button, underlined like the
+  link under it: a tap opens **Sand engine**, a sheet in Tune's place that
+  says which sand runs and why (see *Real sand*, below). The last thing in
+  that sheet, under *This screen*, is one line of numbers: how the phone
+  lays the page out (the screen, the window, the page's height, the visible
+  part, the safe-area margins, whether it runs as a home-screen app, the
+  status bar's style, the pixel ratio and the app's own box). Nothing is
+  kept or sent; it is there to be read out when the page does not fill a
+  screen as it should. (Until 1.26.0 a tap on the version line showed that
+  line for a few seconds at the tab's foot.)
 - **About and licences** (from 1.26.0), the link under the version, opens a sheet in
   Tune's place. It gives the app's name and its version; says that Hourglass
   is free software under the GNU General Public License, version 3 or later,
@@ -998,12 +1002,42 @@ foot of **Tune**'s Sand tab that counts the grains says "each one simulated
 on the graphics chip" only while Real sand runs (also with Tune left open
 as the sand changes hands, from 1.22.1), and when the classic sand
 takes over in the middle of a glass a note says *Real sand paused* and why.
-Nothing else does (from 1.22.1; until then a line at the foot of the Sand
-tab said, while the classic sand stood in, that the sand was drawn without
-the graphics chip on this device, and why); the report says which, and why
-(below). Until 1.21.1 Tune had a switch for
+The whole of it is in **Sand engine**, the sheet that the version line
+under that sentence opens: which sand runs, why, and what you can do about
+it (below). (Until 1.22.1 a line at the foot of the Sand tab said, while
+the classic sand stood in, that the sand was drawn without the graphics
+chip on this device, and why; from then to 1.26.0 only the report did.)
+Until 1.21.1 Tune had a switch for
 it; an install that turned it off with that switch finds it on again once,
 at its first launch of 1.22.0.
+
+Sand engine. Open **Tune**, go to the foot of the Sand tab and tap the
+version line. The sheet that comes up in Tune's place says first which sand
+is running, *Real sand is running* or *The classic sand is running*, and
+under it why, and what happens next: that Real sand is starting and takes
+over by itself; that it cannot run on this device for now, and when the app
+looks again; that it did not start this time; that it did not start three
+times in a row and is no longer tried; that an update is on its way; that
+the graphics chip was lost and Real sand comes back by itself; or that it
+is paused until the app is opened again. Then a short list: the state in a
+word or two, the reason where there is one, how many starts in a row have
+failed, the engine's build and, once Real sand has started, how long its
+start took; and, only if they happened, how often the heat guard tripped
+and how often the graphics chip was lost since the app was opened. The
+sheet follows what happens while it is open. Closing it brings Tune back
+where it was.
+
+After a start that failed the sheet has a button, **Try again**. It forgets
+the failed starts and loads the app again (a glass that runs goes on),
+which asks for Real sand once more; the sheet opens again by itself and
+says how it went. This is the way back once three failed starts in a row
+have ended the tries: without it the app waits for an update that brings a
+new engine.
+
+**Copy the report** puts the report (below) on the clipboard, to paste into
+a message; nothing is sent. Under *This screen* is the line of numbers that
+says how the phone lays the page out (see the foot of the Sand tab, under
+*Tune*).
 
 What stays as it was: the clock (the last grain leaves the neck at
 `00:00.0`; in the sand lab on an iPhone it left within 5 ms of it in every
@@ -1039,16 +1073,17 @@ takes when it grows warm): before, such a landing could come out quieter or
 not be heard.
 
 What it needs: WebGPU, which Safari has from iOS 26, also in a web app on
-the home screen. Without it the classic sand runs, and the report says *Needs
-WebGPU (iOS 26 or later)* (until 1.22.1 a line at the foot of the Sand tab
-said so); where the only graphics adapter is a software one, the report says
-its graphics are too slow. A
+the home screen. Without it the classic sand runs, and Sand engine and the
+report say *Needs WebGPU (iOS 26 or later)* (until 1.22.1 a line at the foot
+of the Sand tab said so); where the only graphics adapter is a software one,
+they say its graphics are too slow. A
 browser with WebGPU but no usable adapter is remembered by its user agent for seven
 days, so later launches know without loading the engine; after that, or
 once an iOS update has changed the user agent, a launch tries again (and one
 that finds no adapter right after the graphics chip was reset or stopped
 answering is not remembered at all). So does an app update
-that brings a new engine, which also forgets three failed starts. A start
+that brings a new engine, which also forgets three failed starts (as **Try
+again** in Sand engine does at once). A start
 that fails this way while the app is put away is not believed: it is tried
 again once the app is in view.
 
@@ -1138,20 +1173,20 @@ What it leaves out for now:
 - The sand lab's known faults: a turned bed slides round the glass as a
   block before it breaks up, a bed at rest creeps, heaps stand steep.
 
-Nothing is said while Real sand starts or while the classic sand stands in;
-while Real sand runs the Sand tab's sentence that counts the grains says
-"each one simulated on the graphics chip",
+Tune itself says nothing while Real sand starts or while the classic sand
+stands in; while Real sand runs the Sand tab's sentence that counts the
+grains says "each one simulated on the graphics chip",
 and a takeover in the middle of a glass brings its note (*Real sand
-paused*, and why). The report (below) gives the state and the reason,
-`state` and `why`:
+paused*, and why). Sand engine says the state and the reason in words; the
+report (below) gives them as `state` and `why`:
 
 | `state` | `why`, and what it means |
 | --- | --- |
 | `starting`, `on` | Real sand starting (the classic sand runs and shows meanwhile), or running |
 | `off` | the hidden switch is off (the tests' classic sand) |
 | `na` | *Needs WebGPU (iOS 26 or later)*: not in this browser, and a launch tries again seven days on, or after an iOS update; or *Its graphics are too slow*: the only graphics adapter is a software one |
-| `failed` | it could not start this time (why); the classic sand until the next launch, which tries again |
-| `gaveup` | it did not start 3 times (why): it stops trying, until an update brings a new engine |
+| `failed` | it could not start this time (why); the classic sand until the next launch, which tries again, or until **Try again** in Sand engine |
+| `gaveup` | it did not start 3 times (why): it stops trying, until **Try again** in Sand engine, or an update that brings a new engine |
 | `updating` | old and new files of an update met; the next launch has the new ones |
 | `lost` | *the graphics chip was reset*: the classic sand took over at once, at the same time and with the same sand above, and Real sand comes back by itself, 30 s later; or *the graphics chip stopped answering*: the same, when Real sand sent nothing back for 4 s |
 | `paused` | the classic sand until the app is opened again: the chip stopped answering three times, was reset twice, was lost a third time since the app was opened, could not be opened again, no graphics adapter was found right after it was reset or stopped answering (*It could not restart; it will try again next launch*), or none was found at a launch on a phone where Real sand has run before (*No graphics adapter at this launch; it will try again next launch*): nothing is remembered or counted |
@@ -1159,24 +1194,29 @@ paused*, and why). The report (below) gives the state and the reason,
 Around a lock or a switch to another app, a reset graphics chip is
 rebuilt without a word.
 
-To report how it does: open the app in Safari with `?debug=sand` after its
-address (`https://elkhanany.github.io/hourglass/?debug=sand`) and tap **copy the
-report** at the bottom left; paste the report into your message, with what you did (which
+To report how it does: open Sand engine (the version line at the foot of
+Tune's Sand tab) and tap **Copy the report**; paste the report into your
+message, with what you did (which
 glass, the phone still or in the hand, Real motion on or off) and what you
 saw. It holds how long the start took, the stream's first fall from the neck
 to the floor, the power mode and rate, each heat guard trip and the engine's
-log, and the state and its reason (above). Its `ends`
+log, the state and its reason (above), and under `audio` the state of the
+app's sound as the browser gives it (`running`, `suspended`, `interrupted`,
+`closed`, or `none` until the first touch). Its `ends`
 part says, for each glass that ended, when the last grain crossed the neck
 against 00:00.0 (in ms, from the graphics chip's own record), and counts any
 run that let sand through ahead of the clock, any crossing while the neck
-was shut and any failed check of the count (all three should be 0). The
-small white figures there show the power mode, the rate, how fast the sand
+was shut and any failed check of the count (all three should be 0). In
+Safari, `?debug=sand` after the app's address
+(`https://elkhanany.github.io/hourglass/?debug=sand`) also shows small white
+figures at the bottom left, live: the power mode, the rate, how fast the sand
 runs against real time, the sand above the neck, the first fall and the
-start, live. A web app on the home screen keeps its own storage and always
-opens at its own address, so `?debug=sand` cannot reach it: the report is
-Safari's, of Safari's own run, and the home-screen web app has no way to
-copy one (from 1.22.1; until then, after a failure, the line at the foot of
-the Sand tab ended with **Copy a report**). For the
+start; its **copy the report** copies the same report. A web app on the home
+screen keeps its own storage and always opens at its own address, so
+`?debug=sand` cannot reach it: its report is the one Sand engine copies
+(from 1.22.1 to 1.26.0 it had no way to copy one; until 1.22.1, after a
+failure, the line at the foot of the Sand tab ended with **Copy a
+report**). For the
 battery: run a 30-minute glass at a fixed brightness (Auto-Brightness off),
 not charging, and note the battery before and after.
 
