@@ -1832,13 +1832,22 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   awake on a phone without a wake lock, Sound in silent mode with and
   without an audio session, the latter in the words of `index.html`'s own
   markup; and with the stub nothing the page holds, shown or hidden, text
-  or a control's name, speaks of a browser or of a ringer. Each check has
+  or a control's name, speaks of a browser or of a ringer: the sand
+  engine's view among it, which is made when it first opens and so is
+  opened first, and "How it works", whose words are the page's own. Nor
+  does what the page can come to say and does not hold yet, read from the
+  `app.js` it was served: the two sentences and the name the sand engine's
+  view has for each state of Real sand, the reasons given with a state, and
+  the first launch's tips, a finger's and a mouse's. Each check has
   a control: a copy of `app.js` or of `index.html` with the one thing
   undone (the line that asks the worker all the same, the version line left
   the plain line it was, the note that does
   not ask whether it is bundled, a test of the object that leaves its build
-  out, the store app's words said in a browser too, the old words), under
-  which it must fail (`--nocontrol` leaves them out). Under half a minute.
+  out, the store app's words said in a browser too, the old words; a sand
+  engine's view whose report names the browser, a "How it works" in which
+  the browser asks for Real motion, a state's sentence and a tip that name
+  a browser), under
+  which it must fail (`--nocontrol` leaves them out). Under a minute.
   What a shell and a phone make of it is not tested here.
 - `realsand-*`: the parts of the GPU sand engine (`realsand/`) that need no
   GPU, in Node, in seconds. `realsand-valve` checks the valve

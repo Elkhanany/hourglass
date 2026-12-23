@@ -25,7 +25,12 @@
  *             Keep screen awake where the screen cannot be kept awake ("Not available here"),
  *             Sound in silent mode where there is a choice (the words of the markup itself)
  *             and where there is none ("This device decides by itself"); and with the stub
- *             nothing the page holds, shown or hidden, speaks of a browser or a ringer
+ *             nothing the page holds, shown or hidden, speaks of a browser or a ringer: the
+ *             sand engine's view among it (it is made when it first opens, so it is opened
+ *             first) and "How it works", whose words are the page's own. Nor does anything the
+ *             page can come to say and does not hold yet, read from the app.js it was served:
+ *             what the sand engine's view says of each state of Real sand, the reasons given
+ *             with a state, and the first launch's tips, a finger's and a mouse's
  *
  * Each check has its control: a copy of app.js or of index.html with the one thing undone,
  * served in its place, under which the check must fail.
@@ -280,7 +285,29 @@ function wordsOf(t) {
     }
     var bad = text.filter(function (s) { return /browser|ringer/i.test(s); });
     return { awake: document.getElementById('awake-note').textContent, silent: document.getElementById('silent-note').textContent,
-             wake: 'wakeLock' in navigator, session: !!navigator.audioSession, n: text.length, bad: bad.slice(0, 6), native: !!window.Hourglass.native };
+             wake: 'wakeLock' in navigator, session: !!navigator.audioSession, n: text.length, bad: bad.slice(0, 6), native: !!window.Hourglass.native,
+             engine: document.querySelectorAll('#sheet-engine [data-block]').length, how: document.querySelectorAll('#sheet-how [data-how]').length };
+  });
+}
+/**
+ * What the page can come to say and does not hold yet, from the app.js it was served: the sand
+ * engine's view's two sentences for each state of Real sand and each state's name, the reasons
+ * given with a state, and the first launch's tips, a finger's and a mouse's. How many of each
+ * were read, and those that speak of a browser or a ringer.
+ */
+function tablesOf(t) {
+  return t.eval(function () {
+    return fetch('./app.js').then(function (r) { return r.text(); }).then(function (src) {
+      function strings(re) {
+        var m = re.exec(src), out = [], q = /'((?:[^'\\]|\\.)*)'/g, s;
+        if (m) while ((s = q.exec(m[0]))) out.push(s[1]);
+        return out;
+      }
+      var says = strings(/\n  var ENGINE_SAYS = \{[\s\S]*?\n  \};/), names = strings(/\n  var ENGINE_STATE = \{[\s\S]*?\};/);
+      var why = strings(/\n  var REAL_WHY = \{[\s\S]*?\n  \};/).concat(strings(/\n  var REAL_NO_MORE = [^\n]*/)), tips = strings(/\n  var TIPS = [\s\S]*?\n  \];/);
+      var bad = says.concat(names, why, tips).filter(function (s) { return /browser|ringer/i.test(s); });
+      return { says: says.length, names: names.length, why: why.length, tips: tips.length, bad: bad.slice(0, 6) };
+    });
   });
 }
 /** #silent-note as index.html itself has it, before any script has touched it. */
@@ -314,12 +341,25 @@ async function wordsCase(env, routes, keys) {
     u = await env.open({ init: pageInit, initArg: init({ native: NATIVE, session: true }), routes: routes });
     try {
       await sleep(300);
+      // (the sand engine's view is made when it first opens: the version line opens it, so that its words are in the page)
+      await tune.tap(t, '#version-line'); await tune.tap(u, '#version-line');
+      await sleep(900);
       a = await wordsOf(t); b = await wordsOf(u);
-      out.bundled = res('WORDS: with the native mode object the rows say the same, and nothing the page holds (its text, shown or hidden, and what its controls are called) speaks of a browser or of a ringer',
+      out.bundled = res('WORDS: with the native mode object the rows say the same, and nothing the page holds (its text, shown or hidden, and what its controls are called), the sand engine\'s view opened and "How it works" among it, speaks of a browser or of a ringer',
         a.native && b.native && a.awake === 'Not available here' && a.silent === 'This device decides by itself' && b.silent === SILENT &&
-        a.n > 150 && a.bad.length === 0 && b.bad.length === 0 && t.errors.length + u.errors.length === 0,
-        a.n + ' pieces of text read; ' + (a.bad.concat(b.bad).length ? 'found: ' + j(a.bad.concat(b.bad)) : 'none speaks of either') + ' ' + t.errors.concat(u.errors).slice(0, 2).join(' | '));
+        a.n > 150 && a.engine >= 5 && b.engine >= 5 && a.how >= 10 && a.bad.length === 0 && b.bad.length === 0 && t.errors.length + u.errors.length === 0,
+        a.n + ' pieces of text read, the sand engine\'s ' + a.engine + ' boxes and the ' + a.how + ' paragraphs of "How it works" among them; ' +
+        (a.bad.concat(b.bad).length ? 'found: ' + j(a.bad.concat(b.bad)) : 'none speaks of either') + ' ' + t.errors.concat(u.errors).slice(0, 2).join(' | '));
     } finally { await t.close(); await u.close(); }
+  }
+  if (wants(keys, 'says')) {
+    t = await env.open({ init: pageInit, initArg: init({ native: NATIVE }), routes: routes });
+    try {
+      a = await tablesOf(t);
+      out.says = res('WORDS: ... nor does anything the page can come to say and does not hold yet, as the app.js it was served has it: the sand engine\'s view for each state of Real sand (two sentences and a name each), the reasons given with a state, and the first launch\'s tips, a finger\'s and a mouse\'s',
+        a.says >= 18 && a.names >= 9 && a.why >= 11 && a.tips >= 8 && a.bad.length === 0 && t.errors.length === 0,
+        a.says + ' sentences, ' + a.names + ' names, ' + a.why + ' reasons and ' + a.tips + ' pieces of the tips read; ' + (a.bad.length ? 'found: ' + j(a.bad) : 'none speaks of either') + ' ' + t.errors.slice(0, 2).join(' | '));
+    } finally { await t.close(); }
   }
   return out;
 }
@@ -351,7 +391,15 @@ var CONTROLS = {
       ['\'Not available here\'', '\'Not supported by this browser\''], ['\'This device decides by itself\'', '\'This browser decides by itself\''],
       ['\'' + SILENT + '\'', '\'On: plays with the ringer off. Off: follows the ringer switch, and other music plays on.\'']])] },
     { name: 'of index.html whose markup still speaks of the ringer switch', checks: ['markup'], routes: [fault('index.html', [
-      ['<small id="silent-note">' + SILENT + '</small>', '<small id="silent-note">On: plays with the ringer off. Off: follows the ringer switch, and other music plays on.</small>']])] }
+      ['<small id="silent-note">' + SILENT + '</small>', '<small id="silent-note">On: plays with the ringer off. Off: follows the ringer switch, and other music plays on.</small>']])] },
+    { name: 'of app.js whose sand engine\'s view says that its report names the browser', checks: ['bundled'], routes: [fault('app.js', [
+      ['the system this device runs', 'the browser this device runs']])] },
+    { name: 'of index.html whose "How it works" has the browser ask for Real motion', checks: ['bundled'], routes: [fault('index.html', [
+      ['The phone may ask you to allow it.', 'The browser may ask you to allow it.']])] },
+    { name: 'of app.js whose sand engine\'s view says, where Real sand cannot run, that this browser cannot run it', checks: ['says'], routes: [fault('app.js', [
+      ['Real sand cannot run on this device for now.', 'Real sand cannot run in this browser for now.']])] },
+    { name: 'of app.js whose first tip names the browser', checks: ['says'], routes: [fault('app.js', [
+      ['\'Tap the glass to start, and to pause\'', '\'Tap the glass in your browser to start it\'']])] }
   ]
 };
 

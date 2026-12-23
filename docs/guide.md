@@ -1379,8 +1379,9 @@ others. Drift with an ambience is the full effect.
   says *This device decides by itself*, and the switch is kept but changes
   nothing.
 - The same page is being made ready to run inside an app of its own, the
-  store app. No such app is out yet. No row of Tune names a browser, so
-  that the words hold there too, and two things read otherwise in it than
+  store app. No such app is out yet. No row of Tune names a browser, and
+  neither do Sand engine, How it works and the first launch's tips, so
+  that the words hold there too; and two things read otherwise in it than
   on the web. The version line shows the version and the app's build
   number and nothing more ("Version", the number, "· build" and the
   build): its files come with the app, so there is no offline copy to
