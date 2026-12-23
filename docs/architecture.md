@@ -828,5 +828,6 @@ These hold until a change says otherwise, with its reason.
 that cites "(design N)" or "(design N.M)" means that section of
 [Real sand: the design](design/real-sand.md). "(settings design N)" means
 that section of [Settings: the design](design/settings.md), which holds the
-settings design's sections as they are built (so far section 5, Real sand
-as the default).
+settings design's sections as they are built: so far section 2 with 2.2
+(Tune in four tabs and their one height), sections 3.3 and 3.4 (the Sound
+tab's and the Time tab's rows) and section 5 (Real sand as the default).

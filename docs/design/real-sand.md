@@ -4,35 +4,55 @@ Real sand is the sand of the sand lab (`lab/sand/`) running inside the app:
 every grain a material point of a continuum, simulated on the graphics chip
 by a position-based MPM solver (EA's PB-MPM, by way of the Smoosh solver) on
 WebGPU, in the glass the app draws, keeping the app's exact time. The engine
-is `realsand/`; the app runs it by default where WebGPU works, and the
-**Real sand** switch in Tune turns it off and on.
+is `realsand/`. From 1.22.0 it is the app's only sand: the app runs it
+wherever WebGPU works, and the classic sand stands in where it does not.
+Until then a **Real sand** switch in Tune chose between the two; the setting
+behind that switch, `realSand`, stays as a hidden switch that only the tests
+turn off.
 
-This document is the design as it is built (engine build 8), written from the
-code. The code cites it by section: a comment that says "(design 7.4)" means
-section 7.4 below, and the section numbers are kept so that those citations
-stay true. Where this document and the code disagree, the code is right and
-this document is to be corrected. What Real sand means for someone using the
-app is in the [guide](../guide.md#real-sand); how the engine's parts work, in
+This document is the design as it is built, written from the code. The code
+cites it by section: a comment that says "(design 7.4)" means section 7.4
+below, and the section numbers are kept so that those citations stay true.
+Where this document and the code disagree, the code is right and this
+document is to be corrected. What Real sand means for someone using the app
+is in the [guide](../guide.md#real-sand); how the engine's parts work, in
 prose, is in [How it works](../engines.md#real-sand-in-the-app).
 
-Since this was written, Tune's **Real sand** row went (1.22.0: Real sand is
-the only sand, the classic sand its fallback, and the setting a hidden
-switch the tests use), and so did the line at the foot of the Sand tab
-that took over the row's words while the classic sand stood in (1.22.1).
-What this document says the row says or has (sections 7, 11 and 13) held
-until then. Now nothing on the page says why the classic sand stands in:
-the state and the reason are kept for the report (`?debug=sand`), and
-which sand runs shows only in the Sand tab's colophon, "on the graphics
-chip" while Real sand runs, and in a takeover's toast.
+It was written at engine build 8 (release 1.20.0). The engine is now at
+build 12 (`realsand/build.mjs`), and what the four builds since changed is
+in the sections named here:
+
+| build | release | what changed | sections |
+|---|---|---|---|
+| 9 | 1.21.0 | one light on the sand: Tune's Light, Sunlit or Soft | 6.2, 6.4, 9.2 |
+| 10 | 1.21.1 | the surface the light falls on is where the bed lies, evened across the columns, and trusted less where the sand is thrown about | 6.2 |
+| 11 | 1.22.0 | a falling grain is drawn as a comet, no longer than one frame at 60 a second; the surface is found from the end gravity holds the sand to | 6.2 |
+| 12 | 1.23.1 | a lost device is noticed at once, whatever its reason, and a new one waits for the session's rule; a bound in time on a frame's work | 7.9, 9.2, 10.1 |
+
+Those sections give each change in short; how it works, and what was
+measured, is in [How it works](../engines.md) ("Real sand under the same
+light", "A lost device"). The figures of sections 8 and 9 are those of
+builds 7 and 8, as each says there, and were not taken again.
+
+Tune's **Real sand** row went in 1.22.0, and so did the line at the foot of
+the Sand tab that took over the row's words while the classic sand stood in
+(1.22.1). What this document says the row says or has (sections 2.4, 7, 11
+and 13) held until then; where a section says "the switch" with no more, it
+is that row's switch until 1.22.0 and the hidden setting `realSand` since.
+Now nothing on the page says why the classic sand stands in: the state and
+the reason are kept for the report (`?debug=sand`), and which sand runs
+shows only in the Sand tab's colophon, "on the graphics chip" while Real
+sand runs, and in a takeover's toast.
 
 ---
 
 ## 0. On one page
 
-1. **What changes.** Only the sand, and only while the switch is on and
-   WebGPU works. The clock, the glass and its picture, the body and the
-   gestures, the sound engine, motion, sessions and Tune run the code they
-   always ran.
+1. **What changes.** Only the sand, and only where WebGPU works and the
+   hidden setting `realSand` is on (it is, unless a test turned it off;
+   until 1.22.0 it was Tune's switch). The clock, the glass and its picture,
+   the body and the gestures, the sound engine, motion, sessions and Tune
+   run the code they always ran.
 2. **How the app meets the GPU sand.** `RealSand` (`realsand/app-sand.mjs`)
    has every member of the CPU `Sim` that `app.js` and `audio.js` use, with
    the same types. While Real sand runs, the app points its one variable
@@ -60,15 +80,16 @@ chip" while Real sand runs, and in a takeover's toast.
    clock untouched. The setting is never cleared by the app (from 1.10.0,
    settings design 5.2): a missing capability is remembered by the browser's
    user agent, and any other failure tries again at the next launch, three
-   times. A graphics chip lost around a lock or an app switch is rebuilt
-   without a word.
+   times, and then not until another engine build. A graphics chip lost
+   around a lock or an app switch is rebuilt without a word.
 
 ---
 
-## 1. What the switch gives
+## 1. What Real sand gives
 
-With the switch on, on a device with WebGPU: the same glass and frame, with
-the lab's sand inside; the time exact to the substep; every sand, a colour
+Where Real sand runs (a device with WebGPU; until 1.22.0, and the switch
+on): the same glass and frame, with the lab's sand inside; the time exact
+to the substep; every sand, a colour
 of your own and every glass shape, and layered sand, in their own colours; Flip, turning and spinning the glass,
 **Sand**, **Reset** with its one-second transition, work and rest, Real
 motion, sessions across reloads; the sound of the stream, the landings, the
@@ -90,7 +111,8 @@ EA's PB-MPM, file by file, in `realsand/LICENSES.md`.
 ### 2.2 How the app loads it
 
 `app.js` is a classic script and stays one: an old parser would reject a
-whole file that held `import()`. So at boot, only with the switch on and
+whole file that held `import()`. So at boot, only with the setting
+`realSand` on (the hidden switch; Tune's until 1.22.0) and
 `'gpu' in navigator`, it appends `<script type="module"
 src="./realsand/boot.mjs">` (`loadRealSand`). `boot.mjs` imports the adapter
 and calls `Hourglass.attachRealSand(RealSand, BUILD)`. `attachRealSand`
@@ -101,16 +123,18 @@ otherwise starts the engine (`startReal`): `RealSand.create(...)`, `start()`
 quiet frame hands the sand over (`handover`).
 
 - Without `navigator.gpu` the row said *Needs WebGPU* (until 1.22.0; the
-  report says so now), nothing is loaded and
-  nothing stored; the switch is never greyed or cleared (settings design
-  5.2). A user agent kept from a launch that found no adapter
-  (`realSandNa`) is treated the same while it is this browser's.
+  report says so now), nothing is loaded and nothing stored; the setting is
+  never cleared, and the row's switch, while Tune had one, was never greyed
+  (settings design 5.2). A user agent kept from a launch that found no
+  adapter (`realSandNa`) is treated the same while it is this browser's.
 - After three launches in a row that failed (`realSandFails`), nothing is
-  loaded until the switch is turned off and on.
+  loaded until another engine build: a launch that finds a build other than
+  the one kept in `realSandBuild` forgets the count and tries again.
 - A module that fails to load fires the script's `error`; one that loads but
   fails as it runs fires `load` without having called `attachRealSand`.
   Both are a start failure of the kind that tries again (`load`).
-- With the switch off nothing under `realsand/` is requested.
+- With the setting off (only a test has it so) nothing under `realsand/`
+  is requested.
 
 ### 2.3 Service worker and build stamps
 
@@ -146,7 +170,7 @@ the lab leaves the app's caches alone.)
 ### 2.4 The seams in app.js, index.html and styles.css
 
 Everything Real sand adds to the app runs only when the engine exists, except
-the settings, the Tune row and the loader:
+the settings and the loader (and, until 1.22.0, the Tune row):
 
 | where | what |
 |---|---|
@@ -160,9 +184,12 @@ the settings, the Tune row and the loader:
 | the colophon | `real.points` in place of `sim.total`: the points are the grains simulated |
 | `window.Hourglass` | `sim` read through a getter (the engine in use), `realSand` (the engine or null), `attachRealSand` |
 
-`index.html`: one row in Tune's Material group after Grain
-(`#realsand-row`, `#opt-realsand`, `#realsand-note`). The GPU's canvas is
-not in the page: RealSand makes `#c-gpu` and inserts it after `#c-sand`.
+`index.html`: nothing now. Until 1.22.0 it had one row in Tune's Material
+group after Grain, with its switch and the note under it. That
+row is gone (`#realsand-row`, `#opt-realsand`, `#realsand-note`): the page
+has none of these ids, which `app-realsand` checks, and section 11 says
+what the row said. The GPU's canvas is not in the page: RealSand makes
+`#c-gpu` and inserts it after `#c-sand`.
 
 `styles.css`: `#c-gpu` fades in over 0.42 s as `#c-sand` does; under
 `#app.real`, `#c-sand` and `#c-bloom` go to opacity 0, never `display:
@@ -464,12 +491,20 @@ a 2-D canvas, since a headless browser's WebGPU canvas cannot be read back.
   sand's is lit, by the same key, constants and colour table: each grain's
   light is worked out in the vertex stage (the bore's normal for the body
   against the glass, the beds' relief for the free surface, a bead in
-  flight), and two read-only compute passes make the relief from the points
-  each frame. Soft is this section's picture, unchanged. How it works is in
+  flight), and three read-only compute passes make the relief from the
+  points each frame (`shaders/relief.wgsl`). From build 10 a column's
+  surface is where its bed lies, not its highest grain, evened over the
+  columns beside it, and it is trusted less where sand is above the bed or
+  the bed's top moves, so that sand thrown about keeps the body's light.
+  From build 11 the bed is found from the end the field holds the sand to,
+  so a glass held turned over is lit on its free face. Soft is this
+  section's picture, unchanged. How it works is in
   `docs/engines.md`, "Real sand under the same light".
 - **Blur.** A grain in flight is drawn as the streak it makes in one display
-  frame; a grain with sand crowded around it (a bed moving as a whole) is
-  drawn sharp.
+  frame, and from build 11 no longer than the way of one frame at 60 a
+  second, as a comet: the grain whole where it is, its way fading and
+  narrowing behind it. A grain with sand crowded around it (a bed moving as
+  a whole) is drawn sharp.
 
 ### 6.3 Themes and layers
 
@@ -481,7 +516,8 @@ at once. The layers switch also re-tones every point (7.4).
 ### 6.4 What is not drawn
 
 The CPU Renderer's bloom (`#c-bloom` is hidden with `#c-sand`), rim light,
-depth shading and gloss. The grains are lit as in the sand lab.
+depth shading and gloss. Under Soft the grains are lit as in the sand lab;
+under Sunlit (from build 9) by the classic sand's key light (6.2).
 
 ### 6.5 The Reset transition
 
@@ -613,9 +649,9 @@ app's catch-up moves what is owed by a transfer.
 
 ### 7.8 Handover
 
-**CPU to GPU** (at launch with the switch on, and after a rebuild): the CPU
-sand keeps running and showing while the engine starts, however long that
-takes. `adopt()` fills the GPU from the CPU lattice at the counts of that
+**CPU to GPU** (at launch, where Real sand is to run, and after a rebuild):
+the CPU sand keeps running and showing while the engine starts, however long
+that takes. `adopt()` fills the GPU from the CPU lattice at the counts of that
 moment and lets it settle 0.4 s of simulated time with the neck shut (in
 runs of 8 substeps, each awaited, none while the page is hidden); the
 engine is `ready` once that bed is drawn. The app hands over in the next
@@ -634,8 +670,9 @@ valve fields; the app makes the CPU Sim its `sim` again in the same frame.
 The clock is not touched. The GPU bed's colours are not carried over: the CPU
 lays its own strata.
 
-**The switch** saves the session and loads the page again, on or off, as
-another grain does; so off is the app with nothing of the engine loaded.
+**The switch** (until 1.22.0) saved the session and loaded the page again,
+on or off, as another grain does. The hidden setting is read at launch
+only, so off is still the app with nothing of the engine loaded.
 
 ### 7.9 Lost device and lifecycle
 
@@ -659,7 +696,8 @@ second of its own.)
   keeps one count of losses for the page session, makes no new device within
   30 s of a loss and at most two in a session; see engines.md, "A lost
   device"). A second such loss within 10 minutes is final: the classic sand
-  for the rest of the session, and Tune says so.
+  for the rest of the session; the toast says so (and Tune's row did until
+  1.22.0).
 - A rebuild that cannot open a device leaves the classic sand until the next
   launch, and says so.
 
@@ -998,6 +1036,9 @@ Beside it, from 1.23.1, a bound in time: a frame whose work took over 250 ms
 from commit to done caps the next frames' substeps at what fits in 250 ms,
 and the cap rises again as frames come back fast (never set where frames
 are done within 250 ms).
+Drawing under Sunlit (from build 9) adds three small compute passes a frame
+for the beds' relief and a longer vertex stage; what they cost is counted
+and measured in `docs/engines.md`, "Real sand under the same light".
 The beds' fastest falls (section 8, from build 8) add no dispatch to a
 substep: while a fall is possible, every second substep runs the spread's
 shift through its summing entry point instead of its plain one, and the run
@@ -1058,9 +1099,10 @@ meanwhile.
   session's rule (30 s after the loss).
 - **A stamp of another build:** the note says Real sand is updating; not
   counted.
-- **Anything else:** the CPU sand this session, the setting kept, the note
-  says why, and the next launch tries again; after three launches in a row
-  it stops trying until the switch is turned off and on.
+- **Anything else:** the CPU sand this session, the setting kept, the
+  report says why (the row's note did until 1.22.0), and the next launch
+  tries again; after three launches in a row it stops trying until another
+  engine build (2.2).
 
 ### 10.2 Offline and updates
 
@@ -1090,7 +1132,7 @@ crack (12). With the switch on, the row had **Copy a report** (until
 1.22.0, and the line at the foot of the Sand tab after a failure until
 1.22.1; now only `?debug=sand` copies a report), which copied
 the engine's figures and its log, also from a home-screen app, where
-`?debug=sand` cannot reach. The switch is on by default from 1.10.0
+`?debug=sand` cannot reach. The setting is on by default from 1.10.0
 (settings design 5); it was off until then.
 
 ---
@@ -1103,7 +1145,7 @@ the engine's figures and its log, also from a home-screen app, where
 | The classic sand's shimmer under a phone that moves without moving its sand (carried at a walk) | silent: the bed's sounds are made from what the GPU sand did (section 8) |
 | The beds sliding on when a carried glass stops (`setCarry`) | none |
 | Tilt out of the page's plane | ignored: the sand is 2-D |
-| Bloom, rim light, depth shading, gloss | not drawn; the lab's lit grains |
+| Bloom, rim light, depth shading, gloss | not drawn; the lab's lit grains under Soft, the classic sand's key light under Sunlit (6.2) |
 | Fine and Finest | no effect on the GPU sand; they set the CPU sand's grain |
 | The lab's known faults | a turned bed slides round the glass as a block before it breaks up, a bed at rest creeps, heaps stand steep (an unfinished answer to the first, the surface push, is on the parked branch `wip/eng8-tilt-wip`: [Parked branches](../architecture.md#parked-branches)) |
 | Glass shapes other than the classic | the GPU's glass is built from the app's own geometry; every shape Tune offers is filled and run out on time by `realsand-gpu`'s SHAPES case |
@@ -1138,8 +1180,9 @@ Every suite is described in [Tests](../testing.md); these are Real sand's.
 
 ### 13.2 Browser without WebGPU
 
-The app harness has no WebGPU adapter. `app-realsand` covers the switch
-there: off, nothing under `realsand/` is requested; on with the real engine,
+The app harness has no WebGPU adapter. `app-realsand` covers the setting
+there (Tune's switch until 1.22.0): off, nothing under `realsand/` is
+requested; on with the real engine,
 the report says it needs WebGPU (the row said so until 1.22.0, nothing on
 the page does from 1.22.1), the setting stays on and the user agent is
 kept; on with the real adapter on a mock graphics

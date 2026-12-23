@@ -171,7 +171,8 @@ deep-water teal.
 - [Real sand: the design](docs/design/real-sand.md): the GPU sand in the app,
   section by section.
 - [Settings: the design](docs/design/settings.md): the settings' steps as
-  they are built, starting with Real sand as the default.
+  they are built: Tune's four tabs, the Sound and the Time tab's rows, and
+  Real sand as the default.
 - [Changelog](CHANGELOG.md): every release, newest first, and what it
   changed on the phone.
 
