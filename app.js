@@ -3114,7 +3114,7 @@
   }
   function showAwake() {
     awakeNote.textContent =
-      wakeState === 'unsupported' ? 'Not supported by this browser' :
+      wakeState === 'unsupported' ? 'Not available here' :
       !settings.keepAwake ? 'Off: the screen may dim and lock' :
       wakeState === 'active' ? 'On now' :
       wakeState === 'failed' ? 'Not available right now' :
@@ -4510,7 +4510,9 @@
     });
     bowlLevel.addEventListener('change', function () { if (settings.chime) audio.chime(0); });   // heard at its new level once let go
   }
-  // sound in silent mode: the page's audio session (where the browser lets a page choose)
+  // sound in silent mode: the page's audio session (where the browser lets a page choose). The
+  // note's words are index.html's own (#silent-note), and name no switch and no browser: a phone
+  // may have no ringer switch, and the store app shows no browser.
   var optSilent = $('opt-silent'), silentNote = $('silent-note');
   function showSilent() {
     if (!optSilent) return;
@@ -4518,8 +4520,8 @@
     var choice = false;
     try { choice = !!navigator.audioSession; } catch (e) {}
     if (silentNote) silentNote.textContent = choice ?
-      'On: plays with the ringer off. Off: follows the ringer switch, and other music plays on.' :
-      'This browser decides by itself';
+      'On: plays in silent mode. Off: silent when the phone is, and other music plays on.' :
+      'This device decides by itself';
   }
   if (optSilent) optSilent.addEventListener('change', function (e) {
     settings.silentRing = e.target.checked; save();

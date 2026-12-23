@@ -840,12 +840,12 @@ function silentOk(m) {
   var j = function (a) { return JSON.stringify(a); };
   return {
     on: { ok: j(m.on.launch) === '[]' && j(m.on.tapped) === '["playback"]' && j(m.on.switched.sets) === '["playback","ambient"]' && m.on.switched.saved === false && m.on.switched.engine === false &&
-              j(m.on.back.sets) === '["playback","ambient","playback"]' && /plays with the ringer off/.test(m.on.back.note),
+              j(m.on.back.sets) === '["playback","ambient","playback"]' && /^On: plays in silent mode\. Off: silent when the phone is/.test(m.on.back.note),
           detail: 'on (as before): at the launch ' + j(m.on.launch) + ', after the first tap ' + j(m.on.tapped) + ', switched off ' + j(m.on.switched.sets) + ' (saved ' + m.on.switched.saved + '), on again ' + j(m.on.back.sets) },
     off: { ok: j(m.off.launch) === '["ambient"]' && m.off.tapped[m.off.tapped.length - 1] === 'ambient' && m.off.tapped.indexOf('playback') < 0 && m.off.switched.sets[m.off.switched.sets.length - 1] === 'playback' && m.off.switched.saved === true &&
                m.off.back.sets[m.off.back.sets.length - 1] === 'ambient',
            detail: 'off: at the launch, before any tap, ' + j(m.off.launch) + ', after the first tap ' + j(m.off.tapped) + ', switched on ' + j(m.off.switched.sets) + ', off again ' + j(m.off.back.sets) },
-    none: { ok: m.none.back.shown && m.none.back.note === 'This browser decides by itself' && m.none.switched.saved === false && m.none.errors.length === 0 && m.throws.errors.length === 0 && m.throws.switched.saved === false,
+    none: { ok: m.none.back.shown && m.none.back.note === 'This device decides by itself' && m.none.switched.saved === false && m.none.errors.length === 0 && m.throws.errors.length === 0 && m.throws.switched.saved === false,
             detail: 'no audioSession: the row says "' + m.none.back.note + '", switched and saved (' + m.none.switched.saved + '), errors: ' + (m.none.errors.concat(m.throws.errors).join(' | ') || 'none') + ' (also with a session whose type throws)' }
   };
 }
