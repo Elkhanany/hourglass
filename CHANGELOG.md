@@ -13,29 +13,28 @@ the commit of each.
 
 ## 1.26.0 (2026-12-23)
 
-- **Breathing pace.** The glow of a full breath in is two to three times as
-  strong in the dark look, and about half as strong again in the light one:
-  the swell and the fade can be followed without watching the glass. The
-  calm patterns light the same glow.
-- **About and licences.** A new sheet at the foot of Tune's Sand tab: the
-  version, the licence, where the source is, and the notices of the sand
-  engine's MIT and BSD parts in full.
-- **Zen.** The Zen button also leaves Zen, and it takes a tap while the other
-  controls are dimmed, in Full Zen too.
+- **Breathing pace.** The glow of a full breath in is much stronger, in
+  both looks: the swell and the fade can be followed without watching the
+  glass. The calm patterns light the same glow.
+- **The first launch.** A new install is shown four short tips over the
+  glass, once. **How it works**, a new sheet at the foot of Tune's Sand
+  tab, names every gesture and what Patterns, Breathing pace, Real motion
+  and Zen do.
+- **Patterns.** On a phone the pill shows its word, on a line of its own
+  under the six durations and Custom. The glass is a little smaller for it.
+- **The foot of Tune's Sand tab.** **About and licences** gives the
+  version, the licence, where the source is and the notices of the sand
+  engine's parts in full. The version line is a button now: it opens
+  **Sand engine**, which says which sand runs and why, with **Try again**
+  after a start of Real sand that failed, a report to copy, and the
+  screen's measures that a tap on the line used to show.
 - **Easier to read and to tap.** In the dark look the quiet text stands at
   4.5 to 1 or more, and Increase Contrast is honoured where the browser
-  passes it on. Every control takes a tap over 44 points of height, and of
-  width but for the six quick pills; the Custom sheet's steppers are 44 by
-  44, and a screen reader hears only the value a press changed.
-- **The first launch.** A new install is shown four short tips over the
-  glass, once: what a tap, a drag, two fingers and a tap on the time do.
-  **How it works**, a new sheet at the foot of Tune's Sand tab, says the
-  same and more.
-- **Patterns.** The pill shows its word on a phone too, on a line of its
-  own under the six durations and Custom.
-- **Sand engine.** The version line at the foot of Tune's Sand tab opens a
-  sheet that says which sand runs and why, with **Try again** after a start
-  of Real sand that failed.
+  passes it on. Every control takes a tap over 44 points of height. The Zen
+  button also leaves Zen, and takes a tap while the other controls are
+  dimmed.
+- The notes under Keep screen awake and Sound in silent mode name no
+  browser and no ringer switch.
 
 ## 1.25.0 (2026-12-13)
 
