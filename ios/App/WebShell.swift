@@ -14,7 +14,6 @@ final class WebShell: UIViewController {
     private var look = Look.atLaunch
     private var reloads = ReloadGuard()
     private var note: StoppedNote?
-    private var awayTask = UIBackgroundTaskIdentifier.invalid
 
     init(settings: SettingsMirror = SettingsMirror()) {
         let bridge = Bridge(settings: settings)
@@ -88,26 +87,23 @@ final class WebShell: UIViewController {
 
     // MARK: Going away and coming back
 
-    /// The scene is in the background. The system is asked for the moment the page needs for its last word.
+    /// The scene is in the background. The system is asked for the moment the page needs for its last
+    /// word. Each time away has a task of its own, which its own two closures end, whichever comes
+    /// first: a late answer cannot end the next one's, and it is ended though the shell be gone.
     func wentAway() {
-        endAwayTask()
-        awayTask = UIApplication.shared.beginBackgroundTask(withName: "wentAway") { [weak self] in
-            self?.endAwayTask()
+        var task = UIBackgroundTaskIdentifier.invalid
+        let end: @MainActor @Sendable () -> Void = {
+            guard task != .invalid else { return }
+            UIApplication.shared.endBackgroundTask(task)
+            task = .invalid
         }
-        bridge.wentAway { [weak self] in
-            self?.endAwayTask()
-        }
+        task = UIApplication.shared.beginBackgroundTask(withName: "wentAway", expirationHandler: end)
+        bridge.wentAway(done: end)
     }
 
     /// The scene is active.
     func cameBack() {
         bridge.cameBack()
-    }
-
-    private func endAwayTask() {
-        guard awayTask != .invalid else { return }
-        UIApplication.shared.endBackgroundTask(awayTask)
-        awayTask = .invalid
     }
 
     // MARK: A page that stopped
