@@ -48,7 +48,7 @@
  *            beside it, the pill 44 px wide at least, and the buttons on the screen and no further along than a
  *            sand's name puts them (#81)
  *   BAR      with a mouse the line of theme cards has a bar of its own to drag; on a phone it has none, and
- *            stands as high as its cards (#81)
+ *            stands as high as its cards (#81); and the keyboard's ring round a fold's row is whole (#80)
  *   ACCENT   each of the nineteen and a custom sand chosen in Tune, in both looks: the selected pill and
  *            the Start button wear that sand's own accent, and no two of the twenty are alike (at least
  *            10 apart, CIEDE2000: 1.20.0's black sand and lapis were golds 4.3 and 6.0 from sahara's)
@@ -953,6 +953,12 @@ async function bar(env, css) {
     await sleep(200);
     m.drawn = (await p.evaluate(line)).left;
     m.aware = await p.evaluate(function () { return document.querySelector('#themes [aria-checked="true"]').dataset.aware; });
+    // the keyboard's ring round the row that folds the awareness colours: how far it reaches past the sheet's body, which cuts what is outside it
+    await p.focus('#aware-open'); await p.keyboard.press('Shift+Tab'); await p.keyboard.press('Tab');
+    m.ring = await p.evaluate(function () {
+      var e = document.activeElement, s = getComputedStyle(e), r = e.getBoundingClientRect(), b = document.querySelector('#sheet-settings .sheet-body').getBoundingClientRect(), out = parseFloat(s.outlineOffset) + parseFloat(s.outlineWidth);
+      return { id: e.id, style: s.outlineStyle, past: Math.max(b.left - r.left, r.right - b.right) + out };
+    });
   } finally { await desk.close(); }
   var t = await themePage(env, { routes: routes }, {});
   try { await tune.show(t, card('none')); m.phone = await t.eval(line); } finally { await t.close(); }
@@ -961,7 +967,8 @@ async function bar(env, css) {
 function barOk(m) {
   return {
     bar: { ok: m.mouse.fine && m.mouse.more > 400 && m.mouse.bar >= 6 && m.drawn > 100 && m.aware === 'none' && !m.phone.fine && m.phone.bar === 0 && m.phone.under === 0,
-           detail: 'with a mouse the bar is ' + m.mouse.bar + ' px high, and drawn 100 px along it takes the line ' + m.drawn.toFixed(0) + ' of ' + m.mouse.more + ' px (chosen: ' + m.aware + '); on a phone ' + m.phone.bar + ' px, ' + m.phone.under + ' px under the cards' }
+           detail: 'with a mouse the bar is ' + m.mouse.bar + ' px high, and drawn 100 px along it takes the line ' + m.drawn.toFixed(0) + ' of ' + m.mouse.more + ' px (chosen: ' + m.aware + '); on a phone ' + m.phone.bar + ' px, ' + m.phone.under + ' px under the cards' },
+    ring: { ok: m.ring.id === 'aware-open' && m.ring.style === 'solid' && m.ring.past <= 0, detail: 'the ring round #' + m.ring.id + ' (' + m.ring.style + ') reaches ' + m.ring.past + ' px past the sheet\'s body' }
   };
 }
 
@@ -1255,6 +1262,10 @@ function fadeSandOk(m) {
       s.check('BAR: with a mouse the line of theme cards has a bar of its own that draws it along, choosing nothing; on a phone there is none and no room is taken for it', br.bar.ok, br.bar.detail);
       await control('BAR: a style sheet that hides the bar from a mouse too', 'bar', function () {
         return bar(env, add('.themes { scrollbar-width: none !important; } .themes::-webkit-scrollbar { display: none !important; }'));
+      }, barOk);
+      s.check('BAR: ... and the keyboard\'s ring round the row that folds the awareness colours is whole, inside the sheet\'s body', br.ring.ok, br.ring.detail);
+      await control('BAR: a style sheet that draws that ring outside the row', 'ring', function () {
+        return bar(env, swap('.fold:focus-visible { outline-offset: -2px; }', ''));
       }, barOk);
     }
   } catch (e) {
