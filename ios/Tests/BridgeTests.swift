@@ -33,6 +33,33 @@ final class BridgeTests: XCTestCase {
         XCTAssertTrue(controller.userScripts.first?.source.contains("sahara") == true, "the next load is not given the settings")
     }
 
+    /// The end's notification stands in for the page's haptic too: the buzz for an end that was signalled
+    /// while the app was away is left out, also if it comes only now. Back before the end, it is played.
+    @MainActor
+    func testAnEndSignalledWhileAwayIsNotFeltOnTheWayBack() throws {
+        let suite = "hourglass-bridge-tests"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let start = 1_798_024_412_000, end = 1_798_024_472_000
+        let buzz = PageMessage.buzz(pattern: [16, 110, 16, 110, 42], endAt: end + 1)
+
+        for (back, played) in [(end + 5000, [HapticPattern.Kind]()), (end - 5000, [HapticPattern.Kind.success])] {
+            let clock = Clock(start), taps = Taps()
+            let signal = EndSignal(notifier: Yes(), now: { clock.now }, later: { _, _ in })
+            let bridge = Bridge(settings: SettingsMirror(defaults: defaults), endSignal: signal, haptics: Haptics(player: taps))
+            let message: [String: Any] = ["at": start, "state": "running", "held": false, "durationMs": 60_000, "rounds": 1,
+                                          "remainingMs": 60_000, "endsAt": end, "phases": [Any]()]
+            bridge.take(.session(try XCTUnwrap(GlassSession(message: message))))
+            var isDone = false
+            bridge.wentAway { isDone = true }
+            XCTAssertTrue(isDone, "the app's time in the background must be given back")
+            clock.now = back
+            bridge.cameBack()
+            bridge.take(buzz)
+            XCTAssertEqual(taps.played, played, "back \(back - end) ms after the end")
+        }
+    }
+
     // MARK: In the app
 
     /// The tests run in the app, whose own web view shows the page meanwhile. The page must have been
@@ -173,6 +200,32 @@ final class BridgeTests: XCTestCase {
     }
 
     // MARK: Helpers
+
+    /// The test's own clock.
+    @MainActor
+    private final class Clock {
+        var now: Int
+        init(_ now: Int) { self.now = now }
+    }
+
+    /// The phone's haptics, as a list.
+    @MainActor
+    private final class Taps: HapticPlayer {
+        let isActive = true
+        var played: [HapticPattern.Kind] = []
+        func prepare(_ kind: HapticPattern.Kind) {}
+        func play(_ kind: HapticPattern.Kind) { played.append(kind) }
+    }
+
+    /// The system's notifications, allowed and always taken.
+    @MainActor
+    private final class Yes: EndNotifying {
+        func ask() {}
+        func mayNotify(_ then: @escaping @MainActor @Sendable (Bool) -> Void) { then(true) }
+        func schedule(_ notices: [EndNotice], _ then: @escaping @MainActor @Sendable (Bool) -> Void) { then(true) }
+        func withdraw() {}
+        func takeBack(keepingTheEnd: Bool) {}
+    }
 
     /// The page's safe areas (the padding of #safe), the room between its bars and the box of its glass.
     private static let boxes = """

@@ -44,7 +44,9 @@
  *  - sounds: the bowl's two files (tools/render-bowl.js) are what a notification can play: WAV,
  *    16-bit PCM, under 30 seconds, not silent, not clipped, ending in silence, not too large; and
  *    they are the ones the tool made, by the hashes it prints. (Rendering them again needs a
- *    browser, so it is not done here: node tools/render-bowl.js --check.)
+ *    browser, so it is not done here: node tools/render-bowl.js --check.) The names the notifications
+ *    ask for (EndSchedule.swift) are those two, the end's and the soft one: a wrong name is no error on
+ *    the phone, only another sound.
  * The Swift sources are scanned, not parsed: comments and strings are told from code, and the
  * rest is a search for the forms the sources use. A form that a rule cannot read is a failure.
  * Each rule has its controls: a copy that breaks it must fail, with that rule's own words.
@@ -1103,6 +1105,18 @@ rule('... and they are the ones tools/render-bowl.js made, by the hashes it prin
 controls('a sound file', madeProblems, [
   ['with one bit changed', has(TREE, BOWL) ? put(BOWL, nudged(TREE[BOWL])) : null, /bowl\.wav is not the file/],
   ['that is the other one', has(TREE, BOWL) ? put(SOUNDS[1], TREE[BOWL]) : null, /bowl-soft\.wav is not the file/]
+]);
+/** The sounds the notifications name, by their constants in EndSchedule.swift, against the files. */
+var SCHEDULE = 'ios/App/EndSchedule.swift';
+function soundNameProblems(tree) {
+  return [['endSound', SOUNDS[0]], ['phaseSound', SOUNDS[1]]].filter(function (p) { return constant(tree, SCHEDULE, p[0]) !== '"' + path.basename(p[1]) + '"'; })
+    .map(function (p) { return SCHEDULE + ' has ' + p[0] + ' = ' + constant(tree, SCHEDULE, p[0]) + ', the file is ' + path.basename(p[1]); });
+}
+rule('the notifications ask for those two files by name: the end ' + path.basename(SOUNDS[0]) + ', a phase end ' + path.basename(SOUNDS[1]), soundNameProblems);
+controls('a schedule', soundNameProblems, [
+  ['with a name that is no file\'s', edit(SCHEDULE, '"bowl.wav"', '"bowl.caf"'), /endSound = "bowl\.caf"/],
+  ['whose phase end has the end\'s bowl', edit(SCHEDULE, '"bowl-soft.wav"', '"bowl.wav"'), /phaseSound = "bowl\.wav"/],
+  ['without the constant', edit(SCHEDULE, 'static let endSound', 'static let sound'), /endSound = null/]
 ]);
 
 console.log('check-ios: ' + (count - failures) + '/' + count + ' passed');

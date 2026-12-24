@@ -35,12 +35,16 @@ final class EndNotificationsTests: XCTestCase {
         XCTAssertFalse(EndNotifications.allows(.notDetermined))
     }
 
-    /// A missing file means the system's own sound, so it is no failure here; the log says which it is.
+    /// The bowl's two files are where the system looks for a notification's sound: at the root of the
+    /// app, not in a folder of it. Without them the app would work, but with the system's own sound.
     @MainActor
-    func testAMissingSoundIsSeen() {
+    func testTheTwoSoundsAreAtTheRootOfTheApp() {
         XCTAssertFalse(EndNotifications.isInTheBundle("no-such-sound.wav"))
         let files = [EndSchedule.endSound, EndSchedule.phaseSound]
         probe("notification sounds in the bundle: " + files.map { $0 + (EndNotifications.isInTheBundle($0) ? " yes" : " no") }.joined(separator: ", "))
+        for file in files {
+            XCTAssertTrue(EndNotifications.isInTheBundle(file), file + " is not at the root of the app")
+        }
     }
 
     /// The system itself: two notifications hours away are handed over, and taken back. Whether it

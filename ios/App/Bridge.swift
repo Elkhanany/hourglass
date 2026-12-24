@@ -9,8 +9,8 @@ final class Bridge: NSObject, WKScriptMessageHandler {
     static let handlerName = "hourglass"
 
     let settings: SettingsMirror
-    let endSignal = EndSignal()
-    let haptics = Haptics()
+    let endSignal: EndSignal
+    let haptics: Haptics
 
     /// Called with each look the page tells.
     var onLook: ((Look) -> Void)?
@@ -21,10 +21,14 @@ final class Bridge: NSObject, WKScriptMessageHandler {
     private weak var controller: WKUserContentController?
     private var isAway = false
 
-    init(settings: SettingsMirror) {
+    /// The end's signal and the haptics are the app's own unless a test gives others.
+    init(settings: SettingsMirror, endSignal: EndSignal? = nil, haptics: Haptics? = nil) {
+        let signal = endSignal ?? EndSignal()
         self.settings = settings
+        self.endSignal = signal
+        self.haptics = haptics ?? Haptics()
         super.init()
-        endSignal.onEndNear = { [weak self] at in self?.call(.endSignalled(at: at)) }
+        signal.onEndNear = { [weak self] at in self?.call(.endSignalled(at: at)) }
     }
 
     /// Sets the object and the handler on a web view's content controller, before its first load.
