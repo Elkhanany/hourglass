@@ -1402,9 +1402,10 @@ others. Drift with an ambience is the full effect.
   Haptics settings. This is tested in a browser shaped like an iPhone
   (`app-haptics`), which has no Taptic Engine: whether the phone ticks can
   only be felt on a phone. In the store app none of this is needed: the app
-  plays the taps itself, so landings, cracks, a catch, a half turn and the
-  end of a glass are felt too, with no finger on the screen. The end is felt
-  while the app is in front.
+  plays the taps itself, so landings, cracks, the half turns of a spinning
+  glass and the end of a glass are felt with no finger on the screen, and a
+  catch or a turn by hand at once, while the finger is still down. The end is
+  felt while the app is in front.
 - Every control takes a tap over a finger's size, 44 px wide and high, also
   where it is drawn smaller (from 1.26.0): the pills, the sand chip, the top bar's
   buttons, a sheet's close button, the Custom sheet's arrows, Tune's version
