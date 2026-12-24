@@ -671,7 +671,9 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   built, every glint feeding 0.7, 1.22 and 1.48); and a custom colour is lit
   by its own `sun` record (control: a theme without it gets Sahara's).
   From release 1.27.0 it also holds the lit flank of the pale sands on paper:
-  in the light look, sunlit, it stands off the page seen through the glass.
+  in the light look, sunlit, White's and Moonstone's stand off the page seen
+  through the glass by at least 1.45 : 1 (measured 1.45 and 1.46; control:
+  White with its key dimmed to 0.80 only, 1.26).
   `render-shape` draws every glass shape as the app would, once with the
   drawn glass and once with the WebGL glass, and reads the layers back: no
   pixel of sand outside the glass, mid-run and through the Reset sweep; the
@@ -1752,8 +1754,23 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   duration, and the app's return by the store app's shell (`shell.cameBack`),
   `visibilitychange` and `pageshow`, each read in the tick of its call (BACK,
   `--only back`, and with `--only running` too; a control for each); the
-  theme's name at the top at ten sizes of screen, whole in its pill and clear
-  of the buttons beside it; and a save with a theme
+  ten themes' names at the top at 667 x 375, 844 x 390 with 47 px at each
+  side and 640 x 400, and at 320, 360 and 375 px upright with the real-motion
+  button and without: each whole in its pill on two lines at most, clear of
+  the button beside it, the pill 44 px wide or more, the buttons no further
+  along than the widest sand's name puts them (PILL, `--only pill`; a style
+  sheet that lets the pill shrink under its words must fail, and one without
+  the longest name's own rule); with a mouse the line of cards has a bar of
+  its own that draws it along and chooses nothing, a phone has none and gives
+  it no room, and the keyboard's ring round a row that folds is whole inside
+  the sheet (BAR, `--only bar`, in a browser of its own that shows scroll
+  bars; a control for each); in the light look White's Play button, chosen
+  duration and pressed Custom have an edge of 1.6 to 2.2 : 1 on the bar, a
+  ring over the shading every sand's have, clear in the dark look, that comes
+  in and goes with the fade between the looks, and the other eighteen sands
+  have none (EDGE, `--only edge`; a style sheet without the ring must fail,
+  one whose ring is there at once when the fade begins, and one whose pills
+  come to it in a time of their own); and a save with a theme
   opened by release 1.26.1 and back, and by way of the store app's shell
   (SAVES); `Hourglass.setTheme` as the material of old; reloads; and at
   320 px four sands and three finishes a row in both their groups; ACCENT (release 1.20.1): each

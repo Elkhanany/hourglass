@@ -11,7 +11,7 @@ commit is tagged `v<version>` ("Releasing" in
 1.25.0 were made before that rule; the table at the end of this file gives
 the commit of each.
 
-## 1.27.0 (2026-12-24)
+## 1.27.0 (2026-12-25)
 
 - **Awareness themes.** Ten themes in the colours by which cancers are
   known, in one line of cards at the top of Tune's Sand tab. One tap sets
