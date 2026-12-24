@@ -57,7 +57,8 @@
  *            stands as high as its cards (#81); and the keyboard's ring round a fold's row is whole (#80)
  *   EDGE     White's pale accent in the light look: a thin ring gives Play and the chosen pills their edge, on
  *            the bar 1.6 to 2.2 : 1, with their shading as it was, and through the fade; no other sand has it; the
- *            shading and the ring are there without color-mix too (#79)
+ *            shading and the ring are there without color-mix too; and Set, Use this shape and Try again
+ *            on the sheets have the ring (#79)
  *   ACCENT   each of the nineteen and a custom sand chosen in Tune, in both looks: the selected pill and
  *            the Start button wear that sand's own accent, and no two of the twenty are alike (at least
  *            10 apart, CIEDE2000: 1.20.0's black sand and lapis were golds 4.3 and 6.0 from sahara's)
@@ -1211,6 +1212,57 @@ function edgeOldOk(m) {
   return { ok: c.look === 'light white' && !bad.length && !m.errors.length, detail: (bad.join('; ') || 'Play ' + c.white[0]) + ' (' + c.look + ') ' + m.errors.slice(0, 2).join(' | ') };
 }
 
+/** The sheets' buttons filled with the accent, each brought on screen as a person does: Set (the Custom sheet), Use this shape (Tune's Glass tab, Delta looked at), Try again (the sand engine's view after three failed starts). */
+var ENGINE_BUILD = (/export const BUILD = '([^']+)'/.exec(fs.readFileSync(path.join(__dirname, '..', '..', 'realsand', 'build.mjs'), 'utf8')) || [])[1];
+async function edgeSheets(env, o) {
+  var t = await themePage(env, o, { sand: 'white', background: 'light', realSand: true, realSandFails: 3, realSandWhy: 'its self-test failed', realSandBuild: ENGINE_BUILD }), m = {};
+  function shadows(sel) {
+    return t.eval(function (q) {
+      var root = document.documentElement, W = window.Hourglass, el = document.querySelector(q), st = document.createElement('style'), out = {};
+      function read() { return getComputedStyle(el).boxShadow; }
+      st.textContent = '* { transition: none !important; }'; document.head.appendChild(st);
+      out.worn = root.getAttribute('data-look') + ' ' + root.getAttribute('data-theme');
+      out.light = read();
+      root.removeAttribute('data-look'); out.dark = read(); root.setAttribute('data-look', 'light');
+      root.classList.add('look-fade');
+      root.style.setProperty('--lk', '0'); out.fade0 = read();
+      root.style.setProperty('--lk', '1'); out.fade1 = read();
+      root.classList.remove('look-fade'); root.style.removeProperty('--lk');
+      W.setSand('moonstone'); out.other = read(); W.setSand('white');
+      st.remove();
+      return out;
+    }, sel);
+  }
+  async function one(sel) { await sleep(700); var px = (await edgesSeen(t, [sel]))[0], c = await shadows(sel); await settle(t); return { px: px, css: c }; }
+  try {
+    await t.page.tap('#pill-custom');
+    m.set = await one('#custom-set');
+    await t.page.tap('#sheet-custom .sheet-close'); await sleep(700);
+    await tune.show(t, '#shape-use');
+    m.inUse = await shadows('#shape-use'); m.inUse.state = await t.eval(function () { return document.getElementById('shape-use').dataset.state; }); await settle(t);
+    await tune.tap(t, '#shapes [data-shape="delta"]'); await tune.show(t, '#shape-use');
+    m.use = await one('#shape-use');
+    await tune.tap(t, '#version-line'); await sleep(700);
+    m.again = await one('#engine-again');
+    m.errors = t.errors.slice();
+    return m;
+  } finally { await t.close(); }
+}
+function edgeSheetsOk(m) {
+  var bad = [], names = { set: 'Set', use: 'Use this shape', again: 'Try again' };
+  Object.keys(names).forEach(function (k) {
+    var c = m[k].css, a = ringed(c.light), d = ringed(c.dark), rest = c.other === 'none' ? '' : c.other, n = names[k];
+    if (c.worn !== 'light white') bad.push(n + ': read in ' + c.worn);
+    if (!a || clear(a) || a.rest !== rest) bad.push(n + ': on paper ' + c.light);
+    if (!d || !clear(d) || d.rest !== rest) bad.push(n + ': in the dark look ' + c.dark);
+    if (!clear(ringed(c.fade0)) || c.fade1 !== c.light) bad.push(n + ': at the fade\'s ends ' + c.fade0 + ' and ' + c.fade1);
+    if (ringed(c.other)) bad.push(n + ': Moonstone\'s has a ring too: ' + c.other);
+    if (!(m[k].px >= 1.6)) bad.push(n + ': its edge ' + m[k].px.toFixed(2) + ' : 1 on the sheet');
+  });
+  if (m.inUse.state !== 'in-use' || m.inUse.light !== m.inUse.other || m.inUse.light === 'none') bad.push('"In use" is not as with another sand: ' + m.inUse.light + ' for ' + m.inUse.other);
+  return { ok: !bad.length && !m.errors.length, detail: (bad.length ? bad.slice(0, 4).join('; ') + '; ' : '') + 'edges on the sheets: Set ' + m.set.px.toFixed(2) + ', Use this shape ' + m.use.px.toFixed(2) + ', Try again ' + m.again.px.toFixed(2) + ' : 1 ' + m.errors.slice(0, 2).join(' | ') };
+}
+
 /* ---- ACCENT (1.20.1) ------------------------------------------------------------------------ */
 var CUSTOM_ACCENT = '#b5522e';             // a terracotta: a custom sand of its own, like none of the nineteen
 var ACCENT_APART = 10;                     // CIEDE2000, the least between any two sands' accents
@@ -1553,6 +1605,13 @@ function fadeSandOk(m) {
                        swap('@supports (color: color-mix(in srgb, red, blue)) {\n  html[data-look="light"][data-theme="white"] { --edge-ring: color-mix(in srgb, var(--accent) 74%, #241f19); }\n}\n', '')(c)));
         })] });
       }, edgeOldOk);
+      var es = edgeSheetsOk(await edgeSheets(env));
+      s.check('EDGE: ... and White\'s filled buttons on the sheets, Set, Use this shape and the sand engine\'s Try again, have the ring and an edge of 1.6 : 1 or more on paper, clear in the dark look and coming with the fade; "In use" is as it was, and Moonstone\'s have none', es.ok, es.detail);
+      await control('EDGE: a style sheet that gives the ring to the bar\'s buttons only', null, function () {
+        return edgeSheets(env, { routes: [broken(env, 'styles.css', function (c) {
+          return c.replace(/html\[data-theme="white"\] \.cta \{.*\n/, '').replace(/html\[data-theme="white"\] \.shape-use:not.*\n/, '');
+        })] });
+      }, edgeSheetsOk);
     }
   } catch (e) {
     s.check('the suite ran to its end', false, String(e && e.stack || e).split('\n').slice(0, 4).join(' '));

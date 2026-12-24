@@ -1775,8 +1775,11 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   come to it in a time of their own; in a browser that does not know
   `color-mix`, given as a style sheet with the function misspelt, Play and the
   chosen duration keep their shading and have the ring in its plain colour,
-  where a sheet with the mix alone loses the whole shadow and must
-  fail); and a save with a theme
+  where a sheet with the mix alone loses the whole shadow and must fail; and
+  Set in the Custom sheet, "Use this shape" and the sand engine's "Try again"
+  have the ring too, an edge of 1.6 : 1 or more on their sheets, clear in the
+  dark look and absent with Moonstone, where a sheet with the ring on the bar
+  only must fail); and a save with a theme
   opened by release 1.26.1 and back, and by way of the store app's shell
   (SAVES); `Hourglass.setTheme` as the material of old; reloads; and at
   320 px four sands and three finishes a row in both their groups; ACCENT (release 1.20.1): each
