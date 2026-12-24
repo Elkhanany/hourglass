@@ -40,6 +40,10 @@
  *            while the app is open (looked at every 10 s, and back at the front) and while it is closed; a
  *            glass that runs or is paused keeps its look until it ends or is made new, through a
  *            reload too; dark and light are never touched; the same with Reduce Motion
+ *   BACK     more of This month: a sequence standing in a rest, and a paused glass closed and opened
+ *            again, keep the theme they began in; another duration brings the day's; and a glass that waits
+ *            has the day's as the app comes back: by the store app's shell, by visibilitychange, by pageshow
+ *            (--only back; with --only running too)
  *   SAVES    a save with a theme on opened by release 1.26.1 is the person's own sand and frame, and back
  *            again; the store app's shell is told the card chosen, and it comes back from what it kept
  *   SHIM     Hourglass.setTheme(id) is still the material of old: that sand over its own caps
@@ -849,6 +853,73 @@ function runningOk(m) {
   };
 }
 
+/** ... and more of the same: a rest between two rounds, a paused glass closed, another duration, and the ways back to the app. */
+async function comesBack(env, o) {
+  var plain = { sand: 'garnet', finish: 'copper', durationMs: 600000, aware: 'month' }, m = {}, t;
+  // a sequence, its first glass run out: the rest stands while the day changes, and is paused, closed and opened again
+  t = await themePage(env, o, Object.assign({}, plain, { restMs: 300000, rounds: 4 }), '2026,9,30');
+  try {
+    await t.eval(function () { window.Hourglass.start(); }); await sleep(300);
+    await t.eval(function () { window.Hourglass.timer.rem = 200; });
+    await t.page.waitForFunction(function () { return window.Hourglass.seq.phase === 1; }, null, { timeout: 6000 });
+    await themeState(t);
+    await dayIs(t, 2026, 10, 1);
+    m.rest = await themeState(t); m.restPhase = await phase();
+    await t.eval(function () { window.Hourglass.pause(); });
+    await reloaded(t);
+    m.restKept = await themeState(t); m.restKeptPhase = await phase();
+    m.errors = t.errors.slice();
+  } finally { await t.close(); }
+  // a plain glass, paused, closed over the change of day; then run on, and another duration chosen as it runs
+  t = await themePage(env, o, plain, '2026,9,30');
+  try {
+    await t.eval(function () { window.Hourglass.start(); }); await sleep(300);
+    await t.eval(function () { window.Hourglass.pause(); });
+    await dayIs(t, 2026, 10, 1, true); await reloaded(t);
+    m.pausedKept = await themeState(t);
+    await t.eval(function () { window.Hourglass.start(); }); await sleep(200); await themeState(t);
+    await t.page.tap('#durations .pill[data-quick][aria-checked="false"]');
+    await t.page.waitForFunction(function () { var H = window.Hourglass; return H.timer.durationMs !== 600000 && !document.getElementById('app').classList.contains('sweep') && H.timer.state === 'running'; }, null, { timeout: 5000 });
+    await settle(t);
+    m.duration = await themeState(t);
+    m.errors = m.errors.concat(t.errors);
+  } finally { await t.close(); }
+  // the ways back, each looked at in the tick of its call: no focus event, and no timer, can have done it. The store app's shell first
+  var shell = 'window.webkit = { messageHandlers: { hourglass: { postMessage: function () {} } } };', raw = { __day: '2026,9,30' };
+  raw[KEY] = Object.assign({ v: 3, realSand: false, hintTips: true }, plain);
+  t = await env.open(Object.assign({ init: new Function(themeInits() + shell), rawStorage: raw }, o || {}));
+  try {
+    await sleep(900); await themeState(t);
+    m.back = [];
+    for (var w of [['shell', 2026, 10, 1], ['visibilitychange', 2026, 11, 1], ['pageshow', 2026, 11, 2]]) {
+      m.back.push([w[0], await t.eval(function (a) {
+        var root = document.documentElement, was = root.getAttribute('data-theme');
+        window.__setDay(a[1], a[2], a[3]);
+        if (a[0] === 'shell') window.Hourglass.shell.cameBack();
+        else (a[0] === 'pageshow' ? window : document).dispatchEvent(new Event(a[0]));
+        return was + ' ' + root.getAttribute('data-theme');
+      }, w)]);
+      await settle(t);
+      m.back[m.back.length - 1].push(await themeState(t));
+    }
+    m.errors = m.errors.concat(t.errors);
+  } finally { await t.close(); }
+  return m;
+  function phase() { return t.eval(function () { var q = window.Hourglass.seq; return q.phase + (q.gap ? ' between' : ''); }); }
+}
+function comesBackOk(m) {
+  var G = 'garnet,copper', later = function (a, state) { return a.state === state && wears(a, 'ovarian', 'month', G) && a.month === 'Breast cancer, after this glass'; };
+  var came = function (i, was, id) { var b = m.back[i]; return b[1] === was + ' ' + THEME[id].sand && wears(b[2], id, 'month', G) && b[2].state === 'idle' && b[2].n === '0,1,1'; };
+  return {
+    rest: { ok: later(m.rest, 'running') && m.restPhase === '1' && m.rest.n === '0,0,0', detail: 'phase ' + m.restPhase + ' ' + js(m.rest) },
+    paused: { ok: later(m.pausedKept, 'paused') && later(m.restKept, 'paused') && m.restKeptPhase === '1', detail: js(m.pausedKept) + ', in a rest: phase ' + m.restKeptPhase + ' ' + js(m.restKept) },
+    duration: { ok: m.duration.state === 'running' && wears(m.duration, 'breast', 'month', G) && m.duration.month === 'Breast cancer' && m.duration.n === '1,1,0', detail: js(m.duration) },
+    shell: { ok: came(0, 'teal', 'breast'), detail: js(m.back[0]) },
+    shown: { ok: came(1, 'pink', 'lung') && came(2, 'white', 'pancreatic'), detail: js(m.back.slice(1)) },
+    errors: { ok: m.errors.length === 0, detail: m.errors.slice(0, 2).join(' | ') }
+  };
+}
+
 /** Saves between this release and 1.26.1 (its tree served beside this one), and the store app's shell. */
 async function saves(env, o) {
   var older = await H.start({ root: base.tree('673871e'), port: +env.url.split(':')[2].replace(/\D/g, '') + 1 }), m = {}, t, text;
@@ -1186,6 +1257,22 @@ function fadeSandOk(m) {
       await control('RUNNING: a copy whose session does not say the theme', 'reopened', function () { return running(env, app(swap("      if (settings.aware === 'month') s.aware = awareShown;\n", ''))); }, runningOk);
       await control('RUNNING: a copy that does not look at the day as the glass ends', 'ended', function () { return running(env, app(swap("    if (s === 'idle' || s === 'done') awareStep(false); ", '    '))); }, runningOk);
       await control('RUNNING: a copy whose new glass is changed only once it stands there', 'fresh', function () { return running(env, app(swap('    awareStep(true);  ', '    '))); }, runningOk);
+    }
+    if (wanted('running') || wanted('back')) {
+      var cb = comesBackOk(await comesBack(env));
+      s.check('BACK: the day changed while a sequence stands in the rest between two rounds: the theme it began in stays, nothing drawn or saved, and the card says which comes "after this glass"', cb.rest.ok, cb.rest.detail);
+      s.check('BACK: a paused glass, closed and opened again on another day, still has the theme it began in; and so has one paused in a rest', cb.paused.ok, cb.paused.detail);
+      s.check('BACK: another duration chosen as the glass runs: the new glass is the new day\'s, with no fade of its own', cb.duration.ok, cb.duration.detail);
+      s.check('BACK: the store app\'s shell says the app is back (shell.cameBack): a glass that waits has the day\'s theme in that same call, behind one cross-fade, nothing saved', cb.shell.ok, cb.shell.detail);
+      s.check('BACK: the page shown again in a browser (visibilitychange, and pageshow), likewise', cb.shown.ok, cb.shown.detail);
+      s.check('BACK: no page or console errors', cb.errors.ok, cb.errors.detail);
+      await control('BACK: a copy that takes a rest for a glass that waits', 'rest', function () { return comesBack(env, app(swap("(!fresh && (T.state === 'running' || T.state === 'paused'))", "(!fresh && !resting() && (T.state === 'running' || T.state === 'paused'))"))); }, comesBackOk);
+      await control('BACK: a copy that gives only a running glass its theme back', 'paused', function () { return comesBack(env, app(swap("if (settings.aware === 'month' && state !== 'done' && (s.aware", "if (settings.aware === 'month' && state === 'running' && (s.aware"))); }, comesBackOk);
+      await control('BACK: a copy that does not look at the day as a glass is made new', 'duration', function () { return comesBack(env, app(swap('    awareStep(true);  ', '    '))); }, comesBackOk);
+      await control('BACK: a copy whose shell.cameBack does not look at the day', 'shell', function () { return comesBack(env, app(swap('    awareStep(false);                                  // (This month: the day may have changed)\n', ''))); }, comesBackOk);
+      await control('BACK: a copy that hears only the window\'s focus', 'shown', function () {
+        return comesBack(env, app(function (src) { return swap("  document.addEventListener('visibilitychange', function () { if (!document.hidden) awareStep(false); });\n", '')(swap("  window.addEventListener('pageshow', function () { awareStep(false); });\n", '')(src)); }));
+      }, comesBackOk);
     }
     if (wanted('saves')) {
       var sv = savesOk(await saves(env));
