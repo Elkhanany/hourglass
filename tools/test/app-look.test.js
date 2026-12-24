@@ -30,14 +30,20 @@
  *            group: None, This month, and the ten, the present month's first, each with its swatch, its
  *            name, its colour and its month in words. One tap: sand, frame and glow, one save, one
  *            cross-fade, the theme's name on the chip; None gives the person's own sand and frame back,
- *            a custom one too; a sand or a frame changed by hand ends the theme and is kept; the chip
+ *            a custom one too; a sand or a frame changed by hand, a colour dragged in the well and
+ *            Hourglass.setTheme end the theme, what is in the glass is kept, and None is brought into view; the chip
  *            steps through the themes; a reload keeps it, and nothing else is seen first; the reset link ends it; the arrow keys,
  *            Home and End go through the cards, each brought whole into view, none under 44 px
  *   MONTH    This month under a set date: the theme of the day, a month's several in turn; the person's own
- *            look in a month without one, which a sand changed by hand is part of; the day changed
+ *            look in a month without one, which a sand changed by hand is part of; the cards right on the
+ *            new day too when Tune was left open under None, and a chosen theme's card in view; the day changed
  *            while the app is open (looked at every 10 s, and back at the front) and while it is closed; a
  *            glass that runs or is paused keeps its look until it ends or is made new, through a
  *            reload too; dark and light are never touched; the same with Reduce Motion
+ *   BACK     more of This month: a sequence standing in a rest, and a paused glass closed and opened
+ *            again, keep the theme they began in; another duration brings the day's; and a glass that waits
+ *            has the day's as the app comes back: by the store app's shell, by visibilitychange, by pageshow
+ *            (--only back; with --only running too)
  *   SAVES    a save with a theme on opened by release 1.26.1 is the person's own sand and frame, and back
  *            again; the store app's shell is told the card chosen, and it comes back from what it kept
  *   SHIM     Hourglass.setTheme(id) is still the material of old: that sand over its own caps
@@ -627,6 +633,20 @@ async function themes(env, o) {
         return (a === on[0] && on.length === 1 && a.tabIndex === 0 ? a.dataset.aware : 'ASTRAY') + (r.left >= g.left - 0.5 && r.right <= g.right + 0.5 ? '' : ' CUT');
       }));
     }
+    // a theme far along the line ended by hand: the card chosen then, None, is in view (inLine: the card checked, and whether it lies in the line)
+    m.inLine = [];
+    await tune.tap(t, card('lung')); await settle(t); m.inLine.push(await inLine(t));
+    await tune.tap(t, '#sands [data-sand="olivine"]'); await settle(t); m.inLine.push(await inLine(t));
+    // ... by a colour dragged in the well: looked at while it is dragged (nothing is saved yet), and let go
+    await tune.tap(t, card('pancreatic')); await settle(t); m.inLine.push(await inLine(t)); await themeState(t);
+    await well(t, 'input', '#3377bb'); await sleep(120);
+    m.inLine.push(await inLine(t)); m.dragged = await themeState(t);
+    await well(t, 'change', '#3377bb'); await settle(t);
+    m.dropped = await themeState(t);
+    // ... and by Hourglass.setTheme
+    await tune.tap(t, card('colorectal')); await settle(t); m.inLine.push(await inLine(t)); await themeState(t);
+    await t.eval(function () { window.Hourglass.setTheme('lapis'); }); await settle(t);
+    m.inLine.push(await inLine(t)); m.setTheme = await themeState(t);
     // the chip steps through the themes, name, sand and frame
     await t.eval(function () { window.Hourglass.setSand('garnet'); window.Hourglass.setFinish('copper'); }); await settle(t);
     await tune.tap(t, card('melanoma')); await settle(t);
@@ -648,6 +668,19 @@ async function themes(env, o) {
     return m;
   } finally { await t.close(); }
 }
+/** The card checked, whether it lies whole inside the line, and whether None does. */
+function inLine(t) {
+  return t.eval(function () {
+    var g = document.getElementById('themes'), l = g.getBoundingClientRect();
+    function inside(b) { var r = b.getBoundingClientRect(); return r.width > 0 && r.left >= l.left - 0.5 && r.right <= l.right + 0.5; }
+    var on = g.querySelectorAll('[aria-checked="true"]');
+    return (on.length === 1 ? on[0].dataset.aware : on.length + ' cards') + (on[0] && inside(on[0]) ? ' in' : ' out') + (inside(g.querySelector('[data-aware="none"]')) ? '' : ', None out');
+  });
+}
+/** What the browser's picker tells the colour well: 'input' as the colour is dragged, 'change' as it is let go. */
+function well(t, kind, hex) {
+  return t.eval(function (a) { var w = document.getElementById('sand-color'); w.value = a[1]; w.dispatchEvent(new Event(a[0], { bubbles: true })); }, [kind, hex]);
+}
 function themesOk(m) {
   var l = m.line, want = ['none|None|Your own sand and frame', 'month|This month|Breast cancer'].concat(THEMES.map(function (x) { return x[0] + '|' + x[1] + '|' + x[3] + ', ' + x[4] + (x[0] === 'breast' ? ', this month' : ''); }));
   var bad = THEMES.filter(function (x) { var a = m.on[x[0]]; return !wears(a, x[0], x[0], 'garnet,copper') || a.n !== '1,1,1' || a.look !== 'light light'; }).map(function (x) { return x[0] + ' ' + js(m.on[x[0]]); });
@@ -659,6 +692,10 @@ function themesOk(m) {
     byHand: { ok: m.sandBy.sand === 'olivine' && m.sandBy.finish === 'pinkband' && m.sandBy.own === 'olivine,pinkband' && m.sandBy.card === 'none' && m.sandBy.aware === 'none' && m.sandBy.chip === 'Olivine' && m.sandBy.n === '1,1,1' &&
                   m.sandNone.sand === 'olivine' && m.sandNone.own === 'olivine,pinkband' && m.frameBy.sand === 'teal' && m.frameBy.finish === 'sahara' && m.frameBy.own === 'teal,walnut' && m.frameBy.card === 'none' && m.frameBy.chip === 'Teal',
               detail: js(m.sandBy) + ' ' + js(m.frameBy) },
+    inView: { ok: m.inLine.join('; ') === 'lung in, None out; none in; pancreatic in, None out; none in; colorectal in, None out; none in', detail: m.inLine.join('; ') },
+    dragged: { ok: m.dragged.card === 'none' && m.dragged.chip === 'Custom' && m.dragged.label === 'Change sand' && m.dragged.worn === null && m.dragged.sands === 'custom' && m.dragged.finishes === 'purpleband' && typeof m.dragged.sand === 'object' && /^0,/.test(m.dragged.n) &&
+                   m.dropped.card === 'none' && m.dropped.aware === 'none' && m.dropped.own === 'custom,purpleband' && m.dropped.chip === 'Custom' && m.dropped.finish === 'purpleband' && /^1,/.test(m.dropped.n), detail: js(m.dragged) + ' let go: ' + js(m.dropped) },
+    setTheme: { ok: wearsOwn(m.setTheme, 'none', 'lapis', 'gold', 'lapis') && /^1,/.test(m.setTheme.n), detail: js(m.setTheme) },
     custom: { ok: m.customOn.sand === 'white' && m.customOn.own === 'custom,walnut' && m.customCard && js(m.customOff.look) === js({ h: 185, s: 0.5, l: 0.5 }) && m.customOff.chip === 'Custom' && m.customOff.well && m.customOff.saved === '185,0.5,0.5',
               detail: js(m.customOff) },
     keys: { ok: m.keys.join() === 'month,breast,melanoma,none,melanoma,none', detail: m.keys.join() },
@@ -683,6 +720,18 @@ async function month(env, o) {
   var t = await themePage(env, o, { sand: 'garnet', finish: 'copper', durationMs: 600000 }, '2026,9,2'), m = {}, i;
   try {
     m.came = await themeState(t);
+    // None chosen and Tune left open on the Sand tab: the day moves on, and the page is shown again
+    await tune.show(t, card('none')); await themeState(t);
+    m.left = [];
+    for (i of [[2026, 9, 3], [2026, 10, 31], [2026, 11, 1], [2026, 12, 1], [2026, 9, 2]]) {
+      await dayIs(t, i[0], i[1], i[2], true);
+      await t.eval(function () { document.dispatchEvent(new Event('visibilitychange')); }); await settle(t);
+      m.left.push({ is: await themeState(t), cards: await t.eval(function () {
+        var c = Array.prototype.slice.call(document.querySelectorAll('#themes [data-aware]'));
+        return { orb: c[1].querySelector('.orb').className, order: c.slice(0, 6).map(function (b) { return b.dataset.aware; }).join(),
+                 marked: c.filter(function (b) { return /, this month$/.test(b.querySelector('.sm').textContent); }).map(function (b) { return b.dataset.aware; }).join() };
+      }) });
+    }
     await tune.tap(t, card('month')); await settle(t);
     m.second = await themeState(t);
     m.order = await t.eval(function () { return Array.prototype.map.call(document.querySelectorAll('#themes [data-aware]'), function (b) { return b.dataset.aware; }).join(); });
@@ -710,6 +759,9 @@ async function month(env, o) {
     await tune.tap(t, card('none')); await settle(t); m.off = await themeState(t);
     await tune.tap(t, card('month')); await settle(t); m.again = await themeState(t);
     await tune.tap(t, card('lung')); await settle(t); await dayIs(t, 2027, 9, 1); m.hand = await themeState(t);
+    // ... and its card stays in view as a new month's order moves it along the open line: forwards, and back
+    await tune.tap(t, card('breast')); await settle(t); m.handLine = [await inLine(t)];
+    for (i of [10, 11, 9]) { await dayIs(t, 2027, i, 1); m.handLine.push(await inLine(t)); }
     // a sand by hand under This month's theme: None, and the next day changes nothing
     await tune.tap(t, card('month')); await settle(t);
     await tune.tap(t, '#sands [data-sand="lapis"]'); await settle(t);
@@ -728,7 +780,15 @@ function monthOk(m) {
   var G = 'garnet,copper', wantDays = ['lymphoma', 'childhood', 'ovarian', 'breast', 'breast', 'lung', 'pancreatic', 'brain', 'colorectal'];
   var bad = wantDays.filter(function (id, i) { return !wears(m.days[i], id, 'month', G) || m.days[i].month !== THEME[id].name || !/^0,/.test(m.days[i].n) || m.days[i].look !== 'dark dark'; });
   var ow = function (a, c, s) { return wearsOwn(a, c, s, 'copper', 'rosequartz'); };
+  // the days Tune was left open on under None: This month's words, its swatch, the cards that stand first and those marked
+  var SEPT = 'childhood,ovarian,prostate,lymphoma', wantLeft = [['Prostate cancer', 'lightblue', SEPT, SEPT], ['Breast cancer', 'pink', 'breast', 'breast'], ['Lung cancer', 'white', 'lung,pancreatic', 'lung,pancreatic'],
+    ['No theme in December', 'garnet', '', ''], ['Ovarian cancer', 'teal', SEPT, SEPT]];
+  var stale = wantLeft.filter(function (w, i) {
+    var a = m.left[i].is, c = m.left[i].cards;
+    return !ow(a, 'none', 'garnet') || a.n !== '0,0,0' || a.month !== w[0] || c.orb !== 'orb orb-' + w[1] || (c.order + ',').indexOf('none,month,' + (w[2] && w[2] + ',')) !== 0 || c.marked !== w[3];
+  });
   return {
+    left: { ok: stale.length === 0, detail: m.left.map(function (x) { return x.is.month + ' (' + x.cards.orb + '), marked: ' + (x.cards.marked || 'none') + ', ' + x.is.chip + ' ' + x.is.n; }).join('; ') },
     came: { ok: ow(m.came, 'none', 'garnet') && m.came.month === 'Ovarian cancer', detail: js(m.came) },
     chosen: { ok: wears(m.second, 'ovarian', 'month', G) && m.second.n === '1,1,1' && m.order === 'none,month,childhood,ovarian,prostate,lymphoma,breast,colorectal,lung,pancreatic,brain,melanoma' && m.marks === 4, detail: js(m.second) + ' ' + m.order },
     clock: { ok: wears(m.clock, 'prostate', 'month', G) && m.clock.n === '0,1,1', detail: js(m.clock) },
@@ -737,7 +797,8 @@ function monthOk(m) {
                detail: js(m.december) + ' ' + js(m.ownIn) + ' ' + js(m.april) },
     closed: { ok: wears(m.closed, 'brain', 'month', 'olivine,copper'), detail: js(m.closed) },
     unchosen: { ok: ow(m.off, 'none', 'olivine') && wears(m.again, 'brain', 'month', 'olivine,copper'), detail: js(m.off) + ' ' + js(m.again) },
-    byHand: { ok: wears(m.hand, 'lung', 'lung', 'olivine,copper') && m.handSand.card === 'none' && m.handSand.aware === 'none' && m.handSand.own === 'lapis,goldband' && m.handSand.sand === 'lapis', detail: js(m.hand) + ' ' + js(m.handSand) },
+    byHand: { ok: wears(m.hand, 'lung', 'lung', 'olivine,copper') && m.hand.month === 'Childhood cancer' && m.handSand.card === 'none' && m.handSand.aware === 'none' && m.handSand.own === 'lapis,goldband' && m.handSand.sand === 'lapis', detail: js(m.hand) + ' ' + js(m.handSand) },
+    moved: { ok: m.handLine.join('; ') === 'breast in, None out; breast in, None out; breast in, None out; breast in, None out', detail: m.handLine.join('; ') },
     reset: { ok: wearsOwn(m.reset, 'none', 'sahara', 'walnut', 'sahara'), detail: js(m.reset) },
     errors: { ok: m.errors.length === 0, detail: m.errors.slice(0, 2).join(' | ') }
   };
@@ -792,6 +853,73 @@ function runningOk(m) {
     fresh: { ok: m.fresh.state === 'idle' && wears(m.fresh, 'breast', 'month', G) && m.fresh.month === 'Breast cancer' && /^0,1,0$/.test(m.fresh.n), detail: js(m.fresh) },
     ended: { ok: m.ended.state === 'done' && wears(m.ended, 'lung', 'month', G) && m.ended.n === '0,1,1', detail: js(m.ended) },
     hand: { ok: m.hand.state === 'running' && wears(m.hand, 'breast', 'breast', G), detail: js(m.hand) },
+    errors: { ok: m.errors.length === 0, detail: m.errors.slice(0, 2).join(' | ') }
+  };
+}
+
+/** ... and more of the same: a rest between two rounds, a paused glass closed, another duration, and the ways back to the app. */
+async function comesBack(env, o) {
+  var plain = { sand: 'garnet', finish: 'copper', durationMs: 600000, aware: 'month' }, m = {}, t;
+  // a sequence, its first glass run out: the rest stands while the day changes, and is paused, closed and opened again
+  t = await themePage(env, o, Object.assign({}, plain, { restMs: 300000, rounds: 4 }), '2026,9,30');
+  try {
+    await t.eval(function () { window.Hourglass.start(); }); await sleep(300);
+    await t.eval(function () { window.Hourglass.timer.rem = 200; });
+    await t.page.waitForFunction(function () { return window.Hourglass.seq.phase === 1; }, null, { timeout: 6000 });
+    await themeState(t);
+    await dayIs(t, 2026, 10, 1);
+    m.rest = await themeState(t); m.restPhase = await phase();
+    await t.eval(function () { window.Hourglass.pause(); });
+    await reloaded(t);
+    m.restKept = await themeState(t); m.restKeptPhase = await phase();
+    m.errors = t.errors.slice();
+  } finally { await t.close(); }
+  // a plain glass, paused, closed over the change of day; then run on, and another duration chosen as it runs
+  t = await themePage(env, o, plain, '2026,9,30');
+  try {
+    await t.eval(function () { window.Hourglass.start(); }); await sleep(300);
+    await t.eval(function () { window.Hourglass.pause(); });
+    await dayIs(t, 2026, 10, 1, true); await reloaded(t);
+    m.pausedKept = await themeState(t);
+    await t.eval(function () { window.Hourglass.start(); }); await sleep(200); await themeState(t);
+    await t.page.tap('#durations .pill[data-quick][aria-checked="false"]');
+    await t.page.waitForFunction(function () { var H = window.Hourglass; return H.timer.durationMs !== 600000 && !document.getElementById('app').classList.contains('sweep') && H.timer.state === 'running'; }, null, { timeout: 5000 });
+    await settle(t);
+    m.duration = await themeState(t);
+    m.errors = m.errors.concat(t.errors);
+  } finally { await t.close(); }
+  // the ways back, each looked at in the tick of its call: no focus event, and no timer, can have done it. The store app's shell first
+  var shell = 'window.webkit = { messageHandlers: { hourglass: { postMessage: function () {} } } };', raw = { __day: '2026,9,30' };
+  raw[KEY] = Object.assign({ v: 3, realSand: false, hintTips: true }, plain);
+  t = await env.open(Object.assign({ init: new Function(themeInits() + shell), rawStorage: raw }, o || {}));
+  try {
+    await sleep(900); await themeState(t);
+    m.back = [];
+    for (var w of [['shell', 2026, 10, 1], ['visibilitychange', 2026, 11, 1], ['pageshow', 2026, 11, 2]]) {
+      m.back.push([w[0], await t.eval(function (a) {
+        var root = document.documentElement, was = root.getAttribute('data-theme');
+        window.__setDay(a[1], a[2], a[3]);
+        if (a[0] === 'shell') window.Hourglass.shell.cameBack();
+        else (a[0] === 'pageshow' ? window : document).dispatchEvent(new Event(a[0]));
+        return was + ' ' + root.getAttribute('data-theme');
+      }, w)]);
+      await settle(t);
+      m.back[m.back.length - 1].push(await themeState(t));
+    }
+    m.errors = m.errors.concat(t.errors);
+  } finally { await t.close(); }
+  return m;
+  function phase() { return t.eval(function () { var q = window.Hourglass.seq; return q.phase + (q.gap ? ' between' : ''); }); }
+}
+function comesBackOk(m) {
+  var G = 'garnet,copper', later = function (a, state) { return a.state === state && wears(a, 'ovarian', 'month', G) && a.month === 'Breast cancer, after this glass'; };
+  var came = function (i, was, id) { var b = m.back[i]; return b[1] === was + ' ' + THEME[id].sand && wears(b[2], id, 'month', G) && b[2].state === 'idle' && b[2].n === '0,1,1'; };
+  return {
+    rest: { ok: later(m.rest, 'running') && m.restPhase === '1' && m.rest.n === '0,0,0', detail: 'phase ' + m.restPhase + ' ' + js(m.rest) },
+    paused: { ok: later(m.pausedKept, 'paused') && later(m.restKept, 'paused') && m.restKeptPhase === '1', detail: js(m.pausedKept) + ', in a rest: phase ' + m.restKeptPhase + ' ' + js(m.restKept) },
+    duration: { ok: m.duration.state === 'running' && wears(m.duration, 'breast', 'month', G) && m.duration.month === 'Breast cancer' && m.duration.n === '1,1,0', detail: js(m.duration) },
+    shell: { ok: came(0, 'teal', 'breast'), detail: js(m.back[0]) },
+    shown: { ok: came(1, 'pink', 'lung') && came(2, 'white', 'pancreatic'), detail: js(m.back.slice(1)) },
     errors: { ok: m.errors.length === 0, detail: m.errors.slice(0, 2).join(' | ') }
   };
 }
@@ -1075,6 +1203,9 @@ function fadeSandOk(m) {
       s.check('THEMES: one tap on each of the ten sets its sand and its frame, the page\'s colours, its name on the chip and its card alone checked, in one save, one look given to the renderer and one cross-fade; the awareness groups open; the person\'s own sand and finish stay saved, and the light look stays', th.tap.ok, th.tap.detail);
       s.check('THEMES: None gives the person\'s own sand and frame back; a tap on the sand the theme has in the glass already changes and saves nothing', th.none.ok, th.none.detail);
       s.check('THEMES: a sand changed by hand under a theme, or a frame, ends it: None is the chosen card, the rest of the look stays as it stood, and that is the person\'s own from then on', th.byHand.ok, th.byHand.detail);
+      s.check('THEMES: ... and None, far back along the line by then, is brought into view: after a sand tapped, a colour dragged and Hourglass.setTheme', th.inView.ok, th.inView.detail);
+      s.check('THEMES: a colour dragged in the well ends the theme as it is dragged: None the chosen card, Custom on the chip and in the glass, the theme\'s frame kept, nothing saved; let go, that is the person\'s own look, in one save', th.dragged.ok, th.dragged.detail);
+      s.check('THEMES: Hourglass.setTheme ends it too: None, Lapis Lazuli in gold, in one save', th.setTheme.ok, th.setTheme.detail);
       s.check('THEMES: a custom sand of one\'s own waits under a theme, its colour on the card None, and comes back with it', th.custom.ok, th.custom.detail);
       s.check('THEMES: the arrow keys, End and Home go along the cards and round, choose as a tap does, and bring each card whole into view', th.keys.ok, th.keys.detail);
       s.check('THEMES: the chip steps to the next theme, sand, frame and name, with one save', th.chip.ok, th.chip.detail);
@@ -1086,6 +1217,9 @@ function fadeSandOk(m) {
         return themes(env, app(swap('    if (awareShown !== was) lookChosen(soft);\n', '    if (awareShown !== was) { if (awareShown) { settings.sand = sandId(); settings.finish = finishId(); } lookChosen(soft); }\n')));
       }, themesOk);
       await control('THEMES: a copy whose sand by hand leaves the theme\'s card chosen', 'byHand', function () { return themes(env, app(swap("    settings.aware = 'none'; awareShown = '';\n", "    awareShown = '';\n"))); }, themesOk);
+      await control('THEMES: a copy that leaves the line where it was as a theme ends by hand', 'inView', function () { return themes(env, app(swap('awareEnded = false; themeChosenInView(); }', 'awareEnded = false; }'))); }, themesOk);
+      await control('THEMES: a copy whose dragged colour does not end the theme', 'dragged', function () { return themes(env, app(swap("    if (!c) return;\n    ownLook();\n", "    if (!c) return;\n"))); }, themesOk);
+      await control('THEMES: a copy whose Hourglass.setTheme does not end the theme', 'setTheme', function () { return themes(env, app(swap('    ownLook();\n    settings.theme = settings.sand = id;', '    settings.theme = settings.sand = id;'))); }, themesOk);
       await control('THEMES: a copy that brings no card into view, and a style sheet whose cards do not scroll as they take the focus', 'keys', function () {
         return themes(env, app(function (src) { return swap('    if (d) themesEl.scrollBy(', '    if (false) themesEl.scrollBy(')(swap("    try { rs[j].focus(); } catch (err) {}", "    try { rs[j].focus({ preventScroll: true }); } catch (err) {}")(src)); }));
       }, themesOk);
@@ -1098,16 +1232,20 @@ function fadeSandOk(m) {
     if (wanted('month')) {
       var mo = monthOk(await month(env));
       s.check('MONTH: on 2 September nothing changes by itself: the card This month is not chosen as it comes, and says Ovarian cancer', mo.came.ok, mo.came.detail);
+      s.check('MONTH: with None chosen and Tune left open while the day moves on, the page shown again: the card This month, its swatch, the marks "this month" and the order are the new day\'s (3 September, 31 October, 1 November, December, 2 September); the glass and the name at the top do not change, nothing is saved or drawn', mo.left.ok, mo.left.detail);
       s.check('MONTH: chosen, it is the theme of the day, its own card alone checked, in one save and one cross-fade; the four of September stand first in the line and say "this month"', mo.chosen.ok, mo.chosen.detail);
       s.check('MONTH: the next day, with the app open and in front and no event: the next theme within 12.5 s, behind one cross-fade, nothing saved', mo.clock.ok, mo.clock.detail);
       s.check('MONTH: back at the front on another day: 4 and 5 September take the fourth and the first in turn, the 30th the second, October 1 and 31 breast, November 1 and 2 lung and pancreatic, May 31 brain, March colorectal; nothing saved, and the dark look stays', mo.turns.ok, mo.turns.detail);
       s.check('MONTH: in December the card stays chosen, says "No theme in December", and the glass has the person\'s own look; a sand changed by hand there is that look, and This month goes on: March, then April with that sand', mo.without.ok, mo.without.detail);
       s.check('MONTH: the day changed while the app was closed: the theme of the new day at the start', mo.closed.ok, mo.closed.detail);
       s.check('MONTH: None within the month gives the own look at once, and This month the theme again', mo.unchosen.ok, mo.unchosen.detail);
-      s.check('MONTH: a theme chosen by hand stays in another month; a sand changed by hand under This month\'s theme ends it, and the next day changes nothing', mo.byHand.ok, mo.byHand.detail);
+      s.check('MONTH: a theme chosen by hand stays in another month, and the card This month beside it, Tune open, says that month\'s; a sand changed by hand under This month\'s theme ends it, and the next day changes nothing', mo.byHand.ok, mo.byHand.detail);
+      s.check('MONTH: ... and its own card stays in view as another month\'s order moves it along the line, Tune open (Breast cancer in September, October, November and September)', mo.moved.ok, mo.moved.detail);
       s.check('MONTH: the reset link ends This month in a month without a theme too', mo.reset.ok, mo.reset.detail);
       s.check('MONTH: no page or console errors', mo.errors.ok, mo.errors.detail);
       await control('MONTH: a copy that does not look at the day while it is open', 'clock', function () { return month(env, app(swap('awareTimer = setInterval(function () { awareStep(false); }, 10000);', 'awareTimer = setInterval(function () {}, 10000);'))); }, monthOk);
+      await control('MONTH: a copy that looks at the day only while This month is chosen (its cards are yesterday\'s)', 'left', function () { return month(env, app(swap("if (settings.aware !== 'month') { if (sheetOpen === sheetSettings) themesOfDay(); return; }", "if (settings.aware !== 'month') return;"))); }, monthOk);
+      await control('MONTH: a copy that leaves the line where it was as another month\'s order moves the chosen card', 'moved', function () { return month(env, app(swap('if (b && b.offsetLeft !== at) themeChosenInView();', ''))); }, monthOk);
       await control('MONTH: a copy with the month\'s first theme all month', 'turns', function () { return month(env, { routes: [broken(env, 'sand/sands.js', swap('ids[(date.getDate() - 1) % ids.length]', 'ids[0]'))] }); }, monthOk);
       await control('MONTH: a copy where a sand changed by hand ends This month in a month without a theme', 'without', function () { return month(env, app(swap('    if (!awareShown) return;\n    settings.sand = sandId();', '    settings.sand = sandId();'))); }, monthOk);
       await control('MONTH: a copy that keeps the theme it had when the card was chosen', 'closed', function () { return month(env, app(swap("    if (settings.aware === 'month') return P.awarenessOn(date);\n", "    if (settings.aware === 'month') return P.awarenessOn(new Date(2026, 8, 2));\n"))); }, monthOk);
@@ -1125,6 +1263,22 @@ function fadeSandOk(m) {
       await control('RUNNING: a copy whose session does not say the theme', 'reopened', function () { return running(env, app(swap("      if (settings.aware === 'month') s.aware = awareShown;\n", ''))); }, runningOk);
       await control('RUNNING: a copy that does not look at the day as the glass ends', 'ended', function () { return running(env, app(swap("    if (s === 'idle' || s === 'done') awareStep(false); ", '    '))); }, runningOk);
       await control('RUNNING: a copy whose new glass is changed only once it stands there', 'fresh', function () { return running(env, app(swap('    awareStep(true);  ', '    '))); }, runningOk);
+    }
+    if (wanted('running') || wanted('back')) {
+      var cb = comesBackOk(await comesBack(env));
+      s.check('BACK: the day changed while a sequence stands in the rest between two rounds: the theme it began in stays, nothing drawn or saved, and the card says which comes "after this glass"', cb.rest.ok, cb.rest.detail);
+      s.check('BACK: a paused glass, closed and opened again on another day, still has the theme it began in; and so has one paused in a rest', cb.paused.ok, cb.paused.detail);
+      s.check('BACK: another duration chosen as the glass runs: the new glass is the new day\'s, with no fade of its own', cb.duration.ok, cb.duration.detail);
+      s.check('BACK: the store app\'s shell says the app is back (shell.cameBack): a glass that waits has the day\'s theme in that same call, behind one cross-fade, nothing saved', cb.shell.ok, cb.shell.detail);
+      s.check('BACK: the page shown again in a browser (visibilitychange, and pageshow), likewise', cb.shown.ok, cb.shown.detail);
+      s.check('BACK: no page or console errors', cb.errors.ok, cb.errors.detail);
+      await control('BACK: a copy that takes a rest for a glass that waits', 'rest', function () { return comesBack(env, app(swap("(!fresh && (T.state === 'running' || T.state === 'paused'))", "(!fresh && !resting() && (T.state === 'running' || T.state === 'paused'))"))); }, comesBackOk);
+      await control('BACK: a copy that gives only a running glass its theme back', 'paused', function () { return comesBack(env, app(swap("if (settings.aware === 'month' && state !== 'done' && (s.aware", "if (settings.aware === 'month' && state === 'running' && (s.aware"))); }, comesBackOk);
+      await control('BACK: a copy that does not look at the day as a glass is made new', 'duration', function () { return comesBack(env, app(swap('    awareStep(true);  ', '    '))); }, comesBackOk);
+      await control('BACK: a copy whose shell.cameBack does not look at the day', 'shell', function () { return comesBack(env, app(swap('    awareStep(false);                                  // (This month: the day may have changed)\n', ''))); }, comesBackOk);
+      await control('BACK: a copy that hears only the window\'s focus', 'shown', function () {
+        return comesBack(env, app(function (src) { return swap("  document.addEventListener('visibilitychange', function () { if (!document.hidden) awareStep(false); });\n", '')(swap("  window.addEventListener('pageshow', function () { awareStep(false); });\n", '')(src)); }));
+      }, comesBackOk);
     }
     if (wanted('saves')) {
       var sv = savesOk(await saves(env));

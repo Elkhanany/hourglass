@@ -686,7 +686,7 @@ dimmed bar's top, clear of the grown glass's neck.
 
 What the app keeps from one launch to the next is one JSON object in
 `localStorage`, under `hourglass.settings.v1`. The settings store holds it as
-a table of records, one for every saved key (51 today), in the order the
+a table of records, one for every saved key (52 today), in the order the
 keys are saved:
 
 - `id`, the key;

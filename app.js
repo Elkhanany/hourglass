@@ -3695,6 +3695,7 @@
   // person's own.
   function own(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
   var awareShown = '';               // the awareness theme in the glass: an id of P.AWARENESS, '' none ("The awareness themes", below)
+  var awareEnded = false;            // one was just ended by hand: None is brought into view on the cards' line as it is shown chosen
   /** A colour asked for, as the settings keep it: hue 0..360 to a tenth, two shares of 1 to a thousandth. Null when it is not one. */
   function sandColorIn(v) {
     var h = +v.h, sat = +v.s, l = +v.l;
@@ -3760,6 +3761,7 @@
     holdFold('aware-open', P.AWARE_ORDER.indexOf(sandId()) >= 0);
     holdFold('aware-frames-open', P.AWARE_FINISHES.indexOf(finishId()) >= 0);
     showThemes();
+    if (awareEnded) { awareEnded = false; themeChosenInView(); }   // (sideways only: nothing under a finger moves)
     showFinishRow();
     shapeSand(rec);
   }
@@ -3929,6 +3931,8 @@
    *    comes behind the usual cross-fade as it ends, or with the new glass when it is made new
    *    (Reset, another duration), and at once while the glass waits. Closed in the middle of a run and
    *    opened on another day, the glass still has its look (the session's `aware`).
+   *  - The cards themselves (This month's words, the marks "this month", the order) follow the day under
+   *    None and a theme chosen by hand too: as Tune opens, and as the app comes back with Tune open.
    *  - Dark or light, and whether there is a frame at all, are not a theme's.
    */
   var themesEl = $('themes'), awareTimer = 0;
@@ -3943,6 +3947,7 @@
     if (!awareShown) return;
     settings.sand = sandId(); settings.finish = finishId();
     settings.aware = 'none'; awareShown = '';
+    awareEnded = true;
   }
   /** Choose a card: 'none', 'month', or a theme of P.AWARENESS. One save, and one cross-fade where the look changes. */
   function setAware(v, soft) {
@@ -3955,7 +3960,7 @@
   }
   /** This month: the day looked at again, and its look shown if the glass is not in the middle of a run (`fresh`: it is being made new, out of sight). */
   function awareStep(fresh) {
-    if (settings.aware !== 'month') return;
+    if (settings.aware !== 'month') { if (sheetOpen === sheetSettings) themesOfDay(); return; }   // (the cards say the day's words whichever is chosen)
     var id = awareAt(new Date());
     if (id === awareShown || (!fresh && (T.state === 'running' || T.state === 'paused'))) { showThemes(); return; }
     awareShown = id;
@@ -4011,6 +4016,12 @@
   }
   /** The chosen card in view, as the Sand tab is shown. */
   function themeChosenInView() { if (themesEl) themeInView(themesEl.querySelector('[aria-checked="true"]'), false); }
+  /** The cards written again while the line stands open: a chosen theme that another month's order moves along it stays in view. */
+  function themesOfDay() {
+    var b = themesEl && themesEl.querySelector('[aria-checked="true"]'), at = b ? b.offsetLeft : 0;
+    showThemes();
+    if (b && b.offsetLeft !== at) themeChosenInView();   // (else the line is left where a finger may have put it)
+  }
   if (themesEl) {
     ['none', 'month'].concat(P.AWARENESS_ORDER).forEach(themeCard);
     themesEl.addEventListener('click', function (e) {

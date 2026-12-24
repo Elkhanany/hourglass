@@ -27,7 +27,9 @@ The sources, read on 22 December 2026:
 
 - Months: <https://www.aacr.org/patients-caregivers/awareness-months/>
 - Colours: <https://www.fredhutch.org/en/news/center-news/2015/12/cancer-awareness-colors-cascade.html>
-- Colours, a second list (teal was not seen in it):
+- Colours, a second list, read again on 24 December 2026 (part of it, teal
+  for ovarian cancer in September among it, shows only after its "Load more"
+  button):
   <https://www.nfcr.org/blog/cancer-ribbon-colors-and-what-they-represent/>
 
 No list of colours by a national institute was found: the colours rest on
@@ -36,10 +38,13 @@ the two lists. Lung cancer is given as white or pearl; the sand is a pearl.
 ## 2. What is held back
 
 - **Orange**: kidney cancer and leukaemia share it.
-- **Cervical cancer**: no source for its colour was read.
+- **Cervical cancer**: two colours, white and teal, in the second list, with
+  January for its month.
 - **Bladder cancer** and **thyroid cancer**: three colours each.
 - Lavender (all cancers), violet (Hodgkin lymphoma) and red (all blood
-  cancers) are not in the table either.
+  cancers) are not in the table either. The second list gives lime green to
+  non-Hodgkin lymphoma and violet to Hodgkin; the first gives lime green to
+  lymphoma as a whole, as the table does.
 - Other countries keep other months: the United Kingdom's calendar has
   ovarian cancer, prostate cancer and brain tumours in March
   (<https://www.cancerresearchuk.org/health-professional/awareness-and-prevention/cancer-awareness-calendar>).
@@ -101,6 +106,9 @@ follows the device's own calendar and uses no network:
   has the person's own sand and frame. A sand or a frame changed by hand then
   changes the person's own look and ends nothing.
 
+While a theme is on, a tap on the name at the top chooses the next theme by
+hand and so ends This month, which is chosen again by its card.
+
 The day is looked at when the app starts, every ten seconds while it is open,
 and when it comes back to the front. The look of a glass whose sand is on its
 way is never changed: running, resting between two rounds, or paused, it
@@ -108,7 +116,10 @@ keeps the theme it began in, also when the app was closed meanwhile. The new
 day's comes when the glass ends, behind the usual cross-fade, or with a new
 glass (Reset, another duration), between the old sand and the new. A glass
 that waits, or has ended, changes at once. A card chosen by hand is always at
-once.
+once. The cards' own words follow the day whichever card is chosen: they are
+written as Tune opens, and again when the app comes back to the front with
+Tune open; a chosen theme's card that a new month moves along the line stays
+in view.
 
 A theme does not touch Dark or Light, layered sand, the sand's light, or
 whether the frame is shown. What is saved is one word, the card chosen

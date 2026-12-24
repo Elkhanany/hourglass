@@ -416,8 +416,10 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   damaged save; `?t=45` over a saved sequence; a glass in the Delta shape); a copy of `app.js` that gives
   the sound engine `muted` before `volume` must fail. `app-tune-trace`: what
   each of the controls that change a setting (the twenty sands, the custom
-  sand's colour well, the six finishes and the glass shapes among them; the
-  suite's check "the controls driven are the kept trace's" says how many)
+  sand's colour well, the sixteen finishes, the twelve cards of the awareness
+  themes, the two rows that unfold the awareness sands and frames, and the
+  glass shapes among them; the suite's check "the controls driven are the
+  kept trace's" says how many)
   saves, calls and buzzes in its own tap, and what follows it (what the cross-fade sets, the answer to
   the motion question, the boot after the reload a grain makes); a copy of
   `app.js` whose completion bowl saves after it has told the sound engine,
@@ -459,7 +461,7 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   1.13.0), and made again for release 1.14.0, the sand and the frame's
   finish chosen apart: the keys `sand`, `sandColor` and `finish` at the end
   of every full save, the six material cards' lines replaced by those of the
-  twenty sands, the custom sand's colour well (a colour let go: `input`, then
+  ten sands, the custom sand's colour well (a colour let go: `input`, then
   `change`) and the six finishes, and the chip's line by the sand chip's.
   Every other control's entry is as it was but for the boot after a reload
   at the end of the walk, which now draws Volcanic Black over walnut (the
@@ -576,7 +578,11 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   the reset link's first tap ("How it works" opened: one buzz and nothing
   saved or told; closed by its close button, Tune again: nothing); and
   `hintTips` (true) at the end of the settings saved. No other entry
-  changed. A traced page is at
+  changed. Both were made again for release 1.27.0, the awareness themes: the
+  key `aware`, 'none', at the end of every full save; and in the Tune trace 34
+  new entries, the twelve cards, the ten awareness sands, the ten awareness
+  frames and the two rows that unfold those. No other entry changed. A
+  traced page is at
   noon (the recorder sets the hour of `new Date()`, and the day, 5 October), so Daytime traces the
   same at any hour of the run.
   The two traces use three ports: the suite's own and the next two.
@@ -664,6 +670,8 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   Sunlit is within 10 % of Soft's for Volcanic and Garnet (control: as first
   built, every glint feeding 0.7, 1.22 and 1.48); and a custom colour is lit
   by its own `sun` record (control: a theme without it gets Sahara's).
+  From release 1.27.0 it also holds the lit flank of the pale sands on paper:
+  in the light look, sunlit, it stands off the page seen through the glass.
   `render-shape` draws every glass shape as the app would, once with the
   drawn glass and once with the WebGL glass, and reads the layers back: no
   pixel of sand outside the glass, mid-run and through the Reset sweep; the
@@ -1729,11 +1737,23 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   glass; the two groups of sands under their headings, one stop for `Tab` and
   one run for the arrow keys (GROUPS); the awareness themes (release
   1.27.0): the line of cards and its words, each theme in one tap, one save
-  and one cross-fade, None, a sand or a frame changed by hand, the keys, a
+  and one cross-fade, None, a sand or a frame changed by hand, a
+  colour dragged in the well and `Hourglass.setTheme`, each of which ends the
+  theme and brings None into view on the line (a copy that leaves the line
+  where it was must fail), the keys, a
   reload whose first frames wear the theme already, the reset link (THEMES);
   This month under a set date, open and closed over a change of day, in months
-  with one theme, several and none (MONTH); a glass in the middle of its run,
-  through a reload, with Reduce Motion too (RUNNING); and a save with a theme
+  with one theme, several and none, and the cards' words, marks and order right
+  when Tune was left open under None over a change of day (a copy that looks at
+  the day only under This month must fail), a theme's own card kept in view as
+  another month's order moves it (a copy that leaves the line must fail) (MONTH); a glass in the middle of
+  its run, through a reload, with Reduce Motion too (RUNNING); a rest between
+  two rounds, a paused glass closed and opened again on another day, another
+  duration, and the app's return by the store app's shell (`shell.cameBack`),
+  `visibilitychange` and `pageshow`, each read in the tick of its call (BACK,
+  `--only back`, and with `--only running` too; a control for each); the
+  theme's name at the top at ten sizes of screen, whole in its pill and clear
+  of the buttons beside it; and a save with a theme
   opened by release 1.26.1 and back, and by way of the store app's shell
   (SAVES); `Hourglass.setTheme` as the material of old; reloads; and at
   320 px four sands and three finishes a row in both their groups; ACCENT (release 1.20.1): each
@@ -1862,8 +1882,10 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   is the control's, each control of a sheet brought to the middle of its
   tab first. The bars, also with the tilt button shown; Tune's four tabs
   with the breathing pattern's row, the ambience's level and its fade
-  shown (the version line, a button, among them); the Custom sheet's Close,
-  arrows and Set (its three steppers are
+  shown, and the awareness sands and frames unfolded (the version line, a
+  button, among them; from release 1.27.0 a run that misses those twenty, or a
+  style sheet that draws an awareness sand 40 px high, must fail); the Custom sheet's
+  Close, arrows and Set (its three steppers are
   left to the Custom sheet's own checks); the Patterns sheet. ENGINE: the
   sand engine's view, opened by the version line with three failed starts
   saved: its Close, "Try again" and "Copy the report" (without "Touch

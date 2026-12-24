@@ -349,7 +349,8 @@ the status bar's ink, and the colour behind the web view.
 
 The keys are the records of `app/settings.js`: 51 of them in 1.26.0, the
 last `hintTips`, the page's own note that the first launch's tips were
-shown ([Architecture](../architecture.md) lists them). The shell keeps the text
+shown; 52 in 1.27.0, the last `aware`, the awareness themes' card that is
+chosen ([Architecture](../architecture.md) lists them). The shell keeps the text
 and hands it back, unchanged, as `HourglassNative.settings` at the next
 launch (section 3), where the page uses it if it has lost its own. The
 shell may read a key from it (today's reads `chime`, `muted`, `volume` and
