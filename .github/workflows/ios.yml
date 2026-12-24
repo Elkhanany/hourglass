@@ -4,6 +4,12 @@
 # bundle fails here. It also runs once a week, because the runner's image changes under us, and
 # when asked (Actions, "iOS", "Run workflow").
 #
+# It runs twice, side by side, on two runner images: the legs of the matrix below. "macos-26" has
+# the Xcode the app is built with today, and an iOS 26 simulator. "xcode-27" is there because
+# uploads to the App Store need the iOS 27 SDK from April 2027: it shows on every pull request
+# whether the same sources still build and pass with it (#90), and what the web view of an iOS 27
+# simulator can do (#86). The app itself moves to Xcode 27 with #127.
+#
 # This is only the pull-request job. It uses no secret and no environment, so it runs for a
 # fork's pull request too. The signed release job comes with #83 and #84: it starts by hand or by
 # a tag, never from a pull request, and waits for an approval.
@@ -54,12 +60,45 @@ defaults:
 
 jobs:
   simulator:
-    name: Build and test in a simulator
-    # a standard runner, open to public repositories; never a -large or -xlarge one
-    runs-on: macos-26
-    timeout-minutes: 60
+    name: Build and test in a simulator (${{ matrix.image }})
+    strategy:
+      # each leg reports by itself: one that fails does not stop the other
+      fail-fast: false
+      matrix:
+        # image: the runner's label, and the leg's name in all it prints and keeps. A standard
+        #   runner, open to public repositories; never a -large or -xlarge one.
+        # xcode: one of the image's Xcodes, by its path and never the image's default.
+        # ios: the simulator's iOS version, in quotes (27.0 without them is the number 27), or ''
+        #   for the newest on the image.
+        # build-first: build before the simulator starts, in a step of its own.
+        # The rest are time limits.
+        include:
+          - image: macos-26
+            xcode: /Applications/Xcode_26.6.app
+            ios: ''
+            build-first: false
+            job-minutes: 60
+            boot-minutes: 10
+            test-minutes: 35
+          # Xcode 27.2 is the newest release on this image; its 27.3 is a release candidate. The
+          # simulator is not the newest there: iOS 27.1 has only an iPhone Duo, and one project
+          # reported that 27.2 did not start on this image. iOS 27.0 has ordinary iPhones and starts, but in December 2026 a started simulator kept the whole machine
+          # busy (github.com/actions/runner-images/issues/15553). So this leg builds first and has
+          # more time. The image keeps three versions of the simulators only: when 27.0 goes,
+          # "Choose a simulator" fails and lists what is there.
+          - image: xcode-27
+            xcode: /Applications/Xcode_27.2.app
+            ios: '27.0'
+            build-first: true
+            job-minutes: 120
+            boot-minutes: 20
+            test-minutes: 65
+    runs-on: ${{ matrix.image }}
+    timeout-minutes: ${{ matrix.job-minutes }}
     env:
-      XCODE: /Applications/Xcode_26.6.app
+      LEG: ${{ matrix.image }}
+      XCODE: ${{ matrix.xcode }}
+      IOS_VERSION: ${{ matrix.ios }}
       XCODEGEN_VERSION: 2.49.1
       XCODEGEN_SHA256: 85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b
       # everything the run keeps goes here, and is uploaded whole at the end
@@ -73,11 +112,11 @@ jobs:
           persist-credentials: false
 
       # An image holds several Xcodes, and a new image can drop one. Then this step fails and
-      # lists those that are there: change XCODE above.
+      # lists those that are there: change the leg's xcode above.
       - name: Select Xcode
         run: |
           if [ ! -d "$XCODE" ]; then
-            echo "::error file=.github/workflows/ios.yml::$XCODE is not on this image"
+            echo "::error file=.github/workflows/ios.yml::$LEG: $XCODE is not on this image"
             ls -d /Applications/Xcode*.app
             exit 1
           fi
@@ -86,12 +125,13 @@ jobs:
           xcodebuild -version
 
       # The web files and Version.xcconfig, into ios/build. Before XcodeGen, which needs both.
-      # Node is the image's own: the tool has no dependency and needs no exact version.
+      # Node is the image's own, 24 on both: the tool has no dependency and needs no exact version.
       - name: Stage the web files
         run: node tools/ios/stage.js --build ${{ github.run_number }}
 
       # The release zip, checked against its SHA-256 before anything in it runs. For a new
-      # version change both values above.
+      # version change both values above. The program is for arm64 too and asks for macOS 14 or
+      # later, so the one zip serves both images.
       - name: Install XcodeGen
         run: |
           mkdir -p "$RUNNER_TEMP/xcodegen"
@@ -105,14 +145,21 @@ jobs:
       - name: Generate the Xcode project
         run: xcodegen generate --spec ios/project.json
 
-      # No device name is written here, because a new image may drop it. Of the newest iOS runtime
-      # that has an iPhone, take the plain "iPhone <number>" with the highest number, or else
-      # the first iPhone. Its id goes to the next steps as SIMULATOR_ID.
+      # No device name is written here, because a new image may drop it. Without a version (the
+      # leg's ios is ''): of the newest iOS runtime that has an iPhone, take the plain "iPhone
+      # <number>" with the highest number, or else the first iPhone. With a version: the plain
+      # iPhone of that version, and nothing in its place, or the leg would test something else than
+      # it says. An iPhone Duo is not a plain one. Its id goes to the next steps as SIMULATOR_ID.
+      # check-ios runs this script on made-up lists of devices.
       - name: Choose a simulator
         run: |
           xcrun simctl list devices available -j > "$RUNNER_TEMP/devices.json"
           node - "$RUNNER_TEMP/devices.json" <<'JS'
           const fs = require('fs');
+          const leg = process.env.LEG, wanted = process.env.IOS_VERSION || '';
+          const stop = function (why) { console.log('::error::' + leg + ': ' + why); process.exit(1); };
+          const names = function (r) { return r.phones.map(function (d) { return d.name; }).join(', '); };
+          const plain = function (d) { const m = /^iPhone (\d+)$/.exec(d.name); return m ? Number(m[1]) : 0; };
           const devices = JSON.parse(fs.readFileSync(process.argv[2], 'utf8')).devices;
           const runtimes = Object.keys(devices).map(function (key) {
             const m = /\.iOS-(\d+)-(\d+)(?:-(\d+))?$/.exec(key);
@@ -124,23 +171,49 @@ jobs:
           runtimes.sort(function (a, b) {
             return b.version[0] - a.version[0] || b.version[1] - a.version[1] || b.version[2] - a.version[2];
           });
-          if (!runtimes.length) {
-            console.log('::error::no iPhone simulator on this image');
-            process.exit(1);
+          if (!runtimes.length) stop('no iPhone simulator on this image');
+          runtimes.forEach(function (r) { console.log('iOS ' + r.version.join('.') + ': ' + names(r)); });
+          console.log('Wanted: ' + (wanted ? 'the plain iPhone of iOS ' + wanted + ', the version this leg names' : 'the newest iOS with an iPhone, for this leg names no version'));
+          let from = runtimes;
+          if (wanted) {
+            if (!/^\d+\.\d+$/.test(wanted)) stop('"' + wanted + '" is not a version like 27.0');
+            from = runtimes.filter(function (r) { return r.version.slice(0, 2).join('.') === wanted; });
+            if (!from.length) stop('no iPhone simulator of iOS ' + wanted + ' on this image');
+            const has = from.map(names).join(', ');
+            from = from.filter(function (r) { return r.phones.some(plain); });
+            if (!from.length) stop('no plain iPhone of iOS ' + wanted + ' on this image, only ' + has);
           }
-          runtimes.forEach(function (r) {
-            console.log('iOS ' + r.version.join('.') + ': ' + r.phones.map(function (d) { return d.name; }).join(', '));
-          });
-          const plain = function (d) { const m = /^iPhone (\d+)$/.exec(d.name); return m ? Number(m[1]) : 0; };
-          const phone = runtimes[0].phones.slice().sort(function (a, b) { return plain(b) - plain(a); })[0];
-          console.log('Chosen: ' + phone.name + ', iOS ' + runtimes[0].version.join('.') + ', ' + phone.udid);
+          const phone = from[0].phones.slice().sort(function (a, b) { return plain(b) - plain(a); })[0];
+          console.log('Chosen: ' + phone.name + ', iOS ' + from[0].version.join('.') + ', ' + phone.udid + ' (' + leg + ')');
           fs.appendFileSync(process.env.GITHUB_ENV, 'SIMULATOR_ID=' + phone.udid + '\n');
           JS
+
+      # Only where the leg asks for it: on its image a started simulator slows everything else
+      # down, and the compiler most. It builds the same things in the same folder as the next step
+      # but one, which then finds them done and only tests. Its log and its errors are kept too.
+      - name: Build before the simulator starts
+        if: ${{ matrix.build-first }}
+        timeout-minutes: 20
+        run: |
+          mkdir -p "$RESULTS"
+          status=0
+          echo "::group::$LEG: xcodebuild build-for-testing, every line"
+          xcodebuild build-for-testing \
+            -project ios/Hourglass.xcodeproj \
+            -scheme Hourglass \
+            -destination "platform=iOS Simulator,id=$SIMULATOR_ID" \
+            -derivedDataPath ios/build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            2>&1 | tee "$RESULTS/build.log" || status=$?
+          echo "::endgroup::"
+          grep -E "(^|: )[[:space:]]*([Ff]atal )?error: |^\*\* .* \*\*" \
+            "$RESULTS/build.log" | awk '!seen[$0]++' | tee "$RESULTS/summary.txt" || true
+          exit $status
 
       # In a step of its own, so that a simulator that does not start is not taken for a broken
       # app. The first start on a fresh machine takes some minutes.
       - name: Start the simulator
-        timeout-minutes: 10
+        timeout-minutes: ${{ matrix.boot-minutes }}
         run: xcrun simctl bootstatus "$SIMULATOR_ID" -b
 
       # Unsigned: no certificate, no team. One simulator, no copies of it: the tests' own lines
@@ -156,13 +229,13 @@ jobs:
       # xcodebuild hands the tests what begins with TEST_RUNNER_, without those words. It takes that from
       # its environment: given as an argument it would be a build setting.
       - name: Build and test
-        timeout-minutes: 35
+        timeout-minutes: ${{ matrix.test-minutes }}
         env:
           TEST_RUNNER_HOURGLASS_FRESH: '1'
         run: |
           mkdir -p "$RESULTS"
           status=0
-          echo "::group::xcodebuild test, every line"
+          echo "::group::$LEG: xcodebuild test, every line"
           xcodebuild test \
             -project ios/Hourglass.xcodeproj \
             -scheme Hourglass \
@@ -185,9 +258,10 @@ jobs:
       - name: The probe's lines
         if: ${{ !cancelled() }}
         run: |
+          echo "On $LEG:"
           grep -h "HOURGLASS-PROBE" "$RESULTS/xcodebuild.log" || echo "No HOURGLASS-PROBE line: the tests did not get that far."
           if grep -q "HOURGLASS-PROBE a fresh simulator, by the job's word: no" "$RESULTS/xcodebuild.log"; then
-            echo "::warning file=.github/workflows/ios.yml::HOURGLASS_FRESH did not reach the tests: that the app asks for permission was not held"
+            echo "::warning file=.github/workflows/ios.yml::$LEG: HOURGLASS_FRESH did not reach the tests: that the app asks for permission was not held"
           fi
 
       # What the result bundle holds for a reader without a Mac: the pictures and the texts the
@@ -204,24 +278,25 @@ jobs:
             exit 0
           fi
           xcrun xcresulttool get test-results summary --path "$BUNDLE" > "$RESULTS/summary.json" \
-            || echo "::warning::the result bundle gave no summary"
+            || echo "::warning::$LEG: the result bundle gave no summary"
           all="$RUNNER_TEMP/attachments"
           xcrun xcresulttool export attachments --path "$BUNDLE" --output-path "$all" \
-            || echo "::warning::the attachments were not exported"
+            || echo "::warning::$LEG: the attachments were not exported"
           mkdir -p "$RESULTS/attachments"
           if [ -d "$all" ]; then
             find "$all" -type f \( -name '*.png' -o -name '*.jpg' -o -name '*.jpeg' -o -name '*.heic' \
               -o -name '*.txt' -o -name 'manifest.json' \) -exec cp {} "$RESULTS/attachments/" \; \
-              || echo "::warning::not every attachment was kept"
+              || echo "::warning::$LEG: not every attachment was kept"
           fi
           du -sh "$RESULTS" || true
 
-      # Also after a failure: that is when it is needed.
+      # Also after a failure: that is when it is needed. Under the leg's name: two legs cannot keep
+      # one name.
       - name: Keep the results
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ios-results
+          name: ios-results-${{ matrix.image }}
           path: ${{ env.RESULTS }}
           if-no-files-found: warn
           retention-days: 14
