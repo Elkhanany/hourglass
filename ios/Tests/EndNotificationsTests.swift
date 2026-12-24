@@ -47,8 +47,11 @@ final class EndNotificationsTests: XCTestCase {
         }
     }
 
-    /// The system itself: two notifications hours away are handed over, and taken back. Whether it
-    /// takes them without permission is for the log; that none is left afterwards is held.
+    /// The system itself: two notifications hours away are handed over, and taken back. With
+    /// permission both must wait until then. Without it the system answers as if it had taken them
+    /// and keeps none (seen in the simulator of iOS 26.5), so its answer alone says nothing: that is
+    /// why the shell asks for the permission's state before it schedules. That none is left
+    /// afterwards is held in every case.
     @MainActor
     func testNothingIsLeftAfterTheyAreTakenBack() throws {
         let center = UNUserNotificationCenter.current()
@@ -69,9 +72,15 @@ final class EndNotificationsTests: XCTestCase {
             Thread.sleep(forTimeInterval: 0.5)
             after = waiting(in: center)
         }
-        probe("notifications without a question asked: permission " + permission(in: center)
-            + ", the end's " + (isEndTaken ? "taken" : "refused") + ", waiting " + before.joined(separator: " "))
-        if isEndTaken { XCTAssertEqual(before, ["hourglass.glass.end", "hourglass.glass.phase.1"]) }
+        let allowed = permission(in: center)
+        probe("notifications handed to the system: permission " + allowed
+            + ", the end's " + (isEndTaken ? "taken" : "refused") + ", waiting " + (before.isEmpty ? "none" : before.joined(separator: " ")))
+        if allowed == "granted" {
+            XCTAssertTrue(isEndTaken, "with permission the system refused the end's")
+            XCTAssertEqual(before, ["hourglass.glass.end", "hourglass.glass.phase.1"])
+        } else if allowed == "not asked" || allowed == "denied" {
+            XCTAssertEqual(before, [], "without permission the system kept some")
+        }
         XCTAssertEqual(after, [], "left behind")
     }
 
