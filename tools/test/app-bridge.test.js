@@ -1000,7 +1000,7 @@ var CONTROLS = {
     { name: 'whose calls do less (wentAway nothing, cameBack neither the return, the look nor the sound, interruptionEnded nothing, quickAction a glass that runs on and takes any number)',
       checks: ['away', 'back', 'look', 'sound', 'interruption', 'quick', 'refused'], route: fault('app.js', [
         ['  function wentAway() { comeOrGo(true); return true; }\n', '  function wentAway() { return true; }\n'],
-        ['    comeOrGo(false);\n    if (settings.background === \'hours\') showLook();\n    audio._recover();\n    return true;\n', '    return true;\n'],
+        ['    comeOrGo(false);\n    if (settings.background === \'hours\') showLook();\n    awareStep(false);                                  // (This month: the day may have changed)\n    audio._recover();\n    return true;\n', '    return true;\n'],
         ['  function interruptionEnded() { audio._recover(); return true; }\n', '  function interruptionEnded() { return true; }\n'],
         ['    if (typeof ms !== \'number\' || !(ms >= 10000 && ms <= 5999000)) return false;\n', '    if (typeof ms !== \'number\') return false;\n'],
         ['    setDuration(ms, 0, 1, false);\n', '    setDuration(ms, 0, 1);\n']]) },
