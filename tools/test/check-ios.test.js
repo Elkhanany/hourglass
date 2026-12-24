@@ -32,7 +32,12 @@
  *  - quick actions: the spec has three Home Screen items, whose types the Swift table maps to the
  *    seconds of manifest.json's shortcuts, in their order; their titles are the plain durations; an
  *    item that opens the app is loaded at the origin with "?t=" and the seconds, and the scene takes
- *    the item in both ways it may come;
+ *    the item in both ways it may come; the screen that is opened with a glass keeps it for its first
+ *    load, which no unit test sees: a second screen would share the app's stored data;
+ *  - the order of the tests: the unit tests, the smoke test, which holds in the job that the system's
+ *    question about notifications comes at the first Start, and last the tests that need its answer;
+ *    the job (.github/workflows/ios.yml) tells the tests that its simulator is fresh, by the name they
+ *    read, and nothing but the app's own ask() asks;
  *  - origin: "app://hourglass/" in the one Swift constant and in docs/ios.md;
  *  - inspector: off by default, on in the Debug configuration alone;
  *  - files: nothing in ios/ but Swift sources, the spec, the privacy manifest, the asset
@@ -802,6 +807,7 @@ function quickProblems(tree) {
   if (!/\bconnectionOptions\.shortcutItem\.flatMap \{ QuickAction\.durationMs\(ofType: \$0\.type\) \}/.test(scene) || !/\bWebShell\(quickActionMs: quick\)/.test(scene)) out.push(SCENE + ' does not hand on an item that opens the app');
   if (!/\bfunc windowScene\(_ windowScene: UIWindowScene, performActionFor shortcutItem: UIApplicationShortcutItem,\s*completionHandler: @escaping \(Bool\) -> Void\) \{/.test(scene) || !/\bshell\.quickAction\(durationMs: durationMs\)/.test(scene)) out.push(SCENE + ' does not take an item with the app open');
   if (!/\bbridge\.quickAction\(durationMs: durationMs\)/.test(shell)) out.push('WebShell.swift does not tell the running page');
+  if (!/\bself\.waitingMs = quickActionMs\b/.test(shell)) out.push('WebShell.swift does not keep the glass it is opened with');
   return out;
 }
 rule('the quick actions: three items, of the seconds of manifest.json\'s shortcuts by the Swift table (' + Object.keys(quickTable(TREE) || {}).join(', ') + '), titled with their plain durations, taken with the app closed and open', quickProblems);
@@ -821,6 +827,7 @@ controls('a project', quickProblems, [
   ['that loads another query', edit(QUICK, '"?t=" +', '"?d=" +'), /does not make the address/],
   ['that does not read the item it is opened with', edit(SCENE, 'connectionOptions.shortcutItem', 'other.shortcutItem'), /an item that opens the app/],
   ['whose scene has a near miss of the system\'s function', edit(SCENE, 'performActionFor shortcutItem', 'performAction shortcutItem'), /with the app open/],
+  ['whose web view\'s screen forgets the item it is opened with', edit('ios/App/WebShell.swift', 'self.waitingMs = quickActionMs', 'self.waitingMs = nil'), /^WebShell\.swift does not keep the glass it is opened with$/],
   ['that does not tell the page', edit('ios/App/WebShell.swift', 'bridge.quickAction(', 'bridge.quick('), /does not tell the running page/]
 ]);
 
