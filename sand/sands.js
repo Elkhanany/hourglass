@@ -547,7 +547,7 @@
       glass: { tint: [250, 244, 236], smoke: 0.06 },
       glow: [240, 228, 210],
       ui: { accent: '#e9e2d6', accentInk: '#17140f', glow: '240, 228, 210', glowA: 0.17, orb: ['#ffffff', '#ece6dd', '#b3a99d'] },
-      sun: { key: 1, paper: 0.80, lift: 0, glints: 0.10, mica: 0.955 }
+      sun: { key: 1, paper: 0.70, lift: 0, glints: 0.10, mica: 0.955 }
     },
     // Deeper and redder than Amethyst.
     purple: {

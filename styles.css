@@ -391,8 +391,9 @@ button:focus-visible, input:focus-visible, .wheel:focus-visible {
   transition: background 0.2s, color 0.2s, transform 0.12s;
 }
 .chip:active { transform: scale(0.96); background: var(--raise-2); }
-/* A theme's name is longer than a sand's: in small letters, and on two lines where the bar has no room for one */
-.chip.theme { min-width: 0; margin-right: 8px; font-size: 12.5px; line-height: 1.15; letter-spacing: 0.01em; text-transform: none; text-align: left; }
+/* A theme's name is longer than a sand's: in small letters, and on two lines where the bar has no room for one. The
+   pill is never narrower than its longest word: under that the name would lie on the buttons beside it */
+.chip.theme { min-width: min-content; margin-right: 8px; font-size: 12.5px; line-height: 1.15; letter-spacing: 0.01em; text-transform: none; text-align: left; }
 .chip.theme .swatch { flex: none; }
 .chip .swatch {
   width: 14px; height: 14px; border-radius: 50%;
@@ -681,6 +682,7 @@ html[data-look="light"] #duration-row .pill-patterns.cur { color: var(--accent-t
   width: 100%; min-height: 44px; margin: 0 0 2px; padding: 0 6px; border-radius: 12px;
   font-size: 14px; text-align: left; color: var(--ink-2);
 }
+.fold:focus-visible { outline-offset: -2px; }     /* (the sheet's body would cut a ring drawn outside it at the sides) */
 .fold .ic { flex: none; width: 20px; height: 20px; stroke-width: 1.7; transition: transform 0.2s var(--ease); }
 .fold[aria-expanded="true"] .ic { transform: rotate(180deg); }
 .fold[aria-disabled="true"] { cursor: default; }
@@ -853,6 +855,12 @@ html[data-look="light"] .about-body:focus-visible, html[data-look="light"] .abou
   scrollbar-width: none;
 }
 .themes::-webkit-scrollbar { display: none; }
+/* (a mouse has no sideways swipe: with one, the line has a thin bar of its own to drag, in the page's quiet ink) */
+@media (hover: hover) and (pointer: fine) {
+  .themes { padding-bottom: 5px; scrollbar-width: thin; scrollbar-color: var(--ink-3) transparent; }
+  .themes::-webkit-scrollbar { display: block; height: 8px; }
+  .themes::-webkit-scrollbar-thumb { border-radius: 4px; background: var(--ink-3); }
+}
 .themes button {
   flex: none; display: flex; align-items: center; gap: 10px;
   min-height: 56px; padding: 8px 14px 8px 10px; border-radius: 16px;
@@ -1368,6 +1376,7 @@ html[data-look="light"] .about-link { color: var(--ink-3); }
 @media (orientation: landscape) and (max-height: 520px) {
   #hud-top { right: auto; width: 30%; padding-top: calc(var(--sat) + 8px); }
   #hud-bottom { left: auto; width: 44%; max-width: 400px; padding-bottom: calc(var(--sab) + 8px); }
+  .chip.theme { margin-right: 0; }          /* (the buttons begin where they do beside a sand's name: no further along than by the longest, Moonstone) */
   #readout { font-size: clamp(34px, 7vw, 54px); }
   #toast { bottom: calc(var(--sab) + 20px); left: 25%; }
   #tip { max-width: 26vw; }                 /* (between the readout and the controls, where the glass stands) */
@@ -1375,6 +1384,12 @@ html[data-look="light"] .about-link { color: var(--ink-3); }
   .sheet.tune { top: calc(var(--sat) + 28px); }
   /* beside the glass there is room for a sequence's phase line */
   #app.seq #status { position: static; width: auto; height: auto; margin-top: 6px; overflow: visible; clip-path: none; }
+}
+/* The longest theme's name, Melanoma and skin cancer (the only one in black sand), would take three lines, more than
+   the pill's height, on a phone on its side and on the narrowest ones: in smaller letters there, and with room for
+   "Melanoma and" on the first of two lines in any of the page's fonts */
+@media (max-width: 339px), (orientation: landscape) and (max-height: 520px) {
+  [data-theme="black"] .chip.theme { min-width: calc(7.3em + 37px); padding: 0 9px 0 8px; gap: 6px; font-size: 11px; }
 }
 @media (min-width: 760px) and (min-height: 700px) {
   #hud-bottom { padding-bottom: calc(var(--sab) + 22px); }
@@ -1471,6 +1486,22 @@ html[data-look="light"] button:focus-visible, html[data-look="light"] input:focu
 html[data-look="light"] .panel {
   box-shadow: inset 0 0 0 1px var(--hair), inset 0 1px 0 rgba(255, 255, 255, 0.7), 0 14px 40px rgba(60, 46, 28, 0.14);
 }
+/* White's accent is all but the paper's own colour: a thin quiet ring gives the Play button and the chosen pills
+   their edge, over the shading every sand's have (.act.primary and .pill, above: the same lists after the ring). In
+   the dark look the ring is there and clear, so that the lists match and nothing of the shading moves between the looks */
+html[data-theme="white"] { --edge-ring: transparent; }
+html[data-look="light"][data-theme="white"] { --edge-ring: color-mix(in srgb, var(--accent) 74%, #241f19); }
+html[data-theme="white"] .act.primary {
+  box-shadow:
+    inset 0 0 0 1px var(--edge-ring),
+    0 0 0 1px rgba(255, 255, 255, 0.10),
+    0 10px 28px rgba(var(--glow), 0.26),
+    inset 0 1px 0 rgba(255, 255, 255, 0.45),
+    inset 0 -8px 16px rgba(0, 0, 0, 0.14);
+}
+html[data-theme="white"] .pill[aria-checked="true"], html[data-theme="white"] .pill[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 1px var(--edge-ring), inset 0 1px 0 rgba(255, 255, 255, 0.4), inset 0 -6px 10px rgba(0, 0, 0, 0.10);
+}
 html[data-look="light"] .chip .swatch { box-shadow: 0 0 0 1px rgba(40, 32, 20, 0.18); }
 html[data-look="light"] #scrim { background: rgba(40, 34, 26, 0.28); }
 html[data-look="light"] #scrim.light { background: rgba(40, 34, 26, 0.08); }
@@ -1532,6 +1563,8 @@ html.look-fade {
   --deep: color-mix(in srgb, var(--accent) 36%, #241f19);                     /* the light look's --accent-text */
   --accent-text: color-mix(in srgb, var(--accent), var(--deep) var(--lp));  /* where the dark look has the accent itself */
 }
+html.look-fade[data-theme="white"] { --edge-ring: color-mix(in srgb, transparent, color-mix(in srgb, var(--accent) 74%, #241f19) var(--lp)); }   /* (the dark look's is clear) */
+html.look-fade[data-theme="white"] .pill[aria-checked="true"], html.look-fade[data-theme="white"] .pill[aria-pressed="true"] { transition-property: background, color, transform; }   /* (the ring goes with the fade, not after it) */
 html.look-fade { background: var(--edge); }
 html.look-fade body { background: var(--bg); }
 html.look-fade #ambient {

@@ -49,6 +49,14 @@
  *   SHIM     Hourglass.setTheme(id) is still the material of old: that sand over its own caps
  *   RELOAD   a sand, a finish and a custom colour come back after a reload
  *   NARROW   at 320 px: four sands a row in both groups, three finishes a row in both groups, every name whole, the well 44 px
+ *   PILL     each of the ten themes' names at the top, on a phone on its side and on narrow ones upright (with
+ *            the real-motion button and without): whole in its pill, at most two lines, clear of the button
+ *            beside it, the pill 44 px wide at least, and the buttons on the screen and no further along than a
+ *            sand's name puts them (#81)
+ *   BAR      with a mouse the line of theme cards has a bar of its own to drag; on a phone it has none, and
+ *            stands as high as its cards (#81); and the keyboard's ring round a fold's row is whole (#80)
+ *   EDGE     White's pale accent in the light look: a thin ring gives Play and the chosen pills their edge, on
+ *            the bar 1.6 to 2.2 : 1, with their shading as it was, and through the fade; no other sand has it (#79)
  *   ACCENT   each of the nineteen and a custom sand chosen in Tune, in both looks: the selected pill and
  *            the Start button wear that sand's own accent, and no two of the twenty are alike (at least
  *            10 apart, CIEDE2000: 1.20.0's black sand and lapis were golds 4.3 and 6.0 from sahara's)
@@ -995,6 +1003,178 @@ function narrowOk(m) {
            detail: js(m) };
 }
 
+/* ---- PILL ------------------------------------------------------------------------------------ */
+var PILL_AT = [{ w: 667, h: 375 }, { w: 844, h: 390, inset: 47 }, { w: 640, h: 400 }, { w: 320, h: 568 }, { w: 320, h: 568, motion: true },
+               { w: 360, h: 740 }, { w: 360, h: 740, motion: true }, { w: 375, h: 667 }, { w: 375, h: 667, motion: true }];
+/** The name at the top for a look put on through the app's own hook, at a size: the pill, its words and the buttons beside it. */
+async function pill(env, o) {
+  var t = await themePage(env, Object.assign({ viewport: { width: PILL_AT[0].w, height: PILL_AT[0].h } }, o || {}), {}), m = { at: [] };
+  try {
+    for (var i = 0; i < PILL_AT.length; i++) {
+      var a = PILL_AT[i];
+      await t.page.setViewportSize({ width: a.w, height: a.h });
+      m.at.push(await t.eval(function (q) {
+        var root = document.documentElement, W = window.Hourglass, P = window.HourglassPhysics, motion = document.getElementById('btn-motion');
+        root.style.setProperty('--sal', (q.a.inset || 0) + 'px'); root.style.setProperty('--sar', (q.a.inset || 0) + 'px');
+        motion.hidden = !q.a.motion;
+        function box(e) { return e.getBoundingClientRect(); }
+        function look() {
+          var name = document.getElementById('theme-name'), chip = document.getElementById('btn-theme'), r = document.createRange(), first = q.a.motion ? motion : document.getElementById('btn-look');
+          r.selectNodeContents(name);
+          var words = box(r), c = box(chip);
+          return { name: name.textContent, theme: chip.classList.contains('theme'), wide: c.width, clear: box(first).left - Math.max(words.right, c.right), inside: Math.min(words.top - c.top, c.bottom - words.bottom, words.left - c.left, c.right - words.right),
+                   lines: Math.round(words.height / parseFloat(getComputedStyle(name).lineHeight)), end: box(document.getElementById('btn-mute')).right };
+        }
+        var out = { at: q.a.w + 'x' + q.a.h + (q.a.inset ? ' in ' + q.a.inset : '') + (q.a.motion ? ' motion' : ''), side: q.a.w > q.a.h, room: q.a.w - (q.a.inset || 0), sand: 0, on: [] };
+        W.setAware('none');
+        P.SAND_ORDER.forEach(function (id) { W.setSand(id); out.sand = Math.max(out.sand, look().end); });
+        P.AWARENESS_ORDER.forEach(function (id) { W.setAware(id); out.on.push(look()); });
+        return out;
+      }, { a: a }));
+    }
+    m.errors = t.errors.slice();
+    return m;
+  } finally { await t.close(); }
+}
+function pillOk(m) {
+  var bad = [], names = {}, clear = 1e9, wide = 1e9, inside = 1e9, ends = [];
+  m.at.forEach(function (a) {
+    var far = 0;
+    a.on.forEach(function (x) {
+      names[x.name] = 1; clear = Math.min(clear, x.clear); wide = Math.min(wide, x.wide); inside = Math.min(inside, x.inside); far = Math.max(far, x.end);
+      var w = [];
+      if (!x.theme) w.push('not a theme\'s pill');
+      if (x.clear < -0.5) w.push((-x.clear).toFixed(0) + ' px over the button beside it');
+      if (x.inside < 0) w.push((-x.inside).toFixed(0) + ' px out of its pill');
+      if (x.lines > 2) w.push(x.lines + ' lines');
+      if (x.wide < 44) w.push('the pill ' + x.wide.toFixed(0) + ' px wide');
+      if (x.end > a.room) w.push('the buttons off the screen');
+      if (x.end > a.sand + 0.5) w.push('the buttons ' + (x.end - a.sand).toFixed(0) + ' px further along than beside a sand');
+      if (w.length) bad.push(a.at + ' ' + x.name + ': ' + w.join(', '));
+    });
+    if (a.side) ends.push(a.at + ' ' + far.toFixed(0) + ' (a sand ' + a.sand.toFixed(0) + ')');
+  });
+  if (Object.keys(names).length !== 10 || m.at.length !== PILL_AT.length) bad.push(Object.keys(names).length + ' names at ' + m.at.length + ' sizes');
+  return { ok: !bad.length && !m.errors.length, detail: (bad.length ? bad.length + ' wrong: ' + bad.slice(0, 4).join('; ') + '; ' : '') + 'least: ' + clear.toFixed(1) + ' px to the button, ' + inside.toFixed(1) + ' px inside the pill, the pill ' + wide.toFixed(0) +
+           ' px wide; the row\'s end on its side: ' + ends.join(', ') + ' ' + m.errors.slice(0, 2).join(' | ') };
+}
+
+/* ---- BAR ------------------------------------------------------------------------------------- */
+/** The line of cards in a window with a mouse (a browser of its own: the harness's pages are a phone's, and Playwright hides every scrollbar unless told not to) and on the phone. */
+async function bar(env, css) {
+  function line() {
+    var g = document.getElementById('themes'), s = getComputedStyle(g), c = g.children[0].getBoundingClientRect(), r = g.getBoundingClientRect(), was = g.scrollLeft;
+    return { fine: matchMedia('(hover: hover) and (pointer: fine)').matches, bar: g.offsetHeight - g.clientHeight, under: r.bottom - c.bottom, more: g.scrollWidth - g.clientWidth, left: was, x: r.left, y: r.bottom, w: r.width, over: s.overflowX };
+  }
+  var m = {}, routes = css ? [broken(env, 'styles.css', css)] : [];
+  var desk = await require('playwright').chromium.launch({ ignoreDefaultArgs: ['--hide-scrollbars'], args: ['--disable-webgl'] });
+  var ctx = await desk.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'block' });
+  try {
+    for (var i = 0; i < routes.length; i++) await ctx.route(routes[i].url, routes[i].handler);
+    var p = await ctx.newPage();
+    await p.goto(env.url);
+    await p.waitForFunction(function () { return window.Hourglass && document.querySelectorAll('#themes button').length === 12; });
+    await p.click('#btn-settings');
+    await tune.rest(p);
+    m.mouse = await p.evaluate(line);
+    // the bar taken by the mouse near its left end and drawn along: the line goes with it, and no card is chosen
+    await p.mouse.move(m.mouse.x + 30, m.mouse.y - Math.max(2, m.mouse.bar / 2));
+    await p.mouse.down(); await p.mouse.move(m.mouse.x + 130, m.mouse.y - 3, { steps: 5 }); await p.mouse.up();
+    await sleep(200);
+    m.drawn = (await p.evaluate(line)).left;
+    m.aware = await p.evaluate(function () { return document.querySelector('#themes [aria-checked="true"]').dataset.aware; });
+    // the keyboard's ring round the row that folds the awareness colours: how far it reaches past the sheet's body, which cuts what is outside it
+    await p.focus('#aware-open'); await p.keyboard.press('Shift+Tab'); await p.keyboard.press('Tab');
+    m.ring = await p.evaluate(function () {
+      var e = document.activeElement, s = getComputedStyle(e), r = e.getBoundingClientRect(), b = document.querySelector('#sheet-settings .sheet-body').getBoundingClientRect(), out = parseFloat(s.outlineOffset) + parseFloat(s.outlineWidth);
+      return { id: e.id, style: s.outlineStyle, past: Math.max(b.left - r.left, r.right - b.right) + out };
+    });
+  } finally { await desk.close(); }
+  var t = await themePage(env, { routes: routes }, {});
+  try { await tune.show(t, card('none')); m.phone = await t.eval(line); } finally { await t.close(); }
+  return m;
+}
+function barOk(m) {
+  return {
+    bar: { ok: m.mouse.fine && m.mouse.more > 400 && m.mouse.bar >= 6 && m.drawn > 100 && m.aware === 'none' && !m.phone.fine && m.phone.bar === 0 && m.phone.under === 0,
+           detail: 'with a mouse the bar is ' + m.mouse.bar + ' px high, and drawn 100 px along it takes the line ' + m.drawn.toFixed(0) + ' of ' + m.mouse.more + ' px (chosen: ' + m.aware + '); on a phone ' + m.phone.bar + ' px, ' + m.phone.under + ' px under the cards' },
+    ring: { ok: m.ring.id === 'aware-open' && m.ring.style === 'solid' && m.ring.past <= 0, detail: 'the ring round #' + m.ring.id + ' (' + m.ring.style + ') reaches ' + m.ring.past + ' px past the sheet\'s body' }
+  };
+}
+
+/* ---- EDGE ------------------------------------------------------------------------------------ */
+/** The shadows of Play, the chosen duration and a pressed Custom, for every sand on paper, against the dark look's; and White's edges on the screen. */
+async function edge(env, o) {
+  var t = await themePage(env, o, { sand: 'white', background: 'light' }), m = {};
+  try {
+    m.css = await t.eval(function () {
+      var root = document.documentElement, W = window.Hourglass, st = document.createElement('style'), out = { look: root.getAttribute('data-look'), other: [], n: 0 };
+      document.querySelector('.pill-custom').setAttribute('aria-pressed', 'true');
+      function read() { return ['.act.primary', '#durations .pill[aria-checked="true"]', '.pill-custom'].map(function (q) { return getComputedStyle(document.querySelector(q)).boxShadow; }); }
+      function both() { var a = read(), b; root.removeAttribute('data-look'); b = read(); root.setAttribute('data-look', 'light'); return { light: a, dark: b }; }
+      // with the pills' own transitions as they are: the fade put from its dark end to its light, and back, and its class taken off there, as the app does. What is read at once is where a transition would begin
+      root.classList.add('look-fade'); root.style.setProperty('--lk', '0');
+      st.textContent = '* { transition: none !important; }'; document.head.appendChild(st); read(); st.remove(); read();
+      root.style.setProperty('--lk', '1'); out.live1 = read();
+      root.style.setProperty('--lk', '0'); out.live0 = read();
+      root.classList.remove('look-fade'); root.style.removeProperty('--lk');
+      document.head.appendChild(st);
+      out.white = both();
+      // the fade between the looks, held at its ends: the dark look's shadows with a clear ring, and the light's
+      root.classList.add('look-fade');
+      root.style.setProperty('--lk', '0'); out.fade0 = read();
+      root.style.setProperty('--lk', '1'); out.fade1 = read();
+      root.classList.remove('look-fade'); root.style.removeProperty('--lk');
+      window.HourglassPhysics.SAND_ORDER.forEach(function (id) {
+        if (id === 'white') return;
+        W.setSand(id); var q = both(); if (id === 'moonstone') out.plain = q.dark; if (root.getAttribute('data-theme') === id) out.n++;
+        if (JSON.stringify(q.light) !== JSON.stringify(q.dark)) out.other.push(id);
+      });
+      W.setSand('white'); out.worn = root.getAttribute('data-theme');
+      return out;
+    });
+    await settle(t); await sleep(700);
+    var png = await t.page.screenshot();
+    m.px = await t.eval(function (b64) {
+      return new Promise(function (done, fail) {
+        var img = new Image();
+        img.onerror = function () { fail(new Error('the picture could not be read back')); };
+        img.onload = function () {
+          var c = document.createElement('canvas'), k = img.width / window.innerWidth; c.width = img.width; c.height = img.height;
+          var x = c.getContext('2d'); x.drawImage(img, 0, 0);
+          function lum(d, i) { return [0.2126, 0.7152, 0.0722].reduce(function (a, w, j) { var v = d[i + j] / 255; return a + w * (v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)); }, 0); }
+          done(['.act.primary', '#durations .pill[aria-checked="true"]', '.pill-custom'].map(function (q) {
+            // along the middle, from 5 px outside its left side to 3 px inside: the ground beside it, and the darkest pixel of its edge
+            var r = document.querySelector(q).getBoundingClientRect(), d = x.getImageData(Math.round((r.left - 5) * k), Math.round((r.top + r.height / 2) * k), Math.round(8 * k), 1).data, ground = lum(d, 0), least = 1, i;
+            for (i = Math.round(3 * k) * 4; i < d.length; i += 4) least = Math.min(least, lum(d, i));
+            return (ground + 0.05) / (least + 0.05);
+          }));
+        };
+        img.src = 'data:image/png;base64,' + b64;
+      });
+    }, png.toString('base64'));
+    m.errors = t.errors.slice();
+    return m;
+  } finally { await t.close(); }
+}
+function edgeOk(m) {
+  var c = m.css, bad = [], RING = / 0px 0px 0px 1px inset, /;
+  function plain(s) { return s.replace(/rgba\(\d+, \d+, \d+, 0\.26\)/, 'its glow'); }
+  function clear(r) { return !!r && / \/ 0\)$|, 0\)$/.test(r.colour); }
+  function ring(s) { var i = s.search(RING); return i < 0 ? null : { colour: s.slice(0, i), rest: s.slice(i).replace(RING, '') }; }
+  ['Play', 'the chosen duration', 'Custom'].forEach(function (n, i) {
+    var a = ring(c.white.light[i]), d = ring(c.white.dark[i]), f0 = ring(c.fade0[i]);
+    if (!clear(d) || plain(d.rest) !== plain(c.plain[i])) bad.push(n + ': in the dark look not a sand\'s shading and a clear ring: ' + c.white.dark[i]);
+    if (!a || !d || a.rest !== d.rest || clear(a)) bad.push(n + ': not the shading it has in the dark look and a ring to be seen: ' + c.white.light[i]);
+    if (c.live1[i] !== c.white.light[i] || c.live0[i] !== c.fade0[i]) bad.push(n + ': the ring does not go with the fade: ' + (c.live1[i] !== c.white.light[i] ? c.live1[i] : c.live0[i]));
+    if (c.fade1[i] !== c.white.light[i]) bad.push(n + ': at the fade\'s light end ' + c.fade1[i]);
+    if (!clear(f0) || !d || f0.rest !== d.rest) bad.push(n + ': at the fade\'s dark end ' + c.fade0[i]);
+    if (!(m.px[i] >= 1.6 && m.px[i] <= 2.2)) bad.push(n + ': its edge ' + m.px[i].toFixed(2) + ' : 1 on the bar');
+  });
+  if (c.other.length || c.n !== 18) bad.push('other sands with an edge of their own on paper: ' + (c.other.join() || 'none') + ' of ' + c.n);
+  return { ok: c.look === 'light' && c.worn === 'white' && !bad.length && !m.errors.length, detail: (bad.length ? bad.slice(0, 4).join('; ') + '; ' : '') + 'edges on the bar: Play ' + m.px[0].toFixed(2) + ', the chosen duration ' + m.px[1].toFixed(2) + ', Custom ' + m.px[2].toFixed(2) + ' : 1 ' + m.errors.slice(0, 2).join(' | ') };
+}
+
 /* ---- ACCENT (1.20.1) ------------------------------------------------------------------------ */
 var CUSTOM_ACCENT = '#b5522e';             // a terracotta: a custom sand of its own, like none of the nineteen
 var ACCENT_APART = 10;                     // CIEDE2000, the least between any two sands' accents
@@ -1295,6 +1475,40 @@ function fadeSandOk(m) {
       await control('NARROW: a style sheet that keeps five sands a row on the narrowest phones', null, function () {
         return narrow(env, { routes: [broken(env, 'styles.css', swap('@media (max-width: 339px) { .sands { grid-template-columns: repeat(4, 1fr); } }', ''))] });
       }, narrowOk);
+    }
+    if (wanted('pill')) {
+      var pl = pillOk(await pill(env));
+      s.check('PILL: the ten themes\' names at the top at 667 x 375, 844 x 390 with 47 px at each side and 640 x 400, and at 320, 360 and 375 px upright with the real-motion button and without: in the pill, two lines at most, clear of the button beside it, the pill 44 px wide or more, the buttons on the screen and no further along than the widest sand\'s name puts them', pl.ok, pl.detail);
+      await control('PILL: a style sheet that lets the pill shrink under its words', null, function () {
+        return pill(env, { routes: [broken(env, 'styles.css', swap('.chip.theme { min-width: min-content;', '.chip.theme { min-width: 0;'))] });
+      }, pillOk);
+      await control('PILL: a style sheet without the longest name\'s own rule', null, function () {
+        return pill(env, { routes: [broken(env, 'styles.css', swap('  [data-theme="black"] .chip.theme {', '  [data-theme="none"] .chip.theme {'))] });
+      }, pillOk);
+    }
+    if (wanted('bar')) {
+      var br = barOk(await bar(env));
+      s.check('BAR: with a mouse the line of theme cards has a bar of its own that draws it along, choosing nothing; on a phone there is none and no room is taken for it', br.bar.ok, br.bar.detail);
+      await control('BAR: a style sheet that hides the bar from a mouse too', 'bar', function () {
+        return bar(env, add('.themes { scrollbar-width: none !important; } .themes::-webkit-scrollbar { display: none !important; }'));
+      }, barOk);
+      s.check('BAR: ... and the keyboard\'s ring round the row that folds the awareness colours is whole, inside the sheet\'s body', br.ring.ok, br.ring.detail);
+      await control('BAR: a style sheet that draws that ring outside the row', 'ring', function () {
+        return bar(env, swap('.fold:focus-visible { outline-offset: -2px; }', ''));
+      }, barOk);
+    }
+    if (wanted('edge')) {
+      var ed = edgeOk(await edge(env));
+      s.check('EDGE: in the light look White\'s Play button, chosen duration and pressed Custom have an edge 1.6 to 2.2 : 1 on the bar, a ring over the shading every sand\'s have, clear in the dark look; in the fade between the looks it comes in from nothing and goes with the fade; the other eighteen sands\' are as in the dark look', ed.ok, ed.detail);
+      await control('EDGE: a style sheet without the ring', null, function () {
+        return edge(env, { routes: [broken(env, 'styles.css', function (c) { return c.replace(/\n\s*inset 0 0 0 1px var\(--edge-ring\),/, '').replace('inset 0 0 0 1px var(--edge-ring), ', ''); })] });
+      }, edgeOk);
+      await control('EDGE: a style sheet whose ring is there at once when the fade begins', null, function () {
+        return edge(env, { routes: [broken(env, 'styles.css', swap('color-mix(in srgb, transparent, color-mix(in srgb, var(--accent) 74%, #241f19) var(--lp))', 'color-mix(in srgb, var(--accent) 74%, #241f19)'))] });
+      }, edgeOk);
+      await control('EDGE: a style sheet whose pills come to their ring in a time of their own, after the fade', null, function () {
+        return edge(env, { routes: [broken(env, 'styles.css', swap('{ transition-property: background, color, transform; }', '{ }'))] });
+      }, edgeOk);
     }
   } catch (e) {
     s.check('the suite ran to its end', false, String(e && e.stack || e).split('\n').slice(0, 4).join(' '));

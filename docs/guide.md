@@ -551,7 +551,8 @@ They are colours to have in the glass, and nothing more: the app says a name,
 a colour and a month.
 
 The cards are in one line at the top of Tune's Sand tab; swipe it sideways to
-see them all. On a keyboard the arrow keys, `Home` and `End` go along it.
+see them all, or with a mouse drag the thin bar under it. On a keyboard the
+arrow keys, `Home` and `End` go along it.
 
 - **A theme**: tap its card. The sand, the frame (a band of the colour inlaid
   in its caps and posts) and the glow change together, and its name stands at
