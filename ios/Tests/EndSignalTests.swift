@@ -327,4 +327,63 @@ final class EndSignalTests: XCTestCase {
         XCTAssertEqual(signal.cameBack(), end)
         XCTAssertEqual(system.waiting, [])
     }
+
+    // MARK: Whether the bowl is heard
+
+    /// The settings are those of the moment the app goes away, whatever they were at the start of the glass.
+    @MainActor
+    func testTheSoundFollowsTheSettingsAsTheAppGoesAway() throws {
+        let (signal, system, world) = make()
+        signal.keep(try session("running", endsAt: world.start + 60_000))
+        signal.wentAway {}
+        XCTAssertEqual(system.waiting.map { $0.sound }, ["bowl.wav"], "with no settings told, as the app comes")
+        XCTAssertNil(signal.cameBack())
+        signal.keep(bowlIsHeard: false)
+        XCTAssertEqual(system.waiting, [], "nothing is scheduled while the app is on the screen")
+        signal.wentAway {}
+        XCTAssertEqual(system.waiting.map { $0.at }, [world.start + 60_000], "it is still shown")
+        XCTAssertEqual(system.waiting.map { $0.sound }, [nil])
+        XCTAssertNil(signal.cameBack())
+        signal.keep(bowlIsHeard: true)
+        signal.wentAway {}
+        XCTAssertEqual(system.waiting.map { $0.sound }, ["bowl.wav"])
+    }
+
+    /// Settings that come only after the app went away still count, as long as the notification waits. The end's
+    /// is left alone once the page keeps silent for it, and none is made for a glass that has no end.
+    @MainActor
+    func testSettingsThatComeLateStillCount() throws {
+        let (signal, system, world) = make()
+        let end = world.start + 60_000
+        signal.keep(try session("running", endsAt: end))
+        signal.wentAway {}
+        signal.keep(bowlIsHeard: false)
+        XCTAssertEqual(system.waiting.map { $0.sound }, [nil])
+        XCTAssertEqual(system.waiting.map { $0.at }, [end])
+        world.pass(59_100)
+        XCTAssertEqual(world.told, [end])
+        signal.keep(bowlIsHeard: true)
+        XCTAssertEqual(system.waiting.map { $0.at }, [end], "a moment before the end it must not be withdrawn")
+        XCTAssertEqual(system.waiting.map { $0.sound }, [nil])
+
+        let (other, idle, _) = make()
+        other.keep(try session("paused"))
+        other.wentAway {}
+        other.keep(bowlIsHeard: false)
+        XCTAssertEqual(idle.waiting, [])
+    }
+
+    /// Back in the last second the notification stays, and is the one that was made: without a sound.
+    @MainActor
+    func testOneThatStaysOnTheWayBackKeepsItsSilence() throws {
+        let (signal, system, world) = make()
+        let end = world.start + 5000
+        signal.keep(bowlIsHeard: false)
+        signal.keep(try session("running", endsAt: end))
+        signal.wentAway {}
+        world.pass(4500)
+        XCTAssertEqual(signal.cameBack(), end)
+        XCTAssertEqual(system.waiting.map { $0.at }, [end])
+        XCTAssertEqual(system.waiting.map { $0.sound }, [nil])
+    }
 }

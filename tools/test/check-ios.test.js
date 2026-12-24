@@ -51,8 +51,8 @@
  *    they are the ones the tool made, by the hashes it prints. (Rendering them again needs a
  *    browser, so it is not done here: node tools/render-bowl.js --check.) The names the notifications
  *    ask for (EndSchedule.swift) are those two, the end's and the soft one: a wrong name is no error on
- *    the phone, only another sound. And a request is given the sound of its name, not the system's.
- *    The soft bowl's file is quieter than the other by as much as
+ *    the phone, only another sound. And a request is given the sound of its name, not the system's, and
+ *    none where its notice has none. The soft bowl's file is quieter than the other by as much as
  *    chime() in sound/audio.js makes it in the app;
  *  - whether the bowl is heard: the shell (BowlSettings.swift) reads the four settings that ringsHeard()
  *    in app.js asks, by their names, with the defaults and the checks of app/settings.js, and asks the
@@ -1160,12 +1160,13 @@ var REQUESTS = 'ios/App/EndNotifications.swift';
 function requestSoundProblems(tree) {
   var code = has(tree, REQUESTS) ? swift(tree[REQUESTS]).code : '', out = [];
   if (!same(code.match(/\bcontent\.sound\s*=[^\n]*/g), ['content.sound = sound(notice.sound)'])) out.push(REQUESTS + ' does not give a request the sound of its notice');
-  if (!/\bfunc sound\(_ file: String\) -> UNNotificationSound \{\s*return isInTheBundle\(file\) \? UNNotificationSound\(named: UNNotificationSoundName\(rawValue: file\)\) : UNNotificationSound\.default\s*\}/.test(code)) out.push(REQUESTS + ' does not make a sound of the file\'s name');
+  if (!/\bfunc sound\(_ file: String\?\) -> UNNotificationSound\? \{\s*guard let file = file else \{ return nil \}\s*return isInTheBundle\(file\) \? UNNotificationSound\(named: UNNotificationSoundName\(rawValue: file\)\) : UNNotificationSound\.default\s*\}/.test(code)) out.push(REQUESTS + ' does not make a sound of the file\'s name');
   return out;
 }
-rule('... and a request carries the sound of that name, the system\'s own only where the file is missing', requestSoundProblems);
+rule('... and a request carries the sound of that name, the system\'s own only where the file is missing, and none where the notice has none', requestSoundProblems);
 controls('a request', requestSoundProblems, [
   ['with the system\'s sound', edit(REQUESTS, 'content.sound = sound(notice.sound)', 'content.sound = .default'), /does not give a request the sound of its notice$/],
+  ['with the system\'s sound where the notice has none', edit(REQUESTS, 'guard let file = file else { return nil }', 'guard let file = file else { return .default }'), /does not make a sound of the file's name$/],
   ['with no sound', edit(REQUESTS, 'content.sound = sound(notice.sound)', ''), /does not give a request the sound of its notice$/],
   ['whose sound is always the system\'s', edit(REQUESTS, /return isInTheBundle\(file\) \?[^\n]*/, 'return UNNotificationSound.default'), /does not make a sound of the file's name$/],
   ['whose sound is the system\'s where the file is there', edit(REQUESTS, 'return isInTheBundle(file) ?', 'return !isInTheBundle(file) ?'), /does not make a sound of the file's name$/]

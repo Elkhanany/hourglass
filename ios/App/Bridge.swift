@@ -28,6 +28,7 @@ final class Bridge: NSObject, WKScriptMessageHandler {
         self.endSignal = signal
         self.haptics = haptics ?? Haptics()
         super.init()
+        signal.keep(bowlIsHeard: BowlSettings.isHeard(in: settings.kept))
         signal.onEndNear = { [weak self] at in self?.call(.endSignalled(at: at)) }
     }
 
@@ -66,6 +67,7 @@ final class Bridge: NSObject, WKScriptMessageHandler {
             onLook?(look)
         case .settings(let json):
             settings.keep(json)
+            endSignal.keep(bowlIsHeard: BowlSettings.isHeard(in: json))
             setNativeMode()
         }
     }
