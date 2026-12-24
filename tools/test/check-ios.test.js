@@ -53,7 +53,11 @@
  *    ask for (EndSchedule.swift) are those two, the end's and the soft one: a wrong name is no error on
  *    the phone, only another sound. And a request is given the sound of its name, not the system's.
  *    The soft bowl's file is quieter than the other by as much as
- *    chime() in sound/audio.js makes it in the app.
+ *    chime() in sound/audio.js makes it in the app;
+ *  - whether the bowl is heard: the shell (BowlSettings.swift) reads the four settings that ringsHeard()
+ *    in app.js asks, by their names, with the defaults and the checks of app/settings.js, and asks the
+ *    same of them; and the table of its unit test (BowlSettingsTests.swift) is given to the page's own
+ *    store and rule, which must answer every row alike.
  * The Swift sources are scanned, not parsed: comments and strings are told from code, and the
  * rest is a search for the forms the sources use. A form that a rule cannot read is a failure.
  * Each rule has its controls: a copy that breaks it must fail, with that rule's own words.
@@ -98,7 +102,7 @@ function worker(src) {
 var SPEC = 'ios/project.json', PRIVACY = 'ios/App/PrivacyInfo.xcprivacy', DOC = 'docs/ios.md', NOTICES = 'realsand/LICENSES.md', JOB = '.github/workflows/ios.yml';
 var WORKER = worker(read('sw.js'));
 var TREE = { 'app.js': read('app.js'), 'index.html': read('index.html'), 'styles.css': read('styles.css'), 'manifest.json': read('manifest.json'),
-  'sound/audio.js': read('sound/audio.js') };
+  'app/settings.js': read('app/settings.js'), 'sound/audio.js': read('sound/audio.js') };
 TREE[DOC] = read(DOC);
 TREE[JOB] = read(JOB);
 TREE[NOTICES] = read(NOTICES);
@@ -1165,6 +1169,87 @@ controls('a request', requestSoundProblems, [
   ['with no sound', edit(REQUESTS, 'content.sound = sound(notice.sound)', ''), /does not give a request the sound of its notice$/],
   ['whose sound is always the system\'s', edit(REQUESTS, /return isInTheBundle\(file\) \?[^\n]*/, 'return UNNotificationSound.default'), /does not make a sound of the file's name$/],
   ['whose sound is the system\'s where the file is there', edit(REQUESTS, 'return isInTheBundle(file) ?', 'return !isInTheBundle(file) ?'), /does not make a sound of the file's name$/]
+]);
+
+/* ---- 10b. whether the bowl is heard: the page's rule, in Swift ---- */
+var HEARD = 'ios/App/BowlSettings.swift', HEARD_TESTS = 'ios/Tests/BowlSettingsTests.swift', STORE = 'app/settings.js';
+/** The page's store, made here from its source; null where it does not run. */
+function storeOf(tree) {
+  var ctx = {};
+  try { vm.runInNewContext(tree[STORE], ctx); } catch (e) { return null; }
+  return ctx.HourglassSettings ? ctx.HourglassSettings : null;
+}
+/** What a rule asks, from its one line, a && b && ...: ['chime', '!muted', 'volume > 0', ...], `of` taken off each name; null without the line. */
+function terms(code, re, of) {
+  var m = re.exec(code);
+  return m ? m[1].split('&&').map(function (t) { return t.trim().replace(/^!!/, '').replace(of, ''); }) : null;
+}
+var RINGS = /\bfunction ringsHeard\(\) \{\s*return ([^;{}]+);\s*\}/;
+function heardProblems(tree) {
+  var out = [], store = storeOf(tree), page = terms(blank(tree['app.js']).code, RINGS, 'settings.');
+  var swiftCode = has(tree, HEARD) ? swift(tree[HEARD]).code : '', shell = terms(swiftCode, /\bvar isHeard: Bool \{\s*return ([^;{}]+?)\s*\}/, '');
+  if (!page) out.push('app.js has no ringsHeard() of one line this check can read');
+  if (!shell) out.push(HEARD + ' has no isHeard of one line this check can read');
+  if (!store) return out.concat(STORE + ' does not run here');
+  if (page && shell && !same(page, shell)) out.push('the page rings its bowl for ' + page.join(' && ') + ', the shell for ' + shell.join(' && '));
+  // what the shell reads: each `var` with a default, its line that reads it, its check
+  var vars = {}, re = /\n    var (\w+) = ([\w.]+)(?=\n)/g, m;
+  while ((m = re.exec(swiftCode))) vars[m[1]] = m[2];
+  var asked = (page || []).map(function (t) { return (/\w+/.exec(t) || [''])[0]; }), cases = /\bcase ([\w, ]+)/.exec(swiftCode);
+  if (!same(Object.keys(vars).sort(), asked.slice().sort())) out.push('the page asks ' + asked.join(', ') + ', ' + HEARD + ' has ' + Object.keys(vars).join(', '));
+  if (!cases || !same(cases[1].split(/,\s*/).sort(), Object.keys(vars).sort())) out.push(HEARD + ' does not read its settings by their own names');
+  Object.keys(vars).forEach(function (k) {
+    var r = Array.prototype.filter.call(store.RECORDS, function (x) { return x.id === k; })[0], type = r && { boolean: 'Bool', number: 'Double' }[typeof r.default];
+    if (!r) { out.push(STORE + ' has no record "' + k + '"'); return; }
+    if (vars[k] !== String(r.default) && !(type === 'Double' && +vars[k] === r.default)) out.push('the default of ' + k + ' is ' + r.default + ' in the page, ' + vars[k] + ' in the shell');
+    var reads = new RegExp('if let value = try\\? kept\\.decode\\(' + type + '\\.self, forKey: \\.' + k + '\\)(, BowlSettings\\.bowlLevels\\.contains\\(value\\))? \\{ ' + k + ' = value \\}').exec(swiftCode);
+    if (!reads) out.push(HEARD + ' does not read ' + k + ' as the page\'s ' + typeof r.default);
+    else if (!!r.valid !== !!reads[1]) out.push(k + ' is ' + (r.valid ? '' : 'not ') + 'checked in the page, and ' + (reads[1] ? '' : 'not ') + 'in the shell');
+    else if (r.valid) {
+      var range = /\bstatic let bowlLevels = ([\d.]+)\.\.\.([\d.]+)(?=\n)/.exec(swiftCode);
+      if (!range || ![-1, -0.001, 0, 0.001, 0.5, 1, 1.5, 1.999, 2, 2.001, 3, 50, 100].every(function (v) { return !!r.valid(v) === (v >= +range[1] && v <= +range[2]); })) out.push('the range of ' + k + ' is not the page\'s');
+    }
+  });
+  return out;
+}
+rule('whether the bowl is heard: the shell asks what ringsHeard() in app.js asks (' + (terms(blank(TREE['app.js']).code, RINGS, 'settings.') || []).join(' && ') + ') of the same settings, with the names, the types, the defaults and the checks of ' + STORE, heardProblems);
+controls('one side changed alone', heardProblems, [
+  ['a condition added in app.js', edit('app.js', "settings.volume > 0 && settings.bowlLevel > 0; }", "settings.volume > 0 && settings.bowlLevel > 0 && settings.silentRing; }"), /^the page rings its bowl for .*silentRing|^the page asks .*silentRing/],
+  ['a condition left out in app.js', edit('app.js', 'return !!settings.chime && !settings.muted &&', 'return !!settings.chime &&'), /^the page rings its bowl for chime && volume|^the page asks chime, volume/],
+  ['a level compared otherwise in app.js', edit('app.js', 'settings.volume > 0 && settings.bowlLevel > 0; }', 'settings.volume > 0.1 && settings.bowlLevel > 0; }'), /^the page rings its bowl for .*volume > 0\.1/],
+  ['ringsHeard() in another form', edit('app.js', 'function ringsHeard() { return', 'function ringsHeard() { if (silent) return false; return'), /no ringsHeard\(\) of one line|^the page asks/],
+  ['a record renamed', edit(STORE, "{ id: 'muted',", "{ id: 'mute',"), /has no record "muted"/],
+  ['a default changed in the page', edit(STORE, "{ id: 'chime', default: true }", "{ id: 'chime', default: false }"), /^the default of chime is false in the page, true in the shell/],
+  ['a default changed in Swift', edit(HEARD, 'var volume = 0.8', 'var volume = 0.0'), /^the default of volume is 0\.8 in the page, 0\.0 in the shell/],
+  ['a record given a check in the page', edit(STORE, "{ id: 'volume', default: 0.8 }", "{ id: 'volume', default: 0.8, valid: function (v) { return v >= 0 && v <= 1; } }"), /^volume is checked in the page, and not in the shell/],
+  ['a range changed in the page', edit(STORE, 'return v >= 0 && v <= 2; }', 'return v >= 0 && v <= 1; }'), /^the range of bowlLevel is not/],
+  ['the check left out in Swift', edit(HEARD, ', BowlSettings.bowlLevels.contains(value)', ''), /^bowlLevel is checked in the page, and not in the shell/],
+  ['a setting read as another type in Swift', edit(HEARD, 'decode(Bool.self, forKey: .muted)', 'decode(Double.self, forKey: .muted)'), /does not read muted as the page's boolean/],
+  ['a setting read by another name in Swift', edit(HEARD, 'case chime, muted, volume, bowlLevel', 'case chime, muted, volume, bowlLevel = "bowl"'), /does not read its settings by their own names/],
+  ['the mute not asked in Swift', edit(HEARD, 'return chime && !muted &&', 'return chime &&'), /^the page rings its bowl for .*, the shell for chime && volume/]
+]);
+/** The unit test's table, each row a text and whether the bowl is heard: what the page makes of the same text. */
+function heardTable(tree) {
+  var out = [], re = /\n +\(#"(.*)"#, (true|false)\)(?=,?\n)/g, m;
+  while (has(tree, HEARD_TESTS) && (m = re.exec(tree[HEARD_TESTS]))) out.push([m[1], m[2] === 'true']);
+  return out;
+}
+function heardTableProblems(tree) {
+  var rows = heardTable(tree), store = storeOf(tree), rings = RINGS.exec(tree['app.js']);
+  if (rows.length < 20 || rows.length !== (tree[HEARD_TESTS] || '').split('(#"').length - 1) return [HEARD_TESTS + ' has a table this check cannot read'];
+  if (!store || !rings) return ['the page\'s store or its ringsHeard() cannot be tried here'];
+  return rows.filter(function (r) {
+    var reg = { themes: {}, sands: {}, finishes: {}, shapes: {}, finishOf: function () { return ''; } };
+    var settings = store.load({ getItem: function () { return r[0]; } }, '', reg);
+    return vm.runInNewContext('!!(' + rings[1] + ')', { settings: settings }) !== r[1];
+  }).map(function (r) { return 'the page ' + (r[1] ? 'does not ring' : 'rings') + ' its bowl by ' + r[0]; });
+}
+rule('... and the page\'s own store and rule say the same as the table of its unit test: ' + heardTable(TREE).length + ' texts, with settings that are missing, of another type and out of range', heardTableProblems);
+controls('a table', heardTableProblems, [
+  ['with a wrong answer', edit(HEARD_TESTS, '(#"{"muted":1}"#, true)', '(#"{"muted":1}"#, false)'), /^the page rings its bowl by \{"muted":1\}$/],
+  ['beside a page that takes a mute of any type', edit(STORE, 'if (typeof saved[r.id] === typeof r.default) values', 'values'), /^the page (?:does not ring|rings) its bowl by/],
+  ['beside a new version of the settings that sets the mute', edit(STORE, '{ v: 3, run: function (values) {', '{ v: 3, run: function (values) { values.muted = true;'), /^the page does not ring its bowl by/],
+  ['with a row in another form', edit(HEARD_TESTS, '(#"{"volume":0}"#, false)', '(#"{"volume":0}"#, !true)'), /cannot read$/]
 ]);
 
 /* ---- 11. the order of the tests, and the job's word that its simulator is fresh ---- */
