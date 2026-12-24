@@ -228,7 +228,8 @@ async function nativeCase(env, routes) {
   var t = await env.open(opts({ routes: routes, native: given }));
   try {
     await sleep(300);
-    var a = await t.eval(function (tb) {
+    var a = await t.eval(function (made) {   // (the table is made in the page: an array sent there would lose its fields)
+      var tb = new Function('return (' + made + ')();')();
       var Hg = window.Hourglass, n = Hg.native, was = JSON.stringify(window.HourglassNative), o = { native: n, frozen: !!n && Object.isFrozen(n), same: false, wrong: [] };
       // the page's own readNative, taken from the app.js it was served, on each object of the table
       return fetch('./app.js').then(function (r) { return r.text(); }).then(function (src) {
@@ -248,7 +249,7 @@ async function nativeCase(env, routes) {
         o.n = tb.refused.length + 2; o.m = tb.taken.length;
         return o;
       });
-    }, nativeTable());
+    }, String(nativeTable));
     var want = { contract: 1, platform: 'ios', version: '1.25.0', build: '42', osBuild: '23B85', settings: text };
     out.read = res('NATIVE: the native mode object the shell set is read at the launch: its six fields as given (the settings as their text), frozen, a field the contract does not name left out, the shell\'s own object untouched',
       j(a.native) === j(want) && a.frozen && a.same && t.errors.length === 0, j(a.native) + (a.frozen ? ', frozen' : ', NOT frozen') + (t.errors.length ? '; ' + t.errors.join(' | ') : ''));

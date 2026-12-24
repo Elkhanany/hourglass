@@ -37,7 +37,7 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   last lines of `index.html`; an object with one field wrong is none. Those
   last lines test the object themselves, `app.js` not being there to ask:
   their test and `app.js`'s `readNative()` must give the same answer, the
-  table's, for every object of `lib/native-table.js` (46 damaged, 7
+  table's, for every object of `lib/native-table.js` (47 damaged, 7
   sound, among them each field at the limit of its length and one past it),
   for one with a getter that throws and for none at all; a copy of
   the page whose test leaves one field out must differ on just those

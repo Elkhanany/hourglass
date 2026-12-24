@@ -23,7 +23,7 @@ function nativeTable() {
   var good = { contract: 1, platform: 'ios', version: '1.25.0', build: '42' };
   function withField(k, v) { var o = {}, q; for (q in good) o[q] = good[q]; if (v === undefined) delete o[k]; else o[k] = v; return o; }
   var refused = [
-    ['a string', 'ios'], ['a number', 42], ['null', null], ['an array', [1]], ['an empty object', {}],
+    ['a string', 'ios'], ['a number', 42], ['null', null], ['an array', [1]], ['an array that has the fields', Object.assign([], good)], ['an empty object', {}],
     ['no contract', withField('contract')], ['contract "1"', withField('contract', '1')], ['contract 1.5', withField('contract', 1.5)],
     ['contract 0', withField('contract', 0)], ['contract -1', withField('contract', -1)], ['contract 10000', withField('contract', 10000)],
     ['no platform', withField('platform')], ['platform "iOS"', withField('platform', 'iOS')], ['platform "i"', withField('platform', 'i')],

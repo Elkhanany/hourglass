@@ -467,7 +467,7 @@ check(keptBad.n > TABLE.refused.length + TABLE.taken.length + 30 && keptBad.bad.
   keptBad.n + ' objects: the table\'s, and those without settings once more with sound ones)', keptBad.bad.slice(0, 4).join(' | '));
 // controls: a copy that leaves out any one field's test, and one with any one limit moved
 var KEPT_FIELDS = [
-  ['the kind of object', "plain.call(n) === '[object Object]' &&"],
+  ['the kind of object', "plain.call(n) === '[object Object]' &&", 'true &&'],   // (the first after the `return`: with nothing in its place the line would end there, and give undefined)
   ['the contract', "typeof n.contract === 'number' && n.contract === Math.floor(n.contract) && n.contract >= 1 && n.contract <= 9999 &&"],
   ['the platform', "typeof n.platform === 'string' && /^[a-z][a-z0-9]{1,15}$/.test(n.platform) &&"],
   ['the version', "typeof n.version === 'string' && /^\\d{1,4}(\\.\\d{1,4}){0,2}$/.test(n.version) &&"],
@@ -475,7 +475,7 @@ var KEPT_FIELDS = [
   ['the osBuild', "(k === undefined || k === null || (typeof k === 'string' && /^[0-9A-Za-z]{1,16}$/.test(k))) &&"],
   ['the settings\' type', "typeof t === 'string' && "], ['the settings\' length', 't.length <= 100000 && '],
   ['what the settings\' text is', " && plain.call(JSON.parse(t)) === '[object Object]'"]
-].map(function (f) { return [f[0] + ' left out', f[1], '']; });
+].map(function (f) { return [f[0] + ' left out', f[1], f[2] || '']; });
 var KEPT_LIMITS = LIMITS.map(function (l) {
   function there(x) { return x.replace(/\bo\./g, 'n.').replace('test(b)', 'test(k)').replace('s.length', 't.length'); }
   return [l[0], there(l[1]), there(l[2])];
