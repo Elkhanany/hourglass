@@ -3706,13 +3706,15 @@
    * The renderer is given the look the settings name (and Real sand its colours, which it
    * takes from the renderer's table). One of the six sands over its own caps is the
    * renderer's own bundle, exactly as it has always been drawn; anything else is put
-   * together by setLook. `live`: the colour table only (a colour being dragged).
+   * together by setLook, which is told the finish too when a band is inlaid in it (#80).
+   * `live`: the colour table only (a colour being dragged).
    */
   function lookToRenderer(live) {
-    var material = P.FINISHES[settings.finish].theme;
-    if (settings.sand === material) renderer.setTheme(material);
-    else if (live) renderer.setLook({ sand: sandAsked(), material: material }, true);
-    else renderer.setLook({ sand: sandAsked(), material: material });
+    var fin = P.FINISHES[settings.finish], look = { sand: sandAsked(), material: fin.theme };
+    if (fin.cap.band) look.finish = fin.id;
+    if (settings.sand === fin.theme && !look.finish) renderer.setTheme(fin.theme);
+    else if (live) renderer.setLook(look, true);
+    else renderer.setLook(look);
     if (realEng) realEng.setPalette();
   }
   /**

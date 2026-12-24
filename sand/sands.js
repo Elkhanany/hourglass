@@ -639,19 +639,44 @@
   var SAND_ORDER = ['sahara', 'volcanic', 'moonstone', 'lapis', 'rosequartz', 'seaglass', 'garnet', 'olivine', 'amethyst'].concat(AWARE_ORDER);
 
   /*
-   * The frame's finishes: the caps of the six themes, named by what they are
-   * made of, so the frame can be chosen apart from the sand. `theme` is the
-   * theme whose caps it is (what Renderer.setLook takes as `material`).
+   * The frame's finishes: what the caps and posts are made of, chosen apart
+   * from the sand. `theme` is the theme whose wood or metal it is (what
+   * Renderer.setLook takes as `material`) and `cap` what the frame is drawn
+   * with: for the six the theme's own caps, the same objects.
+   *
+   * The ten awareness finishes (#80) are one of those woods or metals with a
+   * band inlaid in it: the caps' three tones and `band`, one more colour. The
+   * band is the body of its sand's swatch (SANDS[...].ui.orb[1]), so the frame
+   * matches the sand of that name, and the material the one it stands out on:
+   * the light colours and grey in walnut, dark blue and black in silver, purple
+   * in gold, teal in the copper that is its opposite. The name is the colour's.
    */
+  function inlaid(id, name, theme, band) {
+    var c = THEMES[theme].cap;
+    return { id: id, name: name, theme: theme, cap: { kind: c.kind, hi: c.hi, mid: c.mid, lo: c.lo, band: band } };
+  }
   var FINISHES = {
-    walnut: { id: 'walnut', name: 'Walnut', theme: 'sahara' },
-    brass: { id: 'brass', name: 'Brass', theme: 'volcanic' },
-    silver: { id: 'silver', name: 'Silver', theme: 'moonstone' },
-    gold: { id: 'gold', name: 'Gold', theme: 'lapis' },
-    copper: { id: 'copper', name: 'Copper', theme: 'rosequartz' },
-    driftwood: { id: 'driftwood', name: 'Driftwood', theme: 'seaglass' }
+    walnut: { id: 'walnut', name: 'Walnut', theme: 'sahara', cap: THEMES.sahara.cap },
+    brass: { id: 'brass', name: 'Brass', theme: 'volcanic', cap: THEMES.volcanic.cap },
+    silver: { id: 'silver', name: 'Silver', theme: 'moonstone', cap: THEMES.moonstone.cap },
+    gold: { id: 'gold', name: 'Gold', theme: 'lapis', cap: THEMES.lapis.cap },
+    copper: { id: 'copper', name: 'Copper', theme: 'rosequartz', cap: THEMES.rosequartz.cap },
+    driftwood: { id: 'driftwood', name: 'Driftwood', theme: 'seaglass', cap: THEMES.seaglass.cap },
+    pinkband: inlaid('pinkband', 'Pink', 'sahara', [234, 118, 174]),
+    goldband: inlaid('goldband', 'Gold', 'sahara', [220, 170, 28]),
+    tealband: inlaid('tealband', 'Teal', 'rosequartz', [21, 145, 140]),
+    lightblueband: inlaid('lightblueband', 'Light Blue', 'sahara', [116, 187, 230]),
+    limegreenband: inlaid('limegreenband', 'Lime Green', 'sahara', [130, 194, 44]),
+    darkblueband: inlaid('darkblueband', 'Dark Blue', 'moonstone', [18, 63, 134]),
+    whiteband: inlaid('whiteband', 'White', 'sahara', [236, 230, 221]),
+    purpleband: inlaid('purpleband', 'Purple', 'lapis', [122, 47, 174]),
+    greyband: inlaid('greyband', 'Grey', 'sahara', [127, 132, 136]),
+    blackband: inlaid('blackband', 'Black', 'moonstone', [25, 24, 23])
   };
-  var FINISH_ORDER = ['walnut', 'brass', 'silver', 'gold', 'copper', 'driftwood'];
+  // The order Tune shows them in, in two groups: the six, and the awareness finishes in the order
+  // of their sands (AWARE_ORDER). The six come first: finishOf stops at the first of a theme.
+  var AWARE_FINISHES = AWARE_ORDER.map(function (id) { return id + 'band'; });
+  var FINISH_ORDER = ['walnut', 'brass', 'silver', 'gold', 'copper', 'driftwood'].concat(AWARE_FINISHES);
   /** The finish a theme's own caps are: finishOf('lapis') is 'gold'. Null for what is no theme. */
   function finishOf(themeId) {
     for (var i = 0; i < FINISH_ORDER.length; i++) if (FINISHES[FINISH_ORDER[i]].theme === themeId) return FINISH_ORDER[i];
@@ -941,6 +966,7 @@
 
   _.hash01 = hash01; _.hsl = hsl; _.rgba = rgba; _.mix = mix; P.finishOf = finishOf; P.THEMES = THEMES;
   P.SANDS = SANDS; P.SAND_ORDER = SAND_ORDER; P.AWARE_ORDER = AWARE_ORDER; P.FINISHES = FINISHES; P.FINISH_ORDER = FINISH_ORDER;
+  P.AWARE_FINISHES = AWARE_FINISHES;
   P.customSand = customSand; P.KEY_LIGHT = KEY_LIGHT; P.SUNLIT = SUNLIT;
   _.loaded = 'sand/sands.js';
 })(typeof window !== 'undefined' ? window : globalThis);
