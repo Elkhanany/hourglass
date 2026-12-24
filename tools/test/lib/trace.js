@@ -114,6 +114,10 @@ function recorder() {
   /* the hour of the day: noon in a traced page, so that the background's Daytime (light from 7:00 to
      19:00) traces the same at any hour of the run (Date.now and the clock's time are untouched) */
   Date.prototype.getHours = function () { return 12; };
+  /* ... and the day: 5 October, so that the awareness themes' cards stand in one order and This month is one
+     theme (the breast cancer one) on any day of the run */
+  Date.prototype.getMonth = function () { return 9; };
+  Date.prototype.getDate = function () { return 5; };
 
   /* the buzz */
   try {
@@ -276,6 +280,18 @@ var DRIVE = [
   ['tab: sound', click('#tune-tabs [data-tab="sound"]')],
   ['tab: time', click('#tune-tabs [data-tab="time"]')],
   ['tab: sand', click('#tune-tabs [data-tab="sand"]')],
+  ['theme: this month (in October)', click('#themes [data-aware="month"]')],
+  ['theme: breast, the look already there', click('#themes [data-aware="breast"]')],
+  ['theme: childhood', click('#themes [data-aware="childhood"]')],
+  ['theme: ovarian', click('#themes [data-aware="ovarian"]')],
+  ['theme: prostate', click('#themes [data-aware="prostate"]')],
+  ['theme: lymphoma', click('#themes [data-aware="lymphoma"]')],
+  ['theme: colorectal', click('#themes [data-aware="colorectal"]')],
+  ['theme: lung', click('#themes [data-aware="lung"]')],
+  ['theme: pancreatic', click('#themes [data-aware="pancreatic"]')],
+  ['theme: brain', click('#themes [data-aware="brain"]')],
+  ['theme: melanoma', click('#themes [data-aware="melanoma"]')],
+  ['theme: none, the own look back', click('#themes [data-aware="none"]')],
   ['sand: volcanic', click('#sands [data-sand="volcanic"]')],
   ['sand: moonstone', click('#sands [data-sand="moonstone"]')],
   ['sand: lapis', click('#sands [data-sand="lapis"]')],
