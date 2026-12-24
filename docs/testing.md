@@ -1750,7 +1750,10 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   with one theme, several and none, and the cards' words, marks and order right
   when Tune was left open under None over a change of day (a copy that looks at
   the day only under This month must fail), a theme's own card kept in view as
-  another month's order moves it (a copy that leaves the line must fail) (MONTH); a glass in the middle of
+  another month's order moves it (a copy that leaves the line must fail), and
+  the keyboard's focus still on it (Lung cancer from October to November; a
+  copy that does not give the focus back leaves it on the page's body and must
+  fail) (MONTH); a glass in the middle of
   its run, through a reload, with Reduce Motion too (RUNNING); a rest between
   two rounds, a paused glass closed and opened again on another day, another
   duration, and the app's return by the store app's shell (`shell.cameBack`),

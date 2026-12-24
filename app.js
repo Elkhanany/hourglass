@@ -3982,7 +3982,7 @@
   function setText(el, text) { if (el.textContent !== text) el.textContent = text; }
   /** The cards as they stand today: their order, their words, their swatches, and the one chosen. */
   function showThemes() {
-    var now = new Date(), due = P.awarenessOn(now), first = P.awarenessIn(now), order, i, id, a, b, sand, word, name, c, bg;
+    var now = new Date(), due = P.awarenessOn(now), first = P.awarenessIn(now), order, i, id, a, b, sand, word, name, c, bg, at = document.activeElement;
     if (settings.aware === 'month') { if (!awareTimer) awareTimer = setInterval(function () { awareStep(false); }, 10000); }
     else if (awareTimer) { clearInterval(awareTimer); awareTimer = 0; }
     if (!themesEl) return;
@@ -4004,6 +4004,8 @@
       b.firstChild.className = 'orb orb-' + sand;
       b.firstChild.style.background = bg;
     }
+    // (a card that is moved lets the keyboard's focus go: it is given back)
+    if (at && at !== document.activeElement && themesEl.contains(at)) { try { at.focus({ preventScroll: true }); } catch (e) {} }
     checkOne('#themes [data-aware]', 'aware', settings.aware);
   }
   /** A card brought whole into view along the line, with a little of the one beside it. */
