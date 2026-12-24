@@ -38,10 +38,14 @@
  *    question about notifications comes at the first Start, and last the tests that need its answer;
  *    the job (.github/workflows/ios.yml) tells the tests that its simulator is fresh, by the name they
  *    read, and nothing but the app's own ask() asks;
+ *  - which steps the job runs, by leg and event, worked out from the workflow's own conditions: on
+ *    macos-26 all of them on every event; on xcode-27 the build on every event, and the simulator's
+ *    steps on the schedule and by hand alone. The workflow has those two triggers beside the pull
+ *    request, or the iOS 27 tests would run nowhere. A build or a test that fails fails the job;
  *  - the job's two legs: it runs on macos-26 and on xcode-27 and on no other image, neither a larger
  *    runner, and one leg does not stop the other; each has its Xcode by a path with its version, and
- *    the second a simulator version too; what the matrix says is what the steps use, no step but the
- *    early build is for one leg alone, and nothing is kept under a name the legs share;
+ *    the second a simulator version too; what the matrix says is what the steps use, and nothing is
+ *    kept under a name the legs share;
  *  - the job's choice of a simulator: the step's own script is run here on made-up lists of devices.
  *    With no version it takes the plain iPhone of the newest iOS; with one it takes the plain iPhone
  *    of that version, or stops and says why;
@@ -1267,7 +1271,6 @@ function orderProblems(tree) {
   if (!same(order, ['HourglassTests', 'HourglassUITests', 'HourglassSystemTests'])) out.push('the scheme tests ' + order.join(', ') + ', in this order');
   // (the one step that runs the tests, from its name to the next step's)
   var step = /\n      - name: Build and test\n([\s\S]*?)(?=\n\n|\n      - |$)/.exec(tree[JOB]);
-  if (step && /\n        (?:if|continue-on-error):/.test('\n' + step[1])) out.push(JOB + ' does not run the tests on every leg, or lets them fail');
   if (!step || !new RegExp('\\n        env:\\n(?:          .*\\n)*?          TEST_RUNNER_' + FRESH + ": '1'\\n").test('\n' + step[1])) out.push(JOB + ' does not tell the tests that the simulator is fresh');
   [SMOKE, TAKEN].forEach(function (f) {
     if (!has(tree, f) || swift(tree[f]).text.indexOf('let isFresh = ProcessInfo.processInfo.environment["' + FRESH + '"] == "1"') < 0) out.push(f + ' does not read the job\'s word');
@@ -1283,13 +1286,98 @@ controls('a project', orderProblems, [
   ['whose system tests are not run', editSpec(function (s) { s.schemes.Hourglass.test.targets.pop(); }), /^the scheme tests HourglassTests, HourglassUITests, in/],
   ['whose job does not say it', edit(JOB, "          TEST_RUNNER_HOURGLASS_FRESH: '1'\n", ''), /ios\.yml does not tell the tests/],
   ['whose job says it without the two words', edit(JOB, 'TEST_RUNNER_HOURGLASS_FRESH:', 'HOURGLASS_FRESH:'), /ios\.yml does not tell the tests/],
-  ['whose job runs the tests on one leg alone', edit(JOB, '      - name: Build and test\n', "      - name: Build and test\n        if: ${{ matrix.image == 'macos-26' }}\n"), /ios\.yml does not run the tests on every leg/],
-  ['whose job lets the tests fail', edit(JOB, '      - name: Build and test\n', '      - name: Build and test\n        continue-on-error: true\n'), /ios\.yml does not run the tests on every leg, or lets them fail$/],
   ['whose smoke test reads another name', edit(SMOKE, 'environment["HOURGLASS_FRESH"]', 'environment["TEST_RUNNER_HOURGLASS_FRESH"]'), /SmokeTests\.swift does not read the job's word$/],
   ['whose system tests read another name', edit(TAKEN, 'environment["HOURGLASS_FRESH"]', 'environment["FRESH"]'), /TakenBackTests\.swift does not read the job's word$/],
   ['whose smoke test only looks', edit(SMOKE, 'XCTAssertTrue(isAnswered,', '_ = (isAnswered,'), /does not hold that the question comes$/],
   ['whose unit tests ask too', edit('ios/Tests/EndNotificationsTests.swift', 'let center = UNUserNotificationCenter.current()', 'let center = UNUserNotificationCenter.current(); center.requestAuthorization { _, _ in }'), /^the permission for notifications is asked for in .*EndNotificationsTests/],
   ['that never asks', edit(REQUESTS, 'requestAuthorization(options:', 'request(options:'), /asked for in no file$/]
+]);
+
+/* ---- 11b. which steps run, on which leg and on which event ---- */
+var EVENTS = ['pull_request', 'schedule', 'workflow_dispatch'];
+var EARLY = 'Build before the simulator starts', WHY = 'Say why the tests are not run here', TESTS = 'Build and test';
+var SIMULATED = ['Start the simulator', TESTS], KEEPING = ["The probe's lines", 'Take the screenshots out of the result bundle', 'Keep the results'];
+/** What a workflow's expression gives, ctx = { matrix, github, env }, in a run nobody cancelled; it throws on a form it does not know. */
+function valueOf(expr, ctx) {
+  if (!/^(?:'[^']*'|(?:matrix|github|env)\.[A-Za-z_-]+|cancelled\(\)|&&|\|\||[!=]=|[!() ])+$/.test(expr)) throw new Error(expr);
+  return vm.runInNewContext(expr.replace(/'([^']*)'|(matrix|github|env)\.([A-Za-z_-]+)|cancelled\(\)/g, function (all, text, of, key) {
+    if (of && !has(ctx[of], key)) throw new Error(all);
+    return all === 'cancelled()' ? 'false' : JSON.stringify(of ? ctx[of][key] : text);
+  }));
+}
+/** The events on which a step runs on a leg; failed: a step before it has failed. */
+function eventsOf(step, leg, tests, failed) {
+  var line = /^ {6}(?:- | {2})if: *(.*)$/m.exec(step), expr = line ? (/^\$\{\{ (.*) \}\}$/.exec(line[1]) || [0, line[1] || '?'])[1] : 'true';
+  if (failed && !/cancelled\(\)/.test(expr)) return [];      // (GitHub's own rule: a condition that asks nothing of the kind means success)
+  return EVENTS.filter(function (event) {
+    var ctx = { matrix: leg, github: { event_name: event }, env: {} };
+    ctx.env.RUN_TESTS = String(valueOf(tests, ctx));           // (an env value is text)
+    return !line || valueOf(expr, ctx);
+  });
+}
+function stepProblems(tree) {
+  var out = [], yml = yamlOf(tree), legs = legsOf(yml), steps = stepsOf(yml), on = (/\non:\n((?: .*\n|\n)+)/.exec(yml) || [])[1] || '';
+  var triggers = (on.match(/^ {2}\S.*$/gm) || []).map(function (t) { return t.trim().replace(/:.*$/, ''); });
+  if (!same(triggers.slice().sort(), EVENTS)) out.push('the workflow is started by ' + triggers.join(', '));
+  if (triggers.indexOf('schedule') >= 0 && !/^ {2}schedule:\n {4}- cron: '\d+ \d+ \* \* [0-6]'\n(?! {4})/m.test(on)) out.push('the schedule is not once a week');
+  if (/^ {4}if:/m.test(yml)) out.push('the job has a condition of its own');
+  var names = steps.map(function (t) { return (/^      - (?:name: )?(.*)/.exec(t) || [])[1]; });
+  [EARLY, WHY].concat(SIMULATED, KEEPING).forEach(function (n) { if (names.filter(function (m) { return m === n; }).length !== 1) out.push('the job has not one step "' + n + '"'); });
+  if (names.indexOf(EARLY) > names.indexOf(SIMULATED[0])) out.push('the simulator starts before the build');
+  // (set once, for the whole job: a step could set it again, for itself or for those after it)
+  var tests = /\n    env:\n(?: {6}.*\n)*? {6}RUN_TESTS: \$\{\{ (.*) \}\}\n/.exec(yml);
+  if (!tests || yml.match(/\bRUN_TESTS(?::|=(?!=))/g).length !== 1) return out.concat('RUN_TESTS is not set once, for the whole job');
+  if (!legs) return out.concat('the steps of each leg cannot be told: the matrix is not one list of legs');
+  steps.forEach(function (t, i) {
+    var n = names[i], simulated = SIMULATED.indexOf(n) >= 0, keeping = KEEPING.indexOf(n) >= 0;
+    if (!simulated && /\bsimctl +(?!list\b)|\bxcodebuild test\b/.test(t)) out.push('the step "' + n + '" uses the simulator beside those that may');
+    if (/^ {8}continue-on-error:/m.test(t) && n === TESTS) out.push('the tests may fail unseen');
+    if ((n === EARLY && !/\n {10}xcodebuild build-for-testing \\\n/.test(t)) || (n === TESTS && !/\n {10}xcodebuild test \\\n/.test(t))) out.push('the step "' + n + '" does not do what its name says');
+    if ((n === EARLY || n === TESTS) && !/ \|\| status=\$\?\n[\s\S]*\n {10}exit \$status\s*$/.test(t)) out.push('the step "' + n + '" does not end as xcodebuild did');
+    legs.forEach(function (l) {
+      var first = l.image === 'macos-26', leg = {};
+      Object.keys(l).forEach(function (k) { leg[k] = /^(?:true|false)$/.test(l[k]) ? l[k] === 'true' : l[k].replace(/^'(.*)'$/, '$1'); });
+      var tested = first ? EVENTS : EVENTS.slice(1);
+      var want = simulated || keeping ? tested : n === EARLY ? (first ? [] : EVENTS) : n === WHY ? EVENTS.filter(function (e) { return tested.indexOf(e) < 0; }) : EVENTS;
+      [false, true].forEach(function (failed) {
+        var due = failed && !keeping ? [] : want, got;
+        try { got = eventsOf(t, leg, tests[1], failed); } catch (e) { got = ['a condition this check cannot read (' + e.message + ')']; }
+        if (!same(got, due)) out.push('the step "' + n + '" on ' + l.image + (failed ? ' after a failure' : '') + ': ' + (got.join(', ') || 'never') + '; not ' + (due.join(', ') || 'never'));
+      });
+    });
+  });
+  return out;
+}
+rule('the iOS job runs every step on macos-26 on every event; on xcode-27 it builds on every event, and starts the simulator, tests and keeps the results on the schedule and by hand alone; the workflow has both triggers, and a build or a test that fails fails the job', stepProblems);
+var ALL_BUT = "RUN_TESTS: ${{ matrix.tests-on-pull-requests || github.event_name != 'pull_request' }}";
+/** A copy of the job with a line put in, or the condition replaced, in the step of this name. */
+function inStep(name, line) {
+  return edit(JOB, new RegExp('(      - name: ' + name + '\\n)(        if: .*\\n)?'), function (all, head, was) { return head + (/^if:/.test(line) ? '' : was || '') + '        ' + line + '\n'; });
+}
+controls('a job', stepProblems, [
+  ['whose tests are left out of pull requests on macos-26 too', edit(JOB, ALL_BUT, "RUN_TESTS: ${{ github.event_name != 'pull_request' }}"), /^the step "[^"]+" on macos-26(?: after a failure)?: .*; not /],
+  ['... or by its matrix', edit(JOB, /(\n {12}tests-on-pull-requests:) true\n/, '$1 false\n'), /^the step "[^"]+" on macos-26(?: after a failure)?: .*; not /],
+  ['whose tests never run on xcode-27', edit(JOB, ALL_BUT, 'RUN_TESTS: ${{ matrix.tests-on-pull-requests }}'), /^the step "[^"]+" on xcode-27(?: after a failure)?: .*; not /],
+  ['whose tests run on xcode-27 by hand alone', edit(JOB, ALL_BUT, "RUN_TESTS: ${{ matrix.tests-on-pull-requests || github.event_name == 'workflow_dispatch' }}"), /^the step "[^"]+" on xcode-27(?: after a failure)?: .*; not /],
+  ['whose tests run on xcode-27 on a pull request', edit(JOB, /(\n {12}tests-on-pull-requests:) false\n/, '$1 true\n'), /^the step "[^"]+" on xcode-27(?: after a failure)?: .*; not /],
+  ['with the test step for one leg alone', inStep(TESTS, "if: ${{ matrix.image == 'macos-26' }}"), /^the step "Build and test" on xcode-27: never; not schedule, workflow_dispatch$/],
+  ['whose simulator starts on every event', inStep(SIMULATED[0], "if: ${{ env.RUN_TESTS }}"), /^the step "Start the simulator" on xcode-27: pull_request, schedule, workflow_dispatch; not schedule, workflow_dispatch$/],
+  ['whose early build is for pull requests alone', inStep(EARLY, "if: ${{ matrix.build-first && github.event_name == 'pull_request' }}"), /^the step "Build before the simulator starts" on xcode-27: pull_request; not pull_request, schedule, workflow_dispatch$/],
+  ['whose second leg does not build first', edit(JOB, 'build-first: true', 'build-first: false'), /^the step "Build before the simulator starts" on xcode-27: never; not /],
+  ['whose Xcode project is made on one leg alone', inStep('Generate the Xcode project', "if: ${{ matrix.image == 'macos-26' }}"), /^the step "Generate the Xcode project" on xcode-27: never; not /],
+  ['that says nothing where it does not test', inStep(WHY, 'if: ${{ cancelled() }}'), /^the step "Say why the tests are not run here" on xcode-27: never; not pull_request$/],
+  ['that keeps the results on every event', inStep(KEEPING[2], 'if: ${{ !cancelled() }}'), /^the step "Keep the results" on xcode-27(?: after a failure)?: pull_request, schedule, workflow_dispatch; not schedule, workflow_dispatch$/],
+  ['that keeps no results after a failure', inStep(KEEPING[2], "if: ${{ env.RUN_TESTS == 'true' }}"), /^the step "Keep the results" on (?:macos-26|xcode-27) after a failure: never; not /],
+  ['with a condition of another kind', inStep(TESTS, "if: ${{ contains(github.ref, 'main') }}"), /^the step "Build and test" on (?:macos-26|xcode-27): a condition this check cannot read/],
+  ['with a condition for all of it', edit(JOB, '    runs-on:', "    if: ${{ github.event_name == 'pull_request' }}\n    runs-on:"), /^the job has a condition of its own$/],
+  ['that sets the value again on its way', edit(JOB, '          xcodebuild -version\n', '          xcodebuild -version\n          echo "RUN_TESTS=true" >> "$GITHUB_ENV"\n'), /^RUN_TESTS is not set once/],
+  ['that starts the simulator in another step', edit(JOB, '          xcrun simctl list devices available -j >', '          xcrun simctl boot "iPhone 17"\n          xcrun simctl list devices available -j >'), /^the step "Choose a simulator" uses the simulator beside those that may$/],
+  ['without the schedule', edit(JOB, /  schedule:\n    - cron: .*\n/, ''), /^the workflow is started by pull_request, workflow_dispatch$/],
+  ['whose schedule is once a month', edit(JOB, /- cron: '.*'/, "- cron: '41 4 3 * *'"), /^the schedule is not once a week$/],
+  ['without a start by hand', edit(JOB, '  workflow_dispatch:\n', ''), /^the workflow is started by pull_request, schedule$/],
+  ['whose tests may fail', inStep(TESTS, 'continue-on-error: true'), /^the tests may fail unseen$/],
+  ['whose build passes when it failed', edit(JOB, /(tee "\$RESULTS\/build\.log"[\s\S]*?)exit \$status/, '$1exit 0'), /^the step "Build before the simulator starts" does not end as xcodebuild did$/],
+  ['whose build builds nothing', edit(JOB, '          xcodebuild build-for-testing \\\n', '          xcodebuild -list \\\n'), /^the step "Build before the simulator starts" does not do what its name says$/]
 ]);
 
 /* ---- 12. the job's two legs ---- */
@@ -1329,7 +1417,7 @@ function legProblems(tree) {
   if (!/\n      fail-fast: false\n/.test(yml)) out.push('a leg that fails stops the other');
   if (/^ *(?:- )?continue-on-error:/m.test(yml.replace(/\n      - name: Build and test\n[\s\S]*?(?=\n\n)/, ''))) out.push('something in the job may fail unseen');
   [['    runs-on: ${{ matrix.image }}', 'the runner is not the leg\'s'], ['    timeout-minutes: ${{ matrix.job-minutes }}', 'the job\'s time limit is not the leg\'s'],
-    ['    name: Build and test in a simulator (${{ matrix.image }})', 'the job\'s name does not say the leg'], ['      LEG: ${{ matrix.image }}', 'LEG is not the leg\'s name'],
+    ["    name: ${{ (matrix.tests-on-pull-requests || github.event_name != 'pull_request') && 'Build and test in a simulator' || 'Build only' }} (${{ matrix.image }})", 'the job\'s name does not say the leg and what it does'], ['      LEG: ${{ matrix.image }}', 'LEG is not the leg\'s name'],
     ['      XCODE: ${{ matrix.xcode }}', 'XCODE is not the leg\'s'], ['      IOS_VERSION: ${{ matrix.ios }}', 'IOS_VERSION is not the leg\'s'],
     ['        timeout-minutes: ${{ matrix.boot-minutes }}', 'the simulator\'s time limit is not the leg\'s'], ['        timeout-minutes: ${{ matrix.test-minutes }}', 'the tests\' time limit is not the leg\'s']
   ].forEach(function (w) { if (yml.split('\n').indexOf(w[0]) < 0) out.push(w[1]); });
@@ -1340,9 +1428,6 @@ function legProblems(tree) {
   });
   if (!/\n          export DEVELOPER_DIR="\$XCODE\/Contents\/Developer"\n          echo "DEVELOPER_DIR=\$DEVELOPER_DIR" >> "\$GITHUB_ENV"\n/.test(yml)) out.push('the leg\'s Xcode is not the one selected');
   steps.forEach(function (t) {
-    var name = (/^      - (?:name|uses): (.*)/.exec(t) || [])[1], when = (/^ {8}if: (.*)$/m.exec(t) || [])[1];
-    if (name === 'Build and test') return;      // (rule 11's)
-    if (when && when !== '${{ !cancelled() }}' && !(name === 'Build before the simulator starts' && when === '${{ matrix.build-first }}')) out.push('the step "' + name + '" is not for every leg');
     if (/uses: actions\/upload-artifact@/.test(t) && !/^ {10}name: \S*\$\{\{ matrix\.image \}\}$/m.test(t)) out.push('the results are not kept under the leg\'s name');
     (t.match(/::(?:error|warning|group)\b[^:]*::.*/g) || []).forEach(function (line) { if (!/::(?:\$LEG: |' \+ leg \+ ': )/.test(line)) out.push('a line does not say its leg: ' + line.trim()); });
   });
@@ -1376,9 +1461,10 @@ controls('a job', legProblems, [
   ['whose simulators have one time limit', edit(JOB, 'timeout-minutes: ${{ matrix.boot-minutes }}', 'timeout-minutes: 10'), /^the simulator's time limit is not the leg's$/],
   ['whose tests have one time limit', edit(JOB, 'timeout-minutes: ${{ matrix.test-minutes }}', 'timeout-minutes: 35'), /^the tests' time limit is not the leg's$/],
   ['whose LEG is one name for both', edit(JOB, 'LEG: ${{ matrix.image }}', 'LEG: ios'), /^LEG is not the leg's name$/],
-  ['with a step for one leg alone', edit(JOB, '      - name: Start the simulator\n', "      - name: Start the simulator\n        if: ${{ matrix.image == 'macos-26' }}\n"), /^the step "Start the simulator" is not for every leg$/],
   ['whose legs keep one name', edit(JOB, 'name: ios-results-${{ matrix.image }}', 'name: ios-results'), /^the results are not kept under the leg's name$/],
-  ['whose legs have one name', edit(JOB, 'in a simulator (${{ matrix.image }})', 'in a simulator'), /^the job's name does not say the leg$/],
+  ['whose early build may fail', inStep(EARLY, 'continue-on-error: true'), /^something in the job may fail unseen$/],
+  ['whose legs have one name', edit(JOB, "'Build only' }} (${{ matrix.image }})", "'Build only' }}"), /^the job's name does not say the leg and what it does$/],
+  ['whose name says that it tests where it only builds', edit(JOB, "|| 'Build only' }}", "|| 'Build and test in a simulator' }}"), /^the job's name does not say the leg and what it does$/],
   ['with a warning that does not say its leg', edit(JOB, '::warning::$LEG: the result', '::warning::the result'), /^a line does not say its leg/]
 ]);
 

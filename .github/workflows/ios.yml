@@ -1,14 +1,21 @@
 # The iOS app (docs/ios.md) on every pull request that can change it: the app is built unsigned
 # on a macOS runner, and its unit tests and UI tests run in an iPhone simulator. So a pull
 # request that breaks the Swift build, the launch or a file the page needs from the app's
-# bundle fails here. It also runs once a week, because the runner's image changes under us, and
+# bundle fails here. The workflow also runs once a week, because the runner's image changes under us, and
 # when asked (Actions, "iOS", "Run workflow").
 #
 # It runs twice, side by side, on two runner images: the legs of the matrix below. "macos-26" has
 # the Xcode the app is built with today, and an iOS 26 simulator. "xcode-27" is there because
 # uploads to the App Store need the iOS 27 SDK from April 2027: it shows on every pull request
-# whether the same sources still build and pass with it (#90), and what the web view of an iOS 27
-# simulator can do (#86). The app itself moves to Xcode 27 with #127.
+# whether the same sources still build with it (#90). The app itself moves to Xcode 27 with #127.
+#
+# "macos-26" does everything, on every event. "xcode-27" only builds on a pull request. Its tests
+# run once a week and when asked. On its first run the build passed in 33 seconds and the simulator
+# started, but about 26 minutes into the tests GitHub lost the machine, and no log of them was
+# kept. That is a known fault of the image: a started simulator keeps the whole machine busy
+# (github.com/actions/runner-images/issues/15553). Once a week and by hand, a lost machine holds up
+# no pull request. There the tests also log what the web view of an iOS 27 simulator can do (#86).
+# When the image is repaired they come back to pull requests (#127).
 #
 # This is only the pull-request job. It uses no secret and no environment, so it runs for a
 # fork's pull request too. The signed release job comes with #83 and #84: it starts by hand or by
@@ -60,7 +67,9 @@ defaults:
 
 jobs:
   simulator:
-    name: Build and test in a simulator (${{ matrix.image }})
+    # says which of the two a leg does. The condition is that of RUN_TESTS below: a job's name cannot
+    # read the job's env.
+    name: ${{ (matrix.tests-on-pull-requests || github.event_name != 'pull_request') && 'Build and test in a simulator' || 'Build only' }} (${{ matrix.image }})
     strategy:
       # each leg reports by itself: one that fails does not stop the other
       fail-fast: false
@@ -71,26 +80,29 @@ jobs:
         # ios: the simulator's iOS version, in quotes (27.0 without them is the number 27), or ''
         #   for the newest on the image.
         # build-first: build before the simulator starts, in a step of its own.
+        # tests-on-pull-requests: false for a leg that only builds there. It then needs build-first.
         # The rest are time limits.
         include:
           - image: macos-26
             xcode: /Applications/Xcode_26.6.app
             ios: ''
             build-first: false
+            tests-on-pull-requests: true
             job-minutes: 60
             boot-minutes: 10
             test-minutes: 35
           # Xcode 27.2 is the newest release on this image; its 27.3 is a release candidate. The
           # simulator is not the newest there: iOS 27.1 has only an iPhone Duo, and one project
           # reported that 27.2 did not start on this image. iOS 27.0 has ordinary iPhones and
-          # starts, but in December 2026 a started simulator kept the whole machine busy
-          # (github.com/actions/runner-images/issues/15553). So this leg builds first and has
-          # more time. The image keeps three versions of the simulators only: when 27.0 goes,
+          # starts, but in December 2026 a started simulator kept the whole machine busy, and the
+          # machine was lost (see the top). So this leg builds first, has more time, and leaves its
+          # tests to the weekly run and the one by hand. The image keeps three versions of the simulators only: when 27.0 goes,
           # "Choose a simulator" fails and lists what is there.
           - image: xcode-27
             xcode: /Applications/Xcode_27.2.app
             ios: '27.0'
             build-first: true
+            tests-on-pull-requests: false
             job-minutes: 120
             boot-minutes: 20
             test-minutes: 65
@@ -100,6 +112,9 @@ jobs:
       LEG: ${{ matrix.image }}
       XCODE: ${{ matrix.xcode }}
       IOS_VERSION: ${{ matrix.ios }}
+      # 'true' or 'false': whether this leg starts the simulator and runs the tests on this event.
+      # Worked out here alone; the steps' "if" lines read it.
+      RUN_TESTS: ${{ matrix.tests-on-pull-requests || github.event_name != 'pull_request' }}
       XCODEGEN_VERSION: 2.49.1
       XCODEGEN_SHA256: 85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b
       # everything the run keeps goes here, and is uploaded whole at the end
@@ -190,8 +205,10 @@ jobs:
           JS
 
       # Only where the leg asks for it: on its image a started simulator slows everything else
-      # down, and the compiler most. It builds the same things in the same folder as the next step
-      # but one, which then finds them done and only tests. Its log and its errors are kept too.
+      # down, and the compiler most. It names the chosen simulator but does not start it. It builds
+      # the same things in the same folder as "Build and test", which then finds them done and only
+      # tests. Its log and its errors are kept with the results, where the tests run; on a pull
+      # request they stand in this step's log alone.
       - name: Build before the simulator starts
         if: ${{ matrix.build-first }}
         timeout-minutes: 20
@@ -211,9 +228,18 @@ jobs:
             "$RESULTS/build.log" | awk '!seen[$0]++' | tee "$RESULTS/summary.txt" || true
           exit $status
 
+      # The end of a leg that only builds: it is green when the sources compile.
+      - name: Say why the tests are not run here
+        if: ${{ env.RUN_TESTS != 'true' }}
+        run: |
+          echo "$LEG: the build passed. The tests are not run on a pull request, because on this image the machine can be lost once a simulator runs (github.com/actions/runner-images/issues/15553); they run once a week, and by hand: Actions, iOS, Run workflow."
+
+      # From here on, only where the tests run (RUN_TESTS above).
+      #
       # In a step of its own, so that a simulator that does not start is not taken for a broken
       # app. The first start on a fresh machine takes some minutes.
       - name: Start the simulator
+        if: ${{ env.RUN_TESTS == 'true' }}
         timeout-minutes: ${{ matrix.boot-minutes }}
         run: xcrun simctl bootstatus "$SIMULATOR_ID" -b
 
@@ -230,6 +256,7 @@ jobs:
       # xcodebuild hands the tests what begins with TEST_RUNNER_, without those words. It takes that from
       # its environment: given as an argument it would be a build setting.
       - name: Build and test
+        if: ${{ env.RUN_TESTS == 'true' }}
         timeout-minutes: ${{ matrix.test-minutes }}
         env:
           TEST_RUNNER_HOURGLASS_FRESH: '1'
@@ -257,7 +284,7 @@ jobs:
       # whether there is a WebGPU adapter (#86). The smoke test says whether it was told that the
       # simulator is fresh: if not, it did not hold that the question about notifications comes.
       - name: The probe's lines
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && env.RUN_TESTS == 'true' }}
         run: |
           echo "On $LEG:"
           grep -h "HOURGLASS-PROBE" "$RESULTS/xcodebuild.log" || echo "No HOURGLASS-PROBE line: the tests did not get that far."
@@ -272,7 +299,7 @@ jobs:
       # scheme records none, see ios/project.json; the first run's was 402 MB.) Nothing here can
       # fail the job: the tests have given their verdict.
       - name: Take the screenshots out of the result bundle
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && env.RUN_TESTS == 'true' }}
         run: |
           if [ ! -d "$BUNDLE" ]; then
             echo "No result bundle: the tests did not start."
@@ -294,7 +321,7 @@ jobs:
       # Also after a failure: that is when it is needed. Under the leg's name: two legs cannot keep
       # one name.
       - name: Keep the results
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && env.RUN_TESTS == 'true' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ios-results-${{ matrix.image }}
