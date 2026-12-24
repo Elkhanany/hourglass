@@ -48,6 +48,10 @@
  *             again), Full Zen too; a mouse alone, by the button and the double-click, or the
  *             button again where it was (controls: a button that only brings Zen, a style sheet
  *             without the button's own rule)
+ *   SAFE      the safe areas that come late, as a web view gives them: a page laid out with insets of
+ *             0, then 62 px above and 34 below with no resize of the window: the glass goes to
+ *             stand between the top bar and the bottom panel, at 402 x 874 and 375 x 667, and no
+ *             resize event came (a control: an app that does not watch #safe leaves it over the bar)
  *
  * Pictures of the looks go to $HOURGLASS_SHOTS when it names a folder.
  *
@@ -1707,6 +1711,59 @@ async function pillsCase(s, env) {
   s.check('... and without the bar\'s own measure (the pills sized by the window alone, as before) the last pill is cut off by Custom at 1280 x 800 (control)', !c.whole || c.scroll > 0, JSON.stringify(c));
 }
 
+/* ---- the safe areas that come after the first layout, with no resize (1.26.1) -------------- */
+/** Before the page's scripts: every resize event is counted, and every layout of the glass. */
+function countResizes() {
+  window.__resizes = 0;
+  function one() { window.__resizes++; }
+  window.addEventListener('resize', one, true);
+  if (window.visualViewport) window.visualViewport.addEventListener('resize', one, true);
+}
+/** The glass's box, the foot of the top bar and the top of the bottom panel, once the glass has stopped moving. */
+async function glassBetween(t) {
+  await t.page.waitForFunction(function () {
+    var r = document.getElementById('assembly').getBoundingClientRect(), k = [r.top, r.bottom].join(), w = window.__still = window.__still || { k: '', at: 0 };
+    if (k !== w.k) { w.k = k; w.at = performance.now(); }
+    return performance.now() - w.at > 500 && !document.getElementById('zoom').getAnimations().length;
+  }, null, { timeout: 6000, polling: 50 });
+  return t.eval(function () {
+    var g = document.getElementById('assembly').getBoundingClientRect(), r = function (x) { return Math.round(x * 10) / 10; };
+    window.__still = null;
+    return { bar: r(document.getElementById('hud-top').getBoundingClientRect().bottom), glass: [r(g.top), r(g.bottom)],
+             panel: r(document.querySelector('#hud-bottom .panel').getBoundingClientRect().top), resizes: window.__resizes, layouts: window.__layouts };
+  });
+}
+/** A page laid out at insets 0 and 0, and after the insets have come with no resize: { before, after }. */
+async function safeLate(env, size, routes) {
+  var t = await opn(env, { viewport: { width: size[0], height: size[1] }, init: countResizes, routes: routes });
+  try {
+    await sleep(900);
+    var before = await glassBetween(t);
+    // (from here each layout of the glass is counted: the renderer is laid out once in each)
+    await t.eval(function () {
+      var R = window.Hourglass.renderer, was = R.layout;
+      window.__layouts = 0; window.__resizes = 0;
+      R.layout = function () { window.__layouts++; return was.apply(R, arguments); };
+    });
+    await t.eval(function () { var s = document.documentElement.style; s.setProperty('--sat', '62px'); s.setProperty('--sab', '34px'); });
+    await sleep(300);
+    var after = await glassBetween(t);
+    return { before: before, after: after, errors: t.errors.slice(0, 2) };
+  } finally { await t.close(); }
+}
+function betweenBars(b) { return b.glass[0] >= b.bar - 0.5 && b.glass[1] <= b.panel + 0.5 && b.glass[1] - b.glass[0] > 100; }
+async function safeCase(s, env) {
+  var deaf = function () { return routed(env, 'app.js', function (src) {
+    return src.replace("  if (window.ResizeObserver) new ResizeObserver(safeMoved).observe($('safe'), { box: 'border-box' });\n", ''); }); };
+  for (var size of [[402, 874], [375, 667]]) {
+    var r = await safeLate(env, size), c = await safeLate(env, size, [deaf()]), at = size.join(' x ');
+    s.check('SAFE: at ' + at + ' the safe areas come after the first layout (62 px above, 34 below) with no resize event: the bars move, and the glass goes to stand between them, laid out once more',
+      betweenBars(r.before) && r.after.bar > r.before.bar + 50 && r.after.panel < r.before.panel - 25 && betweenBars(r.after) && r.after.resizes === 0 && r.after.layouts === 1 && !r.errors.length, JSON.stringify(r));
+    s.check('... and an app that does not watch #safe leaves the glass where it was, over the bar (control, ' + at + ')',
+      betweenBars(c.before) && !betweenBars(c.after) && c.after.glass[0] < c.after.bar && JSON.stringify(c.after.glass) === JSON.stringify(c.before.glass) && c.after.layouts === 0, JSON.stringify(c));
+  }
+}
+
 async function pictures(env) {
   if (!SHOTS) return;
   for (var look of ['dark', 'light']) {
@@ -1770,6 +1827,7 @@ async function pictures(env) {
     await run('PILLS', pillsCase);
     await run('STANDALONE', standaloneCase);
     await run('MEASURES', measuresCase);
+    await run('SAFE', safeCase);
     await pictures(env);
   } catch (e) {
     s.check('the suite ran to its end', false, e && e.stack ? e.stack.split('\n').slice(0, 3).join(' ') : String(e));

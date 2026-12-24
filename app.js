@@ -2928,6 +2928,8 @@
     return { t: parseFloat(cs.paddingTop) || 0, r: parseFloat(cs.paddingRight) || 0,
              b: parseFloat(cs.paddingBottom) || 0, l: parseFloat(cs.paddingLeft) || 0 };
   }
+  var laidSafe = '';                             // the safe areas the last layout was made with (safeMoved)
+  function safeKey(s) { return [s.t, s.r, s.b, s.l].join(' '); }
   function layout() {
     var vw = window.innerWidth, vh = window.innerHeight;
     // room between the controls
@@ -2944,6 +2946,7 @@
     }
     // room when the controls are dimmed: the whole screen
     var safe = safeInsets();
+    laidSafe = safeKey(safe);
     var zl = safe.l + 8, zr = vw - safe.r - 8, zt = safe.t + 12, zb = vh - safe.b - 14;
     var zw = Math.max(60, zr - zl), zh = Math.max(120, zb - zt);
     // never let a grain grow past ~2.3 CSS px: it stops reading as sand
@@ -5328,6 +5331,17 @@
   window.addEventListener('orientationchange', function () { cancelGesture(); setTimeout(onResize, 120); });
   if (window.visualViewport) window.visualViewport.addEventListener('resize', onResize);
   window.addEventListener('load', queueLayout);
+  /*
+   * The safe areas can change with no resize: a web view may give the page its insets
+   * (env(safe-area-inset-*)) only after the first drawn frame, and sends no event then (WebKit bug
+   * 191872). The style sheet moves the bars at once; the glass is measured again here. #safe is 0
+   * by 0 but for its padding, which is the safe areas, so its border box changes when they do. The
+   * observer also calls once as it begins: an inset that came since the first layout is found
+   * then, and where nothing has moved nothing is laid out again. Without a ResizeObserver the page
+   * waits for a resize, as it did to 1.26.0.
+   */
+  function safeMoved() { if (safeKey(safeInsets()) !== laidSafe) queueLayout(); }
+  if (window.ResizeObserver) new ResizeObserver(safeMoved).observe($('safe'), { box: 'border-box' });
 
   /* ======================================================================
    *  Hidden diagnostics: ?debug=motion
