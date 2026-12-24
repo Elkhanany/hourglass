@@ -146,13 +146,62 @@ file is added to `ios/`. Signing is not set up, so this runs in a simulator,
 not on a phone.
 
 A simulator of iOS 26.5 has no WebGPU adapter, so the classic sand runs
-there ([Tests](testing.md)).
+there ([Tests](testing.md)). What a simulator of iOS 27 has is not known yet.
 
 ## The pull-request job
 
 `.github/workflows/ios.yml` builds the app and runs its tests on GitHub, so
-a change can be checked without a Mac. It has one job, on the standard
-`macos-26` runner.
+a change can be checked without a Mac. It has one job, which runs twice, on
+two standard runners. The two runs are its legs. They run side by side, and
+one that fails does not stop the other.
+
+| The leg | Xcode | The simulator | On a pull request | Once a week and by hand |
+|---|---|---|---|---|
+| `macos-26` | 26.6, which the app is built with today | the plain iPhone of the newest iOS on the image | builds and tests | builds and tests |
+| `xcode-27` | 27.2 | the plain iPhone of iOS 27.0 | only builds | builds and tests |
+
+**Why two.** From April 2027 uploads to the App Store need the iOS 27 SDK.
+The second leg shows on every pull request whether the same sources build
+with it (#90). Once a week and by hand it also runs the tests, which log what
+the web view of an iOS 27 simulator can do (#86). It does not move the app to
+Xcode 27: that is #127. `check-ios` holds that the job has these two legs,
+each with a pinned Xcode, and the second with a pinned iOS. It also holds
+which steps run on which leg and event.
+
+**Why iOS 27.0.** The `xcode-27` image has no iOS 26. Its iOS 27.1 has only
+an iPhone Duo, which is not an ordinary iPhone, and one project reported that
+27.2 did not start there. iOS 27.0 has ordinary iPhones, and starts.
+A new image may drop it. Then the step "Choose a simulator" fails and
+lists the versions there are: change `ios` of that leg in the workflow.
+
+**Why the second leg only builds on a pull request.** Its first run, on
+24 December 2026, showed this:
+
+- The app and its three test bundles compile with the iOS 27 SDK, unchanged.
+  The build took 33 seconds.
+- The simulator of iOS 27.0 started, in 86 seconds.
+- About 26 minutes into "Build and test" GitHub lost the machine ("The hosted
+  runner lost communication with the server"). No log of that step was kept.
+
+So whether the tests pass there is not known, nor what that simulator's web
+view can do. The first weekly run, or run by hand, that finishes will show
+both, and the answers are then written down in [Tests](testing.md).
+
+The lost machine is a known fault of the image, not of the app: a started
+simulator keeps the whole machine busy
+([the report](https://github.com/actions/runner-images/issues/15553)). A leg
+that can be lost like this must not hold up a pull request. So there it stops
+after the build, which starts no simulator, and says so in its log. Its name
+is then "Build only (xcode-27)".
+
+**To run the tests of iOS 27 by hand.** Actions, "iOS", "Run workflow",
+choose the branch, "Run workflow". Both legs then do everything. `xcode-27`
+may take up to two hours. If its machine is lost, run it again.
+
+**When to put them back on pull requests.** When the report above is closed
+and some weekly runs in a row have finished (#127). Then set
+`tests-on-pull-requests` of the `xcode-27` leg to `true` in the workflow, and
+change what `check-ios` expects of that leg.
 
 **When it runs.** On a pull request that touches `ios/`, `tools/ios/`, the
 workflow file, a shipped web file or the root `LICENSE`. Once a week on
@@ -163,10 +212,13 @@ make the job a required check: such a pull request would wait for it for
 ever.
 
 **What it does.** It selects Xcode by its path, stages the web files with the
-run's number as the build number, installs XcodeGen and generates the project.
-Then it picks an iPhone simulator of the newest iOS on the image, starts it,
-and runs `xcodebuild test` with code signing off: the unit tests, then the UI
-tests, then the system tests.
+run's number as the build number, installs XcodeGen and generates the
+project. Then it picks an iPhone simulator, of the iOS its leg names or else
+of the newest on the image, and the log says which was wanted and which was
+chosen. The `xcode-27` leg now builds the app and the tests, before any
+simulator runs, and on a pull request it ends here. Then the job starts the
+simulator, and runs `xcodebuild test` with code signing off: the unit tests,
+then the UI tests, then the system tests.
 
 **The question about notifications.** The order of the tests is part of what
 they show, and `check-ios` holds it. The simulator is new, so nobody has been
@@ -190,15 +242,18 @@ actions, each pinned to a full commit. XcodeGen is pinned to a version, and
 its zip to a SHA-256. The signed release job is another job, and comes with
 #83 and #84.
 
-**What it keeps.** An artefact, `ios-results`, for 14 days, after a failure
-too. It is at the foot of the run's page:
+**What it keeps.** An artefact for each leg, `ios-results-macos-26` and
+`ios-results-xcode-27`, for 14 days, after a failure too. They are at the
+foot of the run's page. A leg that only builds keeps none: its errors are in
+the log of the build step.
 
-| In `ios-results` | What it is |
+| In each | What it is |
 |---|---|
 | `summary.txt` | the errors, and one line for each test: what stands under the folded log |
 | `summary.json` | Xcode's own summary of the results, with the text of each failure |
 | `attachments/` | the tests' screenshots and texts as plain files; `manifest.json` says which test each is from |
 | `xcodebuild.log` | the whole log |
+| `build.log` | only from the `xcode-27` leg: the log of the build before the simulator starts |
 
 The result bundle (`.xcresult`) is not kept: only Xcode opens it, and it can
 be very large. No video is kept either. The scheme in `ios/project.json`
@@ -207,21 +262,34 @@ no recording is made, and the job copies only pictures and texts out of the
 bundle. The screenshots are those the tests take themselves. `manifest.json`
 may name a file of another kind that was not kept.
 
-**How to read a failure.** Look at the first step that is red.
+**How to read a failure.** Each leg has its name behind the job's, and so
+have its errors and warnings. If only `xcode-27` is red, the app of today is
+not broken. On a pull request it then does not compile with the coming SDK,
+or a step before the build failed. In a weekly run or one by hand its tests
+may have failed, or the image is at fault. If the run says "The hosted runner
+lost communication with the server", the machine was lost: run it again.
+Otherwise look at the first step that is red.
 
 | The red step | What it means |
 |---|---|
-| Select Xcode | the image dropped that Xcode; the log lists those it has. Change `XCODE` in the workflow |
+| Select Xcode | the image dropped that Xcode; the log lists those it has. Change `xcode` of that leg in the workflow |
 | Stage the web files | `tools/ios/stage.js` stopped, and its message says why |
 | Install XcodeGen | the download failed, or the zip is not the one that was pinned. Do not change the SHA-256 without finding out why |
 | Generate the Xcode project | `ios/project.json` is wrong, or names a file that is not there |
-| Choose a simulator, Start the simulator | the runner, not the app. Run the job again |
-| Build and test | the app or a test |
+| Choose a simulator | the image has no iPhone of the version the leg names, or none at all; the message says which |
+| Build before the simulator starts | the build failed: the app or a test does not compile. Only the `xcode-27` leg has this step |
+| Start the simulator | the runner, not the app. Run the job again |
+| Build and test | the app or a test; on `xcode-27` also the simulator, if the error is that no device was found |
 
 In "Build and test" the full log is folded. Under it stand only the errors
 and one line for each test. A line with `error:` and a Swift file is the
 compiler, or a failed assertion if it also names a test. If no test line is
-there, the build failed. If a UI test failed, look at its screenshot first.
+there, the build failed; or, on `xcode-27`, where the build was done in the
+step before, xcodebuild did not reach the simulator: read the error. If a UI
+test failed, look at its screenshot first. A test that fails at
+`app.launch()` with "Failed to get background assertion for target app" is
+the simulator's fault, on a slow machine: run the job again (it happened once
+on `macos-26`, with every other test passing).
 
 The step "The probe's lines" shows the lines the tests print with the mark
 `HOURGLASS-PROBE`: what the web view in the simulator can do. They are for
@@ -386,7 +454,11 @@ what it saved. After three such loads within a minute it stops, and shows
 - The settings that come back have not been tried in the app. The page's
   half is built, and tested in a browser against a stub. A test in the app
   that clears the web view's storage is the rest of #89.
-- The logged run on the `xcode-27` image, with a simulator of iOS 27: the
-  rest of #86 and #90. #127 moves the build to Xcode 27.
+- What the web view of an iOS 27 simulator can do is not written down yet.
+  The job's `xcode-27` leg logs it in the probe's lines, once a week and by
+  hand. After the first such run that finishes the answers go into
+  [Tests](testing.md): the rest of #86. That run also shows whether the tests
+  pass there: the rest of #90. That the sources build there is shown.
+- The app is not built with Xcode 27 for a release: #127.
   The feedback generators are then to be made with their view: the forms
   without one are deprecated in the iOS 27 SDK.

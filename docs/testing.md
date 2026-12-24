@@ -181,7 +181,16 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   each as the table does. The iOS job runs the unit tests, the UI tests and the
   system tests in this order and says that its simulator is new, the smoke
   test then holds that the question about notifications comes, and only the
-  app's own source asks it.
+  app's own source asks it. That job has two legs, `macos-26` with Xcode 26
+  and `xcode-27` with a pinned Xcode 27 and a pinned iOS 27. Neither is a
+  larger runner, neither stops the other, and each keeps its results under its
+  own name. Which steps run is worked out from the workflow's conditions, for
+  each leg and event: on `macos-26` everything, always; on `xcode-27` the
+  build always, and the simulator, the tests and the results only once a week
+  and by hand. The workflow must have both those triggers, and a build or a
+  test that fails must fail the job. The step that chooses the simulator is
+  run on made-up lists of devices: it takes the plain iPhone of the newest
+  iOS, or of the version its leg names and of no other.
   Its controls are copies
   of these files with one thing wrong, more than a hundred of them. A web
   change can fail it: a new kind of file in `SHELL` needs a row in
@@ -266,9 +275,17 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   classic sand is shown: a screenshot of the job shows the classic sand, and
   Real sand needs a phone. The page is a secure context, and `localStorage`
   can be written. The engine's modules import (`realsand/boot.mjs`), and a
-  shader is fetched with status 200. The `xcode-27` image, with a simulator
-  of iOS 27, has not been tried yet. Each run tests the import and the
+  shader is fetched with status 200. Each run tests the import and the
   shader, and prints the other answers in the step "The probe's lines".
+  The job also runs on the `xcode-27` image, with Xcode 27.2, because uploads
+  to the App Store will need the iOS 27 SDK. On a pull request it only builds
+  there. Once a week and by hand it also runs the tests, in a simulator of
+  iOS 27.0 ([The iOS app](ios.md) says why, and how to start them). The first
+  run on that image, on 24 December 2026, showed that the app and its tests
+  compile with that SDK and that the simulator starts. Then the machine was
+  lost. So what that simulator's web view can do is still not known. The same
+  lines log it, and it is written down here after the first weekly run, or
+  run by hand, that finishes.
 - On GitHub, every pull request and every push to `main` runs the check
   group and the Node suites that take seconds (`.github/workflows/checks.yml`
   lists them; about three minutes, no browser and no `npm install`). The
