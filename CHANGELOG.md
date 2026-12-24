@@ -11,6 +11,14 @@ commit is tagged `v<version>` ("Releasing" in
 1.25.0 were made before that rule; the table at the end of this file gives
 the commit of each.
 
+## 1.26.1 (2026-12-24)
+
+- In a browser nothing changes that you can see.
+- **For the store app.** The glass is measured again when the screen's
+  margins arrive after the page has opened, so it stands clear of the time
+  and the buttons. Settings come back if the page's storage is lost, and
+  one changed just before the page loads itself again is kept too.
+
 ## 1.26.0 (2026-12-23)
 
 - **Breathing pace.** The glow of a full breath in is much stronger, in
