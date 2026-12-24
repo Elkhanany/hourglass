@@ -94,6 +94,61 @@ final class BridgeTests: XCTestCase {
         XCTAssertEqual(taken as? Bool, true, "the page did not take cameBack(): \(taken)")
     }
 
+    /// The page is told of an end that the shell signalled, or it would ring it too: on the way back and
+    /// before cameBack(), and, while the page may still run, in the last second before the end. For this
+    /// the app's own web view is given to a bridge of the test's, with a clock of its own and nothing of
+    /// the system's, and the page's functions are changed for some that write down their calls. That can
+    /// only be done once the page has started, for it sets them itself.
+    @MainActor
+    func testThePageIsToldOfAnEndThatWasSignalled() throws {
+        let shell = try XCTUnwrap(waitFor(60) { self.appsShell() }, "the app shows no WebShell")
+        _ = try XCTUnwrap(waitFor(150) { shell.bridge.endSignal.latest }, "the page has told no session after 150 s")
+        let suite = "hourglass-bridge-tests"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        defer { _ = try? TestPage.run(BridgeTests.stopWritingDown, in: shell.webView, seconds: 30) }
+        _ = try TestPage.run(BridgeTests.writeDownTheCalls, in: shell.webView, seconds: 30)
+
+        let start = 1_798_024_412_000, end = 1_798_024_472_000
+        let message: [String: Any] = ["at": start, "state": "running", "held": false, "durationMs": 60_000, "rounds": 1,
+                                      "remainingMs": 60_000, "endsAt": end, "phases": [Any]()]
+        let session = try XCTUnwrap(GlassSession(message: message))
+        /// A bridge that has gone away with the glass running, and its clock.
+        func away() -> (Bridge, Clock) {
+            let clock = Clock(start)
+            let signal = EndSignal(notifier: Yes(), now: { clock.now }, later: { _, work in clock.putOff.append(work) })
+            let bridge = Bridge(settings: SettingsMirror(defaults: defaults), endSignal: signal, haptics: Haptics(player: Taps()))
+            bridge.webView = shell.webView
+            bridge.take(.session(session))
+            let gone = expectation(description: "the page has answered wentAway()")
+            bridge.wentAway { gone.fulfill() }
+            wait(for: [gone], timeout: 60)
+            return (bridge, clock)
+        }
+
+        // Back after the end, the app having been stopped meanwhile.
+        let (late, lateClock) = away()
+        lateClock.now = end + 5000
+        late.cameBack()
+        XCTAssertEqual(try callsWrittenDown(in: shell.webView), ["wentAway", "endSignalled \(end)", "cameBack"], "back after the end")
+
+        // Still running a second before the end: told then, with nobody back.
+        let (near, nearClock) = away()
+        XCTAssertEqual(try callsWrittenDown(in: shell.webView), ["wentAway"], "long before the end")
+        nearClock.now = end - 1000
+        nearClock.putOff.forEach { $0() }
+        XCTAssertEqual(try callsWrittenDown(in: shell.webView), ["endSignalled \(end)"], "a second before the end")
+        near.cameBack()
+
+        // Back long before the end: the page rings it itself.
+        _ = try callsWrittenDown(in: shell.webView)
+        let (early, earlyClock) = away()
+        earlyClock.now = end - 30_000
+        early.cameBack()
+        XCTAssertEqual(try callsWrittenDown(in: shell.webView), ["wentAway", "cameBack"], "back before the end")
+    }
+
     /// What the shell keeps is the text the page wrote to its own storage. The page tells it at most
     /// once a second, so it is looked at until the two are the same.
     @MainActor
@@ -201,10 +256,11 @@ final class BridgeTests: XCTestCase {
 
     // MARK: Helpers
 
-    /// The test's own clock.
+    /// The test's own clock, and the work put off by it.
     @MainActor
     private final class Clock {
         var now: Int
+        var putOff: [@MainActor @Sendable () -> Void] = []
         init(_ now: Int) { self.now = now }
     }
 
@@ -225,6 +281,32 @@ final class BridgeTests: XCTestCase {
         func schedule(_ notices: [EndNotice], _ then: @escaping @MainActor @Sendable (Bool) -> Void) { then(true) }
         func withdraw() {}
         func takeBack(keepingTheEnd: Bool) {}
+    }
+
+    /// Puts functions that write down their calls in the place of the page's own (window.Hourglass.shell).
+    private static let writeDownTheCalls = """
+        const page = window.Hourglass, own = page.shell, calls = [], written = {};
+        Object.keys(own).forEach(function (name) {
+          written[name] = function () { calls.push([name].concat(Array.from(arguments)).join(' ')); return true; };
+        });
+        window.hourglassCalls = { own: own, calls: calls };
+        page.shell = written;
+        return true;
+        """
+
+    private static let stopWritingDown = """
+        const kept = window.hourglassCalls;
+        if (!kept) return false;
+        window.Hourglass.shell = kept.own;
+        delete window.hourglassCalls;
+        return true;
+        """
+
+    /// The calls since the last look. (The page takes the shell's calls and this in the order they are made.)
+    @MainActor
+    private func callsWrittenDown(in webView: WKWebView) throws -> [String] {
+        let answer = try TestPage.run("return window.hourglassCalls.calls.splice(0);", in: webView, seconds: 30)
+        return try XCTUnwrap(answer as? [String], "\(answer)")
     }
 
     /// The page's safe areas (the padding of #safe), the room between its bars and the box of its glass.
