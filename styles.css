@@ -849,7 +849,7 @@ html[data-look="light"] .about-body:focus-visible, html[data-look="light"] .abou
    and month in words (app.js, "The awareness themes") */
 .themes {
   position: relative; display: flex; gap: 6px;
-  overflow-x: auto; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch;
+  overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch;
   scrollbar-width: none;
 }
 .themes::-webkit-scrollbar { display: none; }

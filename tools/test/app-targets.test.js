@@ -101,9 +101,11 @@ function pageSide(a) {
     }
     return null;
   }
-  /** The control at the middle of what scrolls it (as near as its place allows). */
+  /** The control at the middle of what scrolls it (as near as its place allows), sideways first (the line of the awareness themes). */
   function show(el) {
     var sc = scrollerOf(el);
+    var line = el.closest('#themes'), a = line && el.getBoundingClientRect(), b = line && line.getBoundingClientRect();
+    if (line) line.scrollLeft += (a.left + a.width / 2) - (b.left + b.width / 2);
     if (!sc) return;
     var r = el.getBoundingClientRect(), s = sc.getBoundingClientRect();
     sc.scrollTop += (r.top + r.height / 2) - (s.top + s.height / 2);
@@ -279,7 +281,7 @@ async function areas(s, env, want) {
     var sc = wrong(await barsAt(env, [390, 600], [untargeted(env)])).filter(function (x) { return /pill|quick/.test(x.name); });
     s.check('... and without "Touch targets" its eight pills are ' + (sc[0] ? sc[0].h : '?') + ' px high to a tap (control)', sc.length === 8 && sp.length === 6 && sp[0].box[1] < 38, sc.map(says).join('; '));
   }
-  if (want('TUNE')) judge(s, 'TUNE: every control of Tune\'s four tabs likewise, each brought to the middle of its tab', m.tune, 80);
+  if (want('TUNE')) judge(s, 'TUNE: every control of Tune\'s four tabs likewise, each brought to the middle of its tab', m.tune, 90);
   if (want('DIAL')) judge(s, 'DIAL: the Custom sheet\'s Close, the dial\'s four arrows and Set likewise', m.dial, 6);
   if (want('PATTERNS')) judge(s, 'PATTERNS: the Patterns sheet\'s Close, and every row\'s name and "?", likewise', m.patterns, 15);
   if (want('SHARED')) {

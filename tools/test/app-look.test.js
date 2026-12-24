@@ -990,7 +990,7 @@ function fadeSandOk(m) {
         return walk(env, app(swap("    else setSand(order[(order.indexOf(settings.sand) + 1) % order.length], true);", "    var six = ['sahara', 'volcanic', 'moonstone', 'lapis', 'rosequartz', 'seaglass']; setTheme(six[(six.indexOf(settings.theme) + 1) % six.length], true);")));
       }, walkOk);
       await control('CHIP: a copy whose chip steps through all the sands as one row', 'chipAware', function () {
-        return walk(env, app(swap('    var order = chipOrder();', '    var order = P.SAND_ORDER;')));
+        return walk(env, app(swap('    var order = chipOrder(), ids', '    var order = P.SAND_ORDER, ids')));
       }, walkOk);
     }
     if (wanted('custom')) {

@@ -1216,8 +1216,10 @@ var HINT_SIZE = [393, 852];
 var BEFORE = {
   sheet: [0, 434, 393, 852], tabs: [16, 454, 329, 496], body: [16, 502, 377, 836],
   // (Sand's first control is its first sand since 1.14.0, measured at 393 x 852 with the edges taken out of the page;
-  // it stands where the first material card stood, its top at 530)
-  row: { sand: [16, 530, 85, 619.05], glass: [16, 530, 377, 776], sound: [20, 516, 373, 546], time: [16, 530, 377, 619.25] }
+  // it stood where the first material card stood, its top at 530, to 1.26.1. From 1.27.0 the line of the awareness themes
+  // stands there, and the first sand, as wide and as tall as it was, 96 px lower: the line's 56 and the heading over the sands)
+  sand: [16, 626, 85, 715.05],
+  row: { sand: [16, 530, 377, 586], glass: [16, 530, 377, 776], sound: [20, 516, 373, 546], time: [16, 530, 377, 619.25] }
 };
 // (The Time tab's first row is its six quick durations, .quick-pick, since they came: 3 px above
 // where Keep screen awake's row stood at 122a7fd ([16, 558, 377, 616] then), and taller;
@@ -1236,10 +1238,10 @@ function edges(t) {
       var cs = getComputedStyle(el);
       return { box: R(el), opacity: +cs.opacity, events: cs.pointerEvents, hidden: el.getAttribute('aria-hidden'), fade: cs.transitionDuration, kids: el.querySelectorAll('*').length };
     }
-    var row = p ? p.querySelector('#sands button, .row, .slider-row, .shape-pick, .quick-pick') : null;
+    var row = p ? p.querySelector('#themes, .row, .slider-row, .shape-pick, .quick-pick') : null, sand = p ? p.querySelector('#sands [data-sand]') : null;
     return {
       tab: p ? p.getAttribute('data-tab') : null, scrolled: b.scrollTop, left: b.scrollHeight - b.clientHeight - b.scrollTop, length: b.scrollHeight, view: b.clientHeight,
-      sheet: R(s), tabs: R(document.getElementById('tune-tabs')), body: R(b), row: row ? R(row) : null,
+      sheet: R(s), tabs: R(document.getElementById('tune-tabs')), body: R(b), row: row ? R(row) : null, sand: sand ? R(sand) : null,
       top: look(top), more: look(more), mark: mark ? R(mark) : null, markEvents: mark ? getComputedStyle(mark.ownerSVGElement).pointerEvents : null,
       grain: (function () { var g = document.getElementById('grain-row'); return !!g && !g.hidden && g.getClientRects().length > 0; })(),
       report: (function () { var a = document.getElementById('realsand-report'); return !!a && !a.hidden && a.getClientRects().length > 0; })(),
@@ -1287,12 +1289,12 @@ async function hint(env, o) {
       // the first of the other tabs whose hint lies over one
       var e, pt, onTab = null, TRY = ['sand', 'time', 'sound', 'glass'];
       var STATE = function (q) {
-        var p = document.querySelector('#sheet-settings [role="tabpanel"]:not([hidden])'), hosts = p.querySelectorAll('#sands button, label.row'), host = null, i, r;
+        var p = document.querySelector('#sheet-settings [role="tabpanel"]:not([hidden])'), hosts = p.querySelectorAll('#sands [data-sand], label.row'), host = null, i, r;
         for (i = 0; i < hosts.length; i++) { r = hosts[i].getBoundingClientRect(); if (q.x >= r.left && q.x <= r.right && q.y >= r.top && q.y <= r.bottom) host = hosts[i]; }
         var hit = document.elementFromPoint(q.x, q.y);
         var name = !host ? null : host.dataset.sand ? 'the ' + host.dataset.sand + ' sand' : 'the row of #' + host.htmlFor;
         var on = !host ? null : host.dataset.sand ? host.getAttribute('aria-checked') : String(document.getElementById(host.htmlFor).checked);
-        return { host: name, on: on, hit: hit ? (hit.closest('.edge') ? 'the hint' : hit.closest('#sands button, label.row') ? 'a row' : hit.tagName) : null,
+        return { host: name, on: on, hit: hit ? (hit.closest('.edge') ? 'the hint' : hit.closest('#sands [data-sand], label.row') ? 'a row' : hit.tagName) : null,
                  sel: !host ? null : host.dataset.sand ? '#sands [data-sand="' + host.dataset.sand + '"]' : 'label.row[for="' + host.htmlFor + '"]' };
       };
       // (the same row or sand after the tap, wherever it then stands: a switch may show a row more and scroll its tab)
@@ -1397,7 +1399,8 @@ function hintOk(m) {
   var e0 = at.sand || {}, more = e0.more || {}, top = e0.top || {};
   var placeBad = TABS.filter(function (k) {
     var e = at[k];
-    return !e || !same(e.sheet, BEFORE.sheet, 0.5) || !same(e.tabs, BEFORE.tabs, 0.5) || !same(e.body, BEFORE.body, 0.5) || !e.row || !same(e.row, BEFORE.row[k], 0.5);
+    return !e || !same(e.sheet, BEFORE.sheet, 0.5) || !same(e.tabs, BEFORE.tabs, 0.5) || !same(e.body, BEFORE.body, 0.5) || !e.row || !same(e.row, BEFORE.row[k], 0.5) ||
+           (k === 'sand' && (!e.sand || !same(e.sand, BEFORE.sand, 0.5)));
   });
   var tap = m.tap || {}, b = tap.before || {}, a = tap.after || {};
   return {
@@ -1415,7 +1418,7 @@ function hintOk(m) {
     tap: { ok: tap.more >= 0.99 && !!b.host && a.host === b.host && a.on !== b.on && b.hit !== 'the hint',
            detail: 'a finger at ' + JSON.stringify(tap.at) + ' on the hint of ' + (tap.tab ? 'the ' + tap.tab + ' tab' : 'NO TAB (no row under any tab\'s hint)') + ' (shown: ' + tap.more + '): under it ' + b.host + ' (hit test: ' + b.hit + '), ' + b.on + ' → ' + a.on },
     place: { ok: placeBad.length === 0,
-             detail: placeBad.length ? 'MOVED on ' + placeBad.map(function (k) { var e = at[k] || {}; return k + ': sheet ' + JSON.stringify(e.sheet) + ', tabs ' + JSON.stringify(e.tabs) + ', rows in ' + JSON.stringify(e.body) + ', first row ' + JSON.stringify(e.row); }).join('; ')
+             detail: placeBad.length ? 'MOVED on ' + placeBad.map(function (k) { var e = at[k] || {}; return k + ': sheet ' + JSON.stringify(e.sheet) + ', tabs ' + JSON.stringify(e.tabs) + ', rows in ' + JSON.stringify(e.body) + ', first row ' + JSON.stringify(e.row) + ', first sand ' + JSON.stringify(e.sand); }).join('; ')
                                      : 'on all four tabs as at 122a7fd: the sheet ' + JSON.stringify(BEFORE.sheet) + ', the tab row ' + JSON.stringify(BEFORE.tabs) + ', the rows in ' + JSON.stringify(BEFORE.body) +
                                        ', the first rows at ' + TABS.map(function (k) { return k + ' ' + at[k].row[1]; }).join(', ') },
     errors: { ok: m.errors.length === 0, detail: m.errors.slice(0, 2).join(' | ') }
@@ -2330,7 +2333,7 @@ function failing(v) { return Object.keys(v).filter(function (k) { return !v[k].o
       s.check('HINT: scrolled to the end (within 2 px), the hint is gone and the top edge stays', hn.end.ok, hn.end.detail);
       s.check('HINT: the hint lies over the rows\' lower edge, its chevron under them; both edges are hidden from a screen reader and take no pointer', hn.what.ok, hn.what.detail);
       s.check('HINT: a finger on the hint reaches the row under it', hn.tap.ok, hn.tap.detail);
-      s.check('HINT: the sheet, the tab row, the rows\' box and every tab\'s first row stand where they stood at 122a7fd', hn.place.ok, hn.place.detail);
+      s.check('HINT: the sheet, the tab row, the rows\' box and every tab\'s first row stand where they stood at 122a7fd (the first sand 96 px lower, under the line of the awareness themes)', hn.place.ok, hn.place.detail);
       s.check('HINT: no page or console errors', hn.errors.ok, hn.errors.detail);
       var hr = hintRowsOk(await hintRows(env));
       s.check('HINT: rows that appear and go keep it right: Grain appearing under a tab scrolled to its end (Real sand failing to start; no line at the foot comes with it, from 1.22.1) brings the hint back; at the next launch (Grain gone while it starts) and its failure, it is right at the top and at the end', hr.ok, hr.detail);
