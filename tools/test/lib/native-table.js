@@ -3,9 +3,11 @@
  * window.HourglassNative (docs/design/bridge.md, section 3), sound and damaged, and at each limit
  * of a field's length and just past it.
  *
- * The object is tested in two places, which must agree: app.js's readNative(), and the last
- * lines of index.html, which run when app.js is not there. app-bridge holds the first to this
- * table in a browser, check-shell holds the second to the first on it, in Node.
+ * The object is tested in three places, which must agree: app.js's readNative(); the last lines
+ * of index.html, which run when app.js is not there; and index.html's keptSettings(), which runs
+ * before any other script and puts the settings the shell kept back. app-bridge holds the first
+ * to this table in a browser, check-shell holds the other two to the first on it, in Node, and
+ * app-bundled loads the page with each object of it.
  *
  *   var nativeTable = require('./lib/native-table.js').nativeTable;
  *   nativeTable() -> { refused: [[name, object], ...],          each counts as not there
@@ -30,7 +32,7 @@ function nativeTable() {
     ['version "v1"', withField('version', 'v1')], ['version "1.x"', withField('version', '1.x')], ['version ""', withField('version', '')],
     ['no build', withField('build')], ['build 42 (a number)', withField('build', 42)], ['build "42a"', withField('build', '42a')], ['build ""', withField('build', '')],
     ['osBuild "23B 85"', withField('osBuild', '23B 85')], ['osBuild 23', withField('osBuild', 23)], ['osBuild ""', withField('osBuild', '')],
-    ['settings an object', withField('settings', { theme: 'sahara' })], ['settings not JSON', withField('settings', '{theme')],
+    ['settings an object', withField('settings', { theme: 'sahara' })], ['settings a list that holds the text', withField('settings', [text])], ['settings not JSON', withField('settings', '{theme')],
     ['settings the JSON of an array', withField('settings', '[1,2]')], ['settings the JSON of a string', withField('settings', '"sahara"')],
     ['settings the JSON of null', withField('settings', 'null')], ['settings 5', withField('settings', 5)], ['settings longer than 100,000', withField('settings', long)], ['settings ""', withField('settings', '')],
     // one past each limit

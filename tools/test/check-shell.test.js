@@ -11,9 +11,10 @@
  *    it names, and every icon of manifest.json is a file that exists and is in SHELL; the named
  *    exceptions to SHELL are the launch screens (icons/splash/: iOS reads them when the app is
  *    added to the home screen) and the manifest's screenshots (docs/images/: for the install sheet);
- *  - an inline script of index.html (a script tag without src: the page has one, which says
- *    "Hourglass is updating" when app.js itself or the stylesheet is missing from the offline
- *    copy) is read by the same syntax check as the classic files, and none is a module;
+ *  - an inline script of index.html (a script tag without src: the page has three, one that puts
+ *    back the settings the store app kept, one that reads the look before the first paint, and one
+ *    that says "Hourglass is updating" when app.js itself or the stylesheet is missing from the
+ *    offline copy) is read by the same syntax check as the classic files, and none is a module;
  *  - every SHELL path is a file that exists, and none is there twice;
  *  - no classic script (the scripts index.html loads, from lib/paths.js, and sw.js, which is
  *    registered as a classic worker) has any of these kinds of newer syntax: module syntax,
@@ -34,7 +35,9 @@
  *    it and open it again." instead, online and offline, and an object with one field wrong is
  *    none (the update words). index.html's last lines test the object themselves, app.js not
  *    being there to ask: their test and app.js's readNative() give the same answer for every
- *    object of lib/native-table.js, a getter that throws and none at all.
+ *    object of lib/native-table.js, a getter that throws and none at all. So does the test in
+ *    index.html's keptSettings(), which gives the settings the shell kept before app.js runs: each
+ *    object is tried with sound settings in it too, so that one refused for another field gives none.
  * Each rule has its control: the same check on a copy that breaks it must fail.
  *
  *   node tools/test/check-shell.test.js
@@ -426,6 +429,60 @@ var LIMITS = [
 var limitsMissed = LIMITS.filter(function (l) { return HTML.split(l[1]).length !== 2 || nativeDiffers(app, HTML.split(l[1]).join(l[2])).length === 0; });
 check(limitsMissed.length === 0, '... and so does a copy whose test has any one limit of length moved by one, up or down (' + LIMITS.length + ' copies: control)',
   limitsMissed.map(function (l) { return l[0]; }).join(' | '));
+
+// The third test, index.html's keptSettings(): the settings the shell kept, or null, where
+// readNative() gives the same or refuses the object. An object of the table with no settings of
+// its own is tried once more with sound ones: without them both would give none, whatever the test.
+var KEPT = '{"background":"light","volume":0.3}';
+function withKept(o) {
+  if (!o || typeof o !== 'object' || (o.settings !== undefined && o.settings !== null)) return null;
+  var c = Array.isArray(o) ? o.slice() : {}, k;
+  for (k in o) c[k] = o[k];
+  c.settings = KEPT;
+  return c;
+}
+function keptDiffers(html) {
+  var win = {}, read = taken(app, 'readNative', '  ', win), kept = null, bad = [], cases = [], n = 0;
+  inlineScripts(html).forEach(function (sc) { kept = kept || taken(sc.code, 'keptSettings', '      ', win); });
+  if (!read || !kept) return { n: 0, bad: ['no keptSettings() in index.html'] };
+  var thrower = { contract: 1, platform: 'ios', build: '42', settings: KEPT };
+  Object.defineProperty(thrower, 'version', { enumerable: true, get: function () { throw new Error('no'); } });
+  TABLE.refused.map(function (c) { return [c[0], c[1], null]; }).concat(TABLE.taken.map(function (c) { return [c[0], c[1], c[2].settings]; })).forEach(function (c) {
+    var more = withKept(c[1]);
+    cases.push(c);
+    if (more) cases.push([c[0] + ', with settings', more, TABLE.taken.some(function (t) { return t[0] === c[0]; }) ? KEPT : null]);
+  });
+  cases.push(['a getter that throws', thrower, null], ['no object at all', undefined, null]);
+  cases.forEach(function (c) {
+    var a, k;
+    win.HourglassNative = c[1]; n++;
+    try { a = read(); a = a && a.settings; } catch (e) { a = 'threw'; }
+    try { k = kept(); } catch (e2) { k = 'threw'; }
+    if (a !== c[2] || k !== c[2]) bad.push(c[0] + ': app.js ' + String(a).slice(0, 40) + ', the page ' + String(k).slice(0, 40));
+  });
+  return { n: n, bad: bad };
+}
+var keptBad = keptDiffers(HTML);
+check(keptBad.n > TABLE.refused.length + TABLE.taken.length + 30 && keptBad.bad.length === 0, 'index.html\'s keptSettings(), which puts back the settings the shell kept, gives those readNative() gives, and none where it refuses the object (' +
+  keptBad.n + ' objects: the table\'s, and those without settings once more with sound ones)', keptBad.bad.slice(0, 4).join(' | '));
+// controls: a copy that leaves out any one field's test, and one with any one limit moved
+var KEPT_FIELDS = [
+  ['the kind of object', "plain.call(n) === '[object Object]' &&"],
+  ['the contract', "typeof n.contract === 'number' && n.contract === Math.floor(n.contract) && n.contract >= 1 && n.contract <= 9999 &&"],
+  ['the platform', "typeof n.platform === 'string' && /^[a-z][a-z0-9]{1,15}$/.test(n.platform) &&"],
+  ['the version', "typeof n.version === 'string' && /^\\d{1,4}(\\.\\d{1,4}){0,2}$/.test(n.version) &&"],
+  ['the build', "typeof n.build === 'string' && /^\\d{1,9}(\\.\\d{1,9}){0,2}$/.test(n.build) &&"],
+  ['the osBuild', "(k === undefined || k === null || (typeof k === 'string' && /^[0-9A-Za-z]{1,16}$/.test(k))) &&"],
+  ['the settings\' type', "typeof t === 'string' && "], ['the settings\' length', 't.length <= 100000 && '],
+  ['what the settings\' text is', " && plain.call(JSON.parse(t)) === '[object Object]'"]
+].map(function (f) { return [f[0] + ' left out', f[1], '']; });
+var KEPT_LIMITS = LIMITS.map(function (l) {
+  function there(x) { return x.replace(/\bo\./g, 'n.').replace('test(b)', 'test(k)').replace('s.length', 't.length'); }
+  return [l[0], there(l[1]), there(l[2])];
+});
+var keptMissed = KEPT_FIELDS.concat(KEPT_LIMITS).filter(function (l) { return HTML.split(l[1]).length !== 2 || keptDiffers(HTML.split(l[1]).join(l[2])).bad.length === 0; });
+check(keptMissed.length === 0, '... and a copy whose keptSettings() leaves out any one of its tests, or has any one limit of length moved by one, differs (' + (KEPT_FIELDS.length + KEPT_LIMITS.length) + ' copies: control)',
+  keptMissed.map(function (l) { return l[0]; }).join(' | '));
 
 console.log('check-shell: ' + (count - failures) + '/' + count + ' passed');
 if (failures) process.exitCode = 1;
