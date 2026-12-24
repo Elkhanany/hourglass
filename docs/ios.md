@@ -202,8 +202,10 @@ wrong type or form, is dropped.
 
 **The safe areas.** The web view gives the page its safe areas only after the
 page's first frame, and sends no event then. The page has laid its glass out
-without them, so the glass would stay too large and lie over the clock. At
-the document's end the shell therefore runs a second script
+without them. To 1.26.0 the glass would stay too large and lie over the
+clock. From 1.26.1 the page watches the safe areas itself. The shell still
+has its own help from before, which does no harm beside the page's: at
+the document's end it runs a second script
 (`Bridge.watchSafeAreas`). It watches the page's element `#safe`, whose
 padding is the safe areas, and sends the page a `resize` at each change. The
 page then measures again. `BridgeTests` looks in the app's own web view
@@ -212,8 +214,8 @@ areas larger while the app runs, and holds that the shell's script sends a
 `resize` and that the glass follows. In the simulator of iOS 26.5 the web
 view sent no `resize` of its own at that change, neither on the window nor
 on the visual viewport: the one the page had was the script's. One probe
-line shows a page without the script. When the page watches `#safe` itself
-(#145), the script can go.
+line shows a page without the script. The script stays until the store app
+carries web release 1.26.1 or later, and is then taken out (#145).
 
 | Call | When the shell makes it |
 |---|---|
@@ -223,9 +225,10 @@ line shows a page without the script. When the page watches `#safe` itself
 | `quickAction(durationMs)` | never yet: #99 |
 | `interruptionEnded()` | never yet: #100 |
 
-The page does nothing with the settings it is given back yet (bridge,
-section 6). Until a web release does, settings are lost if the system clears
-the web view's storage.
+From web release 1.26.1 the page starts with the settings it is given back
+when it has none of its own: they are not lost if the system clears the web
+view's storage (bridge, section 3). The running glass is not kept by the
+shell, and is lost then.
 
 **A page that ends.** The system may end the web view's process at any time.
 The shell then loads the page again, and the page brings its glass back from
@@ -245,9 +248,10 @@ what it saved. After three such loads within a minute it stops, and shows
   (`ASSETCATALOG_COMPILER_APPICON_NAME` is empty).
 - The count of ended web processes and the last page error in the sand
   engine's report, and the test-build actions: the rest of #91.
-- The settings put back when the web view's storage was cleared: the second
-  half of #89. With it the page must send the settings it still holds back
-  before it loads itself again. Today a setting changed within a second of
-  another may reach the shell too late for that load.
+- The settings that come back have not been tried in the app. The page's
+  half is built, and tested in a browser against a stub. A test in the app
+  that clears the web view's storage is the rest of #89.
+- The shell's own script for the safe areas is still to be taken out
+  (#145).
 - The logged run on the `xcode-27` image, with a simulator of iOS 27: the
   rest of #86 and #90. #127 moves the build to Xcode 27.

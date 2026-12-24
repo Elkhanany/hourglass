@@ -19,8 +19,9 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   that must fail. `check-shell`: every file `index.html` (a name without
   quotes too), its stylesheet (`url()`, `@import`) and the manifest name
   exists and is in the service worker's `SHELL` (the launch screens and the
-  install screenshots excepted from `SHELL`), the page's one inline script (the
-  "Hourglass is updating" note) is held to the same syntax rule as the files,
+  install screenshots excepted from `SHELL`), the page's three inline scripts
+  (the settings the store app kept, the look before the first paint, the
+  "Hourglass is updating" note) are held to the same syntax rule as the files,
   every `SHELL` path exists, once, and no classic script (the page's and
   `sw.js`) has module syntax, `import()` or any of the kinds of syntax newer
   than ES5 that the check lists (`=>`, `let`, `const`, template strings,
@@ -36,11 +37,16 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   last lines of `index.html`; an object with one field wrong is none. Those
   last lines test the object themselves, `app.js` not being there to ask:
   their test and `app.js`'s `readNative()` must give the same answer, the
-  table's, for every object of `lib/native-table.js` (45 damaged, 7
+  table's, for every object of `lib/native-table.js` (47 damaged, 7
   sound, among them each field at the limit of its length and one past it),
   for one with a getter that throws and for none at all; a copy of
   the page whose test leaves one field out must differ on just those
-  objects, and so must one with any one limit moved by one. `check-licences`:
+  objects, and so must one with any one limit moved by one. The same holds
+  for `keptSettings()` in the head of `index.html`, which gives the settings
+  the shell kept: they must be those `readNative()` gives, with sound
+  settings put into every object that has none, and a copy that leaves out
+  any one of its tests, or has any one limit moved, must differ.
+  `check-licences`:
   every file under `realsand/` and `lab/sand/` is in `realsand/LICENSES.md`,
   every file the table names exists, and a file of the page (the root's, and
   the scripts `index.html` loads wherever they live) or the lab that states
@@ -1566,7 +1572,11 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   whose view does not scroll, where they lie below the screen's foot). And
   every text of the view stands 4.5 to 1 or more against its ground in both
   looks, measured as CONTRAST measures (the control: its small words in a
-  paler grey).
+  paler grey). SAFE (1.26.1): the safe areas that come late, as a web view
+  gives them. A page laid out with insets of 0 is given 62 px above and 34
+  below, with no `resize`: the glass goes to stand between the top bar and
+  the panel, at 402 x 874 and 375 x 667 (the control: an `app.js` that does
+  not watch `#safe`, whose glass stays over the bar).
   The screen's pixels (a screenshot, read back in the page) and the glass's
   drawn layers are kept and measured in the page, and only the measure comes
   to Node: a mean, a scan's result, a distance, or a picture's size, hash
@@ -1876,7 +1886,7 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   native shell ([the bridge](design/bridge.md)), against a stub: the one
   message handler the contract names, which keeps what it is sent, and a
   native mode object, both set before any script of the page runs
-  (`--only native,session,sand,sequence,end,calls,told,tips,throws,nohandler`).
+  (`--only native,session,sand,sequence,end,calls,told,reload,tips,throws,nohandler`).
   `native`: the object is read at the launch, whole and frozen; some forty
   damaged ones (a wrong type, a wrong form, a getter that throws) count as
   not there, and it is read with or without the handler. `session`: the
@@ -1904,7 +1914,11 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   for a save that was not written, the last told as the page goes) and the
   haptics (a tap's pattern, at most one in 50 ms, none with Haptics off,
   never the page's own vibration, no switch over the controls on an
-  iPhone's shape), every message of the contract's form. `tips`: a new
+  iPhone's shape), every message of the contract's form. `reload`: the
+  page's own reload, by another Grain tapped within a second of another
+  save: the settings held back are told in the tap's turn, before the page
+  hides, and once (the messages are kept in `sessionStorage`, over the
+  reload; the control tells them only after `pagehide`). `tips`: a new
   install in the shell (`rawStorage` `{}`: every other page of the suite
   holds the save the harness seeds, and is shown no tip), where the first
   launch's four tips show, the first left to go by itself and the others
@@ -1926,7 +1940,7 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   `app-bundled` covers what the page says differently where it is the store
   app's (`bundled()`: the native mode object there and sound), with the
   object stubbed before the page's scripts, and that nothing changes
-  without it (`--only version,note,words,worker,engine`). `version`: with
+  without it (`--only version,note,words,worker,engine,settings`). `version`: with
   the stub Tune's version line is the release and the app's build and nothing
   more ("Version 1.26.0 · build 42"), and a stand-in worker in control, which
   counts what it is asked, is never asked: not at the launch, not when Tune
@@ -1961,7 +1975,18 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   report's release and native build, and the note that says what it holds;
   "Try again" with no connection, which the bundle answers; and a shell
   that refuses that reload, after which the glass is shown again, a note
-  says what to do and the button answers again. Each check has
+  says what to do and the button answers again. `settings`: nothing saved
+  and settings the shell kept: they stand where the page's own would be
+  before any script file has run, the first frame is in their look, and the
+  app comes up with them. A save of the page's own, sound, damaged or
+  empty, is left as it is; a kept text that is not one object's JSON, or too
+  long, puts nothing back, and neither does any damaged object of
+  `lib/native-table.js` with sound settings in it, or no object; and where
+  the storage cannot be read, written or reached the page starts with its
+  defaults and nothing is thrown (the controls: a copy of `index.html` that
+  puts them over the page's own save, one that takes a damaged object's
+  settings, one that puts them back after the look is read, and others).
+  Each check has
   a control: a copy of `app.js` or of `index.html` with the one thing
   undone (the line that asks the worker all the same, the version line left
   the plain line it was, the note that does
@@ -1970,8 +1995,8 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   engine's view whose report names the browser, a "How it works" in which
   the browser asks for Real motion, a state's sentence and a tip that name
   a browser), under
-  which it must fail (`--nocontrol` leaves them out). About two and a
-  half minutes.
+  which it must fail (`--nocontrol` leaves them out). About three
+  minutes.
   What a shell and a phone make of it is not tested here.
 - `realsand-*`: the parts of the GPU sand engine (`realsand/`) that need no
   GPU, in Node, in seconds. `realsand-valve` checks the valve

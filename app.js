@@ -316,7 +316,8 @@
    * The settings, as the store wrote them (its onsave: only a save that was written), for the
    * shell to keep: the JSON text, which it hands back as it was in the native mode object. The
    * first at once, then at most one in TELL_EVERY, the latest (a slider saves at every step); a
-   * page that goes away tells the last first (shellFlush). The same text is not told twice.
+   * page that goes away, or loads itself again (loadAgain), tells the last first (shellFlush).
+   * The same text is not told twice.
    */
   var keptText = null, keptTold = null, keptAt = -1e9, keptTimer = 0;
   function tellSettings(text) {
@@ -333,7 +334,7 @@
   }
   if (shellPort) Store.onsave = tellSettings;
 
-  /** The page is going away (hidden, closing, or the shell says so): whatever was held back is told now. */
+  /** The page is going away (hidden, closing, loading itself again, or the shell says so): whatever was held back is told now. */
   function shellFlush() {
     if (!shellPort) return;
     tellSession(true);
@@ -2928,6 +2929,8 @@
     return { t: parseFloat(cs.paddingTop) || 0, r: parseFloat(cs.paddingRight) || 0,
              b: parseFloat(cs.paddingBottom) || 0, l: parseFloat(cs.paddingLeft) || 0 };
   }
+  var laidSafe = '';                             // the safe areas the last layout was made with (safeMoved)
+  function safeKey(s) { return [s.t, s.r, s.b, s.l].join(' '); }
   function layout() {
     var vw = window.innerWidth, vh = window.innerHeight;
     // room between the controls
@@ -2944,6 +2947,7 @@
     }
     // room when the controls are dimmed: the whole screen
     var safe = safeInsets();
+    laidSafe = safeKey(safe);
     var zl = safe.l + 8, zr = vw - safe.r - 8, zt = safe.t + 12, zb = vh - safe.b - 14;
     var zw = Math.max(60, zr - zl), zh = Math.max(120, zb - zt);
     // never let a grain grow past ~2.3 CSS px: it stops reading as sand
@@ -4667,6 +4671,7 @@
   var RELOAD_FADE = 320, RELOAD_LOST = 5000;
   function loadAgain(open, lost) {
     saveSession();
+    shellFlush();                                    // (the store app: its shell has the fade to take a save held back, which it hands to the new page)
     if (open) try { sessionStorage.setItem('hourglass.openNow', open); } catch (e) {}
     app.classList.add('regrain');                    // the glass fades, and comes back made anew
     setTimeout(function () { location.reload(); }, RELOAD_FADE);
@@ -5328,6 +5333,17 @@
   window.addEventListener('orientationchange', function () { cancelGesture(); setTimeout(onResize, 120); });
   if (window.visualViewport) window.visualViewport.addEventListener('resize', onResize);
   window.addEventListener('load', queueLayout);
+  /*
+   * The safe areas can change with no resize: a web view may give the page its insets
+   * (env(safe-area-inset-*)) only after the first drawn frame, and sends no event then (WebKit bug
+   * 191872). The style sheet moves the bars at once; the glass is measured again here. #safe is 0
+   * by 0 but for its padding, which is the safe areas, so its border box changes when they do. The
+   * observer also calls once as it begins: an inset that came since the first layout is found
+   * then, and where nothing has moved nothing is laid out again. Without a ResizeObserver the page
+   * waits for a resize, as it did to 1.26.0.
+   */
+  function safeMoved() { if (safeKey(safeInsets()) !== laidSafe) queueLayout(); }
+  if (window.ResizeObserver) new ResizeObserver(safeMoved).observe($('safe'), { box: 'border-box' });
 
   /* ======================================================================
    *  Hidden diagnostics: ?debug=motion

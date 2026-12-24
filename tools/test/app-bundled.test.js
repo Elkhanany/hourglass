@@ -50,16 +50,27 @@
  *             the reload: 5 s on the glass shows again, a note says to close the app and open it
  *             again, the mark for the new launch is gone, and the button answers a second tap
  *
+ *   settings  the settings the shell kept come back (index.html, keptSettings()). Nothing saved and
+ *             a kept text with the light look and two more settings changed: before any script file
+ *             has run the text is where the page's own save would be and the page is light, its first
+ *             frame too, and the app comes up with those settings. A save of the page's own, sound,
+ *             damaged or empty, is left as it is. A kept text that is not JSON of one object, or too
+ *             long, or no text, and every damaged object of lib/native-table.js, with sound
+ *             settings in it: nothing is put back, and the page starts with its defaults; so it
+ *             does with no object. Storage that cannot be read, written or reached: the page starts,
+ *             and nothing is thrown
+ *
  * Each check has its control: a copy of app.js or of index.html with the one thing undone,
  * served in its place, under which the check must fail.
  *
- *   node tools/test/app-bundled.test.js [--root <dir>] [--port <n>] [--only version,note,words,worker,engine] [--nocontrol]
+ *   node tools/test/app-bundled.test.js [--root <dir>] [--port <n>] [--only version,note,words,worker,engine,settings] [--nocontrol]
  */
 'use strict';
 var fs = require('fs'), path = require('path');
 var H = require('./stubs/harness.js');
 var paths = require('./lib/paths.js');
 var seed = require('./lib/seed.js');
+var nativeTable = require('./lib/native-table.js').nativeTable;
 var tune = require('./lib/tune.js');
 var sleep = H.sleep, j = JSON.stringify;
 
@@ -496,11 +507,118 @@ async function engineCase(env, routes, keys) {
   return out;
 }
 
+/* ---------------------------------------------------------------------------------------------- */
+/* SETTINGS: what the shell kept, put back where the page has no settings of its own */
+// (Real sand off, as in every page of the harness; the look and two more changed)
+var KEPT = '{"v":3,"realSand":false,"hintTips":true,"background":"light","volume":0.3,"endsAt":true}';
+/** The page as it stands before any script file has run (deferred scripts run just after readyState is "interactive"), and at its first frame. */
+function earlyInit(a) {
+  function now() {
+    var root = document.documentElement, saved;
+    try { saved = localStorage.getItem(a.key); } catch (e) { saved = 'cannot be read'; }
+    return { saved: saved, look: root.getAttribute('data-look'), ground: getComputedStyle(root).backgroundColor, theme: document.querySelector('meta[name="theme-color"]').content, ran: 'HourglassPhysics' in window };
+  }
+  document.addEventListener('readystatechange', function () { if (document.readyState === 'interactive') window.__early = now(); });
+  requestAnimationFrame(function () { window.__frame = { look: document.documentElement.getAttribute('data-look'), ground: getComputedStyle(document.documentElement).backgroundColor }; });
+  if (a.native) window.HourglassNative = a.native;
+  if (a.storage === 'unreachable') Object.defineProperty(window, 'localStorage', { configurable: true, get: function () { throw new Error('no storage'); } });
+  else if (a.storage) {
+    var P = Storage.prototype, name = a.storage === 'unread' ? 'getItem' : 'setItem', was = P[name];
+    P[name] = function (k) { if (k === a.key) throw new Error('refused'); return was.apply(this, arguments); };
+  }
+}
+function withSettings(text) { return Object.assign({}, NATIVE, { settings: text }); }
+/** A page opened with `raw` saved (null: nothing) and the native mode object `native`: before the app, at the first frame, and once it runs. */
+async function restored(env, routes, native, raw, storage) {
+  var st = {};
+  if (raw !== null) st[KEY] = raw;
+  var t = await env.open({ rawStorage: st, init: earlyInit, initArg: { key: KEY, native: native, storage: storage || '' }, routes: routes });
+  try {
+    await sleep(400);
+    var r = await t.eval(function () {
+      return { early: window.__early, frame: window.__frame, look: document.documentElement.getAttribute('data-look'), volume: document.getElementById('volume').value, ends: document.getElementById('opt-ends').checked };
+    });
+    r.errors = t.errors.filter(function (e) { return /^pageerror/.test(e); });
+    return r;
+  } finally { await t.close(); }
+}
+var LIGHT_EDGE = 'rgb(236, 233, 226)', DARK_EDGE = 'rgb(9, 10, 12)';
+function defaults(r, saved) {
+  return r.early.saved === saved && !r.early.ran && r.early.look === null && r.early.ground === DARK_EDGE && r.frame.look === null && r.look !== 'light' && r.volume === '80' && r.ends === false && r.errors.length === 0;
+}
+/** Each damaged object of the table, with sound settings where it has none of its own: the names of those of which anything was put back. No script file is loaded: index.html's own lines alone. */
+async function tableRows(env, routes) {
+  var context = await env.browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' }), bad = [], n = nativeTable().refused.length;
+  try {
+    // (the table is made in the page: NaN and Infinity do not cross to it)
+    await context.addInitScript({ content: '(function () { var c = (' + String(nativeTable) + ')().refused[+/row=(\\d+)/.exec(location.search)[1]], o = c[1];' +
+      ' localStorage.clear(); window.__row = c[0];' +
+      ' if (o && typeof o === "object" && (o.settings === undefined || o.settings === null)) o.settings = ' + j(KEPT) + ';' +
+      ' window.HourglassNative = o; })();' });
+    for (var i = 0; i < routes.length; i++) await context.route(routes[i].url, routes[i].handler);
+    await context.route(/\.js$/, function (route) { route.abort(); });
+    var page = await context.newPage();
+    for (var k = 0; k < n; k++) {
+      await page.goto(env.url + '?row=' + k, { waitUntil: 'domcontentloaded' });
+      var r = await page.evaluate(function (key) { return { row: window.__row, saved: localStorage.getItem(key), look: document.documentElement.getAttribute('data-look') }; }, KEY);
+      if (r.saved !== null || r.look !== null) bad.push(r.row + ': ' + String(r.saved).slice(0, 40));
+    }
+  } finally { await context.close(); }
+  return { n: n, bad: bad };
+}
+async function settingsCase(env, routes, keys) {
+  var out = {}, r, i, bad, list;
+  if (wants(keys, 'kept')) {
+    r = await restored(env, routes, withSettings(KEPT), null);
+    out.kept = res('SETTINGS: nothing saved and the shell kept some (the light look, the volume at 30, "Show when it ends" on): before any script file has run they are where the page\'s own would be, letter for letter, and the page is light, its first frame too; and the app comes up with those settings',
+      r.early.saved === KEPT && !r.early.ran && r.early.look === 'light' && r.early.ground === LIGHT_EDGE && r.early.theme === '#f3f0ea' && r.frame.look === 'light' && r.frame.ground === LIGHT_EDGE &&
+      r.look === 'light' && r.volume === '30' && r.ends === true && r.errors.length === 0, j(r));
+  }
+  if (wants(keys, 'own')) {
+    list = [['sound', '{"v":3,"realSand":false,"background":"dark"}'], ['not JSON', '{"background":'], ['empty', '']]; bad = [];
+    for (i = 0; i < list.length; i++) {
+      r = await restored(env, routes, withSettings(KEPT), list[i][1]);
+      if (!defaults(r, list[i][1])) bad.push(list[i][0] + ' ' + j(r));
+    }
+    out.own = res('SETTINGS: with a save of the page\'s own, a sound one, one that is not JSON and an empty one, what the shell kept is ignored: the save is as it was when the app starts, and the app has nothing of the shell\'s', bad.length === 0, bad.join(' | ') || 'all three');
+  }
+  if (wants(keys, 'damaged')) {
+    list = [['not JSON', '{"background":"light"'], ['an array', '[{"background":"light"}]'], ['null', null], ['the text null', 'null'], ['too long', '{"background":"light","a":"' + new Array(100000).join('x') + '"}'], ['a number', 5]]; bad = [];
+    for (i = 0; i < list.length; i++) {
+      r = await restored(env, routes, withSettings(list[i][1]), null);
+      if (!defaults(r, null)) bad.push(list[i][0] + ' ' + j(r).slice(0, 300));
+    }
+    out.damaged = res('SETTINGS: kept settings that are not JSON, an array, null, the text "null", over 100,000 characters or a number: nothing is put back, and the page starts with its defaults, dark', bad.length === 0, bad.join(' | ') || 'all six');
+  }
+  if (wants(keys, 'table')) {
+    r = await tableRows(env, routes);
+    var d = await restored(env, routes, Object.assign({}, DAMAGED, { settings: KEPT }), null);
+    out.table = res('SETTINGS: each of the ' + r.n + ' damaged native mode objects of the table, with sound settings in it, puts nothing back; and the app started with one of them (its build a number) has its defaults',
+      r.n > 40 && r.bad.length === 0 && defaults(d, null), r.bad.slice(0, 4).join(' | ') + ' ' + j(d));
+  }
+  if (wants(keys, 'web')) {
+    r = await restored(env, routes, null, null);
+    var none = await restored(env, routes, NATIVE, null);
+    out.web = res('SETTINGS: with no native mode object, and with one that holds no settings, nothing is put into the page\'s storage, and it starts with its defaults', defaults(r, null) && defaults(none, null), j(r) + ' / ' + j(none));
+  }
+  if (wants(keys, 'storage')) {
+    list = ['unread', 'unwritten', 'unreachable']; bad = [];
+    for (i = 0; i < list.length; i++) {
+      r = await restored(env, routes, withSettings(KEPT), null, list[i]);
+      if (!defaults(r, list[i] === 'unwritten' ? null : 'cannot be read')) bad.push(list[i] + ' ' + j(r));
+    }
+    out.storage = res('SETTINGS: storage that cannot be read, cannot be written or cannot be reached: nothing is put back, nothing is thrown, and the page starts with its defaults', bad.length === 0, bad.join(' | ') || 'all three');
+  }
+  return out;
+}
+
 /* ---- the controls ----------------------------------------------------------------------------- */
 var ASKS = 'bundled() ? NOT_STARTED :';
 // (the two tests of the object, each without its look at the build: the object with a number there is then taken)
 var LOOSE_APP = ['      if (typeof out.build !== \'string\' || !/^\\d{1,9}(\\.\\d{1,9}){0,2}$/.test(out.build)) return null;\n', ''];
 var LOOSE_PAGE = ['          typeof o.build === \'string\' && /^\\d{1,9}(\\.\\d{1,9}){0,2}$/.test(o.build) &&\n', ''];
+// (the line of index.html that puts the kept settings back)
+var PUT_BACK = 'if (kept !== null && localStorage.getItem(KEY) === null) localStorage.setItem(KEY, kept);';
 var CONTROLS = {
   version: [
     { name: 'of app.js whose version line asks the worker in the store app too', checks: ['bundled'], routes: [fault('app.js', [
@@ -554,6 +672,22 @@ var CONTROLS = {
       ['navigator.onLine === false && !bundled() && !workerInControl()', 'navigator.onLine === false && !workerInControl()']])] },
     { name: 'of app.js that waits for its reload for ever', checks: ['refused'], routes: [fault('app.js', [
       ['    }, RELOAD_FADE + RELOAD_LOST);', '    }, 1e9);']])] }
+  ],
+  settings: [
+    { name: 'of index.html that puts nothing back', checks: ['kept'], routes: [fault('index.html', [
+      [PUT_BACK, '']])] },
+    { name: 'of index.html that puts them back only after the look is read', checks: ['kept'], routes: [fault('index.html', [
+      [PUT_BACK, 'document.addEventListener(\'readystatechange\', function () { if (localStorage.getItem(KEY) === null) localStorage.setItem(KEY, kept); });']])] },
+    { name: 'of index.html that puts them over a save of the page\'s own', checks: ['own'], routes: [fault('index.html', [
+      [' && localStorage.getItem(KEY) === null)', ')']])] },
+    { name: 'of index.html that does not look what the kept text is', checks: ['damaged'], routes: [fault('index.html', [
+      [' && plain.call(JSON.parse(t)) === \'[object Object]\' ? t : null;', ' ? t : null;']])] },
+    { name: 'of index.html that takes a damaged object\'s settings (its build is not looked at)', checks: ['table'], routes: [fault('index.html', [
+      ['            typeof n.build === \'string\' && /^\\d{1,9}(\\.\\d{1,9}){0,2}$/.test(n.build) &&\n', '']])] },
+    { name: 'of index.html that writes what it was given, settings or none', checks: ['web'], routes: [fault('index.html', [
+      ['if (kept !== null && localStorage', 'if (localStorage']])] },
+    { name: 'of index.html that does not catch what the storage throws', checks: ['storage'], routes: [fault('index.html', [
+      ['      } catch (e) { /* (storage that cannot be read or written:', '      } catch (e) { throw e; /* (storage that cannot be read or written:']])] }
   ]
 };
 
@@ -570,6 +704,7 @@ var CONTROLS = {
     if (wanted('words')) await group(s, env, 'words', wordsCase, CONTROLS.words);
     if (wanted('worker')) await group(s, env, 'worker', workerCase, CONTROLS.worker);
     if (wanted('engine')) await group(s, env, 'engine', engineCase, CONTROLS.engine);
+    if (wanted('settings')) await group(s, env, 'settings', settingsCase, CONTROLS.settings);
   } catch (e) {
     s.check('no exception', false, e && e.stack ? e.stack.split('\n').slice(0, 4).join(' | ') : String(e));
   } finally {

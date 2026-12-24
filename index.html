@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
   <title>Hourglass</title>
   <!-- this page's release: sw.js's VERSION names the same (check-release); the version line at the foot of Tune's Sand tab shows it -->
-  <meta name="hourglass-version" content="1.26.0">
+  <meta name="hourglass-version" content="1.26.1">
   <meta name="description" content="A hyper-realistic sand hourglass timer. Every grain is simulated; every sound is synthesised live.">
   <meta name="theme-color" content="#0b0c0e">
   <meta name="color-scheme" content="dark">
@@ -30,6 +30,33 @@
   <link rel="apple-touch-startup-image" media="(device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="./icons/splash/splash-1125x2436.png">
   <link rel="apple-touch-startup-image" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="./icons/splash/splash-828x1792.png">
   <link rel="apple-touch-startup-image" media="(device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="./icons/splash/splash-750x1334.png">
+  <!-- The settings the store app's shell kept (window.HourglassNative.settings; docs/design/bridge.md, 3),
+       put back where the page's own would be, when the page has none: before anything reads them, so that
+       the first frame below is in the kept look, and app/settings.js then reads them with all its checks.
+       A save of the page's own is never written over, not even a damaged one. The object is tested field
+       by field as app.js's readNative() does (check-shell holds the two to the same): one field wrong and
+       nothing of it is used. In a browser there is no such object, and storage that cannot be had is left. -->
+  <script>
+    (function () {
+      /** The text of the settings the shell kept, or null: no object, one with anything wrong in it, or one with no settings. */
+      function keptSettings() {
+        try {
+          var n = window.HourglassNative, plain = Object.prototype.toString, k = n && n.osBuild, t = n && n.settings;
+          return plain.call(n) === '[object Object]' &&
+            typeof n.contract === 'number' && n.contract === Math.floor(n.contract) && n.contract >= 1 && n.contract <= 9999 &&
+            typeof n.platform === 'string' && /^[a-z][a-z0-9]{1,15}$/.test(n.platform) &&
+            typeof n.version === 'string' && /^\d{1,4}(\.\d{1,4}){0,2}$/.test(n.version) &&
+            typeof n.build === 'string' && /^\d{1,9}(\.\d{1,9}){0,2}$/.test(n.build) &&
+            (k === undefined || k === null || (typeof k === 'string' && /^[0-9A-Za-z]{1,16}$/.test(k))) &&
+            typeof t === 'string' && t.length <= 100000 && plain.call(JSON.parse(t)) === '[object Object]' ? t : null;
+        } catch (e) { return null; }
+      }
+      try {
+        var KEY = 'hourglass.settings.v1', kept = keptSettings();
+        if (kept !== null && localStorage.getItem(KEY) === null) localStorage.setItem(KEY, kept);
+      } catch (e) { /* (storage that cannot be read or written: the page starts as it would without them) */ }
+    })();
+  </script>
   <!-- The background, before the first paint: the saved choice (app/settings.js, 'background') read
        here as app.js reads it ("Light and dark"), so the page's first frame is never in the other
        look (the launch screens above and the manifest's colours stay dark). Dark is the page as it has always been: nothing is set. -->
