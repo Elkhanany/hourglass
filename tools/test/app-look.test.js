@@ -43,6 +43,10 @@
  *   SHIM     Hourglass.setTheme(id) is still the material of old: that sand over its own caps
  *   RELOAD   a sand, a finish and a custom colour come back after a reload
  *   NARROW   at 320 px: four sands a row in both groups, three finishes a row in both groups, every name whole, the well 44 px
+ *   PILL     each of the ten themes' names at the top, on a phone on its side and on narrow ones upright (with
+ *            the real-motion button and without): whole in its pill, at most two lines, clear of the button
+ *            beside it, the pill 44 px wide at least, and the buttons on the screen and no further along than a
+ *            sand's name puts them (#81)
  *   ACCENT   each of the nineteen and a custom sand chosen in Tune, in both looks: the selected pill and
  *            the Start button wear that sand's own accent, and no two of the twenty are alike (at least
  *            10 apart, CIEDE2000: 1.20.0's black sand and lapis were golds 4.3 and 6.0 from sahara's)
@@ -867,6 +871,62 @@ function narrowOk(m) {
            detail: js(m) };
 }
 
+/* ---- PILL ------------------------------------------------------------------------------------ */
+var PILL_AT = [{ w: 667, h: 375 }, { w: 844, h: 390, inset: 47 }, { w: 640, h: 400 }, { w: 320, h: 568 }, { w: 320, h: 568, motion: true },
+               { w: 360, h: 740 }, { w: 360, h: 740, motion: true }, { w: 375, h: 667 }, { w: 375, h: 667, motion: true }];
+/** The name at the top for a look put on through the app's own hook, at a size: the pill, its words and the buttons beside it. */
+async function pill(env, o) {
+  var t = await themePage(env, Object.assign({ viewport: { width: PILL_AT[0].w, height: PILL_AT[0].h } }, o || {}), {}), m = { at: [] };
+  try {
+    for (var i = 0; i < PILL_AT.length; i++) {
+      var a = PILL_AT[i];
+      await t.page.setViewportSize({ width: a.w, height: a.h });
+      m.at.push(await t.eval(function (q) {
+        var root = document.documentElement, W = window.Hourglass, P = window.HourglassPhysics, motion = document.getElementById('btn-motion');
+        root.style.setProperty('--sal', (q.a.inset || 0) + 'px'); root.style.setProperty('--sar', (q.a.inset || 0) + 'px');
+        motion.hidden = !q.a.motion;
+        function box(e) { return e.getBoundingClientRect(); }
+        function look() {
+          var name = document.getElementById('theme-name'), chip = document.getElementById('btn-theme'), r = document.createRange(), first = q.a.motion ? motion : document.getElementById('btn-look');
+          r.selectNodeContents(name);
+          var words = box(r), c = box(chip);
+          return { name: name.textContent, theme: chip.classList.contains('theme'), wide: c.width, clear: box(first).left - Math.max(words.right, c.right), inside: Math.min(words.top - c.top, c.bottom - words.bottom, words.left - c.left, c.right - words.right),
+                   lines: Math.round(words.height / parseFloat(getComputedStyle(name).lineHeight)), end: box(document.getElementById('btn-mute')).right };
+        }
+        var out = { at: q.a.w + 'x' + q.a.h + (q.a.inset ? ' in ' + q.a.inset : '') + (q.a.motion ? ' motion' : ''), side: q.a.w > q.a.h, room: q.a.w - (q.a.inset || 0), sand: 0, on: [] };
+        W.setAware('none');
+        P.SAND_ORDER.forEach(function (id) { W.setSand(id); out.sand = Math.max(out.sand, look().end); });
+        P.AWARENESS_ORDER.forEach(function (id) { W.setAware(id); out.on.push(look()); });
+        return out;
+      }, { a: a }));
+    }
+    m.errors = t.errors.slice();
+    return m;
+  } finally { await t.close(); }
+}
+function pillOk(m) {
+  var bad = [], names = {}, clear = 1e9, wide = 1e9, inside = 1e9, ends = [];
+  m.at.forEach(function (a) {
+    var far = 0;
+    a.on.forEach(function (x) {
+      names[x.name] = 1; clear = Math.min(clear, x.clear); wide = Math.min(wide, x.wide); inside = Math.min(inside, x.inside); far = Math.max(far, x.end);
+      var w = [];
+      if (!x.theme) w.push('not a theme\'s pill');
+      if (x.clear < -0.5) w.push((-x.clear).toFixed(0) + ' px over the button beside it');
+      if (x.inside < 0) w.push((-x.inside).toFixed(0) + ' px out of its pill');
+      if (x.lines > 2) w.push(x.lines + ' lines');
+      if (x.wide < 44) w.push('the pill ' + x.wide.toFixed(0) + ' px wide');
+      if (x.end > a.room) w.push('the buttons off the screen');
+      if (x.end > a.sand + 0.5) w.push('the buttons ' + (x.end - a.sand).toFixed(0) + ' px further along than beside a sand');
+      if (w.length) bad.push(a.at + ' ' + x.name + ': ' + w.join(', '));
+    });
+    if (a.side) ends.push(a.at + ' ' + far.toFixed(0) + ' (a sand ' + a.sand.toFixed(0) + ')');
+  });
+  if (Object.keys(names).length !== 10 || m.at.length !== PILL_AT.length) bad.push(Object.keys(names).length + ' names at ' + m.at.length + ' sizes');
+  return { ok: !bad.length && !m.errors.length, detail: (bad.length ? bad.length + ' wrong: ' + bad.slice(0, 4).join('; ') + '; ' : '') + 'least: ' + clear.toFixed(1) + ' px to the button, ' + inside.toFixed(1) + ' px inside the pill, the pill ' + wide.toFixed(0) +
+           ' px wide; the row\'s end on its side: ' + ends.join(', ') + ' ' + m.errors.slice(0, 2).join(' | ') };
+}
+
 /* ---- ACCENT (1.20.1) ------------------------------------------------------------------------ */
 var CUSTOM_ACCENT = '#b5522e';             // a terracotta: a custom sand of its own, like none of the nineteen
 var ACCENT_APART = 10;                     // CIEDE2000, the least between any two sands' accents
@@ -1141,6 +1201,16 @@ function fadeSandOk(m) {
       await control('NARROW: a style sheet that keeps five sands a row on the narrowest phones', null, function () {
         return narrow(env, { routes: [broken(env, 'styles.css', swap('@media (max-width: 339px) { .sands { grid-template-columns: repeat(4, 1fr); } }', ''))] });
       }, narrowOk);
+    }
+    if (wanted('pill')) {
+      var pl = pillOk(await pill(env));
+      s.check('PILL: the ten themes\' names at the top at 667 x 375, 844 x 390 with 47 px at each side and 640 x 400, and at 320, 360 and 375 px upright with the real-motion button and without: in the pill, two lines at most, clear of the button beside it, the pill 44 px wide or more, the buttons on the screen and no further along than the widest sand\'s name puts them', pl.ok, pl.detail);
+      await control('PILL: a style sheet that lets the pill shrink under its words', null, function () {
+        return pill(env, { routes: [broken(env, 'styles.css', swap('.chip.theme { min-width: min-content;', '.chip.theme { min-width: 0;'))] });
+      }, pillOk);
+      await control('PILL: a style sheet without the longest name\'s own rule', null, function () {
+        return pill(env, { routes: [broken(env, 'styles.css', swap('  [data-theme="black"] .chip.theme {', '  [data-theme="none"] .chip.theme {'))] });
+      }, pillOk);
     }
   } catch (e) {
     s.check('the suite ran to its end', false, String(e && e.stack || e).split('\n').slice(0, 4).join(' '));

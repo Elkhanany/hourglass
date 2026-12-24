@@ -391,8 +391,9 @@ button:focus-visible, input:focus-visible, .wheel:focus-visible {
   transition: background 0.2s, color 0.2s, transform 0.12s;
 }
 .chip:active { transform: scale(0.96); background: var(--raise-2); }
-/* A theme's name is longer than a sand's: in small letters, and on two lines where the bar has no room for one */
-.chip.theme { min-width: 0; margin-right: 8px; font-size: 12.5px; line-height: 1.15; letter-spacing: 0.01em; text-transform: none; text-align: left; }
+/* A theme's name is longer than a sand's: in small letters, and on two lines where the bar has no room for one. The
+   pill is never narrower than its longest word: under that the name would lie on the buttons beside it */
+.chip.theme { min-width: min-content; margin-right: 8px; font-size: 12.5px; line-height: 1.15; letter-spacing: 0.01em; text-transform: none; text-align: left; }
 .chip.theme .swatch { flex: none; }
 .chip .swatch {
   width: 14px; height: 14px; border-radius: 50%;
@@ -1368,6 +1369,7 @@ html[data-look="light"] .about-link { color: var(--ink-3); }
 @media (orientation: landscape) and (max-height: 520px) {
   #hud-top { right: auto; width: 30%; padding-top: calc(var(--sat) + 8px); }
   #hud-bottom { left: auto; width: 44%; max-width: 400px; padding-bottom: calc(var(--sab) + 8px); }
+  .chip.theme { margin-right: 0; }          /* (the buttons begin where they do beside a sand's name: no further along than by the longest, Moonstone) */
   #readout { font-size: clamp(34px, 7vw, 54px); }
   #toast { bottom: calc(var(--sab) + 20px); left: 25%; }
   #tip { max-width: 26vw; }                 /* (between the readout and the controls, where the glass stands) */
@@ -1375,6 +1377,12 @@ html[data-look="light"] .about-link { color: var(--ink-3); }
   .sheet.tune { top: calc(var(--sat) + 28px); }
   /* beside the glass there is room for a sequence's phase line */
   #app.seq #status { position: static; width: auto; height: auto; margin-top: 6px; overflow: visible; clip-path: none; }
+}
+/* The longest theme's name, Melanoma and skin cancer (the only one in black sand), would take three lines, more than
+   the pill's height, on a phone on its side and on the narrowest ones: in smaller letters there, and with room for
+   "Melanoma and" on the first of two lines in any of the page's fonts */
+@media (max-width: 339px), (orientation: landscape) and (max-height: 520px) {
+  [data-theme="black"] .chip.theme { min-width: calc(7.3em + 37px); padding: 0 9px 0 8px; gap: 6px; font-size: 11px; }
 }
 @media (min-width: 760px) and (min-height: 700px) {
   #hud-bottom { padding-bottom: calc(var(--sab) + 22px); }
