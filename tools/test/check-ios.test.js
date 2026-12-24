@@ -38,6 +38,13 @@
  *    question about notifications comes at the first Start, and last the tests that need its answer;
  *    the job (.github/workflows/ios.yml) tells the tests that its simulator is fresh, by the name they
  *    read, and nothing but the app's own ask() asks;
+ *  - the job's two legs: it runs on macos-26 and on xcode-27 and on no other image, neither a larger
+ *    runner, and one leg does not stop the other; each has its Xcode by a path with its version, and
+ *    the second a simulator version too; what the matrix says is what the steps use, no step but the
+ *    early build is for one leg alone, and nothing is kept under a name the legs share;
+ *  - the job's choice of a simulator: the step's own script is run here on made-up lists of devices.
+ *    With no version it takes the plain iPhone of the newest iOS; with one it takes the plain iPhone
+ *    of that version, or stops and says why;
  *  - origin: "app://hourglass/" in the one Swift constant and in docs/ios.md;
  *  - inspector: off by default, on in the Debug configuration alone;
  *  - files: nothing in ios/ but Swift sources, the spec, the privacy manifest, the asset
@@ -1260,6 +1267,7 @@ function orderProblems(tree) {
   if (!same(order, ['HourglassTests', 'HourglassUITests', 'HourglassSystemTests'])) out.push('the scheme tests ' + order.join(', ') + ', in this order');
   // (the one step that runs the tests, from its name to the next step's)
   var step = /\n      - name: Build and test\n([\s\S]*?)(?=\n\n|\n      - |$)/.exec(tree[JOB]);
+  if (step && /\n        (?:if|continue-on-error):/.test('\n' + step[1])) out.push(JOB + ' does not run the tests on every leg, or lets them fail');
   if (!step || !new RegExp('\\n        env:\\n(?:          .*\\n)*?          TEST_RUNNER_' + FRESH + ": '1'\\n").test('\n' + step[1])) out.push(JOB + ' does not tell the tests that the simulator is fresh');
   [SMOKE, TAKEN].forEach(function (f) {
     if (!has(tree, f) || swift(tree[f]).text.indexOf('let isFresh = ProcessInfo.processInfo.environment["' + FRESH + '"] == "1"') < 0) out.push(f + ' does not read the job\'s word');
@@ -1275,11 +1283,157 @@ controls('a project', orderProblems, [
   ['whose system tests are not run', editSpec(function (s) { s.schemes.Hourglass.test.targets.pop(); }), /^the scheme tests HourglassTests, HourglassUITests, in/],
   ['whose job does not say it', edit(JOB, "          TEST_RUNNER_HOURGLASS_FRESH: '1'\n", ''), /ios\.yml does not tell the tests/],
   ['whose job says it without the two words', edit(JOB, 'TEST_RUNNER_HOURGLASS_FRESH:', 'HOURGLASS_FRESH:'), /ios\.yml does not tell the tests/],
+  ['whose job runs the tests on one leg alone', edit(JOB, '      - name: Build and test\n', "      - name: Build and test\n        if: ${{ matrix.image == 'macos-26' }}\n"), /ios\.yml does not run the tests on every leg/],
+  ['whose job lets the tests fail', edit(JOB, '      - name: Build and test\n', '      - name: Build and test\n        continue-on-error: true\n'), /ios\.yml does not run the tests on every leg, or lets them fail$/],
   ['whose smoke test reads another name', edit(SMOKE, 'environment["HOURGLASS_FRESH"]', 'environment["TEST_RUNNER_HOURGLASS_FRESH"]'), /SmokeTests\.swift does not read the job's word$/],
   ['whose system tests read another name', edit(TAKEN, 'environment["HOURGLASS_FRESH"]', 'environment["FRESH"]'), /TakenBackTests\.swift does not read the job's word$/],
   ['whose smoke test only looks', edit(SMOKE, 'XCTAssertTrue(isAnswered,', '_ = (isAnswered,'), /does not hold that the question comes$/],
   ['whose unit tests ask too', edit('ios/Tests/EndNotificationsTests.swift', 'let center = UNUserNotificationCenter.current()', 'let center = UNUserNotificationCenter.current(); center.requestAuthorization { _, _ in }'), /^the permission for notifications is asked for in .*EndNotificationsTests/],
   ['that never asks', edit(REQUESTS, 'requestAuthorization(options:', 'request(options:'), /asked for in no file$/]
+]);
+
+/* ---- 12. the job's two legs ---- */
+/** The workflow without its comments: a "#" at a line's start or after a space, in no quotes of ours. */
+function yamlOf(tree) { return tree[JOB].replace(/^[ \t]*#.*\n/gm, '').replace(/ +# .*$/gm, ''); }
+/** The matrix's legs, each { key: its value as written }; null if the matrix is not one list "include" and nothing else. */
+function legsOf(yml) {
+  var m = /\n      matrix:\n((?: {8}.*\n)+)/.exec(yml);
+  if (!m || !/^ {8}include:\n(?: {10}.*\n)+$/.test(m[1])) return null;
+  var legs = [], odd = false;
+  m[1].split('\n').slice(1, -1).forEach(function (line) {
+    var kv = /^ {10}(- | {2})([a-z-]+): (\S.*)$/.exec(line);
+    if (!kv || (kv[1] === '  ' && !legs.length)) { odd = true; return; }
+    if (kv[1] === '- ') legs.push({});
+    legs[legs.length - 1][kv[2]] = kv[3];
+  });
+  return odd ? null : legs;
+}
+/** The steps, each from its "- " to the next's. */
+function stepsOf(yml) { return (yml.split('\n    steps:\n')[1] || '').split(/^(?=      - )/m).filter(function (t) { return t.trim(); }); }
+var LARGER = /-x?large$/;
+function legProblems(tree) {
+  var out = [], yml = yamlOf(tree), legs = legsOf(yml), steps = stepsOf(yml);
+  var jobs = (yml.split('\njobs:\n')[1] || '').match(/^ {2}\S.*$/gm) || [];
+  if (!same(jobs, ['  simulator:'])) out.push('the jobs are ' + jobs.map(function (j) { return j.trim(); }).join(' '));
+  if (!legs) return out.concat('the matrix is not one list of legs');
+  var plain = legs.map(function (l) { return String(l.image).replace(LARGER, ''); });
+  if (!same(plain, ['macos-26', 'xcode-27'])) return out.concat('the legs are ' + plain.join(', '));
+  legs.forEach(function (l, i) {
+    if (LARGER.test(l.image)) out.push(l.image + ' is a larger runner');
+    if (!(i ? /^\/Applications\/Xcode_27\.\d+(?:\.\d+)?\.app$/ : /^\/Applications\/Xcode_26\.\d+(?:\.\d+)?\.app$/).test(l.xcode)) out.push(plain[i] + ' names no pinned Xcode ' + (i ? 27 : 26) + ': ' + l.xcode);
+    ['job-minutes', 'boot-minutes', 'test-minutes'].forEach(function (k) { if (!/^[1-9]\d*$/.test(l[k])) out.push(plain[i] + ' has no time limit ' + k); });
+  });
+  if (legs[0].ios !== "''") out.push('macos-26 does not take the newest iOS: ' + legs[0].ios);
+  // (in quotes: 27.0 without them reaches the script as "27")
+  if (!/^'27\.\d+'$/.test(legs[1].ios)) out.push('xcode-27 names no pinned iOS 27 version: ' + legs[1].ios);
+  if (!/\n      fail-fast: false\n/.test(yml)) out.push('a leg that fails stops the other');
+  if (/^ *(?:- )?continue-on-error:/m.test(yml.replace(/\n      - name: Build and test\n[\s\S]*?(?=\n\n)/, ''))) out.push('something in the job may fail unseen');
+  [['    runs-on: ${{ matrix.image }}', 'the runner is not the leg\'s'], ['    timeout-minutes: ${{ matrix.job-minutes }}', 'the job\'s time limit is not the leg\'s'],
+    ['    name: Build and test in a simulator (${{ matrix.image }})', 'the job\'s name does not say the leg'], ['      LEG: ${{ matrix.image }}', 'LEG is not the leg\'s name'],
+    ['      XCODE: ${{ matrix.xcode }}', 'XCODE is not the leg\'s'], ['      IOS_VERSION: ${{ matrix.ios }}', 'IOS_VERSION is not the leg\'s'],
+    ['        timeout-minutes: ${{ matrix.boot-minutes }}', 'the simulator\'s time limit is not the leg\'s'], ['        timeout-minutes: ${{ matrix.test-minutes }}', 'the tests\' time limit is not the leg\'s']
+  ].forEach(function (w) { if (yml.split('\n').indexOf(w[0]) < 0) out.push(w[1]); });
+  // set once and for the whole job: a second value nearer to a step would win
+  ['LEG', 'XCODE', 'IOS_VERSION', 'DEVELOPER_DIR'].forEach(function (k) {
+    var n = (yml.match(new RegExp('^ *' + k + ':', 'gm')) || []).length;
+    if (n > (k === 'DEVELOPER_DIR' ? 0 : 1)) out.push(k + ' is set a second time');
+  });
+  if (!/\n          export DEVELOPER_DIR="\$XCODE\/Contents\/Developer"\n          echo "DEVELOPER_DIR=\$DEVELOPER_DIR" >> "\$GITHUB_ENV"\n/.test(yml)) out.push('the leg\'s Xcode is not the one selected');
+  steps.forEach(function (t) {
+    var name = (/^      - (?:name|uses): (.*)/.exec(t) || [])[1], when = (/^ {8}if: (.*)$/m.exec(t) || [])[1];
+    if (name === 'Build and test') return;      // (rule 11's)
+    if (when && when !== '${{ !cancelled() }}' && !(name === 'Build before the simulator starts' && when === '${{ matrix.build-first }}')) out.push('the step "' + name + '" is not for every leg');
+    if (/uses: actions\/upload-artifact@/.test(t) && !/^ {10}name: \S*\$\{\{ matrix\.image \}\}$/m.test(t)) out.push('the results are not kept under the leg\'s name');
+    (t.match(/::(?:error|warning|group)\b[^:]*::.*/g) || []).forEach(function (line) { if (!/::(?:\$LEG: |' \+ leg \+ ': )/.test(line)) out.push('a line does not say its leg: ' + line.trim()); });
+  });
+  return out;
+}
+rule('the iOS job has two legs, macos-26 with a pinned Xcode 26 and the newest iOS, and xcode-27 with a pinned Xcode 27 and a pinned iOS 27; neither is a larger runner, neither stops the other, and what each prints and keeps has its name', legProblems);
+var LEG2 = "          - image: xcode-27\n", X27 = /( +xcode: \/Applications\/Xcode)_27[\d.]*\.app/, X26 = /( +xcode: \/Applications\/Xcode)_26[\d.]*\.app/, I27 = /ios: '27\.\d+'/;
+controls('a job', legProblems, [
+  ['with one leg', edit(JOB, /          - image: xcode-27\n(?: {12}.*\n)+/, ''), /^the legs are macos-26$/],
+  ['with a third leg', edit(JOB, LEG2, '          - image: macos-15\n' + LEG2), /^the legs are macos-26, macos-15, xcode-27$/],
+  ['whose second leg is on another image', edit(JOB, LEG2, '          - image: macos-latest\n'), /^the legs are macos-26, macos-latest$/],
+  ['whose matrix leaves a leg out again', edit(JOB, '    runs-on:', '        exclude:\n          - image: xcode-27\n    runs-on:'), /^the matrix is not one list of legs$/],
+  ['with a second job', edit(JOB, '\njobs:\n', '\njobs:\n  other:\n    runs-on: macos-26\n'), /^the jobs are other: simulator:$/],
+  ['whose first leg is a larger runner', edit(JOB, '- image: macos-26\n', '- image: macos-26-xlarge\n'), /^macos-26-xlarge is a larger runner$/],
+  ['whose second leg is a larger runner', edit(JOB, LEG2, '          - image: xcode-27-xlarge\n'), /^xcode-27-xlarge is a larger runner$/],
+  ['whose legs do not run on their images', edit(JOB, 'runs-on: ${{ matrix.image }}', 'runs-on: macos-26'), /^the runner is not the leg's$/],
+  ['whose second leg takes the image\'s default Xcode', edit(JOB, X27, '$1.app'), /^xcode-27 names no pinned Xcode 27/],
+  ['whose second leg has Xcode 26', edit(JOB, X27, '$1_26.6.app'), /^xcode-27 names no pinned Xcode 27/],
+  ['whose first leg has Xcode 27', edit(JOB, X26, '$1_27.2.app'), /^macos-26 names no pinned Xcode 26/],
+  ['whose second leg names no simulator version', edit(JOB, I27, "ios: ''"), /^xcode-27 names no pinned iOS 27 version/],
+  ['whose second leg has its version without quotes', edit(JOB, I27, 'ios: 27.0'), /^xcode-27 names no pinned iOS 27 version/],
+  ['whose first leg names a version', edit(JOB, "ios: ''", "ios: '26.4'"), /^macos-26 does not take the newest iOS/],
+  ['whose version does not reach the script', edit(JOB, 'IOS_VERSION: ${{ matrix.ios }}', "IOS_VERSION: ''"), /^IOS_VERSION is not the leg's$/],
+  ['whose Xcode is one for both', edit(JOB, 'XCODE: ${{ matrix.xcode }}', 'XCODE: /Applications/Xcode_26.6.app'), /^XCODE is not the leg's$/],
+  ['whose tests are given another Xcode', edit(JOB, "          TEST_RUNNER_HOURGLASS_FRESH: '1'\n", "          TEST_RUNNER_HOURGLASS_FRESH: '1'\n          DEVELOPER_DIR: /Applications/Xcode.app/Contents/Developer\n"), /^DEVELOPER_DIR is set a second time$/],
+  ['that does not select the Xcode', edit(JOB, 'export DEVELOPER_DIR="$XCODE/Contents/Developer"', 'export DEVELOPER_DIR="$(xcode-select -p)"'), /^the leg's Xcode is not the one selected$/],
+  ['whose legs stop each other', edit(JOB, 'fail-fast: false', 'fail-fast: true'), /^a leg that fails stops the other$/],
+  ['whose failure is not seen', edit(JOB, '    runs-on:', '    continue-on-error: true\n    runs-on:'), /^something in the job may fail unseen$/],
+  ['with no time limit for a leg', edit(JOB, /            test-minutes: \d+\n(?=    runs-on)/, ''), /^xcode-27 has no time limit test-minutes$/],
+  ['with one time limit for both', edit(JOB, 'timeout-minutes: ${{ matrix.job-minutes }}', 'timeout-minutes: 60'), /^the job's time limit is not the leg's$/],
+  ['whose simulators have one time limit', edit(JOB, 'timeout-minutes: ${{ matrix.boot-minutes }}', 'timeout-minutes: 10'), /^the simulator's time limit is not the leg's$/],
+  ['whose tests have one time limit', edit(JOB, 'timeout-minutes: ${{ matrix.test-minutes }}', 'timeout-minutes: 35'), /^the tests' time limit is not the leg's$/],
+  ['whose LEG is one name for both', edit(JOB, 'LEG: ${{ matrix.image }}', 'LEG: ios'), /^LEG is not the leg's name$/],
+  ['with a step for one leg alone', edit(JOB, '      - name: Start the simulator\n', "      - name: Start the simulator\n        if: ${{ matrix.image == 'macos-26' }}\n"), /^the step "Start the simulator" is not for every leg$/],
+  ['whose legs keep one name', edit(JOB, 'name: ios-results-${{ matrix.image }}', 'name: ios-results'), /^the results are not kept under the leg's name$/],
+  ['whose legs have one name', edit(JOB, 'in a simulator (${{ matrix.image }})', 'in a simulator'), /^the job's name does not say the leg$/],
+  ['with a warning that does not say its leg', edit(JOB, '::warning::$LEG: the result', '::warning::the result'), /^a line does not say its leg/]
+]);
+
+/* ---- 13. the job's choice of a simulator: its own script, on made-up lists ---- */
+/** "simctl list devices available -j", in little: { 'iOS-27-0': [names] }; an id is the runtime and the name. */
+function deviceList(o) {
+  var devices = {};
+  Object.keys(o).forEach(function (k) { devices['com.apple.CoreSimulator.SimRuntime.' + k] = o[k].map(function (n) { return { udid: k + '/' + n, name: n, isAvailable: true, state: 'Shutdown' }; }); });
+  return JSON.stringify({ devices: devices });
+}
+var ORDINARY = ['iPhone 18 Pro', 'iPhone 18 Pro Max', 'iPhone Air', 'iPhone 17e', 'iPhone 17', 'iPad (A16)'];
+var LIST26 = { 'iOS-26-2': ['iPhone 17 Pro', 'iPhone 17', 'iPhone 16e'], 'iOS-26-5': ['iPhone 17 Pro', 'iPhone 17 Pro Max', 'iPhone 17e', 'iPhone Air', 'iPhone 17', 'iPad (A16)'], 'iOS-26-4': ['iPhone 17'], 'tvOS-26-5': ['Apple TV 4K'] };
+var LIST27 = { 'iOS-27-0': ORDINARY, 'iOS-27-1': ['iPhone Duo'], 'iOS-27-2': ORDINARY.concat('iPhone Duo'), 'watchOS-27-2': ['Apple Watch SE 3 (40mm)'] };
+/** What the step's script does with a list: { id, said }, id null when it stops. */
+function choose(script, list, version) {
+  var dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hourglass-choose-'));
+  try {
+    fs.writeFileSync(path.join(dir, 'devices.json'), deviceList(list)); fs.writeFileSync(path.join(dir, 'env'), '');
+    var run = cp.spawnSync(process.execPath, ['-', path.join(dir, 'devices.json')], { input: script, encoding: 'utf8', env: { LEG: 'a-leg', IOS_VERSION: version, GITHUB_ENV: path.join(dir, 'env') } });
+    var id = /^SIMULATOR_ID=(.*)\n$/.exec(fs.readFileSync(path.join(dir, 'env'), 'utf8'));
+    return { id: run.status === 0 && id ? id[1] : null, stopped: run.status === 1 && !id, said: run.stdout + run.stderr };
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+}
+var CHOICES = [      // [what, the list, the version, the id it must take or null, what the log must say]
+  ['macos-26, no version', LIST26, '', 'iOS-26-5/iPhone 17', /Wanted: the newest iOS[\s\S]*Chosen: iPhone 17, iOS 26\.5\.0, .*\(a-leg\)/],
+  ['macos-26, iOS 26.4', LIST26, '26.4', 'iOS-26-4/iPhone 17', /Wanted: the plain iPhone of iOS 26\.4[\s\S]*Chosen: iPhone 17, iOS 26\.4\.0/],
+  ['xcode-27, no version', LIST27, '', 'iOS-27-2/iPhone 17', /Chosen: iPhone 17, iOS 27\.2\.0/],
+  ['xcode-27, iOS 27.0', LIST27, '27.0', 'iOS-27-0/iPhone 17', /Wanted: the plain iPhone of iOS 27\.0[\s\S]*Chosen: iPhone 17, iOS 27\.0\.0/],
+  ['a patch of iOS 27.0', { 'iOS-27-0-1': ['iPhone 17'], 'iOS-27-2': ORDINARY }, '27.0', 'iOS-27-0-1/iPhone 17', /Chosen: iPhone 17, iOS 27\.0\.1/],
+  ['iOS 27.0 is gone', { 'iOS-27-1': LIST27['iOS-27-1'], 'iOS-27-2': LIST27['iOS-27-2'] }, '27.0', null, /::error::a-leg: no iPhone simulator of iOS 27\.0 on this image/],
+  ['iOS 27.0 has only an iPad', { 'iOS-27-0': ['iPad (A16)'], 'iOS-27-2': ORDINARY }, '27.0', null, /::error::a-leg: no iPhone simulator of iOS 27\.0 on this image/],
+  ['iOS 27.1 has only an iPhone Duo', LIST27, '27.1', null, /::error::a-leg: no plain iPhone of iOS 27\.1 on this image, only iPhone Duo/],
+  ['a version cut short', LIST27, '27', null, /::error::a-leg: "27" is not a version like 27\.0/],
+  ['no version and no plain iPhone', { 'iOS-26-5': ['iPhone 17 Pro', 'iPhone Air'] }, '', 'iOS-26-5/iPhone 17 Pro', /Chosen: iPhone 17 Pro/],
+  ['no iPhone at all', { 'iOS-26-5': ['iPad (A16)'] }, '', null, /::error::a-leg: no iPhone simulator on this image/]
+];
+function choiceProblems(tree) {
+  var m = /\n      - name: Choose a simulator\n        run: \|\n          xcrun simctl list devices available -j > "\$RUNNER_TEMP\/devices\.json"\n          node - "\$RUNNER_TEMP\/devices\.json" <<'JS'\n([\s\S]*?\n)          JS\n/.exec(tree[JOB]);
+  if (!m) return ['the step that chooses the simulator is in a form this check cannot read'];
+  var script = m[1].replace(/^ {10}/gm, '');
+  return CHOICES.reduce(function (out, c) {
+    var got = choose(script, c[1], c[2]);
+    if (c[3] === null ? !got.stopped : got.id !== c[3]) out.push(c[0] + ' → ' + (got.id || 'nothing') + ', not ' + (c[3] || 'a stop'));
+    else if (!c[4].test(got.said)) out.push(c[0] + ' → the log does not say it: ' + got.said.trim().split('\n').pop());
+    return out;
+  }, []);
+}
+rule('the job chooses the plain iPhone of the newest iOS, or of the version its leg names and of no other, says which, and stops with the reason when there is none (' + CHOICES.length + ' made-up lists)', choiceProblems);
+controls('a choice', choiceProblems, [
+  ['that forgets the version', edit(JOB, "process.env.IOS_VERSION || ''", "''"), /^(?:macos-26, iOS 26\.4|xcode-27, iOS 27\.0|a patch of|iOS 27\.|a version cut)/],
+  ['that takes the newest when the version is gone', edit(JOB, "if (!from.length) stop('no iPhone simulator of iOS ' + wanted + ' on this image');", 'if (!from.length) from = runtimes;'), /^iOS 27\.0 (?:is gone|has only an iPad) →/],
+  ['that takes an iPhone Duo for the plain one', edit(JOB, 'return r.phones.some(plain); });', 'return r.phones.length; });'), /^iOS 27\.1 has only an iPhone Duo → iOS-27-1/],
+  ['that takes the oldest iOS', edit(JOB, 'return b.version[0] - a.version[0] || b.version[1] - a.version[1]', 'return a.version[0] - b.version[0] || a.version[1] - b.version[1]'), /^(?:macos-26|xcode-27), no version →/],
+  ['that takes the first iPhone', edit(JOB, 'return plain(b) - plain(a); })[0]', 'return 0; })[0]'), /→ iOS-2\S+iPhone 1[78] Pro, not /],
+  ['that does not say what was wanted', edit(JOB, "console.log('Wanted: '", "String('Wanted: '"), /the log does not say it/]
 ]);
 
 console.log('check-ios: ' + (count - failures) + '/' + count + ' passed');
