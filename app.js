@@ -3929,6 +3929,8 @@
    *    comes behind the usual cross-fade as it ends, or with the new glass when it is made new
    *    (Reset, another duration), and at once while the glass waits. Closed in the middle of a run and
    *    opened on another day, the glass still has its look (the session's `aware`).
+   *  - The cards themselves (This month's words, the marks "this month", the order) follow the day under
+   *    None and a theme chosen by hand too: as Tune opens, and as the app comes back with Tune open.
    *  - Dark or light, and whether there is a frame at all, are not a theme's.
    */
   var themesEl = $('themes'), awareTimer = 0;
@@ -3955,7 +3957,7 @@
   }
   /** This month: the day looked at again, and its look shown if the glass is not in the middle of a run (`fresh`: it is being made new, out of sight). */
   function awareStep(fresh) {
-    if (settings.aware !== 'month') return;
+    if (settings.aware !== 'month') { if (sheetOpen === sheetSettings) showThemes(); return; }   // (the cards say the day's words whichever is chosen)
     var id = awareAt(new Date());
     if (id === awareShown || (!fresh && (T.state === 'running' || T.state === 'paused'))) { showThemes(); return; }
     awareShown = id;

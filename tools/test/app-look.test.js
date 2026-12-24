@@ -34,7 +34,8 @@
  *            steps through the themes; a reload keeps it, and nothing else is seen first; the reset link ends it; the arrow keys,
  *            Home and End go through the cards, each brought whole into view, none under 44 px
  *   MONTH    This month under a set date: the theme of the day, a month's several in turn; the person's own
- *            look in a month without one, which a sand changed by hand is part of; the day changed
+ *            look in a month without one, which a sand changed by hand is part of; the cards right on the
+ *            new day too when Tune was left open under None; the day changed
  *            while the app is open (looked at every 10 s, and back at the front) and while it is closed; a
  *            glass that runs or is paused keeps its look until it ends or is made new, through a
  *            reload too; dark and light are never touched; the same with Reduce Motion
@@ -683,6 +684,18 @@ async function month(env, o) {
   var t = await themePage(env, o, { sand: 'garnet', finish: 'copper', durationMs: 600000 }, '2026,9,2'), m = {}, i;
   try {
     m.came = await themeState(t);
+    // None chosen and Tune left open on the Sand tab: the day moves on, and the page is shown again
+    await tune.show(t, card('none')); await themeState(t);
+    m.left = [];
+    for (i of [[2026, 9, 3], [2026, 10, 31], [2026, 11, 1], [2026, 12, 1], [2026, 9, 2]]) {
+      await dayIs(t, i[0], i[1], i[2], true);
+      await t.eval(function () { document.dispatchEvent(new Event('visibilitychange')); }); await settle(t);
+      m.left.push({ is: await themeState(t), cards: await t.eval(function () {
+        var c = Array.prototype.slice.call(document.querySelectorAll('#themes [data-aware]'));
+        return { orb: c[1].querySelector('.orb').className, order: c.slice(0, 6).map(function (b) { return b.dataset.aware; }).join(),
+                 marked: c.filter(function (b) { return /, this month$/.test(b.querySelector('.sm').textContent); }).map(function (b) { return b.dataset.aware; }).join() };
+      }) });
+    }
     await tune.tap(t, card('month')); await settle(t);
     m.second = await themeState(t);
     m.order = await t.eval(function () { return Array.prototype.map.call(document.querySelectorAll('#themes [data-aware]'), function (b) { return b.dataset.aware; }).join(); });
@@ -728,7 +741,15 @@ function monthOk(m) {
   var G = 'garnet,copper', wantDays = ['lymphoma', 'childhood', 'ovarian', 'breast', 'breast', 'lung', 'pancreatic', 'brain', 'colorectal'];
   var bad = wantDays.filter(function (id, i) { return !wears(m.days[i], id, 'month', G) || m.days[i].month !== THEME[id].name || !/^0,/.test(m.days[i].n) || m.days[i].look !== 'dark dark'; });
   var ow = function (a, c, s) { return wearsOwn(a, c, s, 'copper', 'rosequartz'); };
+  // the days Tune was left open on under None: This month's words, its swatch, the cards that stand first and those marked
+  var SEPT = 'childhood,ovarian,prostate,lymphoma', wantLeft = [['Prostate cancer', 'lightblue', SEPT, SEPT], ['Breast cancer', 'pink', 'breast', 'breast'], ['Lung cancer', 'white', 'lung,pancreatic', 'lung,pancreatic'],
+    ['No theme in December', 'garnet', '', ''], ['Ovarian cancer', 'teal', SEPT, SEPT]];
+  var stale = wantLeft.filter(function (w, i) {
+    var a = m.left[i].is, c = m.left[i].cards;
+    return !ow(a, 'none', 'garnet') || a.n !== '0,0,0' || a.month !== w[0] || c.orb !== 'orb orb-' + w[1] || (c.order + ',').indexOf('none,month,' + (w[2] && w[2] + ',')) !== 0 || c.marked !== w[3];
+  });
   return {
+    left: { ok: stale.length === 0, detail: m.left.map(function (x) { return x.is.month + ' (' + x.cards.orb + '), marked: ' + (x.cards.marked || 'none') + ', ' + x.is.chip + ' ' + x.is.n; }).join('; ') },
     came: { ok: ow(m.came, 'none', 'garnet') && m.came.month === 'Ovarian cancer', detail: js(m.came) },
     chosen: { ok: wears(m.second, 'ovarian', 'month', G) && m.second.n === '1,1,1' && m.order === 'none,month,childhood,ovarian,prostate,lymphoma,breast,colorectal,lung,pancreatic,brain,melanoma' && m.marks === 4, detail: js(m.second) + ' ' + m.order },
     clock: { ok: wears(m.clock, 'prostate', 'month', G) && m.clock.n === '0,1,1', detail: js(m.clock) },
@@ -737,7 +758,7 @@ function monthOk(m) {
                detail: js(m.december) + ' ' + js(m.ownIn) + ' ' + js(m.april) },
     closed: { ok: wears(m.closed, 'brain', 'month', 'olivine,copper'), detail: js(m.closed) },
     unchosen: { ok: ow(m.off, 'none', 'olivine') && wears(m.again, 'brain', 'month', 'olivine,copper'), detail: js(m.off) + ' ' + js(m.again) },
-    byHand: { ok: wears(m.hand, 'lung', 'lung', 'olivine,copper') && m.handSand.card === 'none' && m.handSand.aware === 'none' && m.handSand.own === 'lapis,goldband' && m.handSand.sand === 'lapis', detail: js(m.hand) + ' ' + js(m.handSand) },
+    byHand: { ok: wears(m.hand, 'lung', 'lung', 'olivine,copper') && m.hand.month === 'Childhood cancer' && m.handSand.card === 'none' && m.handSand.aware === 'none' && m.handSand.own === 'lapis,goldband' && m.handSand.sand === 'lapis', detail: js(m.hand) + ' ' + js(m.handSand) },
     reset: { ok: wearsOwn(m.reset, 'none', 'sahara', 'walnut', 'sahara'), detail: js(m.reset) },
     errors: { ok: m.errors.length === 0, detail: m.errors.slice(0, 2).join(' | ') }
   };
@@ -1098,16 +1119,18 @@ function fadeSandOk(m) {
     if (wanted('month')) {
       var mo = monthOk(await month(env));
       s.check('MONTH: on 2 September nothing changes by itself: the card This month is not chosen as it comes, and says Ovarian cancer', mo.came.ok, mo.came.detail);
+      s.check('MONTH: with None chosen and Tune left open while the day moves on, the page shown again: the card This month, its swatch, the marks "this month" and the order are the new day\'s (3 September, 31 October, 1 November, December, 2 September); the glass and the name at the top do not change, nothing is saved or drawn', mo.left.ok, mo.left.detail);
       s.check('MONTH: chosen, it is the theme of the day, its own card alone checked, in one save and one cross-fade; the four of September stand first in the line and say "this month"', mo.chosen.ok, mo.chosen.detail);
       s.check('MONTH: the next day, with the app open and in front and no event: the next theme within 12.5 s, behind one cross-fade, nothing saved', mo.clock.ok, mo.clock.detail);
       s.check('MONTH: back at the front on another day: 4 and 5 September take the fourth and the first in turn, the 30th the second, October 1 and 31 breast, November 1 and 2 lung and pancreatic, May 31 brain, March colorectal; nothing saved, and the dark look stays', mo.turns.ok, mo.turns.detail);
       s.check('MONTH: in December the card stays chosen, says "No theme in December", and the glass has the person\'s own look; a sand changed by hand there is that look, and This month goes on: March, then April with that sand', mo.without.ok, mo.without.detail);
       s.check('MONTH: the day changed while the app was closed: the theme of the new day at the start', mo.closed.ok, mo.closed.detail);
       s.check('MONTH: None within the month gives the own look at once, and This month the theme again', mo.unchosen.ok, mo.unchosen.detail);
-      s.check('MONTH: a theme chosen by hand stays in another month; a sand changed by hand under This month\'s theme ends it, and the next day changes nothing', mo.byHand.ok, mo.byHand.detail);
+      s.check('MONTH: a theme chosen by hand stays in another month, and the card This month beside it, Tune open, says that month\'s; a sand changed by hand under This month\'s theme ends it, and the next day changes nothing', mo.byHand.ok, mo.byHand.detail);
       s.check('MONTH: the reset link ends This month in a month without a theme too', mo.reset.ok, mo.reset.detail);
       s.check('MONTH: no page or console errors', mo.errors.ok, mo.errors.detail);
       await control('MONTH: a copy that does not look at the day while it is open', 'clock', function () { return month(env, app(swap('awareTimer = setInterval(function () { awareStep(false); }, 10000);', 'awareTimer = setInterval(function () {}, 10000);'))); }, monthOk);
+      await control('MONTH: a copy that looks at the day only while This month is chosen (its cards are yesterday\'s)', 'left', function () { return month(env, app(swap("if (settings.aware !== 'month') { if (sheetOpen === sheetSettings) showThemes(); return; }", "if (settings.aware !== 'month') return;"))); }, monthOk);
       await control('MONTH: a copy with the month\'s first theme all month', 'turns', function () { return month(env, { routes: [broken(env, 'sand/sands.js', swap('ids[(date.getDate() - 1) % ids.length]', 'ids[0]'))] }); }, monthOk);
       await control('MONTH: a copy where a sand changed by hand ends This month in a month without a theme', 'without', function () { return month(env, app(swap('    if (!awareShown) return;\n    settings.sand = sandId();', '    settings.sand = sandId();'))); }, monthOk);
       await control('MONTH: a copy that keeps the theme it had when the card was chosen', 'closed', function () { return month(env, app(swap("    if (settings.aware === 'month') return P.awarenessOn(date);\n", "    if (settings.aware === 'month') return P.awarenessOn(new Date(2026, 8, 2));\n"))); }, monthOk);
