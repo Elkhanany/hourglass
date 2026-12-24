@@ -3,7 +3,8 @@ import XCTest
 @testable import Hourglass
 
 /// The end's notifications as the system takes them. Nobody is asked for permission here: an alert
-/// would stay over the app, and no unit test can answer it.
+/// would stay over the app, and no unit test can answer it. In the job the smoke test runs after these,
+/// and holds that the first Start brings the question up: a test here that asked would take it away.
 final class EndNotificationsTests: XCTestCase {
     @MainActor
     func testARequestHasItsTimeItsWordsAndASound() throws {
@@ -24,7 +25,6 @@ final class EndNotificationsTests: XCTestCase {
         XCTAssertEqual(late.count, 2)
     }
 
-    @MainActor
     /// A request carries the bowl's own sound, not the system's, and the system's only where the file is
     /// missing. Apple does not say how two sounds compare, so each way of comparing is tried first on
     /// sounds of which it is known whether they are the same, and is used only if it tells them right. The
@@ -73,6 +73,7 @@ final class EndNotificationsTests: XCTestCase {
         if used == 0 { probe("sounds compared: no way tells two sounds apart, so nothing is held here about the requests' sounds") }
     }
 
+    @MainActor
     func testThereIsANameForEachOfTheMost() {
         XCTAssertEqual(Set(EndNotifications.phaseIdentifiers + [EndNotifications.endIdentifier]).count, EndSchedule.most)
     }
@@ -95,13 +96,14 @@ final class EndNotificationsTests: XCTestCase {
         }
     }
 
-    /// The system itself: two notifications hours away are handed over, and taken back. With
-    /// permission both must wait until then. Without it the system answers as if it had taken them
-    /// and keeps none (seen in the simulator of iOS 26.5), so its answer alone says nothing: that is
-    /// why the shell asks for the permission's state before it schedules. That none is left
-    /// afterwards is held in every case.
+    /// The system answers for each request, permission or not. Without permission it answers as if it had
+    /// taken them and keeps none (seen in the simulator of iOS 26.5), so its answer alone says nothing:
+    /// that is why the shell asks for the permission's state before it schedules. That is the case in the
+    /// job, and nothing is shown there about taking them back: `after` is empty whatever takeBack() does.
+    /// TakenBackTests shows it, in the job too, with permission. Only on a simulator that already has it
+    /// does this test show it as well.
     @MainActor
-    func testNothingIsLeftAfterTheyAreTakenBack() throws {
+    func testTheSystemAnswersWithoutPermission() throws {
         let center = UNUserNotificationCenter.current()
         let notifier = EndNotifications.shared
         let handedOver = expectation(description: "the system has answered for both")
@@ -130,6 +132,9 @@ final class EndNotificationsTests: XCTestCase {
             XCTAssertEqual(before, [], "without permission the system kept some")
         }
         XCTAssertEqual(after, [], "left behind")
+        if ProcessInfo.processInfo.environment["HOURGLASS_FRESH"] == "1" {
+            XCTAssertEqual(allowed, "not asked", "on the job's fresh simulator somebody was asked before the first Start")
+        }
     }
 
     // MARK: Helpers

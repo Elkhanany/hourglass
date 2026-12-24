@@ -93,10 +93,11 @@ function worker(src) {
   vm.runInNewContext(src, ctx);
   return { shell: Array.prototype.slice.call(ctx.SHELL), version: ctx.VERSION };
 }
-var SPEC = 'ios/project.json', PRIVACY = 'ios/App/PrivacyInfo.xcprivacy', DOC = 'docs/ios.md', NOTICES = 'realsand/LICENSES.md';
+var SPEC = 'ios/project.json', PRIVACY = 'ios/App/PrivacyInfo.xcprivacy', DOC = 'docs/ios.md', NOTICES = 'realsand/LICENSES.md', JOB = '.github/workflows/ios.yml';
 var WORKER = worker(read('sw.js'));
 var TREE = { 'app.js': read('app.js'), 'index.html': read('index.html'), 'styles.css': read('styles.css'), 'manifest.json': read('manifest.json') };
 TREE[DOC] = read(DOC);
+TREE[JOB] = read(JOB);
 TREE[NOTICES] = read(NOTICES);
 walk(path.join(ROOT, 'ios'), /^build$|\.xcodeproj$|(?:^|\/)\.DS_Store$/).forEach(function (f) {
   TREE['ios/' + f] = /\.wav$/.test(f) ? fs.readFileSync(path.join(ROOT, 'ios', f)) : read('ios/' + f);      // (a sound file as its bytes)
@@ -232,7 +233,7 @@ function specOwn(tree) {
   });
   eachKey(spec, function (k, v, at) {
     if (/^(?:MARKETING_VERSION|CURRENT_PROJECT_VERSION|HOURGLASS_BUNDLE_ID)\b|^bundleIdPrefix$|team|^PROVISIONING_PROFILE/i.test(k)) out.push(at + ' sets ' + k);
-    if (k === 'PRODUCT_BUNDLE_IDENTIFIER' && !/^\$\(HOURGLASS_BUNDLE_ID\)(?:\.(?:tests|uitests))?$/.test(v)) out.push(at + ' has the identifier "' + v + '"');
+    if (k === 'PRODUCT_BUNDLE_IDENTIFIER' && !/^\$\(HOURGLASS_BUNDLE_ID\)(?:\.(?:tests|uitests|systemtests))?$/.test(v)) out.push(at + ' has the identifier "' + v + '"');
     if (k === 'CFBundleIdentifier' && v !== '$(PRODUCT_BUNDLE_IDENTIFIER)') out.push(at + ' has the identifier "' + v + '"');
   });
   texts(spec).forEach(function (t) { if (/\d+\.\d+\.\d+/.test(t)) out.push('the spec has the version "' + t + '"'); });
@@ -806,8 +807,8 @@ function quickProblems(tree) {
   // (each near miss of these compiles, and an item then does nothing)
   if (!/\bconnectionOptions\.shortcutItem\.flatMap \{ QuickAction\.durationMs\(ofType: \$0\.type\) \}/.test(scene) || !/\bWebShell\(quickActionMs: quick\)/.test(scene)) out.push(SCENE + ' does not hand on an item that opens the app');
   if (!/\bfunc windowScene\(_ windowScene: UIWindowScene, performActionFor shortcutItem: UIApplicationShortcutItem,\s*completionHandler: @escaping \(Bool\) -> Void\) \{/.test(scene) || !/\bshell\.quickAction\(durationMs: durationMs\)/.test(scene)) out.push(SCENE + ' does not take an item with the app open');
-  if (!/\bbridge\.quickAction\(durationMs: durationMs\)/.test(shell)) out.push('WebShell.swift does not tell the running page');
   if (!/\bself\.waitingMs = quickActionMs\b/.test(shell)) out.push('WebShell.swift does not keep the glass it is opened with');
+  if (!/\bbridge\.quickAction\(durationMs: durationMs\)/.test(shell)) out.push('WebShell.swift does not tell the running page');
   return out;
 }
 rule('the quick actions: three items, of the seconds of manifest.json\'s shortcuts by the Swift table (' + Object.keys(quickTable(TREE) || {}).join(', ') + '), titled with their plain durations, taken with the app closed and open', quickProblems);
@@ -826,8 +827,8 @@ controls('a project', quickProblems, [
   ['that gives seconds for ms', edit(QUICK, 'seconds * 1000', 'seconds'), /does not give a type's seconds in ms/],
   ['that loads another query', edit(QUICK, '"?t=" +', '"?d=" +'), /does not make the address/],
   ['that does not read the item it is opened with', edit(SCENE, 'connectionOptions.shortcutItem', 'other.shortcutItem'), /an item that opens the app/],
-  ['whose scene has a near miss of the system\'s function', edit(SCENE, 'performActionFor shortcutItem', 'performAction shortcutItem'), /with the app open/],
   ['whose web view\'s screen forgets the item it is opened with', edit('ios/App/WebShell.swift', 'self.waitingMs = quickActionMs', 'self.waitingMs = nil'), /^WebShell\.swift does not keep the glass it is opened with$/],
+  ['whose scene has a near miss of the system\'s function', edit(SCENE, 'performActionFor shortcutItem', 'performAction shortcutItem'), /with the app open/],
   ['that does not tell the page', edit('ios/App/WebShell.swift', 'bridge.quickAction(', 'bridge.quick('), /does not tell the running page/]
 ]);
 
@@ -951,18 +952,19 @@ controls('a project', inspectProblems, [
 /* ---- 8. what lies in ios/, and no network ---- */
 // XcodeGen compiles every kind of source it finds in the folders the spec names (C, Objective-C, C++, Metal, ...), so what
 // may lie there is a list: anything else is a problem, whatever it holds
-var MAY_LIE = [/^ios\/(?:App|Tests|UITests)\/(?:[^\/]+\/)*[^\/]+\.swift$/, /^ios\/App\/Assets\.xcassets\/.+$/, /^ios\/App\/Sounds\/bowl(?:-soft)?\.wav$/];
+var MAY_LIE = [/^ios\/(?:App|Tests|UITests|SystemTests)\/(?:[^\/]+\/)*[^\/]+\.swift$/, /^ios\/App\/Assets\.xcassets\/.+$/, /^ios\/App\/Sounds\/bowl(?:-soft)?\.wav$/];
 function kindProblems(tree) {
   return Object.keys(tree).filter(function (f) { return f.indexOf('ios/') === 0 && f !== SPEC && f !== PRIVACY && !MAY_LIE.some(function (re) { return re.test(f); }); })
     .map(function (f) { return f + ' is of a kind that ios/ may not have'; });
 }
-rule('ios/ holds Swift sources in its three folders, the spec, the privacy manifest, the asset catalogue and the bowl\'s two sound files, and nothing else', kindProblems);
+rule('ios/ holds Swift sources in its four folders, the spec, the privacy manifest, the asset catalogue and the bowl\'s two sound files, and nothing else', kindProblems);
 controls('a tree', kindProblems, [
   ['with an Objective-C source', put('ios/App/Net.m', '[[NSURLSession sharedSession] dataTaskWithURL:url];\n'), /^ios\/App\/Net\.m is/],
   ['with a C++ source in a folder of its own', put('ios/App/Net/Net.cc', ''), /Net\.cc is/],
   ['with a C source among the unit tests', put('ios/Tests/Net.c', ''), /Tests\/Net\.c is/],
   ['with a header among the UI tests', put('ios/UITests/Net.h', ''), /UITests\/Net\.h is/],
-  ['with a Swift source outside the three folders', put('ios/Extra/Net.swift', ''), /Extra\/Net\.swift is/],
+  ['with an Objective-C source among the system tests', put('ios/SystemTests/Net.m', ''), /SystemTests\/Net\.m is/],
+  ['with a Swift source outside the four folders', put('ios/Extra/Net.swift', ''), /Extra\/Net\.swift is/],
   ['with a third sound file', put('ios/App/Sounds/bell.wav', ''), /Sounds\/bell\.wav is/],
   ['with a sound file in another place', put('ios/App/bowl.wav', ''), /App\/bowl\.wav is/]
 ]);
@@ -1139,6 +1141,35 @@ controls('a request', requestSoundProblems, [
   ['with no sound', edit(REQUESTS, 'content.sound = sound(notice.sound)', ''), /does not give a request the sound of its notice$/],
   ['whose sound is always the system\'s', edit(REQUESTS, /return isInTheBundle\(file\) \?[^\n]*/, 'return UNNotificationSound.default'), /does not make a sound of the file's name$/],
   ['whose sound is the system\'s where the file is there', edit(REQUESTS, 'return isInTheBundle(file) ?', 'return !isInTheBundle(file) ?'), /does not make a sound of the file's name$/]
+]);
+
+/* ---- 11. the order of the tests, and the job's word that its simulator is fresh ---- */
+var SMOKE = 'ios/UITests/SmokeTests.swift', TAKEN = 'ios/SystemTests/TakenBackTests.swift', FRESH = 'HOURGLASS_FRESH';
+function orderProblems(tree) {
+  var out = [], spec = specOf(tree), order = spec.schemes.Hourglass.test.targets;
+  if (!same(order, ['HourglassTests', 'HourglassUITests', 'HourglassSystemTests'])) out.push('the scheme tests ' + order.join(', ') + ', in this order');
+  // (the one step that runs the tests, from its name to the next step's)
+  var step = /\n      - name: Build and test\n([\s\S]*?)(?=\n\n|\n      - |$)/.exec(tree[JOB]);
+  if (!step || !new RegExp('\\n        env:\\n(?:          .*\\n)*?          TEST_RUNNER_' + FRESH + ": '1'\\n").test('\n' + step[1])) out.push(JOB + ' does not tell the tests that the simulator is fresh');
+  [SMOKE, TAKEN].forEach(function (f) {
+    if (!has(tree, f) || swift(tree[f]).text.indexOf('let isFresh = ProcessInfo.processInfo.environment["' + FRESH + '"] == "1"') < 0) out.push(f + ' does not read the job\'s word');
+  });
+  if (!has(tree, SMOKE) || !/\bif isFresh \{\s*XCTAssertTrue\(isAnswered,/.test(swift(tree[SMOKE]).code)) out.push(SMOKE + ' does not hold that the question comes');
+  var ask = swiftFiles(tree, 'ios/').filter(function (f) { return /\brequestAuthorization\b/.test(swift(tree[f]).code); });
+  if (!same(ask, [REQUESTS])) out.push('the permission for notifications is asked for in ' + (ask.join(', ') || 'no file'));
+  return out;
+}
+rule('the unit tests, the UI tests and the system tests run in this order; the job says that its simulator is fresh, and the smoke test then holds that the question about notifications comes; only the app asks it', orderProblems);
+controls('a project', orderProblems, [
+  ['whose system tests come first', editSpec(function (s) { s.schemes.Hourglass.test.targets.reverse(); }), /^the scheme tests HourglassSystemTests, /],
+  ['whose system tests are not run', editSpec(function (s) { s.schemes.Hourglass.test.targets.pop(); }), /^the scheme tests HourglassTests, HourglassUITests, in/],
+  ['whose job does not say it', edit(JOB, "          TEST_RUNNER_HOURGLASS_FRESH: '1'\n", ''), /ios\.yml does not tell the tests/],
+  ['whose job says it without the two words', edit(JOB, 'TEST_RUNNER_HOURGLASS_FRESH:', 'HOURGLASS_FRESH:'), /ios\.yml does not tell the tests/],
+  ['whose smoke test reads another name', edit(SMOKE, 'environment["HOURGLASS_FRESH"]', 'environment["TEST_RUNNER_HOURGLASS_FRESH"]'), /SmokeTests\.swift does not read the job's word$/],
+  ['whose system tests read another name', edit(TAKEN, 'environment["HOURGLASS_FRESH"]', 'environment["FRESH"]'), /TakenBackTests\.swift does not read the job's word$/],
+  ['whose smoke test only looks', edit(SMOKE, 'XCTAssertTrue(isAnswered,', '_ = (isAnswered,'), /does not hold that the question comes$/],
+  ['whose unit tests ask too', edit('ios/Tests/EndNotificationsTests.swift', 'let center = UNUserNotificationCenter.current()', 'let center = UNUserNotificationCenter.current(); center.requestAuthorization { _, _ in }'), /^the permission for notifications is asked for in .*EndNotificationsTests/],
+  ['that never asks', edit(REQUESTS, 'requestAuthorization(options:', 'request(options:'), /asked for in no file$/]
 ]);
 
 console.log('check-ios: ' + (count - failures) + '/' + count + ' passed');

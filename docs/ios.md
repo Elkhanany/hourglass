@@ -51,6 +51,7 @@ ios/App/                    the app
   Sounds/bowl-soft.wav      the soft bowl at the end of a phase of a sequence
 ios/Tests/                  the unit tests, target HourglassTests, run inside the app
 ios/UITests/                the UI tests, target HourglassUITests
+ios/SystemTests/            the tests that need the permission for notifications, target HourglassSystemTests, run last
 ios/build/                  not in git: the staged files, Version.xcconfig, Info.plist
 ios/Hourglass.xcodeproj     not in git: XcodeGen writes it
 ```
@@ -163,7 +164,23 @@ ever.
 run's number as the build number, installs XcodeGen and generates the project.
 Then it picks an iPhone simulator of the newest iOS on the image, starts it,
 and runs `xcodebuild test` with code signing off: the unit tests, then the UI
-tests.
+tests, then the system tests.
+
+**The question about notifications.** The order of the tests is part of what
+they show, and `check-ios` holds it. The simulator is new, so nobody has been
+asked on it. The unit tests ask nobody, and one of them holds that nobody has
+been asked. The smoke test starts the first glass. The system's question must
+come then, and not before the tap, or the test fails. It is answered with
+"Allow". The system tests come last and need that answer: they hand
+notifications to the system and look whether they are taken back.
+
+The job says that its simulator is new. It sets the environment variable
+`TEST_RUNNER_HOURGLASS_FRESH` to 1, and `xcodebuild` hands it to the tests as
+`HOURGLASS_FRESH`. Without it, on your own Mac for one, the smoke test passes
+whether the question comes or not, and the system tests are skipped where
+notifications are not allowed. The variable's way to the tests is not proven
+until a run shows it: the smoke test writes what it was told in a probe line,
+and the job warns if that was "no".
 
 **It needs no secret.** The app is not signed, so there is no certificate and
 no key. The job can only read the repository, and it runs only GitHub's own
@@ -208,7 +225,9 @@ The step "The probe's lines" shows the lines the tests print with the mark
 `HOURGLASS-PROBE`: what the web view in the simulator can do. They are for
 reading, and do not make the job fail. Among them: how the page's glass
 followed its safe areas, whether the two sound files are in the app, and
-what the system's question about notifications looked like, if it came.
+what the system's question about notifications looked like, if it came, how
+two sounds were compared, and what was left when the notifications were taken
+back.
 
 ## What the shell does with the bridge today
 

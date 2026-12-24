@@ -50,7 +50,15 @@ final class SmokeTests: XCTestCase {
         // (two in quick succession are a knock, which starts nothing).
         // The first start is also when the app asks for permission to send notifications (#95). That
         // alert is the system's, not the app's, and lies over the app: it is looked for at every look
-        // at the page. It comes once on a simulator, so the test must pass without it too.
+        // at the page. It comes once on a simulator, so the test must pass without it too, but not in the
+        // job: there the simulator is new and no test before this one asks, so it must come, and not
+        // before the tap. The job says so (.github/workflows/ios.yml sets TEST_RUNNER_HOURGLASS_FRESH,
+        // which reaches the test without its first two words).
+        let isFresh = ProcessInfo.processInfo.environment["HOURGLASS_FRESH"] == "1"
+        log("a fresh simulator, by the job's word: " + (isFresh ? "yes" : "no"))
+        if isFresh {
+            XCTAssertFalse(SmokeTests.permissionAlert.exists, "the system asks about something before the glass is tapped")
+        }
         var isAnswered = false
         for attempt in 1...3 {
             app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.42)).tap()
@@ -68,6 +76,10 @@ final class SmokeTests: XCTestCase {
             isAnswered = answerThePermissionAlert()
         }
         if !isAnswered { log("permission alert: none came within 10 s of the start") }
+        if isFresh {
+            XCTAssertTrue(isAnswered, "the first start of a glass did not bring up the system's question about notifications, "
+                + "or it did not go away: without it nobody is ever sent one")
+        }
         // A moment for the opening to lift and the sand to fall, so that the picture shows it.
         Thread.sleep(forTimeInterval: 4)
         keepScreen(of: app, as: "flowing")
@@ -104,14 +116,19 @@ final class SmokeTests: XCTestCase {
             .tap()
     }
 
+    /// Where the system's question is, if it is on the screen.
+    @MainActor
+    private static var permissionAlert: XCUIElement {
+        return XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
+    }
+
     /// Answers the system's question about notifications, if it is on the screen, with "Allow", and
     /// waits until it has gone, up to 10 s. Gives whether it was there and has gone. An alert that an app is known
     /// to bring up is looked for where it is, in SpringBoard: an interruption monitor is only for one
     /// that stands in a test's way.
     @MainActor
     private func answerThePermissionAlert() -> Bool {
-        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-        let alert = springboard.alerts.firstMatch
+        let alert = SmokeTests.permissionAlert
         guard alert.exists else { return false }
         let words = alert.label
         let labels = alert.buttons.allElementsBoundByIndex.map { $0.label }

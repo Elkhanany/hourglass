@@ -170,7 +170,12 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   16-bit PCM WAV, under 30 seconds, at most 2,000,000 bytes, neither silent
   nor clipped, ending in silence, and the very files `tools/render-bowl.js`
   made, by their hashes. Those two are the only sound files `ios/` may hold,
-  and the names the notifications ask for (`EndSchedule.swift`) are theirs.
+  and the names the notifications ask for (`EndSchedule.swift`) are theirs. A
+  request is given the sound of that name, and the system's only where the
+  file is missing. The iOS job runs the unit tests, the UI tests and the
+  system tests in this order and says that its simulator is new, the smoke
+  test then holds that the question about notifications comes, and only the
+  app's own source asks it.
   Its controls are copies
   of these files with one thing wrong, more than a hundred of them. A web
   change can fail it: a new kind of file in `SHELL` needs a row in
@@ -188,11 +193,30 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   of the newer parts hold:
   - **The end of a glass (#95).** `EndScheduleTests` holds which
     notifications a session gives, and `EndSignalTests` going away and coming
-    back, with a stand-in for the system and a clock of its own.
-    `EndNotificationsTests` hands two notifications to the simulator's own
-    system and holds that none is left after they are taken back, and that
-    the bowl's two files are at the root of the built app. None of them asks
-    for permission.
+    back, with a stand-in for the system and a clock of its own: also a
+    return just before the end, at it and 100 ms after it, and going away
+    twice with the end in between. `EndNotificationsTests` holds that a
+    request carries the bowl's own sound and that the bowl's two files are at
+    the root of the built app. Apple does not say how two sounds compare, so
+    a way of comparing is used only if it is right about sounds that are
+    known. A probe line says what was compared, and `check-ios` holds the
+    line of the source in any case. The class also hands two notifications to
+    the simulator's own system without permission: the system answers and
+    keeps none, so this shows nothing about taking them back. None of these
+    tests asks for permission.
+  - **Taking the notifications back (#95).** `TakenBackTests` needs the
+    permission, so it is in a target of its own that runs after the smoke
+    test has answered "Allow". It holds that two notifications wait in the
+    simulator's own system, that the end's alone is left when it is to be
+    kept, and that none is left when all are taken back. It lets one more
+    come while the app is in front, and holds that it is shown, and then
+    gone. In the job it fails if the permission is not there. Elsewhere it is
+    skipped then. The locked phone is not tested: #108.
+  - **The word to the page (#95).** A test in `BridgeTests` gives the app's
+    own web view a bridge with a clock of the test's, and writes down the
+    calls in the page. It holds `endSignalled` before `cameBack` on a return
+    after the end, `endSignalled` alone a second before the end, and none on
+    an early return.
   - **The haptics (#97).** `HapticPatternTests` holds what each pattern the
     page sends becomes, and odd ones: empty, zeros, an even count, far too
     long, more than three taps. `HapticsTests` plays to a list in place of
@@ -205,11 +229,15 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
     page with `?t=900` and looks for 15 minutes chosen and waiting. It also
     gives the app's own page a quick action, once while it runs (no reload)
     and once with its functions taken away (loaded again with the glass). The
-    Home Screen's own menu is not tested: it is looked at on a phone.
+    Home Screen's own menu is not tested: it is looked at on a phone. Nor is
+    a launch from an item: `check-ios` holds the lines that hand the item on
+    and keep its glass for the first load.
   - **The smoke test.** Its tap is the first Start, so the system's question
     about notifications may come up there: the test looks for it in
     SpringBoard, answers it with Allow, and says in a `HOURGLASS-PROBE` line
-    what it found. It passes without the question too.
+    what it found. In the job the question must come, and not before the tap:
+    the job says that its simulator is new ([The iOS app](ios.md)). Anywhere
+    else the test passes without the question too.
 - `node tools/render-bowl.js` renders the bowl's sound files for the store
   app, and with `--check` compares a new rendering with the files there. It
   needs Chromium, and writes nothing with `--check`.

@@ -102,6 +102,20 @@
           "TARGETED_DEVICE_FAMILY": "1"
         }
       }
+    },
+    "HourglassSystemTests": {
+      "type": "bundle.unit-test",
+      "platform": "iOS",
+      "sources": [{ "path": "SystemTests" }],
+      "dependencies": [{ "target": "Hourglass" }],
+      "settings": {
+        "base": {
+          "PRODUCT_BUNDLE_IDENTIFIER": "$(HOURGLASS_BUNDLE_ID).systemtests",
+          "GENERATE_INFOPLIST_FILE": "YES",
+          "SWIFT_VERSION": "5.0",
+          "TARGETED_DEVICE_FAMILY": "1"
+        }
+      }
     }
   },
   "schemes": {
@@ -110,7 +124,8 @@
         "targets": {
           "Hourglass": "all",
           "HourglassTests": ["test"],
-          "HourglassUITests": ["test"]
+          "HourglassUITests": ["test"],
+          "HourglassSystemTests": ["test"]
         }
       },
       "run": { "config": "Debug" },
@@ -118,7 +133,7 @@
         "config": "Debug",
         "captureScreenshotsAutomatically": false,
         "preferredScreenCaptureFormat": "screenshots",
-        "targets": ["HourglassTests", "HourglassUITests"]
+        "targets": ["HourglassTests", "HourglassUITests", "HourglassSystemTests"]
       },
       "archive": { "config": "Release" }
     }
