@@ -49,6 +49,8 @@
  *            sand's name puts them (#81)
  *   BAR      with a mouse the line of theme cards has a bar of its own to drag; on a phone it has none, and
  *            stands as high as its cards (#81); and the keyboard's ring round a fold's row is whole (#80)
+ *   EDGE     White's pale accent in the light look: a thin ring gives Play and the chosen pills their edge, on
+ *            the bar 1.6 to 2.2 : 1, with their shading as it was, and through the fade; no other sand has it (#79)
  *   ACCENT   each of the nineteen and a custom sand chosen in Tune, in both looks: the selected pill and
  *            the Start button wear that sand's own accent, and no two of the twenty are alike (at least
  *            10 apart, CIEDE2000: 1.20.0's black sand and lapis were golds 4.3 and 6.0 from sahara's)
@@ -972,6 +974,69 @@ function barOk(m) {
   };
 }
 
+/* ---- EDGE ------------------------------------------------------------------------------------ */
+/** The shadows of Play, the chosen duration and a pressed Custom, for every sand on paper, against the dark look's; and White's edges on the screen. */
+async function edge(env, o) {
+  var t = await themePage(env, o, { sand: 'white', background: 'light' }), m = {};
+  try {
+    m.css = await t.eval(function () {
+      var root = document.documentElement, W = window.Hourglass, st = document.createElement('style'), out = { look: root.getAttribute('data-look'), other: [], n: 0 };
+      st.textContent = '* { transition: none !important; }'; document.head.appendChild(st);
+      document.querySelector('.pill-custom').setAttribute('aria-pressed', 'true');
+      function read() { return ['.act.primary', '#durations .pill[aria-checked="true"]', '.pill-custom'].map(function (q) { return getComputedStyle(document.querySelector(q)).boxShadow; }); }
+      function both() { var a = read(), b; root.removeAttribute('data-look'); b = read(); root.setAttribute('data-look', 'light'); return { light: a, dark: b }; }
+      out.white = both();
+      // the fade between the looks, held at its ends: the dark look's shadows with a clear ring, and the light's
+      root.classList.add('look-fade');
+      root.style.setProperty('--lk', '0'); out.fade0 = read();
+      root.style.setProperty('--lk', '1'); out.fade1 = read();
+      root.classList.remove('look-fade'); root.style.removeProperty('--lk');
+      window.HourglassPhysics.SAND_ORDER.forEach(function (id) {
+        if (id === 'white') return;
+        W.setSand(id); var q = both(); if (root.getAttribute('data-theme') === id) out.n++;
+        if (JSON.stringify(q.light) !== JSON.stringify(q.dark)) out.other.push(id);
+      });
+      W.setSand('white'); out.worn = root.getAttribute('data-theme');
+      return out;
+    });
+    await settle(t); await sleep(700);
+    var png = await t.page.screenshot();
+    m.px = await t.eval(function (b64) {
+      return new Promise(function (done, fail) {
+        var img = new Image();
+        img.onerror = function () { fail(new Error('the picture could not be read back')); };
+        img.onload = function () {
+          var c = document.createElement('canvas'), k = img.width / window.innerWidth; c.width = img.width; c.height = img.height;
+          var x = c.getContext('2d'); x.drawImage(img, 0, 0);
+          function lum(d, i) { return [0.2126, 0.7152, 0.0722].reduce(function (a, w, j) { var v = d[i + j] / 255; return a + w * (v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)); }, 0); }
+          done(['.act.primary', '#durations .pill[aria-checked="true"]', '.pill-custom'].map(function (q) {
+            // along the middle, from 5 px outside its left side to 3 px inside: the ground beside it, and the darkest pixel of its edge
+            var r = document.querySelector(q).getBoundingClientRect(), d = x.getImageData(Math.round((r.left - 5) * k), Math.round((r.top + r.height / 2) * k), Math.round(8 * k), 1).data, ground = lum(d, 0), least = 1, i;
+            for (i = Math.round(3 * k) * 4; i < d.length; i += 4) least = Math.min(least, lum(d, i));
+            return (ground + 0.05) / (least + 0.05);
+          }));
+        };
+        img.src = 'data:image/png;base64,' + b64;
+      });
+    }, png.toString('base64'));
+    m.errors = t.errors.slice();
+    return m;
+  } finally { await t.close(); }
+}
+function edgeOk(m) {
+  var c = m.css, bad = [], RING = / 0px 0px 0px 1px inset, /;
+  function ring(s) { var i = s.search(RING); return i < 0 ? null : { colour: s.slice(0, i), rest: s.slice(i).replace(RING, '') }; }
+  ['Play', 'the chosen duration', 'Custom'].forEach(function (n, i) {
+    var a = ring(c.white.light[i]), f0 = ring(c.fade0[i]);
+    if (!a || a.rest !== c.white.dark[i]) bad.push(n + ': not the shading it has in the dark look and one ring more: ' + c.white.light[i]);
+    if (c.fade1[i] !== c.white.light[i]) bad.push(n + ': at the fade\'s light end ' + c.fade1[i]);
+    if (!f0 || f0.rest !== c.white.dark[i] || !/ \/ 0\)$|, 0\)$/.test(f0.colour)) bad.push(n + ': at the fade\'s dark end ' + c.fade0[i]);
+    if (!(m.px[i] >= 1.6 && m.px[i] <= 2.2)) bad.push(n + ': its edge ' + m.px[i].toFixed(2) + ' : 1 on the bar');
+  });
+  if (c.other.length || c.n !== 18) bad.push('other sands with an edge of their own on paper: ' + (c.other.join() || 'none') + ' of ' + c.n);
+  return { ok: c.look === 'light' && c.worn === 'white' && !bad.length && !m.errors.length, detail: (bad.length ? bad.slice(0, 4).join('; ') + '; ' : '') + 'edges on the bar: Play ' + m.px[0].toFixed(2) + ', the chosen duration ' + m.px[1].toFixed(2) + ', Custom ' + m.px[2].toFixed(2) + ' : 1 ' + m.errors.slice(0, 2).join(' | ') };
+}
+
 /* ---- ACCENT (1.20.1) ------------------------------------------------------------------------ */
 var CUSTOM_ACCENT = '#b5522e';             // a terracotta: a custom sand of its own, like none of the nineteen
 var ACCENT_APART = 10;                     // CIEDE2000, the least between any two sands' accents
@@ -1267,6 +1332,16 @@ function fadeSandOk(m) {
       await control('BAR: a style sheet that draws that ring outside the row', 'ring', function () {
         return bar(env, swap('.fold:focus-visible { outline-offset: -2px; }', ''));
       }, barOk);
+    }
+    if (wanted('edge')) {
+      var ed = edgeOk(await edge(env));
+      s.check('EDGE: in the light look White\'s Play button, chosen duration and pressed Custom have an edge 1.6 to 2.2 : 1 on the bar, a ring over the shading they have in the dark look; in the fade between the looks it comes in from nothing; the other eighteen sands\' are as in the dark look', ed.ok, ed.detail);
+      await control('EDGE: a style sheet without the ring', null, function () {
+        return edge(env, { routes: [broken(env, 'styles.css', function (c) { return c.replace(/\n\s*inset 0 0 0 1px var\(--edge-ring\),/, '').replace('inset 0 0 0 1px var(--edge-ring), ', ''); })] });
+      }, edgeOk);
+      await control('EDGE: a style sheet whose ring is there at once when the fade begins', null, function () {
+        return edge(env, { routes: [broken(env, 'styles.css', swap('color-mix(in srgb, transparent, color-mix(in srgb, var(--accent) 74%, #241f19) var(--lp))', 'color-mix(in srgb, var(--accent) 74%, #241f19)'))] });
+      }, edgeOk);
     }
   } catch (e) {
     s.check('the suite ran to its end', false, String(e && e.stack || e).split('\n').slice(0, 4).join(' '));
