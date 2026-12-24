@@ -1705,7 +1705,15 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   nothing drawn or saved until it is let go); the chip, with and without a
   custom sand, and through the awareness sands alone with one of them in the
   glass; the two groups of sands under their headings, one stop for `Tab` and
-  one run for the arrow keys (GROUPS); `Hourglass.setTheme` as the material of old; reloads; and at
+  one run for the arrow keys (GROUPS); the awareness themes (release
+  1.27.0): the line of cards and its words, each theme in one tap, one save
+  and one cross-fade, None, a sand or a frame changed by hand, the keys, a
+  reload whose first frames wear the theme already, the reset link (THEMES);
+  This month under a set date, open and closed over a change of day, in months
+  with one theme, several and none (MONTH); a glass in the middle of its run,
+  through a reload, with Reduce Motion too (RUNNING); and a save with a theme
+  opened by release 1.26.1 and back, and by way of the store app's shell
+  (SAVES); `Hourglass.setTheme` as the material of old; reloads; and at
   320 px four sands and three finishes a row in both their groups; ACCENT (release 1.20.1): each
   of the nineteen and a custom sand chosen in Tune, in both looks, puts its own
   accent on the selected pill and the Start button, no two of the twenty within

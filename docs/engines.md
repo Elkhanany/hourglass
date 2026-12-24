@@ -1929,6 +1929,16 @@ Real sand needs nothing for a sand: its palette
 comes from the Renderer's table. A saved sand or finish the app does not
 know falls back to Sahara Quartz and walnut.
 
+**An awareness theme.** A record in `AWARENESS` in `sand/sands.js`, and its id
+in `AWARENESS_ORDER`: `name` (the cancer in plain words), `sand`, `finish`
+(the sand's own, a band of its colour) and `month` (1 to 12). `awarenessIn(date)`
+gives the themes of a date's month and `awarenessOn(date)` the one of its day.
+`app.js` makes Tune's cards from the table, with the colour's name from the
+sand and the month's from `MONTHS`, so a theme is told in words wherever it
+is shown. What may be a theme, and what its words may say, is settled in
+[Awareness themes](design/themes.md); `look-unit` holds the table to the one
+signed off there.
+
 **A glass shape.** One `addShape` in `glass/shapes.js`, after the others:
 `addShape({ id: 'thimble', name: 'Thimble', kR: 0.8, kH: 0.9, offered:
 false, f: function (u) { … } })`. `kR` and `kH` are the bulb's widest

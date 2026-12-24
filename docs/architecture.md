@@ -344,7 +344,11 @@ the six themes and, from 1.27.0, the ten awareness finishes, a band inlaid in
 one of those, `FINISHES`; hidden while the frame is off). The second group of
 each picker comes folded under one row (`.fold`, a button whose
 `aria-controls` names the group, which is `hidden` until it is opened); the
-group that holds the choice in use opens by itself and stays open. `app.js` hands
+group that holds the choice in use opens by itself and stays open. Above them
+stands the line of the awareness themes (`#themes`, from 1.27.0; "The awareness
+themes" in `app.js`), a sand and a frame at once: while one is on, `sandId()`
+and `finishId()` are the theme's, and `settings.sand` and `settings.finish` stay
+the person's own ([Awareness themes](design/themes.md)). `app.js` hands
 the renderer one of the six sands over its own caps as the bundle it has
 always drawn (`renderer.setTheme`), so the six looks of before are the same
 pictures, pixel for pixel; any other pair is put together by
@@ -1229,7 +1233,10 @@ that cites "(design N)" or "(design N.M)" means that section of
 [Real sand: the design](design/real-sand.md). "(settings design N)" means
 that section of [Settings: the design](design/settings.md), which holds the
 settings design's sections as they are built: so far section 2 with 2.2
-(Tune in four tabs and their one height), sections 3.3 and 3.4 (the Sound
+(Tune in four tabs and their one height), section 3.1 (the awareness themes'
+record), sections 3.3 and 3.4 (the Sound
 tab's and the Time tab's rows) and section 5 (Real sand as the default).
 "(bridge design N)" means that section of [The bridge](design/bridge.md),
 the contract between the page and the store app's native shell.
+[Awareness themes](design/themes.md) holds the table of the themes, its
+sources and its sign-off, the rule for them, and every word they show.

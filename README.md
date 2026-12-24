@@ -176,6 +176,9 @@ deep-water teal.
 - [Settings: the design](docs/design/settings.md): the settings' steps as
   they are built: Tune's four tabs, the Sound and the Time tab's rows, and
   Real sand as the default.
+- [Awareness themes](docs/design/themes.md): the ten themes in the colours by
+  which cancers are known: the table and its sources, the rule, every word
+  shown, and how This month chooses.
 - [The bridge](docs/design/bridge.md): the contract between the page and
   the native shell of a store app: every message and field, both ways.
 - [The iOS app](docs/ios.md): that shell. Its files, what is fixed about it,

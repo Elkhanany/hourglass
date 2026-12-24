@@ -2,7 +2,8 @@
 
 The settings design plans Tune's overhaul in steps, each its own release.
 This file holds the parts that are built, each in short: section 2, Tune
-in four tabs (release 1.13.0); sections 3.3 and 3.4, the Sound tab's and
+in four tabs (release 1.13.0); section 3.1, the awareness themes (release
+1.27.0); sections 3.3 and 3.4, the Sound tab's and
 the Time tab's own rows (release 1.17.0); and section 5, Real sand as the
 default (release 1.10.0). Section numbers are the design's own, so that a
 code comment can cite "(settings design 5.2)". The guide says what each
@@ -38,6 +39,24 @@ older limit, 28 px from the top. A tab too long for the sheet scrolls
 inside it, and the tab row stays where it is.
 
 ## 3. The tabs' own rows
+
+### 3.1 The Sand tab: the awareness themes
+
+From release 1.27.0 the Sand tab begins with one line of cards, the
+[awareness themes](themes.md). They need one record, the last: `aware`, the
+card chosen, `none` (as the app comes, and for a save from before it),
+`month` or a theme's id. The person's own sand and frame need no record of
+their own to go back to: while a theme is on, `sand` and `finish` stay the
+person's, and what the glass shows is worked out from `aware` and, for
+`month`, from the date. So the theme of the day is never saved, None gives
+back exactly what was there, and a page from before the themes opens the same
+save with the person's own look. A sand or a frame changed by hand under a
+theme is the one time the theme's are written into `sand` and `finish`.
+
+The theme a glass runs in belongs to the glass, not to the settings: while
+This month is chosen the kept session (`hourglass.session.v1`) says it
+(`aware`, empty for none), so that a glass opened again on another day runs on
+in the look it began in.
 
 ### 3.3 The Sound tab
 
