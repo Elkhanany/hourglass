@@ -171,8 +171,14 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   nor clipped, ending in silence, and the very files `tools/render-bowl.js`
   made, by their hashes. Those two are the only sound files `ios/` may hold,
   and the names the notifications ask for (`EndSchedule.swift`) are theirs. A
-  request is given the sound of that name, and the system's only where the
-  file is missing. The iOS job runs the unit tests, the UI tests and the
+  request is given the sound of that name, the system's only where the file is
+  missing, and none where the notice has none. The soft bowl's file is quieter
+  than the other by as much as `chime()` makes it in the app, within 0.5 dB.
+  Whether the bowl is heard is asked by the shell as by the page: the four
+  settings of `ringsHeard()` in `app.js`, with the names, the types, the
+  defaults and the checks of `app/settings.js`. The page's own store and rule
+  are also given the texts in the table of `BowlSettingsTests`, and must answer
+  each as the table does. The iOS job runs the unit tests, the UI tests and the
   system tests in this order and says that its simulator is new, the smoke
   test then holds that the question about notifications comes, and only the
   app's own source asks it.
@@ -204,14 +210,25 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
     the simulator's own system without permission: the system answers and
     keeps none, so this shows nothing about taking them back. None of these
     tests asks for permission.
+  - **Whether the bowl is heard (#95).** `BowlSettingsTests` has a table of
+    settings' texts, each with its answer: each of the four settings by
+    itself, missing, of another type and out of range. `EndScheduleTests`
+    holds that the notifications are the same but for their sound.
+    `EndSignalTests` holds that the settings of the moment of going away
+    count, and what becomes of ones that come later. A test in `BridgeTests`
+    holds that the settings the page tells get there. `EndNotificationsTests`
+    holds that such a request has no sound, not even the system's, and that
+    one that comes with the app on the screen is shown without one; a probe
+    line says which requests had a sound.
   - **Taking the notifications back (#95).** `TakenBackTests` needs the
     permission, so it is in a target of its own that runs after the smoke
     test has answered "Allow". It holds that two notifications wait in the
     simulator's own system, that the end's alone is left when it is to be
     kept, and that none is left when all are taken back. It lets one more
     come while the app is in front, and holds that it is shown, and then
-    gone. In the job it fails if the permission is not there. Elsewhere it is
-    skipped then. The locked phone is not tested: #108.
+    gone. Another, without a sound, must be shown as well. In the job it
+    fails if the permission is not there. Elsewhere it is skipped then. The
+    locked phone is not tested: #108.
   - **The word to the page (#95).** A test in `BridgeTests` gives the app's
     own web view a bridge with a clock of the test's, and writes down the
     calls in the page. It holds `endSignalled` before `cameBack` on a return

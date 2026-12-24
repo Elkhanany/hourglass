@@ -352,7 +352,8 @@ last `hintTips`, the page's own note that the first launch's tips were
 shown ([Architecture](../architecture.md) lists them). The shell keeps the text
 and hands it back, unchanged, as `HourglassNative.settings` at the next
 launch (section 3), where the page uses it if it has lost its own. The
-shell may read a key from it (`haptics`, `chime`, `muted`); it never
+shell may read a key from it (today's reads `chime`, `muted`, `volume` and
+`bowlLevel`, to know whether the bowl would be heard); it never
 changes it, and it never writes the page's storage.
 
 When it is sent: after a save that was written to the page's storage, and

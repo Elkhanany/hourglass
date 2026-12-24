@@ -38,6 +38,7 @@ ios/App/                    the app
   QuickAction.swift         the Home Screen quick actions: which glass an item names, and the page's address with it
   Look.swift                the `look` message, and the status bar and colours it gives
   SettingsMirror.swift      the shell's copy of the settings, in UserDefaults
+  BowlSettings.swift        whether the bowl is heard by those settings, by the page's own rule: a plain function
   ReloadGuard.swift         three reloads within a minute, and no more
   StoppedNote.swift         the native note with "Try again"
   EndSchedule.swift         from the page's last session to the list of notifications: a plain function
@@ -105,18 +106,19 @@ two sound files lie at the app's root, where the system looks for them.
   manifest again after every change of the Swift code. Local notifications,
   the haptics and the quick actions need no reason.
 - **The bowl is also two sound files** (#70). A notification can only play a
-  file that is in the app, so `tools/render-bowl.js` renders the bowl from
-  the app's own engine in headless Chromium: the default character,
-  Headphones off, an uncracked glass, the bowl at its own level. `bowl.wav`
-  lasts 8.9 s and `bowl-soft.wav` 7.2 s, as long as the bowl rings and the
-  room after it. Both are 48 kHz stereo, 16-bit PCM, faded to zero over the
-  last second, with the peak 1 dB under full scale; together they are 3.1 MB.
-  There is one bowl for everyone: the files do not follow the chosen sound
-  character, Tune's Bowl level or a cracked glass. In the app the soft bowl
-  is 4.6 dB quieter than the other; in the files both are as high, because
-  the phone decides how loud a notification is. The tool is run by hand, two
-  runs on one machine give the same bytes, and `check-ios` holds the files to
-  the hashes it prints.
+  file that is in the app, so `tools/render-bowl.js` renders the bowl from the
+  app's own engine in headless Chromium: the default character, Headphones off,
+  an uncracked glass, the bowl at its own level. `bowl.wav` lasts 8.9 s and
+  `bowl-soft.wav` 7.2 s, as long as the bowl rings and the room after it. Both
+  are 48 kHz stereo, 16-bit PCM, faded to zero over the last second; together
+  they are 3.1 MB. There is one bowl for everyone: the files do not follow the
+  chosen sound character, a cracked glass or how high Tune's Bowl level is; at
+  0 the notification has no sound at all (below). Both files have the same
+  gain. `bowl.wav` has its peak 1 dB under full scale, and `bowl-soft.wav` is
+  4.6 dB quieter, as in the app. How loud the two are together, the phone
+  decides. The tool is run by hand, two runs on one machine give the same
+  bytes, and `check-ios` holds the files to the hashes it prints, and their
+  difference to the levels in the engine.
 
 ## Building it on a Mac
 
@@ -226,8 +228,8 @@ The step "The probe's lines" shows the lines the tests print with the mark
 reading, and do not make the job fail. Among them: how the page's glass
 followed its safe areas, whether the two sound files are in the app, and
 what the system's question about notifications looked like, if it came, how
-two sounds were compared, and what was left when the notifications were taken
-back.
+two sounds were compared, which requests had a sound with the bowl heard and
+not, and what was left when the notifications were taken back.
 
 ## What the shell does with the bridge today
 
@@ -240,7 +242,7 @@ system's build, and the settings it kept.
 | `session` | keeps the latest one, in memory; the notifications are worked out from it when the app goes away |
 | `buzz` | plays it: taps by the phone's own feedback generators (below) |
 | `look` | sets the status bar's ink, and the colour behind the page |
-| `settings` | keeps the text in `UserDefaults` under `hourglass.settings`, and gives it to the next load |
+| `settings` | keeps the text in `UserDefaults` under `hourglass.settings`, and gives it to the next load; reads from it whether the bowl is heard |
 
 A message of another version or an unknown type, or with a field of the
 wrong type or form, is dropped.
@@ -287,16 +289,35 @@ last word, the shell hands the system one local notification for the end and
 one for each earlier phase end of a sequence, 24 at most. With more, the end
 and the 23 soonest phase ends are kept. A glass that is paused, held, finished
 or not started has none, and neither has an end less than a second away. The
-end sounds `bowl.wav` and a phase end `bowl-soft.wav`; if a file is missing,
-the system's own sound is used. When the app is active again, all of them are
-taken back, waiting or shown, also those that an earlier run of the app left.
-One is kept: the end's, on a return within its last second if the page has
-been told to keep silent, and on a return within the second after it. It may
-still be on its way then, and the page keeps silent for it. Their identifiers
-all begin with `hourglass.glass.`, and nothing else is touched. If the system
-had ended the app meanwhile, the page finds the finished glass at the launch
-and rings nothing by itself, so nothing needs to be told. There is no
-background mode and no silent audio.
+end sounds `bowl.wav` and a phase end `bowl-soft.wav`, the quieter one; if a
+file is missing, the system's own sound is used. When the app is active again,
+all of them are taken back, waiting or shown, also those that an earlier run of
+the app left. One is kept: the end's, on a return within its last second if the
+page has been told to keep silent, and on a return within the second after it.
+It may still be on its way then, and the page keeps silent for it. Their
+identifiers all begin with `hourglass.glass.`, and nothing else is touched. If
+the system had ended the app meanwhile, the page finds the finished glass at
+the launch and rings nothing by itself, so nothing needs to be told. There is
+no background mode and no silent audio.
+
+**No sound where the bowl would not be heard.** The notification is then
+shown without a sound, at the end and at a phase end alike. The rule is the
+page's own, `ringsHeard()` in `app.js`: **Completion bowl** is on, the app is
+not muted, and **Sound** and **Bowl** are above 0. `BowlSettings` reads the
+four from the settings' text the page last told, with the page's defaults: a
+setting that is missing or of another type has its default, and with no text
+at all the bowl is heard, as when the app is new. `check-ios` holds the names,
+the defaults and the rule to the page's. The settings that count are those of
+the moment the app goes away. The page may hold a change back for up to a
+second, but it tells the last one as it goes away, before it answers
+`wentAway()`, and the shell waits for that answer. So a mute in the last
+second before leaving counts. If settings come later all the same, the
+notifications that still wait are made again. If the page does not run and
+cannot answer, the last settings it told count, and so they do if its storage
+refuses a save, for the page tells only what it has saved. A notification that
+is kept on the way back stays as it was made, and one that comes with the app
+on the screen has a sound only if it was made with one. How loud the
+notification is does not follow **Sound** or **Bowl**: the phone decides that.
 
 **Permission.** The app asks to send notifications when a glass is started,
 never at the launch: also not when a glass already runs as the app is opened,
@@ -348,8 +369,11 @@ what it saved. After three such loads within a minute it stops, and shows
     (Permission, above).
 
   A phase end that was signalled is not told to the page, so back within 10 s
-  of it the page still rings its soft bowl. The notification does not look at
-  Mute, Completion bowl or the bowl's level.
+  of it the page still rings its soft bowl.
+- How the notifications sound has not been judged on a phone (#108): whether
+  the soft bowl is still heard well enough at the end of a phase, 4.6 dB
+  quieter than the end's; that one without a sound is shown on the locked
+  phone; and whether the phone stays still then too, or vibrates.
 - An alarm: #96.
 - The haptics are built, but how each feels has not been judged on a phone:
   the rest of #97.
