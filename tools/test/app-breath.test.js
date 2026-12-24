@@ -68,7 +68,7 @@ var NOTE = 'The glow swells as you breathe in and fades as you breathe out';
 var GLOW = { sahara: '255, 176, 92', volcanic: '214, 164, 78', moonstone: '168, 196, 235',
              lapis: '104, 136, 230', rosequartz: '236, 168, 178', seaglass: '150, 212, 198',
              garnet: '226, 110, 122', olivine: '196, 210, 138', amethyst: '188, 150, 228',
-             pink: '240, 140, 188', gold: '250, 204, 72', teal: '70, 210, 200',
+             pink: '240, 140, 188', gold: '250, 204, 72', teal: '106, 214, 204',
              lightblue: '124, 200, 244', limegreen: '166, 226, 84', darkblue: '66, 146, 246',
              white: '240, 228, 210', purple: '184, 118, 240', grey: '182, 192, 198',
              black: '206, 200, 192' };

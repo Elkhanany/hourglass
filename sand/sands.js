@@ -437,8 +437,8 @@
         emit: { mica: 0.14, gloss: 0.025, rim: 0.07, haze: 0.007 }, backlight: 0.05
       },
       glass: { tint: [216, 250, 246], smoke: 0.09 },
-      glow: [70, 210, 200],
-      ui: { accent: '#4ae4da', accentInk: '#061a18', glow: '70, 210, 200', glowA: 0.17, orb: ['#4fc9c1', '#15918c', '#0a4a4c'] },
+      glow: [106, 214, 204],
+      ui: { accent: '#4ae4da', accentInk: '#061a18', glow: '106, 214, 204', glowA: 0.17, orb: ['#4fc9c1', '#15918c', '#0a4a4c'] },
       sun: { key: 1, paper: 1.03, lift: 0.01, glints: 0.095, mica: 0.958 }
     },
     lightblue: {

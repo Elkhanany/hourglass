@@ -100,7 +100,7 @@
 [data-theme="teal"] {
   --accent: #4ae4da;
   --accent-ink: #061a18;
-  --glow: 70, 210, 200;
+  --glow: 106, 214, 204;
   --glow-a: 0.17;
 }
 [data-theme="lightblue"] {
