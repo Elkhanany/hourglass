@@ -1772,7 +1772,11 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   in and goes with the fade between the looks, and the other eighteen sands
   have none (EDGE, `--only edge`; a style sheet without the ring must fail,
   one whose ring is there at once when the fade begins, and one whose pills
-  come to it in a time of their own); and a save with a theme
+  come to it in a time of their own; in a browser that does not know
+  `color-mix`, given as a style sheet with the function misspelt, Play and the
+  chosen duration keep their shading and have the ring in its plain colour,
+  where a sheet with the mix alone loses the whole shadow and must
+  fail); and a save with a theme
   opened by release 1.26.1 and back, and by way of the store app's shell
   (SAVES); `Hourglass.setTheme` as the material of old; reloads; and at
   320 px four sands and three finishes a row in both their groups; ACCENT (release 1.20.1): each

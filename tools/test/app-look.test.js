@@ -56,7 +56,8 @@
  *   BAR      with a mouse the line of theme cards has a bar of its own to drag; on a phone it has none, and
  *            stands as high as its cards (#81); and the keyboard's ring round a fold's row is whole (#80)
  *   EDGE     White's pale accent in the light look: a thin ring gives Play and the chosen pills their edge, on
- *            the bar 1.6 to 2.2 : 1, with their shading as it was, and through the fade; no other sand has it (#79)
+ *            the bar 1.6 to 2.2 : 1, with their shading as it was, and through the fade; no other sand has it; the
+ *            shading and the ring are there without color-mix too (#79)
  *   ACCENT   each of the nineteen and a custom sand chosen in Tune, in both looks: the selected pill and
  *            the Start button wear that sand's own accent, and no two of the twenty are alike (at least
  *            10 apart, CIEDE2000: 1.20.0's black sand and lapis were golds 4.3 and 6.0 from sahara's)
@@ -1103,6 +1104,29 @@ function barOk(m) {
 }
 
 /* ---- EDGE ------------------------------------------------------------------------------------ */
+var EDGED = ['.act.primary', '#durations .pill[aria-checked="true"]', '.pill-custom'];
+/** The contrast of each button's edge on the screen against the ground beside it. */
+async function edgesSeen(t, sels) {
+  var png = await t.page.screenshot();
+  return t.eval(function (a) {
+    return new Promise(function (done, fail) {
+      var img = new Image();
+      img.onerror = function () { fail(new Error('the picture could not be read back')); };
+      img.onload = function () {
+        var c = document.createElement('canvas'), k = img.width / window.innerWidth; c.width = img.width; c.height = img.height;
+        var x = c.getContext('2d'); x.drawImage(img, 0, 0);
+        function lum(d, i) { return [0.2126, 0.7152, 0.0722].reduce(function (a, w, j) { var v = d[i + j] / 255; return a + w * (v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)); }, 0); }
+        done(a[1].map(function (q) {
+          // along the middle, from 5 px outside its left side to 3 px inside: the ground beside it, and the darkest pixel of its edge
+          var r = document.querySelector(q).getBoundingClientRect(), d = x.getImageData(Math.round((r.left - 5) * k), Math.round((r.top + r.height / 2) * k), Math.round(8 * k), 1).data, ground = lum(d, 0), least = 1, i;
+          for (i = Math.round(3 * k) * 4; i < d.length; i += 4) least = Math.min(least, lum(d, i));
+          return (ground + 0.05) / (least + 0.05);
+        }));
+      };
+      img.src = 'data:image/png;base64,' + a[0];
+    });
+  }, [png.toString('base64'), sels]);
+}
 /** The shadows of Play, the chosen duration and a pressed Custom, for every sand on paper, against the dark look's; and White's edges on the screen. */
 async function edge(env, o) {
   var t = await themePage(env, o, { sand: 'white', background: 'light' }), m = {};
@@ -1134,33 +1158,15 @@ async function edge(env, o) {
       return out;
     });
     await settle(t); await sleep(700);
-    var png = await t.page.screenshot();
-    m.px = await t.eval(function (b64) {
-      return new Promise(function (done, fail) {
-        var img = new Image();
-        img.onerror = function () { fail(new Error('the picture could not be read back')); };
-        img.onload = function () {
-          var c = document.createElement('canvas'), k = img.width / window.innerWidth; c.width = img.width; c.height = img.height;
-          var x = c.getContext('2d'); x.drawImage(img, 0, 0);
-          function lum(d, i) { return [0.2126, 0.7152, 0.0722].reduce(function (a, w, j) { var v = d[i + j] / 255; return a + w * (v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)); }, 0); }
-          done(['.act.primary', '#durations .pill[aria-checked="true"]', '.pill-custom'].map(function (q) {
-            // along the middle, from 5 px outside its left side to 3 px inside: the ground beside it, and the darkest pixel of its edge
-            var r = document.querySelector(q).getBoundingClientRect(), d = x.getImageData(Math.round((r.left - 5) * k), Math.round((r.top + r.height / 2) * k), Math.round(8 * k), 1).data, ground = lum(d, 0), least = 1, i;
-            for (i = Math.round(3 * k) * 4; i < d.length; i += 4) least = Math.min(least, lum(d, i));
-            return (ground + 0.05) / (least + 0.05);
-          }));
-        };
-        img.src = 'data:image/png;base64,' + b64;
-      });
-    }, png.toString('base64'));
+    m.px = await edgesSeen(t, EDGED);
     m.errors = t.errors.slice();
     return m;
   } finally { await t.close(); }
 }
+function plain(s) { return s.replace(/rgba\(\d+, \d+, \d+, 0\.26\)/, 'its glow'); }
+function clear(r) { return !!r && / \/ 0\)$|, 0\)$/.test(r.colour); }
 function edgeOk(m) {
   var c = m.css, bad = [], RING = / 0px 0px 0px 1px inset, /;
-  function plain(s) { return s.replace(/rgba\(\d+, \d+, \d+, 0\.26\)/, 'its glow'); }
-  function clear(r) { return !!r && / \/ 0\)$|, 0\)$/.test(r.colour); }
   function ring(s) { var i = s.search(RING); return i < 0 ? null : { colour: s.slice(0, i), rest: s.slice(i).replace(RING, '') }; }
   ['Play', 'the chosen duration', 'Custom'].forEach(function (n, i) {
     var a = ring(c.white.light[i]), d = ring(c.white.dark[i]), f0 = ring(c.fade0[i]);
@@ -1173,6 +1179,36 @@ function edgeOk(m) {
   });
   if (c.other.length || c.n !== 18) bad.push('other sands with an edge of their own on paper: ' + (c.other.join() || 'none') + ' of ' + c.n);
   return { ok: c.look === 'light' && c.worn === 'white' && !bad.length && !m.errors.length, detail: (bad.length ? bad.slice(0, 4).join('; ') + '; ' : '') + 'edges on the bar: Play ' + m.px[0].toFixed(2) + ', the chosen duration ' + m.px[1].toFixed(2) + ', Custom ' + m.px[2].toFixed(2) + ' : 1 ' + m.errors.slice(0, 2).join(' | ') };
+}
+
+/** A list of shadows that begins with a ring one px wide inside the edge: the ring's colour and the shadows after it (null: no ring). */
+function ringed(s) { var x = /^((?:(?!inset).)+?) 0px 0px 0px 1px inset(?:, (.*))?$/.exec(s); return x && { colour: x[1], rest: x[2] || '' }; }
+/** A style sheet as a browser that does not know color-mix reads it: the function has a name it never heard of. */
+function noMix(css) { return css.replace(/color-mix\(/g, 'colour-mix('); }
+/** Play and the chosen duration at rest on paper, White's and Moonstone's, under such a sheet. */
+async function edgeOld(env, o) {
+  var t = await themePage(env, o, { sand: 'white', background: 'light' }), m = {};
+  try {
+    m.css = await t.eval(function (sels) {
+      var root = document.documentElement, W = window.Hourglass, st = document.createElement('style'), out = {};
+      st.textContent = '* { transition: none !important; }'; document.head.appendChild(st);
+      function read() { return sels.map(function (q) { return getComputedStyle(document.querySelector(q)).boxShadow; }); }
+      out.look = root.getAttribute('data-look') + ' ' + root.getAttribute('data-theme') + (root.classList.contains('look-fade') ? ' FADING' : '');
+      out.white = read();
+      W.setSand('moonstone'); out.other = read();
+      return out;
+    }, EDGED.slice(0, 2));
+    m.errors = t.errors.slice();
+    return m;
+  } finally { await t.close(); }
+}
+function edgeOldOk(m) {
+  var c = m.css, bad = [];
+  ['Play', 'the chosen duration'].forEach(function (n, i) {
+    var r = ringed(c.white[i]);
+    if (!r || r.colour !== 'rgb(182, 175, 165)' || !r.rest || plain(r.rest) !== plain(c.other[i])) bad.push(n + ': box-shadow ' + c.white[i]);
+  });
+  return { ok: c.look === 'light white' && !bad.length && !m.errors.length, detail: (bad.join('; ') || 'Play ' + c.white[0]) + ' (' + c.look + ') ' + m.errors.slice(0, 2).join(' | ') };
 }
 
 /* ---- ACCENT (1.20.1) ------------------------------------------------------------------------ */
@@ -1509,6 +1545,14 @@ function fadeSandOk(m) {
       await control('EDGE: a style sheet whose pills come to their ring in a time of their own, after the fade', null, function () {
         return edge(env, { routes: [broken(env, 'styles.css', swap('{ transition-property: background, color, transform; }', '{ }'))] });
       }, edgeOk);
+      var eo = edgeOldOk(await edgeOld(env, { routes: [broken(env, 'styles.css', noMix)] }));
+      s.check('EDGE: in a browser that does not know color-mix, White\'s Play button and chosen duration on paper keep the shading every sand\'s have, with the ring in the plain colour, rgb(182, 175, 165)', eo.ok, eo.detail);
+      await control('EDGE: such a browser, and a style sheet with the mix alone, no plain colour before it: the whole shadow is lost', null, function () {
+        return edgeOld(env, { routes: [broken(env, 'styles.css', function (c) {
+          return noMix(swap('{ --edge-ring: #b6afa5; }', '{ --edge-ring: color-mix(in srgb, var(--accent) 74%, #241f19); }')(
+                       swap('@supports (color: color-mix(in srgb, red, blue)) {\n  html[data-look="light"][data-theme="white"] { --edge-ring: color-mix(in srgb, var(--accent) 74%, #241f19); }\n}\n', '')(c)));
+        })] });
+      }, edgeOldOk);
     }
   } catch (e) {
     s.check('the suite ran to its end', false, String(e && e.stack || e).split('\n').slice(0, 4).join(' '));
