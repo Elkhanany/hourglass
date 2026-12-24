@@ -38,6 +38,7 @@
     ['Sim', 'Renderer', 'Spill'].forEach(function (k) {
       if (typeof P0[k] !== 'function') out.push('HourglassPhysics.' + k);
     });
+    if (!P0.AWARENESS) out.push('HourglassPhysics.AWARENESS');       // (sands from before the awareness themes and their sands)
     // the renderer's parts that came after it (an older renderer has the name, not these: 1.18.0's
     // met this script's first call to setSandLight, threw, and the page's last lines said it was updating)
     if (typeof P0.Renderer === 'function') ['setPaper', '_paperMix', '_prepareLooks', 'setSandLight', 'prepareSun'].forEach(function (k) {
@@ -106,7 +107,7 @@
    * ==================================================================== */
   var Store = window.HourglassSettings;
   // (localStorage is reached inside the store's own try: where storage is blocked, reaching it throws)
-  var settings = Store.load(function () { return localStorage; }, location.search, { themes: P.THEMES, sands: P.SANDS, finishes: P.FINISHES, finishOf: P.finishOf, shapes: P.SHAPES });
+  var settings = Store.load(function () { return localStorage; }, location.search, { themes: P.THEMES, sands: P.SANDS, finishes: P.FINISHES, finishOf: P.finishOf, shapes: P.SHAPES, awareness: P.AWARENESS });
   // "./?t=300" (seconds) preselects a duration — used by the app shortcuts (a saved session gives way to it)
   var qt = Store.preset(location.search);
   // Applied once: ?t= then leaves the address, every other item of the query kept. A reload (the
@@ -627,6 +628,7 @@
     syncWakeLock();
     saveSession();
     breathSync();
+    if (s === 'idle' || s === 'done') awareStep(false);   // (This month: a day that changed while its sand ran)
     sim.quiet = 0;
     dirty = true;
   }
@@ -920,6 +922,7 @@
     leakRate = 0;
     audio.setCracked('intact');
     if (was !== 'intact') audio.newGlass();
+    awareStep(true);                 // (This month: the new glass is the new day's)
     applyBody(0);
   }
   /** One frame of the sweep (from frame()). */
@@ -3203,6 +3206,8 @@
       // sand below, and it is not; restoreSession took it to be, and Start went on to the next phase)
       // (from 1.25.0 a fifth item, the long break, when there is one; a gap follows only a rest)
       if (seq.rest) { s.seq = [seq.rest, seq.rounds, seq.phase, seq.gap ? 1 : 0]; if (seq.long) s.seq.push(seq.long); }
+      // This month: the theme this glass runs in ('' none), so that it runs on in it if the day changes while the app is closed
+      if (settings.aware === 'month') s.aware = awareShown;
       localStorage.setItem(SKEY, JSON.stringify(s));
     } catch (e) {}
   }
@@ -3284,6 +3289,8 @@
             : (state === 'paused' ? Math.min(sim.nTop, s.top | 0) : Math.ceil(topAt(rem)));
     settleTo(top);
     T.state = state;
+    // This month: a glass in the middle of its run keeps the theme it began in ("The awareness themes")
+    if (settings.aware === 'month' && state !== 'done' && (s.aware === '' || (typeof s.aware === 'string' && own(P.AWARENESS, s.aware)))) awareShown = s.aware;
     if (isRest(ph) && !seq.gap) restToast();           // (a standing rest, found at the launch)
     return true;
   }
@@ -3683,8 +3690,11 @@
   // The sand (settings.sand: one of P.SANDS, or 'custom', a sand made from the colour
   // settings.sandColor) and the finish of the frame's caps (settings.finish: one of
   // P.FINISHES) are chosen apart. settings.theme, the material of releases before 1.14.0,
-  // follows the sand while it is one of the six themes.
+  // follows the sand while it is one of the six themes. While an awareness theme is on, the sand
+  // and the finish in the glass are the theme's (sandId, finishId) and those settings keep the
+  // person's own.
   function own(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
+  var awareShown = '';               // the awareness theme in the glass: an id of P.AWARENESS, '' none ("The awareness themes", below)
   /** A colour asked for, as the settings keep it: hue 0..360 to a tenth, two shares of 1 to a thousandth. Null when it is not one. */
   function sandColorIn(v) {
     var h = +v.h, sat = +v.s, l = +v.l;
@@ -3692,9 +3702,13 @@
     h = Math.round((((h % 360) + 360) % 360) * 10) / 10;
     return { h: h >= 360 ? 0 : h, s: Math.round(Math.max(0, Math.min(1, sat)) * 1000) / 1000, l: Math.round(Math.max(0, Math.min(1, l)) * 1000) / 1000 };
   }
-  /** The sand the settings name, as the renderer is asked for it: an id, or the custom colour { h, s, l }. */
+  /** The sand and the finish in the glass: the awareness theme's while one is on, else the person's own. */
+  function sandId() { return awareShown ? P.AWARENESS[awareShown].sand : settings.sand; }
+  function finishId() { return awareShown ? P.AWARENESS[awareShown].finish : settings.finish; }
+  /** The sand in use, as the renderer is asked for it: an id, or the custom colour { h, s, l }. */
   function sandAsked() {
-    return settings.sand === 'custom' ? Store.colorOf(settings.sandColor) : settings.sand;
+    var id = sandId();
+    return id === 'custom' ? Store.colorOf(settings.sandColor) : id;
   }
   /** The sand's whole record: one of P.SANDS, or the custom sand made from its colour. */
   function sandRecord() {
@@ -3705,19 +3719,21 @@
    * The renderer is given the look the settings name (and Real sand its colours, which it
    * takes from the renderer's table). One of the six sands over its own caps is the
    * renderer's own bundle, exactly as it has always been drawn; anything else is put
-   * together by setLook. `live`: the colour table only (a colour being dragged).
+   * together by setLook, which is told the finish too when a band is inlaid in it (#80).
+   * `live`: the colour table only (a colour being dragged).
    */
   function lookToRenderer(live) {
-    var material = P.FINISHES[settings.finish].theme;
-    if (settings.sand === material) renderer.setTheme(material);
-    else if (live) renderer.setLook({ sand: sandAsked(), material: material }, true);
-    else renderer.setLook({ sand: sandAsked(), material: material });
+    var fin = P.FINISHES[finishId()], look = { sand: sandAsked(), material: fin.theme };
+    if (fin.cap.band) look.finish = fin.id;
+    if (look.sand === fin.theme && !look.finish) renderer.setTheme(fin.theme);
+    else if (live) renderer.setLook(look, true);
+    else renderer.setLook(look);
     if (realEng) realEng.setPalette();
   }
   /**
-   * The page wears the sand: the six themes and the three new sands have their colours in
-   * the style sheet (data-theme); the custom sand's are set on the root element. Its name is
-   * on the chip, and the controls that choose it show it chosen.
+   * The page wears the sand: every sand of P.SANDS has its colours in
+   * the style sheet (data-theme); the custom sand's are set on the root element. Its name, or
+   * the awareness theme's while one is on, is on the chip, and the controls that choose it show it chosen.
    */
   function showSand(live) {
     var rec = sandRecord(), root = document.documentElement, ui = rec.ui;
@@ -3731,22 +3747,56 @@
       root.dataset.theme = rec.id;
       ['--accent', '--accent-ink', '--glow', '--glow-a'].forEach(function (k) { root.style.removeProperty(k); });
     }
-    themeName.textContent = rec.name;
-    checkOne('#sands [data-sand]', 'sand', settings.sand);
+    themeName.textContent = awareShown ? P.AWARENESS[awareShown].name : rec.name;
+    btnTheme.classList.toggle('theme', !!awareShown);
+    btnTheme.setAttribute('aria-label', awareShown ? 'Change theme, ' + P.AWARENESS[awareShown].name : 'Change sand');
+    checkOne('#sands [data-sand]', 'sand', sandId());
     // the custom sand's swatch wears its colour once there is one (until then the colours of every sand)
-    var c = Store.colorOf(settings.sandColor), orb = $('orb-custom'), well = $('sand-color'), cr;
-    if (orb) {
-      if (c) { cr = P.customSand(c.h, c.s, c.l).ui.orb; orb.style.background = 'radial-gradient(circle at 32% 26%, rgba(255, 255, 255, 0.6), transparent 29%), linear-gradient(160deg, ' + cr[0] + ', ' + cr[1] + ' 55%, ' + cr[2] + ')'; }
-      else orb.style.background = '';
-    }
-    if ($('sandcolor-rows')) $('sandcolor-rows').hidden = settings.sand !== 'custom';
+    var c = Store.colorOf(settings.sandColor), orb = $('orb-custom'), well = $('sand-color');
+    if (orb) orb.style.background = c ? customOrb(c) : '';
+    if ($('sandcolor-rows')) $('sandcolor-rows').hidden = sandId() !== 'custom';
     if (well && c && !live) well.value = hexOf(P.customSand.clamp(c.h, c.s, c.l));   // (the colour really used, not the one asked)
-    checkOne('#finishes [data-finish]', 'finish', settings.finish);
+    checkOne('#finishes [data-finish]', 'finish', finishId());
+    holdFold('aware-open', P.AWARE_ORDER.indexOf(sandId()) >= 0);
+    holdFold('aware-frames-open', P.AWARE_FINISHES.indexOf(finishId()) >= 0);
+    showThemes();
     showFinishRow();
     shapeSand(rec);
   }
+  /** The custom sand's swatch in its colour c, as the style sheet draws the others. */
+  function customOrb(c) {
+    var o = P.customSand(c.h, c.s, c.l).ui.orb;
+    return 'radial-gradient(circle at 32% 26%, rgba(255, 255, 255, 0.6), transparent 29%), linear-gradient(160deg, ' + o[0] + ', ' + o[1] + ' 55%, ' + o[2] + ')';
+  }
   /** The finish is chosen only while there is a frame to wear it. */
   function showFinishRow() { if ($('finish-sub')) $('finish-sub').hidden = !settings.frame; }
+  /*
+   * The folds. Tune's second groups, the awareness sands and the awareness frames, come folded
+   * under one row each (index.html: .fold, whose aria-controls names the group): the group is
+   * `hidden`, so its choices are out of the Tab order and a screen reader passes them by. The row
+   * opens it and folds it again. A group that holds the choice in use opens by itself and stays
+   * open (its row aria-disabled), so what is chosen is never hidden. Nothing of it is saved.
+   */
+  function setFold(row, open) {
+    var box = $(row.getAttribute('aria-controls'));
+    row.setAttribute('aria-expanded', open ? 'true' : 'false');
+    if (box && box.hidden === open) box.hidden = !open;
+  }
+  /** `used`: one of the group is in use. */
+  function holdFold(id, used) {
+    var row = $(id);
+    if (!row) return;
+    if (used) { row.setAttribute('aria-disabled', 'true'); setFold(row, true); }
+    else row.removeAttribute('aria-disabled');
+  }
+  Array.prototype.forEach.call(document.querySelectorAll('.fold'), function (row) {
+    row.addEventListener('click', function () {
+      if (row.getAttribute('aria-disabled') === 'true') return;
+      var open = row.getAttribute('aria-expanded') !== 'true', box = $(row.getAttribute('aria-controls'));
+      setFold(row, open);
+      if (open && box) box.scrollIntoView({ block: 'nearest', behavior: reduceMotion ? 'auto' : 'smooth' });   // (it may open under the sheet's edge)
+    });
+  });
   /** In a group of radios, the one whose data-<key> is `value` is the one checked. */
   function checkOne(sel, key, value) {
     var b = document.querySelectorAll(sel);
@@ -3782,17 +3832,22 @@
   /**
    * Choose the sand: an id of P.SANDS, a colour { h, s, l } (a custom sand; the colour
    * really used is P.customSand.clamp of it), or 'custom' for the custom sand made last.
-   * The frame keeps its finish. Anything else is no sand and changes nothing.
+   * The frame keeps its finish; an awareness theme ends (ownLook). Anything else is no sand
+   * and changes nothing, nor does the sand the theme that is on has in the glass already.
    */
   function setSand(v, soft) {
     var c;
+    if (awareShown && v === sandId()) return;
     if (v && typeof v === 'object') {
       if (!(c = sandColorIn(v))) return;
+      ownLook();
       settings.sand = 'custom'; settings.sandColor = c.h + ',' + c.s + ',' + c.l;
     } else if (v === 'custom') {
       if (!Store.colorOf(settings.sandColor)) return;
+      ownLook();
       settings.sand = 'custom';
     } else if (typeof v === 'string' && own(P.SANDS, v)) {
+      ownLook();
       settings.sand = v;
       if (own(P.THEMES, v)) settings.theme = v;
     } else return;
@@ -3807,6 +3862,7 @@
   function dragSand(v) {
     var c = v && typeof v === 'object' ? sandColorIn(v) : null;
     if (!c) return;
+    ownLook();
     settings.sand = 'custom'; settings.sandColor = c.h + ',' + c.s + ',' + c.l;
     softDrop('look');
     dragging = true;
@@ -3820,9 +3876,10 @@
       dirty = true;
     });
   }
-  /** Choose the frame's finish: an id of P.FINISHES. The sand stays. */
+  /** Choose the frame's finish: an id of P.FINISHES. The sand stays; an awareness theme ends (ownLook). */
   function setFinish(id, soft) {
-    if (typeof id !== 'string' || !own(P.FINISHES, id)) return;
+    if (typeof id !== 'string' || !own(P.FINISHES, id) || (awareShown && id === finishId())) return;
+    ownLook();
     settings.finish = id;
     lookChosen(soft);
   }
@@ -3832,17 +3889,149 @@
    */
   function setTheme(id, soft) {
     if (typeof id !== 'string' || !own(P.THEMES, id)) return;
+    ownLook();
     settings.theme = settings.sand = id;
     settings.finish = P.finishOf(id);
     lookChosen(soft);
   }
-  // The chip in the top bar steps through the sands: the nine, then the custom one once a
-  // colour has been made. The frame keeps its finish.
+  // The chip in the top bar steps through one group of the sands, the one the sand in the glass
+  // is of: the nine, then the custom one once a colour has been made; or the awareness sands
+  // (P.AWARE_ORDER). Tune goes from one group to the other. The frame keeps its finish. While an
+  // awareness theme is on it shows the theme's name, and steps through the themes, sand and frame.
+  function chipOrder() {
+    var aware = P.AWARE_ORDER;
+    if (aware.indexOf(settings.sand) >= 0) return aware;
+    return P.SAND_ORDER.filter(function (id) { return aware.indexOf(id) < 0; }).concat(Store.colorOf(settings.sandColor) ? ['custom'] : []);
+  }
   btnTheme.addEventListener('click', function () {
-    var order = P.SAND_ORDER.concat(Store.colorOf(settings.sandColor) ? ['custom'] : []);
-    setSand(order[(order.indexOf(settings.sand) + 1) % order.length], true);
+    var order = chipOrder(), ids = P.AWARENESS_ORDER;
+    if (awareShown) setAware(ids[(ids.indexOf(awareShown) + 1) % ids.length], true);
+    else setSand(order[(order.indexOf(settings.sand) + 1) % order.length], true);
     buzz(8);
   });
+
+  /* ---- the awareness themes ------------------------------------------- */
+  /*
+   * A theme (P.AWARENESS; docs/design/themes.md) is a sand and the frame of the same colour, known
+   * by a cancer and a month. Tune's Sand tab offers them in one line of cards (#themes): None, the
+   * person's own sand and frame; This month; and the ten, the present month's first. The card chosen
+   * is settings.aware, and awareShown is the theme in the glass ('' none). settings.sand and
+   * settings.finish are the person's own all the while, so nothing else is kept to give them back.
+   *
+   *  - A theme chosen by hand stays, in any month, until another card is chosen, or the sand or the
+   *    frame is changed by hand: then None is the chosen card, and what is in the glass, with that
+   *    change, is the person's own (ownLook).
+   *  - This month shows the theme of the day by the device's own calendar (P.awarenessOn: a month's
+   *    several themes take turns, one a day), and the person's own look in a month without one, where
+   *    a sand or a frame changed by hand ends nothing: there is no theme to end.
+   *  - The day is looked at when the app starts, every 10 s while it is open, and whenever it comes
+   *    back to the front. A glass that runs or is paused keeps the look it began in; the new day's
+   *    comes behind the usual cross-fade as it ends, or with the new glass when it is made new
+   *    (Reset, another duration), and at once while the glass waits. Closed in the middle of a run and
+   *    opened on another day, the glass still has its look (the session's `aware`).
+   *  - Dark or light, and whether there is a frame at all, are not a theme's.
+   */
+  var themesEl = $('themes'), awareTimer = 0;
+  var THEME_PEEK = 24;               // px of the next card left in view beside a card brought into view
+  /** The theme the card chosen gives at `date`: its id, or '' for none. */
+  function awareAt(date) {
+    if (settings.aware === 'month') return P.awarenessOn(date);
+    return typeof settings.aware === 'string' && own(P.AWARENESS, settings.aware) ? settings.aware : '';
+  }
+  /** What is in the glass is the person's own from here: a theme on is ended, its sand and frame kept as they stand. */
+  function ownLook() {
+    if (!awareShown) return;
+    settings.sand = sandId(); settings.finish = finishId();
+    settings.aware = 'none'; awareShown = '';
+  }
+  /** Choose a card: 'none', 'month', or a theme of P.AWARENESS. One save, and one cross-fade where the look changes. */
+  function setAware(v, soft) {
+    if (v !== 'none' && v !== 'month' && !(typeof v === 'string' && own(P.AWARENESS, v))) return;
+    var was = awareShown;
+    settings.aware = v;
+    awareShown = awareAt(new Date());
+    if (awareShown !== was) lookChosen(soft);
+    else { save(); showThemes(); }
+  }
+  /** This month: the day looked at again, and its look shown if the glass is not in the middle of a run (`fresh`: it is being made new, out of sight). */
+  function awareStep(fresh) {
+    if (settings.aware !== 'month') return;
+    var id = awareAt(new Date());
+    if (id === awareShown || (!fresh && (T.state === 'running' || T.state === 'paused'))) { showThemes(); return; }
+    awareShown = id;
+    showSand();                                        // (nothing to save: the card chosen is the same)
+    if (fresh) { softDrop('look'); lookToRenderer(false); }
+    else softSwap('look', function () { lookToRenderer(false); });
+    dirty = true;
+  }
+  /** A card: its swatch, its name, and a line of words under it. */
+  function themeCard(id) {
+    var b = document.createElement('button'), orb = document.createElement('span'), tx = document.createElement('span');
+    b.type = 'button'; b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', 'false'); b.dataset.aware = id;
+    orb.setAttribute('aria-hidden', 'true');
+    tx.className = 'tx';
+    ['nm', 'sm'].forEach(function (c) { var s = document.createElement('span'); s.className = c; tx.appendChild(s); });
+    b.appendChild(orb); b.appendChild(tx);
+    themesEl.appendChild(b);
+  }
+  function setText(el, text) { if (el.textContent !== text) el.textContent = text; }
+  /** The cards as they stand today: their order, their words, their swatches, and the one chosen. */
+  function showThemes() {
+    var now = new Date(), due = P.awarenessOn(now), first = P.awarenessIn(now), order, i, id, a, b, sand, word, name, c, bg;
+    if (settings.aware === 'month') { if (!awareTimer) awareTimer = setInterval(function () { awareStep(false); }, 10000); }
+    else if (awareTimer) { clearInterval(awareTimer); awareTimer = 0; }
+    if (!themesEl) return;
+    order = ['none', 'month'].concat(first, P.AWARENESS_ORDER.filter(function (x) { return first.indexOf(x) < 0; }));
+    for (i = 0; i < order.length; i++) {
+      id = order[i]; a = P.AWARENESS[id === 'month' ? due : id];
+      b = themesEl.querySelector('[data-aware="' + id + '"]');
+      if (themesEl.children[i] !== b) themesEl.insertBefore(b, themesEl.children[i]);
+      sand = a ? a.sand : settings.sand;
+      if (id === 'none') { name = 'None'; word = 'Your own sand and frame'; }
+      else if (id === 'month') {
+        name = 'This month';
+        word = a ? a.name : 'No theme in ' + P.MONTHS[now.getMonth()];
+        if (settings.aware === 'month' && awareShown !== due) word += ', after this glass';
+      } else { name = a.name; word = P.SANDS[a.sand].name + ', ' + P.MONTHS[a.month - 1] + (first.indexOf(id) >= 0 ? ', this month' : ''); }
+      setText(b.querySelector('.nm'), name); setText(b.querySelector('.sm'), word);
+      c = sand === 'custom' ? Store.colorOf(settings.sandColor) : null;
+      bg = c ? customOrb(c) : '';
+      b.firstChild.className = 'orb orb-' + sand;
+      b.firstChild.style.background = bg;
+    }
+    checkOne('#themes [data-aware]', 'aware', settings.aware);
+  }
+  /** A card brought whole into view along the line, with a little of the one beside it. */
+  function themeInView(b, smooth) {
+    if (!b || !b.getClientRects().length) return;
+    var line = themesEl.getBoundingClientRect(), r = b.getBoundingClientRect(), d = 0;
+    if (r.left < line.left + THEME_PEEK) d = r.left - line.left - THEME_PEEK;
+    else if (r.right > line.right - THEME_PEEK) d = Math.min(r.right - line.right + THEME_PEEK, r.left - line.left - THEME_PEEK);
+    if (d) themesEl.scrollBy({ left: d, behavior: smooth && !reduceMotion ? 'smooth' : 'auto' });
+  }
+  /** The chosen card in view, as the Sand tab is shown. */
+  function themeChosenInView() { if (themesEl) themeInView(themesEl.querySelector('[aria-checked="true"]'), false); }
+  if (themesEl) {
+    ['none', 'month'].concat(P.AWARENESS_ORDER).forEach(themeCard);
+    themesEl.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-aware]');
+      if (!b) return;
+      setAware(b.dataset.aware, true);
+      themeInView(b, true);
+      buzz(8);
+    });
+    // (a key's focus only: a card that moved as a finger or a mouse pressed it would not be the one let go on)
+    themesEl.addEventListener('focusin', function (e) {
+      var keyed = true;
+      try { keyed = e.target.matches(':focus-visible'); } catch (err) { /* (a browser without it) */ }
+      if (keyed) themeInView(e.target.closest('[data-aware]'), false);
+    });
+  }
+  // back to the front (a phone's timers sleep in the background): the day may have changed meanwhile
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) awareStep(false); });
+  window.addEventListener('pageshow', function () { awareStep(false); });
+  window.addEventListener('focus', function () { awareStep(false); });
+
   // The sands of Tune. Custom with no colour made yet starts from a sea green, so that the tap
   // shows at once and the well below it is there to change it.
   var CUSTOM_FIRST = { h: 185, s: 0.5, l: 0.5 };
@@ -4293,8 +4482,9 @@
   scrim.addEventListener('click', function () { closeSheet(); });
   var closers = document.querySelectorAll('.sheet-close');
   for (var ci = 0; ci < closers.length; ci++) closers[ci].addEventListener('click', function () { closeSheet(); });
-  /** Tune as it opens: the counts under the Sand tab, the shape in use on the Glass tab. */
+  /** Tune as it opens: the awareness themes' cards and the counts under the Sand tab, the shape in use on the Glass tab. */
   function tuneOpening() {
+    showThemes();                                      // (the month may have changed since)
     sandColophon();
     lookAtShapeInUse();
   }
@@ -4315,6 +4505,7 @@
     tuneOpening();
     openSheet(sheetSettings, btnSettings);
     if (tuneBody) tuneBody.scrollTop = 0;              // on the tab last used, from its top
+    themeChosenInView();
     tuneEdges();
     buzz(8);
   });
@@ -4339,6 +4530,7 @@
       if (panel) panel.hidden = !on;
     }
     if (tuneBody) tuneBody.scrollTop = 0;
+    themeChosenInView();
     tuneEdges();
     resetDisarm();
     return id;
@@ -4877,7 +5069,7 @@
   /* ---- the look and the sound as they came ---------------------------- */
   // The quiet link at the end of the Time tab (settings design 3.4). A first tap asks for a
   // second one within three seconds; the second puts the look and the sound back as a new
-  // install has them: the sand, the frame and its finish, layered sand, the sand's light (Sunlit), the background (dark), the volume, the sand's sound
+  // install has them: the awareness theme (None), the sand, the frame and its finish, layered sand, the sand's light (Sunlit), the background (dark), the volume, the sand's sound
   // and its level, the ambience, its level and its fade before the end, the bowl, its rings and its
   // level, and Headphones (Off, its Drift on as it comes). Everything else is kept: the grain, the durations and a sequence,
   // breathing, Zen, the screen kept awake, haptics, Real motion, sound in silent mode (how the
@@ -4903,6 +5095,7 @@
   }
   /** The look and the sound back as they came: saved once, then each one that differed shown and told to its engine. */
   function resetLook() {
+    var themeWas = awareShown, cardWas = settings.aware;
     var was = {
       theme: settings.theme, sand: settings.sand, finish: settings.finish, frame: settings.frame, layers: settings.layers, background: settings.background, volume: settings.volume, sandLight: settings.sandLight,
       character: settings.character, ambience: settings.ambience, ambienceLevel: settings.ambienceLevel, chime: settings.chime,
@@ -4911,6 +5104,7 @@
     };
     // (each by its name: the settings store's check follows every settings.<name> in this file)
     settings.theme = settingDefault('theme'); settings.sand = settingDefault('sand'); settings.finish = settingDefault('finish');
+    settings.aware = settingDefault('aware'); awareShown = '';
     settings.frame = settingDefault('frame'); settings.layers = settingDefault('layers');
     settings.background = settingDefault('background');
     settings.sandLight = settingDefault('sandLight');
@@ -4924,7 +5118,7 @@
     // (Sound in silent mode is kept: it is how the phone treats the app, and putting it back on could ring in a quiet room)
     save();
     // the look, behind one cross-fade
-    if (was.theme !== settings.theme || was.sand !== settings.sand || was.finish !== settings.finish) {
+    if (themeWas || cardWas !== settings.aware || was.theme !== settings.theme || was.sand !== settings.sand || was.finish !== settings.finish) {
       showSand(); softSwap('look', function () { lookToRenderer(false); });     // (the custom colour is kept for its swatch)
     }
     if (was.frame !== settings.frame) { $('opt-frame').checked = settings.frame; showFinishRow(); swapFrame(); }
@@ -6476,6 +6670,7 @@
   sim.reset(grainsFor(T.durationMs));
   calibrate();
   T.rem = T.durationMs;
+  awareShown = awareAt(new Date());                   // the awareness theme's look, if a card is chosen (a session may name another: restoreSession)
   checkPattern(true);                                 // (a pattern whose figures were changed meanwhile is no longer the glass's)
   var restored = restoreSession();                     // pick up where the glass was left
   audio.setCracked(crackState());                      // a cracked glass rings dull from the start
@@ -6576,11 +6771,12 @@
   /**
    * The app is on the screen again: what the page does when it is shown again, done here too
    * because the browser's own event may come late or not at all: the clock caught up, Daytime's
-   * look looked at again, and the sound brought back.
+   * look and This month's theme looked at again, and the sound brought back.
    */
   function cameBack() {
     comeOrGo(false);
     if (settings.background === 'hours') showLook();
+    awareStep(false);                                  // (This month: the day may have changed)
     audio._recover();
     return true;
   }
@@ -6602,7 +6798,7 @@
   window.Hourglass = {
     renderer: renderer, audio: audio, timer: T, flip: flip, stats: S, seq: seq,
     start: start, pause: pause, toggle: toggle, reset: reset,
-    flipNow: startFlip, setDuration: setDuration, choosePattern: choosePattern, patterns: PATTERNS, setTheme: setTheme, setSand: setSand, dragSand: dragSand, setFinish: setFinish,
+    flipNow: startFlip, setDuration: setDuration, choosePattern: choosePattern, patterns: PATTERNS, setTheme: setTheme, setSand: setSand, dragSand: dragSand, setFinish: setFinish, setAware: setAware,
     topAt: topAt, remAt: remAt, grainsFor: grainsFor,
     wakeState: function () { return wakeState; }, grav: grav,
     motion: motion, body: body, room: room, spill: spill, perf: perf, breath: breath,

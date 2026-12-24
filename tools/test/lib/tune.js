@@ -68,6 +68,10 @@ function pageSide(sheetId) {
     if (!el) return { found: false };
     var o = { found: true, inTune: !!s && s.contains(el), open: T.isOpen(), panel: null, tab: null, name: null, shown: true };
     var panel = o.inTune ? panelOf(el) : null, tab;
+    // folded away inside its panel: the row that opens it (a button whose aria-controls names the hidden part)
+    for (var p = el.parentElement; p && p !== panel && p !== s; p = p.parentElement) {
+      if (p.hidden && p.id && document.querySelector('button[aria-expanded="false"][aria-controls="' + p.id + '"]')) o.fold = 'button[aria-controls="' + p.id + '"]';
+    }
     if (!panel) return o;                              // not in Tune, in its head, or in a Tune without tabs
     o.panel = panel.id || '';
     o.shown = shown(panel);
@@ -179,7 +183,8 @@ async function close(t) {
 
 /**
  * A control of Tune made reachable, as a person makes it: Tune opened if it is closed, the tab
- * that holds the control tapped if another is showing, the control brought into view. For an
+ * that holds the control tapped if another is showing, the row it is folded under pressed if it
+ * is folded away, the control brought into view. For an
  * element that is not in Tune it does nothing. Resolves with what it had to do.
  */
 async function show(t, sel, opts) {
@@ -199,6 +204,12 @@ async function show(t, sel, opts) {
       throw new Error('tune: a tap on the tab ' + w.tab + ' did not show the panel that holds ' + sel);
     });
     did.tab = w.name;
+  }
+  if (w.fold) {
+    await page.evaluate(function (q) { window.__tune.intoView(q); }, w.fold);
+    await rest(t);
+    await page.tap(w.fold);
+    did.fold = w.fold;
   }
   await page.evaluate(function (a) { return window.__tune.intoView(a.sel, a.block); }, { sel: sel, block: opts.block || 'center' });
   await rest(t);

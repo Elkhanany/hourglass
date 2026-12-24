@@ -592,7 +592,8 @@ function under(list, k) { return list.filter(function (x) { return x.ratio < k; 
 function named(list) { return list.slice(0, 6).map(function (x) { return (x.where || 'bars') + ' "' + x.text + '" ' + x.ratio; }).join('; '); }
 /** The figures in a row's own choices (the breathing patterns' "4·6"): those in the chosen choice, and those in the others. */
 function figures(list) { return list.filter(function (x) { return x.where === 'time' && x.id === 'I'; }); }
-var SANDS = ['sahara', 'volcanic', 'moonstone', 'lapis', 'rosequartz', 'seaglass', 'garnet', 'olivine', 'amethyst', 'custom'];
+var SANDS = ['sahara', 'volcanic', 'moonstone', 'lapis', 'rosequartz', 'seaglass', 'garnet', 'olivine', 'amethyst',
+             'pink', 'gold', 'teal', 'lightblue', 'limegreen', 'darkblue', 'white', 'purple', 'grey', 'black', 'custom'];
 
 async function contrast(s, env) {
   var light = await texts(env, 'light'), small = await texts(env, 'light', null, { width: 320, height: 568 }), dark = await texts(env, 'dark');
@@ -619,7 +620,7 @@ async function contrast(s, env) {
   s.check('... and one whose figures wear the third ink in a chosen choice too falls under 4.5 to 1 there, and nowhere else (control)',
     fctl.length > 0 && fctl.every(function (x) { return x.chosen && x.id === 'I'; }), named(fctl));
 
-  // the state line of a running glass: the sand's glow in the dark look, the deeper accent on paper, in each of the nine sands and a deep colour of one's own
+  // the state line of a running glass: the sand's glow in the dark look, the deeper accent on paper, in each of the nineteen sands and a deep colour of one's own
   async function line(look, routes) {
     var t = await opn(env, { storage: { background: look, sandColor: '245,0.9,0.25' }, routes: routes }), out = [];
     await sleep(700);
@@ -638,7 +639,7 @@ async function contrast(s, env) {
   }
   function lineSays(list) { return list.map(function (x) { return x.sand + ' ' + x.ratio + (x.state === 'running' ? '' : ' (' + x.state + ')'); }).join(', '); }
   var rd = await line('dark'), rl = await line('light'), rlow = under(rd.concat(rl), 4.5);
-  s.check('CONTRAST: the state line of a running glass stands 4.5 to 1 or more in each of the nine sands and a deep colour of one\'s own, in both looks (in the dark look the sand\'s glow with a third of the ink in it, the lowest ' + lowest(rd) + '; on paper the deeper accent, ' + lowest(rl) + ')',
+  s.check('CONTRAST: the state line of a running glass stands 4.5 to 1 or more in each of the nineteen sands and a deep colour of one\'s own, in both looks (in the dark look the sand\'s glow with a third of the ink in it, the lowest ' + lowest(rd) + '; on paper the deeper accent, ' + lowest(rl) + ')',
     rd.length === SANDS.length && rl.length === SANDS.length && rlow.length === 0 && rd.concat(rl).every(function (x) { return x.state === 'running'; }) &&
     rd.map(function (x) { return x.color; }).filter(function (c, i, a) { return a.indexOf(c) === i; }).length === SANDS.length,   // (each sand's own glow)
     'dark: ' + lineSays(rd) + '; light: ' + lineSays(rl));
@@ -647,7 +648,7 @@ async function contrast(s, env) {
   s.check('... and a style sheet whose state line wears four fifths of the glow, as it did to 1.25.0, falls under 4.5 to 1 in the deep sands (control: ' + lineSays(rc) + ')',
     rc.length > 0 && rc.some(function (x) { return x.sand === 'lapis'; }), '');
 
-  // the Sand button held (a pour): its word in each of the nine sands and a very pale custom one
+  // the Sand button held (a pour): its word in each of the nineteen sands and a very pale custom one
   async function held(look, routes) {
     var t = await opn(env, { storage: { background: look, sandColor: '45,0.2,0.97' }, routes: routes }), out = [];
     await sleep(700);
@@ -667,7 +668,7 @@ async function contrast(s, env) {
   }
   var hl = await held('light'), hd = await held('dark');
   var hlow = hl.filter(function (x) { return !x.held || x.ratio < 4.5; });
-  s.check('CONTRAST: the Sand button held (a pour) in the light look wears the deeper accent: its word 4.5 to 1 or more against its ground in each of the nine sands and a very pale custom one (the lowest ' +
+  s.check('CONTRAST: the Sand button held (a pour) in the light look wears the deeper accent: its word 4.5 to 1 or more against its ground in each of the nineteen sands and a very pale custom one (the lowest ' +
     Math.min.apply(null, hl.map(function (x) { return x.ratio; })) + '); in the dark look the sand\'s own accent as before',
     hlow.length === 0 && hd.every(function (x) { return x.held; }) && hd.some(function (x, k) { return x.color !== hl[k].color; }),
     hlow.map(function (x) { return x.sand + ' ' + x.ratio + (x.held ? '' : ' (not held)'); }).join(', ') || hd.map(function (x) { return x.sand + ' ' + x.color; }).join(', '));
@@ -858,9 +859,9 @@ async function paleSand(s, env) {
     var ra = lumOf(a), rb = lumOf(b);
     return { ratio: Math.round((Math.max(ra, rb) + 0.05) / (Math.min(ra, rb) + 0.05) * 100) / 100, sand: a.map(Math.round), paper: b.map(Math.round) };
   }
-  var moon = await one({ sand: 'moonstone', theme: 'moonstone' }), custom = await one({ sand: 'custom', sandColor: '45,0.2,0.97' });
-  s.check('PALE: on paper Moonstone and a very pale custom sand stand out of the ground (their bed against the paper beside the glass: ' + moon.ratio + ' and ' + custom.ratio + ' to 1)',
-    moon.ratio >= 1.3 && custom.ratio >= 1.3, JSON.stringify({ moonstone: moon, custom: custom }));
+  var moon = await one({ sand: 'moonstone', theme: 'moonstone' }), custom = await one({ sand: 'custom', sandColor: '45,0.2,0.97' }), white = await one({ sand: 'white' });
+  s.check('PALE: on paper Moonstone, White and a very pale custom sand stand out of the ground (their bed against the paper beside the glass: ' + moon.ratio + ', ' + white.ratio + ' and ' + custom.ratio + ' to 1)',
+    moon.ratio >= 1.3 && white.ratio >= 1.3 && custom.ratio >= 1.3, JSON.stringify({ moonstone: moon, white: white, custom: custom }));
   // control: the same measure against a ground painted the sand's own colour finds no difference
   var same = routed(env, 'styles.css', function (src) { return src.replace('--bg: #f3f0ea;', '--bg: rgb(' + moon.sand.join(',') + ');').replace(/radial-gradient\(120% 90% at 50% 50%, #fbf9f5 0%, #f3f0ea 58%, #e9e4db 100%\)/, 'rgb(' + moon.sand.join(',') + ')'); });
   var ctl = await one({ sand: 'moonstone', theme: 'moonstone' }, [same]);

@@ -31,7 +31,7 @@
  *                 inside the store's own try: where storage is blocked,
  *                 reaching localStorage itself throws)
  *       search    location.search ("?t=300" preselects a duration)
- *       reg       what the checks need: { themes, sands, finishes, finishOf, shapes }
+ *       reg       what the checks need: { themes, sands, finishes, finishOf, shapes, awareness }
  *                 of HourglassPhysics. A saved name is one of a table's only when the
  *                 table has it as its own (hasOwnProperty): a name every object has
  *                 ('toString', '__proto__', 'valueOf' ...) is none, and gives the default
@@ -182,7 +182,13 @@
     // The first launch's tips (app.js, "The first launch") were shown: false on a new install, which shows
     // them once and then keeps true. A save from before it is someone who knows the app: it comes up true.
     { id: 'hintTips', default: false,
-      from: function () { return true; } }
+      from: function () { return true; } },
+    // The awareness theme's card (Tune's Sand tab; from 1.27.0): 'none', 'month' (This month: the theme of the
+    // day, by the device's calendar) or a theme's id. The sand and the finish a theme shows are never saved:
+    // `sand` and `finish` stay the person's own while one is on, so that None, and a month without a theme, give
+    // them back, and a page from before the themes opens this save with them. A save from before it has none.
+    { id: 'aware', default: 'none',
+      valid: function (v, reg) { return v === 'month' || (!!reg && !!reg.awareness && has.call(reg.awareness, v)); } }
   ];
   var PATTERN_IDS = ['pomodoro', '52-17', '50-10', '90-20', 'coherent', 'box', '478', 'sigh', 'sit'];
 

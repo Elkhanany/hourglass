@@ -1021,6 +1021,10 @@ async function main() {
     var d18 = archive('f7671de', 'old-1.18.0');          // (HOLE only: 1.18.0 has no material cards for OLD SAVES)
     T.olds['1.18.0'] = { dir: d18, version: worker(d18).version };
     T.noRendererParts = without(T.tree, 'no-renderer-parts', 'app.js', "    if (typeof P0.Renderer === 'function') ['setPaper',", "    if (false) ['setPaper',");
+    // (1.18.0's sands have no awareness themes either, which this tree looks for too: that look is undone as well)
+    var bare = read(T.noRendererParts.dir, 'app.js'), themesLook = "    if (!P0.AWARENESS) out.push('HourglassPhysics.AWARENESS');";
+    if (bare.split(themesLook).length !== 2) throw new Error('the look at the awareness themes is not in app.js once');
+    write(T.noRendererParts.dir, 'app.js', bare.replace(themesLook, ''));
     T.noFinish = without(T.tree, 'no-finish', 'app/settings.js', 'from: function (saved, reg) { return reg.finishOf(saved.theme); } }', '}');
     T.oldLab = copyTree(T.tree, 'old-lab');
     fs.rmSync(path.join(T.oldLab, 'lab', 'sand'), { recursive: true, force: true });

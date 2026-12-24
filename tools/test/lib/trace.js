@@ -114,6 +114,10 @@ function recorder() {
   /* the hour of the day: noon in a traced page, so that the background's Daytime (light from 7:00 to
      19:00) traces the same at any hour of the run (Date.now and the clock's time are untouched) */
   Date.prototype.getHours = function () { return 12; };
+  /* ... and the day: 5 October, so that the awareness themes' cards stand in one order and This month is one
+     theme (the breast cancer one) on any day of the run */
+  Date.prototype.getMonth = function () { return 9; };
+  Date.prototype.getDate = function () { return 5; };
 
   /* the buzz */
   try {
@@ -276,6 +280,18 @@ var DRIVE = [
   ['tab: sound', click('#tune-tabs [data-tab="sound"]')],
   ['tab: time', click('#tune-tabs [data-tab="time"]')],
   ['tab: sand', click('#tune-tabs [data-tab="sand"]')],
+  ['theme: this month (in October)', click('#themes [data-aware="month"]')],
+  ['theme: breast, the look already there', click('#themes [data-aware="breast"]')],
+  ['theme: childhood', click('#themes [data-aware="childhood"]')],
+  ['theme: ovarian', click('#themes [data-aware="ovarian"]')],
+  ['theme: prostate', click('#themes [data-aware="prostate"]')],
+  ['theme: lymphoma', click('#themes [data-aware="lymphoma"]')],
+  ['theme: colorectal', click('#themes [data-aware="colorectal"]')],
+  ['theme: lung', click('#themes [data-aware="lung"]')],
+  ['theme: pancreatic', click('#themes [data-aware="pancreatic"]')],
+  ['theme: brain', click('#themes [data-aware="brain"]')],
+  ['theme: melanoma', click('#themes [data-aware="melanoma"]')],
+  ['theme: none, the own look back', click('#themes [data-aware="none"]')],
   ['sand: volcanic', click('#sands [data-sand="volcanic"]')],
   ['sand: moonstone', click('#sands [data-sand="moonstone"]')],
   ['sand: lapis', click('#sands [data-sand="lapis"]')],
@@ -284,6 +300,17 @@ var DRIVE = [
   ['sand: garnet', click('#sands [data-sand="garnet"]')],
   ['sand: olivine', click('#sands [data-sand="olivine"]')],
   ['sand: amethyst', click('#sands [data-sand="amethyst"]')],
+  ['awareness colours: unfolded', click('#aware-open')],
+  ['sand: pink', click('#sands [data-sand="pink"]')],
+  ['sand: gold', click('#sands [data-sand="gold"]')],
+  ['sand: teal', click('#sands [data-sand="teal"]')],
+  ['sand: lightblue', click('#sands [data-sand="lightblue"]')],
+  ['sand: limegreen', click('#sands [data-sand="limegreen"]')],
+  ['sand: darkblue', click('#sands [data-sand="darkblue"]')],
+  ['sand: white', click('#sands [data-sand="white"]')],
+  ['sand: purple', click('#sands [data-sand="purple"]')],
+  ['sand: grey', click('#sands [data-sand="grey"]')],
+  ['sand: black', click('#sands [data-sand="black"]')],
   ['sand: custom, its first colour', click('#sands [data-sand="custom"]')],
   ['sand: custom, a colour of its own (the well, let go)', pick('#sand-color', '#c05a8c')],
   ['sand: sahara', click('#sands [data-sand="sahara"]')],
@@ -296,6 +323,17 @@ var DRIVE = [
   ['finish: gold', click('#finishes [data-finish="gold"]')],
   ['finish: copper', click('#finishes [data-finish="copper"]')],
   ['finish: driftwood', click('#finishes [data-finish="driftwood"]')],
+  ['awareness frames: unfolded', click('#aware-frames-open')],
+  ['finish: pinkband', click('#finishes [data-finish="pinkband"]')],
+  ['finish: goldband', click('#finishes [data-finish="goldband"]')],
+  ['finish: tealband', click('#finishes [data-finish="tealband"]')],
+  ['finish: lightblueband', click('#finishes [data-finish="lightblueband"]')],
+  ['finish: limegreenband', click('#finishes [data-finish="limegreenband"]')],
+  ['finish: darkblueband', click('#finishes [data-finish="darkblueband"]')],
+  ['finish: whiteband', click('#finishes [data-finish="whiteband"]')],
+  ['finish: purpleband', click('#finishes [data-finish="purpleband"]')],
+  ['finish: greyband', click('#finishes [data-finish="greyband"]')],
+  ['finish: blackband', click('#finishes [data-finish="blackband"]')],
   ['finish: walnut', click('#finishes [data-finish="walnut"]')],
   // the background (a traced page is a browser asked for the light colour scheme, at noon: below)
   ['background: light', click('#looks [data-look="light"]')],

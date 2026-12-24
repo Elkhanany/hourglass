@@ -34,7 +34,7 @@
  *           pattern this version does not know (or a damaged one) is Calm
  *   swell   how strong the light of a full breath in is, as the screen shows
  *           it: the layer held at rest and at .in on a standing glass, under
- *           each of the nine sands. In the dark look the breath adds at least
+ *           each of the nineteen sands. In the dark look the breath adds at least
  *           twice the room's own glow beside the glass's neck and one and a
  *           half times through each bulb; on paper the wash deepens by at
  *           least 3.6 times the room's own and the shade round it darkens
@@ -46,7 +46,7 @@
  *           sand's glow, stands in the room where the breath swells: at the
  *           top of a breath in its ground is lit. Read from the screen on a
  *           phone with a home-screen app's insets (393 x 852, 59 px above),
- *           where the line stands lowest in the swell: under each of the nine
+ *           where the line stands lowest in the swell: under each of the nineteen
  *           sands and a deep blue of one's own, no px of the ground under the
  *           words leaves the line under 4.5 to 1, at rest or at a full breath
  *           in (control: the line in the glow alone, as it was, falls under
@@ -67,7 +67,11 @@ var TOAST = 'Breathe in as the glow swells, out as it fades';
 var NOTE = 'The glow swells as you breathe in and fades as you breathe out';
 var GLOW = { sahara: '255, 176, 92', volcanic: '214, 164, 78', moonstone: '168, 196, 235',
              lapis: '104, 136, 230', rosequartz: '236, 168, 178', seaglass: '150, 212, 198',
-             garnet: '226, 110, 122', olivine: '196, 210, 138', amethyst: '188, 150, 228' };
+             garnet: '226, 110, 122', olivine: '196, 210, 138', amethyst: '188, 150, 228',
+             pink: '240, 140, 188', gold: '250, 204, 72', teal: '106, 214, 204',
+             lightblue: '124, 200, 244', limegreen: '166, 226, 84', darkblue: '66, 146, 246',
+             white: '240, 228, 210', purple: '184, 118, 240', grey: '182, 192, 198',
+             black: '206, 200, 192' };
 
 function sine(u) { u = u < 0 ? 0 : (u > 1 ? 1 : u); return (1 - Math.cos(Math.PI * u)) / 2; }
 /** The glow pattern p asks for, t seconds into a run of breaths: 0 at rest, 1 full. */
@@ -895,7 +899,7 @@ async function zen(s, env) {
   await t.close();
 }
 
-/* ---- saved, restored, all nine sands ----------------------------------- */
+/* ---- saved, restored, all nineteen sands ----------------------------------- */
 async function saved(s, env) {
   var t = await env.open({ storage: seed({ breath: true, breathPattern: 'deep' }) });
   await sleep(1000);
@@ -923,7 +927,7 @@ async function saved(s, env) {
   var bad = Object.keys(GLOW).filter(function (id) {
     return tints[id].split('rgba(' + GLOW[id] + ',').length - 1 < 3 || /rgba?\((?!\d+, \d+, \d+, 0\))/.test(tints[id].replace(new RegExp('rgba\\(' + GLOW[id] + ',', 'g'), ''));
   });
-  s.check('SAVED: each of the nine sands tints the layer with its own glow, and with nothing else', bad.length === 0 && Object.keys(GLOW).length === 9,
+  s.check('SAVED: each of the nineteen sands tints the layer with its own glow, and with nothing else', bad.length === 0 && Object.keys(GLOW).length === 19,
           bad.length ? bad.join(', ') + ': ' + tints[bad[0]] : Object.keys(GLOW).join(', '));
 
   // upright, the swell is as wide as the screen; on its side it follows the height: a halo round the glass, not a band
@@ -1176,8 +1180,8 @@ async function swell(s, env) {
   }
   var dark = await swellIn(env, 'dark', null, ids), light = await swellIn(env, 'light', null, ids);
   s.check('SWELL: in the dark look a full breath in adds, of the room\'s own glow there, at least ' + SWELL_MIN.neck + ' times beside the glass\'s neck and ' + SWELL_MIN.bulb +
-          ' times through each bulb where no sand lies, under each of the nine sands (a standing glass, the layer held at rest and at .in)',
-          ids.length === 9 && dark.rows.length === ids.length && dark.rows.every(function (r) { return sound(r) && swellDark(r); }),
+          ' times through each bulb where no sand lies, under each of the nineteen sands (a standing glass, the layer held at rest and at .in)',
+          ids.length === 19 && dark.rows.length === ids.length && dark.rows.every(function (r) { return sound(r) && swellDark(r); }),
           'neck / upper bulb / lower bulb (and the levels gained beside the neck): ' + saidDark(dark) + '; beside the neck under ' + dark.rows[0].id + ' the room goes from ' + dark.rows[0].from + ' to ' + dark.rows[0].to + unsound(dark));
   s.check('SWELL: on paper it deepens the wash beside the neck by at least ' + SWELL_MIN.wash + ' times the room\'s own, and the shade round it darkens the paper at the screen\'s edge by at least ' +
           SWELL_MIN.shade + ' levels, under each sand',
@@ -1282,14 +1286,14 @@ async function inkIn(env, routes) {
 async function ink(s, env) {
   function said(m) { return m.rows.map(function (r) { return r.id + ' ' + f2(r.rest) + ' -> ' + f2(r.full) + (r.held ? '' : ' (NOT MEASURED AS MEANT)'); }).join(', '); }
   var now = await inkIn(env, null);
-  s.check('INK: the state line of a running glass stands 4.5 to 1 or more over every px of its ground at rest and at a full breath in, under each of the nine sands and a deep blue of one\'s own ' +
+  s.check('INK: the state line of a running glass stands 4.5 to 1 or more over every px of its ground at rest and at a full breath in, under each of the nineteen sands and a deep blue of one\'s own ' +
           '(the dark look at 393 x 852 with a home-screen app\'s insets, 59 px above, the layer held at rest and at .in)',
-          now.rows.length === 10 && now.rows.every(function (r) { return r.held && r.rest >= 4.5 && r.full >= 4.5; }), 'at rest -> at a full breath in: ' + said(now));
+          now.rows.length === 20 && now.rows.every(function (r) { return r.held && r.rest >= 4.5 && r.full >= 4.5; }), 'at rest -> at a full breath in: ' + said(now));
   s.check('INK: no page or console errors', now.errors.length === 0, now.errors.join(' | '));
   var old = await inkIn(env, [sheetWith(env, [OLD_INK])]);
   var under = old.rows.filter(function (r) { return r.full < 4.5; }).map(function (r) { return r.id; });
   s.check('... and a line in the glow alone, as it was, falls under 4.5 to 1 at a full breath in under the deep sands (Lapis, Red Garnet and the deep blue among them), and under none at rest (control)',
-          old.rows.length === 10 && old.rows.every(function (r) { return r.held && r.rest >= 4.5; }) && ['lapis', 'garnet', 'custom'].every(function (id) { return under.indexOf(id) >= 0; }),
+          old.rows.length === 20 && old.rows.every(function (r) { return r.held && r.rest >= 4.5; }) && ['lapis', 'garnet', 'custom'].every(function (id) { return under.indexOf(id) >= 0; }),
           'at rest -> at a full breath in: ' + said(old));
 }
 

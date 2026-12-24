@@ -33,9 +33,9 @@ loaded from anywhere else: no libraries, no fonts, no audio files.
 Sahara Quartz in walnut, Volcanic Black in brushed brass, Moonstone in
 frosted silver, Lapis Lazuli in gold, Rose Quartz in copper and Sea Glass in
 driftwood. Since 1.14.0 the sand and the frame are chosen apart: three more
-sands (Red Garnet, Olivine and Amethyst), a sand made from any colour you
+sands (Red Garnet, Olivine and Amethyst), ten plain colours, a sand made from any colour you
 pick, and the frame's finish (walnut, brass, silver, gold, copper or
-driftwood) in Tune's Glass tab. Tap the name at the top to change the sand,
+driftwood, or one of them with a band of a colour inlaid) in Tune's Glass tab. Tap the name at the top to change the sand,
 or choose in **Tune**. With
 **Layered sand** on, each has a companion tone: Sahara's gold with a deeper
 sienna, Volcanic Black with pumice grey, Moonstone with its blue shadow, Lapis
@@ -176,6 +176,9 @@ deep-water teal.
 - [Settings: the design](docs/design/settings.md): the settings' steps as
   they are built: Tune's four tabs, the Sound and the Time tab's rows, and
   Real sand as the default.
+- [Awareness themes](docs/design/themes.md): the ten themes in the colours by
+  which cancers are known: the table and its sources, the rule, every word
+  shown, and how This month chooses.
 - [The bridge](docs/design/bridge.md): the contract between the page and
   the native shell of a store app: every message and field, both ways.
 - [The iOS app](docs/ios.md): that shell. Its files, what is fixed about it,

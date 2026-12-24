@@ -2,13 +2,16 @@
  * the look, in Node: the sands (P.SANDS, P.SAND_ORDER, P.customSand) and how
  * the renderer puts a theme together from one (Renderer.prototype.setLook).
  *
- *   the nine sands are there in their order; the first six are the sands of
+ *   the nine sands are there in their order, and the ten awareness sands after
+ *   them (P.AWARE_ORDER, #79); the first six are the sands of
  *   P.THEMES field for field, P.THEMES is what it was at 4d5e173, and their
  *   colour tables are the ones the renderer always built (7f71786)
  *   the page's colours for the six (ui) are the ones styles.css has
- *   every sand's accent is its own: no two of the nine closer than 10
+ *   every sand's accent is its own: no two of the nineteen closer than 10
  *   (CIEDE2000), each a fill with its ink and the light look's text on
  *   the paper; the custom rule gives a black sand no gold (1.20.0's must fail)
+ *   no two sands are told apart by the accent alone: their grains differ too, as
+ *   plain sand and as layered (white and Moonstone, black and Volcanic Black)
  *   every sand, and customSand over a spread of colours, meets what the
  *   colour table needs (whole numbers where it is indexed, every light level
  *   inside it, room for plain grains among the seeds), what layered sand
@@ -21,6 +24,11 @@
  *   setLook composes a new theme object every time, the same picture as
  *   setTheme for the six, with the caps of the material; with `live` it
  *   leaves the static layers alone; setTheme still hands out P.THEMES[id]
+ *   the six finishes are the six themes' caps; the ten awareness finishes one of
+ *   those each with a band inlaid, the body of its sand's swatch, that stands out
+ *   on its wood or metal (#80)
+ *   the ten awareness themes: each a cancer in plain words, the sand and the frame of
+ *   one colour, and a month (#77); a month's themes take turns by the day
  *   the Sim does not know of any of it
  *
  *   node tools/test/look-unit.test.js        exits 0 when every case passes
@@ -35,6 +43,9 @@ var P = L.P;
 var LUT_REV = '7f71786';               // the renderer before layered sand
 var LOOK_REV = '4d5e173';              // the last version before sands and frames came apart
 var SIX = ['sahara', 'volcanic', 'moonstone', 'lapis', 'rosequartz', 'seaglass'];
+var NINE = SIX.concat(['garnet', 'olivine', 'amethyst']);
+var AWARE = [['pink', 'Pink'], ['gold', 'Gold'], ['teal', 'Teal'], ['lightblue', 'Light Blue'], ['limegreen', 'Lime Green'],
+             ['darkblue', 'Dark Blue'], ['white', 'White'], ['purple', 'Purple'], ['grey', 'Grey'], ['black', 'Black']];
 var BG = [11, 12, 14];                 // the room: --bg of styles.css
 
 var failures = 0, count = 0;
@@ -158,9 +169,11 @@ function check(rec, tag) {
   return { d: d, bulk: bulk, bulk2: bulk2, rim: rim, clip: clip, ui: contrast(ac, ink) };
 }
 
-/* ---- the nine ---- */
-test('nine sands in their order; the first six are the sands of THEMES, and THEMES is what it was', function () {
-  ok(js(P.SAND_ORDER) === js(SIX.concat(['garnet', 'olivine', 'amethyst'])), 'SAND_ORDER is ' + P.SAND_ORDER);
+/* ---- the nineteen ---- */
+test('nine sands in their order, then the ten awareness sands, named by their colours alone; the first six are the sands of THEMES, and THEMES is what it was', function () {
+  ok(js(P.SAND_ORDER) === js(NINE.concat(AWARE.map(function (a) { return a[0]; }))), 'SAND_ORDER is ' + P.SAND_ORDER);
+  ok(js(P.AWARE_ORDER) === js(AWARE.map(function (a) { return a[0]; })), 'AWARE_ORDER is ' + P.AWARE_ORDER);
+  AWARE.forEach(function (a) { ok(P.SANDS[a[0]].name === a[1], a[0] + ' is named ' + P.SANDS[a[0]].name); });
   ok(js(Object.keys(P.SANDS)) === js(P.SAND_ORDER), 'SANDS has ' + Object.keys(P.SANDS));
   P.SAND_ORDER.forEach(function (id) { ok(P.SANDS[id].id === id && typeof P.SANDS[id].name === 'string' && P.SANDS[id].name.length <= 14, id + ': id or name'); });
   var WAS = L.baseline(LOOK_REV), OLD = L.baseline(LUT_REV), same = 0;
@@ -182,7 +195,7 @@ test('nine sands in their order; the first six are the sands of THEMES, and THEM
   return P.SAND_ORDER.join(', ') + '; ' + same + ' of 12 tables identical (layers off: also to ' + LUT_REV + ')';
 });
 
-test('the page\'s colours for the nine are the ones the style sheet has, and each swatch is its sand\'s', function () {
+test('the page\'s colours for the nineteen are the ones the style sheet has, and each swatch is its sand\'s', function () {
   var css = fs.readFileSync(path.join(paths.ROOT, 'styles.css'), 'utf8'), n = 0;
   P.SAND_ORDER.forEach(function (id) {
     var m = (id === 'sahara' ? /:root\s*\{([^}]*)\}/ : new RegExp('\\[data-theme="' + id + '"\\]\\s*\\{([^}]*)\\}')).exec(css);
@@ -240,7 +253,7 @@ function accentsWrong(uis) {
   });
   return out;
 }
-test('every sand its own accent: no two of the nine and the custom rule\'s alike, each a fill, a text and a line in both looks', function () {
+test('every sand its own accent: no two of the nineteen and the custom rule\'s alike, each a fill, a text and a line in both looks', function () {
   var uis = {}, min = 1e9, pair = '';
   P.SAND_ORDER.forEach(function (id) { uis[id] = P.SANDS[id].ui; });
   var bad = accentsWrong(uis);
@@ -262,6 +275,29 @@ test('every sand its own accent: no two of the nine and the custom rule\'s alike
   ok(de00(hexRgb(OLD.customSand(0, 0, 0.1).ui.accent), hexRgb(old.sahara.accent)) <= 20, 'the control (1.20.0\'s custom rule) gave a black sand no gold');
   return 'the closest two ' + pair + ' ' + min.toFixed(1) + ' apart (1.20.0: ' + ob.filter(function (w) { return / apart$/.test(w); }).join(', ') + '); custom: ' +
     Object.keys(cu).map(function (k) { return k.slice(7) + ' ' + cu[k].accent; }).join(', ');
+});
+
+/* ---- told apart by the sand itself, not by the accent alone (#79) ---- */
+var GRAINS_APART = 3.5, TONE_APART = 10;   // CIEDE2000 between the beds of two sands: each pair's own tones, and the wider of own and companion
+/** The pairs of sands (records by name) whose grains are too alike: their beds' mean colours, the sand's own and the companion's. */
+function grainsAlike(recs) {
+  var ids = Object.keys(recs), beds = {}, out = [], i, j;
+  ids.forEach(function (id) { var t = lutOf(P, compose(recs[id]), true); beds[id] = [meanAt(t, 18, 0, 128), meanAt(t, 18, 128, 256)]; });
+  for (i = 0; i < ids.length; i++) for (j = i + 1; j < ids.length; j++) {
+    var a = beds[ids[i]], b = beds[ids[j]], own = de00(a[0], b[0]), comp = de00(a[1], b[1]);
+    out.push({ pair: ids[i] + '/' + ids[j], own: own, comp: comp, bad: own < GRAINS_APART || Math.max(own, comp) < TONE_APART });
+  }
+  return out;
+}
+test('every sand its own grains: no two are told apart by the accent alone, plain or layered', function () {
+  var all = grainsAlike(P.SANDS), bad = all.filter(function (x) { return x.bad; });
+  function says(x) { return x.pair + ' ' + x.own.toFixed(1) + ' (companions ' + x.comp.toFixed(1) + ')'; }
+  ok(!bad.length, 'too alike: ' + bad.map(says).join(', '));
+  // the control: the white and the black the custom rule makes are Moonstone and Volcanic Black over again
+  var ctl = grainsAlike({ moonstone: P.SANDS.moonstone, volcanic: P.SANDS.volcanic, 'custom white': P.customSand(0, 0, 1), 'custom black': P.customSand(0, 0, 0) })
+    .filter(function (x) { return x.bad; }).map(function (x) { return x.pair; });
+  ok(js(ctl) === js(['moonstone/custom white', 'volcanic/custom black']), 'the control found ' + (ctl.join(', ') || 'nothing'));
+  return 'the closest: ' + all.sort(function (x, y) { return x.own - y.own; }).slice(0, 4).map(says).join(', ') + '; the control: ' + ctl.join(', ');
 });
 
 test('customSand: a whole sand from one colour, a new record every call, sound for any input', function () {
@@ -318,7 +354,7 @@ test('the sunlit sand: every sand has its light record, in range; a custom colou
   ok(pale.paper < 0.85 && dark.paper > 1.2 && dark.lift > pale.lift && dark.mica > pale.mica && dark.glints < pale.glints, 'pale ' + js(pale) + ', dark ' + js(dark));
   // control: a record without its cap, or a mica that glints at any angle, is found out
   ok(sunProblems({ key: 1, paper: 1, lift: 0, mica: 0.955 }, 'c').length && sunProblems({ key: 1, paper: 1, lift: 0, glints: 0.1, mica: 0.5 }, 'c').length, 'control: a bad record passed');
-  return 'nine records and ' + n + ' custom colours in range; the custom rule within 0.06 of every preset; pale ' + js(pale) + ', dark ' + js(dark) + '; controls found out';
+  return P.SAND_ORDER.length + ' records and ' + n + ' custom colours in range; the custom rule within 0.06 of every preset; pale ' + js(pale) + ', dark ' + js(dark) + '; controls found out';
 });
 
 test('customSand.clamp: a good colour is kept, one that is not is brought in, and its own answer is left alone', function () {
@@ -404,20 +440,23 @@ test('setLook: any sand over any of the six caps; what is left out stays; `live`
 });
 
 /* ---- the frame's finishes ---- */
-test('the six finishes are the six themes\' caps, named by their material, and finishOf goes back; each swatch is drawn in its caps\' tones', function () {
+test('the six finishes come first and are the six themes\' caps, named by their material, and finishOf goes back; each swatch is drawn in its caps\' tones', function () {
   var WANT = [['walnut', 'Walnut', 'sahara'], ['brass', 'Brass', 'volcanic'], ['silver', 'Silver', 'moonstone'],
               ['gold', 'Gold', 'lapis'], ['copper', 'Copper', 'rosequartz'], ['driftwood', 'Driftwood', 'seaglass']];
-  ok(js(P.FINISH_ORDER) === js(WANT.map(function (w) { return w[0]; })) && js(Object.keys(P.FINISHES)) === js(P.FINISH_ORDER), 'FINISH_ORDER is ' + P.FINISH_ORDER);
+  ok(js(P.FINISH_ORDER.slice(0, 6)) === js(WANT.map(function (w) { return w[0]; })) && js(Object.keys(P.FINISHES)) === js(P.FINISH_ORDER), 'FINISH_ORDER is ' + P.FINISH_ORDER);
   var caps = [];
   WANT.forEach(function (w) {
     var f = P.FINISHES[w[0]];
-    ok(f.id === w[0] && f.name === w[1] && f.theme === w[2], w[0] + ': ' + js(f));
+    ok(f.id === w[0] && f.name === w[1] && f.theme === w[2] && f.cap === P.THEMES[w[2]].cap && f.cap.band === undefined, w[0] + ': ' + js(f));
     ok(P.finishOf(w[2]) === w[0], 'finishOf(' + w[2] + ') is ' + P.finishOf(w[2]));
     ok(caps.indexOf(P.THEMES[f.theme].cap) < 0, w[0] + ': its caps are another finish\'s');
     caps.push(P.THEMES[f.theme].cap);
     var r = bareRenderer();
     r.setLook({ sand: 'garnet', material: f.theme });
     ok(r.theme.cap === P.THEMES[w[2]].cap && r.theme.sand === P.SANDS.garnet.sand, w[0] + ': Red Garnet over it does not wear its caps');
+    var r2 = bareRenderer();
+    r2.setLook({ sand: 'garnet', finish: w[0] });      // (asked by its own name: the same, and no finish kept)
+    ok(js(r2.look) === js(r.look) && js(r.look) === js({ sand: 'garnet', material: w[2] }) && r2.theme.cap === r.theme.cap, w[0] + ': asked by its name it is ' + js(r2.look));
   });
   ok(P.finishOf('garnet') === null && P.finishOf('toString') === null && P.finishOf(undefined) === null, 'finishOf a sand that is no theme is not null');
   // Tune's swatch of each finish is drawn in its caps' own three tones (styles.css .cap-<id>)
@@ -428,6 +467,81 @@ test('the six finishes are the six themes\' caps, named by their material, and f
     ok(js([m[1], m[2], m[3]]) === js([c.hi, c.mid, c.lo].map(function (x) { return x.join(', '); })), w[0] + ': the swatch is ' + m.slice(1, 4).join(' / ') + ', the caps ' + js([c.hi, c.mid, c.lo]));
   });
   return WANT.map(function (w) { return w[1] + ' (' + w[2] + ')'; }).join(', ');
+});
+
+// The ten: id, name, the wood or metal it is inlaid in, its sand.
+var INLAID = [['pinkband', 'Pink', 'walnut', 'pink'], ['goldband', 'Gold', 'walnut', 'gold'], ['tealband', 'Teal', 'copper', 'teal'],
+              ['lightblueband', 'Light Blue', 'walnut', 'lightblue'], ['limegreenband', 'Lime Green', 'walnut', 'limegreen'], ['darkblueband', 'Dark Blue', 'silver', 'darkblue'],
+              ['whiteband', 'White', 'walnut', 'white'], ['purpleband', 'Purple', 'gold', 'purple'], ['greyband', 'Grey', 'walnut', 'grey'], ['blackband', 'Black', 'silver', 'black']];
+var BAND_APART = 25;                   // CIEDE2000, the least between a band and its wood or metal where they lie side by side
+/** How far a band stands off its caps: the least of the two tones the caps have across the middle of the slab. */
+function standsOff(cap) {
+  var lit = [0, 1, 2].map(function (i) { return cap.mid[i] + (cap.hi[i] - cap.mid[i]) * (cap.kind === 'wood' ? 0.35 : 0.8); });   // (metalGradient's middle)
+  return Math.min(colour.de00(cap.band, cap.mid), colour.de00(cap.band, lit));
+}
+test('the ten awareness finishes: one of the six woods and metals each, its band the body of its sand\'s swatch and well off its material; setLook puts it on, keeps it and takes it off; each swatch shows both', function () {
+  var css = fs.readFileSync(path.join(paths.ROOT, 'styles.css'), 'utf8'), html = fs.readFileSync(path.join(paths.ROOT, 'index.html'), 'utf8'), least = 1e9, who = '';
+  ok(js(P.AWARE_FINISHES) === js(INLAID.map(function (w) { return w[0]; })) && js(P.FINISH_ORDER.slice(6)) === js(P.AWARE_FINISHES), 'AWARE_FINISHES is ' + P.AWARE_FINISHES);
+  ok(js(INLAID.map(function (w) { return w[3]; })) === js(P.AWARE_ORDER), 'not in the order of their sands');
+  INLAID.forEach(function (w) {
+    var f = P.FINISHES[w[0]], base = P.FINISHES[w[2]], r = bareRenderer(), d;
+    ok(f.id === w[0] && f.name === w[1] && f.name === P.SANDS[w[3]].name && f.theme === base.theme, w[0] + ': ' + js(f));
+    ok(f.cap !== base.cap && js([f.cap.kind, f.cap.hi, f.cap.mid, f.cap.lo]) === js([base.cap.kind, base.cap.hi, base.cap.mid, base.cap.lo]), w[0] + ': its caps are not ' + w[2] + '\'s tones');
+    ok(rgbOk(f.cap.band) && js(f.cap.band) === js(hexRgb(P.SANDS[w[3]].ui.orb[1])), w[0] + ': its band ' + f.cap.band + ' is not its sand\'s ' + P.SANDS[w[3]].ui.orb[1]);
+    d = standsOff(f.cap);
+    if (d < least) { least = d; who = w[0]; }
+    ok(d >= BAND_APART, w[0] + ': the band is only ' + d.toFixed(1) + ' off ' + w[2]);
+    // on, kept with another sand, taken off by a material and by setTheme
+    r.setLook({ sand: w[3], finish: w[0] });
+    ok(r.theme.cap === f.cap && js(r.look) === js({ sand: w[3], material: base.theme, finish: w[0] }), w[0] + ': on it is ' + js(r.look));
+    r.setLook({ sand: 'garnet' });
+    ok(r.theme.cap === f.cap && r.look.finish === w[0], w[0] + ': another sand alone took the band off');
+    r.setLook({ finish: 'toString' });
+    ok(r.theme.cap === f.cap && r.look.finish === w[0], w[0] + ': an unknown finish took the band off');
+    r.setLook({ material: base.theme });
+    ok(r.theme.cap === base.cap && js(r.look) === js({ sand: 'garnet', material: base.theme }), w[0] + ': its material alone left the band on: ' + js(r.look));
+    r.setLook({ finish: w[0] }); r.setTheme('lapis');
+    ok(r.theme === P.THEMES.lapis && js(r.look) === js({ sand: 'lapis', material: 'lapis' }), w[0] + ': setTheme left it on');
+    var m = new RegExp('\\.cap-' + w[0] + ' \\{ background: linear-gradient\\(180deg, transparent 34%, rgb\\(([\\d, ]+)\\) 34% 66%, transparent 66%\\), linear-gradient\\(180deg, ([^;]+)\\); \\}').exec(css);
+    var under = new RegExp('\\.cap-' + w[2] + ' \\{ background: linear-gradient\\(180deg, ([^;]+)\\); \\}').exec(css);
+    ok(m && m[1] === f.cap.band.join(', ') && under && m[2] === under[1], w[0] + ': the swatch is ' + (m && m.slice(1, 3).join(' on ')));
+    ok(html.indexOf('data-finish="' + w[0] + '" aria-label="' + w[1] + ', inlaid in ' + w[2] + '"') > 0, w[0] + ': no button in index.html that says "' + w[1] + ', inlaid in ' + w[2] + '"');
+  });
+  // controls: a walnut-brown band in walnut, and a grey one in silver
+  var brown = Object.assign({}, P.FINISHES.pinkband.cap, { band: [92, 56, 34] }), grey = Object.assign({}, P.FINISHES.silver.cap, { band: P.FINISHES.greyband.cap.band });
+  ok(standsOff(brown) < BAND_APART && standsOff(grey) < BAND_APART, 'the controls pass: ' + standsOff(brown).toFixed(1) + ', ' + standsOff(grey).toFixed(1));
+  return INLAID.map(function (w) { return w[1] + ' in ' + w[2]; }).join(', ') + '; the least apart ' + who + ' ' + least.toFixed(1) + '; a brown band in walnut ' + standsOff(brown).toFixed(1) + ' and a grey one in silver ' + standsOff(grey).toFixed(1) + ' fail';
+});
+
+// The table the owner signed off (#77; docs/design/themes.md): id, name, sand, month.
+var THEMES10 = [['breast', 'Breast cancer', 'pink', 10], ['childhood', 'Childhood cancer', 'gold', 9], ['ovarian', 'Ovarian cancer', 'teal', 9], ['prostate', 'Prostate cancer', 'lightblue', 9],
+                ['lymphoma', 'Lymphoma', 'limegreen', 9], ['colorectal', 'Colorectal cancer', 'darkblue', 3], ['lung', 'Lung cancer', 'white', 11],
+                ['pancreatic', 'Pancreatic cancer', 'purple', 11], ['brain', 'Brain cancer', 'grey', 5], ['melanoma', 'Melanoma and skin cancer', 'black', 5]];
+/** What is wrong with a way to choose the theme of the day: [] when every day of two years (2027 and the leap year 2028) has the theme it should. */
+function daysWrong(on) {
+  var out = [], turns = { 3: ['colorectal'], 5: ['brain', 'melanoma'], 9: ['childhood', 'ovarian', 'prostate', 'lymphoma'], 10: ['breast'], 11: ['lung', 'pancreatic'] };
+  for (var d = new Date(2027, 0, 1, 12); d.getFullYear() < 2029; d.setDate(d.getDate() + 1)) {
+    var t = turns[d.getMonth() + 1], want = t ? t[(d.getDate() - 1) % t.length] : '', got = on(d);
+    if (got !== want) out.push(d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate() + ' ' + got + ' for ' + want);
+  }
+  return out;
+}
+test('the ten awareness themes: the signed table, each a plain name, the sand and the frame of one colour and a month; the theme of each day of two years, a month\'s several in turn from its first day, none in a month without', function () {
+  ok(js(P.AWARENESS_ORDER) === js(THEMES10.map(function (t) { return t[0]; })) && js(Object.keys(P.AWARENESS)) === js(P.AWARENESS_ORDER), 'AWARENESS_ORDER is ' + P.AWARENESS_ORDER);
+  ok(js(THEMES10.map(function (t) { return t[2]; })) === js(P.AWARE_ORDER), 'not in the order of their sands');
+  THEMES10.forEach(function (t) {
+    ok(js(P.AWARENESS[t[0]]) === js({ id: t[0], name: t[1], sand: t[2], finish: t[2] + 'band', month: t[3] }), t[0] + ': ' + js(P.AWARENESS[t[0]]));
+    ok(P.SANDS[t[2]] && P.FINISHES[t[2] + 'band'] && P.SANDS[t[2]].name === P.FINISHES[t[2] + 'band'].name, t[0] + ': its sand and its frame are not one colour\'s');
+    ok(!P.SANDS[t[0]] && !P.FINISHES[t[0]], t[0] + ' is a sand\'s or a finish\'s id too');
+  });
+  ok(P.MONTHS.length === 12 && P.MONTHS[8] === 'September' && P.MONTHS[2] === 'March', 'MONTHS is ' + P.MONTHS);
+  ok(js(P.awarenessIn(new Date(2026, 8, 30, 23, 59))) === js(['childhood', 'ovarian', 'prostate', 'lymphoma']) && P.awarenessIn(new Date(2026, 9, 1)).join() === 'breast' && P.awarenessIn(new Date(2026, 11, 24)).length === 0, 'awarenessIn is wrong at the end of September, on 1 October or in December');
+  var bad = daysWrong(P.awarenessOn);
+  ok(!bad.length, bad.slice(0, 3).join('; ') + ' (' + bad.length + ')');
+  // controls: a month's first theme all month, and turns that begin at the month's second
+  var first = daysWrong(function (d) { return P.awarenessIn(d)[0] || ''; }).length, second = daysWrong(function (d) { var i = P.awarenessIn(d); return i.length ? i[d.getDate() % i.length] : ''; }).length;
+  ok(first > 50 && second > 100, 'the controls pass: ' + first + ', ' + second);
+  return THEMES10.map(function (t) { return t[1] + ' (' + P.SANDS[t[2]].name + ', ' + P.MONTHS[t[3] - 1] + ')'; }).join(', ') + '; the first all month is wrong on ' + first + ' days, turns from the second on ' + second;
 });
 
 test('the Sim does not know of sands or looks', function () {

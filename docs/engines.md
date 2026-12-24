@@ -1874,8 +1874,8 @@ reads and which a picker in Tune can show. So each is added in one place,
 and a record that cannot work is refused by name: as the page loads where
 seeing it costs nothing, by a check where it does. A field nothing reads is
 refused too, since it is a field misspelt (`layer` for `layers` would be an
-ambience that plays nothing). The sands are `SANDS` (the nine and the
-custom colour; their order is `SAND_ORDER`) and the frame's finishes `FINISHES`, both
+ambience that plays nothing). The sands are `SANDS` (the nine, the ten
+awareness sands and the custom colour; their order is `SAND_ORDER`) and the frame's finishes `FINISHES`, both
 in `sand/sands.js`; how to add a sand is below. Whatever is added, a shipped change
 also goes through the release checklist in [Architecture](architecture.md):
 `VERSION` in `sw.js` goes up, and a new file needs its `<script>` tag and
@@ -1889,23 +1889,55 @@ in the console (`defineCharacter "tin": lp is undefined, not a number`), and
 `node tools/test/check-registry.test.js` stops with it, without a browser.
 
 **A sand.** A record in `SANDS` in `sand/sands.js`, and its id in `SAND_ORDER`
-(the order Tune shows the sands in, and the name at the top steps through):
+(the order Tune shows the sands in). It is two groups: the nine, and the
+awareness sands (`AWARE_ORDER`: ten plain colours, from 1.27.0); the name at
+the top steps through the group the sand in the glass is of. The record holds
 the grain tables of the sand (`sand`) and of its companion tone for layered
 sand (`sand2`), the glints, how the sand takes the light, the glass's tint,
 the glow behind the glass, and `ui`, what the page wears with it (the accent,
 its ink, the glow and the three stops of its swatch). The first six are the
-sands of `THEMES`, the same tables. Its button goes into Tune's `#sands` in
-`index.html` (`data-sand` and its `orb`), and the page's own colours under
+sands of `THEMES`, the same tables. Its button goes into its group in Tune's
+`#sands` in `index.html` (`data-sand` and its `orb`), and the page's own colours under
 `[data-theme="…"]` and `.orb-…` in `styles.css`; `look-unit` checks the
 record against what the colour table, layered sand and the eye need, and the
-style sheet against its `ui`. `customSand(h, s, l)` makes a whole record from
+style sheet against its `ui`, and that no two sands share an accent or are
+told apart by the accent alone. `customSand(h, s, l)` makes a whole record from
 one colour (the custom sand), and `customSand.clamp` is the colour it really
-uses. A frame's finish is one of `FINISHES` (the caps of one of the six
-`THEMES`); `Renderer.setLook({ sand, material })` puts a sand over the caps
-of a theme, and the app hands one of the six over its own caps to
-`setTheme`, the renderer's own bundle. Real sand needs nothing: its palette
+uses.
+
+**A frame's finish.** A record in `FINISHES` in `sand/sands.js`: its name,
+`theme` (the one of the six `THEMES` whose wood or metal it is) and `cap`,
+what the frame is drawn with. The six finishes (walnut, brass, silver, gold,
+copper, driftwood) have their theme's own `cap`, the same object. The ten
+awareness finishes (`AWARE_FINISHES`, from 1.27.0: `pinkband` for the sand
+`pink`, and so on) are made by `inlaid`: one of those caps' three tones and
+one colour more, `band`, the body of its sand's swatch (`ui.orb[1]`). The
+renderer lays the band along the middle of each slab (`_drawFront`, over the
+grain and under the bevel) and round each post's ring (`_drawBack`), between
+two fine dark lines, so it reads as let into the wood or metal; it is the
+same both ways up, since those layers turn with the glass. A `cap` without a
+band draws what it always drew: `render-frames` holds the six to release
+1.26.1, pixel for pixel.
+`Renderer.setLook({ sand, material })` puts a sand over the caps of a theme,
+and `setLook({ sand, finish })` over a finish by its id, which a band needs;
+the app hands one of the six sands over its own caps to `setTheme`, the
+renderer's own bundle. A new finish goes into its group in Tune's `#finishes`
+in `index.html` (`data-finish`) with a `.cap-…` swatch in `styles.css`;
+`look-unit` checks both, that the band is its sand's colour and that it
+stands out on its material.
+Real sand needs nothing for a sand: its palette
 comes from the Renderer's table. A saved sand or finish the app does not
 know falls back to Sahara Quartz and walnut.
+
+**An awareness theme.** A record in `AWARENESS` in `sand/sands.js`, and its id
+in `AWARENESS_ORDER`: `name` (the cancer in plain words), `sand`, `finish`
+(the sand's own, a band of its colour) and `month` (1 to 12). `awarenessIn(date)`
+gives the themes of a date's month and `awarenessOn(date)` the one of its day.
+`app.js` makes Tune's cards from the table, with the colour's name from the
+sand and the month's from `MONTHS`, so a theme is told in words wherever it
+is shown. What may be a theme, and what its words may say, is settled in
+[Awareness themes](design/themes.md); `look-unit` holds the table to the one
+signed off there.
 
 **A glass shape.** One `addShape` in `glass/shapes.js`, after the others:
 `addShape({ id: 'thimble', name: 'Thimble', kR: 0.8, kH: 0.9, offered:

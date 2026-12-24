@@ -85,6 +85,66 @@
   --glow: 188, 150, 228;
   --glow-a: 0.17;
 }
+[data-theme="pink"] {
+  --accent: #f98fcb;
+  --accent-ink: #1d0a14;
+  --glow: 240, 140, 188;
+  --glow-a: 0.17;
+}
+[data-theme="gold"] {
+  --accent: #f7ce3e;
+  --accent-ink: #1b1505;
+  --glow: 250, 204, 72;
+  --glow-a: 0.18;
+}
+[data-theme="teal"] {
+  --accent: #4ae4da;
+  --accent-ink: #061a18;
+  --glow: 106, 214, 204;
+  --glow-a: 0.17;
+}
+[data-theme="lightblue"] {
+  --accent: #7ed0f7;
+  --accent-ink: #07151d;
+  --glow: 124, 200, 244;
+  --glow-a: 0.17;
+}
+[data-theme="limegreen"] {
+  --accent: #a4e84c;
+  --accent-ink: #101a05;
+  --glow: 166, 226, 84;
+  --glow-a: 0.17;
+}
+[data-theme="darkblue"] {
+  --accent: #36a0ff;
+  --accent-ink: #040a14;
+  --glow: 66, 146, 246;
+  --glow-a: 0.16;
+}
+[data-theme="white"] {
+  --accent: #e9e2d6;
+  --accent-ink: #17140f;
+  --glow: 240, 228, 210;
+  --glow-a: 0.17;
+}
+[data-theme="purple"] {
+  --accent: #bd86f7;
+  --accent-ink: #0f0618;
+  --glow: 184, 118, 240;
+  --glow-a: 0.17;
+}
+[data-theme="grey"] {
+  --accent: #bcbfba;
+  --accent-ink: #111311;
+  --glow: 182, 192, 198;
+  --glow-a: 0.15;
+}
+[data-theme="black"] {
+  --accent: #a39a90;
+  --accent-ink: #0c0b0a;
+  --glow: 206, 200, 192;
+  --glow-a: 0.14;
+}
 
 /* ------------------------------------------------------------------ *
  *  The light look (app.js, "Light and dark"; index.html sets it before the first paint):
@@ -331,6 +391,9 @@ button:focus-visible, input:focus-visible, .wheel:focus-visible {
   transition: background 0.2s, color 0.2s, transform 0.12s;
 }
 .chip:active { transform: scale(0.96); background: var(--raise-2); }
+/* A theme's name is longer than a sand's: in small letters, and on two lines where the bar has no room for one */
+.chip.theme { min-width: 0; margin-right: 8px; font-size: 12.5px; line-height: 1.15; letter-spacing: 0.01em; text-transform: none; text-align: left; }
+.chip.theme .swatch { flex: none; }
 .chip .swatch {
   width: 14px; height: 14px; border-radius: 50%;
   background: radial-gradient(circle at 34% 30%, #fff8, transparent 46%), var(--accent);
@@ -610,6 +673,19 @@ html[data-look="light"] #duration-row .pill-patterns.cur { color: var(--accent-t
   font-size: 11.5px; font-weight: 500; letter-spacing: 0.18em; text-transform: uppercase;
   color: var(--ink-3);
 }
+/* A fold (app.js, "The folds"): one plain row that opens the second group under it, the awareness sands
+   or frames. 44 px tall, its chevron turned over while it is open; no chevron while one of the group is in
+   use, which keeps it open. */
+.fold {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  width: 100%; min-height: 44px; margin: 0 0 2px; padding: 0 6px; border-radius: 12px;
+  font-size: 14px; text-align: left; color: var(--ink-2);
+}
+.fold .ic { flex: none; width: 20px; height: 20px; stroke-width: 1.7; transition: transform 0.2s var(--ease); }
+.fold[aria-expanded="true"] .ic { transform: rotate(180deg); }
+.fold[aria-disabled="true"] { cursor: default; }
+.fold[aria-disabled="true"] .ic { visibility: hidden; }
+#aware-sands, #aware-frames { scroll-margin-bottom: 44px; }   /* (opened, brought clear of the sheet's lower fade) */
 .sheet-body { overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; scrollbar-width: none; padding-bottom: 2px; }
 .sheet-body::-webkit-scrollbar { display: none; }
 
@@ -769,7 +845,28 @@ html[data-look="light"] .about-body:focus-visible, html[data-look="light"] .abou
 .edge-more .ic { position: absolute; left: 50%; bottom: -13px; width: 20px; height: 20px; margin-left: -10px; color: var(--ink-3); stroke-width: 1.7; }
 .sheet.scrolled .edge-top, .sheet.more-below .edge-more { opacity: 1; }
 
-/* The sands: ten round swatches, five a row (four on the narrowest phones), each its name under it */
+/* The awareness themes: one line of cards that scrolls sideways, each its swatch, its name, and its colour
+   and month in words (app.js, "The awareness themes") */
+.themes {
+  position: relative; display: flex; gap: 6px;
+  overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+.themes::-webkit-scrollbar { display: none; }
+.themes button {
+  flex: none; display: flex; align-items: center; gap: 10px;
+  min-height: 56px; padding: 8px 14px 8px 10px; border-radius: 16px;
+  color: var(--ink-2); text-align: left; white-space: nowrap;
+  background: var(--raise);
+  transition: background 0.2s, box-shadow 0.25s, color 0.2s;
+}
+.themes .orb { flex: none; width: 30px; height: 30px; }
+.themes .tx { display: grid; gap: 3px; }
+.themes .nm { font-size: 14px; line-height: 1.2; color: var(--ink); }
+.themes .sm { font-size: 12px; line-height: 1.2; }
+.themes button:focus-visible { outline-offset: -3px; }     /* (the line would cut a ring drawn outside a card) */
+.themes [aria-checked="true"] { background: var(--raise-2); box-shadow: inset 0 0 0 1.5px var(--accent); }
+/* The sands: two groups of ten round swatches, five a row (four on the narrowest phones), each its name under it */
 .sands { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px 4px; }
 .sands button, .finishes button {
   display: grid; justify-items: center; align-content: start; gap: 6px;
@@ -780,6 +877,7 @@ html[data-look="light"] .about-body:focus-visible, html[data-look="light"] .abou
 .sands button:active, .finishes button:active { transform: scale(0.96); }
 .sands .nm, .finishes .nm { font-size: 11.5px; line-height: 1.22; text-align: center; letter-spacing: 0.01em; }
 .sands .nm { min-height: 2.44em; }           /* every name two lines tall, so the ten stand as one even grid */
+.sands.one-line .nm { min-height: 0; }      /* (the awareness sands' names are short: one line) */
 .sands [aria-checked="true"], .finishes [aria-checked="true"] {
   background: var(--raise-2); color: var(--ink);
   box-shadow: inset 0 0 0 1.5px var(--accent), 0 0 22px rgba(var(--glow), 0.12);
@@ -806,10 +904,11 @@ html[data-look="light"] .about-body:focus-visible, html[data-look="light"] .abou
 .well::-webkit-color-swatch-wrapper { padding: 0; }
 .well::-webkit-color-swatch { border: 0; border-radius: 50%; }
 .well::-moz-color-swatch { border: 0; border-radius: 50%; }
-/* The finishes: six caps, six a row (three on the narrowest phones) */
+/* The finishes: six caps, six a row (three on the narrowest phones), and the ten awareness frames, five a row */
 .sub-head { margin: 2px 2px 8px; font-size: 12.5px; color: var(--ink-3); }
 .finishes { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; }
 @media (max-width: 339px) { .finishes { grid-template-columns: repeat(3, 1fr); } }
+@media (min-width: 340px) { .finishes.five { grid-template-columns: repeat(5, 1fr); } }
 .finishes button { padding: 10px 0 8px; gap: 7px; }
 .cap {
   width: 34px; height: 13px; border-radius: 4px;
@@ -822,6 +921,17 @@ html[data-look="light"] .about-body:focus-visible, html[data-look="light"] .abou
 .cap-gold { background: linear-gradient(180deg, rgb(236, 204, 128), rgb(178, 140, 60) 55%, rgb(84, 60, 20)); }
 .cap-copper { background: linear-gradient(180deg, rgb(228, 164, 132), rgb(170, 98, 66) 55%, rgb(76, 38, 22)); }
 .cap-driftwood { background: linear-gradient(180deg, rgb(178, 168, 150), rgb(128, 118, 102) 55%, rgb(66, 59, 50)); }
+/* the awareness frames: the same three tones, and across them the band inlaid (FINISHES[...].cap.band) */
+.cap-pinkband { background: linear-gradient(180deg, transparent 34%, rgb(234, 118, 174) 34% 66%, transparent 66%), linear-gradient(180deg, rgb(112, 70, 42), rgb(70, 41, 23) 55%, rgb(30, 17, 9)); }
+.cap-goldband { background: linear-gradient(180deg, transparent 34%, rgb(220, 170, 28) 34% 66%, transparent 66%), linear-gradient(180deg, rgb(112, 70, 42), rgb(70, 41, 23) 55%, rgb(30, 17, 9)); }
+.cap-tealband { background: linear-gradient(180deg, transparent 34%, rgb(21, 145, 140) 34% 66%, transparent 66%), linear-gradient(180deg, rgb(228, 164, 132), rgb(170, 98, 66) 55%, rgb(76, 38, 22)); }
+.cap-lightblueband { background: linear-gradient(180deg, transparent 34%, rgb(116, 187, 230) 34% 66%, transparent 66%), linear-gradient(180deg, rgb(112, 70, 42), rgb(70, 41, 23) 55%, rgb(30, 17, 9)); }
+.cap-limegreenband { background: linear-gradient(180deg, transparent 34%, rgb(130, 194, 44) 34% 66%, transparent 66%), linear-gradient(180deg, rgb(112, 70, 42), rgb(70, 41, 23) 55%, rgb(30, 17, 9)); }
+.cap-darkblueband { background: linear-gradient(180deg, transparent 34%, rgb(18, 63, 134) 34% 66%, transparent 66%), linear-gradient(180deg, rgb(236, 240, 245), rgb(160, 166, 176) 55%, rgb(72, 77, 86)); }
+.cap-whiteband { background: linear-gradient(180deg, transparent 34%, rgb(236, 230, 221) 34% 66%, transparent 66%), linear-gradient(180deg, rgb(112, 70, 42), rgb(70, 41, 23) 55%, rgb(30, 17, 9)); }
+.cap-purpleband { background: linear-gradient(180deg, transparent 34%, rgb(122, 47, 174) 34% 66%, transparent 66%), linear-gradient(180deg, rgb(236, 204, 128), rgb(178, 140, 60) 55%, rgb(84, 60, 20)); }
+.cap-greyband { background: linear-gradient(180deg, transparent 34%, rgb(127, 132, 136) 34% 66%, transparent 66%), linear-gradient(180deg, rgb(112, 70, 42), rgb(70, 41, 23) 55%, rgb(30, 17, 9)); }
+.cap-blackband { background: linear-gradient(180deg, transparent 34%, rgb(25, 24, 23) 34% 66%, transparent 66%), linear-gradient(180deg, rgb(236, 240, 245), rgb(160, 166, 176) 55%, rgb(72, 77, 86)); }
 .orb-sahara {
   background:
     radial-gradient(circle at 32% 26%, rgba(255, 255, 255, 0.72), transparent 30%),
@@ -866,6 +976,56 @@ html[data-look="light"] .about-body:focus-visible, html[data-look="light"] .abou
   background:
     radial-gradient(circle at 32% 26%, rgba(255, 255, 255, 0.7), transparent 29%),
     linear-gradient(160deg, #cdb2ea, #9670c4 55%, #4d3273);
+}
+.orb-pink {
+  background:
+    radial-gradient(circle at 32% 26%, rgba(255, 255, 255, 0.8), transparent 29%),
+    linear-gradient(160deg, #f8bcd8, #ea76ae 55%, #a93f77);
+}
+.orb-gold {
+  background:
+    radial-gradient(circle at 32% 26%, rgba(255, 255, 255, 0.7), transparent 29%),
+    linear-gradient(160deg, #f8dc72, #dcaa1c 55%, #8c6610);
+}
+.orb-teal {
+  background:
+    radial-gradient(circle at 32% 26%, rgba(255, 255, 255, 0.6), transparent 29%),
+    linear-gradient(160deg, #4fc9c1, #15918c 55%, #0a4a4c);
+}
+.orb-lightblue {
+  background:
+    radial-gradient(circle at 32% 26%, rgba(255, 255, 255, 0.85), transparent 29%),
+    linear-gradient(160deg, #c4e6f9, #74bbe6 55%, #3a7fae);
+}
+.orb-limegreen {
+  background:
+    radial-gradient(circle at 32% 26%, rgba(255, 255, 255, 0.7), transparent 29%),
+    linear-gradient(160deg, #c2ea84, #82c22c 55%, #4a7718);
+}
+.orb-darkblue {
+  background:
+    radial-gradient(circle at 32% 26%, rgba(255, 255, 255, 0.5), transparent 29%),
+    linear-gradient(160deg, #2f74cc, #123f86 55%, #071c42);
+}
+.orb-white {
+  background:
+    radial-gradient(circle at 32% 26%, rgba(255, 255, 255, 0.95), transparent 29%),
+    linear-gradient(160deg, #ffffff, #ece6dd 55%, #b3a99d);
+}
+.orb-purple {
+  background:
+    radial-gradient(circle at 32% 26%, rgba(255, 255, 255, 0.6), transparent 29%),
+    linear-gradient(160deg, #b46ee0, #7a2fae 55%, #3b1459);
+}
+.orb-grey {
+  background:
+    radial-gradient(circle at 32% 26%, rgba(255, 255, 255, 0.75), transparent 29%),
+    linear-gradient(160deg, #b9bdc0, #7f8488 55%, #3e4245);
+}
+.orb-black {
+  background:
+    radial-gradient(circle at 32% 26%, rgba(255, 255, 255, 0.45), transparent 29%),
+    linear-gradient(160deg, #4b4a48, #191817 55%, #050505);
 }
 
 /* Shape (the Glass tab): the shape looked at, large, beside the shapes Tune offers, three a row,
@@ -1222,7 +1382,7 @@ html[data-look="light"] .about-link { color: var(--ink-3); }
   .sheet { bottom: 22px; border-radius: 30px; }
 }
 @media (hover: hover) {
-  .pill:hover:not([aria-checked="true"]), .chip:hover, .sands button:hover:not([aria-checked="true"]), .finishes button:hover:not([aria-checked="true"]) { background: var(--raise-2); color: var(--ink); }
+  .pill:hover:not([aria-checked="true"]), .chip:hover, .themes button:hover:not([aria-checked="true"]), .sands button:hover:not([aria-checked="true"]), .finishes button:hover:not([aria-checked="true"]) { background: var(--raise-2); color: var(--ink); }
   .act:hover:not(.primary), .icon-btn:hover, .step:hover, .stepper button:hover, .tabs button:hover, .quiet-link:hover:not([data-state="armed"]) { color: var(--ink); }
   .act.primary:hover, .cta:hover, .engine-act.primary:hover { filter: brightness(1.05); }
   .engine-act:hover:not(.primary) { background: var(--raise-2); }
@@ -1326,7 +1486,7 @@ html[data-look="light"] .sands [aria-checked="true"], html[data-look="light"] .f
 }
 html[data-look="light"] .orb { box-shadow: inset 0 -6px 10px rgba(0, 0, 0, 0.30), inset 0 0 0 1px rgba(40, 32, 20, 0.16), 0 3px 8px rgba(60, 46, 28, 0.22); }
 html[data-look="light"] .cap { box-shadow: inset 0 0 0 1px rgba(40, 32, 20, 0.14), 0 2px 6px rgba(60, 46, 28, 0.22); }
-html[data-look="light"] .shapes button[aria-checked="true"] { box-shadow: inset 0 0 0 1.5px var(--accent-text); }
+html[data-look="light"] .themes [aria-checked="true"], html[data-look="light"] .shapes button[aria-checked="true"] { box-shadow: inset 0 0 0 1.5px var(--accent-text); }
 html[data-look="light"] .shapes button.in-use b::after { background: var(--accent-text); }
 html[data-look="light"] .shape-art .bore { fill: rgba(31, 29, 26, 0.04); stroke: rgba(31, 29, 26, 0.62); }
 html[data-look="light"] .segmented.chars button[aria-checked="true"] .ic { color: var(--accent-text); }
@@ -1428,7 +1588,7 @@ html.look-fade .cap {
   box-shadow: inset 0 0 0 1px color-mix(in srgb, rgba(255, 255, 255, 0.12), rgba(40, 32, 20, 0.14) var(--lp)),
     0 calc(3px - 1px * var(--lk)) calc(8px - 2px * var(--lk)) color-mix(in srgb, rgba(0, 0, 0, 0.45), rgba(60, 46, 28, 0.22) var(--lp));
 }
-html.look-fade .shapes button[aria-checked="true"], html.look-fade #quick button.lit { box-shadow: inset 0 0 0 1.5px var(--accent-text); }
+html.look-fade .themes [aria-checked="true"], html.look-fade .shapes button[aria-checked="true"], html.look-fade #quick button.lit { box-shadow: inset 0 0 0 1.5px var(--accent-text); }
 html.look-fade .shapes button.in-use b::after { background: var(--accent-text); }
 html.look-fade .shape-art .bore { fill: color-mix(in srgb, rgba(236, 231, 223, 0.05), rgba(31, 29, 26, 0.04) var(--lp)); stroke: color-mix(in srgb, rgba(236, 231, 223, 0.62), rgba(31, 29, 26, 0.62) var(--lp)); }
 html.look-fade .segmented.chars button[aria-checked="true"] .ic, html.look-fade .quiet-link[data-state="armed"] { color: var(--accent-text); }
@@ -1489,7 +1649,7 @@ html.look-fade #toast, html.look-fade #tip {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .hud, .sheet, #scrim, #toast, .pill, .act, .sands button, .finishes button, #quick button { transition-duration: 0.01s !important; }
+  .hud, .sheet, #scrim, #toast, .pill, .act, .themes button, .sands button, .finishes button, #quick button { transition-duration: 0.01s !important; }
   .edge { transition: none; }                                 /* Tune's edges appear and go, nothing fades */
   #zoom, #t-frac { transition-duration: 0.01s !important; }   /* the glass does not grow or shrink either */
   #ambient, #app.zen #ambient { transition: background 0.9s var(--ease); }       /* ... and the glow is with it at once */
