@@ -391,6 +391,9 @@ button:focus-visible, input:focus-visible, .wheel:focus-visible {
   transition: background 0.2s, color 0.2s, transform 0.12s;
 }
 .chip:active { transform: scale(0.96); background: var(--raise-2); }
+/* A theme's name is longer than a sand's: in small letters, and on two lines where the bar has no room for one */
+.chip.theme { min-width: 0; margin-right: 8px; font-size: 12.5px; line-height: 1.15; letter-spacing: 0.01em; text-transform: none; text-align: left; }
+.chip.theme .swatch { flex: none; }
 .chip .swatch {
   width: 14px; height: 14px; border-radius: 50%;
   background: radial-gradient(circle at 34% 30%, #fff8, transparent 46%), var(--accent);
@@ -842,6 +845,27 @@ html[data-look="light"] .about-body:focus-visible, html[data-look="light"] .abou
 .edge-more .ic { position: absolute; left: 50%; bottom: -13px; width: 20px; height: 20px; margin-left: -10px; color: var(--ink-3); stroke-width: 1.7; }
 .sheet.scrolled .edge-top, .sheet.more-below .edge-more { opacity: 1; }
 
+/* The awareness themes: one line of cards that scrolls sideways, each its swatch, its name, and its colour
+   and month in words (app.js, "The awareness themes") */
+.themes {
+  position: relative; display: flex; gap: 6px;
+  overflow-x: auto; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+.themes::-webkit-scrollbar { display: none; }
+.themes button {
+  flex: none; display: flex; align-items: center; gap: 10px;
+  min-height: 56px; padding: 8px 14px 8px 10px; border-radius: 16px;
+  color: var(--ink-2); text-align: left; white-space: nowrap;
+  background: var(--raise);
+  transition: background 0.2s, box-shadow 0.25s, color 0.2s;
+}
+.themes .orb { flex: none; width: 30px; height: 30px; }
+.themes .tx { display: grid; gap: 3px; }
+.themes .nm { font-size: 14px; line-height: 1.2; color: var(--ink); }
+.themes .sm { font-size: 12px; line-height: 1.2; }
+.themes button:focus-visible { outline-offset: -3px; }     /* (the line would cut a ring drawn outside a card) */
+.themes [aria-checked="true"] { background: var(--raise-2); box-shadow: inset 0 0 0 1.5px var(--accent); }
 /* The sands: two groups of ten round swatches, five a row (four on the narrowest phones), each its name under it */
 .sands { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px 4px; }
 .sands button, .finishes button {
@@ -1358,7 +1382,7 @@ html[data-look="light"] .about-link { color: var(--ink-3); }
   .sheet { bottom: 22px; border-radius: 30px; }
 }
 @media (hover: hover) {
-  .pill:hover:not([aria-checked="true"]), .chip:hover, .sands button:hover:not([aria-checked="true"]), .finishes button:hover:not([aria-checked="true"]) { background: var(--raise-2); color: var(--ink); }
+  .pill:hover:not([aria-checked="true"]), .chip:hover, .themes button:hover:not([aria-checked="true"]), .sands button:hover:not([aria-checked="true"]), .finishes button:hover:not([aria-checked="true"]) { background: var(--raise-2); color: var(--ink); }
   .act:hover:not(.primary), .icon-btn:hover, .step:hover, .stepper button:hover, .tabs button:hover, .quiet-link:hover:not([data-state="armed"]) { color: var(--ink); }
   .act.primary:hover, .cta:hover, .engine-act.primary:hover { filter: brightness(1.05); }
   .engine-act:hover:not(.primary) { background: var(--raise-2); }
@@ -1462,7 +1486,7 @@ html[data-look="light"] .sands [aria-checked="true"], html[data-look="light"] .f
 }
 html[data-look="light"] .orb { box-shadow: inset 0 -6px 10px rgba(0, 0, 0, 0.30), inset 0 0 0 1px rgba(40, 32, 20, 0.16), 0 3px 8px rgba(60, 46, 28, 0.22); }
 html[data-look="light"] .cap { box-shadow: inset 0 0 0 1px rgba(40, 32, 20, 0.14), 0 2px 6px rgba(60, 46, 28, 0.22); }
-html[data-look="light"] .shapes button[aria-checked="true"] { box-shadow: inset 0 0 0 1.5px var(--accent-text); }
+html[data-look="light"] .themes [aria-checked="true"], html[data-look="light"] .shapes button[aria-checked="true"] { box-shadow: inset 0 0 0 1.5px var(--accent-text); }
 html[data-look="light"] .shapes button.in-use b::after { background: var(--accent-text); }
 html[data-look="light"] .shape-art .bore { fill: rgba(31, 29, 26, 0.04); stroke: rgba(31, 29, 26, 0.62); }
 html[data-look="light"] .segmented.chars button[aria-checked="true"] .ic { color: var(--accent-text); }
@@ -1564,7 +1588,7 @@ html.look-fade .cap {
   box-shadow: inset 0 0 0 1px color-mix(in srgb, rgba(255, 255, 255, 0.12), rgba(40, 32, 20, 0.14) var(--lp)),
     0 calc(3px - 1px * var(--lk)) calc(8px - 2px * var(--lk)) color-mix(in srgb, rgba(0, 0, 0, 0.45), rgba(60, 46, 28, 0.22) var(--lp));
 }
-html.look-fade .shapes button[aria-checked="true"], html.look-fade #quick button.lit { box-shadow: inset 0 0 0 1.5px var(--accent-text); }
+html.look-fade .themes [aria-checked="true"], html.look-fade .shapes button[aria-checked="true"], html.look-fade #quick button.lit { box-shadow: inset 0 0 0 1.5px var(--accent-text); }
 html.look-fade .shapes button.in-use b::after { background: var(--accent-text); }
 html.look-fade .shape-art .bore { fill: color-mix(in srgb, rgba(236, 231, 223, 0.05), rgba(31, 29, 26, 0.04) var(--lp)); stroke: color-mix(in srgb, rgba(236, 231, 223, 0.62), rgba(31, 29, 26, 0.62) var(--lp)); }
 html.look-fade .segmented.chars button[aria-checked="true"] .ic, html.look-fade .quiet-link[data-state="armed"] { color: var(--accent-text); }
@@ -1625,7 +1649,7 @@ html.look-fade #toast, html.look-fade #tip {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .hud, .sheet, #scrim, #toast, .pill, .act, .sands button, .finishes button, #quick button { transition-duration: 0.01s !important; }
+  .hud, .sheet, #scrim, #toast, .pill, .act, .themes button, .sands button, .finishes button, #quick button { transition-duration: 0.01s !important; }
   .edge { transition: none; }                                 /* Tune's edges appear and go, nothing fades */
   #zoom, #t-frac { transition-duration: 0.01s !important; }   /* the glass does not grow or shrink either */
   #ambient, #app.zen #ambient { transition: background 0.9s var(--ease); }       /* ... and the glow is with it at once */

@@ -212,6 +212,10 @@
     <div class="sheet-body">
       <!-- Sand: the sand itself (nine, one made from any colour, and the ten awareness sands), and how it feels in the hand -->
       <div id="panel-sand" class="tab-panel" role="tabpanel" aria-labelledby="tab-sand" data-tab="sand">
+        <!-- the awareness themes: one line of cards that scrolls sideways, a sand and its frame together. app.js
+             makes the cards ("The awareness themes"): their order and their words follow the month -->
+        <h3 id="themes-head">Awareness themes</h3>
+        <div id="themes" class="themes" role="radiogroup" aria-labelledby="themes-head"></div>
         <h3 id="sands-head">Colour</h3>
         <!-- one group of radios in two: the nine and Custom, then the awareness sands, folded under
              their own row until it is pressed or one of them is in the glass (app.js, "The folds"). The custom
