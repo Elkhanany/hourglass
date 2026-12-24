@@ -854,6 +854,12 @@ html[data-look="light"] .about-body:focus-visible, html[data-look="light"] .abou
   scrollbar-width: none;
 }
 .themes::-webkit-scrollbar { display: none; }
+/* (a mouse has no sideways swipe: with one, the line has a thin bar of its own to drag, in the page's quiet ink) */
+@media (hover: hover) and (pointer: fine) {
+  .themes { padding-bottom: 5px; scrollbar-width: thin; scrollbar-color: var(--ink-3) transparent; }
+  .themes::-webkit-scrollbar { display: block; height: 8px; }
+  .themes::-webkit-scrollbar-thumb { border-radius: 4px; background: var(--ink-3); }
+}
 .themes button {
   flex: none; display: flex; align-items: center; gap: 10px;
   min-height: 56px; padding: 8px 14px 8px 10px; border-radius: 16px;

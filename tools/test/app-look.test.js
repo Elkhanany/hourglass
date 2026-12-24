@@ -47,6 +47,8 @@
  *            the real-motion button and without): whole in its pill, at most two lines, clear of the button
  *            beside it, the pill 44 px wide at least, and the buttons on the screen and no further along than a
  *            sand's name puts them (#81)
+ *   BAR      with a mouse the line of theme cards has a bar of its own to drag; on a phone it has none, and
+ *            stands as high as its cards (#81)
  *   ACCENT   each of the nineteen and a custom sand chosen in Tune, in both looks: the selected pill and
  *            the Start button wear that sand's own accent, and no two of the twenty are alike (at least
  *            10 apart, CIEDE2000: 1.20.0's black sand and lapis were golds 4.3 and 6.0 from sahara's)
@@ -927,6 +929,42 @@ function pillOk(m) {
            ' px wide; the row\'s end on its side: ' + ends.join(', ') + ' ' + m.errors.slice(0, 2).join(' | ') };
 }
 
+/* ---- BAR ------------------------------------------------------------------------------------- */
+/** The line of cards in a window with a mouse (a browser of its own: the harness's pages are a phone's, and Playwright hides every scrollbar unless told not to) and on the phone. */
+async function bar(env, css) {
+  function line() {
+    var g = document.getElementById('themes'), s = getComputedStyle(g), c = g.children[0].getBoundingClientRect(), r = g.getBoundingClientRect(), was = g.scrollLeft;
+    return { fine: matchMedia('(hover: hover) and (pointer: fine)').matches, bar: g.offsetHeight - g.clientHeight, under: r.bottom - c.bottom, more: g.scrollWidth - g.clientWidth, left: was, x: r.left, y: r.bottom, w: r.width, over: s.overflowX };
+  }
+  var m = {}, routes = css ? [broken(env, 'styles.css', css)] : [];
+  var desk = await require('playwright').chromium.launch({ ignoreDefaultArgs: ['--hide-scrollbars'], args: ['--disable-webgl'] });
+  var ctx = await desk.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'block' });
+  try {
+    for (var i = 0; i < routes.length; i++) await ctx.route(routes[i].url, routes[i].handler);
+    var p = await ctx.newPage();
+    await p.goto(env.url);
+    await p.waitForFunction(function () { return window.Hourglass && document.querySelectorAll('#themes button').length === 12; });
+    await p.click('#btn-settings');
+    await tune.rest(p);
+    m.mouse = await p.evaluate(line);
+    // the bar taken by the mouse near its left end and drawn along: the line goes with it, and no card is chosen
+    await p.mouse.move(m.mouse.x + 30, m.mouse.y - Math.max(2, m.mouse.bar / 2));
+    await p.mouse.down(); await p.mouse.move(m.mouse.x + 130, m.mouse.y - 3, { steps: 5 }); await p.mouse.up();
+    await sleep(200);
+    m.drawn = (await p.evaluate(line)).left;
+    m.aware = await p.evaluate(function () { return document.querySelector('#themes [aria-checked="true"]').dataset.aware; });
+  } finally { await desk.close(); }
+  var t = await themePage(env, { routes: routes }, {});
+  try { await tune.show(t, card('none')); m.phone = await t.eval(line); } finally { await t.close(); }
+  return m;
+}
+function barOk(m) {
+  return {
+    bar: { ok: m.mouse.fine && m.mouse.more > 400 && m.mouse.bar >= 6 && m.drawn > 100 && m.aware === 'none' && !m.phone.fine && m.phone.bar === 0 && m.phone.under === 0,
+           detail: 'with a mouse the bar is ' + m.mouse.bar + ' px high, and drawn 100 px along it takes the line ' + m.drawn.toFixed(0) + ' of ' + m.mouse.more + ' px (chosen: ' + m.aware + '); on a phone ' + m.phone.bar + ' px, ' + m.phone.under + ' px under the cards' }
+  };
+}
+
 /* ---- ACCENT (1.20.1) ------------------------------------------------------------------------ */
 var CUSTOM_ACCENT = '#b5522e';             // a terracotta: a custom sand of its own, like none of the nineteen
 var ACCENT_APART = 10;                     // CIEDE2000, the least between any two sands' accents
@@ -1211,6 +1249,13 @@ function fadeSandOk(m) {
       await control('PILL: a style sheet without the longest name\'s own rule', null, function () {
         return pill(env, { routes: [broken(env, 'styles.css', swap('  [data-theme="black"] .chip.theme {', '  [data-theme="none"] .chip.theme {'))] });
       }, pillOk);
+    }
+    if (wanted('bar')) {
+      var br = barOk(await bar(env));
+      s.check('BAR: with a mouse the line of theme cards has a bar of its own that draws it along, choosing nothing; on a phone there is none and no room is taken for it', br.bar.ok, br.bar.detail);
+      await control('BAR: a style sheet that hides the bar from a mouse too', 'bar', function () {
+        return bar(env, add('.themes { scrollbar-width: none !important; } .themes::-webkit-scrollbar { display: none !important; }'));
+      }, barOk);
     }
   } catch (e) {
     s.check('the suite ran to its end', false, String(e && e.stack || e).split('\n').slice(0, 4).join(' '));
