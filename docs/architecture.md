@@ -849,9 +849,13 @@ says how it is built and what it does with the bridge so far.
   again." where a browser's copy says it is updating). That note is also
   said by the last lines of `index.html`, when `app.js` itself is missing:
   they cannot ask `bundled()`, so they test the object themselves, field
-  by field as `readNative()` does, and `check-shell` holds the two tests to
-  the same answers. A bundled page registers no service worker. The suite
-  `app-bundled` tries all of it with the object stubbed, and without it.
+  by field as `readNative()` does. So does the first script in the head of
+  `index.html` (from 1.26.1), which puts the settings the shell kept into
+  `localStorage` when the page has none there, before the look is read; a
+  save of the page's own is never written over. `check-shell` holds the
+  three tests to the same answers. A bundled page registers no service
+  worker. The suite `app-bundled` tries all of it with the object stubbed,
+  and without it.
 - **Page to shell**: messages through one handler,
   `window.webkit.messageHandlers.hourglass` (`shellPort`). `session` is
   what the glass is doing and when it will end, as wall-clock times, with
@@ -862,7 +866,8 @@ says how it is built and what it does with the bridge so far.
   `buzz()` is asked for: with a shell the page plays no haptics itself and
   lays no switch over its controls. `look` is the look in use
   (`showLook()`), `settings` the settings as the store wrote them (its
-  `onsave`).
+  `onsave`), at most one a second; what is held back goes out as the page
+  goes away, and before it loads itself again (`loadAgain()`).
 - **Shell to page, while it runs**: `window.Hourglass.shell`, made only
   with the handler. `wentAway()` and `cameBack()` run what the page runs
   when it is hidden and shown (`comeOrGo()`, which the browser's own

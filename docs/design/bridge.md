@@ -52,7 +52,8 @@ Rules that hold for all three:
   no function on `window` or `navigator` (no `navigator.vibrate`: the page
   asks for its haptics by message), and it never writes the page's storage.
   It may send the window one event, the browser's own `resize`, when the
-  safe areas have changed (section 6, the last list). It leaves nothing
+  safe areas have changed (section 6, the last list; from 1.26.1 the page
+  does not need it). It leaves nothing
   behind on the page.
 
 ## 2. Versions
@@ -140,7 +141,7 @@ What the page does with it:
     `app.js` says it when another script is missing. When `app.js` itself
     or the style sheet is, the last lines of `index.html` do, and since
     `app.js` is then not there to ask, they test `window.HourglassNative`
-    themselves, field by field as `readNative()` does. The two tests are
+    themselves, field by field as `readNative()` does. The tests are
     held to the same answers (`check-shell`).
   - **No service worker is registered**, whatever the bundle is served
     over. This is a rule of the contract: the files come with the app, and
@@ -154,7 +155,20 @@ What the page does with it:
   - **"Try again"** in that view loads the page again with or without a
     connection: the bundle answers. In a browser with no connection and no
     worker it says so and loads nothing.
-- Nothing else follows from it yet: see section 6 for what is to come.
+- **The settings come back** (from 1.26.1). When the page finds no settings
+  of its own (the key `hourglass.settings.v1` is absent from
+  `localStorage`), it puts the text of `settings` there, as it is. The
+  first script of `index.html` does this, before anything reads them: the
+  first frame is in the kept look, and `app/settings.js` then reads the
+  text as if the page had saved it, with its checks of every record.
+  - Settings of the page's own are never written over, not even damaged
+    ones.
+  - `app.js` is not there yet to ask, so that script tests the object
+    itself, field by field as `readNative()` does. `check-shell` holds it to
+    the same answers. One field wrong, and nothing is put back.
+  - Storage that cannot be read or written is left, and the page starts
+    with its defaults.
+- Nothing else follows from it: see section 6.
 
 The object is set at **every** load of the page, not once in a run of the
 app: the page may load itself again (4.5). `settings` is then the latest
@@ -163,8 +177,9 @@ user script holds the text it was made with: put a new one in its place
 when a `settings` message comes.)
 
 What the shell may assume: the page never writes to the object, and reads
-it only as it starts (at each load once in `app.js`, and once more in the last
-lines of `index.html` when the page could not start).
+it only as it starts (at each load in the first script of `index.html` and
+in `app.js`, and once more in the last lines of `index.html` when the page
+could not start).
 
 ## 4. Page to shell: messages
 
@@ -339,19 +354,22 @@ The keys are the records of `app/settings.js`: 51 of them in 1.26.0, the
 last `hintTips`, the page's own note that the first launch's tips were
 shown ([Architecture](../architecture.md) lists them). The shell keeps the text
 and hands it back, unchanged, as `HourglassNative.settings` at the next
-launch (section 3). It may read a key from it (`haptics`, `chime`,
-`muted`); it never changes it, and it never writes the page's storage.
+launch (section 3), where the page uses it if it has lost its own. The
+shell may read a key from it (`haptics`, `chime`, `muted`); it never
+changes it, and it never writes the page's storage.
 
 When it is sent: after a save that was written to the page's storage, and
 only then (a save the storage refused is not told, so the shell's copy
 stays the last that was written). The first at once; after that at most
 one a second, always the latest text (a slider saves at every step). As
-the page goes away, what was held back is sent at once. The same text is
+the page goes away, or loads itself again (4.5), what was held back is
+sent at once. The same text is
 not sent twice in one load of the page; a page that loads again sends it
 again (4.5).
 
 What the shell may assume: the last `settings` it received is what the
-page will read at its next launch.
+page will start with at its next launch, from its own storage or, if that
+was lost, from the shell.
 
 ### 4.5 The page loads itself again
 
@@ -362,6 +380,11 @@ person did, the running glass saved first:
   runs);
 - **Use this shape** in Tune's Glass tab;
 - **Try again** in Sand engine, after a start of Real sand that failed.
+
+Before it does, the page sends what it held back of the `session` and the
+`settings` (from 1.26.1), in the turn of the tap. The load begins 320 ms
+later, when the glass has faded: the shell has that long to put the new
+text into the native mode object.
 
 The web view may load it again too (after its process has ended, for
 one). For the shell every load is a launch inside one run of the app:
@@ -515,10 +538,6 @@ steps say, though the page may have run on for some seconds.
 
 Said plainly, so that nobody builds on it:
 
-- **The page does nothing with `HourglassNative.settings` yet.** It is
-  checked and kept (`nativeMode().settings`), no more. Putting the settings
-  back when the page finds none of its own is to come, and so is the
-  page's first frame in the kept look.
 - **The note of a page that could not start names nobody to write to.**
   The support address is to be added to its words once there is one: the
   place is marked `SUPPORT ADDRESS` in `app.js`'s `updating()` and in the
@@ -563,17 +582,20 @@ something dead in it, and no word of it:
   `target="_blank"`. A web view opens no new window by itself: the shell
   is asked for one (`WKUIDelegate`), opens the address in the system
   browser and gives no window. The page never leaves the app.
-- **A `resize` when the safe areas change.** The page lays its glass out
-  between the bars, and measures again only at a `resize`. The bars keep
-  clear of the safe areas (`env(safe-area-inset-*)`) by the style sheet
-  alone. A web view may give the page those areas only after its first
-  frame, and no event comes with them. The bars then move, and the glass
-  stays as large as it was without them: it lies over the clock and behind
-  the panel. So the shell runs a script at the document's end that watches
-  the border box of the element `#safe`, whose padding is the safe areas,
-  and sends the window a `resize` at each change. A `resize` too many does
-  no harm. `#safe`, its padding and the page's `resize` listener are
-  relied on by this script. `check-ios` holds them.
+- **The safe areas, whenever they come.** The page lays its glass out
+  between the bars. The bars keep clear of the safe areas
+  (`env(safe-area-inset-*)`) by the style sheet alone. A web view may give
+  the page those areas only after its first frame, and no event comes with
+  them. From 1.26.1 the page watches them itself: it watches the border box
+  of the element `#safe`, whose padding is the safe areas, and measures
+  the glass again when they change. A shell need not send anything. To
+  1.26.0 the page measured again only at a `resize`, and the glass lay over
+  the clock and behind the panel. So today's shell runs a script at the
+  document's end that watches `#safe` too and sends the window a `resize`
+  at each change. A `resize` too many does no harm. The script relies on
+  `#safe`, its padding and the page's `resize` listener, and `check-ios`
+  holds them. It is taken out once the store app carries 1.26.1 or later
+  (#145).
 
 ## 7. What only a phone can show
 
@@ -603,15 +625,22 @@ These are open until a shell runs on a phone:
   `onsave` (`app/settings.js`), `finish()` (an end already signalled) and
   `comeOrGo()` (hidden and shown). The calls are at the foot of the file,
   with the handle.
+- `index.html`: `keptSettings()`, in the first script of its head, puts the
+  settings the shell kept back. `loadAgain()` in `app.js` sends what is
+  held back before the page loads itself again, and `safeMoved()` measures
+  the glass again when the safe areas change.
 - What asks `bundled()`: `versionLine()`, the pre-flight's `updating()`,
   the worker's registration, and for the sand engine's view `engineWord()`,
   `engineAgain()` and `loadAgain()` (the page's own reload), in `app.js`; the
   last lines of `index.html` have a test of their own.
 - `tools/test/app-bridge.test.js`: the stub and the checks, each with a
-  copy of the page that must fail it; its `tips` group is a new install in
-  the shell, where the first launch's tips show.
+  copy of the page that must fail it; its `reload` group is the page's own
+  reload with a save held back, and its `tips` group a new install in the
+  shell, where the first launch's tips show.
 - `tools/test/app-bundled.test.js`: the version line, the note, the worker
   and the sand engine's view with the native mode object stubbed, and
-  without it, and a reload that is refused; `tools/test/check-shell.test.js`
-  holds the two tests of the object to the same answers
-  (`tools/test/lib/native-table.js` is the table both are tried on).
+  without it, a reload that is refused, and the settings that come back;
+  `tools/test/check-shell.test.js` holds the three tests of the object to
+  the same answers (`tools/test/lib/native-table.js` is the table they are
+  tried on). The safe areas that come late are the group `SAFE` of
+  `tools/test/app-mode.test.js`.
