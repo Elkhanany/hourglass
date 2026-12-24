@@ -251,12 +251,14 @@ fault. Look at the first step that is red.
 | Choose a simulator | the image has no iPhone of the version the leg names, or none at all; the message says which |
 | Build before the simulator starts | the build failed: the app or a test does not compile. Only the `xcode-27` leg has this step |
 | Start the simulator | the runner, not the app. Run the job again |
-| Build and test | the app or a test |
+| Build and test | the app or a test; on `xcode-27` also the simulator, if the error is that no device was found |
 
 In "Build and test" the full log is folded. Under it stand only the errors
 and one line for each test. A line with `error:` and a Swift file is the
 compiler, or a failed assertion if it also names a test. If no test line is
-there, the build failed. If a UI test failed, look at its screenshot first.
+there, the build failed; or, on `xcode-27`, where the build was done in the
+step before, xcodebuild did not reach the simulator: read the error. If a UI
+test failed, look at its screenshot first.
 
 The step "The probe's lines" shows the lines the tests print with the mark
 `HOURGLASS-PROBE`: what the web view in the simulator can do. They are for

@@ -82,8 +82,9 @@ jobs:
             test-minutes: 35
           # Xcode 27.2 is the newest release on this image; its 27.3 is a release candidate. The
           # simulator is not the newest there: iOS 27.1 has only an iPhone Duo, and one project
-          # reported that 27.2 did not start on this image. iOS 27.0 has ordinary iPhones and starts, but in December 2026 a started simulator kept the whole machine
-          # busy (github.com/actions/runner-images/issues/15553). So this leg builds first and has
+          # reported that 27.2 did not start on this image. iOS 27.0 has ordinary iPhones and
+          # starts, but in December 2026 a started simulator kept the whole machine busy
+          # (github.com/actions/runner-images/issues/15553). So this leg builds first and has
           # more time. The image keeps three versions of the simulators only: when 27.0 goes,
           # "Choose a simulator" fails and lists what is there.
           - image: xcode-27
