@@ -27,6 +27,8 @@
  *   the six finishes are the six themes' caps; the ten awareness finishes one of
  *   those each with a band inlaid, the body of its sand's swatch, that stands out
  *   on its wood or metal (#80)
+ *   the ten awareness themes: each a cancer in plain words, the sand and the frame of
+ *   one colour, and a month (#77); a month's themes take turns by the day
  *   the Sim does not know of any of it
  *
  *   node tools/test/look-unit.test.js        exits 0 when every case passes
@@ -509,6 +511,37 @@ test('the ten awareness finishes: one of the six woods and metals each, its band
   var brown = Object.assign({}, P.FINISHES.pinkband.cap, { band: [92, 56, 34] }), grey = Object.assign({}, P.FINISHES.silver.cap, { band: P.FINISHES.greyband.cap.band });
   ok(standsOff(brown) < BAND_APART && standsOff(grey) < BAND_APART, 'the controls pass: ' + standsOff(brown).toFixed(1) + ', ' + standsOff(grey).toFixed(1));
   return INLAID.map(function (w) { return w[1] + ' in ' + w[2]; }).join(', ') + '; the least apart ' + who + ' ' + least.toFixed(1) + '; a brown band in walnut ' + standsOff(brown).toFixed(1) + ' and a grey one in silver ' + standsOff(grey).toFixed(1) + ' fail';
+});
+
+// The table the owner signed off (#77; docs/design/themes.md): id, name, sand, month.
+var THEMES10 = [['breast', 'Breast cancer', 'pink', 10], ['childhood', 'Childhood cancer', 'gold', 9], ['ovarian', 'Ovarian cancer', 'teal', 9], ['prostate', 'Prostate cancer', 'lightblue', 9],
+                ['lymphoma', 'Lymphoma', 'limegreen', 9], ['colorectal', 'Colorectal cancer', 'darkblue', 3], ['lung', 'Lung cancer', 'white', 11],
+                ['pancreatic', 'Pancreatic cancer', 'purple', 11], ['brain', 'Brain cancer', 'grey', 5], ['melanoma', 'Melanoma and skin cancer', 'black', 5]];
+/** What is wrong with a way to choose the theme of the day: [] when every day of two years (2027 and the leap year 2028) has the theme it should. */
+function daysWrong(on) {
+  var out = [], turns = { 3: ['colorectal'], 5: ['brain', 'melanoma'], 9: ['childhood', 'ovarian', 'prostate', 'lymphoma'], 10: ['breast'], 11: ['lung', 'pancreatic'] };
+  for (var d = new Date(2027, 0, 1, 12); d.getFullYear() < 2029; d.setDate(d.getDate() + 1)) {
+    var t = turns[d.getMonth() + 1], want = t ? t[(d.getDate() - 1) % t.length] : '', got = on(d);
+    if (got !== want) out.push(d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate() + ' ' + got + ' for ' + want);
+  }
+  return out;
+}
+test('the ten awareness themes: the signed table, each a plain name, the sand and the frame of one colour and a month; the theme of each day of two years, a month\'s several in turn from its first day, none in a month without', function () {
+  ok(js(P.AWARENESS_ORDER) === js(THEMES10.map(function (t) { return t[0]; })) && js(Object.keys(P.AWARENESS)) === js(P.AWARENESS_ORDER), 'AWARENESS_ORDER is ' + P.AWARENESS_ORDER);
+  ok(js(THEMES10.map(function (t) { return t[2]; })) === js(P.AWARE_ORDER), 'not in the order of their sands');
+  THEMES10.forEach(function (t) {
+    ok(js(P.AWARENESS[t[0]]) === js({ id: t[0], name: t[1], sand: t[2], finish: t[2] + 'band', month: t[3] }), t[0] + ': ' + js(P.AWARENESS[t[0]]));
+    ok(P.SANDS[t[2]] && P.FINISHES[t[2] + 'band'] && P.SANDS[t[2]].name === P.FINISHES[t[2] + 'band'].name, t[0] + ': its sand and its frame are not one colour\'s');
+    ok(!P.SANDS[t[0]] && !P.FINISHES[t[0]], t[0] + ' is a sand\'s or a finish\'s id too');
+  });
+  ok(P.MONTHS.length === 12 && P.MONTHS[8] === 'September' && P.MONTHS[2] === 'March', 'MONTHS is ' + P.MONTHS);
+  ok(js(P.awarenessIn(new Date(2026, 8, 30, 23, 59))) === js(['childhood', 'ovarian', 'prostate', 'lymphoma']) && P.awarenessIn(new Date(2026, 9, 1)).join() === 'breast' && P.awarenessIn(new Date(2026, 11, 24)).length === 0, 'awarenessIn is wrong at the end of September, on 1 October or in December');
+  var bad = daysWrong(P.awarenessOn);
+  ok(!bad.length, bad.slice(0, 3).join('; ') + ' (' + bad.length + ')');
+  // controls: a month's first theme all month, and turns that begin at the month's second
+  var first = daysWrong(function (d) { return P.awarenessIn(d)[0] || ''; }).length, second = daysWrong(function (d) { var i = P.awarenessIn(d); return i.length ? i[d.getDate() % i.length] : ''; }).length;
+  ok(first > 50 && second > 100, 'the controls pass: ' + first + ', ' + second);
+  return THEMES10.map(function (t) { return t[1] + ' (' + P.SANDS[t[2]].name + ', ' + P.MONTHS[t[3] - 1] + ')'; }).join(', ') + '; the first all month is wrong on ' + first + ' days, turns from the second on ' + second;
 });
 
 test('the Sim does not know of sands or looks', function () {

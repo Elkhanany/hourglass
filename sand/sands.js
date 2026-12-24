@@ -677,6 +677,40 @@
   // of their sands (AWARE_ORDER). The six come first: finishOf stops at the first of a theme.
   var AWARE_FINISHES = AWARE_ORDER.map(function (id) { return id + 'band'; });
   var FINISH_ORDER = ['walnut', 'brass', 'silver', 'gold', 'copper', 'driftwood'].concat(AWARE_FINISHES);
+  /*
+   * The awareness themes (docs/design/themes.md): the colours by which ten cancers are known, each
+   * a sand and the frame of the same colour, with the month it is known by. `name` is the cancer in
+   * plain words; its colour in words is its sand's name, its month MONTHS[month - 1], and the three
+   * are shown together, so that no theme is told by its colour alone. The order is AWARE_ORDER's.
+   */
+  var AWARENESS = {
+    breast: { id: 'breast', name: 'Breast cancer', sand: 'pink', finish: 'pinkband', month: 10 },
+    childhood: { id: 'childhood', name: 'Childhood cancer', sand: 'gold', finish: 'goldband', month: 9 },
+    ovarian: { id: 'ovarian', name: 'Ovarian cancer', sand: 'teal', finish: 'tealband', month: 9 },
+    prostate: { id: 'prostate', name: 'Prostate cancer', sand: 'lightblue', finish: 'lightblueband', month: 9 },
+    lymphoma: { id: 'lymphoma', name: 'Lymphoma', sand: 'limegreen', finish: 'limegreenband', month: 9 },
+    colorectal: { id: 'colorectal', name: 'Colorectal cancer', sand: 'darkblue', finish: 'darkblueband', month: 3 },
+    lung: { id: 'lung', name: 'Lung cancer', sand: 'white', finish: 'whiteband', month: 11 },
+    pancreatic: { id: 'pancreatic', name: 'Pancreatic cancer', sand: 'purple', finish: 'purpleband', month: 11 },
+    brain: { id: 'brain', name: 'Brain cancer', sand: 'grey', finish: 'greyband', month: 5 },
+    melanoma: { id: 'melanoma', name: 'Melanoma and skin cancer', sand: 'black', finish: 'blackband', month: 5 }
+  };
+  var AWARENESS_ORDER = ['breast', 'childhood', 'ovarian', 'prostate', 'lymphoma', 'colorectal', 'lung', 'pancreatic', 'brain', 'melanoma'];
+  var MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  /** The themes of the month of `date`, by the device's own calendar, in the order above: [] in a month without one. */
+  function awarenessIn(date) {
+    var m = date.getMonth() + 1;
+    return AWARENESS_ORDER.filter(function (id) { return AWARENESS[id].month === m; });
+  }
+  /**
+   * The theme of the day ("This month"): the month's one, or, where a month has several, one a day in
+   * turn from the first of the month (in September the 1st is childhood's, the 2nd ovarian's, the 3rd
+   * prostate's, the 4th lymphoma's, the 5th childhood's again). '' in a month without one.
+   */
+  function awarenessOn(date) {
+    var ids = awarenessIn(date);
+    return ids.length ? ids[(date.getDate() - 1) % ids.length] : '';
+  }
   /** The finish a theme's own caps are: finishOf('lapis') is 'gold'. Null for what is no theme. */
   function finishOf(themeId) {
     for (var i = 0; i < FINISH_ORDER.length; i++) if (FINISHES[FINISH_ORDER[i]].theme === themeId) return FINISH_ORDER[i];
@@ -967,6 +1001,7 @@
   _.hash01 = hash01; _.hsl = hsl; _.rgba = rgba; _.mix = mix; P.finishOf = finishOf; P.THEMES = THEMES;
   P.SANDS = SANDS; P.SAND_ORDER = SAND_ORDER; P.AWARE_ORDER = AWARE_ORDER; P.FINISHES = FINISHES; P.FINISH_ORDER = FINISH_ORDER;
   P.AWARE_FINISHES = AWARE_FINISHES;
+  P.AWARENESS = AWARENESS; P.AWARENESS_ORDER = AWARENESS_ORDER; P.MONTHS = MONTHS; P.awarenessIn = awarenessIn; P.awarenessOn = awarenessOn;
   P.customSand = customSand; P.KEY_LIGHT = KEY_LIGHT; P.SUNLIT = SUNLIT;
   _.loaded = 'sand/sands.js';
 })(typeof window !== 'undefined' ? window : globalThis);
