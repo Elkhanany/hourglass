@@ -115,7 +115,7 @@ window.HourglassNative = Object.freeze({
 
 What the page does with it:
 
-- It reads the object once, as `app.js` starts, and checks every field
+- `app.js` reads the object once, as it starts, and checks every field
   (`readNative()`). One field of the wrong type or out of its form, a
   getter that throws, or a value that is no plain object, and the whole
   object counts as not there: the page is then the web app. A damaged

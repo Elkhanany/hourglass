@@ -205,7 +205,7 @@ page's first frame, and sends no event then. The page has laid its glass out
 without them. To 1.26.0 the glass would stay too large and lie over the
 clock. From 1.26.1 the page watches the safe areas itself. The shell still
 has its own help from before, which does no harm beside the page's: at
-the document's end the shell therefore runs a second script
+the document's end it runs a second script
 (`Bridge.watchSafeAreas`). It watches the page's element `#safe`, whose
 padding is the safe areas, and sends the page a `resize` at each change. The
 page then measures again. `BridgeTests` looks in the app's own web view

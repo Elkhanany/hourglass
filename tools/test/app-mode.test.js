@@ -1712,7 +1712,7 @@ async function pillsCase(s, env) {
 }
 
 /* ---- the safe areas that come after the first layout, with no resize (1.26.1) -------------- */
-/** Before the page's scripts: every resize event is counted, and every layout of the glass. */
+/** Before the page's scripts: every resize event is counted. */
 function countResizes() {
   window.__resizes = 0;
   function one() { window.__resizes++; }
