@@ -8,9 +8,9 @@ enum PageCall: Equatable {
     case cameBack
     /// An interruption of the sound has ended. Not called yet: #100 listens for it.
     case interruptionEnded
-    /// A Home Screen quick action, with the app open. Not called yet: #99.
+    /// A Home Screen quick action, with the app open.
     case quickAction(durationMs: Int)
-    /// The shell has signalled this end itself. Not called yet: EndSignal has nothing to tell before #95.
+    /// The shell has signalled this end itself, with a notification.
     case endSignalled(at: Int)
 
     /// The call as JavaScript, guarded: the page may not have started.

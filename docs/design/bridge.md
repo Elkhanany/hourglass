@@ -50,11 +50,8 @@ Rules that hold for all three:
   read whether the handler is there or not. A shell sets both.
 - **The shell adds nothing else to the page.** One object and one handler:
   no function on `window` or `navigator` (no `navigator.vibrate`: the page
-  asks for its haptics by message), and it never writes the page's storage.
-  It may send the window one event, the browser's own `resize`, when the
-  safe areas have changed (section 6, the last list; from 1.26.1 the page
-  does not need it). It leaves nothing
-  behind on the page.
+  asks for its haptics by message), no event of its own, and it never writes
+  the page's storage. It leaves nothing behind on the page.
 
 ## 2. Versions
 
@@ -465,7 +462,9 @@ pattern), the length rounded to a whole second, and leaves it waiting for
 **Start**, whatever the glass was
 doing: what a launch at `./?t=<seconds>` gives, which is how a quick
 action opens the app when it is not running. Anything but a number in
-that range is refused, and the glass is left as it is.
+that range is refused, and the glass is left as it is. The shell takes `null`
+or an error in answer to this call to mean that no page runs, and loads the
+page at `./?t=<seconds>` instead.
 
 ### 5.5 `endSignalled(at)`
 
@@ -528,11 +527,20 @@ as E comes, with the page alive, chooses one of the two:
   `endSignalled(E)` in the last 2 s before E, not sooner (sooner is
   refused). The page is then silent for that end.
 
+Today's shell takes the second. It does not keep the app running, but the
+page may run on for some seconds. If the shell still runs then, it calls
+`endSignalled(E)` one second before E and leaves its notification up, also if
+the person comes back within that second. On a return within the second after
+E it leaves it up too, for it may still be on its way.
+
 For the earlier ends in `phases` there is only the first way: the page
 rings its soft bowl at each phase's end that it finds as it happens, and
 no call silences that. A shell that keeps the page running schedules
 nothing for them. A shell whose page was stopped before E does as the
-steps say, though the page may have run on for some seconds.
+steps say, though the page may have run on for some seconds. Today's shell
+schedules the phase ends when the app goes away. One that falls in the few
+seconds in which the page still runs may have both its soft bowl and its
+notification.
 
 ## 6. What is not in the contract yet
 
@@ -588,14 +596,10 @@ something dead in it, and no word of it:
   the page those areas only after its first frame, and no event comes with
   them. From 1.26.1 the page watches them itself: it watches the border box
   of the element `#safe`, whose padding is the safe areas, and measures
-  the glass again when they change. A shell need not send anything. To
-  1.26.0 the page measured again only at a `resize`, and the glass lay over
-  the clock and behind the panel. So today's shell runs a script at the
-  document's end that watches `#safe` too and sends the window a `resize`
-  at each change. A `resize` too many does no harm. The script relies on
-  `#safe`, its padding and the page's `resize` listener, and `check-ios`
-  holds them. It is taken out once the store app carries 1.26.1 or later
-  (#145).
+  the glass again when they change. The shell sends nothing for it, and need
+  only let the web view fill the screen. To 1.26.0 the page measured again
+  only at a `resize`, and the glass lay over the clock and behind the panel:
+  a store build must carry web release 1.26.1 or later (#145).
 
 ## 7. What only a phone can show
 

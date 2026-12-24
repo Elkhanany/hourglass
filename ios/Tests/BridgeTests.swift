@@ -19,23 +19,45 @@ final class BridgeTests: XCTestCase {
         let bridge = Bridge(settings: SettingsMirror(defaults: defaults))
         let controller = WKUserContentController()
         bridge.install(on: controller)
-        XCTAssertEqual(controller.userScripts.count, 2)
+        XCTAssertEqual(controller.userScripts.count, 1)
         let first = try XCTUnwrap(controller.userScripts.first)
         XCTAssertEqual(first.injectionTime, .atDocumentStart)
         XCTAssertTrue(first.isForMainFrameOnly)
         XCTAssertTrue(first.source.hasPrefix("window.HourglassNative = Object.freeze({"), first.source)
         XCTAssertFalse(first.source.contains("sahara"), first.source)
-        let last = try XCTUnwrap(controller.userScripts.last)
-        XCTAssertEqual(last.source, Bridge.watchSafeAreas)
-        XCTAssertEqual(last.injectionTime, .atDocumentEnd, "#safe is not there before the document's end")
-        XCTAssertTrue(last.isForMainFrameOnly)
 
         bridge.take(.settings(json: "{\"theme\":\"sahara\"}"))
         XCTAssertEqual(bridge.settings.kept, "{\"theme\":\"sahara\"}")
-        XCTAssertEqual(controller.userScripts.count, 2, "the old scripts must go")
+        XCTAssertEqual(controller.userScripts.count, 1, "the old script must go")
         XCTAssertEqual(controller.userScripts.first?.injectionTime, .atDocumentStart)
         XCTAssertTrue(controller.userScripts.first?.source.contains("sahara") == true, "the next load is not given the settings")
-        XCTAssertEqual(controller.userScripts.last?.source, Bridge.watchSafeAreas, "the next load does not watch the safe areas")
+    }
+
+    /// The end's notification stands in for the page's haptic too: the buzz for an end that was signalled
+    /// while the app was away is left out, also if it comes only now. Back before the end, it is played.
+    @MainActor
+    func testAnEndSignalledWhileAwayIsNotFeltOnTheWayBack() throws {
+        let suite = "hourglass-bridge-tests"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let start = 1_798_024_412_000, end = 1_798_024_472_000
+        let buzz = PageMessage.buzz(pattern: [16, 110, 16, 110, 42], endAt: end + 1)
+
+        for (back, played) in [(end + 5000, [HapticPattern.Kind]()), (end - 5000, [HapticPattern.Kind.success])] {
+            let clock = Clock(start), taps = Taps()
+            let signal = EndSignal(notifier: Yes(), now: { clock.now }, later: { _, _ in })
+            let bridge = Bridge(settings: SettingsMirror(defaults: defaults), endSignal: signal, haptics: Haptics(player: taps))
+            let message: [String: Any] = ["at": start, "state": "running", "held": false, "durationMs": 60_000, "rounds": 1,
+                                          "remainingMs": 60_000, "endsAt": end, "phases": [Any]()]
+            bridge.take(.session(try XCTUnwrap(GlassSession(message: message))))
+            var isDone = false
+            bridge.wentAway { isDone = true }
+            XCTAssertTrue(isDone, "the app's time in the background must be given back")
+            clock.now = back
+            bridge.cameBack()
+            bridge.take(buzz)
+            XCTAssertEqual(taps.played, played, "back \(back - end) ms after the end")
+        }
     }
 
     // MARK: In the app
@@ -72,6 +94,61 @@ final class BridgeTests: XCTestCase {
         XCTAssertEqual(taken as? Bool, true, "the page did not take cameBack(): \(taken)")
     }
 
+    /// The page is told of an end that the shell signalled, or it would ring it too: on the way back and
+    /// before cameBack(), and, while the page may still run, in the last second before the end. For this
+    /// the app's own web view is given to a bridge of the test's, with a clock of its own and nothing of
+    /// the system's, and the page's functions are changed for some that write down their calls. That can
+    /// only be done once the page has started, for it sets them itself.
+    @MainActor
+    func testThePageIsToldOfAnEndThatWasSignalled() throws {
+        let shell = try XCTUnwrap(waitFor(60) { self.appsShell() }, "the app shows no WebShell")
+        _ = try XCTUnwrap(waitFor(150) { shell.bridge.endSignal.latest }, "the page has told no session after 150 s")
+        let suite = "hourglass-bridge-tests"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        defer { _ = try? TestPage.run(BridgeTests.stopWritingDown, in: shell.webView, seconds: 30) }
+        _ = try TestPage.run(BridgeTests.writeDownTheCalls, in: shell.webView, seconds: 30)
+
+        let start = 1_798_024_412_000, end = 1_798_024_472_000
+        let message: [String: Any] = ["at": start, "state": "running", "held": false, "durationMs": 60_000, "rounds": 1,
+                                      "remainingMs": 60_000, "endsAt": end, "phases": [Any]()]
+        let session = try XCTUnwrap(GlassSession(message: message))
+        /// A bridge that has gone away with the glass running, and its clock.
+        func away() -> (Bridge, Clock) {
+            let clock = Clock(start)
+            let signal = EndSignal(notifier: Yes(), now: { clock.now }, later: { _, work in clock.putOff.append(work) })
+            let bridge = Bridge(settings: SettingsMirror(defaults: defaults), endSignal: signal, haptics: Haptics(player: Taps()))
+            bridge.webView = shell.webView
+            bridge.take(.session(session))
+            let gone = expectation(description: "the page has answered wentAway()")
+            bridge.wentAway { gone.fulfill() }
+            wait(for: [gone], timeout: 60)
+            return (bridge, clock)
+        }
+
+        // Back after the end, the app having been stopped meanwhile.
+        let (late, lateClock) = away()
+        lateClock.now = end + 5000
+        late.cameBack()
+        XCTAssertEqual(try callsWrittenDown(in: shell.webView), ["wentAway", "endSignalled \(end)", "cameBack"], "back after the end")
+
+        // Still running a second before the end: told then, with nobody back.
+        let (near, nearClock) = away()
+        XCTAssertEqual(try callsWrittenDown(in: shell.webView), ["wentAway"], "long before the end")
+        nearClock.now = end - 1000
+        nearClock.putOff.forEach { $0() }
+        XCTAssertEqual(try callsWrittenDown(in: shell.webView), ["endSignalled \(end)"], "a second before the end")
+        near.cameBack()
+
+        // Back long before the end: the page rings it itself.
+        _ = try callsWrittenDown(in: shell.webView)
+        let (early, earlyClock) = away()
+        earlyClock.now = end - 30_000
+        early.cameBack()
+        XCTAssertEqual(try callsWrittenDown(in: shell.webView), ["wentAway", "cameBack"], "back before the end")
+    }
+
     /// What the shell keeps is the text the page wrote to its own storage. The page tells it at most
     /// once a second, so it is looked at until the two are the same.
     @MainActor
@@ -93,7 +170,7 @@ final class BridgeTests: XCTestCase {
 
     /// The glass stands between the top bar and the panel, whenever the safe areas came. The web view
     /// gives them to the page after its first frame; laid out without them, the glass is too large and
-    /// lies over the clock and behind the panel until the page is told to measure again.
+    /// lies over the clock and behind the panel until the page measures again, which it does by itself.
     @MainActor
     func testTheGlassStandsBetweenTheBars() throws {
         let shell = try XCTUnwrap(waitFor(60) { self.appsShell() }, "the app shows no WebShell")
@@ -115,11 +192,12 @@ final class BridgeTests: XCTestCase {
         XCTAssertTrue(fits(seen), "the glass is not between the bars: " + told)
     }
 
-    /// The glass follows a change of the safe areas while the web view keeps its size. This shows the
-    /// shell's script at work (Bridge.watchSafeAreas), whenever the areas came at the launch: they are
-    /// made larger here, more at the top than at the bottom, so that a glass that stays where it was
-    /// does not fit. The page's resize events are counted, those the browser made apart from those a
-    /// script sent; the page itself sends none. Whether the browser sends one too is only logged.
+    /// The glass follows a change of the safe areas while the web view keeps its size, and no resize
+    /// event is needed for it. This shows the page's own watch of #safe at work (safeMoved() in app.js,
+    /// #145), whenever the areas came at the launch: they are made larger here, more at the top than at
+    /// the bottom, so that a glass that stays where it was does not fit. The page measures again at a
+    /// resize too, so there must have been none, from the browser or from a script: neither on window
+    /// nor on visualViewport. That the count would have seen one is tried at the end.
     @MainActor
     func testTheSafeAreasChangeAndTheGlassFollows() throws {
         let shell = try XCTUnwrap(waitFor(60) { self.appsShell() }, "the app shows no WebShell")
@@ -152,11 +230,13 @@ final class BridgeTests: XCTestCase {
         if came { after = try settled(in: webView, top: top + 30, bottom: bottom + 20) }
         let countedAfter = try numbers(BridgeTests.counted, in: webView)
         let sent = count("sent", countedBefore, countedAfter)
+        let made = count("made", countedBefore, countedAfter)
+        let viewport = count("viewport", countedBefore, countedAfter)
         let told = "before: " + words(before) + ", " + size(countedBefore)
             + " | after: " + words(after) + ", " + size(countedAfter)
-            + " | resize events after the change: \(sent) sent by a script"
-            + ", \(count("made", countedBefore, countedAfter)) made by the browser on window"
-            + ", \(count("viewport", countedBefore, countedAfter)) on visualViewport"
+            + " | resize events after the change (none is needed): \(sent) sent by a script"
+            + ", \(made) made by the browser on window"
+            + ", \(viewport) on visualViewport"
         probe("safe areas changed: " + told)
 
         guard came else {
@@ -164,10 +244,70 @@ final class BridgeTests: XCTestCase {
             return
         }
         XCTAssertTrue(fits(after), "the glass did not follow the safe areas: " + told)
-        XCTAssertGreaterThan(sent, 0, "the shell's script sent no resize: " + told)
+        XCTAssertEqual(sent, 0, "a script sent the window a resize, so the page's own watch is not shown: " + told)
+        XCTAssertEqual(made, 0, "the browser sent the window a resize, so the page's own watch is not shown: " + told)
+        XCTAssertEqual(viewport, 0, "visualViewport had a resize, so the page's own watch is not shown: " + told)
+
+        // A count that sees nothing would say 0 too: one resize sent here on each must be counted, once.
+        let tried = try numbers(BridgeTests.sendOneOfEach, in: webView)
+        XCTAssertEqual(count("sent", countedAfter, tried), 1, "the count does not see a resize on window")
+        XCTAssertEqual(count("viewport", countedAfter, tried), 1, "the count does not see a resize on visualViewport")
     }
 
     // MARK: Helpers
+
+    /// The test's own clock, and the work put off by it.
+    @MainActor
+    private final class Clock {
+        var now: Int
+        var putOff: [@MainActor @Sendable () -> Void] = []
+        init(_ now: Int) { self.now = now }
+    }
+
+    /// The phone's haptics, as a list.
+    @MainActor
+    private final class Taps: HapticPlayer {
+        let isActive = true
+        var played: [HapticPattern.Kind] = []
+        func prepare(_ kind: HapticPattern.Kind) {}
+        func play(_ kind: HapticPattern.Kind) { played.append(kind) }
+    }
+
+    /// The system's notifications, allowed and always taken.
+    @MainActor
+    private final class Yes: EndNotifying {
+        func ask() {}
+        func mayNotify(_ then: @escaping @MainActor @Sendable (Bool) -> Void) { then(true) }
+        func schedule(_ notices: [EndNotice], _ then: @escaping @MainActor @Sendable (Bool) -> Void) { then(true) }
+        func withdraw() {}
+        func takeBack(keepingTheEnd: Bool) {}
+    }
+
+    /// Puts functions that write down their calls in the place of the page's own (window.Hourglass.shell).
+    private static let writeDownTheCalls = """
+        const page = window.Hourglass, own = page.shell, calls = [], written = {};
+        Object.keys(own).forEach(function (name) {
+          written[name] = function () { calls.push([name].concat(Array.from(arguments)).join(' ')); return true; };
+        });
+        window.hourglassCalls = { own: own, calls: calls };
+        page.shell = written;
+        return true;
+        """
+
+    private static let stopWritingDown = """
+        const kept = window.hourglassCalls;
+        if (!kept) return false;
+        window.Hourglass.shell = kept.own;
+        delete window.hourglassCalls;
+        return true;
+        """
+
+    /// The calls since the last look. (The page takes the shell's calls and this in the order they are made.)
+    @MainActor
+    private func callsWrittenDown(in webView: WKWebView) throws -> [String] {
+        let answer = try TestPage.run("return window.hourglassCalls.calls.splice(0);", in: webView, seconds: 30)
+        return try XCTUnwrap(answer as? [String], "\(answer)")
+    }
 
     /// The page's safe areas (the padding of #safe), the room between its bars and the box of its glass.
     private static let boxes = """
@@ -198,6 +338,14 @@ final class BridgeTests: XCTestCase {
     private static let counted = """
         const seen = window.hourglassResizes;
         return { sent: seen.sent, made: seen.made, viewport: seen.viewport, width: innerWidth, height: innerHeight };
+        """
+
+    /// One resize on window and one on visualViewport. The listeners have run when dispatchEvent returns.
+    private static let sendOneOfEach = """
+        const seen = window.hourglassResizes;
+        window.dispatchEvent(new Event('resize'));
+        if (window.visualViewport) window.visualViewport.dispatchEvent(new Event('resize'));
+        return { sent: seen.sent, made: seen.made, viewport: seen.viewport };
         """
 
     private static let stopCounting = """

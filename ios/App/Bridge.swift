@@ -2,28 +2,15 @@ import Foundation
 import WebKit
 
 /// The shell's half of the bridge (docs/design/bridge.md): the native mode object set before the
-/// page's scripts, the one message handler, the calls into the page, and the word that its safe areas
-/// have changed.
+/// page's scripts, the one message handler, and the calls into the page.
 @MainActor
 final class Bridge: NSObject, WKScriptMessageHandler {
     /// The name the page looks for: window.webkit.messageHandlers.hourglass.
     static let handlerName = "hourglass"
 
-    /// Tells the page to measure again when its safe areas change. The web view gives them to a page
-    /// only after that page's first frame, and sends no event then (WebKit bug 191872): the page has
-    /// laid its glass out without them by that time, over the clock and behind the panel. #safe holds
-    /// them as its padding and is 0 by 0 without it, so its border box is what is watched.
-    static let watchSafeAreas = """
-        (function () {
-          var safe = document.getElementById('safe');
-          if (!safe || !window.ResizeObserver) return;
-          new ResizeObserver(function () { window.dispatchEvent(new Event('resize')); }).observe(safe, { box: 'border-box' });
-        })();
-        """
-
     let settings: SettingsMirror
-    let endSignal = EndSignal()
-    let haptics = Haptics()
+    let endSignal: EndSignal
+    let haptics: Haptics
 
     /// Called with each look the page tells.
     var onLook: ((Look) -> Void)?
@@ -34,30 +21,31 @@ final class Bridge: NSObject, WKScriptMessageHandler {
     private weak var controller: WKUserContentController?
     private var isAway = false
 
-    init(settings: SettingsMirror) {
+    /// The end's signal and the haptics are the app's own unless a test gives others.
+    init(settings: SettingsMirror, endSignal: EndSignal? = nil, haptics: Haptics? = nil) {
+        let signal = endSignal ?? EndSignal()
         self.settings = settings
+        self.endSignal = signal
+        self.haptics = haptics ?? Haptics()
         super.init()
+        signal.onEndNear = { [weak self] at in self?.call(.endSignalled(at: at)) }
     }
 
     /// Sets the object and the handler on a web view's content controller, before its first load.
     func install(on controller: WKUserContentController) {
         self.controller = controller
         controller.add(self, name: Bridge.handlerName)
-        setUserScripts()
+        setNativeMode()
     }
 
-    /// The two scripts the shell runs at every load: the one that sets window.HourglassNative, before
-    /// the page's own, and the one that watches the safe areas, once the document is there. A user
-    /// script holds the text it was made with, so a new one takes its place when the settings change:
-    /// the page may load itself again, and is then given the latest. (The old ones can only be taken
-    /// away all together, so both are added again.)
-    private func setUserScripts() {
+    /// The script that sets window.HourglassNative at every load. A user script holds the text it
+    /// was made with, so a new one takes its place when the settings change: the page may load
+    /// itself again, and is then given the latest. (It is the only user script the shell has.)
+    private func setNativeMode() {
         guard let controller = controller else { return }
         controller.removeAllUserScripts()
-        if let source = NativeMode.current(settings: settings.kept).script {
-            controller.addUserScript(WKUserScript(source: source, injectionTime: .atDocumentStart, forMainFrameOnly: true))
-        }
-        controller.addUserScript(WKUserScript(source: Bridge.watchSafeAreas, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
+        guard let source = NativeMode.current(settings: settings.kept).script else { return }
+        controller.addUserScript(WKUserScript(source: source, injectionTime: .atDocumentStart, forMainFrameOnly: true))
     }
 
     // MARK: Page to shell
@@ -78,27 +66,46 @@ final class Bridge: NSObject, WKScriptMessageHandler {
             onLook?(look)
         case .settings(let json):
             settings.keep(json)
-            setUserScripts()
+            setNativeMode()
         }
     }
 
     // MARK: Shell to page
 
-    /// The app went to the background. `done` is called once the page has answered, or could not.
-    func wentAway(done: @escaping () -> Void) {
+    /// The app went to the background. `done` is called once the page has answered, or could not, and
+    /// the system has the end's notifications.
+    func wentAway(done: @escaping @MainActor @Sendable () -> Void) {
         isAway = true
         call(.wentAway) { [weak self] in
             // (the page's last messages were posted before the call returned)
-            if let self = self, self.isAway { self.endSignal.wentAway() }
-            done()
+            if let self = self, self.isAway {
+                self.endSignal.wentAway(done: done)
+            } else {
+                done()
+            }
         }
     }
 
     /// The app is active again. An end the shell signalled is told first (bridge design 5.2).
     func cameBack() {
         isAway = false
-        if let at = endSignal.cameBack() { call(.endSignalled(at: at)) }
+        if let at = endSignal.cameBack() {
+            haptics.endSignalled(at: at)
+            call(.endSignalled(at: at))
+        }
         call(.cameBack)
+    }
+
+    /// A Home Screen quick action, with the app open. `heard` is told whether a page was there to answer.
+    func quickAction(durationMs: Int, heard: @escaping @MainActor @Sendable (Bool) -> Void) {
+        guard let webView = webView else {
+            heard(false)
+            return
+        }
+        let call = PageCall.quickAction(durationMs: durationMs)
+        webView.evaluateJavaScript(call.script) { answer, _ in
+            heard((answer as? Bool) != nil)   // (true or false from the page; null or an error without one)
+        }
     }
 
     /// Runs a call in the page. Nobody waits for its result.

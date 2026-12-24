@@ -17,7 +17,7 @@ first compiler that sees them against the iOS SDK is the macOS runner of the
 pull-request job (#94). It has compiled them, and the page runs in the
 simulator there, with the classic sand ([Tests](testing.md) has what that
 simulator's web view can do). What only a phone can show is listed in the
-bridge's section 7.
+bridge's section 7, and for the notifications at the foot of this page.
 
 ## The files
 
@@ -25,31 +25,39 @@ bridge's section 7.
 ios/project.json            the project, an XcodeGen spec written as JSON; Info.plist's keys are in it
 ios/App/                    the app
   AppDelegate.swift         the entry
-  SceneDelegate.swift       the one scene and its window; going away and coming back
+  SceneDelegate.swift       the one scene and its window; going away and coming back; the quick actions
   WebShell.swift            the one screen: the web view, the status bar, links out, reloads
   Origin.swift              the origin, and where an address may go
   WebFiles.swift            which file and which content type a request gets: plain functions
   BundleSchemeHandler.swift hands those answers to the web view
-  Bridge.swift              the native mode object, the message handler, the calls, the safe areas' script
+  Bridge.swift              the native mode object, the message handler, the calls
   NativeMode.swift          window.HourglassNative as a script
   PageMessage.swift         a message from the page, read and checked
   GlassSession.swift        the `session` message
   PageCall.swift            the calls into the page, as scripts
+  QuickAction.swift         the Home Screen quick actions: which glass an item names, and the page's address with it
   Look.swift                the `look` message, and the status bar and colours it gives
   SettingsMirror.swift      the shell's copy of the settings, in UserDefaults
   ReloadGuard.swift         three reloads within a minute, and no more
   StoppedNote.swift         the native note with "Try again"
-  EndSignal.swift           a stub: #95 fills it
-  Haptics.swift             a stub: #97 fills it
+  EndSchedule.swift         from the page's last session to the list of notifications: a plain function
+  EndSignal.swift           when they are put up and taken back, and which end was signalled
+  EndNotifications.swift    the system's side: the permission, the requests, taking them back
+  HapticPattern.swift       what a haptic pattern becomes: plain values, no Apple framework
+  Haptics.swift             plays the `buzz` message with the system's feedback generators
   PrivacyInfo.xcprivacy     the privacy manifest
   Assets.xcassets           the launch screen's colour
+  Sounds/bowl.wav           the bowl at the end of a glass, for the notification (#70)
+  Sounds/bowl-soft.wav      the soft bowl at the end of a phase of a sequence
 ios/Tests/                  the unit tests, target HourglassTests, run inside the app
 ios/UITests/                the UI tests, target HourglassUITests
+ios/SystemTests/            the tests that need the permission for notifications, target HourglassSystemTests, run last
 ios/build/                  not in git: the staged files, Version.xcconfig, Info.plist
 ios/Hourglass.xcodeproj     not in git: XcodeGen writes it
 ```
 
-In the built app the staged files are the folder `web`, their tree kept.
+In the built app the staged files are the folder `web`, their tree kept. The
+two sound files lie at the app's root, where the system looks for them.
 
 ## What is fixed
 
@@ -78,7 +86,10 @@ In the built app the staged files are the folder `web`, their tree kept.
   look too, and so is the web view's background until the page has told its
   look.
 - **`Info.plist` is written by XcodeGen** from the spec's `info.properties`.
-  It has no `NSAppTransportSecurity` and no `UIBackgroundModes`.
+  It has no `NSAppTransportSecurity` and no `UIBackgroundModes`. Local
+  notifications need no key there.
+- **Four Apple frameworks**: Foundation, UIKit, WebKit, and UserNotifications
+  for the end of a glass (#95). `check-ios` holds the list.
 - **Nothing in the repository names a real bundle identifier or a team.** The
   version, the build and the identifier come from `ios/build/Version.xcconfig`,
   which the staging step writes. The version is the web release's
@@ -91,7 +102,21 @@ In the built app the staged files are the folder `web`, their tree kept.
 - **The privacy manifest names only what the code calls**: `UserDefaults`,
   with the reason `CA92.1`. The reload guard reads the date, not the time
   since the phone started, which would need a reason of its own. Look at the
-  manifest again after every change of the Swift code.
+  manifest again after every change of the Swift code. Local notifications,
+  the haptics and the quick actions need no reason.
+- **The bowl is also two sound files** (#70). A notification can only play a
+  file that is in the app, so `tools/render-bowl.js` renders the bowl from
+  the app's own engine in headless Chromium: the default character,
+  Headphones off, an uncracked glass, the bowl at its own level. `bowl.wav`
+  lasts 8.9 s and `bowl-soft.wav` 7.2 s, as long as the bowl rings and the
+  room after it. Both are 48 kHz stereo, 16-bit PCM, faded to zero over the
+  last second, with the peak 1 dB under full scale; together they are 3.1 MB.
+  There is one bowl for everyone: the files do not follow the chosen sound
+  character, Tune's Bowl level or a cracked glass. In the app the soft bowl
+  is 4.6 dB quieter than the other; in the files both are as high, because
+  the phone decides how loud a notification is. The tool is run by hand, two
+  runs on one machine give the same bytes, and `check-ios` holds the files to
+  the hashes it prints.
 
 ## Building it on a Mac
 
@@ -139,7 +164,23 @@ ever.
 run's number as the build number, installs XcodeGen and generates the project.
 Then it picks an iPhone simulator of the newest iOS on the image, starts it,
 and runs `xcodebuild test` with code signing off: the unit tests, then the UI
-tests.
+tests, then the system tests.
+
+**The question about notifications.** The order of the tests is part of what
+they show, and `check-ios` holds it. The simulator is new, so nobody has been
+asked on it. The unit tests ask nobody, and one of them holds that nobody has
+been asked. The smoke test starts the first glass. The system's question must
+come then, and not before the tap, or the test fails. It is answered with
+"Allow". The system tests come last and need that answer: they hand
+notifications to the system and look whether they are taken back.
+
+The job says that its simulator is new. It sets the environment variable
+`TEST_RUNNER_HOURGLASS_FRESH` to 1, and `xcodebuild` hands it to the tests as
+`HOURGLASS_FRESH`. Without it, on your own Mac for one, the smoke test passes
+whether the question comes or not, and the system tests are skipped where
+notifications are not allowed. The variable's way to the tests is not proven
+until a run shows it: the smoke test writes what it was told in a probe line,
+and the job warns if that was "no".
 
 **It needs no secret.** The app is not signed, so there is no certificate and
 no key. The job can only read the repository, and it runs only GitHub's own
@@ -182,7 +223,11 @@ there, the build failed. If a UI test failed, look at its screenshot first.
 
 The step "The probe's lines" shows the lines the tests print with the mark
 `HOURGLASS-PROBE`: what the web view in the simulator can do. They are for
-reading, and do not make the job fail.
+reading, and do not make the job fail. Among them: how the page's glass
+followed its safe areas, whether the two sound files are in the app, and
+what the system's question about notifications looked like, if it came, how
+two sounds were compared, and what was left when the notifications were taken
+back.
 
 ## What the shell does with the bridge today
 
@@ -192,8 +237,8 @@ system's build, and the settings it kept.
 
 | Message | What the shell does |
 |---|---|
-| `session` | keeps the latest one, in memory; nothing more until #95 |
-| `buzz` | takes it and drops it; #97 plays it |
+| `session` | keeps the latest one, in memory; the notifications are worked out from it when the app goes away |
+| `buzz` | plays it: taps by the phone's own feedback generators (below) |
 | `look` | sets the status bar's ink, and the colour behind the page |
 | `settings` | keeps the text in `UserDefaults` under `hourglass.settings`, and gives it to the next load |
 
@@ -202,28 +247,79 @@ wrong type or form, is dropped.
 
 **The safe areas.** The web view gives the page its safe areas only after the
 page's first frame, and sends no event then. The page has laid its glass out
-without them. To 1.26.0 the glass would stay too large and lie over the
-clock. From 1.26.1 the page watches the safe areas itself. The shell still
-has its own help from before, which does no harm beside the page's: at
-the document's end it runs a second script
-(`Bridge.watchSafeAreas`). It watches the page's element `#safe`, whose
-padding is the safe areas, and sends the page a `resize` at each change. The
-page then measures again. `BridgeTests` looks in the app's own web view
-whether the glass stands between the bars. Another test there makes the safe
-areas larger while the app runs, and holds that the shell's script sends a
-`resize` and that the glass follows. In the simulator of iOS 26.5 the web
-view sent no `resize` of its own at that change, neither on the window nor
-on the visual viewport: the one the page had was the script's. One probe
-line shows a page without the script. The script stays until the store app
-carries web release 1.26.1 or later, and is then taken out (#145).
+without them by that time. From web release 1.26.1 the page watches its safe
+areas itself and measures the glass again when they change; the shell sends
+it nothing for this, no `resize` and no script. So a store build must carry
+web release 1.26.1 or later: with an older page the glass would stay too
+large and lie over the clock. `check-ios` holds that the page in the
+repository has that watch, and that the shell adds one user script to the
+page, the native mode object, and no other. `BridgeTests` looks in the app's
+own web view whether the glass stands between the bars. Another test there
+makes the safe areas larger while the app runs, and holds that the glass
+follows with no `resize` at all, neither on the window nor on the visual
+viewport. One probe line shows how a page's safe areas come as it loads, and
+what its glass does then (#145).
+
+**The haptics.** An iPhone's taps have no length, so each length a pattern
+has "on" becomes one tap of a strength: up to 12 ms a light one, up to 22 a
+medium one, above that a heavy one. The pauses between are kept: a crack is a
+light and a medium tap 48 ms apart, a crack mended two light ones 70 ms
+apart. The end of a glass is the system's own success notification.
+`HapticPattern` holds the table, and leaves out more than three taps and any
+tap later than a second. The first tap is played as the message comes. A new
+pattern takes the place of one still playing: the taps the old one has left
+are dropped. Nothing is played while the app is not active. A `buzz` with
+`endAt` for an end the shell has signalled itself is left out: the page may
+have sent it before it was told (bridge, 5.5). The page looks at its own
+Haptics setting before it asks, so the shell does not. The simulator has
+nothing to feel: the tests look at a list of what would be played.
 
 | Call | When the shell makes it |
 |---|---|
-| `wentAway()` | the scene goes to the background; the system is asked for the short time the page needs to answer |
+| `wentAway()` | the scene goes to the background; the system is asked for the time the page needs to answer and the shell needs to hand over the notifications |
 | `cameBack()` | the scene becomes active |
-| `endSignalled(at)` | never yet: #95 |
-| `quickAction(durationMs)` | never yet: #99 |
+| `endSignalled(at)` | on return, before `cameBack()`, if the end's notification was put up and its time has passed, or is less than a second away; 1 s before the end, if the app is away and still runs then; and as the app goes away again without having been active, if the end passed in between |
+| `quickAction(durationMs)` | a Home Screen quick action is chosen while the app is open |
 | `interruptionEnded()` | never yet: #100 |
+
+**The end of a glass while the app is away** (#95). When the page has said its
+last word, the shell hands the system one local notification for the end and
+one for each earlier phase end of a sequence, 24 at most. With more, the end
+and the 23 soonest phase ends are kept. A glass that is paused, held, finished
+or not started has none, and neither has an end less than a second away. The
+end sounds `bowl.wav` and a phase end `bowl-soft.wav`; if a file is missing,
+the system's own sound is used. When the app is active again, all of them are
+taken back, waiting or shown, also those that an earlier run of the app left.
+One is kept: the end's, on a return within its last second if the page has
+been told to keep silent, and on a return within the second after it. It may
+still be on its way then, and the page keeps silent for it. Their identifiers
+all begin with `hourglass.glass.`, and nothing else is touched. If the system
+had ended the app meanwhile, the page finds the finished glass at the launch
+and rings nothing by itself, so nothing needs to be told. There is no
+background mode and no silent audio.
+
+**Permission.** The app asks to send notifications when a glass is started,
+never at the launch: also not when a glass already runs as the app is opened,
+for then the next Start asks. The system shows its question once. Refused, or
+not answered yet, nothing is scheduled and the app works as before. The
+permission is looked up each time the app goes away. So a change made in
+Settings while a glass runs counts from the next time the app goes away. An
+end already handed to the system is taken as signalled: if notifications are
+turned off after that, the page keeps silent for it on return, though no
+notification is to be expected.
+
+**Quick actions** (#99). Touch and hold on the app's icon offers 5, 15 and 30
+minutes, the web manifest's three shortcuts. The items are in the spec's
+`info.properties`; the type of each names its glass (`glass.300` is 300
+seconds), and `QuickAction.swift` has the table. An item of any other type
+does nothing. If the item opens the app, the page is loaded at
+`app://hourglass/?t=300`, as from the web app's shortcut. If the app is
+already open, the page is told by `quickAction(durationMs)` and is not loaded
+again. If no page answers, because it has not started yet or its process has
+ended, or if the note "Hourglass has stopped." is shown, the page is loaded
+with the glass in its address. Either way the new glass waits for Start, and
+a running glass gives way to it, its notifications with it. `check-ios` holds
+the items, the table and `manifest.json` together.
 
 From web release 1.26.1 the page starts with the settings it is given back
 when it has none of its own: they are not lost if the system clears the web
@@ -239,10 +335,25 @@ what it saved. After three such loads within a minute it stops, and shows
 
 - Signing, the release job and TestFlight: #83, #84, and the release half of
   #94.
-- A notification at the end of a glass: #95. An alarm: #96.
-- Haptics: #97.
+- The notification at the end of a glass has not been tried on a locked
+  phone: #108. Only a phone can show these two as well:
+  - The phone's clock set by hand while a glass runs and the app is away. The
+    shell and the page go by the clock. Whether the system's waiting
+    notification follows the clock too, or counts the seconds, is not known.
+    To try it: start a 10-minute glass, leave the app, and set the clock 20
+    minutes forward. See whether the notification comes at once or after 10
+    minutes. Then the same with the clock set back.
+  - Notifications turned off in Settings while a glass runs and the app is
+    away. No notification should come, and the page is silent on return
+    (Permission, above).
+
+  A phase end that was signalled is not told to the page, so back within 10 s
+  of it the page still rings its soft bowl. The notification does not look at
+  Mute, Completion bowl or the bowl's level.
+- An alarm: #96.
+- The haptics are built, but how each feels has not been judged on a phone:
+  the rest of #97.
 - Motion without the system's question: #98. Until then it asks, as in a browser.
-- Home Screen quick actions: #99.
 - The end of an interruption of the sound, and the sound's recovery: #100.
 - The app icon: #114. Until then the build names none
   (`ASSETCATALOG_COMPILER_APPICON_NAME` is empty).
@@ -251,7 +362,7 @@ what it saved. After three such loads within a minute it stops, and shows
 - The settings that come back have not been tried in the app. The page's
   half is built, and tested in a browser against a stub. A test in the app
   that clears the web view's storage is the rest of #89.
-- The shell's own script for the safe areas is still to be taken out
-  (#145).
 - The logged run on the `xcode-27` image, with a simulator of iOS 27: the
   rest of #86 and #90. #127 moves the build to Xcode 27.
+  The feedback generators are then to be made with their view: the forms
+  without one are deprecated in the iOS 27 SDK.

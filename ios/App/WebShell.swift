@@ -15,7 +15,13 @@ final class WebShell: UIViewController {
     private var reloads = ReloadGuard()
     private var note: StoppedNote?
 
-    init(settings: SettingsMirror = SettingsMirror()) {
+    /// The glass of a quick action that no page has taken yet, in ms: the next load asks for it.
+    private var waitingMs: Int?
+    /// The load that asks for it.
+    private var waitingLoad: WKNavigation?
+
+    /// `quickActionMs` is the glass of the quick action that opened the app, if one did.
+    init(settings: SettingsMirror = SettingsMirror(), quickActionMs: Int? = nil) {
         let bridge = Bridge(settings: settings)
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = WKWebsiteDataStore.default()   // (kept between launches)
@@ -24,6 +30,7 @@ final class WebShell: UIViewController {
         bridge.install(on: configuration.userContentController)
 
         self.bridge = bridge
+        self.waitingMs = quickActionMs
         self.webView = WKWebView(frame: .zero, configuration: configuration)
         super.init(nibName: nil, bundle: nil)
 
@@ -67,7 +74,34 @@ final class WebShell: UIViewController {
     }
 
     private func loadPage() {
-        webView.load(URLRequest(url: Origin.url))
+        if let durationMs = waitingMs {
+            waitingLoad = webView.load(URLRequest(url: QuickAction.address(durationMs: durationMs)))
+        } else {
+            waitingLoad = nil
+            webView.load(URLRequest(url: Origin.url))
+        }
+    }
+
+    // MARK: Quick actions
+
+    /// A Home Screen quick action with the app open (bridge design 5.4). The page that runs is told, and
+    /// is not loaded again. Where none runs (it has not started yet, its process has ended, or the note
+    /// is shown), the page is loaded with the glass in its address, as at a launch from the item.
+    func quickAction(durationMs: Int) {
+        waitingMs = durationMs
+        guard note == nil else {
+            tryAgain()
+            return
+        }
+        bridge.quickAction(durationMs: durationMs) { [weak self] heard in
+            guard let self = self else { return }
+            if heard {
+                self.waitingMs = nil
+            } else {
+                self.waitingMs = durationMs
+                if self.note == nil { self.loadPage() }   // (the note's "Try again" loads it otherwise)
+            }
+        }
     }
 
     // MARK: The look
@@ -147,6 +181,13 @@ extension WebShell: WKNavigationDelegate {
         case .nowhere:
             decisionHandler(.cancel)
         }
+    }
+
+    /// The page has loaded, its scripts have run: the glass in its address is taken, and a later load is a plain one.
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        guard let load = waitingLoad, navigation === load else { return }
+        waitingLoad = nil
+        waitingMs = nil
     }
 
     /// The system ended the page's process: load the page again (it saved its glass), but not for

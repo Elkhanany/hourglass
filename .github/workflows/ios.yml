@@ -150,8 +150,15 @@ jobs:
       # results and the errors alone, kept as summary.txt too. An error is "error: " at the start
       # of a line or after a colon ("<file>:<line>: error: ", "xcodebuild: error: "): the web view
       # writes lines of its own that end in ", error: (null)" and mean nothing here.
+      #
+      # The simulator is new, so nobody has been asked anything on it yet: HOURGLASS_FRESH=1 says so to
+      # the tests, and the system's question about notifications must then come up at the first Start.
+      # xcodebuild hands the tests what begins with TEST_RUNNER_, without those words. It takes that from
+      # its environment: given as an argument it would be a build setting.
       - name: Build and test
         timeout-minutes: 35
+        env:
+          TEST_RUNNER_HOURGLASS_FRESH: '1'
         run: |
           mkdir -p "$RESULTS"
           status=0
@@ -173,11 +180,15 @@ jobs:
           exit $status
 
       # What the tests found out about the web view and print for a reader: which sand ran,
-      # whether there is a WebGPU adapter (#86).
+      # whether there is a WebGPU adapter (#86). The smoke test says whether it was told that the
+      # simulator is fresh: if not, it did not hold that the question about notifications comes.
       - name: The probe's lines
         if: ${{ !cancelled() }}
         run: |
           grep -h "HOURGLASS-PROBE" "$RESULTS/xcodebuild.log" || echo "No HOURGLASS-PROBE line: the tests did not get that far."
+          if grep -q "HOURGLASS-PROBE a fresh simulator, by the job's word: no" "$RESULTS/xcodebuild.log"; then
+            echo "::warning file=.github/workflows/ios.yml::HOURGLASS_FRESH did not reach the tests: that the app asks for permission was not held"
+          fi
 
       # What the result bundle holds for a reader without a Mac: the pictures and the texts the
       # tests attach, and Xcode's own summary of the results. A test must attach with the lifetime

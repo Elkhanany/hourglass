@@ -3,7 +3,7 @@ import XCTest
 /// The app as a person meets it (#94): the page is there, a tap on the glass starts it, and the
 /// sand flows. It passes with either sand. The waits are long, because a cold simulator on a
 /// shared machine is slow, and every failure says what the page did show. For that the test must
-/// outlive its own waits, 634 s in all: the job stops a test after 780 s (.github/workflows/ios.yml).
+/// outlive its own waits, 654 s in all: the job stops a test after 780 s (.github/workflows/ios.yml).
 /// Whoever makes a wait longer looks there too.
 final class SmokeTests: XCTestCase {
     private static let waiting = "Tap the glass to begin"
@@ -48,11 +48,37 @@ final class SmokeTests: XCTestCase {
         // take no touch: such a tap goes through to the glass.) The point is on the glass, a little
         // above its neck. A second tap comes only if the page still waits, and long after the first
         // (two in quick succession are a knock, which starts nothing).
+        // The first start is also when the app asks for permission to send notifications (#95). That
+        // alert is the system's, not the app's, and lies over the app: it is looked for at every look
+        // at the page. It comes once on a simulator, so the test must pass without it too, but not in the
+        // job: there the simulator is new and no test before this one asks, so it must come, and not
+        // before the tap. The job says so (.github/workflows/ios.yml sets TEST_RUNNER_HOURGLASS_FRESH,
+        // which reaches the test without its first two words).
+        let isFresh = ProcessInfo.processInfo.environment["HOURGLASS_FRESH"] == "1"
+        log("a fresh simulator, by the job's word: " + (isFresh ? "yes" : "no"))
+        if isFresh {
+            XCTAssertFalse(SmokeTests.permissionAlert.exists, "the system asks about something before the glass is tapped")
+        }
+        var isAnswered = false
         for attempt in 1...3 {
             app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.42)).tap()
-            seen = watch(app, seconds: 60) { $0.says(SmokeTests.running) }
+            seen = watch(app, seconds: 60) {
+                if !isAnswered { isAnswered = self.answerThePermissionAlert() }
+                return $0.says(SmokeTests.running)
+            }
             if seen.says(SmokeTests.running) || !seen.says(SmokeTests.waiting) { break }
             log("tap \(attempt) did not start the glass")
+        }
+        // The glass may be seen to run before the alert is there.
+        let latest = Date().addingTimeInterval(10)
+        while !isAnswered && Date() < latest {
+            Thread.sleep(forTimeInterval: 0.5)
+            isAnswered = answerThePermissionAlert()
+        }
+        if !isAnswered { log("permission alert: none came within 10 s of the start") }
+        if isFresh {
+            XCTAssertTrue(isAnswered, "the first start of a glass did not bring up the system's question about notifications, "
+                + "or it did not go away: without it nobody is ever sent one")
         }
         // A moment for the opening to lift and the sand to fall, so that the picture shows it.
         Thread.sleep(forTimeInterval: 4)
@@ -88,6 +114,32 @@ final class SmokeTests: XCTestCase {
         app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0))
             .withOffset(CGVector(dx: thing.frame.midX, dy: thing.frame.midY))
             .tap()
+    }
+
+    /// Where the system's question is, if it is on the screen.
+    @MainActor
+    private static var permissionAlert: XCUIElement {
+        return XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
+    }
+
+    /// Answers the system's question about notifications, if it is on the screen, with "Allow", and
+    /// waits until it has gone, up to 10 s. Gives whether it was there and has gone. An alert that an app is known
+    /// to bring up is looked for where it is, in SpringBoard: an interruption monitor is only for one
+    /// that stands in a test's way.
+    @MainActor
+    private func answerThePermissionAlert() -> Bool {
+        let alert = SmokeTests.permissionAlert
+        guard alert.exists else { return false }
+        let words = alert.label
+        let labels = alert.buttons.allElementsBoundByIndex.map { $0.label }
+        let shown = "\"" + words + "\", with the buttons \"" + labels.joined(separator: "\", \"") + "\""
+        // (any answer will do for this test, if "Allow" is not there)
+        guard let answer = labels.first(where: { $0 == "Allow" }) ?? labels.last else { return false }
+        alert.buttons.matching(identifier: answer).firstMatch.tap()
+        let end = Date().addingTimeInterval(10)
+        while alert.exists && Date() < end { Thread.sleep(forTimeInterval: 0.5) }
+        log("permission alert: " + shown + "; \"" + answer + "\" was tapped" + (alert.exists ? ", and it is still there" : ""))
+        return !alert.exists
     }
 
     private func assertNoNote(_ seen: PageSeen) {

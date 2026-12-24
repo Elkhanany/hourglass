@@ -18,22 +18,40 @@
  *    phase's kinds, the looks) are the contract's on both sides, every call they make is a
  *    function of window.Hourglass.shell, and the native mode object has the fields the page
  *    reads; the handler's name and the contract's version are the same on both sides;
- *  - safe areas (docs/design/bridge.md 6): the one script the shell runs in the page besides those,
- *    run here against a stub, watches the border box of the element #safe and sends the window a
- *    "resize" at each change, and touches nothing else; index.html has that element, styles.css gives
- *    it the safe areas as its padding, and app.js measures again at a "resize";
+ *  - user scripts: the shell adds one to the page, the native mode object at the document's start,
+ *    and no other;
+ *  - safe areas (docs/design/bridge.md 6): the shell tells the page nothing of them, so the page the
+ *    app carries watches them by itself: index.html has the element #safe, styles.css gives it the
+ *    safe areas as its padding, and app.js watches its border box and measures again when it changes;
  *  - licences: LICENSE is staged; realsand/LICENSES.md has the two notices with their copyright
  *    lines, unchanged (by a hash kept here); the project uses no package;
  *  - Info.plist, read from the spec's info.properties: the launch screen in the page's dark
  *    colour, the scene life cycle, no export question, the words for motion, portrait and iPhone
  *    only, iOS 26.0, and none of the keys the app must not have; PrivacyInfo.xcprivacy is there,
  *    a well-formed property list that says what docs/ios.md says;
+ *  - quick actions: the spec has three Home Screen items, whose types the Swift table maps to the
+ *    seconds of manifest.json's shortcuts, in their order; their titles are the plain durations; an
+ *    item that opens the app is loaded at the origin with "?t=" and the seconds, and the scene takes
+ *    the item in both ways it may come; the screen that is opened with a glass keeps it for its first
+ *    load, which no unit test sees: a second screen would share the app's stored data;
+ *  - the order of the tests: the unit tests, the smoke test, which holds in the job that the system's
+ *    question about notifications comes at the first Start, and last the tests that need its answer;
+ *    the job (.github/workflows/ios.yml) tells the tests that its simulator is fresh, by the name they
+ *    read, and nothing but the app's own ask() asks;
  *  - origin: "app://hourglass/" in the one Swift constant and in docs/ios.md;
  *  - inspector: off by default, on in the Debug configuration alone;
- *  - files: nothing in ios/ but Swift sources, the spec, the privacy manifest and the asset
- *    catalogue: a source of another kind would be compiled, and the next rule does not read it;
- *  - network: no network API in ios/, and in the app no other address to load than the origin;
- *  - content types: the Swift table has its nine rows and covers every extension in SHELL.
+ *  - files: nothing in ios/ but Swift sources, the spec, the privacy manifest, the asset
+ *    catalogue and the two sound files: a source of another kind would be compiled, and the
+ *    network rule does not read it;
+ *  - network: no network API in ios/, and in the app no other address to load than the origin, by
+ *    itself or with a quick action's glass;
+ *  - content types: the Swift table has its nine rows and covers every extension in SHELL;
+ *  - sounds: the bowl's two files (tools/render-bowl.js) are what a notification can play: WAV,
+ *    16-bit PCM, under 30 seconds, not silent, not clipped, ending in silence, not too large; and
+ *    they are the ones the tool made, by the hashes it prints. (Rendering them again needs a
+ *    browser, so it is not done here: node tools/render-bowl.js --check.) The names the notifications
+ *    ask for (EndSchedule.swift) are those two, the end's and the soft one: a wrong name is no error on
+ *    the phone, only another sound. And a request is given the sound of its name, not the system's.
  * The Swift sources are scanned, not parsed: comments and strings are told from code, and the
  * rest is a search for the forms the sources use. A form that a rule cannot read is a failure.
  * Each rule has its controls: a copy that breaks it must fail, with that rule's own words.
@@ -75,12 +93,15 @@ function worker(src) {
   vm.runInNewContext(src, ctx);
   return { shell: Array.prototype.slice.call(ctx.SHELL), version: ctx.VERSION };
 }
-var SPEC = 'ios/project.json', PRIVACY = 'ios/App/PrivacyInfo.xcprivacy', DOC = 'docs/ios.md', NOTICES = 'realsand/LICENSES.md';
+var SPEC = 'ios/project.json', PRIVACY = 'ios/App/PrivacyInfo.xcprivacy', DOC = 'docs/ios.md', NOTICES = 'realsand/LICENSES.md', JOB = '.github/workflows/ios.yml';
 var WORKER = worker(read('sw.js'));
-var TREE = { 'app.js': read('app.js'), 'index.html': read('index.html'), 'styles.css': read('styles.css') };
+var TREE = { 'app.js': read('app.js'), 'index.html': read('index.html'), 'styles.css': read('styles.css'), 'manifest.json': read('manifest.json') };
 TREE[DOC] = read(DOC);
+TREE[JOB] = read(JOB);
 TREE[NOTICES] = read(NOTICES);
-walk(path.join(ROOT, 'ios'), /^build$|\.xcodeproj$|(?:^|\/)\.DS_Store$/).forEach(function (f) { TREE['ios/' + f] = read('ios/' + f); });
+walk(path.join(ROOT, 'ios'), /^build$|\.xcodeproj$|(?:^|\/)\.DS_Store$/).forEach(function (f) {
+  TREE['ios/' + f] = /\.wav$/.test(f) ? fs.readFileSync(path.join(ROOT, 'ios', f)) : read('ios/' + f);      // (a sound file as its bytes)
+});
 
 function specOf(tree) { return JSON.parse(tree[SPEC]); }
 function swiftFiles(tree, folder) { return Object.keys(tree).filter(function (f) { return /\.swift$/.test(f) && f.indexOf(folder) === 0; }); }
@@ -212,7 +233,7 @@ function specOwn(tree) {
   });
   eachKey(spec, function (k, v, at) {
     if (/^(?:MARKETING_VERSION|CURRENT_PROJECT_VERSION|HOURGLASS_BUNDLE_ID)\b|^bundleIdPrefix$|team|^PROVISIONING_PROFILE/i.test(k)) out.push(at + ' sets ' + k);
-    if (k === 'PRODUCT_BUNDLE_IDENTIFIER' && !/^\$\(HOURGLASS_BUNDLE_ID\)(?:\.(?:tests|uitests))?$/.test(v)) out.push(at + ' has the identifier "' + v + '"');
+    if (k === 'PRODUCT_BUNDLE_IDENTIFIER' && !/^\$\(HOURGLASS_BUNDLE_ID\)(?:\.(?:tests|uitests|systemtests))?$/.test(v)) out.push(at + ' has the identifier "' + v + '"');
     if (k === 'CFBundleIdentifier' && v !== '$(PRODUCT_BUNDLE_IDENTIFIER)') out.push(at + ' has the identifier "' + v + '"');
   });
   texts(spec).forEach(function (t) { if (/\d+\.\d+\.\d+/.test(t)) out.push('the spec has the version "' + t + '"'); });
@@ -509,10 +530,10 @@ function shellSide(tree) {
     return c ? c[1] : null;
   }).filter(Boolean);
   if (!call.strings.some(function (s) { return s.value === 'window.Hourglass && window.Hourglass.shell ? window.Hourglass.shell.'; })) out.problems.push(CALL + ' does not call window.Hourglass.shell, guarded');
-  // every script the shell runs in the page is one of those two, or the one that watches the safe areas (section 3b)
+  // every script the shell runs in the page is one of those two
   swiftFiles(tree, 'ios/App/').forEach(function (f) {
     var code = swift(tree[f]).code, js = /\b(evaluateJavaScript|callAsyncJavaScript|WKUserScript)\s*\(\s*([^,)]*)/g, j;
-    while ((j = js.exec(code))) if (f !== BRIDGE || !/^(?:call\.script|source: source|source: Bridge\.watchSafeAreas)$/.test(j[2].trim())) out.problems.push(f + ' runs another script in the page: ' + j[1] + '(' + j[2]);
+    while ((j = js.exec(code))) if (f !== BRIDGE || !/^(?:call\.script|source: source)$/.test(j[2].trim())) out.problems.push(f + ' runs another script in the page: ' + j[1] + '(' + j[2]);
   });
   if (!/\bcontroller\.add\(self, name: Bridge\.handlerName\)/.test(swift(tree[BRIDGE]).code)) out.problems.push(BRIDGE + ' does not add its handler by handlerName');
   out.handler = (/^"(\w+)"$/.exec(constant(tree, BRIDGE, 'handlerName') || '') || [])[1];
@@ -572,7 +593,7 @@ controls('one side changed alone', bridgeProblems, [
   ['a call renamed in Swift', edit(CALL, '"cameBack()"', '"isBack()"'), /calls isBack\(\)/],
   ['a call with an argument renamed in Swift', edit(CALL, '"endSignalled(', '"endTold('), /calls endTold\(\)/],
   ['a script past PageCall', edit(BRIDGE, 'evaluateJavaScript(call.script)', 'evaluateJavaScript("window.Hourglass.shell.cameBack()")'), /another script/],
-  ['a user script past NativeMode', edit(BRIDGE, 'WKUserScript(source: Bridge.watchSafeAreas,', 'WKUserScript(source: Bridge.other,'), /another script/],
+  ['a user script past NativeMode', edit(BRIDGE, 'WKUserScript(source: source,', 'WKUserScript(source: Bridge.other,'), /another script/],
   ['window.Hourglass.shell renamed in app.js', edit('app.js', 'window.Hourglass.shell = {', 'window.Hourglass.app = {'), /makes no window\.Hourglass\.shell|does not have/],
   ['the handler renamed in Swift', edit(BRIDGE, 'handlerName = "hourglass"', 'handlerName = "glass"'), /the handler is "glass"/],
   ['the contract\'s version raised in app.js', edit('app.js', /var CONTRACT = \d+/, 'var CONTRACT = 99'), /the contract is/],
@@ -590,63 +611,51 @@ var newer = edit('app.js', 'remainingMs: Math.round(', 'pace: 1, remainingMs: Ma
 check(newer !== null && pageSide(newer['app.js']).fields.session.indexOf('pace') >= 0 && same(bridgeProblems(newer), bridgeProblems(TREE)),
   '... and a field more in app.js, which a shell leaves alone, is no fault (control)', newer ? bridgeProblems(newer).join('; ') : 'the control changed nothing');
 
-/* ---- 3b. the safe areas, told to the page by a "resize" ---- */
-/** The text of a constant that is one string, whatever lines it has; null when there is none. */
-function longText(tree, f, name) {
-  var s = swift(tree[f]), m = new RegExp('\\bstatic\\s+let\\s+' + name + '\\s*=\\s*("""|")').exec(s.text), at = m ? m.index + m[0].length : -1;
-  return (s.strings.filter(function (x) { return x.at === at; })[0] || { value: null }).value;
-}
-/** What the script does in a page where nothing else is: any other name it asks for throws, and what it hangs on window is told. */
-function runWatcher(js) {
-  var got = { watched: [], sent: [], extra: [], error: null, bare: null }, change = null;
-  var win = { ResizeObserver: function (fn) { change = fn; this.observe = function (el, how) { got.watched.push(el + ' ' + ((how && how.box) || 'content-box')); }; },
-              dispatchEvent: function (e) { got.sent.push(e.type); return true; } };
-  var known = Object.keys(win);
-  var page = { window: win, ResizeObserver: win.ResizeObserver, Event: function (type) { this.type = type; }, document: { getElementById: function (id) { return '#' + id; } } }, names = Object.keys(page);
-  try {
-    vm.runInNewContext(js, page);
-    got.atOnce = got.sent.length;
-    if (change) { change([]); change([]); }
-    got.extra = Object.keys(win).filter(function (k) { return known.indexOf(k) < 0; }).concat(Object.keys(page).filter(function (k) { return names.indexOf(k) < 0; }));
-  } catch (e) { got.error = e.message; }
-  // a page without the element or without ResizeObserver is left as it was, and nothing is thrown
-  [{ window: win, document: { getElementById: function () { return null; } } }, { window: {}, document: page.document }].forEach(function (p) {
-    try { vm.runInNewContext(js, p); } catch (e) { got.bare = e.message; }
+/* ---- 3b. the shell's one user script, and the safe areas, which are the page's own work ---- */
+/** The one user script is the native mode object, set before the page's scripts: how Bridge.swift adds it, as code. */
+var ONLY_SCRIPT = /\bguard let source = NativeMode\.current\(settings: settings\.kept\)\.script else \{ return \}\s*controller\.addUserScript\(WKUserScript\(source: source, injectionTime: \.atDocumentStart, forMainFrameOnly: true\)\)/;
+function userScriptProblems(tree) {
+  var out = [];
+  swiftFiles(tree, 'ios/App/').forEach(function (f) {
+    var code = swift(tree[f]).code, own = f === BRIDGE ? 1 : 0;
+    if (own && !ONLY_SCRIPT.test(code)) out.push(BRIDGE + ' does not add the native mode object as a user script at the document\'s start');
+    ['addUserScript', 'WKUserScript'].forEach(function (w) {
+      var n = (code.match(new RegExp('\\b' + w + '\\b', 'g')) || []).length;
+      if (n > own) out.push(f + ' has ' + w + ' ' + n + ' times, not ' + own + ': the shell adds no other user script than the native mode one');
+    });
   });
-  return got;
+  return out;
 }
+rule('the shell adds one user script to the page, the native mode object at the document\'s start, and no other', userScriptProblems);
+var ADDS = '        controller.addUserScript(WKUserScript(source: source, injectionTime: .atDocumentStart, forMainFrameOnly: true))\n';
+controls('a shell', userScriptProblems, [
+  ['with a second user script', edit(BRIDGE, ADDS, ADDS + ADDS.replace('Start', 'End')), /no other user script/],
+  ['with one made elsewhere', edit(BRIDGE, ADDS, ADDS + '        controller.addUserScript(more)\n'), /addUserScript 2 times/],
+  ['with one in another file', put('ios/App/More.swift', 'import WebKit\nfunc more(_ controller: WKUserContentController, _ script: WKUserScript) { controller.addUserScript(script) }\n'), /^ios\/App\/More\.swift has/],
+  ['whose one script is not the native mode object', edit(BRIDGE, 'NativeMode.current(settings: settings.kept).script', 'settings.kept'), /does not add the native mode object/],
+  ['whose one script comes too late', edit(BRIDGE, 'injectionTime: .atDocumentStart', 'injectionTime: .atDocumentEnd'), /does not add the native mode object/]
+]);
+
+/**
+ * The shell tells the page nothing of its safe areas (#145): the page it carries must watch them by itself, as it does
+ * from release 1.26.1. Read as text here; tools/test/app-mode.test.js (SAFE) and the app's unit tests see the glass move.
+ */
 function safeProblems(tree) {
-  var js = longText(tree, BRIDGE, 'watchSafeAreas'), out = [], got, code = swift(tree[BRIDGE]).code;
-  if (js === null) return [BRIDGE + ' has no script watchSafeAreas this check can read'];
-  got = runWatcher(js);
-  if (got.error) out.push('the script asks for more than the stub has: ' + got.error);
-  if (got.bare) out.push('the script throws where there is nothing to watch: ' + got.bare);
-  if (!got.error && !same(got.watched, ['#safe border-box'])) out.push('the script watches ' + (got.watched.join(', ') || 'nothing') + ', not the border box of #safe');
-  if (!got.error && (got.atOnce || !same(got.sent, ['resize', 'resize']))) out.push('the script sends ' + (got.sent.join(', ') || 'nothing') + ' for two changes, not one resize for each');
-  if (got.extra.length) out.push('the script leaves something in the page: ' + got.extra.join(', '));
-  if (!/\bWKUserScript\(source: Bridge\.watchSafeAreas, injectionTime: \.atDocumentEnd, forMainFrameOnly: true\)/.test(code)) out.push(BRIDGE + ' does not run watchSafeAreas at the document\'s end');
+  var out = [], app = tree['app.js'];
   if ((tree['index.html'].replace(/<!--[\s\S]*?-->/g, '').match(/<div id="safe"/g) || []).length !== 1) out.push('index.html has no one element #safe');
   var css = /(?:^|\n)#safe \{([^}]*)\}/.exec(tree['styles.css']);
   if (!css || !/\bpadding: var\(--sat\) var\(--sar\) var\(--sab\) var\(--sal\);/.test(css[1]) || !/\bwidth: 0; height: 0;/.test(css[1])) out.push('styles.css does not give #safe the safe areas as its padding, and no size of its own');
-  var resized = /\n  function onResize\(\) \{([\s\S]*?)\n  \}/.exec(tree['app.js']);   // (its own body alone: the page asks for a layout elsewhere too)
-  if (!/\n  window\.addEventListener\('resize', onResize\);/.test(tree['app.js']) || !resized || resized[1].indexOf('queueLayout();') < 0) out.push('app.js does not measure again at a resize');
+  if (!/\n  if \(window\.ResizeObserver\) new ResizeObserver\(safeMoved\)\.observe\(\$\('safe'\), \{ box: 'border-box' \}\);/.test(app)) out.push('app.js does not watch the border box of #safe');
+  if (!/\n  function safeMoved\(\) \{[^\n]*\bqueueLayout\(\);[^\n]*\}/.test(app)) out.push('app.js does not measure again when #safe changes');
   return out;
 }
-rule('the safe areas: the shell\'s script watches #safe in the page, sends one "resize" for each change and touches nothing else, and the page has that element, its padding and that listener', safeProblems);
-controls('one side changed alone', safeProblems, [
-  ['a script that is gone', edit(BRIDGE, 'static let watchSafeAreas', 'static let other'), /no script watchSafeAreas/],
-  ['one that watches the content box, which is always empty', edit(BRIDGE, "{ box: 'border-box' }", '{}'), /watches #safe content-box/],
-  ['one that watches another element', edit(BRIDGE, "getElementById('safe')", "getElementById('zoom')"), /watches #zoom/],
-  ['one that sends another event', edit(BRIDGE, "new Event('resize')", "new Event('scroll')"), /sends scroll/],
-  ['one that sends its event at once', edit(BRIDGE, "if (!safe || !window.ResizeObserver) return;", "if (!safe || !window.ResizeObserver) return; window.dispatchEvent(new Event('resize'));"), /sends resize, resize, resize/],
-  ['one that leaves a name on window', edit(BRIDGE, 'new ResizeObserver(', 'window.hourglassWatch = new ResizeObserver('), /leaves something in the page: hourglassWatch/],
-  ['one that writes the page\'s storage', edit(BRIDGE, 'new ResizeObserver(', "localStorage.setItem('a', 'b'); new ResizeObserver("), /more than the stub has: localStorage/],
-  ['one that does not look whether there is anything to watch', edit(BRIDGE, 'if (!safe || !window.ResizeObserver) return;', ''), /throws where there is nothing/],
-  ['one run before the document is there', edit(BRIDGE, 'Bridge.watchSafeAreas, injectionTime: .atDocumentEnd', 'Bridge.watchSafeAreas, injectionTime: .atDocumentStart'), /at the document's end/],
-  ['the element renamed in index.html', edit('index.html', 'id="safe"', 'id="insets"'), /index\.html has no/],
-  ['its padding gone from styles.css', edit('styles.css', 'padding: var(--sat) var(--sar) var(--sab) var(--sal);', ''), /styles\.css does not/],
-  ['the listener commented out in app.js', edit('app.js', "window.addEventListener('resize', onResize);", "// window.addEventListener('resize', onResize);"), /app\.js does not measure/],
-  ['a listener that no longer asks for the layout', edit('app.js', /\n  function onResize\(\) \{[\s\S]*?\n  \}/, '\n  function onResize() {\n  }'), /app\.js does not measure/]
+rule('the safe areas: the page the app carries watches them by itself: it has #safe, with them as its padding, watches its border box and measures again when that changes', safeProblems);
+controls('a page', safeProblems, [
+  ['with the element renamed in index.html', edit('index.html', 'id="safe"', 'id="insets"'), /index\.html has no/],
+  ['whose styles.css has lost its padding', edit('styles.css', 'padding: var(--sat) var(--sar) var(--sab) var(--sal);', ''), /styles\.css does not/],
+  ['whose watch is commented out in app.js', edit('app.js', 'if (window.ResizeObserver) new ResizeObserver(safeMoved)', '// if (window.ResizeObserver) new ResizeObserver(safeMoved)'), /does not watch the border box/],
+  ['that watches the content box, which is always empty', edit('app.js', "observe($('safe'), { box: 'border-box' })", "observe($('safe'))"), /does not watch the border box/],
+  ['that watches and measures nothing', edit('app.js', /\n  function safeMoved\(\) \{[^\n]*/, '\n  function safeMoved() { }'), /does not measure again/]
 ]);
 
 /* ---- 4. the licences ---- */
@@ -766,6 +775,61 @@ controls('a project', infoProblems, [
   ['with UIBackgroundModes', editSpec(function (s, a) { a.info.properties.UIBackgroundModes = ['audio']; }), /has UIBackgroundModes/],
   ['with NSAppTransportSecurity', editSpec(function (s, a) { a.info.properties.NSAppTransportSecurity = {}; }), /has NSAppTransportSecurity/],
   ['with one of them as a build setting', editSpec(function (s, a) { a.settings.base.INFOPLIST_KEY_UIRequiresFullScreen = 'YES'; }), /has INFOPLIST_KEY_UIRequiresFullScreen/]
+]);
+
+/* ---- 5b. the Home Screen quick actions ---- */
+var QUICK = 'ios/App/QuickAction.swift', SCENE = 'ios/App/SceneDelegate.swift';
+/** The Swift table from an item's type to its seconds: { 'glass.300': 300 }; null when it is not there, or a row is not of that form. */
+function quickTable(tree) {
+  var b = has(tree, QUICK) && bodyOf(swift(tree[QUICK]), /\bstatic\s+let\s+seconds\s*:\s*\[String\s*:\s*Int\]\s*=\s*\[/, '[', ']'), out = {}, rows, ok;
+  if (!b) return null;
+  rows = b.text.split(',').map(function (r) { return r.trim(); }).filter(Boolean);
+  ok = rows.every(function (r) { var m = /^"([^"\\]+)"\s*:\s*(\d+)$/.exec(r); if (!m || has(out, m[1])) return false; out[m[1]] = +m[2]; return true; });
+  return ok ? out : null;
+}
+function quickProblems(tree) {
+  var out = [], items = specOf(tree).targets.Hourglass.info.properties.UIApplicationShortcutItems || [], table = quickTable(tree);
+  var want = JSON.parse(tree['manifest.json']).shortcuts.map(function (s) { var m = /^\.\/\?t=(\d+)$/.exec(s.url); return m ? +m[1] : s.url; });
+  var got = items.map(function (it) { return table && has(table, it.UIApplicationShortcutItemType) ? table[it.UIApplicationShortcutItemType] : null; });
+  var quick = has(tree, QUICK) ? swift(tree[QUICK]) : { code: '', text: '' }, scene = swift(tree[SCENE]).code, shell = swift(tree['ios/App/WebShell.swift']).code;
+  if (items.length !== 3) out.push('the spec has ' + items.length + ' quick actions, not three');
+  if (!table) out.push(QUICK + ' has no table of seconds this check can read');
+  items.forEach(function (it, i) {
+    var type = it.UIApplicationShortcutItemType, title = it.UIApplicationShortcutItemTitle;
+    if (table && got[i] === null) out.push('the item "' + type + '" is not in the Swift table');
+    else if (table && title !== got[i] / 60 + ' minutes') out.push('the item of ' + got[i] + ' s has the title "' + title + '"');
+    if (!/^[a-z][a-z0-9.]*$/.test(it.UIApplicationShortcutItemIconSymbolName || '')) out.push('the item "' + type + '" has no symbol for its icon');
+  });
+  if (table && Object.keys(table).some(function (t) { return !items.some(function (it) { return it.UIApplicationShortcutItemType === t; }); })) out.push('the Swift table has a type that no item has');
+  if (table && got.indexOf(null) < 0 && !same(got, want)) out.push('the items are of ' + got.join(', ') + ' s, the shortcuts of manifest.json of ' + want.join(', '));
+  if (!/\bguard let seconds = seconds\[type\] else \{ return nil \}\s*return seconds \* 1000\s*\}/.test(quick.code)) out.push(QUICK + ' does not give a type\'s seconds in ms, and nothing for another type');
+  if (!/\bfunc address\(durationMs: Int\) -> URL \{\s*return URL\(string: Origin\.address \+ "\?t=" \+ String\(durationMs \/ 1000\)\)!\s*\}/.test(quick.text)) out.push(QUICK + ' does not make the address of the origin, "?t=" and the seconds');
+  // (each near miss of these compiles, and an item then does nothing)
+  if (!/\bconnectionOptions\.shortcutItem\.flatMap \{ QuickAction\.durationMs\(ofType: \$0\.type\) \}/.test(scene) || !/\bWebShell\(quickActionMs: quick\)/.test(scene)) out.push(SCENE + ' does not hand on an item that opens the app');
+  if (!/\bfunc windowScene\(_ windowScene: UIWindowScene, performActionFor shortcutItem: UIApplicationShortcutItem,\s*completionHandler: @escaping \(Bool\) -> Void\) \{/.test(scene) || !/\bshell\.quickAction\(durationMs: durationMs\)/.test(scene)) out.push(SCENE + ' does not take an item with the app open');
+  if (!/\bself\.waitingMs = quickActionMs\b/.test(shell)) out.push('WebShell.swift does not keep the glass it is opened with');
+  if (!/\bbridge\.quickAction\(durationMs: durationMs\)/.test(shell)) out.push('WebShell.swift does not tell the running page');
+  return out;
+}
+rule('the quick actions: three items, of the seconds of manifest.json\'s shortcuts by the Swift table (' + Object.keys(quickTable(TREE) || {}).join(', ') + '), titled with their plain durations, taken with the app closed and open', quickProblems);
+controls('a project', quickProblems, [
+  ['without the items', editSpec(function (s, a) { delete a.info.properties.UIApplicationShortcutItems; }), /has 0 quick actions|type that no item has|the items are of/],
+  ['with a fourth item', editSpec(function (s, a) { var l = a.info.properties.UIApplicationShortcutItems; l.push(l[0]); }), /has 4 quick actions|the items are of/],
+  ['with two items changed about', editSpec(function (s, a) { a.info.properties.UIApplicationShortcutItems.reverse(); }), /^the items are of 1800, 900, 300 s/],
+  ['with a title in seconds', editSpec(function (s, a) { a.info.properties.UIApplicationShortcutItems[1].UIApplicationShortcutItemTitle = '900 seconds'; }), /^the item of 900 s has the title/],
+  ['with an item of an unknown type', editSpec(function (s, a) { a.info.properties.UIApplicationShortcutItems[2].UIApplicationShortcutItemType = 'glass.30'; }), /^the item "glass\.30" is not in the Swift table|type that no item has/],
+  ['with an item without an icon', editSpec(function (s, a) { delete a.info.properties.UIApplicationShortcutItems[0].UIApplicationShortcutItemIconSymbolName; }), /has no symbol/],
+  ['whose web manifest has another duration', edit('manifest.json', './?t=1800', './?t=2700'), /^the items are of .*2700$/],
+  ['whose Swift table has another number', edit(QUICK, '"glass.900": 900', '"glass.900": 960'), /^the item of 960 s has the title|^the items are of/],
+  ['whose Swift table has a row in a comment', edit(QUICK, '"glass.900": 900,', '// "glass.900": 900,'), /^the item "glass\.900" is not/],
+  ['whose Swift table has a row more', edit(QUICK, '"glass.900": 900,', '"glass.900": 900, "glass.600": 600,'), /^the Swift table has a type that no item has/],
+  ['whose Swift table cannot be read', edit(QUICK, '"glass.900": 900', '"glass.900": 15 * 60'), /no table of seconds/],
+  ['that gives seconds for ms', edit(QUICK, 'seconds * 1000', 'seconds'), /does not give a type's seconds in ms/],
+  ['that loads another query', edit(QUICK, '"?t=" +', '"?d=" +'), /does not make the address/],
+  ['that does not read the item it is opened with', edit(SCENE, 'connectionOptions.shortcutItem', 'other.shortcutItem'), /an item that opens the app/],
+  ['whose web view\'s screen forgets the item it is opened with', edit('ios/App/WebShell.swift', 'self.waitingMs = quickActionMs', 'self.waitingMs = nil'), /^WebShell\.swift does not keep the glass it is opened with$/],
+  ['whose scene has a near miss of the system\'s function', edit(SCENE, 'performActionFor shortcutItem', 'performAction shortcutItem'), /with the app open/],
+  ['that does not tell the page', edit('ios/App/WebShell.swift', 'bridge.quickAction(', 'bridge.quick('), /does not tell the running page/]
 ]);
 
 /** A property list in XML as a value; throws, saying why, when it is not one. */
@@ -888,22 +952,25 @@ controls('a project', inspectProblems, [
 /* ---- 8. what lies in ios/, and no network ---- */
 // XcodeGen compiles every kind of source it finds in the folders the spec names (C, Objective-C, C++, Metal, ...), so what
 // may lie there is a list: anything else is a problem, whatever it holds
-var MAY_LIE = [/^ios\/(?:App|Tests|UITests)\/(?:[^\/]+\/)*[^\/]+\.swift$/, /^ios\/App\/Assets\.xcassets\/.+$/];
+var MAY_LIE = [/^ios\/(?:App|Tests|UITests|SystemTests)\/(?:[^\/]+\/)*[^\/]+\.swift$/, /^ios\/App\/Assets\.xcassets\/.+$/, /^ios\/App\/Sounds\/bowl(?:-soft)?\.wav$/];
 function kindProblems(tree) {
   return Object.keys(tree).filter(function (f) { return f.indexOf('ios/') === 0 && f !== SPEC && f !== PRIVACY && !MAY_LIE.some(function (re) { return re.test(f); }); })
     .map(function (f) { return f + ' is of a kind that ios/ may not have'; });
 }
-rule('ios/ holds Swift sources in its three folders, the spec, the privacy manifest and the asset catalogue, and nothing else', kindProblems);
+rule('ios/ holds Swift sources in its four folders, the spec, the privacy manifest, the asset catalogue and the bowl\'s two sound files, and nothing else', kindProblems);
 controls('a tree', kindProblems, [
   ['with an Objective-C source', put('ios/App/Net.m', '[[NSURLSession sharedSession] dataTaskWithURL:url];\n'), /^ios\/App\/Net\.m is/],
   ['with a C++ source in a folder of its own', put('ios/App/Net/Net.cc', ''), /Net\.cc is/],
   ['with a C source among the unit tests', put('ios/Tests/Net.c', ''), /Tests\/Net\.c is/],
   ['with a header among the UI tests', put('ios/UITests/Net.h', ''), /UITests\/Net\.h is/],
-  ['with a Swift source outside the three folders', put('ios/Extra/Net.swift', ''), /Extra\/Net\.swift is/]
+  ['with an Objective-C source among the system tests', put('ios/SystemTests/Net.m', ''), /SystemTests\/Net\.m is/],
+  ['with a Swift source outside the four folders', put('ios/Extra/Net.swift', ''), /Extra\/Net\.swift is/],
+  ['with a third sound file', put('ios/App/Sounds/bell.wav', ''), /Sounds\/bell\.wav is/],
+  ['with a sound file in another place', put('ios/App/bowl.wav', ''), /App\/bowl\.wav is/]
 ]);
 // what opens a connection, in the system's frameworks a Swift source could use; then, for the app's own sources, what they may import
 var NET = /\b(?:(?:NS)?URLSession\w*|NSURLConnection|URLDownload|NW[A-Z]\w+|nw_\w+|CF(?:HTTP|Socket|Host|NetService|ReadStream|WriteStream|Stream|FTP|URLConnection|Network)\w*|(?:NS)?NetService\w*|SCNetwork\w*|MC(?:Session|NearbyService)\w*|SFSafariViewController|ASWebAuthenticationSession|getaddrinfo|gethostbyname|AsyncImage)\b|\b(?:socket|getStreamsToHost)\s*\(|\bimport\s+(?:Network|CFNetwork|SafariServices|MultipeerConnectivity|FoundationNetworking)\b/g;
-var MAY_IMPORT = ['Foundation', 'UIKit', 'WebKit'];
+var MAY_IMPORT = ['Foundation', 'UIKit', 'UserNotifications', 'WebKit'];
 function networkProblems(tree) {
   var out = [];
   swiftFiles(tree, 'ios/').forEach(function (f) {
@@ -914,13 +981,13 @@ function networkProblems(tree) {
     while ((m = re.exec(s.code))) if (MAY_IMPORT.indexOf(m[1]) < 0) out.push(f + ' imports ' + m[1]);
     // what the web view, or a read by address, is given
     re = /\bURLRequest\s*\(([^\n]*)/g;
-    while ((m = re.exec(s.code))) if (!/^url: Origin\.url\)/.test(m[1])) out.push(f + ' makes a request for another address: URLRequest(' + m[1].trim());
+    while ((m = re.exec(s.code))) if (!/^url: (?:Origin\.url|QuickAction\.address\(durationMs: durationMs\))\)/.test(m[1])) out.push(f + ' makes a request for another address: URLRequest(' + m[1].trim());
     if (/\b(?:NS)?(?:Data|String|Array|Dictionary|XMLParser)\s*\(\s*contentsOf(?:URL)?\s*:/.test(s.code)) out.push(f + ' reads an address (contentsOf)');
     s.strings.forEach(function (x) { if (/\b(?:https?|wss?|ftp):\/\//i.test(x.value)) out.push(f + ' has the address "' + x.value + '"'); });
   });
   return out;
 }
-rule('no network API in the ' + swiftFiles(TREE, 'ios/').length + ' Swift sources of ios/; the app imports ' + MAY_IMPORT.join(', ') + ' alone, and loads the origin alone', networkProblems);
+rule('no network API in the ' + swiftFiles(TREE, 'ios/').length + ' Swift sources of ios/; the app imports ' + MAY_IMPORT.join(', ') + ' alone, and loads the origin alone, by itself or with a quick action\'s glass', networkProblems);
 var WS = 'ios/App/WebShell.swift';
 controls('a source', networkProblems, [
   ['with URLSession', edit(WS, 'super.viewDidLoad()', 'super.viewDidLoad(); _ = URLSession.shared'), /uses URLSession/],
@@ -929,6 +996,7 @@ controls('a source', networkProblems, [
   ['with the Network framework', edit(WS, 'import UIKit', 'import UIKit\nimport Network'), /uses import Network|imports Network/],
   ['that imports another framework', edit(WS, 'import UIKit', 'import UIKit\nimport SwiftUI'), /imports SwiftUI/],
   ['that loads another address', edit(WS, 'URLRequest(url: Origin.url)', 'URLRequest(url: other)'), /another address/],
+  ['that loads another address beside a quick action\'s', edit(WS, 'URLRequest(url: QuickAction.address(durationMs: durationMs))', 'URLRequest(url: QuickAction.other(durationMs: durationMs))'), /another address/],
   ['that reads one', edit(WS, 'super.viewDidLoad()', 'super.viewDidLoad(); _ = try? Data(contentsOf: other)'), /contentsOf/],
   ['that holds one', edit(WS, '"wentAway"', '"https://example.org"'), /has the address/]
 ]);
@@ -961,6 +1029,148 @@ controls('a table', typeProblems, [
 ]);
 var fontShell = typeProblems(TREE, WORKER.shell.concat(['./app/serif.woff2'])).filter(function (p) { return typeProblems(TREE).indexOf(p) < 0; });
 check(fontShell.length === 1 && /serif\.woff2.*no \.woff2/.test(fontShell[0]), '... and a file of a new kind added to SHELL must fail until the table has it (control)', fontShell.join('; '));
+
+/* ---- 10. the bowl's sound files ---- */
+// What a notification can play, and what tools/render-bowl.js made. The hashes are the ones it prints.
+var SOUND_HASH = {
+  'ios/App/Sounds/bowl.wav': '06122157a333344f156bf5e37b71060cb35d14138f1ee78eb0a2d9efaf348b7e',
+  'ios/App/Sounds/bowl-soft.wav': 'b70159daca6b94d63b9e5cbe917853724a8e2e9a22b59f8fdc408e61672288b8'
+};
+var SOUNDS = Object.keys(SOUND_HASH);
+// under `seconds`, at most `bytes`; a peak and an RMS of at least these shares of full scale; the last `end` s in silence
+var SOUND = { seconds: 30, bytes: 2000000, peak: 0.1, rms: 0.01, end: 0.01 };
+/** What is wrong with a sound file, from its bytes. */
+function soundProblem(b) {
+  if (b.length < 12 || b.toString('latin1', 0, 4) !== 'RIFF' || b.toString('latin1', 8, 12) !== 'WAVE') return ['is not RIFF/WAVE'];
+  var at = 12, fmt = null, data = null, out = [];
+  if (b.readUInt32LE(4) !== b.length - 8) return ['is not as long as its header says'];
+  while (at + 8 <= b.length) {
+    var id = b.toString('latin1', at, at + 4), size = b.readUInt32LE(at + 4), part = b.subarray(at + 8, at + 8 + size);
+    if (part.length < size) return ['is not as long as its header says'];
+    if (id === 'fmt ' && size >= 16) fmt = part;
+    if (id === 'data') data = part;
+    at += 8 + size + size % 2;
+  }
+  if (!fmt || !data) return ['has no format or no samples'];
+  var channels = fmt.readUInt16LE(2), rate = fmt.readUInt32LE(4), step = channels * 2;
+  if (fmt.readUInt16LE(0) !== 1 || fmt.readUInt16LE(14) !== 16 || fmt.readUInt16LE(12) !== step || fmt.readUInt32LE(8) !== rate * step || !rate || (channels !== 1 && channels !== 2)) {
+    return ['is not 16-bit linear PCM in one or two channels'];
+  }
+  var n = Math.floor(data.length / 2), last = n - Math.round(SOUND.end * rate) * channels, peak = 0, sum = 0, end = 0;
+  for (var i = 0; i < n; i++) {
+    var v = Math.abs(data.readInt16LE(i * 2));
+    if (v > peak) peak = v;
+    if (i >= last && v > end) end = v;
+    sum += v * v;
+  }
+  if (!(n / channels / rate < SOUND.seconds)) out.push('lasts ' + (n / channels / rate).toFixed(1) + ' s');
+  if (b.length > SOUND.bytes) out.push('has ' + b.length + ' bytes');
+  if (!(peak >= SOUND.peak * 32768)) out.push('is silent: its peak is ' + peak + ' of 32768');
+  else if (!(Math.sqrt(sum / n) >= SOUND.rms * 32768)) out.push('is as good as silent: its RMS is ' + Math.sqrt(sum / n).toFixed(1) + ' of 32768');
+  if (peak >= 32767) out.push('reaches full scale');
+  if (end > 1) out.push('does not end in silence: ' + end + ' of 32768 in its last ' + SOUND.end + ' s');
+  return out;
+}
+function soundProblems(tree) {
+  return [].concat.apply([], SOUNDS.map(function (f) {
+    return has(tree, f) ? soundProblem(tree[f]).map(function (p) { return f + ' ' + p; }) : [f + ' is not there'];
+  }));
+}
+/** A sound file made here: `seconds` of fn(t) (-1..1) at `rate`, in one channel; `float`: as 32-bit floats. */
+function tone(seconds, rate, fn, float) {
+  var n = Math.round(seconds * rate), size = float ? 4 : 2, b = Buffer.alloc(44 + n * size), i;
+  b.write('RIFF', 0, 'latin1'); b.writeUInt32LE(36 + n * size, 4); b.write('WAVEfmt ', 8, 'latin1');
+  b.writeUInt32LE(16, 16); b.writeUInt16LE(float ? 3 : 1, 20); b.writeUInt16LE(1, 22);
+  b.writeUInt32LE(rate, 24); b.writeUInt32LE(rate * size, 28); b.writeUInt16LE(size, 32); b.writeUInt16LE(size * 8, 34);
+  b.write('data', 36, 'latin1'); b.writeUInt32LE(n * size, 40);
+  for (i = 0; i < n; i++) if (float) b.writeFloatLE(fn(i / rate), 44 + i * 4); else b.writeInt16LE(Math.round(fn(i / rate) * 32767), 44 + i * 2);
+  return b;
+}
+/** A tone that dies away and is over 0.1 s before `seconds`. */
+function dying(seconds, level) { return function (t) { return level * Math.sin(2 * Math.PI * 350 * t) * Math.max(0, 1 - t / (seconds - 0.1)); }; }
+rule('the bowl\'s sound files are WAV, 16-bit PCM, under ' + SOUND.seconds + ' s and ' + SOUND.bytes.toLocaleString('en-US') + ' bytes, neither silent nor clipped, and end in silence: ' +
+  SOUNDS.map(function (f) { return path.basename(f) + (has(TREE, f) ? ' ' + TREE[f].length.toLocaleString('en-US') + ' bytes' : ''); }).join(', '), soundProblems);
+var BOWL = SOUNDS[0], cut = has(TREE, BOWL) ? Buffer.from(TREE[BOWL].subarray(0, 44 + 4 * 48000 * 2)) : null;      // (its first two seconds, with a header that says so)
+if (cut) { cut.writeUInt32LE(cut.length - 8, 4); cut.writeUInt32LE(cut.length - 44, 40); }
+check(soundProblem(tone(29, 8000, dying(29, 0.5))).length === 0, 'a made-up file of 29 seconds that is all right passes (so each of these fails for its own fault)', soundProblem(tone(29, 8000, dying(29, 0.5))).join('; '));
+controls('a sound file', soundProblems, [
+  ['that is not there', put(BOWL, null), /bowl\.wav is not there$/],
+  ['that is silent', put(BOWL, tone(2, 8000, function () { return 0; })), /is silent/],
+  ['with one click in silence', put(BOWL, tone(2, 8000, function (t) { return t === 1 ? 0.5 : 0; })), /as good as silent/],
+  ['of 31 seconds', put(BOWL, tone(31, 8000, dying(31, 0.5))), /lasts 31\.0 s/],
+  ['of 32-bit floats', put(BOWL, tone(2, 8000, dying(2, 0.5), true)), /not 16-bit linear PCM/],
+  ['cut off in the middle of the sound', cut && put(BOWL, cut), /does not end in silence/],
+  ['shorter than its header says', has(TREE, BOWL) ? put(BOWL, TREE[BOWL].subarray(0, 200000)) : null, /not as long as/],
+  ['that is clipped', put(BOWL, tone(2, 8000, function (t) { return Math.max(-1, Math.min(1, dying(2, 1.5)(t))); })), /reaches full scale/],
+  ['of 29 seconds at 48 kHz', put(BOWL, tone(29, 48000, dying(29, 0.5))), /has 2784044 bytes/],
+  ['of another kind', put(BOWL, Buffer.from('caff' + new Array(50).join(' '))), /not RIFF\/WAVE/]
+]);
+function madeProblems(tree) {
+  return SOUNDS.filter(function (f) { return has(tree, f) && crypto.createHash('sha256').update(tree[f]).digest('hex') !== SOUND_HASH[f]; })
+    .map(function (f) { return f + ' is not the file tools/render-bowl.js made (after a new rendering, put the hash it prints here)'; });
+}
+function nudged(b) { var c = Buffer.from(b); c[50000] ^= 1; return c; }
+rule('... and they are the ones tools/render-bowl.js made, by the hashes it printed', madeProblems);
+controls('a sound file', madeProblems, [
+  ['with one bit changed', has(TREE, BOWL) ? put(BOWL, nudged(TREE[BOWL])) : null, /bowl\.wav is not the file/],
+  ['that is the other one', has(TREE, BOWL) ? put(SOUNDS[1], TREE[BOWL]) : null, /bowl-soft\.wav is not the file/]
+]);
+/** The sounds the notifications name, by their constants in EndSchedule.swift, against the files. */
+var SCHEDULE = 'ios/App/EndSchedule.swift';
+function soundNameProblems(tree) {
+  return [['endSound', SOUNDS[0]], ['phaseSound', SOUNDS[1]]].filter(function (p) { return constant(tree, SCHEDULE, p[0]) !== '"' + path.basename(p[1]) + '"'; })
+    .map(function (p) { return SCHEDULE + ' has ' + p[0] + ' = ' + constant(tree, SCHEDULE, p[0]) + ', the file is ' + path.basename(p[1]); });
+}
+rule('the notifications ask for those two files by name: the end ' + path.basename(SOUNDS[0]) + ', a phase end ' + path.basename(SOUNDS[1]), soundNameProblems);
+controls('a schedule', soundNameProblems, [
+  ['with a name that is no file\'s', edit(SCHEDULE, '"bowl.wav"', '"bowl.caf"'), /endSound = "bowl\.caf"/],
+  ['whose phase end has the end\'s bowl', edit(SCHEDULE, '"bowl-soft.wav"', '"bowl.wav"'), /phaseSound = "bowl\.wav"/],
+  ['without the constant', edit(SCHEDULE, 'static let endSound', 'static let sound'), /endSound = null/]
+]);
+/** A request's sound: the file of the notice's name, and the system's own only where the bundle has no such file. */
+var REQUESTS = 'ios/App/EndNotifications.swift';
+function requestSoundProblems(tree) {
+  var code = has(tree, REQUESTS) ? swift(tree[REQUESTS]).code : '', out = [];
+  if (!same(code.match(/\bcontent\.sound\s*=[^\n]*/g), ['content.sound = sound(notice.sound)'])) out.push(REQUESTS + ' does not give a request the sound of its notice');
+  if (!/\bfunc sound\(_ file: String\) -> UNNotificationSound \{\s*return isInTheBundle\(file\) \? UNNotificationSound\(named: UNNotificationSoundName\(rawValue: file\)\) : UNNotificationSound\.default\s*\}/.test(code)) out.push(REQUESTS + ' does not make a sound of the file\'s name');
+  return out;
+}
+rule('... and a request carries the sound of that name, the system\'s own only where the file is missing', requestSoundProblems);
+controls('a request', requestSoundProblems, [
+  ['with the system\'s sound', edit(REQUESTS, 'content.sound = sound(notice.sound)', 'content.sound = .default'), /does not give a request the sound of its notice$/],
+  ['with no sound', edit(REQUESTS, 'content.sound = sound(notice.sound)', ''), /does not give a request the sound of its notice$/],
+  ['whose sound is always the system\'s', edit(REQUESTS, /return isInTheBundle\(file\) \?[^\n]*/, 'return UNNotificationSound.default'), /does not make a sound of the file's name$/],
+  ['whose sound is the system\'s where the file is there', edit(REQUESTS, 'return isInTheBundle(file) ?', 'return !isInTheBundle(file) ?'), /does not make a sound of the file's name$/]
+]);
+
+/* ---- 11. the order of the tests, and the job's word that its simulator is fresh ---- */
+var SMOKE = 'ios/UITests/SmokeTests.swift', TAKEN = 'ios/SystemTests/TakenBackTests.swift', FRESH = 'HOURGLASS_FRESH';
+function orderProblems(tree) {
+  var out = [], spec = specOf(tree), order = spec.schemes.Hourglass.test.targets;
+  if (!same(order, ['HourglassTests', 'HourglassUITests', 'HourglassSystemTests'])) out.push('the scheme tests ' + order.join(', ') + ', in this order');
+  // (the one step that runs the tests, from its name to the next step's)
+  var step = /\n      - name: Build and test\n([\s\S]*?)(?=\n\n|\n      - |$)/.exec(tree[JOB]);
+  if (!step || !new RegExp('\\n        env:\\n(?:          .*\\n)*?          TEST_RUNNER_' + FRESH + ": '1'\\n").test('\n' + step[1])) out.push(JOB + ' does not tell the tests that the simulator is fresh');
+  [SMOKE, TAKEN].forEach(function (f) {
+    if (!has(tree, f) || swift(tree[f]).text.indexOf('let isFresh = ProcessInfo.processInfo.environment["' + FRESH + '"] == "1"') < 0) out.push(f + ' does not read the job\'s word');
+  });
+  if (!has(tree, SMOKE) || !/\bif isFresh \{\s*XCTAssertTrue\(isAnswered,/.test(swift(tree[SMOKE]).code)) out.push(SMOKE + ' does not hold that the question comes');
+  var ask = swiftFiles(tree, 'ios/').filter(function (f) { return /\brequestAuthorization\b/.test(swift(tree[f]).code); });
+  if (!same(ask, [REQUESTS])) out.push('the permission for notifications is asked for in ' + (ask.join(', ') || 'no file'));
+  return out;
+}
+rule('the unit tests, the UI tests and the system tests run in this order; the job says that its simulator is fresh, and the smoke test then holds that the question about notifications comes; only the app asks it', orderProblems);
+controls('a project', orderProblems, [
+  ['whose system tests come first', editSpec(function (s) { s.schemes.Hourglass.test.targets.reverse(); }), /^the scheme tests HourglassSystemTests, /],
+  ['whose system tests are not run', editSpec(function (s) { s.schemes.Hourglass.test.targets.pop(); }), /^the scheme tests HourglassTests, HourglassUITests, in/],
+  ['whose job does not say it', edit(JOB, "          TEST_RUNNER_HOURGLASS_FRESH: '1'\n", ''), /ios\.yml does not tell the tests/],
+  ['whose job says it without the two words', edit(JOB, 'TEST_RUNNER_HOURGLASS_FRESH:', 'HOURGLASS_FRESH:'), /ios\.yml does not tell the tests/],
+  ['whose smoke test reads another name', edit(SMOKE, 'environment["HOURGLASS_FRESH"]', 'environment["TEST_RUNNER_HOURGLASS_FRESH"]'), /SmokeTests\.swift does not read the job's word$/],
+  ['whose system tests read another name', edit(TAKEN, 'environment["HOURGLASS_FRESH"]', 'environment["FRESH"]'), /TakenBackTests\.swift does not read the job's word$/],
+  ['whose smoke test only looks', edit(SMOKE, 'XCTAssertTrue(isAnswered,', '_ = (isAnswered,'), /does not hold that the question comes$/],
+  ['whose unit tests ask too', edit('ios/Tests/EndNotificationsTests.swift', 'let center = UNUserNotificationCenter.current()', 'let center = UNUserNotificationCenter.current(); center.requestAuthorization { _, _ in }'), /^the permission for notifications is asked for in .*EndNotificationsTests/],
+  ['that never asks', edit(REQUESTS, 'requestAuthorization(options:', 'request(options:'), /asked for in no file$/]
+]);
 
 console.log('check-ios: ' + (count - failures) + '/' + count + ' passed');
 if (failures) process.exitCode = 1;
