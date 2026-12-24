@@ -31,10 +31,15 @@
  *    a well-formed property list that says what docs/ios.md says;
  *  - origin: "app://hourglass/" in the one Swift constant and in docs/ios.md;
  *  - inspector: off by default, on in the Debug configuration alone;
- *  - files: nothing in ios/ but Swift sources, the spec, the privacy manifest and the asset
- *    catalogue: a source of another kind would be compiled, and the next rule does not read it;
+ *  - files: nothing in ios/ but Swift sources, the spec, the privacy manifest, the asset
+ *    catalogue and the two sound files: a source of another kind would be compiled, and the
+ *    network rule does not read it;
  *  - network: no network API in ios/, and in the app no other address to load than the origin;
- *  - content types: the Swift table has its nine rows and covers every extension in SHELL.
+ *  - content types: the Swift table has its nine rows and covers every extension in SHELL;
+ *  - sounds: the bowl's two files (tools/render-bowl.js) are what a notification can play: WAV,
+ *    16-bit PCM, under 30 seconds, not silent, not clipped, ending in silence, not too large; and
+ *    they are the ones the tool made, by the hashes it prints. (Rendering them again needs a
+ *    browser, so it is not done here: node tools/render-bowl.js --check.)
  * The Swift sources are scanned, not parsed: comments and strings are told from code, and the
  * rest is a search for the forms the sources use. A form that a rule cannot read is a failure.
  * Each rule has its controls: a copy that breaks it must fail, with that rule's own words.
@@ -81,7 +86,9 @@ var WORKER = worker(read('sw.js'));
 var TREE = { 'app.js': read('app.js'), 'index.html': read('index.html'), 'styles.css': read('styles.css') };
 TREE[DOC] = read(DOC);
 TREE[NOTICES] = read(NOTICES);
-walk(path.join(ROOT, 'ios'), /^build$|\.xcodeproj$|(?:^|\/)\.DS_Store$/).forEach(function (f) { TREE['ios/' + f] = read('ios/' + f); });
+walk(path.join(ROOT, 'ios'), /^build$|\.xcodeproj$|(?:^|\/)\.DS_Store$/).forEach(function (f) {
+  TREE['ios/' + f] = /\.wav$/.test(f) ? fs.readFileSync(path.join(ROOT, 'ios', f)) : read('ios/' + f);      // (a sound file as its bytes)
+});
 
 function specOf(tree) { return JSON.parse(tree[SPEC]); }
 function swiftFiles(tree, folder) { return Object.keys(tree).filter(function (f) { return /\.swift$/.test(f) && f.indexOf(folder) === 0; }); }
@@ -877,18 +884,20 @@ controls('a project', inspectProblems, [
 /* ---- 8. what lies in ios/, and no network ---- */
 // XcodeGen compiles every kind of source it finds in the folders the spec names (C, Objective-C, C++, Metal, ...), so what
 // may lie there is a list: anything else is a problem, whatever it holds
-var MAY_LIE = [/^ios\/(?:App|Tests|UITests)\/(?:[^\/]+\/)*[^\/]+\.swift$/, /^ios\/App\/Assets\.xcassets\/.+$/];
+var MAY_LIE = [/^ios\/(?:App|Tests|UITests)\/(?:[^\/]+\/)*[^\/]+\.swift$/, /^ios\/App\/Assets\.xcassets\/.+$/, /^ios\/App\/Sounds\/bowl(?:-soft)?\.wav$/];
 function kindProblems(tree) {
   return Object.keys(tree).filter(function (f) { return f.indexOf('ios/') === 0 && f !== SPEC && f !== PRIVACY && !MAY_LIE.some(function (re) { return re.test(f); }); })
     .map(function (f) { return f + ' is of a kind that ios/ may not have'; });
 }
-rule('ios/ holds Swift sources in its three folders, the spec, the privacy manifest and the asset catalogue, and nothing else', kindProblems);
+rule('ios/ holds Swift sources in its three folders, the spec, the privacy manifest, the asset catalogue and the bowl\'s two sound files, and nothing else', kindProblems);
 controls('a tree', kindProblems, [
   ['with an Objective-C source', put('ios/App/Net.m', '[[NSURLSession sharedSession] dataTaskWithURL:url];\n'), /^ios\/App\/Net\.m is/],
   ['with a C++ source in a folder of its own', put('ios/App/Net/Net.cc', ''), /Net\.cc is/],
   ['with a C source among the unit tests', put('ios/Tests/Net.c', ''), /Tests\/Net\.c is/],
   ['with a header among the UI tests', put('ios/UITests/Net.h', ''), /UITests\/Net\.h is/],
-  ['with a Swift source outside the three folders', put('ios/Extra/Net.swift', ''), /Extra\/Net\.swift is/]
+  ['with a Swift source outside the three folders', put('ios/Extra/Net.swift', ''), /Extra\/Net\.swift is/],
+  ['with a third sound file', put('ios/App/Sounds/bell.wav', ''), /Sounds\/bell\.wav is/],
+  ['with a sound file in another place', put('ios/App/bowl.wav', ''), /App\/bowl\.wav is/]
 ]);
 // what opens a connection, in the system's frameworks a Swift source could use; then, for the app's own sources, what they may import
 var NET = /\b(?:(?:NS)?URLSession\w*|NSURLConnection|URLDownload|NW[A-Z]\w+|nw_\w+|CF(?:HTTP|Socket|Host|NetService|ReadStream|WriteStream|Stream|FTP|URLConnection|Network)\w*|(?:NS)?NetService\w*|SCNetwork\w*|MC(?:Session|NearbyService)\w*|SFSafariViewController|ASWebAuthenticationSession|getaddrinfo|gethostbyname|AsyncImage)\b|\b(?:socket|getStreamsToHost)\s*\(|\bimport\s+(?:Network|CFNetwork|SafariServices|MultipeerConnectivity|FoundationNetworking)\b/g;
@@ -950,6 +959,92 @@ controls('a table', typeProblems, [
 ]);
 var fontShell = typeProblems(TREE, WORKER.shell.concat(['./app/serif.woff2'])).filter(function (p) { return typeProblems(TREE).indexOf(p) < 0; });
 check(fontShell.length === 1 && /serif\.woff2.*no \.woff2/.test(fontShell[0]), '... and a file of a new kind added to SHELL must fail until the table has it (control)', fontShell.join('; '));
+
+/* ---- 10. the bowl's sound files ---- */
+// What a notification can play, and what tools/render-bowl.js made. The hashes are the ones it prints.
+var SOUND_HASH = {
+  'ios/App/Sounds/bowl.wav': '06122157a333344f156bf5e37b71060cb35d14138f1ee78eb0a2d9efaf348b7e',
+  'ios/App/Sounds/bowl-soft.wav': 'b70159daca6b94d63b9e5cbe917853724a8e2e9a22b59f8fdc408e61672288b8'
+};
+var SOUNDS = Object.keys(SOUND_HASH);
+// under `seconds`, at most `bytes`; a peak and an RMS of at least these shares of full scale; the last `end` s in silence
+var SOUND = { seconds: 30, bytes: 2000000, peak: 0.1, rms: 0.01, end: 0.01 };
+/** What is wrong with a sound file, from its bytes. */
+function soundProblem(b) {
+  if (b.length < 12 || b.toString('latin1', 0, 4) !== 'RIFF' || b.toString('latin1', 8, 12) !== 'WAVE') return ['is not RIFF/WAVE'];
+  var at = 12, fmt = null, data = null, out = [];
+  if (b.readUInt32LE(4) !== b.length - 8) return ['is not as long as its header says'];
+  while (at + 8 <= b.length) {
+    var id = b.toString('latin1', at, at + 4), size = b.readUInt32LE(at + 4), part = b.subarray(at + 8, at + 8 + size);
+    if (part.length < size) return ['is not as long as its header says'];
+    if (id === 'fmt ' && size >= 16) fmt = part;
+    if (id === 'data') data = part;
+    at += 8 + size + size % 2;
+  }
+  if (!fmt || !data) return ['has no format or no samples'];
+  var channels = fmt.readUInt16LE(2), rate = fmt.readUInt32LE(4), step = channels * 2;
+  if (fmt.readUInt16LE(0) !== 1 || fmt.readUInt16LE(14) !== 16 || fmt.readUInt16LE(12) !== step || fmt.readUInt32LE(8) !== rate * step || !rate || (channels !== 1 && channels !== 2)) {
+    return ['is not 16-bit linear PCM in one or two channels'];
+  }
+  var n = Math.floor(data.length / 2), last = n - Math.round(SOUND.end * rate) * channels, peak = 0, sum = 0, end = 0;
+  for (var i = 0; i < n; i++) {
+    var v = Math.abs(data.readInt16LE(i * 2));
+    if (v > peak) peak = v;
+    if (i >= last && v > end) end = v;
+    sum += v * v;
+  }
+  if (!(n / channels / rate < SOUND.seconds)) out.push('lasts ' + (n / channels / rate).toFixed(1) + ' s');
+  if (b.length > SOUND.bytes) out.push('has ' + b.length + ' bytes');
+  if (!(peak >= SOUND.peak * 32768)) out.push('is silent: its peak is ' + peak + ' of 32768');
+  else if (!(Math.sqrt(sum / n) >= SOUND.rms * 32768)) out.push('is as good as silent: its RMS is ' + Math.sqrt(sum / n).toFixed(1) + ' of 32768');
+  if (peak >= 32767) out.push('reaches full scale');
+  if (end > 1) out.push('does not end in silence: ' + end + ' of 32768 in its last ' + SOUND.end + ' s');
+  return out;
+}
+function soundProblems(tree) {
+  return [].concat.apply([], SOUNDS.map(function (f) {
+    return has(tree, f) ? soundProblem(tree[f]).map(function (p) { return f + ' ' + p; }) : [f + ' is not there'];
+  }));
+}
+/** A sound file made here: `seconds` of fn(t) (-1..1) at `rate`, in one channel; `float`: as 32-bit floats. */
+function tone(seconds, rate, fn, float) {
+  var n = Math.round(seconds * rate), size = float ? 4 : 2, b = Buffer.alloc(44 + n * size), i;
+  b.write('RIFF', 0, 'latin1'); b.writeUInt32LE(36 + n * size, 4); b.write('WAVEfmt ', 8, 'latin1');
+  b.writeUInt32LE(16, 16); b.writeUInt16LE(float ? 3 : 1, 20); b.writeUInt16LE(1, 22);
+  b.writeUInt32LE(rate, 24); b.writeUInt32LE(rate * size, 28); b.writeUInt16LE(size, 32); b.writeUInt16LE(size * 8, 34);
+  b.write('data', 36, 'latin1'); b.writeUInt32LE(n * size, 40);
+  for (i = 0; i < n; i++) if (float) b.writeFloatLE(fn(i / rate), 44 + i * 4); else b.writeInt16LE(Math.round(fn(i / rate) * 32767), 44 + i * 2);
+  return b;
+}
+/** A tone that dies away and is over 0.1 s before `seconds`. */
+function dying(seconds, level) { return function (t) { return level * Math.sin(2 * Math.PI * 350 * t) * Math.max(0, 1 - t / (seconds - 0.1)); }; }
+rule('the bowl\'s sound files are WAV, 16-bit PCM, under ' + SOUND.seconds + ' s and ' + SOUND.bytes.toLocaleString('en-US') + ' bytes, neither silent nor clipped, and end in silence: ' +
+  SOUNDS.map(function (f) { return path.basename(f) + (has(TREE, f) ? ' ' + TREE[f].length.toLocaleString('en-US') + ' bytes' : ''); }).join(', '), soundProblems);
+var BOWL = SOUNDS[0], cut = has(TREE, BOWL) ? Buffer.from(TREE[BOWL].subarray(0, 44 + 4 * 48000 * 2)) : null;      // (its first two seconds, with a header that says so)
+if (cut) { cut.writeUInt32LE(cut.length - 8, 4); cut.writeUInt32LE(cut.length - 44, 40); }
+check(soundProblem(tone(29, 8000, dying(29, 0.5))).length === 0, 'a made-up file of 29 seconds that is all right passes (so each of these fails for its own fault)', soundProblem(tone(29, 8000, dying(29, 0.5))).join('; '));
+controls('a sound file', soundProblems, [
+  ['that is not there', put(BOWL, null), /bowl\.wav is not there$/],
+  ['that is silent', put(BOWL, tone(2, 8000, function () { return 0; })), /is silent/],
+  ['with one click in silence', put(BOWL, tone(2, 8000, function (t) { return t === 1 ? 0.5 : 0; })), /as good as silent/],
+  ['of 31 seconds', put(BOWL, tone(31, 8000, dying(31, 0.5))), /lasts 31\.0 s/],
+  ['of 32-bit floats', put(BOWL, tone(2, 8000, dying(2, 0.5), true)), /not 16-bit linear PCM/],
+  ['cut off in the middle of the sound', cut && put(BOWL, cut), /does not end in silence/],
+  ['shorter than its header says', has(TREE, BOWL) ? put(BOWL, TREE[BOWL].subarray(0, 200000)) : null, /not as long as/],
+  ['that is clipped', put(BOWL, tone(2, 8000, function (t) { return Math.max(-1, Math.min(1, dying(2, 1.5)(t))); })), /reaches full scale/],
+  ['of 29 seconds at 48 kHz', put(BOWL, tone(29, 48000, dying(29, 0.5))), /has 2784044 bytes/],
+  ['of another kind', put(BOWL, Buffer.from('caff' + new Array(50).join(' '))), /not RIFF\/WAVE/]
+]);
+function madeProblems(tree) {
+  return SOUNDS.filter(function (f) { return has(tree, f) && crypto.createHash('sha256').update(tree[f]).digest('hex') !== SOUND_HASH[f]; })
+    .map(function (f) { return f + ' is not the file tools/render-bowl.js made (after a new rendering, put the hash it prints here)'; });
+}
+function nudged(b) { var c = Buffer.from(b); c[50000] ^= 1; return c; }
+rule('... and they are the ones tools/render-bowl.js made, by the hashes it printed', madeProblems);
+controls('a sound file', madeProblems, [
+  ['with one bit changed', has(TREE, BOWL) ? put(BOWL, nudged(TREE[BOWL])) : null, /bowl\.wav is not the file/],
+  ['that is the other one', has(TREE, BOWL) ? put(SOUNDS[1], TREE[BOWL]) : null, /bowl-soft\.wav is not the file/]
+]);
 
 console.log('check-ios: ' + (count - failures) + '/' + count + ' passed');
 if (failures) process.exitCode = 1;
