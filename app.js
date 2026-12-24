@@ -4978,9 +4978,10 @@
     }
   }
   /**
-   * The shapes are drawn with sand in the current colour: the sand chosen in the Sand tab (one
-   * of the nine, or the custom sand's colour as it is used), its base tone. A change of sand
-   * repaints them (showSand calls this). `rec`: the sand's record, when the caller has it.
+   * The shapes are drawn with sand in the current colour: the sand in the glass (one of
+   * P.SANDS, or the custom sand's colour as it is used; the theme's sand while a theme is on),
+   * its base tone. A change of sand repaints them (showSand calls this). `rec`: the sand's
+   * record, when the caller has it.
    */
   function shapeSand(rec) {
     var panel = $('panel-glass');
