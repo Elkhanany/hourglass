@@ -80,7 +80,10 @@ final class Bridge: NSObject, WKScriptMessageHandler {
     /// The app is active again. An end the shell signalled is told first (bridge design 5.2).
     func cameBack() {
         isAway = false
-        if let at = endSignal.cameBack() { call(.endSignalled(at: at)) }
+        if let at = endSignal.cameBack() {
+            haptics.endSignalled(at: at)
+            call(.endSignalled(at: at))
+        }
         call(.cameBack)
     }
 
