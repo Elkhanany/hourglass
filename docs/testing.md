@@ -659,9 +659,9 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   each against the tree as it was: in the light look the most visible pixel
   of a grain in the air down the middle of the lower bulb, against the page
   seen through clear glass (247, 242, 234), the least of three frames, is at
-  least 2.5 : 1 for Moonstone, Sea Glass and a pale colour (45, 0.2, 0.97)
-  under both lights, and Sahara's not below 19c84db's (control: 19c84db's
-  own grains, 2.0 to 2.2); Sahara's lit flank in the light look has at least
+  least 2.5 : 1 for Moonstone, Sea Glass, a pale colour (45, 0.2, 0.97) and,
+  from 1.27.0, White under both lights, and Sahara's not below 19c84db's (control: 19c84db's
+  own grains, 2.0 to 2.2; it has no White); Sahara's lit flank in the light look has at least
   1.2 times Soft's OKLab chroma and is lighter (control: the sunlit sand as
   first built, d7a050c, 1.13, `HOURGLASS_SUN_FIRST` names another); on a heap
   with a staircase surface and one kind of grain, the column-to-column step
@@ -1509,8 +1509,10 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   the first of the other tabs that has one there; the row is read again by
   its name after the tap, since a switch may show a row more and scroll its
   tab); the sheet, the tab row and each tab's
-  first row stand where they did before the hint (Sand's first control, a
-  sand since 1.14.0, where the first material card stood; all of it 25 px
+  first row stand where they did before the hint (on the Sand tab the
+  line of theme cards stands there from 1.27.0, its top 530 px down, where the
+  first material card and from 1.14.0 the first sand stood, and the first
+  sand is 96 px lower, at 626; all of it 25 px
   higher than to 1.25.0, with the glass, since the bar under it is a line
   taller for the Patterns pill, and the sheet's top, 44 px under the neck,
   430, 341 and 477 px down at the three sizes of `--only top`); Grain appearing
@@ -1614,8 +1616,8 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   the rule, and one whose fade does not know it, must fail); the glass's outline on white, from the screen's
   pixels along a line through the empty lower bulb, for the drawn glass and
   (software WebGL) the rendered one (without the light shading each must
-  fail); Moonstone and a very pale custom sand against the paper (the same
-  measure on a ground of the sand's own colour must fail); the Background
+  fail); Moonstone, White (from 1.27.0) and a very pale custom sand against the paper,
+  the bed at least 1.3 : 1 (the same measure on a ground of the sand's own colour must fail); the Background
   row and the dial sheet at 393 x 852 and 320 x 568; the Zen button's name
   and icon, not pressed, and in Zen the same button pressed and "Leave Zen"
   (an app that leaves its name alone must fail); and the double-click of a
