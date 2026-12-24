@@ -35,7 +35,7 @@ frosted silver, Lapis Lazuli in gold, Rose Quartz in copper and Sea Glass in
 driftwood. Since 1.14.0 the sand and the frame are chosen apart: three more
 sands (Red Garnet, Olivine and Amethyst), ten plain colours, a sand made from any colour you
 pick, and the frame's finish (walnut, brass, silver, gold, copper or
-driftwood) in Tune's Glass tab. Tap the name at the top to change the sand,
+driftwood, or one of them with a band of a colour inlaid) in Tune's Glass tab. Tap the name at the top to change the sand,
 or choose in **Tune**. With
 **Layered sand** on, each has a companion tone: Sahara's gold with a deeper
 sienna, Volcanic Black with pumice grey, Moonstone with its blue shadow, Lapis

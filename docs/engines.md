@@ -1903,10 +1903,29 @@ record against what the colour table, layered sand and the eye need, and the
 style sheet against its `ui`, and that no two sands share an accent or are
 told apart by the accent alone. `customSand(h, s, l)` makes a whole record from
 one colour (the custom sand), and `customSand.clamp` is the colour it really
-uses. A frame's finish is one of `FINISHES` (the caps of one of the six
-`THEMES`); `Renderer.setLook({ sand, material })` puts a sand over the caps
-of a theme, and the app hands one of the six over its own caps to
-`setTheme`, the renderer's own bundle. Real sand needs nothing: its palette
+uses.
+
+**A frame's finish.** A record in `FINISHES` in `sand/sands.js`: its name,
+`theme` (the one of the six `THEMES` whose wood or metal it is) and `cap`,
+what the frame is drawn with. The six finishes (walnut, brass, silver, gold,
+copper, driftwood) have their theme's own `cap`, the same object. The ten
+awareness finishes (`AWARE_FINISHES`, from 1.27.0: `pinkband` for the sand
+`pink`, and so on) are made by `inlaid`: one of those caps' three tones and
+one colour more, `band`, the body of its sand's swatch (`ui.orb[1]`). The
+renderer lays the band along the middle of each slab (`_drawFront`, over the
+grain and under the bevel) and round each post's ring (`_drawBack`), between
+two fine dark lines, so it reads as let into the wood or metal; it is the
+same both ways up, since those layers turn with the glass. A `cap` without a
+band draws what it always drew: `render-frames` holds the six to release
+1.26.1, pixel for pixel.
+`Renderer.setLook({ sand, material })` puts a sand over the caps of a theme,
+and `setLook({ sand, finish })` over a finish by its id, which a band needs;
+the app hands one of the six sands over its own caps to `setTheme`, the
+renderer's own bundle. A new finish goes into its group in Tune's `#finishes`
+in `index.html` (`data-finish`) with a `.cap-…` swatch in `styles.css`;
+`look-unit` checks both, that the band is its sand's colour and that it
+stands out on its material.
+Real sand needs nothing for a sand: its palette
 comes from the Renderer's table. A saved sand or finish the app does not
 know falls back to Sahara Quartz and walnut.
 

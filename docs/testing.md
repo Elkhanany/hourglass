@@ -665,6 +665,13 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   control is the same glass with the film put back as it was before (the
   alpha lifted to the sheen under the steep exposure, the grey veil over the
   bore), which must fail in every shape.
+- `render-frames` (release 1.27.0): the back, front and light layers of the
+  six finishes, each over its own sand and Red Garnet, in both looks, pixel
+  for pixel what release 1.26.1 (673871e) draws (a copy whose walnut has a
+  band must differ, in walnut alone); and each of the ten awareness finishes
+  against its own wood or metal: different only along the middle of the two
+  slabs and in the two posts' rings, and the same after a half turn (a copy
+  whose band is a tenth of a slab off the middle must fail).
 - `look-unit`: the sands, in Node: the nine of `SANDS` and the ten
   awareness sands (the first six the sands of `THEMES`, field for field,
   their tables the renderer's own) and
@@ -676,7 +683,10 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   raised, a dark custom colour's over 1.2), the custom rule near every
   preset's (a bad record is the control); the
   six finishes (each a theme's caps, named by its material, and the swatch
-  Tune draws in its tones); and the page's colours and swatch of each sand
+  Tune draws in its tones); the ten awareness finishes (release 1.27.0), each
+  one of those with a band, the band its sand's colour and at least 25
+  (CIEDE2000) off its wood or metal (a brown band in walnut and a grey one in
+  silver must fail), put on, kept and taken off by `setLook`; and the page's colours and swatch of each sand
   in `styles.css`; and (release 1.20.1) every sand its own accent: no two
   of the nineteen closer than 10 (CIEDE2000, `lib/colour.js`), each a fill with
   its ink (4.5 to 1) and, mixed with the deep brown as the light look writes
@@ -1684,8 +1694,11 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   `app-look` covers the sand and the frame's finish chosen apart (release
   1.14.0): with nothing saved the glass and the page exactly as they were,
   the renderer's own bundle; each of the nineteen sands tapped in Tune over the
-  caps the frame had, and each of the six finishes under one sand (hidden
-  while the frame is off); one of the six over its own caps the bundle,
+  caps the frame had, and each of the six finishes and the ten awareness
+  frames under one sand (hidden while the frame is off); the second groups of
+  the sands and the frames folded under one row each, out of the Tab order,
+  opened by a key or a tap and held open while one of them is in use (FOLD,
+  release 1.27.0); one of the six over its own caps the bundle,
   picture for picture; Custom with no colour made (a sea green, the well
   shown), a colour let go in the well kept as asked and used clamped, the
   well showing the colour used; a colour dragged (the table once a frame,
@@ -1693,7 +1706,7 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   custom sand, and through the awareness sands alone with one of them in the
   glass; the two groups of sands under their headings, one stop for `Tab` and
   one run for the arrow keys (GROUPS); `Hourglass.setTheme` as the material of old; reloads; and at
-  320 px four sands in both groups and three finishes a row; ACCENT (release 1.20.1): each
+  320 px four sands and three finishes a row in both their groups; ACCENT (release 1.20.1): each
   of the nineteen and a custom sand chosen in Tune, in both looks, puts its own
   accent on the selected pill and the Start button, no two of the twenty within
   10 (CIEDE2000; a style sheet with 1.20.0's gold for the black sand must

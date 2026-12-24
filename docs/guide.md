@@ -197,10 +197,12 @@ one chosen; the arrow keys, `Home` and `End` choose another in it.
   circle shows the colour the sand really uses: a very pale or very dark
   colour is softened so the sand still shows against the dark room. The
   colour is kept when you choose another sand, and Custom brings it back.
-  Under them, headed **Awareness**, are ten more sands (from release 1.27.0),
-  each a plain colour: Pink, Gold, Teal, Light Blue, Lime Green, Dark Blue,
-  White, Purple, Grey and Black. White is a warm pearl, where Moonstone
+  Under them is one row, **Awareness colours**. Tap it and it unfolds ten more
+  sands (from release 1.27.0), each a plain colour: Pink, Gold, Teal, Light
+  Blue, Lime Green, Dark Blue, White, Purple, Grey and Black. White is a warm pearl, where Moonstone
   shimmers blue; Black has white glints, where Volcanic Black has gold.
+  Tap the row again to fold them away; while one of them is in the glass they
+  stay in view.
   The name at the top of the screen steps through the nine sands (and your
   own, once you have made one), or, with one of the awareness sands in the
   glass, through those ten; the frame keeps its finish.
@@ -330,7 +332,12 @@ one chosen; the arrow keys, `Home` and `End` choose another in it.
   the glass remains, a little larger.
 - **Finish** (under it, while the frame is shown): what the caps and posts
   are made of, whatever the sand: Walnut (the default), Brass, Silver, Gold,
-  Copper or Driftwood.
+  Copper or Driftwood. Under them the row **Awareness frames** unfolds ten more
+  (from release 1.27.0), as Awareness colours does the sands: each one of these
+  woods or metals with a narrow band of a colour inlaid along its caps and
+  round its posts. Pink, Gold, Light Blue, Lime Green, White and Grey are
+  inlaid in walnut, Dark Blue and Black in silver, Purple in gold and Teal in
+  copper. Each band matches the sand of its name, and goes with any sand.
 - **Background**: Dark, Light, Device or Daytime (see "Light and dark"
   above). It changes at once; nothing is built again.
 

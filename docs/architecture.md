@@ -340,11 +340,15 @@ The look is two choices, from release 1.14.0: the sand (Tune's Sand tab,
 and Custom, a sand made from one colour by `customSand`, set in the well
 under the swatches, the colour input itself; and, from 1.27.0, the ten
 awareness sands, `AWARE_ORDER`) and the frame's finish (the Glass tab, `#finishes`: the caps of
-the six themes, `FINISHES`, hidden while the frame is off). `app.js` hands
+the six themes and, from 1.27.0, the ten awareness finishes, a band inlaid in
+one of those, `FINISHES`; hidden while the frame is off). The second group of
+each picker comes folded under one row (`.fold`, a button whose
+`aria-controls` names the group, which is `hidden` until it is opened); the
+group that holds the choice in use opens by itself and stays open. `app.js` hands
 the renderer one of the six sands over its own caps as the bundle it has
 always drawn (`renderer.setTheme`), so the six looks of before are the same
 pictures, pixel for pixel; any other pair is put together by
-`renderer.setLook({ sand, material })`, and Real sand's palette follows each
+`renderer.setLook({ sand, material })` (with `finish` too for a band), and Real sand's palette follows each
 change, since it is the renderer's colour table. A colour being dragged in
 the well changes the table at most once a frame (`setLook` with `live`) and
 draws the glass and frame once it is let go, then saved. The chip at the top
