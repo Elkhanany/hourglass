@@ -742,13 +742,17 @@ is 'soft', and the reset link puts it back to that. The 50th is
 `pattern` (''): the id of the pattern the glass was set from, one of the
 nine of `app.js`'s `PATTERNS` (the store keeps the same nine names,
 `PATTERN_IDS`), or nothing; a name that is none of them is nothing. The
-last, the 51st, came with 1.26.0: `hintTips` (false), the first launch's tips were shown.
+51st came with 1.26.0: `hintTips` (false), the first launch's tips were shown.
 Nothing saved is a new install, on which they are due; `app.js` sets it as
 the first tip shows. Its `from` gives true for any save without the key,
 whatever the save holds, so a save from before the tips, which belongs to
 someone who knows the app, comes up with them shown. It is the app's own
 note and no choice of the person's: no control of Tune sets it, and the
-reset link leaves it alone.
+reset link leaves it alone. The last, the 52nd, came with 1.27.0: `aware`
+('none'), the awareness theme's card: 'none', 'month' or a theme's id;
+anything else is 'none', and the reset link puts it back to that. `sand` and
+`finish` stay the person's own while a theme is on ([settings design
+3.1](design/settings.md)).
 
 `HourglassSettings.load(storage, search, reg)` gives the values: the
 defaults; over them the saved values of the right type; the version step

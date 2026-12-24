@@ -370,14 +370,17 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   nothing by default, each of the nine ids kept, anything else nothing,
   among them a name in another case, the row's own name and a name every
   object has; a `?t=` ends it); `hintTips` (the first launch's tips were
-  shown, the 51st and last: false with nothing saved, and still false at
+  shown, the 51st: false with nothing saved, and still false at
   the launch after that first save; true, and saved so, for a save of
   1.13.0, 1.10.0 and 1.25.0, an empty one and one of the version alone,
   every other setting as they give it; a saved true or false kept; what is
   no boolean false; a store whose record has no `from`, one with the tips
   shown by default, one with the record before the pattern and one that
   takes only a save with a version for someone who knows the app must
-  fail);
+  fail); `aware` (the awareness theme's card, the 52nd and last: 'none' by
+  default and for a save from before it, 'month' and the ten ids kept, the
+  person's own sand and finish as saved under each, anything else 'none'; a
+  store that writes a theme over them must fail);
   the names (every `settings.…` in `app.js` is a record,
   every record but the version is named there, none is read by a computed
   name); `bindSwitch` (the loaded value shown as it binds; then set, save
@@ -557,7 +560,7 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   saved or told; closed by its close button, Tune again: nothing); and
   `hintTips` (true) at the end of the settings saved. No other entry
   changed. A traced page is at
-  noon (the recorder sets the hour of `new Date()`), so Daytime traces the
+  noon (the recorder sets the hour of `new Date()`, and the day, 5 October), so Daytime traces the
   same at any hour of the run.
   The two traces use three ports: the suite's own and the next two.
 - `sim-*`: the simulation, in Node. `sim-identity` runs it side by side with
@@ -686,7 +689,9 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   Tune draws in its tones); the ten awareness finishes (release 1.27.0), each
   one of those with a band, the band its sand's colour and at least 25
   (CIEDE2000) off its wood or metal (a brown band in walnut and a grey one in
-  silver must fail), put on, kept and taken off by `setLook`; and the page's colours and swatch of each sand
+  silver must fail), put on, kept and taken off by `setLook`; the ten awareness themes, held to the signed table
+  (`docs/design/themes.md`), and the theme of each day of two years (a month's
+  first theme all month must fail); and the page's colours and swatch of each sand
   in `styles.css`; and (release 1.20.1) every sand its own accent: no two
   of the nineteen closer than 10 (CIEDE2000, `lib/colour.js`), each a fill with
   its ink (4.5 to 1) and, mixed with the deep brown as the light look writes
