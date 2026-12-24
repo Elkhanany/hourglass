@@ -628,7 +628,8 @@ function safeProblems(tree) {
   if ((tree['index.html'].replace(/<!--[\s\S]*?-->/g, '').match(/<div id="safe"/g) || []).length !== 1) out.push('index.html has no one element #safe');
   var css = /(?:^|\n)#safe \{([^}]*)\}/.exec(tree['styles.css']);
   if (!css || !/\bpadding: var\(--sat\) var\(--sar\) var\(--sab\) var\(--sal\);/.test(css[1]) || !/\bwidth: 0; height: 0;/.test(css[1])) out.push('styles.css does not give #safe the safe areas as its padding, and no size of its own');
-  if (!/\n  window\.addEventListener\('resize', onResize\);/.test(tree['app.js']) || !/\n  function onResize\(\) \{[\s\S]*?queueLayout\(\);[\s\S]*?\n  \}/.test(tree['app.js'])) out.push('app.js does not measure again at a resize');
+  var resized = /\n  function onResize\(\) \{([\s\S]*?)\n  \}/.exec(tree['app.js']);   // (its own body alone: the page asks for a layout elsewhere too)
+  if (!/\n  window\.addEventListener\('resize', onResize\);/.test(tree['app.js']) || !resized || resized[1].indexOf('queueLayout();') < 0) out.push('app.js does not measure again at a resize');
   return out;
 }
 rule('the safe areas: the shell\'s script watches #safe in the page, sends one "resize" for each change and touches nothing else, and the page has that element, its padding and that listener', safeProblems);
