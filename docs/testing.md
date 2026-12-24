@@ -395,7 +395,7 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   save from before version 2 with everything changed; Real motion left on; a
   damaged save; `?t=45` over a saved sequence; a glass in the Delta shape); a copy of `app.js` that gives
   the sound engine `muted` before `volume` must fail. `app-tune-trace`: what
-  each of the controls that change a setting (the ten sands, the custom
+  each of the controls that change a setting (the twenty sands, the custom
   sand's colour well, the six finishes and the glass shapes among them; the
   suite's check "the controls driven are the kept trace's" says how many)
   saves, calls and buzzes in its own tap, and what follows it (what the cross-fade sets, the answer to
@@ -439,7 +439,7 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   1.13.0), and made again for release 1.14.0, the sand and the frame's
   finish chosen apart: the keys `sand`, `sandColor` and `finish` at the end
   of every full save, the six material cards' lines replaced by those of the
-  ten sands, the custom sand's colour well (a colour let go: `input`, then
+  twenty sands, the custom sand's colour well (a colour let go: `input`, then
   `change`) and the six finishes, and the chip's line by the sand chip's.
   Every other control's entry is as it was but for the boot after a reload
   at the end of the walk, which now draws Volcanic Black over walnut (the
@@ -665,24 +665,29 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   control is the same glass with the film put back as it was before (the
   alpha lifted to the sheen under the steep exposure, the grey veil over the
   bore), which must fail in every shape.
-- `look-unit`: the sands, in Node: the nine of `SANDS` (the first six the
-  sands of `THEMES`, field for field, their tables the renderer's own) and
+- `look-unit`: the sands, in Node: the nine of `SANDS` and the ten
+  awareness sands (the first six the sands of `THEMES`, field for field,
+  their tables the renderer's own) and
   `customSand` over a sweep of 6336 colours against what the colour table,
   layered sand and the eye need; what `customSand.clamp` makes of a colour;
   the theme `setLook` puts together from a sand and a theme's caps; the
-  sunlit sand's `sun` record of each of the nine and of 144 custom colours, in
+  sunlit sand's `sun` record of each of the nineteen and of 144 custom colours, in
   range (the paper key 0.55 to 1.4: a pale sand's dimmed, a dark one's
   raised, a dark custom colour's over 1.2), the custom rule near every
   preset's (a bad record is the control); the
   six finishes (each a theme's caps, named by its material, and the swatch
   Tune draws in its tones); and the page's colours and swatch of each sand
   in `styles.css`; and (release 1.20.1) every sand its own accent: no two
-  of the nine closer than 10 (CIEDE2000, `lib/colour.js`), each a fill with
+  of the nineteen closer than 10 (CIEDE2000, `lib/colour.js`), each a fill with
   its ink (4.5 to 1) and, mixed with the deep brown as the light look writes
   it, a text on the paper and a sheet that keeps the accent's hue; a black,
   a navy, a dark brown and a white custom sand each its own (a black not
   sahara's gold), with 1.20.0's accents and custom rule as the control that
-  must fail. It is in GitHub's list.
+  must fail; and (release 1.27.0) every sand its own grains: the mean colours
+  of two sands' beds at least 3.5 apart, and of the beds or their companion
+  tones at least 10, so that White is told from Moonstone and Black from
+  Volcanic Black by more than the accent (the white and the black
+  `customSand` makes must fail). It is in GitHub's list.
 - `motion-*` and `audio-*`: the sensor pipeline (against a model of a phone
   being shaken, in each browser's sign convention) and its permission (and,
   in `motion-sensors`, `flat` from 1.22.1: pitched back from upright through
@@ -1005,7 +1010,7 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   easing back to rest, Reduce Motion, Full Zen, the landscape halo, a damaged
   saved pattern, and that only a compositor transition of opacity and scale
   ever runs; and SWELL, how strong the light of a full breath in is on the
-  screen. On a standing glass, under each of the nine sands, the layer is
+  screen. On a standing glass, under each of the nineteen sands, the layer is
   held at rest and at `.in` and the screen is read at four places: beside
   the glass's neck, through the upper bulb above the sand, through the empty
   lower bulb, and at the screen's left edge; and once more with the sand's
@@ -1029,8 +1034,8 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   the layer held at rest and at `.in`, the line's
   ink as the browser resolves it is laid over every px of the screen within
   the words' box (the words hidden, the picture read by `lib/png.js`), under
-  each of the nine sands and a deep blue of one's own: no px leaves it under
-  4.5 to 1 (the lowest is 4.9, under the deep blue; 5.4 under the nine). The
+  each of the nineteen sands and a deep blue of one's own: no px leaves it under
+  4.5 to 1 (the lowest is 4.9, under the deep blue; 5.4 under the first nine). The
   control is the line in the sand's glow alone, as it first was: at a full
   breath in it falls under 4.5 in the deep sands (Lapis 3.8, Red Garnet 4.0,
   the deep blue 3.4), and under none at rest.
@@ -1556,7 +1561,7 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   320 x 568 (a paler third ink must fail) and in the dark look, the third
   ink included (the third ink as it was to 1.25.0, 0.38 of the ink, must
   fail, and so must figures left in the third ink in a chosen choice); the
-  state line of a running glass in each of the nine sands and a deep colour
+  state line of a running glass in each of the nineteen sands and a deep colour
   of one's own, in both looks (in four fifths of the glow, as to 1.25.0,
   Lapis, Red Garnet and the deep colour must fail); MORE, with the system
   asking for more contrast (`prefers-contrast: more`, emulated): the second
@@ -1678,17 +1683,19 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   (`--only CHOICES,TUNE,...` for parts).
   `app-look` covers the sand and the frame's finish chosen apart (release
   1.14.0): with nothing saved the glass and the page exactly as they were,
-  the renderer's own bundle; each of the nine sands tapped in Tune over the
+  the renderer's own bundle; each of the nineteen sands tapped in Tune over the
   caps the frame had, and each of the six finishes under one sand (hidden
   while the frame is off); one of the six over its own caps the bundle,
   picture for picture; Custom with no colour made (a sea green, the well
   shown), a colour let go in the well kept as asked and used clamped, the
   well showing the colour used; a colour dragged (the table once a frame,
   nothing drawn or saved until it is let go); the chip, with and without a
-  custom sand; `Hourglass.setTheme` as the material of old; reloads; and at
-  320 px four sands and three finishes a row; ACCENT (release 1.20.1): each
-  of the nine and a custom sand chosen in Tune, in both looks, puts its own
-  accent on the selected pill and the Start button, no two of the ten within
+  custom sand, and through the awareness sands alone with one of them in the
+  glass; the two groups of sands under their headings, one stop for `Tab` and
+  one run for the arrow keys (GROUPS); `Hourglass.setTheme` as the material of old; reloads; and at
+  320 px four sands in both groups and three finishes a row; ACCENT (release 1.20.1): each
+  of the nineteen and a custom sand chosen in Tune, in both looks, puts its own
+  accent on the selected pill and the Start button, no two of the twenty within
   10 (CIEDE2000; a style sheet with 1.20.0's gold for the black sand must
   fail), with pictures of the bottom bar for each under `HOURGLASS_SHOTS`;
   FADESAND: from the dark look to the light, the first frame of the fade

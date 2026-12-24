@@ -1874,8 +1874,8 @@ reads and which a picker in Tune can show. So each is added in one place,
 and a record that cannot work is refused by name: as the page loads where
 seeing it costs nothing, by a check where it does. A field nothing reads is
 refused too, since it is a field misspelt (`layer` for `layers` would be an
-ambience that plays nothing). The sands are `SANDS` (the nine and the
-custom colour; their order is `SAND_ORDER`) and the frame's finishes `FINISHES`, both
+ambience that plays nothing). The sands are `SANDS` (the nine, the ten
+awareness sands and the custom colour; their order is `SAND_ORDER`) and the frame's finishes `FINISHES`, both
 in `sand/sands.js`; how to add a sand is below. Whatever is added, a shipped change
 also goes through the release checklist in [Architecture](architecture.md):
 `VERSION` in `sw.js` goes up, and a new file needs its `<script>` tag and
@@ -1889,16 +1889,19 @@ in the console (`defineCharacter "tin": lp is undefined, not a number`), and
 `node tools/test/check-registry.test.js` stops with it, without a browser.
 
 **A sand.** A record in `SANDS` in `sand/sands.js`, and its id in `SAND_ORDER`
-(the order Tune shows the sands in, and the name at the top steps through):
+(the order Tune shows the sands in). It is two groups: the nine, and the
+awareness sands (`AWARE_ORDER`: ten plain colours, from 1.27.0); the name at
+the top steps through the group the sand in the glass is of. The record holds
 the grain tables of the sand (`sand`) and of its companion tone for layered
 sand (`sand2`), the glints, how the sand takes the light, the glass's tint,
 the glow behind the glass, and `ui`, what the page wears with it (the accent,
 its ink, the glow and the three stops of its swatch). The first six are the
-sands of `THEMES`, the same tables. Its button goes into Tune's `#sands` in
-`index.html` (`data-sand` and its `orb`), and the page's own colours under
+sands of `THEMES`, the same tables. Its button goes into its group in Tune's
+`#sands` in `index.html` (`data-sand` and its `orb`), and the page's own colours under
 `[data-theme="…"]` and `.orb-…` in `styles.css`; `look-unit` checks the
 record against what the colour table, layered sand and the eye need, and the
-style sheet against its `ui`. `customSand(h, s, l)` makes a whole record from
+style sheet against its `ui`, and that no two sands share an accent or are
+told apart by the accent alone. `customSand(h, s, l)` makes a whole record from
 one colour (the custom sand), and `customSand.clamp` is the colour it really
 uses. A frame's finish is one of `FINISHES` (the caps of one of the six
 `THEMES`); `Renderer.setLook({ sand, material })` puts a sand over the caps

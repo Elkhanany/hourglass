@@ -33,7 +33,7 @@ loaded from anywhere else: no libraries, no fonts, no audio files.
 Sahara Quartz in walnut, Volcanic Black in brushed brass, Moonstone in
 frosted silver, Lapis Lazuli in gold, Rose Quartz in copper and Sea Glass in
 driftwood. Since 1.14.0 the sand and the frame are chosen apart: three more
-sands (Red Garnet, Olivine and Amethyst), a sand made from any colour you
+sands (Red Garnet, Olivine and Amethyst), ten plain colours, a sand made from any colour you
 pick, and the frame's finish (walnut, brass, silver, gold, copper or
 driftwood) in Tune's Glass tab. Tap the name at the top to change the sand,
 or choose in **Tune**. With

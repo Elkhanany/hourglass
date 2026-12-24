@@ -296,7 +296,7 @@ other the layer is drawn by a third rule (`html.look-fade #breath`), each
 strength a straight line between the two looks', so that it is the dark
 look's rule at `--lk` 0 and the paper's at 1. `app-breath` (SWELL) measures
 the two looks' swell and the fade's rule at its two ends on the screen,
-under each of the nine sands. The line under the time of a running glass
+under each of the nineteen sands. The line under the time of a running glass
 stands in that light: it wears the sand's glow with a third of the ink mixed
 in (`color-mix`; the glow alone stood under 4 to 1 at a full breath in under
 Lapis), and `app-breath` (INK) holds it at 4.5 to 1 or more over every px of
@@ -336,9 +336,10 @@ attribute. Behind Tune the scrim is 0.2 dark (0.5 behind the custom
 duration), so the colours above the sheet read true.
 
 The look is two choices, from release 1.14.0: the sand (Tune's Sand tab,
-`#sands`: the nine of `HourglassPhysics.SANDS` and Custom, a sand made from
-one colour by `customSand`, set in the well under the swatches, the colour
-input itself) and the frame's finish (the Glass tab, `#finishes`: the caps of
+`#sands`, one group of radios in two: the nine of `HourglassPhysics.SANDS`
+and Custom, a sand made from one colour by `customSand`, set in the well
+under the swatches, the colour input itself; and, from 1.27.0, the ten
+awareness sands, `AWARE_ORDER`) and the frame's finish (the Glass tab, `#finishes`: the caps of
 the six themes, `FINISHES`, hidden while the frame is off). `app.js` hands
 the renderer one of the six sands over its own caps as the bundle it has
 always drawn (`renderer.setTheme`), so the six looks of before are the same

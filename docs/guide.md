@@ -197,8 +197,13 @@ one chosen; the arrow keys, `Home` and `End` choose another in it.
   circle shows the colour the sand really uses: a very pale or very dark
   colour is softened so the sand still shows against the dark room. The
   colour is kept when you choose another sand, and Custom brings it back.
+  Under them, headed **Awareness**, are ten more sands (from release 1.27.0),
+  each a plain colour: Pink, Gold, Teal, Light Blue, Lime Green, Dark Blue,
+  White, Purple, Grey and Black. White is a warm pearl, where Moonstone
+  shimmers blue; Black has white glints, where Volcanic Black has gold.
   The name at the top of the screen steps through the nine sands (and your
-  own, once you have made one); the frame keeps its finish.
+  own, once you have made one), or, with one of the awareness sands in the
+  glass, through those ten; the frame keeps its finish.
   The selection colour follows the sand: the chosen duration, the Start
   button, the lit tab and the switches wear a colour of the sand's own (a
   silver-graphite for Volcanic Black, a blue for Lapis Lazuli, a rose for Red
