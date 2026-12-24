@@ -530,7 +530,8 @@ as E comes, with the page alive, chooses one of the two:
 Today's shell takes the second. It does not keep the app running, but the
 page may run on for some seconds. If the shell still runs then, it calls
 `endSignalled(E)` one second before E and leaves its notification up, also if
-the person comes back within that second.
+the person comes back within that second. On a return within the second after
+E it leaves it up too, for it may still be on its way.
 
 For the earlier ends in `phases` there is only the first way: the page
 rings its soft bowl at each phase's end that it finds as it happens, and

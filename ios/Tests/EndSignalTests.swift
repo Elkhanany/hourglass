@@ -257,4 +257,55 @@ final class EndSignalTests: XCTestCase {
             XCTAssertEqual(system.waiting.map { $0.at }, staysUp ? [end] : [], words)
         }
     }
+
+    /// Away twice with no return between, and the end in between: the page ran for a moment and may have
+    /// found that end, so it must be told, and before anything new is scheduled.
+    @MainActor
+    func testAwayTwiceThePageIsToldOfTheEndInBetween() throws {
+        let (signal, system, world) = make()
+        let end = world.start + 60_000, next = world.start + 200_000
+        var waitedThen: [Int] = []
+        signal.onEndNear = { at in
+            world.told.append(at)
+            waitedThen = system.waiting.map { $0.at }
+        }
+        signal.keep(try session("running", endsAt: end))
+        signal.wentAway {}
+        world.now = end + 5000
+        signal.keep(try session("done"))
+        signal.keep(try session("running", endsAt: next))   // (hardly in life: it shows the order)
+        signal.wentAway { world.done += 1 }
+        XCTAssertEqual(world.told, [end])
+        XCTAssertEqual(waitedThen, [end], "told after the new schedule")
+        XCTAssertEqual(system.waiting.map { $0.at }, [next])
+        XCTAssertEqual(world.done, 1)
+        world.now += 5000
+        XCTAssertNil(signal.cameBack(), "the page knows of the first end, and the second is still to come")
+
+        // The first end still to come: nothing is told.
+        let (other, _, later) = make()
+        other.keep(try session("running", endsAt: end))
+        other.wentAway {}
+        later.now = end - 30_000
+        other.wentAway {}
+        XCTAssertEqual(later.told, [])
+    }
+
+    /// The same with the second time a moment after the end: the notification may still be on its way, and stays.
+    @MainActor
+    func testAwayTwiceAsTheEndComesTheNotificationStays() throws {
+        let (signal, system, world) = make()
+        let end = world.start + 60_000
+        signal.keep(try session("running", endsAt: end))
+        signal.wentAway {}
+        world.now = end + 100
+        signal.keep(try session("done"))
+        signal.wentAway { world.done += 1 }
+        XCTAssertEqual(world.told, [end])
+        XCTAssertEqual(system.waiting.map { $0.at }, [end])
+        XCTAssertEqual(world.done, 1, "the app's time in the background must be given back")
+        world.now = end + 5000
+        XCTAssertEqual(signal.cameBack(), end)
+        XCTAssertEqual(system.waiting, [])
+    }
 }

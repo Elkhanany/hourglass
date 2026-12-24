@@ -259,7 +259,7 @@ nothing to feel: the tests look at a list of what would be played.
 |---|---|
 | `wentAway()` | the scene goes to the background; the system is asked for the time the page needs to answer and the shell needs to hand over the notifications |
 | `cameBack()` | the scene becomes active |
-| `endSignalled(at)` | on return, before `cameBack()`, if the end's notification was put up and its time has passed, or is less than a second away; and 1 s before the end, if the app is away and still runs then |
+| `endSignalled(at)` | on return, before `cameBack()`, if the end's notification was put up and its time has passed, or is less than a second away; 1 s before the end, if the app is away and still runs then; and as the app goes away again without having been active, if the end passed in between |
 | `quickAction(durationMs)` | a Home Screen quick action is chosen while the app is open |
 | `interruptionEnded()` | never yet: #100 |
 

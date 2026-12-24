@@ -23,7 +23,8 @@ final class EndSignal {
     private(set) var latest: GlassSession?
 
     /// Called while the app is away and still runs, in the last moment before an end that a
-    /// notification will signal: the page, if it runs too, must be told to keep silent (5.6).
+    /// notification will signal: the page, if it runs too, must be told to keep silent (5.6). Also
+    /// called for an end that has passed, if the app goes away again before it was active.
     var onEndNear: ((Int) -> Void)?
 
     /// ms before the end at which the page is told. The page refuses more than 2000.
@@ -71,8 +72,19 @@ final class EndSignal {
     }
 
     /// The app is away and the page has said its last word. `done` is called once the system has the notifications.
+    /// It may go away a second time without having been active: opened, and locked at once. The page has
+    /// run meanwhile and may have found an end that was signalled, so it is told of it here. Nothing
+    /// else would tell it, for that end is forgotten with the new schedule.
     func wentAway(done: @escaping @MainActor @Sendable () -> Void) {
         isAway = true
+        if let end = signalledEnd, end <= now() {
+            onEndNear?(end)
+            // (its notification may still be on its way: with nothing new to schedule, all is left as it is)
+            if now() - end < EndSignal.onItsWay && EndSchedule.notices(for: latest, now: now()).isEmpty {
+                done()
+                return
+            }
+        }
         schedule(done)
     }
 
