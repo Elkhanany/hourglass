@@ -24,6 +24,7 @@ final class Bridge: NSObject, WKScriptMessageHandler {
     init(settings: SettingsMirror) {
         self.settings = settings
         super.init()
+        endSignal.onEndNear = { [weak self] at in self?.call(.endSignalled(at: at)) }
     }
 
     /// Sets the object and the handler on a web view's content controller, before its first load.
@@ -67,13 +68,17 @@ final class Bridge: NSObject, WKScriptMessageHandler {
 
     // MARK: Shell to page
 
-    /// The app went to the background. `done` is called once the page has answered, or could not.
-    func wentAway(done: @escaping () -> Void) {
+    /// The app went to the background. `done` is called once the page has answered, or could not, and
+    /// the system has the end's notifications.
+    func wentAway(done: @escaping @MainActor @Sendable () -> Void) {
         isAway = true
         call(.wentAway) { [weak self] in
             // (the page's last messages were posted before the call returned)
-            if let self = self, self.isAway { self.endSignal.wentAway() }
-            done()
+            if let self = self, self.isAway {
+                self.endSignal.wentAway(done: done)
+            } else {
+                done()
+            }
         }
     }
 

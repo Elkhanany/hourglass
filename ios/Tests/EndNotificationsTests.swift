@@ -1,0 +1,119 @@
+import UserNotifications
+import XCTest
+@testable import Hourglass
+
+/// The end's notifications as the system takes them. Nobody is asked for permission here: an alert
+/// would stay over the app, and no unit test can answer it.
+final class EndNotificationsTests: XCTestCase {
+    @MainActor
+    func testARequestHasItsTimeItsWordsAndASound() throws {
+        let date = Date()
+        let start = Int(date.timeIntervalSince1970 * 1000)
+        let requests = EndNotifications.requests(for: notices(from: start), at: date)
+        XCTAssertEqual(requests.map { $0.identifier }, ["hourglass.glass.phase.1", "hourglass.glass.end"])
+        let last = try XCTUnwrap(requests.last)
+        XCTAssertEqual(last.content.title, "Time is up")
+        XCTAssertEqual(last.content.body, "The glass has run out.")
+        XCTAssertNotNil(last.content.sound)
+        let trigger = try XCTUnwrap(last.trigger as? UNTimeIntervalNotificationTrigger)
+        XCTAssertEqual(trigger.timeInterval, 7200, accuracy: 0.01)
+        XCTAssertFalse(trigger.repeats)
+
+        // A time that has passed meanwhile must not end the app.
+        let late = EndNotifications.requests(for: notices(from: start), at: date.addingTimeInterval(9000))
+        XCTAssertEqual(late.count, 2)
+    }
+
+    @MainActor
+    func testThereIsANameForEachOfTheMost() {
+        XCTAssertEqual(Set(EndNotifications.phaseIdentifiers + [EndNotifications.endIdentifier]).count, EndSchedule.most)
+    }
+
+    func testOnlyAYesIsAYes() {
+        XCTAssertTrue(EndNotifications.allows(.authorized))
+        XCTAssertFalse(EndNotifications.allows(.denied))
+        XCTAssertFalse(EndNotifications.allows(.notDetermined))
+    }
+
+    /// A missing file means the system's own sound, so it is no failure here; the log says which it is.
+    @MainActor
+    func testAMissingSoundIsSeen() {
+        XCTAssertFalse(EndNotifications.isInTheBundle("no-such-sound.wav"))
+        let files = [EndSchedule.endSound, EndSchedule.phaseSound]
+        probe("notification sounds in the bundle: " + files.map { $0 + (EndNotifications.isInTheBundle($0) ? " yes" : " no") }.joined(separator: ", "))
+    }
+
+    /// The system itself: two notifications hours away are handed over, and taken back. Whether it
+    /// takes them without permission is for the log; that none is left afterwards is held.
+    @MainActor
+    func testNothingIsLeftAfterTheyAreTakenBack() throws {
+        let center = UNUserNotificationCenter.current()
+        let notifier = EndNotifications.shared
+        let handedOver = expectation(description: "the system has answered for both")
+        var isEndTaken = false
+        notifier.schedule(notices(from: Int(Date().timeIntervalSince1970 * 1000))) { isTaken in
+            isEndTaken = isTaken
+            handedOver.fulfill()
+        }
+        wait(for: [handedOver], timeout: 60)
+        let before = waiting(in: center)
+        notifier.takeBack(keepingTheEnd: false)
+
+        // (taking back has no answer of its own, so it is looked at until it is done)
+        var after = waiting(in: center)
+        for _ in 1...20 where !after.isEmpty {
+            Thread.sleep(forTimeInterval: 0.5)
+            after = waiting(in: center)
+        }
+        probe("notifications without a question asked: permission " + permission(in: center)
+            + ", the end's " + (isEndTaken ? "taken" : "refused") + ", waiting " + before.joined(separator: " "))
+        if isEndTaken { XCTAssertEqual(before, ["hourglass.glass.end", "hourglass.glass.phase.1"]) }
+        XCTAssertEqual(after, [], "left behind")
+    }
+
+    // MARK: Helpers
+
+    /// One phase end in an hour, and the end in two.
+    private func notices(from start: Int) -> [EndNotice] {
+        return [
+            EndNotice(kind: .phase(.work), at: start + 3_600_000, title: "Work is over", body: "Rest", sound: "no-such-sound.wav"),
+            EndNotice(kind: .end, at: start + 7_200_000, title: "Time is up", body: "The glass has run out.", sound: "bowl.wav")
+        ]
+    }
+
+    /// What an answer that comes on another thread is put into.
+    private final class Box: @unchecked Sendable {
+        var names: [String] = []
+        var word = "not told"
+    }
+
+    /// The names of ours that wait, in order.
+    @MainActor
+    private func waiting(in center: UNUserNotificationCenter) -> [String] {
+        let answered = expectation(description: "the system has told what waits")
+        let box = Box()
+        center.getPendingNotificationRequests { @Sendable requests in
+            box.names = requests.map { $0.identifier }.filter { $0.hasPrefix("hourglass.glass.") }.sorted()
+            answered.fulfill()
+        }
+        wait(for: [answered], timeout: 60)
+        return box.names
+    }
+
+    @MainActor
+    private func permission(in center: UNUserNotificationCenter) -> String {
+        let answered = expectation(description: "the system has told the permission")
+        let box = Box()
+        center.getNotificationSettings { @Sendable settings in
+            switch settings.authorizationStatus {
+            case .notDetermined: box.word = "not asked"
+            case .denied: box.word = "denied"
+            case .authorized: box.word = "granted"
+            default: box.word = "another"
+            }
+            answered.fulfill()
+        }
+        wait(for: [answered], timeout: 60)
+        return box.word
+    }
+}

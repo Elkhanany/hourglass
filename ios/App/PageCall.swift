@@ -10,7 +10,7 @@ enum PageCall: Equatable {
     case interruptionEnded
     /// A Home Screen quick action, with the app open.
     case quickAction(durationMs: Int)
-    /// The shell has signalled this end itself. Not called yet: EndSignal has nothing to tell before #95.
+    /// The shell has signalled this end itself, with a notification.
     case endSignalled(at: Int)
 
     /// The call as JavaScript, guarded: the page may not have started.

@@ -959,7 +959,7 @@ controls('a tree', kindProblems, [
 ]);
 // what opens a connection, in the system's frameworks a Swift source could use; then, for the app's own sources, what they may import
 var NET = /\b(?:(?:NS)?URLSession\w*|NSURLConnection|URLDownload|NW[A-Z]\w+|nw_\w+|CF(?:HTTP|Socket|Host|NetService|ReadStream|WriteStream|Stream|FTP|URLConnection|Network)\w*|(?:NS)?NetService\w*|SCNetwork\w*|MC(?:Session|NearbyService)\w*|SFSafariViewController|ASWebAuthenticationSession|getaddrinfo|gethostbyname|AsyncImage)\b|\b(?:socket|getStreamsToHost)\s*\(|\bimport\s+(?:Network|CFNetwork|SafariServices|MultipeerConnectivity|FoundationNetworking)\b/g;
-var MAY_IMPORT = ['Foundation', 'UIKit', 'WebKit'];
+var MAY_IMPORT = ['Foundation', 'UIKit', 'UserNotifications', 'WebKit'];
 function networkProblems(tree) {
   var out = [];
   swiftFiles(tree, 'ios/').forEach(function (f) {
