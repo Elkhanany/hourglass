@@ -52,6 +52,8 @@
  *    browser, so it is not done here: node tools/render-bowl.js --check.) The names the notifications
  *    ask for (EndSchedule.swift) are those two, the end's and the soft one: a wrong name is no error on
  *    the phone, only another sound. And a request is given the sound of its name, not the system's.
+ *    The soft bowl's file is quieter than the other by as much as
+ *    chime() in sound/audio.js makes it in the app.
  * The Swift sources are scanned, not parsed: comments and strings are told from code, and the
  * rest is a search for the forms the sources use. A form that a rule cannot read is a failure.
  * Each rule has its controls: a copy that breaks it must fail, with that rule's own words.
@@ -95,7 +97,8 @@ function worker(src) {
 }
 var SPEC = 'ios/project.json', PRIVACY = 'ios/App/PrivacyInfo.xcprivacy', DOC = 'docs/ios.md', NOTICES = 'realsand/LICENSES.md', JOB = '.github/workflows/ios.yml';
 var WORKER = worker(read('sw.js'));
-var TREE = { 'app.js': read('app.js'), 'index.html': read('index.html'), 'styles.css': read('styles.css'), 'manifest.json': read('manifest.json') };
+var TREE = { 'app.js': read('app.js'), 'index.html': read('index.html'), 'styles.css': read('styles.css'), 'manifest.json': read('manifest.json'),
+  'sound/audio.js': read('sound/audio.js') };
 TREE[DOC] = read(DOC);
 TREE[JOB] = read(JOB);
 TREE[NOTICES] = read(NOTICES);
@@ -1034,10 +1037,11 @@ check(fontShell.length === 1 && /serif\.woff2.*no \.woff2/.test(fontShell[0]), '
 // What a notification can play, and what tools/render-bowl.js made. The hashes are the ones it prints.
 var SOUND_HASH = {
   'ios/App/Sounds/bowl.wav': '06122157a333344f156bf5e37b71060cb35d14138f1ee78eb0a2d9efaf348b7e',
-  'ios/App/Sounds/bowl-soft.wav': 'b70159daca6b94d63b9e5cbe917853724a8e2e9a22b59f8fdc408e61672288b8'
+  'ios/App/Sounds/bowl-soft.wav': '4fda1ec79aa5dd581fe56c5f5f8e2d0661d9bbb9c1a841718a729a2f0dfaba29'
 };
 var SOUNDS = Object.keys(SOUND_HASH);
-// under `seconds`, at most `bytes`; a peak and an RMS of at least these shares of full scale; the last `end` s in silence
+// under `seconds`, at most `bytes`; a peak and an RMS of at least these shares of full scale (20 and 40 dB under it: the
+// soft bowl, the quieter file, has its peak 5.6 dB and its RMS 23.1 dB under it); the last `end` s in silence
 var SOUND = { seconds: 30, bytes: 2000000, peak: 0.1, rms: 0.01, end: 0.01 };
 /** What is wrong with a sound file, from its bytes. */
 function soundProblem(b) {
@@ -1114,6 +1118,26 @@ rule('... and they are the ones tools/render-bowl.js made, by the hashes it prin
 controls('a sound file', madeProblems, [
   ['with one bit changed', has(TREE, BOWL) ? put(BOWL, nudged(TREE[BOWL])) : null, /bowl\.wav is not the file/],
   ['that is the other one', has(TREE, BOWL) ? put(SOUNDS[1], TREE[BOWL]) : null, /bowl-soft\.wav is not the file/]
+]);
+/** The soft bowl's file against the end's: as much quieter as chime() makes it in the app, within LEVEL_SLACK dB. */
+var AUDIO = 'sound/audio.js', LEVEL_SLACK = 0.5;
+/** A file's peak in dB of full scale; the header is the plain one of 44 bytes. */
+function peakDb(b) { var p = 0; for (var i = 44; i + 1 < b.length; i += 2) p = Math.max(p, Math.abs(b.readInt16LE(i))); return 20 * Math.log10(p / 32768); }
+function levelProblems(tree) {
+  var m = /\bHourglassAudio\.prototype\.chime = function \(delay, soft\) \{[\s\S]*?\(soft \? ([\d.]+) : ([\d.]+)\) \* this\.bowlLevel/.exec(tree[AUDIO]);
+  if (!m) return [AUDIO + ' has no two levels of the bowl this check can read in chime()'];
+  if (!SOUNDS.every(function (f) { return has(tree, f); })) return [];                 // (said above)
+  var app = 20 * Math.log10(m[2] / m[1]), files = peakDb(tree[SOUNDS[0]]) - peakDb(tree[SOUNDS[1]]);
+  return Math.abs(app - files) <= LEVEL_SLACK ? [] : ['the soft bowl\'s file is ' + files.toFixed(1) + ' dB under the other, in the app it is ' + app.toFixed(1) + ' dB under it'];
+}
+/** A file as it is, every sample times `by`. */
+function times(b, by) { var c = Buffer.from(b); for (var i = 44; i + 1 < c.length; i += 2) c.writeInt16LE(Math.round(b.readInt16LE(i) * by), i); return c; }
+rule('... and the soft one is quieter than the other by as much as in the app, within ' + LEVEL_SLACK + ' dB', levelProblems);
+controls('a pair', levelProblems, [
+  ['of files with the same peak', has(TREE, BOWL) ? put(SOUNDS[1], TREE[BOWL]) : null, /file is 0\.0 dB under the other/],
+  ['whose soft one is too quiet', has(TREE, SOUNDS[1]) ? put(SOUNDS[1], times(TREE[SOUNDS[1]], 0.8)) : null, /file is 6\.\d dB under the other/],
+  ['made before the levels in the app were changed', edit(AUDIO, '(soft ? 0.07 : 0.12)', '(soft ? 0.05 : 0.12)'), /in the app it is 7\.6 dB/],
+  ['beside an engine that has them in another form', edit(AUDIO, '(soft ? 0.07 : 0.12)', 'SOFT[+soft]'), /no two levels/]
 ]);
 /** The sounds the notifications name, by their constants in EndSchedule.swift, against the files. */
 var SCHEDULE = 'ios/App/EndSchedule.swift';

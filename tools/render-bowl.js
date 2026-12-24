@@ -30,8 +30,9 @@
  *    the strike (6.8 s for the soft one), and the room rings 0.35 s more.
  *  - The last second is faded to zero. The bowl is more than 45 dB down by then: only its very
  *    end is touched.
- *  - The peak is 1 dB under full scale in each file. How loud a notification is, is the phone's to
- *    say; in the app the soft bowl is also the quieter of the two, and the tool prints by how much.
+ *  - One gain for both files: it brings the peak of bowl.wav to 1 dB under full scale. So the soft bowl
+ *    is quieter than the other by as much as it is in the app. The tool prints both peaks and the
+ *    difference. How loud a notification is as a whole, is the phone's to say.
  *
  * Two runs give the same bytes. Four things see to that:
  *  - the random numbers (the room's tail) come from a seed;
@@ -64,7 +65,7 @@ for (var ai = 0; ai < argv.length; ai++) {
 var SR = 48000, SEED = 1;
 var ROOM = 0.4;                          // s after the partials stop: the room's 0.35 s and a little
 var FADE = 1;                            // s, the last ones
-var PEAK = Math.pow(10, -1 / 20);        // 1 dB under full scale
+var PEAK = Math.pow(10, -1 / 20);        // 1 dB under full scale: the peak of the first file, which sets the gain of both
 var FILES = [
   { name: 'bowl.wav', soft: false },
   { name: 'bowl-soft.wav', soft: true }
@@ -132,13 +133,13 @@ function floats(b64) {
   for (var i = 0; i < out.length; i++) out[i] = b.readFloatLE(i * 4);
   return out;
 }
-/** The two channels as a file: the last FADE s faded out, the peak at PEAK, 16-bit PCM behind the plain 44-byte header. */
-function wav(l, r) {
+/** The two channels as a file: the last FADE s faded out, times `gain` (0: the one that brings the peak to PEAK), 16-bit PCM behind the plain 44-byte header. */
+function wav(l, r, gain) {
   var n = l.length, fade = Math.round(FADE * SR), peak = 0, i, x, data = n * 4, b = Buffer.alloc(44 + data);
   function faded(v, k) { x = (n - 1 - k) / fade; return x < 1 ? v * x * x * (3 - 2 * x) : v; }
   for (i = 0; i < n; i++) peak = Math.max(peak, Math.abs(faded(l[i], i)), Math.abs(faded(r[i], i)));
   if (!(peak > 0)) throw new Error('the render is silent');
-  var gain = PEAK * 32767 / peak;
+  if (!gain) gain = PEAK * 32767 / peak;
   b.write('RIFF', 0, 'latin1'); b.writeUInt32LE(36 + data, 4); b.write('WAVEfmt ', 8, 'latin1');
   b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(2, 22);              // PCM, 2 channels
   b.writeUInt32LE(SR, 24); b.writeUInt32LE(SR * 4, 28); b.writeUInt16LE(4, 32); b.writeUInt16LE(16, 34);
@@ -147,7 +148,7 @@ function wav(l, r) {
     b.writeInt16LE(Math.round(faded(l[i], i) * gain), 44 + i * 4);
     b.writeInt16LE(Math.round(faded(r[i], i) * gain), 46 + i * 4);
   }
-  return { bytes: b, peak: peak };
+  return { bytes: b, peak: peak, gain: gain };
 }
 function db(v) { return v > 0 ? (20 * Math.log10(v)).toFixed(1) + ' dB' : 'nothing'; }
 function sha(b) { return crypto.createHash('sha256').update(b).digest('hex'); }
@@ -160,7 +161,7 @@ function apart(a, b) {
 }
 
 (async function () {
-  var ORIGIN = 'http://localhost:' + PORT + '/', failed = false, peaks = [];
+  var ORIGIN = 'http://localhost:' + PORT + '/', failed = false, peaks = [], gain = 0;
   var browser = await require('playwright').chromium.launch();
   try {
     var page = await browser.newPage(), errors = [];
@@ -180,13 +181,14 @@ function apart(a, b) {
       for (var k = 0; k < 2; k++) {
         var got = await page.evaluate(function (a) { return window.__bowl(a[0], a[1], a[2], a[3]); }, [F.soft, SR, SEED, ROOM]);
         if (got.before > 1e-6) throw new Error('there is a sound before the strike: ' + db(got.before));
-        made.push(wav(floats(got.l), floats(got.r)));
+        made.push(wav(floats(got.l), floats(got.r), gain));
       }
       var b = made[0].bytes, n = (b.length - 44) / 4, s = 0;
       if (!b.equals(made[1].bytes)) throw new Error(F.name + ' rendered twice is not the same: ' + apart(b, made[1].bytes));
       for (var j = 44; j < b.length; j += 2) s += Math.pow(b.readInt16LE(j) / 32768, 2);
+      gain = made[0].gain;               // (the first file's, for the next too)
       peaks.push(made[0].peak);
-      console.log(F.name + ': ' + (n / SR).toFixed(2) + ' s, ' + SR + ' Hz, 2 channels, 16-bit PCM, ' + b.length.toLocaleString('en-US') + ' bytes, peak ' + db(PEAK) +
+      console.log(F.name + ': ' + (n / SR).toFixed(2) + ' s, ' + SR + ' Hz, 2 channels, 16-bit PCM, ' + b.length.toLocaleString('en-US') + ' bytes, peak ' + db(made[0].peak * gain / 32767) +
         ', RMS ' + db(Math.sqrt(s / (n * 2))) + ' (in the app its peak is ' + db(made[0].peak) + ' at the volume the app comes with)');
       console.log('  sha256 ' + sha(b));
       if (!CHECK) fs.writeFileSync(file, b);
@@ -196,7 +198,7 @@ function apart(a, b) {
         console.log('  ' + (same ? 'the file there is the same' : 'NOT the file there: ' + (there ? apart(b, there) : 'there is none')));
       }
     }
-    console.log('in the app the soft bowl is ' + db(peaks[0] / peaks[1]) + ' under the other; in the files it is as high');
+    console.log('the soft bowl is ' + db(peaks[0] / peaks[1]) + ' under the other, in the files as in the app');
     if (errors.length) throw new Error('page errors: ' + errors.join(' | '));
   } finally {
     await browser.close();
