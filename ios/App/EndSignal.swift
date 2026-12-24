@@ -21,6 +21,8 @@ protocol EndNotifying: AnyObject {
 @MainActor
 final class EndSignal {
     private(set) var latest: GlassSession?
+    /// Whether the page would ring its bowl, by its latest settings. Without any: as the app comes.
+    private(set) var bowlIsHeard = true
 
     /// Called while the app is away and still runs, in the last moment before an end that a
     /// notification will signal: the page, if it runs too, must be told to keep silent (5.6). Also
@@ -71,6 +73,15 @@ final class EndSignal {
         }
     }
 
+    /// The page's settings have changed, or are known: whether its bowl is heard by them. A page that goes
+    /// away tells its last settings before it answers the shell, so they are here in time. Should they come
+    /// later all the same, the notifications that still wait are made anew.
+    func keep(bowlIsHeard: Bool) {
+        guard bowlIsHeard != self.bowlIsHeard else { return }
+        self.bowlIsHeard = bowlIsHeard
+        if isAway && !isSettled && !notices().isEmpty { schedule({}) }
+    }
+
     /// The app is away and the page has said its last word. `done` is called once the system has the notifications.
     /// It may go away a second time without having been active: opened, and locked at once. The page has
     /// run meanwhile and may have found an end that was signalled, so it is told of it here. Nothing
@@ -82,7 +93,7 @@ final class EndSignal {
         if let end = signalledEnd, end <= now() || isTold {
             onEndNear?(end)
             // (its notification may still be on its way: with nothing new to schedule, all is left as it is)
-            if now() - end < EndSignal.onItsWay && EndSchedule.notices(for: latest, now: now()).isEmpty {
+            if now() - end < EndSignal.onItsWay && notices().isEmpty {
                 done()
                 return
             }
@@ -113,7 +124,7 @@ final class EndSignal {
     /// the page's finding it (`done`), which may come while the notification is on its way.
     private func follow(_ session: GlassSession) {
         guard session.state != .done else { return }
-        if let end = signalledEnd, end <= now() || isTold { return }
+        if isSettled { return }
         switch (plannedEnd, session.endsAt) {
         case (nil, nil):
             return
@@ -124,13 +135,22 @@ final class EndSignal {
         }
     }
 
+    /// The end's notification is out, on its way, or the page keeps silent for it: it is not touched any more.
+    private var isSettled: Bool {
+        return signalledEnd.map { $0 <= now() || isTold } ?? false
+    }
+
+    private func notices() -> [EndNotice] {
+        return EndSchedule.notices(for: latest, now: now(), bowlIsHeard: bowlIsHeard)
+    }
+
     private func schedule(_ done: @escaping @MainActor @Sendable () -> Void) {
         turn += 1
         let mine = turn
         plannedEnd = latest?.endsAt
         signalledEnd = nil
         isTold = false
-        let notices = EndSchedule.notices(for: latest, now: now())
+        let notices = self.notices()
         guard let end = notices.last?.at else {
             notifier.withdraw()
             done()

@@ -60,6 +60,29 @@ final class BridgeTests: XCTestCase {
         }
     }
 
+    /// The settings reach the notifications: those kept from an earlier run, then those of each message, the
+    /// last one before the page's answer to wentAway() too.
+    @MainActor
+    func testTheEndsSoundFollowsTheSettingsThePageTells() throws {
+        let suite = "hourglass-bridge-tests"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defaults.removePersistentDomain(forName: suite)
+        defer { defaults.removePersistentDomain(forName: suite) }
+        func made() -> Bridge {
+            return Bridge(settings: SettingsMirror(defaults: defaults), endSignal: EndSignal(notifier: Yes()), haptics: Haptics(player: Taps()))
+        }
+
+        let bridge = made()
+        XCTAssertTrue(bridge.endSignal.bowlIsHeard, "a new install")
+        bridge.take(.settings(json: "{\"muted\":true}"))
+        XCTAssertFalse(bridge.endSignal.bowlIsHeard, "muted")
+        XCTAssertFalse(made().endSignal.bowlIsHeard, "muted in an earlier run of the app")
+        bridge.take(.settings(json: "{\"muted\":false}"))
+        XCTAssertTrue(bridge.endSignal.bowlIsHeard, "not muted any more")
+        bridge.take(.settings(json: "{\"muted\":false,\"bowlLevel\":0}"))
+        XCTAssertFalse(bridge.endSignal.bowlIsHeard, "Bowl at 0")
+    }
+
     // MARK: In the app
 
     /// The tests run in the app, whose own web view shows the page meanwhile. The page must have been

@@ -2058,9 +2058,11 @@ must still be what it was.
 
 The store app's notifications play the bowl from two sound files,
 `ios/App/Sounds/bowl.wav` and `bowl-soft.wav`, which `node
-tools/render-bowl.js` renders from this engine (#70). A change to `_bell()`
-or `chime()`, to the small room (`makeRoomIR`) or to the output chain in
-`_build()` means rendering them again: run the tool, listen to the files
+tools/render-bowl.js` renders from this engine (#70). Both get the same gain,
+so the soft bowl is 4.6 dB under the other in the files as it is in the app;
+`check-ios` holds that difference to the two levels in `chime()`. A change to
+`_bell()` or `chime()`, to the small room (`makeRoomIR`) or to the output chain
+in `_build()` means rendering them again: run the tool, listen to the files
 beside the app's own bowl, and put the two hashes it prints into
 `tools/test/check-ios.test.js`. `node tools/render-bowl.js --check` says
 whether the files are still what the engine makes. Nothing in the default run

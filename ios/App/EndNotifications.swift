@@ -106,9 +106,17 @@ final class EndNotifications: NSObject, EndNotifying {
         return requests
     }
 
-    /// The app's own sound, or the system's where the file is not in the bundle.
-    private static func sound(_ file: String) -> UNNotificationSound {
+    /// The app's own sound, or the system's where the file is not in the bundle. None where the notice has none.
+    private static func sound(_ file: String?) -> UNNotificationSound? {
+        guard let file = file else { return nil }
         return isInTheBundle(file) ? UNNotificationSound(named: UNNotificationSoundName(rawValue: file)) : UNNotificationSound.default
+    }
+
+    /// How one that comes with the app on the screen is shown: with its sound, if it has one. One that was
+    /// taken back, and slipped through, not at all.
+    nonisolated static func presentation(isOut: Bool, hasSound: Bool) -> UNNotificationPresentationOptions {
+        guard isOut else { return [] }
+        return hasSound ? [.banner, .list, .sound] : [.banner, .list]
     }
 
     static func isInTheBundle(_ file: String) -> Bool {
@@ -118,14 +126,15 @@ final class EndNotifications: NSObject, EndNotifying {
 
 extension EndNotifications: UNUserNotificationCenterDelegate {
     /// One of ours that comes with the app on the screen: shown if it comes as the app is on its way
-    /// back, silent if it was taken back and slipped through, for then the page rings.
+    /// back, and not if it was taken back and slipped through, for then the page rings.
     /// (The Objective-C name is written out: a near miss of the Swift one would compile, and never be called.)
     @objc(userNotificationCenter:willPresentNotification:withCompletionHandler:)
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
                                             withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
+        let hasSound = notification.request.content.sound != nil
         DispatchQueue.main.async {
             MainActor.assumeIsolated {
-                completionHandler(self.areOut ? [.banner, .list, .sound] : [])
+                completionHandler(EndNotifications.presentation(isOut: self.areOut, hasSound: hasSound))
             }
         }
     }

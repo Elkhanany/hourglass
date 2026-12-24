@@ -408,11 +408,14 @@ one chosen; the arrow keys, `Home` and `End` choose another in it.
     the phone is locked or another app is open is signalled by a notification
     with the bowl's sound; in work and rest each phase end has one too, with
     the soft bowl. The app asks for permission at a Start. The notification
-    follows the ring switch and Focus: on a silent phone it is silent. It
-    does not follow *Completion bowl*, the *Bowl* level or the mute button.
-    It rings once: *Rings* is for the bowl in the app. Come back before the
-    end, and the bowl rings in the app as always. Without the permission,
-    nothing signals the end until you come back.
+    follows the ring switch and Focus: on a silent phone it is silent. It is
+    also shown without a sound when the app itself would ring no bowl: with
+    *Completion bowl* off, the app muted, or *Sound* or *Bowl* at 0. How loud
+    it is, your phone decides, not these two levels; the soft bowl of a phase
+    end is the quieter of the two, as in the app. It rings once: *Rings* is
+    for the bowl in the app. Come back before the end, and the bowl rings in
+    the app as always. Without the permission, nothing signals the end until
+    you come back.
   - **Bowl**: the bowl's level, 0 to 100. 50 is the bowl as it always was,
     100 doubles it (6 dB asked; about 5 dB heard, since the app's limiter
     holds the peak back so nothing clips), 0 is silent.

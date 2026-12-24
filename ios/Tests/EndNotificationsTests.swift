@@ -73,6 +73,37 @@ final class EndNotificationsTests: XCTestCase {
         if used == 0 { probe("sounds compared: no way tells two sounds apart, so nothing is held here about the requests' sounds") }
     }
 
+    /// A notice without a sound is a request without one, not one with the system's. All else is the same, so
+    /// it is shown as any other. The probe line says what was seen, beside the same two with their sound.
+    @MainActor
+    func testWhereTheBowlIsNotHeardARequestHasNoSound() throws {
+        let date = Date(), start = Int(date.timeIntervalSince1970 * 1000)
+        let heard = [
+            EndNotice(kind: .phase(.work), at: start + 3_600_000, title: "Work is over", body: "Rest", sound: EndSchedule.phaseSound),
+            EndNotice(kind: .end, at: start + 7_200_000, title: "Time is up", body: "The glass has run out.", sound: EndSchedule.endSound)
+        ]
+        let silent = heard.map { EndNotice(kind: $0.kind, at: $0.at, title: $0.title, body: $0.body, sound: nil) }
+        let with = EndNotifications.requests(for: heard, at: date), without = EndNotifications.requests(for: silent, at: date)
+        func sounds(_ requests: [UNNotificationRequest]) -> String {
+            return requests.map { $0.identifier + ($0.content.sound == nil ? " none" : " a sound") }.joined(separator: ", ")
+        }
+        probe("sounds of the requests: the bowl heard: " + sounds(with) + " | not heard: " + sounds(without))
+        XCTAssertEqual(with.filter { $0.content.sound != nil }.count, 2)
+        XCTAssertEqual(without.filter { $0.content.sound != nil }.count, 0, "a request has a sound where the page rings no bowl")
+        XCTAssertEqual(without.map { $0.identifier }, with.map { $0.identifier })
+        XCTAssertEqual(without.map { $0.content.title }, ["Work is over", "Time is up"])
+        XCTAssertEqual(without.map { $0.content.body }, ["Rest", "The glass has run out."])
+        XCTAssertEqual(without.compactMap { ($0.trigger as? UNTimeIntervalNotificationTrigger)?.timeInterval.rounded() }, [3600, 7200])
+    }
+
+    /// With the app on the screen: shown, with a sound only if it has one; one that was taken back not at all.
+    func testOneThatComesInFrontIsShownWithASoundOnlyIfItHasOne() {
+        XCTAssertEqual(EndNotifications.presentation(isOut: true, hasSound: true), [.banner, .list, .sound])
+        XCTAssertEqual(EndNotifications.presentation(isOut: true, hasSound: false), [.banner, .list])
+        XCTAssertEqual(EndNotifications.presentation(isOut: false, hasSound: true), [])
+        XCTAssertEqual(EndNotifications.presentation(isOut: false, hasSound: false), [])
+    }
+
     @MainActor
     func testThereIsANameForEachOfTheMost() {
         XCTAssertEqual(Set(EndNotifications.phaseIdentifiers + [EndNotifications.endIdentifier]).count, EndSchedule.most)

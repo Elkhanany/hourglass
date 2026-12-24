@@ -66,6 +66,22 @@ final class TakenBackTests: XCTestCase {
         log("taken back: shown " + words(shown) + "; kept " + words(kept) + "; without all " + words(left))
     }
 
+    /// One without a sound is shown all the same, and has none in the system either.
+    @MainActor
+    func testOneWithoutASoundIsShownToo() throws {
+        try needPermission()
+        let notifier = EndNotifications.shared
+        defer { notifier.takeBack(keepingTheEnd: false) }
+        let end = EndNotice(kind: .end, at: Int(Date().timeIntervalSince1970 * 1000) + 1500, title: "Time is up",
+                            body: "The glass has run out.", sound: nil)
+        XCTAssertTrue(handOver([end]), "with permission the system refused the end's")
+        let shown = look(for: [EndNotifications.endIdentifier], at: .shown)
+        let sounds = shownSounds()
+        log("shown without a sound: " + words(shown) + ", with a sound " + words(sounds))
+        XCTAssertEqual(shown, [EndNotifications.endIdentifier], "one without a sound has not been shown")
+        XCTAssertEqual(sounds, [], "it has a sound")
+    }
+
     // MARK: Helpers
 
     @MainActor private static let both = [EndNotifications.endIdentifier, EndNotifications.phaseIdentifiers[0]].sorted()
@@ -165,6 +181,19 @@ final class TakenBackTests: XCTestCase {
         }
         wait(for: [answered], timeout: 60)
         return box.names.filter { $0.hasPrefix(EndNotifications.prefix) }.sorted()
+    }
+
+    /// The names of ours that are shown and have a sound.
+    @MainActor
+    private func shownSounds() -> [String] {
+        let answered = expectation(description: "the system has told what is shown")
+        let box = Box()
+        UNUserNotificationCenter.current().getDeliveredNotifications { @Sendable notifications in
+            box.names = notifications.filter { $0.request.content.sound != nil }.map { $0.request.identifier }
+            answered.fulfill()
+        }
+        wait(for: [answered], timeout: 60)
+        return box.names.filter { $0.hasPrefix(EndNotifications.prefix) }
     }
 
     /// Lets the app go on for a moment: an expectation that nothing fulfils, on a waiter of its own, which fails no test.

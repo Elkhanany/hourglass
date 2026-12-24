@@ -14,8 +14,8 @@ struct EndNotice: Equatable {
     let at: Int
     let title: String
     let body: String
-    /// The sound's file name in the app's bundle.
-    let sound: String
+    /// The sound's file name in the app's bundle, or nil: it is shown without a sound.
+    let sound: String?
 }
 
 /// From the page's last session to the notifications for the time the app is away (bridge design
@@ -33,8 +33,9 @@ enum EndSchedule {
     /// end of a sequence, then one for the end. None for a glass that is not running or is held (its
     /// end is not known), and none for an end that is past or too near. With more than 24, the end is
     /// kept, for it is what the glass was set for, and before it the soonest phase ends: whoever stays
-    /// away through 23 of them has heard how it goes.
-    static func notices(for session: GlassSession?, now: Int) -> [EndNotice] {
+    /// away through 23 of them has heard how it goes. Where the page would ring no bowl (BowlSettings), they
+    /// have no sound; they are the same otherwise.
+    static func notices(for session: GlassSession?, now: Int, bowlIsHeard: Bool) -> [EndNotice] {
         guard let session = session, session.state == .running, !session.held,
               let end = session.endsAt, end - now >= nearest else { return [] }
 
@@ -45,9 +46,11 @@ enum EndSchedule {
             guard phase.endsAt < end, phase.endsAt - now >= nearest, notices.count < most - 1 else { continue }
             let next = index + 1 < phases.count ? phases[index + 1] : nil
             notices.append(EndNotice(kind: .phase(phase.kind), at: phase.endsAt, title: title(phase.kind),
-                                     body: next.map { name($0, of: session.rounds) } ?? "", sound: phaseSound))
+                                     body: next.map { name($0, of: session.rounds) } ?? "",
+                                     sound: bowlIsHeard ? phaseSound : nil))
         }
-        notices.append(EndNotice(kind: .end, at: end, title: "Time is up", body: "The glass has run out.", sound: endSound))
+        notices.append(EndNotice(kind: .end, at: end, title: "Time is up", body: "The glass has run out.",
+                                 sound: bowlIsHeard ? endSound : nil))
         return notices
     }
 
