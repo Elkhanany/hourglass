@@ -17,7 +17,7 @@ first compiler that sees them against the iOS SDK is the macOS runner of the
 pull-request job (#94). It has compiled them, and the page runs in the
 simulator there, with the classic sand ([Tests](testing.md) has what that
 simulator's web view can do). What only a phone can show is listed in the
-bridge's section 7.
+bridge's section 7, and for the notifications at the foot of this page.
 
 ## The files
 
@@ -283,8 +283,11 @@ and no silent audio.
 never at the launch: also not when a glass already runs as the app is opened,
 for then the next Start asks. The system shows its question once. Refused, or
 not answered yet, nothing is scheduled and the app works as before. The
-permission is looked up each time the app goes away, so a change in Settings
-counts at once.
+permission is looked up each time the app goes away. So a change made in
+Settings while a glass runs counts from the next time the app goes away. An
+end already handed to the system is taken as signalled: if notifications are
+turned off after that, the page keeps silent for it on return, though none
+came.
 
 **Quick actions** (#99). Touch and hold on the app's icon offers 5, 15 and 30
 minutes, the web manifest's three shortcuts. The items are in the spec's
@@ -314,7 +317,18 @@ what it saved. After three such loads within a minute it stops, and shows
 - Signing, the release job and TestFlight: #83, #84, and the release half of
   #94.
 - The notification at the end of a glass has not been tried on a locked
-  phone: #108. A phase end that was signalled is not told to the page, so
+  phone: #108. Only a phone can show these two as well:
+  - The phone's clock set by hand while a glass runs and the app is away. The
+    shell and the page go by the clock. Whether the system's waiting
+    notification follows the clock too, or counts the seconds, is not known.
+    To try it: start a 10-minute glass, leave the app, and set the clock 20
+    minutes forward. See whether the notification comes at once or after 10
+    minutes. Then the same with the clock set back.
+  - Notifications turned off in Settings while a glass runs and the app is
+    away. No notification should come, and the page is silent on return
+    (Permission, above).
+
+  A phase end that was signalled is not told to the page, so
   back within 10 s of it the page still rings its soft bowl. The notification
   does not look at Mute, Completion bowl or the bowl's level.
 - An alarm: #96.
