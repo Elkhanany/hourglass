@@ -308,4 +308,23 @@ final class EndSignalTests: XCTestCase {
         XCTAssertEqual(signal.cameBack(), end)
         XCTAssertEqual(system.waiting, [])
     }
+
+    /// And with the second time a moment before the end, the page already told to keep silent for it:
+    /// the notification is the only signal that end has, and stays.
+    @MainActor
+    func testAwayTwiceJustBeforeTheEndThePageToldTheNotificationStays() throws {
+        let (signal, system, world) = make()
+        let end = world.start + 60_000
+        signal.keep(try session("running", endsAt: end))
+        signal.wentAway {}
+        world.pass(59_100)
+        XCTAssertEqual(world.told, [end], "the page is told a moment before the end")
+        world.now = end - 500
+        signal.wentAway { world.done += 1 }
+        XCTAssertEqual(system.waiting.map { $0.at }, [end], "the end's notification must still wait")
+        XCTAssertEqual(world.done, 1, "the app's time in the background must be given back")
+        world.now = end + 5000
+        XCTAssertEqual(signal.cameBack(), end)
+        XCTAssertEqual(system.waiting, [])
+    }
 }

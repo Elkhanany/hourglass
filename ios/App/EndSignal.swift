@@ -74,10 +74,12 @@ final class EndSignal {
     /// The app is away and the page has said its last word. `done` is called once the system has the notifications.
     /// It may go away a second time without having been active: opened, and locked at once. The page has
     /// run meanwhile and may have found an end that was signalled, so it is told of it here. Nothing
-    /// else would tell it, for that end is forgotten with the new schedule.
+    /// else would tell it, for that end is forgotten with the new schedule. The same holds for an end a
+    /// moment away of which the page has been told already: it keeps silent for it, so its
+    /// notification must not be withdrawn by a new schedule that has nothing to put in its place.
     func wentAway(done: @escaping @MainActor @Sendable () -> Void) {
         isAway = true
-        if let end = signalledEnd, end <= now() {
+        if let end = signalledEnd, end <= now() || isTold {
             onEndNear?(end)
             // (its notification may still be on its way: with nothing new to schedule, all is left as it is)
             if now() - end < EndSignal.onItsWay && EndSchedule.notices(for: latest, now: now()).isEmpty {
