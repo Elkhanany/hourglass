@@ -85,6 +85,66 @@
   --glow: 188, 150, 228;
   --glow-a: 0.17;
 }
+[data-theme="pink"] {
+  --accent: #f98fcb;
+  --accent-ink: #1d0a14;
+  --glow: 240, 140, 188;
+  --glow-a: 0.17;
+}
+[data-theme="gold"] {
+  --accent: #f7ce3e;
+  --accent-ink: #1b1505;
+  --glow: 250, 204, 72;
+  --glow-a: 0.18;
+}
+[data-theme="teal"] {
+  --accent: #4ae4da;
+  --accent-ink: #061a18;
+  --glow: 70, 210, 200;
+  --glow-a: 0.17;
+}
+[data-theme="lightblue"] {
+  --accent: #7ed0f7;
+  --accent-ink: #07151d;
+  --glow: 124, 200, 244;
+  --glow-a: 0.17;
+}
+[data-theme="limegreen"] {
+  --accent: #a4e84c;
+  --accent-ink: #101a05;
+  --glow: 166, 226, 84;
+  --glow-a: 0.17;
+}
+[data-theme="darkblue"] {
+  --accent: #36a0ff;
+  --accent-ink: #040a14;
+  --glow: 66, 146, 246;
+  --glow-a: 0.16;
+}
+[data-theme="white"] {
+  --accent: #e9e2d6;
+  --accent-ink: #17140f;
+  --glow: 240, 228, 210;
+  --glow-a: 0.17;
+}
+[data-theme="purple"] {
+  --accent: #bd86f7;
+  --accent-ink: #0f0618;
+  --glow: 184, 118, 240;
+  --glow-a: 0.17;
+}
+[data-theme="grey"] {
+  --accent: #bcbfba;
+  --accent-ink: #111311;
+  --glow: 182, 192, 198;
+  --glow-a: 0.15;
+}
+[data-theme="black"] {
+  --accent: #a39a90;
+  --accent-ink: #0c0b0a;
+  --glow: 206, 200, 192;
+  --glow-a: 0.14;
+}
 
 /* ------------------------------------------------------------------ *
  *  The light look (app.js, "Light and dark"; index.html sets it before the first paint):
@@ -769,7 +829,7 @@ html[data-look="light"] .about-body:focus-visible, html[data-look="light"] .abou
 .edge-more .ic { position: absolute; left: 50%; bottom: -13px; width: 20px; height: 20px; margin-left: -10px; color: var(--ink-3); stroke-width: 1.7; }
 .sheet.scrolled .edge-top, .sheet.more-below .edge-more { opacity: 1; }
 
-/* The sands: ten round swatches, five a row (four on the narrowest phones), each its name under it */
+/* The sands: two groups of ten round swatches, five a row (four on the narrowest phones), each its name under it */
 .sands { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px 4px; }
 .sands button, .finishes button {
   display: grid; justify-items: center; align-content: start; gap: 6px;
@@ -780,6 +840,7 @@ html[data-look="light"] .about-body:focus-visible, html[data-look="light"] .abou
 .sands button:active, .finishes button:active { transform: scale(0.96); }
 .sands .nm, .finishes .nm { font-size: 11.5px; line-height: 1.22; text-align: center; letter-spacing: 0.01em; }
 .sands .nm { min-height: 2.44em; }           /* every name two lines tall, so the ten stand as one even grid */
+.sands.one-line .nm { min-height: 0; }      /* (the awareness sands' names are short: one line) */
 .sands [aria-checked="true"], .finishes [aria-checked="true"] {
   background: var(--raise-2); color: var(--ink);
   box-shadow: inset 0 0 0 1.5px var(--accent), 0 0 22px rgba(var(--glow), 0.12);
@@ -866,6 +927,56 @@ html[data-look="light"] .about-body:focus-visible, html[data-look="light"] .abou
   background:
     radial-gradient(circle at 32% 26%, rgba(255, 255, 255, 0.7), transparent 29%),
     linear-gradient(160deg, #cdb2ea, #9670c4 55%, #4d3273);
+}
+.orb-pink {
+  background:
+    radial-gradient(circle at 32% 26%, rgba(255, 255, 255, 0.8), transparent 29%),
+    linear-gradient(160deg, #f8bcd8, #ea76ae 55%, #a93f77);
+}
+.orb-gold {
+  background:
+    radial-gradient(circle at 32% 26%, rgba(255, 255, 255, 0.7), transparent 29%),
+    linear-gradient(160deg, #f8dc72, #dcaa1c 55%, #8c6610);
+}
+.orb-teal {
+  background:
+    radial-gradient(circle at 32% 26%, rgba(255, 255, 255, 0.6), transparent 29%),
+    linear-gradient(160deg, #4fc9c1, #15918c 55%, #0a4a4c);
+}
+.orb-lightblue {
+  background:
+    radial-gradient(circle at 32% 26%, rgba(255, 255, 255, 0.85), transparent 29%),
+    linear-gradient(160deg, #c4e6f9, #74bbe6 55%, #3a7fae);
+}
+.orb-limegreen {
+  background:
+    radial-gradient(circle at 32% 26%, rgba(255, 255, 255, 0.7), transparent 29%),
+    linear-gradient(160deg, #c2ea84, #82c22c 55%, #4a7718);
+}
+.orb-darkblue {
+  background:
+    radial-gradient(circle at 32% 26%, rgba(255, 255, 255, 0.5), transparent 29%),
+    linear-gradient(160deg, #2f74cc, #123f86 55%, #071c42);
+}
+.orb-white {
+  background:
+    radial-gradient(circle at 32% 26%, rgba(255, 255, 255, 0.95), transparent 29%),
+    linear-gradient(160deg, #ffffff, #ece6dd 55%, #b3a99d);
+}
+.orb-purple {
+  background:
+    radial-gradient(circle at 32% 26%, rgba(255, 255, 255, 0.6), transparent 29%),
+    linear-gradient(160deg, #b46ee0, #7a2fae 55%, #3b1459);
+}
+.orb-grey {
+  background:
+    radial-gradient(circle at 32% 26%, rgba(255, 255, 255, 0.75), transparent 29%),
+    linear-gradient(160deg, #b9bdc0, #7f8488 55%, #3e4245);
+}
+.orb-black {
+  background:
+    radial-gradient(circle at 32% 26%, rgba(255, 255, 255, 0.45), transparent 29%),
+    linear-gradient(160deg, #4b4a48, #191817 55%, #050505);
 }
 
 /* Shape (the Glass tab): the shape looked at, large, beside the shapes Tune offers, three a row,

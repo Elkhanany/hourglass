@@ -2,13 +2,16 @@
  * the look, in Node: the sands (P.SANDS, P.SAND_ORDER, P.customSand) and how
  * the renderer puts a theme together from one (Renderer.prototype.setLook).
  *
- *   the nine sands are there in their order; the first six are the sands of
+ *   the nine sands are there in their order, and the ten awareness sands after
+ *   them (P.AWARE_ORDER, #79); the first six are the sands of
  *   P.THEMES field for field, P.THEMES is what it was at 4d5e173, and their
  *   colour tables are the ones the renderer always built (7f71786)
  *   the page's colours for the six (ui) are the ones styles.css has
- *   every sand's accent is its own: no two of the nine closer than 10
+ *   every sand's accent is its own: no two of the nineteen closer than 10
  *   (CIEDE2000), each a fill with its ink and the light look's text on
  *   the paper; the custom rule gives a black sand no gold (1.20.0's must fail)
+ *   no two sands are told apart by the accent alone: their grains differ too, as
+ *   plain sand and as layered (white and Moonstone, black and Volcanic Black)
  *   every sand, and customSand over a spread of colours, meets what the
  *   colour table needs (whole numbers where it is indexed, every light level
  *   inside it, room for plain grains among the seeds), what layered sand
@@ -35,6 +38,9 @@ var P = L.P;
 var LUT_REV = '7f71786';               // the renderer before layered sand
 var LOOK_REV = '4d5e173';              // the last version before sands and frames came apart
 var SIX = ['sahara', 'volcanic', 'moonstone', 'lapis', 'rosequartz', 'seaglass'];
+var NINE = SIX.concat(['garnet', 'olivine', 'amethyst']);
+var AWARE = [['pink', 'Pink'], ['gold', 'Gold'], ['teal', 'Teal'], ['lightblue', 'Light Blue'], ['limegreen', 'Lime Green'],
+             ['darkblue', 'Dark Blue'], ['white', 'White'], ['purple', 'Purple'], ['grey', 'Grey'], ['black', 'Black']];
 var BG = [11, 12, 14];                 // the room: --bg of styles.css
 
 var failures = 0, count = 0;
@@ -158,9 +164,11 @@ function check(rec, tag) {
   return { d: d, bulk: bulk, bulk2: bulk2, rim: rim, clip: clip, ui: contrast(ac, ink) };
 }
 
-/* ---- the nine ---- */
-test('nine sands in their order; the first six are the sands of THEMES, and THEMES is what it was', function () {
-  ok(js(P.SAND_ORDER) === js(SIX.concat(['garnet', 'olivine', 'amethyst'])), 'SAND_ORDER is ' + P.SAND_ORDER);
+/* ---- the nineteen ---- */
+test('nine sands in their order, then the ten awareness sands, named by their colours alone; the first six are the sands of THEMES, and THEMES is what it was', function () {
+  ok(js(P.SAND_ORDER) === js(NINE.concat(AWARE.map(function (a) { return a[0]; }))), 'SAND_ORDER is ' + P.SAND_ORDER);
+  ok(js(P.AWARE_ORDER) === js(AWARE.map(function (a) { return a[0]; })), 'AWARE_ORDER is ' + P.AWARE_ORDER);
+  AWARE.forEach(function (a) { ok(P.SANDS[a[0]].name === a[1], a[0] + ' is named ' + P.SANDS[a[0]].name); });
   ok(js(Object.keys(P.SANDS)) === js(P.SAND_ORDER), 'SANDS has ' + Object.keys(P.SANDS));
   P.SAND_ORDER.forEach(function (id) { ok(P.SANDS[id].id === id && typeof P.SANDS[id].name === 'string' && P.SANDS[id].name.length <= 14, id + ': id or name'); });
   var WAS = L.baseline(LOOK_REV), OLD = L.baseline(LUT_REV), same = 0;
@@ -182,7 +190,7 @@ test('nine sands in their order; the first six are the sands of THEMES, and THEM
   return P.SAND_ORDER.join(', ') + '; ' + same + ' of 12 tables identical (layers off: also to ' + LUT_REV + ')';
 });
 
-test('the page\'s colours for the nine are the ones the style sheet has, and each swatch is its sand\'s', function () {
+test('the page\'s colours for the nineteen are the ones the style sheet has, and each swatch is its sand\'s', function () {
   var css = fs.readFileSync(path.join(paths.ROOT, 'styles.css'), 'utf8'), n = 0;
   P.SAND_ORDER.forEach(function (id) {
     var m = (id === 'sahara' ? /:root\s*\{([^}]*)\}/ : new RegExp('\\[data-theme="' + id + '"\\]\\s*\\{([^}]*)\\}')).exec(css);
@@ -240,7 +248,7 @@ function accentsWrong(uis) {
   });
   return out;
 }
-test('every sand its own accent: no two of the nine and the custom rule\'s alike, each a fill, a text and a line in both looks', function () {
+test('every sand its own accent: no two of the nineteen and the custom rule\'s alike, each a fill, a text and a line in both looks', function () {
   var uis = {}, min = 1e9, pair = '';
   P.SAND_ORDER.forEach(function (id) { uis[id] = P.SANDS[id].ui; });
   var bad = accentsWrong(uis);
@@ -262,6 +270,29 @@ test('every sand its own accent: no two of the nine and the custom rule\'s alike
   ok(de00(hexRgb(OLD.customSand(0, 0, 0.1).ui.accent), hexRgb(old.sahara.accent)) <= 20, 'the control (1.20.0\'s custom rule) gave a black sand no gold');
   return 'the closest two ' + pair + ' ' + min.toFixed(1) + ' apart (1.20.0: ' + ob.filter(function (w) { return / apart$/.test(w); }).join(', ') + '); custom: ' +
     Object.keys(cu).map(function (k) { return k.slice(7) + ' ' + cu[k].accent; }).join(', ');
+});
+
+/* ---- told apart by the sand itself, not by the accent alone (#79) ---- */
+var GRAINS_APART = 3.5, TONE_APART = 10;   // CIEDE2000 between the beds of two sands: each pair's own tones, and the wider of own and companion
+/** The pairs of sands (records by name) whose grains are too alike: their beds' mean colours, the sand's own and the companion's. */
+function grainsAlike(recs) {
+  var ids = Object.keys(recs), beds = {}, out = [], i, j;
+  ids.forEach(function (id) { var t = lutOf(P, compose(recs[id]), true); beds[id] = [meanAt(t, 18, 0, 128), meanAt(t, 18, 128, 256)]; });
+  for (i = 0; i < ids.length; i++) for (j = i + 1; j < ids.length; j++) {
+    var a = beds[ids[i]], b = beds[ids[j]], own = de00(a[0], b[0]), comp = de00(a[1], b[1]);
+    out.push({ pair: ids[i] + '/' + ids[j], own: own, comp: comp, bad: own < GRAINS_APART || Math.max(own, comp) < TONE_APART });
+  }
+  return out;
+}
+test('every sand its own grains: no two are told apart by the accent alone, plain or layered', function () {
+  var all = grainsAlike(P.SANDS), bad = all.filter(function (x) { return x.bad; });
+  function says(x) { return x.pair + ' ' + x.own.toFixed(1) + ' (companions ' + x.comp.toFixed(1) + ')'; }
+  ok(!bad.length, 'too alike: ' + bad.map(says).join(', '));
+  // the control: the white and the black the custom rule makes are Moonstone and Volcanic Black over again
+  var ctl = grainsAlike({ moonstone: P.SANDS.moonstone, volcanic: P.SANDS.volcanic, 'custom white': P.customSand(0, 0, 1), 'custom black': P.customSand(0, 0, 0) })
+    .filter(function (x) { return x.bad; }).map(function (x) { return x.pair; });
+  ok(js(ctl) === js(['moonstone/custom white', 'volcanic/custom black']), 'the control found ' + (ctl.join(', ') || 'nothing'));
+  return 'the closest: ' + all.sort(function (x, y) { return x.own - y.own; }).slice(0, 4).map(says).join(', ') + '; the control: ' + ctl.join(', ');
 });
 
 test('customSand: a whole sand from one colour, a new record every call, sound for any input', function () {
@@ -318,7 +349,7 @@ test('the sunlit sand: every sand has its light record, in range; a custom colou
   ok(pale.paper < 0.85 && dark.paper > 1.2 && dark.lift > pale.lift && dark.mica > pale.mica && dark.glints < pale.glints, 'pale ' + js(pale) + ', dark ' + js(dark));
   // control: a record without its cap, or a mica that glints at any angle, is found out
   ok(sunProblems({ key: 1, paper: 1, lift: 0, mica: 0.955 }, 'c').length && sunProblems({ key: 1, paper: 1, lift: 0, glints: 0.1, mica: 0.5 }, 'c').length, 'control: a bad record passed');
-  return 'nine records and ' + n + ' custom colours in range; the custom rule within 0.06 of every preset; pale ' + js(pale) + ', dark ' + js(dark) + '; controls found out';
+  return P.SAND_ORDER.length + ' records and ' + n + ' custom colours in range; the custom rule within 0.06 of every preset; pale ' + js(pale) + ', dark ' + js(dark) + '; controls found out';
 });
 
 test('customSand.clamp: a good colour is kept, one that is not is brought in, and its own answer is left alone', function () {

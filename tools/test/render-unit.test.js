@@ -901,7 +901,7 @@ function fallContrast(PP, sand, light) {
 test('the light look\'s falling grains stand out of the page: the most visible pixel of a grain in the air at least 2.5 : 1 for the pale sands, Sahara not below 19c84db, in both lights', function () {
   var B = piecesAt(SOFT_BASE), pale = ['moonstone', 'seaglass', { h: 45, s: 0.2, l: 0.97 }], out = [], ctl = [];
   ['soft', 'sunlit'].forEach(function (light) {
-    pale.forEach(function (sd) {
+    pale.concat(['white']).forEach(function (sd) {                       // (White is newer than the control's trees: #79)
       var q = fallContrast(P, sd, light), nm = typeof sd === 'object' ? 'pale 45/0.2/0.97' : sd;
       ok(q >= 2.5, light + ', ' + nm + ': ' + q.toFixed(2) + ' : 1');
       out.push(light + ' ' + nm + ' ' + q.toFixed(2));
