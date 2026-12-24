@@ -237,4 +237,24 @@ final class EndSignalTests: XCTestCase {
         XCTAssertEqual(system.takenBack, ["all but the end"])
         XCTAssertEqual(system.waiting.map { $0.at }, [end])
     }
+
+    /// Back at the end or a moment after it, the notification may still be on its way: the page is told
+    /// to keep silent, so it must stay, whether the page was told before the end or not. Later it has
+    /// come, and goes with the others.
+    @MainActor
+    func testBackAsTheEndComesTheNotificationStays() throws {
+        for (late, isTold, staysUp) in [(0, false, true), (100, false, true), (999, false, true), (1000, false, false), (5000, false, false),
+                                        (0, true, true), (100, true, true), (5000, true, false)] {
+            let (signal, system, world) = make()
+            let end = world.start + 60_000, words = "back \(late) ms after the end, " + (isTold ? "told" : "not told") + " before it"
+            signal.keep(try session("running", endsAt: end))
+            signal.wentAway {}
+            if isTold { world.pass(59_000) }   // (else the app was stopped, and no work was done meanwhile)
+            XCTAssertEqual(world.told, isTold ? [end] : [], words)
+            world.now = end + late
+            XCTAssertEqual(signal.cameBack(), end, words)
+            XCTAssertEqual(system.takenBack, [staysUp ? "all but the end" : "all"], words)
+            XCTAssertEqual(system.waiting.map { $0.at }, staysUp ? [end] : [], words)
+        }
+    }
 }

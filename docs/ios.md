@@ -271,8 +271,9 @@ finished or not started has none, and neither has an end less than a second
 away. The end sounds `bowl.wav` and a phase end `bowl-soft.wav`; if a file is
 missing, the system's own sound is used. When the app is active again, all of
 them are taken back, waiting or shown, also those that an earlier run of the
-app left. One is kept: the end's, on a return within its last second, for the
-page has then been told to keep silent. Their identifiers all begin with
+app left. One is kept: the end's, on a return within its last second if the
+page has been told to keep silent, and on a return within the second after it.
+It may still be on its way then, and the page keeps silent for it. Their identifiers all begin with
 `hourglass.glass.`, and nothing else is touched. If the system had ended the
 app meanwhile, the page finds the finished glass at the launch and rings
 nothing by itself, so nothing needs to be told. There is no background mode

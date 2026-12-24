@@ -30,6 +30,9 @@ final class EndSignal {
     static let tellAhead = 1000
     /// ms: an end that has moved less than this has not moved.
     static let slack = 1000
+    /// ms after the end in which its notification may still be on its way: the system counts from the
+    /// moment it takes the request, so it is always a little later than the end.
+    static let onItsWay = 1000
 
     private let notifier: any EndNotifying
     private let now: () -> Int
@@ -79,8 +82,9 @@ final class EndSignal {
     func cameBack() -> Int? {
         let end = signalledEnd
         let isPast = end.map { $0 <= now() } ?? false
-        // The page has been told to keep silent for an end a moment away: its notification must stay.
-        let staysUp = !isPast && end != nil && isTold
+        // The page has been told, or is told now, to keep silent for an end a moment away or a moment
+        // past, whose notification may not have come yet: it must stay.
+        let staysUp = end.map { isPast ? now() - $0 < EndSignal.onItsWay : isTold } ?? false
         isAway = false
         turn += 1
         plannedEnd = nil
