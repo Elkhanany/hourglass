@@ -285,18 +285,18 @@ nothing to feel: the tests look at a list of what would be played.
 **The end of a glass while the app is away** (#95). When the page has said its
 last word, the shell hands the system one local notification for the end and
 one for each earlier phase end of a sequence, 24 at most. With more, the end
-and the 23 soonest phase ends are kept. A glass that is paused, held,
-finished or not started has none, and neither has an end less than a second
-away. The end sounds `bowl.wav` and a phase end `bowl-soft.wav`; if a file is
-missing, the system's own sound is used. When the app is active again, all of
-them are taken back, waiting or shown, also those that an earlier run of the
-app left. One is kept: the end's, on a return within its last second if the
-page has been told to keep silent, and on a return within the second after it.
-It may still be on its way then, and the page keeps silent for it. Their identifiers all begin with
-`hourglass.glass.`, and nothing else is touched. If the system had ended the
-app meanwhile, the page finds the finished glass at the launch and rings
-nothing by itself, so nothing needs to be told. There is no background mode
-and no silent audio.
+and the 23 soonest phase ends are kept. A glass that is paused, held, finished
+or not started has none, and neither has an end less than a second away. The
+end sounds `bowl.wav` and a phase end `bowl-soft.wav`; if a file is missing,
+the system's own sound is used. When the app is active again, all of them are
+taken back, waiting or shown, also those that an earlier run of the app left.
+One is kept: the end's, on a return within its last second if the page has
+been told to keep silent, and on a return within the second after it. It may
+still be on its way then, and the page keeps silent for it. Their identifiers
+all begin with `hourglass.glass.`, and nothing else is touched. If the system
+had ended the app meanwhile, the page finds the finished glass at the launch
+and rings nothing by itself, so nothing needs to be told. There is no
+background mode and no silent audio.
 
 **Permission.** The app asks to send notifications when a glass is started,
 never at the launch: also not when a glass already runs as the app is opened,
@@ -305,8 +305,8 @@ not answered yet, nothing is scheduled and the app works as before. The
 permission is looked up each time the app goes away. So a change made in
 Settings while a glass runs counts from the next time the app goes away. An
 end already handed to the system is taken as signalled: if notifications are
-turned off after that, the page keeps silent for it on return, though none
-came.
+turned off after that, the page keeps silent for it on return, though no
+notification is to be expected.
 
 **Quick actions** (#99). Touch and hold on the app's icon offers 5, 15 and 30
 minutes, the web manifest's three shortcuts. The items are in the spec's
@@ -347,9 +347,9 @@ what it saved. After three such loads within a minute it stops, and shows
     away. No notification should come, and the page is silent on return
     (Permission, above).
 
-  A phase end that was signalled is not told to the page, so
-  back within 10 s of it the page still rings its soft bowl. The notification
-  does not look at Mute, Completion bowl or the bowl's level.
+  A phase end that was signalled is not told to the page, so back within 10 s
+  of it the page still rings its soft bowl. The notification does not look at
+  Mute, Completion bowl or the bowl's level.
 - An alarm: #96.
 - The haptics are built, but how each feels has not been judged on a phone:
   the rest of #97.
