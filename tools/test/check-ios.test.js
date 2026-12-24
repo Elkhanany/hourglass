@@ -51,7 +51,7 @@
  *    they are the ones the tool made, by the hashes it prints. (Rendering them again needs a
  *    browser, so it is not done here: node tools/render-bowl.js --check.) The names the notifications
  *    ask for (EndSchedule.swift) are those two, the end's and the soft one: a wrong name is no error on
- *    the phone, only another sound.
+ *    the phone, only another sound. And a request is given the sound of its name, not the system's.
  * The Swift sources are scanned, not parsed: comments and strings are told from code, and the
  * rest is a search for the forms the sources use. A form that a rule cannot read is a failure.
  * Each rule has its controls: a copy that breaks it must fail, with that rule's own words.
@@ -1124,6 +1124,21 @@ controls('a schedule', soundNameProblems, [
   ['with a name that is no file\'s', edit(SCHEDULE, '"bowl.wav"', '"bowl.caf"'), /endSound = "bowl\.caf"/],
   ['whose phase end has the end\'s bowl', edit(SCHEDULE, '"bowl-soft.wav"', '"bowl.wav"'), /phaseSound = "bowl\.wav"/],
   ['without the constant', edit(SCHEDULE, 'static let endSound', 'static let sound'), /endSound = null/]
+]);
+/** A request's sound: the file of the notice's name, and the system's own only where the bundle has no such file. */
+var REQUESTS = 'ios/App/EndNotifications.swift';
+function requestSoundProblems(tree) {
+  var code = has(tree, REQUESTS) ? swift(tree[REQUESTS]).code : '', out = [];
+  if (!same(code.match(/\bcontent\.sound\s*=[^\n]*/g), ['content.sound = sound(notice.sound)'])) out.push(REQUESTS + ' does not give a request the sound of its notice');
+  if (!/\bfunc sound\(_ file: String\) -> UNNotificationSound \{\s*return isInTheBundle\(file\) \? UNNotificationSound\(named: UNNotificationSoundName\(rawValue: file\)\) : UNNotificationSound\.default\s*\}/.test(code)) out.push(REQUESTS + ' does not make a sound of the file\'s name');
+  return out;
+}
+rule('... and a request carries the sound of that name, the system\'s own only where the file is missing', requestSoundProblems);
+controls('a request', requestSoundProblems, [
+  ['with the system\'s sound', edit(REQUESTS, 'content.sound = sound(notice.sound)', 'content.sound = .default'), /does not give a request the sound of its notice$/],
+  ['with no sound', edit(REQUESTS, 'content.sound = sound(notice.sound)', ''), /does not give a request the sound of its notice$/],
+  ['whose sound is always the system\'s', edit(REQUESTS, /return isInTheBundle\(file\) \?[^\n]*/, 'return UNNotificationSound.default'), /does not make a sound of the file's name$/],
+  ['whose sound is the system\'s where the file is there', edit(REQUESTS, 'return isInTheBundle(file) ?', 'return !isInTheBundle(file) ?'), /does not make a sound of the file's name$/]
 ]);
 
 console.log('check-ios: ' + (count - failures) + '/' + count + ' passed');

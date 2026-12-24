@@ -25,6 +25,54 @@ final class EndNotificationsTests: XCTestCase {
     }
 
     @MainActor
+    /// A request carries the bowl's own sound, not the system's, and the system's only where the file is
+    /// missing. Apple does not say how two sounds compare, so each way of comparing is tried first on
+    /// sounds of which it is known whether they are the same, and is used only if it tells them right. The
+    /// log says what each way gave. If none does, nothing is held here, and the log says that: check-ios
+    /// in tools/test then holds the line that makes the sound.
+    @MainActor
+    func testTheRequestsCarryTheBowlsOwnSounds() throws {
+        let start = Int(Date().timeIntervalSince1970 * 1000)
+        let files = [EndSchedule.phaseSound, "no-such-sound.wav", EndSchedule.endSound]
+        let notices = files.enumerated().map { index, file in
+            EndNotice(kind: index == 2 ? .end : .phase(.work), at: start + 3_600_000 * (index + 1), title: "", body: "", sound: file)
+        }
+        let sounds = try EndNotifications.requests(for: notices, at: Date()).map { try XCTUnwrap($0.content.sound) }
+        XCTAssertEqual(sounds.count, 3)
+        guard sounds.count == 3 else { return }
+
+        func named(_ file: String) -> UNNotificationSound { return UNNotificationSound(named: UNNotificationSoundName(rawValue: file)) }
+        /// The texts in a sound's archive: its file's name would be one. (Not its bytes: their order may change.)
+        func texts(_ sound: UNNotificationSound) -> [String]? {
+            guard let data = try? NSKeyedArchiver.archivedData(withRootObject: sound, requiringSecureCoding: false),
+                  let archive = try? PropertyListSerialization.propertyList(from: data, options: [], format: nil) as? [String: Any],
+                  let objects = archive["$objects"] as? [Any] else { return nil }
+            return objects.compactMap { $0 as? String }.sorted()
+        }
+        let ways: [(name: String, same: (UNNotificationSound, UNNotificationSound) -> Bool)] = [
+            ("isEqual", { $0.isEqual($1) }),
+            ("the texts in their archives", { one, other in texts(one).map { $0 == texts(other) } ?? false })
+        ]
+        var used = 0
+        for way in ways {
+            let bowls = way.same(named(files[2]), named(files[2])), defaults = way.same(.default, .default)
+            let bowlAndDefault = way.same(named(files[2]), .default), bowlAndSoft = way.same(named(files[2]), named(files[0]))
+            let tells = bowls && defaults && !bowlAndDefault && !bowlAndSoft
+            let end = way.same(sounds[2], named(files[2])), endAndDefault = way.same(sounds[2], .default)
+            let phase = way.same(sounds[0], named(files[0])), missing = way.same(sounds[1], .default)
+            probe("sounds compared by " + way.name + ": two of bowl.wav \(bowls), two of the system's \(defaults), bowl.wav and the system's "
+                + "\(bowlAndDefault), bowl.wav and bowl-soft.wav \(bowlAndSoft), so it " + (tells ? "tells" : "does not tell")
+                + " | the end's is bowl.wav \(end), the system's \(endAndDefault), a phase's is bowl-soft.wav \(phase), a missing file's is the system's \(missing)")
+            guard tells else { continue }
+            used += 1
+            XCTAssertTrue(end, "the end does not carry bowl.wav, by " + way.name)
+            XCTAssertFalse(endAndDefault, "the end carries the system's sound, by " + way.name)
+            XCTAssertTrue(phase, "a phase end does not carry bowl-soft.wav, by " + way.name)
+            XCTAssertTrue(missing, "a sound that is not there is not the system's, by " + way.name)
+        }
+        if used == 0 { probe("sounds compared: no way tells two sounds apart, so nothing is held here about the requests' sounds") }
+    }
+
     func testThereIsANameForEachOfTheMost() {
         XCTAssertEqual(Set(EndNotifications.phaseIdentifiers + [EndNotifications.endIdentifier]).count, EndSchedule.most)
     }
