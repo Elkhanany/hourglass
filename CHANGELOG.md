@@ -17,7 +17,7 @@ the commit of each.
   known, in one line of cards at the top of Tune's Sand tab. One tap sets
   the sand, the frame and the glow together, and the theme's name stands at
   the top of the screen. It stays, in any month, until you choose another
-  card.
+  card or change the sand or the frame yourself.
 - **This month**, a card in the same line, shows the theme of the present
   month by your device's date. In a month with several they take turns, one
   a day; in a month without one you have your own sand and frame. A running

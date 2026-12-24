@@ -567,7 +567,9 @@ see them all. On a keyboard the arrow keys, `Home` and `End` go along it.
   your own sand and frame, and the card stays chosen for the next one. A
   glass that runs, or is paused, keeps its look to its end: the new day's
   comes when the glass has run out, or with a new glass (Reset, another
-  duration). The card then says so: "after this glass".
+  duration). The card then says so: "after this glass". A tap on the name at
+  the top chooses the next theme and so ends This month; its card chooses it
+  again.
 
 The present month's themes come first in the line and say "this month".
 If you change the sand or the frame yourself while a theme is on, the theme
