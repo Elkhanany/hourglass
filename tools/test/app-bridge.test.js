@@ -777,6 +777,7 @@ async function toldCase(env, routes, c) {
       sl.length <= 2 && lastIs(sl, now) && JSON.parse(now).volume === 0.59 && (sl.length < 2 || sl[1].t - sl[0].t >= 950),
       sl.length + ' told' + (sl.length > 1 ? ', ' + Math.round(sl[1].t - sl[0].t) + ' ms apart' : '') + '; the last ' + (lastIs(sl, now) ? 'is' : 'is NOT') + ' the saved text');
     // one held back is told as the page goes
+    await sleep(800);                                    // (a second and more since the slider's last: the first press is told at once, and the second is the one held back)
     await t.eval(function () { document.getElementById('opt-ends').click(); });
     await sleep(100);
     var g = await turn(t, function () {
