@@ -29,12 +29,17 @@
  *    colour, the scene life cycle, no export question, the words for motion, portrait and iPhone
  *    only, iOS 26.0, and none of the keys the app must not have; PrivacyInfo.xcprivacy is there,
  *    a well-formed property list that says what docs/ios.md says;
+ *  - quick actions: the spec has three Home Screen items, whose types the Swift table maps to the
+ *    seconds of manifest.json's shortcuts, in their order; their titles are the plain durations; an
+ *    item that opens the app is loaded at the origin with "?t=" and the seconds, and the scene takes
+ *    the item in both ways it may come;
  *  - origin: "app://hourglass/" in the one Swift constant and in docs/ios.md;
  *  - inspector: off by default, on in the Debug configuration alone;
  *  - files: nothing in ios/ but Swift sources, the spec, the privacy manifest, the asset
  *    catalogue and the two sound files: a source of another kind would be compiled, and the
  *    network rule does not read it;
- *  - network: no network API in ios/, and in the app no other address to load than the origin;
+ *  - network: no network API in ios/, and in the app no other address to load than the origin, by
+ *    itself or with a quick action's glass;
  *  - content types: the Swift table has its nine rows and covers every extension in SHELL;
  *  - sounds: the bowl's two files (tools/render-bowl.js) are what a notification can play: WAV,
  *    16-bit PCM, under 30 seconds, not silent, not clipped, ending in silence, not too large; and
@@ -83,7 +88,7 @@ function worker(src) {
 }
 var SPEC = 'ios/project.json', PRIVACY = 'ios/App/PrivacyInfo.xcprivacy', DOC = 'docs/ios.md', NOTICES = 'realsand/LICENSES.md';
 var WORKER = worker(read('sw.js'));
-var TREE = { 'app.js': read('app.js'), 'index.html': read('index.html'), 'styles.css': read('styles.css') };
+var TREE = { 'app.js': read('app.js'), 'index.html': read('index.html'), 'styles.css': read('styles.css'), 'manifest.json': read('manifest.json') };
 TREE[DOC] = read(DOC);
 TREE[NOTICES] = read(NOTICES);
 walk(path.join(ROOT, 'ios'), /^build$|\.xcodeproj$|(?:^|\/)\.DS_Store$/).forEach(function (f) {
@@ -764,6 +769,59 @@ controls('a project', infoProblems, [
   ['with one of them as a build setting', editSpec(function (s, a) { a.settings.base.INFOPLIST_KEY_UIRequiresFullScreen = 'YES'; }), /has INFOPLIST_KEY_UIRequiresFullScreen/]
 ]);
 
+/* ---- 5b. the Home Screen quick actions ---- */
+var QUICK = 'ios/App/QuickAction.swift', SCENE = 'ios/App/SceneDelegate.swift';
+/** The Swift table from an item's type to its seconds: { 'glass.300': 300 }; null when it is not there, or a row is not of that form. */
+function quickTable(tree) {
+  var b = has(tree, QUICK) && bodyOf(swift(tree[QUICK]), /\bstatic\s+let\s+seconds\s*:\s*\[String\s*:\s*Int\]\s*=\s*\[/, '[', ']'), out = {}, rows, ok;
+  if (!b) return null;
+  rows = b.text.split(',').map(function (r) { return r.trim(); }).filter(Boolean);
+  ok = rows.every(function (r) { var m = /^"([^"\\]+)"\s*:\s*(\d+)$/.exec(r); if (!m || has(out, m[1])) return false; out[m[1]] = +m[2]; return true; });
+  return ok ? out : null;
+}
+function quickProblems(tree) {
+  var out = [], items = specOf(tree).targets.Hourglass.info.properties.UIApplicationShortcutItems || [], table = quickTable(tree);
+  var want = JSON.parse(tree['manifest.json']).shortcuts.map(function (s) { var m = /^\.\/\?t=(\d+)$/.exec(s.url); return m ? +m[1] : s.url; });
+  var got = items.map(function (it) { return table && has(table, it.UIApplicationShortcutItemType) ? table[it.UIApplicationShortcutItemType] : null; });
+  var quick = has(tree, QUICK) ? swift(tree[QUICK]) : { code: '', text: '' }, scene = swift(tree[SCENE]).code, shell = swift(tree['ios/App/WebShell.swift']).code;
+  if (items.length !== 3) out.push('the spec has ' + items.length + ' quick actions, not three');
+  if (!table) out.push(QUICK + ' has no table of seconds this check can read');
+  items.forEach(function (it, i) {
+    var type = it.UIApplicationShortcutItemType, title = it.UIApplicationShortcutItemTitle;
+    if (table && got[i] === null) out.push('the item "' + type + '" is not in the Swift table');
+    else if (table && title !== got[i] / 60 + ' minutes') out.push('the item of ' + got[i] + ' s has the title "' + title + '"');
+    if (!/^[a-z][a-z0-9.]*$/.test(it.UIApplicationShortcutItemIconSymbolName || '')) out.push('the item "' + type + '" has no symbol for its icon');
+  });
+  if (table && Object.keys(table).some(function (t) { return !items.some(function (it) { return it.UIApplicationShortcutItemType === t; }); })) out.push('the Swift table has a type that no item has');
+  if (table && got.indexOf(null) < 0 && !same(got, want)) out.push('the items are of ' + got.join(', ') + ' s, the shortcuts of manifest.json of ' + want.join(', '));
+  if (!/\bguard let seconds = seconds\[type\] else \{ return nil \}\s*return seconds \* 1000\s*\}/.test(quick.code)) out.push(QUICK + ' does not give a type\'s seconds in ms, and nothing for another type');
+  if (!/\bfunc address\(durationMs: Int\) -> URL \{\s*return URL\(string: Origin\.address \+ "\?t=" \+ String\(durationMs \/ 1000\)\)!\s*\}/.test(quick.text)) out.push(QUICK + ' does not make the address of the origin, "?t=" and the seconds');
+  // (each near miss of these compiles, and an item then does nothing)
+  if (!/\bconnectionOptions\.shortcutItem\.flatMap \{ QuickAction\.durationMs\(ofType: \$0\.type\) \}/.test(scene) || !/\bWebShell\(quickActionMs: quick\)/.test(scene)) out.push(SCENE + ' does not hand on an item that opens the app');
+  if (!/\bfunc windowScene\(_ windowScene: UIWindowScene, performActionFor shortcutItem: UIApplicationShortcutItem,\s*completionHandler: @escaping \(Bool\) -> Void\) \{/.test(scene) || !/\bshell\.quickAction\(durationMs: durationMs\)/.test(scene)) out.push(SCENE + ' does not take an item with the app open');
+  if (!/\bbridge\.quickAction\(durationMs: durationMs\)/.test(shell)) out.push('WebShell.swift does not tell the running page');
+  return out;
+}
+rule('the quick actions: three items, of the seconds of manifest.json\'s shortcuts by the Swift table (' + Object.keys(quickTable(TREE) || {}).join(', ') + '), titled with their plain durations, taken with the app closed and open', quickProblems);
+controls('a project', quickProblems, [
+  ['without the items', editSpec(function (s, a) { delete a.info.properties.UIApplicationShortcutItems; }), /has 0 quick actions|type that no item has|the items are of/],
+  ['with a fourth item', editSpec(function (s, a) { var l = a.info.properties.UIApplicationShortcutItems; l.push(l[0]); }), /has 4 quick actions|the items are of/],
+  ['with two items changed about', editSpec(function (s, a) { a.info.properties.UIApplicationShortcutItems.reverse(); }), /^the items are of 1800, 900, 300 s/],
+  ['with a title in seconds', editSpec(function (s, a) { a.info.properties.UIApplicationShortcutItems[1].UIApplicationShortcutItemTitle = '900 seconds'; }), /^the item of 900 s has the title/],
+  ['with an item of an unknown type', editSpec(function (s, a) { a.info.properties.UIApplicationShortcutItems[2].UIApplicationShortcutItemType = 'glass.30'; }), /^the item "glass\.30" is not in the Swift table|type that no item has/],
+  ['with an item without an icon', editSpec(function (s, a) { delete a.info.properties.UIApplicationShortcutItems[0].UIApplicationShortcutItemIconSymbolName; }), /has no symbol/],
+  ['whose web manifest has another duration', edit('manifest.json', './?t=1800', './?t=2700'), /^the items are of .*2700$/],
+  ['whose Swift table has another number', edit(QUICK, '"glass.900": 900', '"glass.900": 960'), /^the item of 960 s has the title|^the items are of/],
+  ['whose Swift table has a row in a comment', edit(QUICK, '"glass.900": 900,', '// "glass.900": 900,'), /^the item "glass\.900" is not/],
+  ['whose Swift table has a row more', edit(QUICK, '"glass.900": 900,', '"glass.900": 900, "glass.600": 600,'), /^the Swift table has a type that no item has/],
+  ['whose Swift table cannot be read', edit(QUICK, '"glass.900": 900', '"glass.900": 15 * 60'), /no table of seconds/],
+  ['that gives seconds for ms', edit(QUICK, 'seconds * 1000', 'seconds'), /does not give a type's seconds in ms/],
+  ['that loads another query', edit(QUICK, '"?t=" +', '"?d=" +'), /does not make the address/],
+  ['that does not read the item it is opened with', edit(SCENE, 'connectionOptions.shortcutItem', 'other.shortcutItem'), /an item that opens the app/],
+  ['whose scene has a near miss of the system\'s function', edit(SCENE, 'performActionFor shortcutItem', 'performAction shortcutItem'), /with the app open/],
+  ['that does not tell the page', edit('ios/App/WebShell.swift', 'bridge.quickAction(', 'bridge.quick('), /does not tell the running page/]
+]);
+
 /** A property list in XML as a value; throws, saying why, when it is not one. */
 function plist(xml) {
   var body = xml.replace(/^\s*<\?xml version="1\.0" encoding="UTF-8"\?>\s*/, '').replace(/^<!DOCTYPE plist [^>]*>\s*/, '');
@@ -912,13 +970,13 @@ function networkProblems(tree) {
     while ((m = re.exec(s.code))) if (MAY_IMPORT.indexOf(m[1]) < 0) out.push(f + ' imports ' + m[1]);
     // what the web view, or a read by address, is given
     re = /\bURLRequest\s*\(([^\n]*)/g;
-    while ((m = re.exec(s.code))) if (!/^url: Origin\.url\)/.test(m[1])) out.push(f + ' makes a request for another address: URLRequest(' + m[1].trim());
+    while ((m = re.exec(s.code))) if (!/^url: (?:Origin\.url|QuickAction\.address\(durationMs: durationMs\))\)/.test(m[1])) out.push(f + ' makes a request for another address: URLRequest(' + m[1].trim());
     if (/\b(?:NS)?(?:Data|String|Array|Dictionary|XMLParser)\s*\(\s*contentsOf(?:URL)?\s*:/.test(s.code)) out.push(f + ' reads an address (contentsOf)');
     s.strings.forEach(function (x) { if (/\b(?:https?|wss?|ftp):\/\//i.test(x.value)) out.push(f + ' has the address "' + x.value + '"'); });
   });
   return out;
 }
-rule('no network API in the ' + swiftFiles(TREE, 'ios/').length + ' Swift sources of ios/; the app imports ' + MAY_IMPORT.join(', ') + ' alone, and loads the origin alone', networkProblems);
+rule('no network API in the ' + swiftFiles(TREE, 'ios/').length + ' Swift sources of ios/; the app imports ' + MAY_IMPORT.join(', ') + ' alone, and loads the origin alone, by itself or with a quick action\'s glass', networkProblems);
 var WS = 'ios/App/WebShell.swift';
 controls('a source', networkProblems, [
   ['with URLSession', edit(WS, 'super.viewDidLoad()', 'super.viewDidLoad(); _ = URLSession.shared'), /uses URLSession/],
@@ -927,6 +985,7 @@ controls('a source', networkProblems, [
   ['with the Network framework', edit(WS, 'import UIKit', 'import UIKit\nimport Network'), /uses import Network|imports Network/],
   ['that imports another framework', edit(WS, 'import UIKit', 'import UIKit\nimport SwiftUI'), /imports SwiftUI/],
   ['that loads another address', edit(WS, 'URLRequest(url: Origin.url)', 'URLRequest(url: other)'), /another address/],
+  ['that loads another address beside a quick action\'s', edit(WS, 'URLRequest(url: QuickAction.address(durationMs: durationMs))', 'URLRequest(url: QuickAction.other(durationMs: durationMs))'), /another address/],
   ['that reads one', edit(WS, 'super.viewDidLoad()', 'super.viewDidLoad(); _ = try? Data(contentsOf: other)'), /contentsOf/],
   ['that holds one', edit(WS, '"wentAway"', '"https://example.org"'), /has the address/]
 ]);

@@ -87,6 +87,18 @@ final class Bridge: NSObject, WKScriptMessageHandler {
         call(.cameBack)
     }
 
+    /// A Home Screen quick action, with the app open. `heard` is told whether a page was there to answer.
+    func quickAction(durationMs: Int, heard: @escaping @MainActor @Sendable (Bool) -> Void) {
+        guard let webView = webView else {
+            heard(false)
+            return
+        }
+        let call = PageCall.quickAction(durationMs: durationMs)
+        webView.evaluateJavaScript(call.script) { answer, _ in
+            heard((answer as? Bool) != nil)   // (true or false from the page; null or an error without one)
+        }
+    }
+
     /// Runs a call in the page. Nobody waits for its result.
     private func call(_ call: PageCall, then: (() -> Void)? = nil) {
         guard let webView = webView else {
