@@ -55,10 +55,10 @@ final class ProbeTests: XCTestCase {
         }
     }
 
-    /// When the safe areas reach a page, and what its glass does then. This page has no bridge, so
-    /// nothing tells it to measure again: the line shows the web view and the page as they are without
-    /// the shell's help (Bridge.watchSafeAreas). If a later web view gives them in time, or sends a
-    /// "resize", it is seen here. The app's own page has its line from BridgeTests.
+    /// When the safe areas reach a page as it loads, and what its glass does then. This is the app's
+    /// page in a web view of its own, without the bridge: no script of the shell's has a part in it, and
+    /// the page measures its glass again by itself. If a later web view gives the areas in time, or
+    /// sends a "resize", it is seen here. The page the app shows has its line from BridgeTests.
     @MainActor
     func testProbeWhenTheSafeAreasCome() {
         let page = TestPage(startScript: """
@@ -93,9 +93,9 @@ final class ProbeTests: XCTestCase {
                 return hourglassLayout.join(' | ');
                 """, seconds: 60)
             let safe = page.webView.safeAreaInsets
-            probe("layout, a page without the shell: the view's safe areas \(safe.top)/\(safe.bottom) | " + text(seen))
+            probe("layout, the page as it loads: the view's safe areas \(safe.top)/\(safe.bottom) | " + text(seen))
         } catch {
-            probe("layout, a page without the shell: no answer: \(error)")
+            probe("layout, the page as it loads: no answer: \(error)")
         }
     }
 
