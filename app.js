@@ -316,7 +316,8 @@
    * The settings, as the store wrote them (its onsave: only a save that was written), for the
    * shell to keep: the JSON text, which it hands back as it was in the native mode object. The
    * first at once, then at most one in TELL_EVERY, the latest (a slider saves at every step); a
-   * page that goes away tells the last first (shellFlush). The same text is not told twice.
+   * page that goes away, or loads itself again (loadAgain), tells the last first (shellFlush).
+   * The same text is not told twice.
    */
   var keptText = null, keptTold = null, keptAt = -1e9, keptTimer = 0;
   function tellSettings(text) {
@@ -333,7 +334,7 @@
   }
   if (shellPort) Store.onsave = tellSettings;
 
-  /** The page is going away (hidden, closing, or the shell says so): whatever was held back is told now. */
+  /** The page is going away (hidden, closing, loading itself again, or the shell says so): whatever was held back is told now. */
   function shellFlush() {
     if (!shellPort) return;
     tellSession(true);
@@ -4670,6 +4671,7 @@
   var RELOAD_FADE = 320, RELOAD_LOST = 5000;
   function loadAgain(open, lost) {
     saveSession();
+    shellFlush();                                    // (the store app: its shell has the fade to take a save held back, which it hands to the new page)
     if (open) try { sessionStorage.setItem('hourglass.openNow', open); } catch (e) {}
     app.classList.add('regrain');                    // the glass fades, and comes back made anew
     setTimeout(function () { location.reload(); }, RELOAD_FADE);
