@@ -5,7 +5,7 @@
  *   DEFAULT  with nothing saved: Sahara Quartz over walnut, drawn by the renderer's own bundle
  *            (its colour table and every static layer exactly what setTheme('sahara') draws),
  *            the page's colours the style sheet's own, the chip, the sand and the finish shown
- *   SANDS    each of the nine tapped in Tune: its own sand in the glass over the caps the frame
+ *   SANDS    each of the nineteen tapped in Tune: its own sand in the glass over the caps the frame
  *            had, the page's colours and the chip, one radio checked, saved; one of the six
  *            over its own caps is the renderer's own bundle again
  *   FINISH   each of the six finishes tapped: the caps change and the sand stays; hidden while
@@ -17,11 +17,15 @@
  *            frame not drawn again, nothing saved, until it is let go
  *   CHIP     the chip steps through the nine, then the custom sand once there is one; the
  *            finish stays
+ *            with an awareness sand in the glass it steps through the ten of those, and round again (#79)
+ *   GROUPS   the sands of Tune are one radio group in two, each under a heading that is seen and that
+ *            names it (the nine and Custom; the ten awareness sands): one stop for Tab, and the arrow
+ *            keys, Home and End go through both; Custom's colour row stands between them (#79)
  *   SHIM     Hourglass.setTheme(id) is still the material of old: that sand over its own caps
  *   RELOAD   a sand, a finish and a custom colour come back after a reload
- *   NARROW   at 320 px: four sands a row, three finishes a row, every name whole, the well 44 px
- *   ACCENT   each of the nine and a custom sand chosen in Tune, in both looks: the selected pill and
- *            the Start button wear that sand's own accent, and no two of the ten are alike (at least
+ *   NARROW   at 320 px: four sands a row in both groups, three finishes a row, every name whole, the well 44 px
+ *   ACCENT   each of the nineteen and a custom sand chosen in Tune, in both looks: the selected pill and
+ *            the Start button wear that sand's own accent, and no two of the twenty are alike (at least
  *            10 apart, CIEDE2000: 1.20.0's black sand and lapis were golds 4.3 and 6.0 from sahara's)
  *            (release 1.20.1); pictures of the bottom bar for each go to $HOURGLASS_SHOTS
  *   NAMES    a save whose theme is a name every object has ({ v: 2, theme: 'valueOf' }) starts the
@@ -44,9 +48,12 @@ var sleep = H.sleep;
 var KEY = 'hourglass.settings.v1';
 var SIX = ['sahara', 'volcanic', 'moonstone', 'lapis', 'rosequartz', 'seaglass'];
 var NINE = SIX.concat(['garnet', 'olivine', 'amethyst']);
+var AWARE = ['pink', 'gold', 'teal', 'lightblue', 'limegreen', 'darkblue', 'white', 'purple', 'grey', 'black'];   // (the awareness sands, #79)
+var ALL = NINE.concat(AWARE);
 var CAPS = { walnut: 'sahara', brass: 'volcanic', silver: 'moonstone', gold: 'lapis', copper: 'rosequartz', driftwood: 'seaglass' };
 var NAMES = { sahara: 'Sahara Quartz', volcanic: 'Volcanic Black', moonstone: 'Moonstone', lapis: 'Lapis Lazuli', rosequartz: 'Rose Quartz', seaglass: 'Sea Glass',
-              garnet: 'Red Garnet', olivine: 'Olivine', amethyst: 'Amethyst' };
+              garnet: 'Red Garnet', olivine: 'Olivine', amethyst: 'Amethyst',
+              pink: 'Pink', gold: 'Gold', teal: 'Teal', lightblue: 'Light Blue', limegreen: 'Lime Green', darkblue: 'Dark Blue', white: 'White', purple: 'Purple', grey: 'Grey', black: 'Black' };
 
 /* ---- a copy with something broken, for a control (as app-tune makes them) ---------------- */
 function broken(env, file, change) {
@@ -151,10 +158,10 @@ async function walk(env, o) {
   var t = await env.open(Object.assign({ init: pageInit }, o || {})), m = { sands: {}, finishes: {}, bundles: {} };
   try {
     await sleep(900);
-    for (var i = 0; i < NINE.length; i++) {
-      await tune.tap(t, '#sands [data-sand="' + NINE[i] + '"]');
+    for (var i = 0; i < ALL.length; i++) {
+      await tune.tap(t, '#sands [data-sand="' + ALL[i] + '"]');
       await settle(t);
-      m.sands[NINE[i]] = await state(t);
+      m.sands[ALL[i]] = await state(t);
     }
     // the six finishes, under Red Garnet
     await tune.tap(t, '#sands [data-sand="garnet"]'); await settle(t);
@@ -180,6 +187,11 @@ async function walk(env, o) {
     await settle(t);
     m.chip = [];
     for (i = 0; i < 2; i++) { await t.page.tap('#btn-theme'); await settle(t); m.chip.push(await state(t)); }
+    // ... and through the ten awareness sands, from the last but one round to the first
+    await t.eval(function () { window.Hourglass.setSand('grey'); });
+    await settle(t);
+    m.chipAware = [];
+    for (i = 0; i < 2; i++) { await t.page.tap('#btn-theme'); await settle(t); m.chipAware.push(await state(t)); }
     // the shim: the material of old
     await t.eval(function () { window.Hourglass.setTheme('moonstone'); });
     await settle(t);
@@ -198,7 +210,7 @@ async function walk(env, o) {
 function walkOk(m) {
   var sBad = [], fBad = [];
   var finishWas = 'walnut';
-  NINE.forEach(function (id) {
+  ALL.forEach(function (id) {
     var a = m.sands[id], own = SIX.indexOf(id) >= 0;
     if (!a || a.sandOf !== id || a.look.sand !== id || a.capOf !== CAPS[finishWas] || a.data !== id || a.chip !== NAMES[id] || a.sands !== id || a.finishes !== finishWas ||
         a.saved.sand !== id || a.saved.finish !== finishWas || a.saved.theme !== (own ? id : 'seaglass') || a.inline !== '' || a.fading || a.bundle !== (id === 'sahara'))
@@ -211,12 +223,14 @@ function walkOk(m) {
   });
   var lg = m.lapisGold, c0 = m.chip[0], c1 = m.chip[1];
   return {
-    sands: { ok: sBad.length === 0, detail: sBad.length ? sBad.slice(0, 2).join(' | ') : 'the nine, each over walnut, Sahara Quartz alone the bundle' },
+    sands: { ok: sBad.length === 0, detail: sBad.length ? sBad.slice(0, 2).join(' | ') : 'the nineteen, each over walnut, Sahara Quartz alone the bundle' },
     finish: { ok: fBad.length === 0 && !m.frameOff.finishShown && m.frameOn.finishShown,
               detail: (fBad.slice(0, 2).join(' | ') || 'the six caps under Red Garnet') + '; frame off: finish row ' + (m.frameOff.finishShown ? 'SHOWN' : 'hidden') + ', on: ' + (m.frameOn.finishShown ? 'shown' : 'HIDDEN') },
     bundle: { ok: lg.bundle && lg.sandOf === 'lapis' && lg.capOf === 'lapis' && m.lapisPic[0] === m.lapisPic[1], detail: js(lg.look) + ' bundle ' + lg.bundle + ' picture ' + m.lapisPic.join(' / ') },
     chip: { ok: c0.sandOf === 'sahara' && c0.saved.sand === 'sahara' && c1.sandOf === 'volcanic' && c0.capOf === 'lapis' && c1.capOf === 'lapis' && c1.chip === 'Volcanic Black' && c1.saved.finish === 'gold',
             detail: 'amethyst → ' + c0.sandOf + ' → ' + c1.sandOf + ', caps ' + c0.capOf + ', ' + c1.capOf },
+    chipAware: { ok: m.chipAware[0].sandOf === 'black' && m.chipAware[0].chip === 'Black' && m.chipAware[1].sandOf === 'pink' && m.chipAware[1].chip === 'Pink' && m.chipAware[1].saved.sand === 'pink' && m.chipAware[1].capOf === 'lapis',
+                 detail: 'grey → ' + m.chipAware[0].sandOf + ' → ' + m.chipAware[1].sandOf + ', caps ' + m.chipAware[1].capOf },
     shim: { ok: m.shim.bundle && m.shim.sandOf === 'moonstone' && m.shim.capOf === 'moonstone' && m.shim.saved.finish === 'silver' && m.shim.saved.theme === 'moonstone' && m.shim.finishes === 'silver',
             detail: js(m.shim) },
     reload: { ok: m.reload.sandOf === 'olivine' && m.reload.capOf === 'rosequartz' && m.reload.sands === 'olivine' && m.reload.finishes === 'copper' && m.reload.chip === 'Olivine', detail: js(m.reload) },
@@ -343,6 +357,48 @@ function namesOk(m) {
   };
 }
 
+/* ---- GROUPS (#79) ---------------------------------------------------------------------------- */
+async function groups(env, o) {
+  var t = await env.open(Object.assign({ init: pageInit }, o || {})), m = { keys: [] };
+  try {
+    await sleep(900);
+    await tune.tap(t, '#sands [data-sand="custom"]'); await settle(t);
+    await tune.show(t, '#sands [data-sand="pink"]');
+    m.shape = await t.eval(function () {
+      var g = document.getElementById('sands'), body = document.querySelector('#sheet-settings .sheet-body');
+      var row = document.getElementById('sandcolor-rows').getBoundingClientRect(), of = function (id) { return document.querySelector('#sands [data-sand="' + id + '"]').getBoundingClientRect(); };
+      return {
+        role: g.getAttribute('role'), inner: g.querySelectorAll('[role="radiogroup"]').length,
+        stops: Array.prototype.filter.call(g.querySelectorAll('[role="radio"]'), function (b) { return b.tabIndex === 0; }).length,
+        groups: Array.prototype.map.call(g.querySelectorAll('[role="group"]'), function (q) {
+          var h = document.getElementById(q.getAttribute('aria-labelledby')), r = h && h.getBoundingClientRect(), first = q.querySelector('[role="radio"]').getBoundingClientRect();
+          return { name: h ? h.textContent : null, over: !!r && r.width > 0 && r.height > 0 && r.bottom <= first.top + 1 && getComputedStyle(h).visibility === 'visible',
+                   ids: Array.prototype.map.call(q.querySelectorAll('[data-sand]'), function (b) { return b.dataset.sand; }).join() };
+        }),
+        rowBetween: row.height > 0 && row.top >= of('custom').bottom - 1 && row.bottom <= of('pink').top + 1,
+        scrolls: body.scrollHeight > body.clientHeight + 1
+      };
+    });
+    await t.page.focus('#sands [data-sand="custom"]');
+    for (var k of ['ArrowRight', 'ArrowLeft', 'End', 'ArrowRight', 'End', 'Home']) {
+      await t.page.keyboard.press(k); await settle(t);
+      m.keys.push(await t.eval(function () {
+        var on = document.querySelectorAll('#sands [aria-checked="true"]'), a = document.activeElement;
+        return on.length === 1 && a === on[0] ? a.dataset.sand : (a && a.dataset.sand) + ' of ' + on.length;
+      }));
+    }
+    m.errors = t.errors.slice();
+    return m;
+  } finally { await t.close(); }
+}
+function groupsOk(m) {
+  var g = m.shape;
+  return { ok: g.role === 'radiogroup' && g.inner === 0 && g.stops === 1 && g.groups.length === 2 && g.groups.every(function (x) { return x.over; }) &&
+               g.groups[0].name === 'Colour' && g.groups[0].ids === NINE.concat(['custom']).join() && g.groups[1].name === 'Awareness' && g.groups[1].ids === AWARE.join() &&
+               g.rowBetween && g.scrolls && m.keys.join() === 'pink,custom,black,sahara,black,sahara' && m.errors.length === 0,
+           detail: js(m) };
+}
+
 /* ---- NARROW ---------------------------------------------------------------------------------- */
 async function narrow(env, o) {
   var t = await env.open(Object.assign({ viewport: { width: 320, height: 568 }, init: pageInit }, o || {})), m = {};
@@ -367,19 +423,19 @@ async function narrow(env, o) {
   } finally { await t.close(); }
 }
 function narrowOk(m) {
-  return { ok: m.sand.sandRows === 3 && m.glass.finishRows === 2 && m.sand.cut.length === 0 && m.sand.well[0] >= 44 && m.sand.well[1] >= 44 && m.sand.button[0] >= 44 && m.sand.button[1] >= 44 &&
+  return { ok: m.sand.sandRows === 6 && m.glass.finishRows === 2 && m.sand.cut.length === 0 && m.sand.well[0] >= 44 && m.sand.well[1] >= 44 && m.sand.button[0] >= 44 && m.sand.button[1] >= 44 &&
                m.glass.button[0] >= 44 && m.sand.docW <= 320 && m.errors.length === 0,
            detail: js(m) };
 }
 
 /* ---- ACCENT (1.20.1) ------------------------------------------------------------------------ */
-var CUSTOM_ACCENT = '#b5522e';             // a terracotta: a custom sand of its own, like none of the nine
+var CUSTOM_ACCENT = '#b5522e';             // a terracotta: a custom sand of its own, like none of the nineteen
 var ACCENT_APART = 10;                     // CIEDE2000, the least between any two sands' accents
 async function accents(env, o, look) {
   var t = await env.open(Object.assign({ init: pageInit, storage: { 'hourglass.settings.v1': { background: look } } }, o || {})), m = { look: look, sands: {} };
   try {
     await sleep(900);
-    var ids = NINE.concat(['custom']);
+    var ids = ALL.concat(['custom']);
     for (var i = 0; i < ids.length; i++) {
       await tune.tap(t, '#sands [data-sand="' + ids[i] + '"]'); await settle(t);
       if (ids[i] === 'custom') {
@@ -417,7 +473,7 @@ function accentsOk(m) {
     if (d < min) { min = d; pair = ids[i] + '/' + ids[j]; }
     if (d < ACCENT_APART) bad.push(ids[i] + ' and ' + ids[j] + ' ' + d.toFixed(1) + ' apart');
   }
-  return { ok: ids.length === 10 && bad.length === 0 && m.errors.length === 0,
+  return { ok: ids.length === 20 && bad.length === 0 && m.errors.length === 0,
            detail: (bad.slice(0, 4).join(' | ') || ids.map(function (id) { return id + ' ' + m.sands[id].pill.replace(/\s/g, ''); }).join(', ')) +
                    '; the closest ' + pair + ' ' + min.toFixed(1) + ' ' + m.errors.slice(0, 2).join(' | ') };
 }
@@ -473,10 +529,11 @@ function fadeSandOk(m) {
     }
     if (wanted('walk')) {
       var w = walkOk(await walk(env));
-      s.check('SANDS: each of the nine tapped in Tune is the sand in the glass, over the caps the frame had (walnut); its name on the chip, its colours on the page, its radio alone checked, saved (the material follows the six only); Sahara Quartz over walnut alone the bundle', w.sands.ok, w.sands.detail);
+      s.check('SANDS: each of the nineteen tapped in Tune is the sand in the glass, over the caps the frame had (walnut); its name on the chip, its colours on the page, its radio alone checked, saved (the material follows the six only); Sahara Quartz over walnut alone the bundle', w.sands.ok, w.sands.detail);
       s.check('FINISH: each of the six finishes tapped puts its caps on the frame and leaves the sand (Red Garnet); the finish is hidden while the frame is off', w.finish.ok, w.finish.detail);
       s.check('BUNDLE: Lapis Lazuli chosen with the gold finish is the renderer\'s own lapis, picture for picture', w.bundle.ok, w.bundle.detail);
       s.check('CHIP: the chip steps from Amethyst to Sahara Quartz and Volcanic Black (no custom sand yet), and the finish stays', w.chip.ok, w.chip.detail);
+      s.check('CHIP: with an awareness sand in the glass the chip steps through those alone, Grey to Black and round to Pink, and the finish stays', w.chipAware.ok, w.chipAware.detail);
       s.check('SHIM: Hourglass.setTheme(\'moonstone\') is the material of old: Moonstone over silver caps, the renderer\'s own bundle, saved so', w.shim.ok, w.shim.detail);
       s.check('RELOAD: Olivine over copper comes back after a reload', w.reload.ok, w.reload.detail);
       s.check('no page or console errors', w.errors.ok, w.errors.detail);
@@ -488,6 +545,9 @@ function fadeSandOk(m) {
       }, walkOk);
       await control('CHIP: a copy whose chip steps the six materials, caps and all', 'chip', function () {
         return walk(env, app(swap("    setSand(order[(order.indexOf(settings.sand) + 1) % order.length], true);", "    var six = ['sahara', 'volcanic', 'moonstone', 'lapis', 'rosequartz', 'seaglass']; setTheme(six[(six.indexOf(settings.theme) + 1) % six.length], true);")));
+      }, walkOk);
+      await control('CHIP: a copy whose chip steps through all the sands as one row', 'chipAware', function () {
+        return walk(env, app(swap('    var order = chipOrder();', '    var order = P.SAND_ORDER;')));
       }, walkOk);
     }
     if (wanted('custom')) {
@@ -529,7 +589,7 @@ function fadeSandOk(m) {
     if (wanted('accent')) {
       for (var li = 0; li < 2; li++) {
         var lk = ['dark', 'light'][li], ac = accentsOk(await accents(env, null, lk));
-        s.check('ACCENT: in the ' + lk + ' look each of the nine and a custom sand chosen in Tune puts its own accent on the selected pill and the Start button, and no two of the ten are within ' + ACCENT_APART + ' (CIEDE2000)', ac.ok, ac.detail);
+        s.check('ACCENT: in the ' + lk + ' look each of the nineteen and a custom sand chosen in Tune puts its own accent on the selected pill and the Start button, and no two of the twenty are within ' + ACCENT_APART + ' (CIEDE2000)', ac.ok, ac.detail);
       }
       await control('ACCENT: a style sheet with 1.20.0\'s gold for the black sand', null, function () {
         return accents(env, { routes: [broken(env, 'styles.css', swap('  --accent: #9ba2ad;', '  --accent: #d9b061;'))] }, 'dark');
@@ -542,9 +602,16 @@ function fadeSandOk(m) {
         return fadeSand(env, app(swap('      if (fade) { renderer._paperMix(from); lookFadeTo(from); }', '      if (fade) { lookFadeTo(from); }')));
       }, fadeSandOk);
     }
+    if (wanted('groups')) {
+      var gr = groupsOk(await groups(env));
+      s.check('GROUPS: Tune\'s sands are one radio group in two, Colour (the nine and Custom) and Awareness (the ten), each under its heading; one stop for Tab, and the arrow keys, Home and End go through both; Custom\'s colour row stands between them', gr.ok, gr.detail);
+      await control('GROUPS: a page whose awareness sands are a radio group of their own', null, function () {
+        return groups(env, { routes: [broken(env, 'index.html', swap('role="group" aria-labelledby="aware-head"', 'role="radiogroup" aria-labelledby="aware-head"'))] });
+      }, groupsOk);
+    }
     if (wanted('narrow')) {
       var n = narrowOk(await narrow(env));
-      s.check('NARROW: at 320 x 568, four sands a row (three rows), three finishes a row, every name whole, the well and every sand at least 44 px, nothing wider than the screen', n.ok, n.detail);
+      s.check('NARROW: at 320 x 568, four sands a row (three rows in each of the two groups), three finishes a row, every name whole, the well and every sand at least 44 px, nothing wider than the screen', n.ok, n.detail);
       await control('NARROW: a style sheet that keeps five sands a row on the narrowest phones', null, function () {
         return narrow(env, { routes: [broken(env, 'styles.css', swap('@media (max-width: 339px) { .sands { grid-template-columns: repeat(4, 1fr); } }', ''))] });
       }, narrowOk);

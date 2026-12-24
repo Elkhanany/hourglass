@@ -38,6 +38,7 @@
     ['Sim', 'Renderer', 'Spill'].forEach(function (k) {
       if (typeof P0[k] !== 'function') out.push('HourglassPhysics.' + k);
     });
+    if (!P0.AWARE_ORDER) out.push('HourglassPhysics.AWARE_ORDER');   // (sands from before the awareness sands: the chip steps by it)
     // the renderer's parts that came after it (an older renderer has the name, not these: 1.18.0's
     // met this script's first call to setSandLight, threw, and the page's last lines said it was updating)
     if (typeof P0.Renderer === 'function') ['setPaper', '_paperMix', '_prepareLooks', 'setSandLight', 'prepareSun'].forEach(function (k) {
@@ -3715,7 +3716,7 @@
     if (realEng) realEng.setPalette();
   }
   /**
-   * The page wears the sand: the six themes and the three new sands have their colours in
+   * The page wears the sand: every sand of P.SANDS has its colours in
    * the style sheet (data-theme); the custom sand's are set on the root element. Its name is
    * on the chip, and the controls that choose it show it chosen.
    */
@@ -3836,10 +3837,16 @@
     settings.finish = P.finishOf(id);
     lookChosen(soft);
   }
-  // The chip in the top bar steps through the sands: the nine, then the custom one once a
-  // colour has been made. The frame keeps its finish.
+  // The chip in the top bar steps through one group of the sands, the one the sand in the glass
+  // is of: the nine, then the custom one once a colour has been made; or the awareness sands
+  // (P.AWARE_ORDER). Tune goes from one group to the other. The frame keeps its finish.
+  function chipOrder() {
+    var aware = P.AWARE_ORDER;
+    if (aware.indexOf(settings.sand) >= 0) return aware;
+    return P.SAND_ORDER.filter(function (id) { return aware.indexOf(id) < 0; }).concat(Store.colorOf(settings.sandColor) ? ['custom'] : []);
+  }
   btnTheme.addEventListener('click', function () {
-    var order = P.SAND_ORDER.concat(Store.colorOf(settings.sandColor) ? ['custom'] : []);
+    var order = chipOrder();
     setSand(order[(order.indexOf(settings.sand) + 1) % order.length], true);
     buzz(8);
   });
