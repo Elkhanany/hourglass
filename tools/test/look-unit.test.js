@@ -24,6 +24,9 @@
  *   setLook composes a new theme object every time, the same picture as
  *   setTheme for the six, with the caps of the material; with `live` it
  *   leaves the static layers alone; setTheme still hands out P.THEMES[id]
+ *   the six finishes are the six themes' caps; the ten awareness finishes one of
+ *   those each with a band inlaid, the body of its sand's swatch, that stands out
+ *   on its wood or metal (#80)
  *   the Sim does not know of any of it
  *
  *   node tools/test/look-unit.test.js        exits 0 when every case passes
@@ -435,20 +438,23 @@ test('setLook: any sand over any of the six caps; what is left out stays; `live`
 });
 
 /* ---- the frame's finishes ---- */
-test('the six finishes are the six themes\' caps, named by their material, and finishOf goes back; each swatch is drawn in its caps\' tones', function () {
+test('the six finishes come first and are the six themes\' caps, named by their material, and finishOf goes back; each swatch is drawn in its caps\' tones', function () {
   var WANT = [['walnut', 'Walnut', 'sahara'], ['brass', 'Brass', 'volcanic'], ['silver', 'Silver', 'moonstone'],
               ['gold', 'Gold', 'lapis'], ['copper', 'Copper', 'rosequartz'], ['driftwood', 'Driftwood', 'seaglass']];
-  ok(js(P.FINISH_ORDER) === js(WANT.map(function (w) { return w[0]; })) && js(Object.keys(P.FINISHES)) === js(P.FINISH_ORDER), 'FINISH_ORDER is ' + P.FINISH_ORDER);
+  ok(js(P.FINISH_ORDER.slice(0, 6)) === js(WANT.map(function (w) { return w[0]; })) && js(Object.keys(P.FINISHES)) === js(P.FINISH_ORDER), 'FINISH_ORDER is ' + P.FINISH_ORDER);
   var caps = [];
   WANT.forEach(function (w) {
     var f = P.FINISHES[w[0]];
-    ok(f.id === w[0] && f.name === w[1] && f.theme === w[2], w[0] + ': ' + js(f));
+    ok(f.id === w[0] && f.name === w[1] && f.theme === w[2] && f.cap === P.THEMES[w[2]].cap && f.cap.band === undefined, w[0] + ': ' + js(f));
     ok(P.finishOf(w[2]) === w[0], 'finishOf(' + w[2] + ') is ' + P.finishOf(w[2]));
     ok(caps.indexOf(P.THEMES[f.theme].cap) < 0, w[0] + ': its caps are another finish\'s');
     caps.push(P.THEMES[f.theme].cap);
     var r = bareRenderer();
     r.setLook({ sand: 'garnet', material: f.theme });
     ok(r.theme.cap === P.THEMES[w[2]].cap && r.theme.sand === P.SANDS.garnet.sand, w[0] + ': Red Garnet over it does not wear its caps');
+    var r2 = bareRenderer();
+    r2.setLook({ sand: 'garnet', finish: w[0] });      // (asked by its own name: the same, and no finish kept)
+    ok(js(r2.look) === js(r.look) && js(r.look) === js({ sand: 'garnet', material: w[2] }) && r2.theme.cap === r.theme.cap, w[0] + ': asked by its name it is ' + js(r2.look));
   });
   ok(P.finishOf('garnet') === null && P.finishOf('toString') === null && P.finishOf(undefined) === null, 'finishOf a sand that is no theme is not null');
   // Tune's swatch of each finish is drawn in its caps' own three tones (styles.css .cap-<id>)
@@ -459,6 +465,50 @@ test('the six finishes are the six themes\' caps, named by their material, and f
     ok(js([m[1], m[2], m[3]]) === js([c.hi, c.mid, c.lo].map(function (x) { return x.join(', '); })), w[0] + ': the swatch is ' + m.slice(1, 4).join(' / ') + ', the caps ' + js([c.hi, c.mid, c.lo]));
   });
   return WANT.map(function (w) { return w[1] + ' (' + w[2] + ')'; }).join(', ');
+});
+
+// The ten: id, name, the wood or metal it is inlaid in, its sand.
+var INLAID = [['pinkband', 'Pink', 'walnut', 'pink'], ['goldband', 'Gold', 'walnut', 'gold'], ['tealband', 'Teal', 'copper', 'teal'],
+              ['lightblueband', 'Light Blue', 'walnut', 'lightblue'], ['limegreenband', 'Lime Green', 'walnut', 'limegreen'], ['darkblueband', 'Dark Blue', 'silver', 'darkblue'],
+              ['whiteband', 'White', 'walnut', 'white'], ['purpleband', 'Purple', 'gold', 'purple'], ['greyband', 'Grey', 'walnut', 'grey'], ['blackband', 'Black', 'silver', 'black']];
+var BAND_APART = 25;                   // CIEDE2000, the least between a band and its wood or metal where they lie side by side
+/** How far a band stands off its caps: the least of the two tones the caps have across the middle of the slab. */
+function standsOff(cap) {
+  var lit = [0, 1, 2].map(function (i) { return cap.mid[i] + (cap.hi[i] - cap.mid[i]) * (cap.kind === 'wood' ? 0.35 : 0.8); });   // (metalGradient's middle)
+  return Math.min(colour.de00(cap.band, cap.mid), colour.de00(cap.band, lit));
+}
+test('the ten awareness finishes: one of the six woods and metals each, its band the body of its sand\'s swatch and well off its material; setLook puts it on, keeps it and takes it off; each swatch shows both', function () {
+  var css = fs.readFileSync(path.join(paths.ROOT, 'styles.css'), 'utf8'), html = fs.readFileSync(path.join(paths.ROOT, 'index.html'), 'utf8'), least = 1e9, who = '';
+  ok(js(P.AWARE_FINISHES) === js(INLAID.map(function (w) { return w[0]; })) && js(P.FINISH_ORDER.slice(6)) === js(P.AWARE_FINISHES), 'AWARE_FINISHES is ' + P.AWARE_FINISHES);
+  ok(js(INLAID.map(function (w) { return w[3]; })) === js(P.AWARE_ORDER), 'not in the order of their sands');
+  INLAID.forEach(function (w) {
+    var f = P.FINISHES[w[0]], base = P.FINISHES[w[2]], r = bareRenderer(), d;
+    ok(f.id === w[0] && f.name === w[1] && f.name === P.SANDS[w[3]].name && f.theme === base.theme, w[0] + ': ' + js(f));
+    ok(f.cap !== base.cap && js([f.cap.kind, f.cap.hi, f.cap.mid, f.cap.lo]) === js([base.cap.kind, base.cap.hi, base.cap.mid, base.cap.lo]), w[0] + ': its caps are not ' + w[2] + '\'s tones');
+    ok(rgbOk(f.cap.band) && js(f.cap.band) === js(hexRgb(P.SANDS[w[3]].ui.orb[1])), w[0] + ': its band ' + f.cap.band + ' is not its sand\'s ' + P.SANDS[w[3]].ui.orb[1]);
+    d = standsOff(f.cap);
+    if (d < least) { least = d; who = w[0]; }
+    ok(d >= BAND_APART, w[0] + ': the band is only ' + d.toFixed(1) + ' off ' + w[2]);
+    // on, kept with another sand, taken off by a material and by setTheme
+    r.setLook({ sand: w[3], finish: w[0] });
+    ok(r.theme.cap === f.cap && js(r.look) === js({ sand: w[3], material: base.theme, finish: w[0] }), w[0] + ': on it is ' + js(r.look));
+    r.setLook({ sand: 'garnet' });
+    ok(r.theme.cap === f.cap && r.look.finish === w[0], w[0] + ': another sand alone took the band off');
+    r.setLook({ finish: 'toString' });
+    ok(r.theme.cap === f.cap && r.look.finish === w[0], w[0] + ': an unknown finish took the band off');
+    r.setLook({ material: base.theme });
+    ok(r.theme.cap === base.cap && js(r.look) === js({ sand: 'garnet', material: base.theme }), w[0] + ': its material alone left the band on: ' + js(r.look));
+    r.setLook({ finish: w[0] }); r.setTheme('lapis');
+    ok(r.theme === P.THEMES.lapis && js(r.look) === js({ sand: 'lapis', material: 'lapis' }), w[0] + ': setTheme left it on');
+    var m = new RegExp('\\.cap-' + w[0] + ' \\{ background: linear-gradient\\(180deg, transparent 34%, rgb\\(([\\d, ]+)\\) 34% 66%, transparent 66%\\), linear-gradient\\(180deg, ([^;]+)\\); \\}').exec(css);
+    var under = new RegExp('\\.cap-' + w[2] + ' \\{ background: linear-gradient\\(180deg, ([^;]+)\\); \\}').exec(css);
+    ok(m && m[1] === f.cap.band.join(', ') && under && m[2] === under[1], w[0] + ': the swatch is ' + (m && m.slice(1, 3).join(' on ')));
+    ok(html.indexOf('data-finish="' + w[0] + '" aria-label="' + w[1] + ', inlaid in ' + w[2] + '"') > 0, w[0] + ': no button in index.html that says "' + w[1] + ', inlaid in ' + w[2] + '"');
+  });
+  // controls: a walnut-brown band in walnut, and a grey one in silver
+  var brown = Object.assign({}, P.FINISHES.pinkband.cap, { band: [92, 56, 34] }), grey = Object.assign({}, P.FINISHES.silver.cap, { band: P.FINISHES.greyband.cap.band });
+  ok(standsOff(brown) < BAND_APART && standsOff(grey) < BAND_APART, 'the controls pass: ' + standsOff(brown).toFixed(1) + ', ' + standsOff(grey).toFixed(1));
+  return INLAID.map(function (w) { return w[1] + ' in ' + w[2]; }).join(', ') + '; the least apart ' + who + ' ' + least.toFixed(1) + '; a brown band in walnut ' + standsOff(brown).toFixed(1) + ' and a grey one in silver ' + standsOff(grey).toFixed(1) + ' fail';
 });
 
 test('the Sim does not know of sands or looks', function () {

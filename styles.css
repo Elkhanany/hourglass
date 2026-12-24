@@ -670,6 +670,19 @@ html[data-look="light"] #duration-row .pill-patterns.cur { color: var(--accent-t
   font-size: 11.5px; font-weight: 500; letter-spacing: 0.18em; text-transform: uppercase;
   color: var(--ink-3);
 }
+/* A fold (app.js, "The folds"): one plain row that opens the second group under it, the awareness sands
+   or frames. 44 px tall, its chevron turned over while it is open; no chevron while one of the group is in
+   use, which keeps it open. */
+.fold {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  width: 100%; min-height: 44px; margin: 0 0 2px; padding: 0 6px; border-radius: 12px;
+  font-size: 14px; text-align: left; color: var(--ink-2);
+}
+.fold .ic { flex: none; width: 20px; height: 20px; stroke-width: 1.7; transition: transform 0.2s var(--ease); }
+.fold[aria-expanded="true"] .ic { transform: rotate(180deg); }
+.fold[aria-disabled="true"] { cursor: default; }
+.fold[aria-disabled="true"] .ic { visibility: hidden; }
+#aware-sands, #aware-frames { scroll-margin-bottom: 44px; }   /* (opened, brought clear of the sheet's lower fade) */
 .sheet-body { overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; scrollbar-width: none; padding-bottom: 2px; }
 .sheet-body::-webkit-scrollbar { display: none; }
 
@@ -867,10 +880,11 @@ html[data-look="light"] .about-body:focus-visible, html[data-look="light"] .abou
 .well::-webkit-color-swatch-wrapper { padding: 0; }
 .well::-webkit-color-swatch { border: 0; border-radius: 50%; }
 .well::-moz-color-swatch { border: 0; border-radius: 50%; }
-/* The finishes: six caps, six a row (three on the narrowest phones) */
+/* The finishes: six caps, six a row (three on the narrowest phones), and the ten awareness frames, five a row */
 .sub-head { margin: 2px 2px 8px; font-size: 12.5px; color: var(--ink-3); }
 .finishes { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; }
 @media (max-width: 339px) { .finishes { grid-template-columns: repeat(3, 1fr); } }
+@media (min-width: 340px) { .finishes.five { grid-template-columns: repeat(5, 1fr); } }
 .finishes button { padding: 10px 0 8px; gap: 7px; }
 .cap {
   width: 34px; height: 13px; border-radius: 4px;
@@ -883,6 +897,17 @@ html[data-look="light"] .about-body:focus-visible, html[data-look="light"] .abou
 .cap-gold { background: linear-gradient(180deg, rgb(236, 204, 128), rgb(178, 140, 60) 55%, rgb(84, 60, 20)); }
 .cap-copper { background: linear-gradient(180deg, rgb(228, 164, 132), rgb(170, 98, 66) 55%, rgb(76, 38, 22)); }
 .cap-driftwood { background: linear-gradient(180deg, rgb(178, 168, 150), rgb(128, 118, 102) 55%, rgb(66, 59, 50)); }
+/* the awareness frames: the same three tones, and across them the band inlaid (FINISHES[...].cap.band) */
+.cap-pinkband { background: linear-gradient(180deg, transparent 34%, rgb(234, 118, 174) 34% 66%, transparent 66%), linear-gradient(180deg, rgb(112, 70, 42), rgb(70, 41, 23) 55%, rgb(30, 17, 9)); }
+.cap-goldband { background: linear-gradient(180deg, transparent 34%, rgb(220, 170, 28) 34% 66%, transparent 66%), linear-gradient(180deg, rgb(112, 70, 42), rgb(70, 41, 23) 55%, rgb(30, 17, 9)); }
+.cap-tealband { background: linear-gradient(180deg, transparent 34%, rgb(21, 145, 140) 34% 66%, transparent 66%), linear-gradient(180deg, rgb(228, 164, 132), rgb(170, 98, 66) 55%, rgb(76, 38, 22)); }
+.cap-lightblueband { background: linear-gradient(180deg, transparent 34%, rgb(116, 187, 230) 34% 66%, transparent 66%), linear-gradient(180deg, rgb(112, 70, 42), rgb(70, 41, 23) 55%, rgb(30, 17, 9)); }
+.cap-limegreenband { background: linear-gradient(180deg, transparent 34%, rgb(130, 194, 44) 34% 66%, transparent 66%), linear-gradient(180deg, rgb(112, 70, 42), rgb(70, 41, 23) 55%, rgb(30, 17, 9)); }
+.cap-darkblueband { background: linear-gradient(180deg, transparent 34%, rgb(18, 63, 134) 34% 66%, transparent 66%), linear-gradient(180deg, rgb(236, 240, 245), rgb(160, 166, 176) 55%, rgb(72, 77, 86)); }
+.cap-whiteband { background: linear-gradient(180deg, transparent 34%, rgb(236, 230, 221) 34% 66%, transparent 66%), linear-gradient(180deg, rgb(112, 70, 42), rgb(70, 41, 23) 55%, rgb(30, 17, 9)); }
+.cap-purpleband { background: linear-gradient(180deg, transparent 34%, rgb(122, 47, 174) 34% 66%, transparent 66%), linear-gradient(180deg, rgb(236, 204, 128), rgb(178, 140, 60) 55%, rgb(84, 60, 20)); }
+.cap-greyband { background: linear-gradient(180deg, transparent 34%, rgb(127, 132, 136) 34% 66%, transparent 66%), linear-gradient(180deg, rgb(112, 70, 42), rgb(70, 41, 23) 55%, rgb(30, 17, 9)); }
+.cap-blackband { background: linear-gradient(180deg, transparent 34%, rgb(25, 24, 23) 34% 66%, transparent 66%), linear-gradient(180deg, rgb(236, 240, 245), rgb(160, 166, 176) 55%, rgb(72, 77, 86)); }
 .orb-sahara {
   background:
     radial-gradient(circle at 32% 26%, rgba(255, 255, 255, 0.72), transparent 30%),

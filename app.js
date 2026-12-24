@@ -3745,11 +3745,40 @@
     if ($('sandcolor-rows')) $('sandcolor-rows').hidden = settings.sand !== 'custom';
     if (well && c && !live) well.value = hexOf(P.customSand.clamp(c.h, c.s, c.l));   // (the colour really used, not the one asked)
     checkOne('#finishes [data-finish]', 'finish', settings.finish);
+    holdFold('aware-open', P.AWARE_ORDER.indexOf(settings.sand) >= 0);
+    holdFold('aware-frames-open', P.AWARE_FINISHES.indexOf(settings.finish) >= 0);
     showFinishRow();
     shapeSand(rec);
   }
   /** The finish is chosen only while there is a frame to wear it. */
   function showFinishRow() { if ($('finish-sub')) $('finish-sub').hidden = !settings.frame; }
+  /*
+   * The folds. Tune's second groups, the awareness sands and the awareness frames, come folded
+   * under one row each (index.html: .fold, whose aria-controls names the group): the group is
+   * `hidden`, so its choices are out of the Tab order and a screen reader passes them by. The row
+   * opens it and folds it again. A group that holds the choice in use opens by itself and stays
+   * open (its row aria-disabled), so what is chosen is never hidden. Nothing of it is saved.
+   */
+  function setFold(row, open) {
+    var box = $(row.getAttribute('aria-controls'));
+    row.setAttribute('aria-expanded', open ? 'true' : 'false');
+    if (box && box.hidden === open) box.hidden = !open;
+  }
+  /** `used`: one of the group is in use. */
+  function holdFold(id, used) {
+    var row = $(id);
+    if (!row) return;
+    if (used) { row.setAttribute('aria-disabled', 'true'); setFold(row, true); }
+    else row.removeAttribute('aria-disabled');
+  }
+  Array.prototype.forEach.call(document.querySelectorAll('.fold'), function (row) {
+    row.addEventListener('click', function () {
+      if (row.getAttribute('aria-disabled') === 'true') return;
+      var open = row.getAttribute('aria-expanded') !== 'true', box = $(row.getAttribute('aria-controls'));
+      setFold(row, open);
+      if (open && box) box.scrollIntoView({ block: 'nearest', behavior: reduceMotion ? 'auto' : 'smooth' });   // (it may open under the sheet's edge)
+    });
+  });
   /** In a group of radios, the one whose data-<key> is `value` is the one checked. */
   function checkOne(sel, key, value) {
     var b = document.querySelectorAll(sel);

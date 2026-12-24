@@ -213,8 +213,9 @@
       <!-- Sand: the sand itself (nine, one made from any colour, and the ten awareness sands), and how it feels in the hand -->
       <div id="panel-sand" class="tab-panel" role="tabpanel" aria-labelledby="tab-sand" data-tab="sand">
         <h3 id="sands-head">Colour</h3>
-        <!-- one group of radios in two: the nine and Custom, then the awareness sands, each under its heading.
-             The custom colour's row stands between them, by the swatch it belongs to. -->
+        <!-- one group of radios in two: the nine and Custom, then the awareness sands, folded under
+             their own row until it is pressed or one of them is in the glass (app.js, "The folds"). The custom
+             colour's row stands between them, by the swatch it belongs to. -->
         <div id="sands" role="radiogroup" aria-label="Sand">
           <div class="sands" role="group" aria-labelledby="sands-head">
             <button type="button" role="radio" aria-checked="true" data-sand="sahara"><span class="orb orb-sahara" aria-hidden="true"></span><span class="nm">Sahara Quartz</span></button>
@@ -235,8 +236,8 @@
               <input id="sand-color" class="well" type="color" value="#40bfbf" aria-label="Your sand's colour">
             </div>
           </div>
-          <h3 id="aware-head">Awareness</h3>
-          <div class="sands one-line" role="group" aria-labelledby="aware-head">
+          <button id="aware-open" class="fold" type="button" aria-expanded="false" aria-controls="aware-sands"><span>Awareness colours</span><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 9.5l5.5 5 5.5-5"/></svg></button>
+          <div id="aware-sands" class="sands one-line" role="group" aria-labelledby="aware-open" hidden>
             <button type="button" role="radio" aria-checked="false" data-sand="pink"><span class="orb orb-pink" aria-hidden="true"></span><span class="nm">Pink</span></button>
             <button type="button" role="radio" aria-checked="false" data-sand="gold"><span class="orb orb-gold" aria-hidden="true"></span><span class="nm">Gold</span></button>
             <button type="button" role="radio" aria-checked="false" data-sand="teal"><span class="orb orb-teal" aria-hidden="true"></span><span class="nm">Teal</span></button>
@@ -314,13 +315,30 @@
           <!-- the finish of the caps and posts, chosen apart from the sand (hidden while the frame is off) -->
           <div class="sub" id="finish-sub">
             <p class="sub-head" id="finish-head">Finish</p>
-            <div id="finishes" class="finishes" role="radiogroup" aria-labelledby="finish-head">
-              <button type="button" role="radio" aria-checked="true" data-finish="walnut"><span class="cap cap-walnut" aria-hidden="true"></span><span class="nm">Walnut</span></button>
-              <button type="button" role="radio" aria-checked="false" data-finish="brass"><span class="cap cap-brass" aria-hidden="true"></span><span class="nm">Brass</span></button>
-              <button type="button" role="radio" aria-checked="false" data-finish="silver"><span class="cap cap-silver" aria-hidden="true"></span><span class="nm">Silver</span></button>
-              <button type="button" role="radio" aria-checked="false" data-finish="gold"><span class="cap cap-gold" aria-hidden="true"></span><span class="nm">Gold</span></button>
-              <button type="button" role="radio" aria-checked="false" data-finish="copper"><span class="cap cap-copper" aria-hidden="true"></span><span class="nm">Copper</span></button>
-              <button type="button" role="radio" aria-checked="false" data-finish="driftwood"><span class="cap cap-driftwood" aria-hidden="true"></span><span class="nm">Driftwood</span></button>
+            <!-- one group of radios in two: the six, then the awareness finishes (a band of the colour inlaid in one of
+                 the six), folded as the awareness sands are -->
+            <div id="finishes" role="radiogroup" aria-labelledby="finish-head">
+              <div class="finishes">
+                <button type="button" role="radio" aria-checked="true" data-finish="walnut"><span class="cap cap-walnut" aria-hidden="true"></span><span class="nm">Walnut</span></button>
+                <button type="button" role="radio" aria-checked="false" data-finish="brass"><span class="cap cap-brass" aria-hidden="true"></span><span class="nm">Brass</span></button>
+                <button type="button" role="radio" aria-checked="false" data-finish="silver"><span class="cap cap-silver" aria-hidden="true"></span><span class="nm">Silver</span></button>
+                <button type="button" role="radio" aria-checked="false" data-finish="gold"><span class="cap cap-gold" aria-hidden="true"></span><span class="nm">Gold</span></button>
+                <button type="button" role="radio" aria-checked="false" data-finish="copper"><span class="cap cap-copper" aria-hidden="true"></span><span class="nm">Copper</span></button>
+                <button type="button" role="radio" aria-checked="false" data-finish="driftwood"><span class="cap cap-driftwood" aria-hidden="true"></span><span class="nm">Driftwood</span></button>
+              </div>
+              <button id="aware-frames-open" class="fold" type="button" aria-expanded="false" aria-controls="aware-frames"><span>Awareness frames</span><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 9.5l5.5 5 5.5-5"/></svg></button>
+              <div id="aware-frames" class="finishes five" role="group" aria-labelledby="aware-frames-open" hidden>
+                <button type="button" role="radio" aria-checked="false" data-finish="pinkband" aria-label="Pink, inlaid in walnut"><span class="cap cap-pinkband" aria-hidden="true"></span><span class="nm">Pink</span></button>
+                <button type="button" role="radio" aria-checked="false" data-finish="goldband" aria-label="Gold, inlaid in walnut"><span class="cap cap-goldband" aria-hidden="true"></span><span class="nm">Gold</span></button>
+                <button type="button" role="radio" aria-checked="false" data-finish="tealband" aria-label="Teal, inlaid in copper"><span class="cap cap-tealband" aria-hidden="true"></span><span class="nm">Teal</span></button>
+                <button type="button" role="radio" aria-checked="false" data-finish="lightblueband" aria-label="Light Blue, inlaid in walnut"><span class="cap cap-lightblueband" aria-hidden="true"></span><span class="nm">Light Blue</span></button>
+                <button type="button" role="radio" aria-checked="false" data-finish="limegreenband" aria-label="Lime Green, inlaid in walnut"><span class="cap cap-limegreenband" aria-hidden="true"></span><span class="nm">Lime Green</span></button>
+                <button type="button" role="radio" aria-checked="false" data-finish="darkblueband" aria-label="Dark Blue, inlaid in silver"><span class="cap cap-darkblueband" aria-hidden="true"></span><span class="nm">Dark Blue</span></button>
+                <button type="button" role="radio" aria-checked="false" data-finish="whiteband" aria-label="White, inlaid in walnut"><span class="cap cap-whiteband" aria-hidden="true"></span><span class="nm">White</span></button>
+                <button type="button" role="radio" aria-checked="false" data-finish="purpleband" aria-label="Purple, inlaid in gold"><span class="cap cap-purpleband" aria-hidden="true"></span><span class="nm">Purple</span></button>
+                <button type="button" role="radio" aria-checked="false" data-finish="greyband" aria-label="Grey, inlaid in walnut"><span class="cap cap-greyband" aria-hidden="true"></span><span class="nm">Grey</span></button>
+                <button type="button" role="radio" aria-checked="false" data-finish="blackband" aria-label="Black, inlaid in silver"><span class="cap cap-blackband" aria-hidden="true"></span><span class="nm">Black</span></button>
+              </div>
             </div>
           </div>
         </div>

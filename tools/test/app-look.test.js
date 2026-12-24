@@ -9,7 +9,8 @@
  *            had, the page's colours and the chip, one radio checked, saved; one of the six
  *            over its own caps is the renderer's own bundle again
  *   FINISH   each of the six finishes tapped: the caps change and the sand stays; hidden while
- *            the frame is off
+ *            the frame is off; and each of the ten awareness frames: its band inlaid in its own wood or
+ *            metal, told to the renderer by its name (#80)
  *   CUSTOM   Custom tapped with no colour made yet starts from a sea green and shows the well;
  *            a colour let go in the well is kept as asked and used clamped (the well shows the
  *            colour really used); 'custom' brings the last colour back; the page wears it
@@ -21,9 +22,13 @@
  *   GROUPS   the sands of Tune are one radio group in two, each under a heading that is seen and that
  *            names it (the nine and Custom; the ten awareness sands): one stop for Tab, and the arrow
  *            keys, Home and End go through both; Custom's colour row stands between them (#79)
+ *   FOLD     the ten awareness sands and the ten awareness frames come folded, each under one row, a
+ *            button 44 px tall that says what it opens and whether it is open: out of sight, out of the
+ *            Tab order; a key or a tap opens them and folds them again; the group of the choice in use
+ *            is open by itself, also when the app starts with one saved, and stays open (#80)
  *   SHIM     Hourglass.setTheme(id) is still the material of old: that sand over its own caps
  *   RELOAD   a sand, a finish and a custom colour come back after a reload
- *   NARROW   at 320 px: four sands a row in both groups, three finishes a row, every name whole, the well 44 px
+ *   NARROW   at 320 px: four sands a row in both groups, three finishes a row in both groups, every name whole, the well 44 px
  *   ACCENT   each of the nineteen and a custom sand chosen in Tune, in both looks: the selected pill and
  *            the Start button wear that sand's own accent, and no two of the twenty are alike (at least
  *            10 apart, CIEDE2000: 1.20.0's black sand and lapis were golds 4.3 and 6.0 from sahara's)
@@ -51,6 +56,9 @@ var NINE = SIX.concat(['garnet', 'olivine', 'amethyst']);
 var AWARE = ['pink', 'gold', 'teal', 'lightblue', 'limegreen', 'darkblue', 'white', 'purple', 'grey', 'black'];   // (the awareness sands, #79)
 var ALL = NINE.concat(AWARE);
 var CAPS = { walnut: 'sahara', brass: 'volcanic', silver: 'moonstone', gold: 'lapis', copper: 'rosequartz', driftwood: 'seaglass' };
+// the awareness frames (#80): each its band's wood or metal, as the theme whose caps they are
+var BANDS = { pinkband: 'sahara', goldband: 'sahara', tealband: 'rosequartz', lightblueband: 'sahara', limegreenband: 'sahara', darkblueband: 'moonstone',
+              whiteband: 'sahara', purpleband: 'lapis', greyband: 'sahara', blackband: 'moonstone' };
 var NAMES = { sahara: 'Sahara Quartz', volcanic: 'Volcanic Black', moonstone: 'Moonstone', lapis: 'Lapis Lazuli', rosequartz: 'Rose Quartz', seaglass: 'Sea Glass',
               garnet: 'Red Garnet', olivine: 'Olivine', amethyst: 'Amethyst',
               pink: 'Pink', gold: 'Gold', teal: 'Teal', lightblue: 'Light Blue', limegreen: 'Lime Green', darkblue: 'Dark Blue', white: 'White', purple: 'Purple', grey: 'Grey', black: 'Black' };
@@ -100,7 +108,7 @@ function pageInit() {
       var well = document.getElementById('sand-color'), rows = document.getElementById('sandcolor-rows'), fin = document.getElementById('finish-sub');
       return {
         look: R.look, sandOf: (function () { for (var s in P.SANDS) if (P.SANDS[s].sand === R.theme.sand) return s; return R.theme.id; })(),
-        capOf: capOf, bundle: R.theme === P.THEMES[R.theme.id],
+        capOf: capOf, inlaid: !!R.look.finish && R.theme.cap === P.FINISHES[R.look.finish].cap && Array.isArray(R.theme.cap.band), bundle: R.theme === P.THEMES[R.theme.id],
         data: root.getAttribute('data-theme'), chip: document.getElementById('theme-name').textContent, chipLabel: document.getElementById('btn-theme').getAttribute('aria-label'),
         inline: root.style.getPropertyValue('--accent'), accent: getComputedStyle(root).getPropertyValue('--accent').trim(),
         sands: on('#sands'), finishes: on('#finishes'),
@@ -171,6 +179,13 @@ async function walk(env, o) {
       await settle(t);
       m.finishes[fins[i]] = await state(t);
     }
+    // the ten awareness frames, under the same sand
+    m.bands = {}; fins = Object.keys(BANDS);
+    for (i = 0; i < fins.length; i++) {
+      await tune.tap(t, '#finishes [data-finish="' + fins[i] + '"]');
+      await settle(t);
+      m.bands[fins[i]] = await state(t);
+    }
     // one of the six over its own caps: the renderer's own bundle, picture for picture
     await tune.tap(t, '#sands [data-sand="lapis"]'); await settle(t);
     await tune.tap(t, '#finishes [data-finish="gold"]'); await settle(t);
@@ -221,11 +236,18 @@ function walkOk(m) {
     if (!a || a.capOf !== CAPS[f] || a.look.material !== CAPS[f] || a.sandOf !== 'garnet' || a.finishes !== f || a.sands !== 'garnet' || a.saved.finish !== f || a.saved.sand !== 'garnet' || a.bundle)
       fBad.push(f + ' ' + js(a));
   });
+  var bBad = [];
+  Object.keys(BANDS).forEach(function (f) {
+    var a = m.bands[f];
+    if (!a || !a.inlaid || a.look.finish !== f || a.look.material !== BANDS[f] || a.sandOf !== 'garnet' || a.finishes !== f || a.saved.finish !== f || a.saved.sand !== 'garnet' || a.bundle)
+      bBad.push(f + ' ' + js(a));
+  });
   var lg = m.lapisGold, c0 = m.chip[0], c1 = m.chip[1];
   return {
     sands: { ok: sBad.length === 0, detail: sBad.length ? sBad.slice(0, 2).join(' | ') : 'the nineteen, each over walnut, Sahara Quartz alone the bundle' },
     finish: { ok: fBad.length === 0 && !m.frameOff.finishShown && m.frameOn.finishShown,
               detail: (fBad.slice(0, 2).join(' | ') || 'the six caps under Red Garnet') + '; frame off: finish row ' + (m.frameOff.finishShown ? 'SHOWN' : 'hidden') + ', on: ' + (m.frameOn.finishShown ? 'shown' : 'HIDDEN') },
+    bands: { ok: bBad.length === 0, detail: bBad.slice(0, 2).join(' | ') || 'the ten, each in its own wood or metal' },
     bundle: { ok: lg.bundle && lg.sandOf === 'lapis' && lg.capOf === 'lapis' && m.lapisPic[0] === m.lapisPic[1], detail: js(lg.look) + ' bundle ' + lg.bundle + ' picture ' + m.lapisPic.join(' / ') },
     chip: { ok: c0.sandOf === 'sahara' && c0.saved.sand === 'sahara' && c1.sandOf === 'volcanic' && c0.capOf === 'lapis' && c1.capOf === 'lapis' && c1.chip === 'Volcanic Black' && c1.saved.finish === 'gold',
             detail: 'amethyst → ' + c0.sandOf + ' → ' + c1.sandOf + ', caps ' + c0.capOf + ', ' + c1.capOf },
@@ -394,9 +416,82 @@ async function groups(env, o) {
 function groupsOk(m) {
   var g = m.shape;
   return { ok: g.role === 'radiogroup' && g.inner === 0 && g.stops === 1 && g.groups.length === 2 && g.groups.every(function (x) { return x.over; }) &&
-               g.groups[0].name === 'Colour' && g.groups[0].ids === NINE.concat(['custom']).join() && g.groups[1].name === 'Awareness' && g.groups[1].ids === AWARE.join() &&
+               g.groups[0].name === 'Colour' && g.groups[0].ids === NINE.concat(['custom']).join() && g.groups[1].name === 'Awareness colours' && g.groups[1].ids === AWARE.join() &&
                g.rowBetween && g.scrolls && m.keys.join() === 'pink,custom,black,sahara,black,sahara' && m.errors.length === 0,
            detail: js(m) };
+}
+
+/* ---- FOLD (#80) ------------------------------------------------------------------------------ */
+var FOLDS = { sands: { row: '#aware-open', box: 'aware-sands', name: 'Awareness colours', group: '#sands', one: '[data-sand="pink"]', other: '[data-sand="garnet"]' },
+              frames: { row: '#aware-frames-open', box: 'aware-frames', name: 'Awareness frames', group: '#finishes', one: '[data-finish="pinkband"]', other: '[data-finish="walnut"]' } };
+function foldNow(t, f) {
+  return t.eval(function (f) {
+    var row = document.querySelector(f.row), box = document.getElementById(f.box), r = row.getBoundingClientRect(), rs = box.querySelectorAll('[role="radio"]');
+    var body = document.querySelector('#sheet-settings .sheet-body').getBoundingClientRect(), b = box.getBoundingClientRect();
+    return { tag: row.tagName, name: row.textContent.trim(), expanded: row.getAttribute('aria-expanded'), controls: row.getAttribute('aria-controls'), held: row.getAttribute('aria-disabled') === 'true',
+             tall: r.height, wide: r.width, choices: rs.length, drawn: Array.prototype.filter.call(rs, function (x) { return x.getClientRects().length > 0; }).length,
+             inView: b.height > 0 && b.top >= body.top - 1 && b.bottom <= body.bottom + 1 };
+  }, f);
+}
+/** The part of the page the Tab key goes to from `sel`: the row, or outside the group, or a choice of the folded one. */
+async function tabFrom(t, sel, f) {
+  await t.page.focus(sel);
+  await t.page.keyboard.press('Tab');
+  return t.eval(function (f) {
+    var a = document.activeElement;
+    return a === document.querySelector(f.row) ? 'the row' : document.getElementById(f.box).contains(a) ? 'a choice' : document.querySelector(f.group).contains(a) ? 'the group' : 'past it';
+  }, f);
+}
+async function folds(env, o) {
+  var t = await env.open(Object.assign({ init: pageInit }, o || {})), m = { fresh: {}, saved: {} }, k, f, x;
+  try {
+    await sleep(900);
+    for (k in FOLDS) {
+      f = FOLDS[k]; x = m.fresh[k] = {};
+      await tune.show(t, f.row);
+      x.came = await foldNow(t, f);
+      x.tab1 = await tabFrom(t, f.group + ' [aria-checked="true"]', f);
+      x.tab2 = await tabFrom(t, f.row, f);
+      await t.page.focus(f.row);
+      await t.page.keyboard.press('Enter'); await tune.rest(t);
+      x.key = await foldNow(t, f);
+      await t.page.tap(f.row); await tune.rest(t);
+      x.again = await foldNow(t, f);
+      await tune.tap(t, f.group + ' ' + f.one); await settle(t);       // (the row tapped on the way)
+      await t.page.evaluate(function (q) { window.__tune.intoView(q); }, f.row); await tune.rest(t);
+      await t.page.tap(f.row, { force: true }); await tune.rest(t);      // (aria-disabled: Playwright would wait for it)
+      x.held = await foldNow(t, f);
+      await tune.tap(t, f.group + ' ' + f.other); await settle(t);
+      x.left = await foldNow(t, f);
+      await t.page.evaluate(function (q) { window.__tune.intoView(q); }, f.row); await tune.rest(t);
+      await t.page.tap(f.row); await tune.rest(t);
+      x.folded = await foldNow(t, f);
+    }
+    m.errors = t.errors.slice();
+  } finally { await t.close(); }
+  t = await env.open(Object.assign({ init: pageInit, storage: { 'hourglass.settings.v1': { sand: 'grey', finish: 'greyband' } } }, o || {}));
+  try {
+    await sleep(900);
+    for (k in FOLDS) {
+      await tune.show(t, FOLDS[k].row);
+      m.saved[k] = await foldNow(t, FOLDS[k]);
+    }
+    m.errors = m.errors.concat(t.errors);
+    return m;
+  } finally { await t.close(); }
+}
+function foldsOk(m) {
+  function shut(a) { return a.expanded === 'false' && a.drawn === 0 && !a.held; }
+  function open(a, held) { return a.expanded === 'true' && a.drawn === 10 && a.held === held; }
+  var out = {};
+  Object.keys(FOLDS).forEach(function (k) {
+    var f = FOLDS[k], x = m.fresh[k], c = x.came;
+    out[k] = { ok: c.tag === 'BUTTON' && c.name === f.name && c.controls === f.box && c.tall >= 44 && c.wide >= 44 && c.choices === 10 && shut(c) && x.tab1 === 'the row' && x.tab2 === 'past it' &&
+                   open(x.key, false) && x.key.inView && shut(x.again) && open(x.left, false) && shut(x.folded), detail: js(x) };
+    out[k + 'Held'] = { ok: open(x.held, true) && open(m.saved[k], true), detail: 'chosen ' + js(x.held) + ', saved ' + js(m.saved[k]) };
+  });
+  out.errors = { ok: m.errors.length === 0, detail: m.errors.slice(0, 2).join(' | ') };
+  return out;
 }
 
 /* ---- NARROW ---------------------------------------------------------------------------------- */
@@ -405,25 +500,27 @@ async function narrow(env, o) {
   try {
     await sleep(900);
     await tune.tap(t, '#sands [data-sand="custom"]'); await settle(t);
+    await tune.show(t, '#sands [data-sand="pink"]');   // (its group unfolded)
     await tune.show(t, '#sand-color');
     m.sand = await t.eval(function () {
       var tops = function (q) { var ys = []; Array.prototype.forEach.call(document.querySelectorAll(q), function (b) { var y = Math.round(b.getBoundingClientRect().top); if (ys.indexOf(y) < 0) ys.push(y); }); return ys.length; };
       var cut = Array.prototype.filter.call(document.querySelectorAll('#sands .nm, #finishes .nm'), function (e) { return e.getClientRects().length && e.scrollWidth > e.clientWidth + 1; }).map(function (e) { return e.textContent; });
       var w = document.getElementById('sand-color').getBoundingClientRect(), b = document.querySelector('#sands button').getBoundingClientRect();
-      return { sandRows: tops('#sands button'), cut: cut, well: [Math.round(w.width), Math.round(w.height)], button: [Math.round(b.width), Math.round(b.height)], docW: document.documentElement.scrollWidth };
+      return { sandRows: tops('#sands [data-sand]'), cut: cut, well: [Math.round(w.width), Math.round(w.height)], button: [Math.round(b.width), Math.round(b.height)], docW: document.documentElement.scrollWidth };
     });
-    await tune.show(t, '#finishes [data-finish="walnut"]');
+    await tune.show(t, '#finishes [data-finish="pinkband"]');
     m.glass = await t.eval(function () {
-      var ys = []; Array.prototype.forEach.call(document.querySelectorAll('#finishes button'), function (b) { var y = Math.round(b.getBoundingClientRect().top); if (ys.indexOf(y) < 0) ys.push(y); });
-      var b = document.querySelector('#finishes button').getBoundingClientRect();
-      return { finishRows: ys.length, button: [Math.round(b.width), Math.round(b.height)] };
+      var rows = function (q) { var ys = []; Array.prototype.forEach.call(document.querySelectorAll(q), function (b) { var y = Math.round(b.getBoundingClientRect().top); if (ys.indexOf(y) < 0) ys.push(y); }); return ys.length; };
+      var cut = Array.prototype.filter.call(document.querySelectorAll('#finishes .nm'), function (e) { return e.scrollWidth > e.clientWidth + 1; }).map(function (e) { return e.textContent; });
+      var b = document.querySelector('#finishes [data-finish="walnut"]').getBoundingClientRect(), a = document.querySelector('#finishes [data-finish="pinkband"]').getBoundingClientRect();
+      return { finishRows: rows('#finishes [data-finish]:not([data-finish$="band"])'), bandRows: rows('#aware-frames [data-finish]'), cut: cut, button: [Math.round(b.width), Math.round(b.height)], band: [Math.round(a.width), Math.round(a.height)] };
     });
     m.errors = t.errors.slice();
     return m;
   } finally { await t.close(); }
 }
 function narrowOk(m) {
-  return { ok: m.sand.sandRows === 6 && m.glass.finishRows === 2 && m.sand.cut.length === 0 && m.sand.well[0] >= 44 && m.sand.well[1] >= 44 && m.sand.button[0] >= 44 && m.sand.button[1] >= 44 &&
+  return { ok: m.sand.sandRows === 6 && m.glass.finishRows === 2 && m.glass.bandRows === 4 && m.glass.cut.length === 0 && m.glass.band[0] >= 44 && m.glass.band[1] >= 44 && m.sand.cut.length === 0 && m.sand.well[0] >= 44 && m.sand.well[1] >= 44 && m.sand.button[0] >= 44 && m.sand.button[1] >= 44 &&
                m.glass.button[0] >= 44 && m.sand.docW <= 320 && m.errors.length === 0,
            detail: js(m) };
 }
@@ -524,13 +621,14 @@ function fadeSandOk(m) {
       var d = defaultsOk(await defaults(env));
       s.check('DEFAULT: nothing saved: Sahara Quartz over walnut, drawn by the renderer\'s own bundle (the colour table and every static layer exactly what setTheme(\'sahara\') draws), the style sheet\'s colours, the chip ("Change sand"), the sand and the finish shown, saved so', d.ok, d.detail);
       await control('DEFAULT: a copy that always puts the look together by setLook (never the bundle)', null, function () {
-        return defaults(env, app(swap('    if (settings.sand === material) renderer.setTheme(material);\n', '    if (false) renderer.setTheme(material);\n')));
+        return defaults(env, app(swap('    if (settings.sand === fin.theme && !look.finish) renderer.setTheme(fin.theme);\n', '    if (false) renderer.setTheme(fin.theme);\n')));
       }, defaultsOk);
     }
     if (wanted('walk')) {
       var w = walkOk(await walk(env));
       s.check('SANDS: each of the nineteen tapped in Tune is the sand in the glass, over the caps the frame had (walnut); its name on the chip, its colours on the page, its radio alone checked, saved (the material follows the six only); Sahara Quartz over walnut alone the bundle', w.sands.ok, w.sands.detail);
       s.check('FINISH: each of the six finishes tapped puts its caps on the frame and leaves the sand (Red Garnet); the finish is hidden while the frame is off', w.finish.ok, w.finish.detail);
+      s.check('FINISH: each of the ten awareness frames tapped puts its band on the frame, in its own wood or metal, leaves the sand (Red Garnet), and is saved', w.bands.ok, w.bands.detail);
       s.check('BUNDLE: Lapis Lazuli chosen with the gold finish is the renderer\'s own lapis, picture for picture', w.bundle.ok, w.bundle.detail);
       s.check('CHIP: the chip steps from Amethyst to Sahara Quartz and Volcanic Black (no custom sand yet), and the finish stays', w.chip.ok, w.chip.detail);
       s.check('CHIP: with an awareness sand in the glass the chip steps through those alone, Grey to Black and round to Pink, and the finish stays', w.chipAware.ok, w.chipAware.detail);
@@ -542,6 +640,9 @@ function fadeSandOk(m) {
       }, walkOk);
       await control('FINISH: a copy that leaves the finish row shown while the frame is off', 'finish', function () {
         return walk(env, app(swap("  function showFinishRow() { if ($('finish-sub')) $('finish-sub').hidden = !settings.frame; }", "  function showFinishRow() {}")));
+      }, walkOk);
+      await control('FINISH: a copy that tells the renderer the wood or metal and not the band', 'bands', function () {
+        return walk(env, app(swap('    if (fin.cap.band) look.finish = fin.id;', '')));
       }, walkOk);
       await control('CHIP: a copy whose chip steps the six materials, caps and all', 'chip', function () {
         return walk(env, app(swap("    setSand(order[(order.indexOf(settings.sand) + 1) % order.length], true);", "    var six = ['sahara', 'volcanic', 'moonstone', 'lapis', 'rosequartz', 'seaglass']; setTheme(six[(six.indexOf(settings.theme) + 1) % six.length], true);")));
@@ -604,14 +705,31 @@ function fadeSandOk(m) {
     }
     if (wanted('groups')) {
       var gr = groupsOk(await groups(env));
-      s.check('GROUPS: Tune\'s sands are one radio group in two, Colour (the nine and Custom) and Awareness (the ten), each under its heading; one stop for Tab, and the arrow keys, Home and End go through both; Custom\'s colour row stands between them', gr.ok, gr.detail);
+      s.check('GROUPS: Tune\'s sands are one radio group in two, Colour (the nine and Custom) and Awareness colours (the ten), each under its heading; one stop for Tab, and the arrow keys, Home and End go through both; Custom\'s colour row stands between them', gr.ok, gr.detail);
       await control('GROUPS: a page whose awareness sands are a radio group of their own', null, function () {
-        return groups(env, { routes: [broken(env, 'index.html', swap('role="group" aria-labelledby="aware-head"', 'role="radiogroup" aria-labelledby="aware-head"'))] });
+        return groups(env, { routes: [broken(env, 'index.html', swap('role="group" aria-labelledby="aware-open"', 'role="radiogroup" aria-labelledby="aware-open"'))] });
       }, groupsOk);
+    }
+    if (wanted('fold')) {
+      var fo = foldsOk(await folds(env));
+      ['sands', 'frames'].forEach(function (k) {
+        s.check('FOLD: the ten awareness ' + k + ' come folded under one row, "' + FOLDS[k].name + '" (a button 44 px tall or more, aria-expanded and aria-controls), out of sight and out of the Tab order; a key opens them into view, a tap folds them, and again once another is chosen', fo[k].ok, fo[k].detail);
+        s.check('FOLD: with one of the awareness ' + k + ' in use, just chosen or saved before, their group is open, and a tap on its row leaves it so', fo[k + 'Held'].ok, fo[k + 'Held'].detail);
+      });
+      s.check('FOLD: no page or console errors', fo.errors.ok, fo.errors.detail);
+      await control('FOLD: a page whose awareness sands come open', 'sands', function () {
+        return folds(env, { routes: [broken(env, 'index.html', swap('role="group" aria-labelledby="aware-open" hidden', 'role="group" aria-labelledby="aware-open"'))] });
+      }, foldsOk);
+      await control('FOLD: a style sheet that only fades the folded frames, which leaves them in the Tab order', 'frames', function () {
+        return folds(env, { routes: [broken(env, 'styles.css', add('#aware-frames[hidden] { display: grid !important; opacity: 0; }'))] });
+      }, foldsOk);
+      await control('FOLD: a copy that does not open the group of the frame in use', 'framesHeld', function () {
+        return folds(env, app(swap("    holdFold('aware-frames-open', P.AWARE_FINISHES.indexOf(settings.finish) >= 0);\n", '')));
+      }, foldsOk);
     }
     if (wanted('narrow')) {
       var n = narrowOk(await narrow(env));
-      s.check('NARROW: at 320 x 568, four sands a row (three rows in each of the two groups), three finishes a row, every name whole, the well and every sand at least 44 px, nothing wider than the screen', n.ok, n.detail);
+      s.check('NARROW: at 320 x 568, four sands a row (three rows in each of the two groups), three finishes a row in both groups, every name whole, the well and every sand at least 44 px, nothing wider than the screen', n.ok, n.detail);
       await control('NARROW: a style sheet that keeps five sands a row on the narrowest phones', null, function () {
         return narrow(env, { routes: [broken(env, 'styles.css', swap('@media (max-width: 339px) { .sands { grid-template-columns: repeat(4, 1fr); } }', ''))] });
       }, narrowOk);
