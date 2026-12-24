@@ -125,6 +125,59 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   the wrong namespace, an export of a name not declared, a name read in code
   but only named in a comment or a string, a piece that does not wait and
   one that does not say it ran.
+  `check-ios`: what the store app ([The iOS app](ios.md)) is built from,
+  without Xcode. The Swift sources are read as text, comments and strings
+  told from code; no Swift is compiled. The version is `sw.js`'s, and the
+  project (`ios/project.json`) holds no version, bundle identifier or team
+  of its own. The staged files are `SHELL` and `LICENSE`, and a real staging
+  into a temporary folder holds just those, byte for byte. Every message
+  `app.js` posts has its case in the shell. Every field the shell reads of a
+  message is one the page sends in a message of that type, and the fields of
+  a phase are held apart from the session's own. The words sent as values
+  (the states, the kinds of a phase, the looks) are the contract's on both
+  sides. Every call the shell makes is a function of
+  `window.Hourglass.shell`, and the native mode object has the fields the
+  page reads. So one of these names changed on one side alone fails. A new
+  field that the page sends and the shell does not read is no fault. What
+  the shell does with a message is not looked at here: the unit tests of
+  the app read one of each type. The script that tells the page of its safe
+  areas is run against a stub: it watches the border box of `#safe`, sends
+  one `resize` for each change and touches nothing else, and the page has
+  that element, its padding and that listener. That the glass follows is not
+  seen here: a unit test of the app changes the safe areas in the simulator,
+  and holds that it does. The two notices of
+  `realsand/LICENSES.md` are the texts they were (by a hash), and the project
+  uses no package. `Info.plist`, as the project gives it, has the launch
+  screen, the scene, portrait, iPhone and iOS 26.0, and none of the keys the
+  app must not have; the privacy manifest is a whole property list. The
+  origin is `app://hourglass/` in the code and in the guide, the Web
+  Inspector is off by default, and the shell's content types cover every
+  kind of file in `SHELL`. The Swift sources of `ios/` use no network API,
+  and no source of another kind may lie there. Its controls are copies
+  of these files with one thing wrong, more than a hundred of them. A web
+  change can fail it: a new kind of file in `SHELL` needs a row in
+  `ios/App/WebFiles.swift`, and a new message to the shell needs its case in
+  `ios/App/PageMessage.swift`.
+- `node tools/ios/stage.js` puts the files of the web release where the iOS
+  project takes them: it empties `ios/build/web/`, copies in the files of
+  `SHELL` and the root `LICENSE`, and writes the version, the build number
+  (`--build <n>`) and the bundle identifier (`--bundle-id <id>`) to
+  `ios/build/Version.xcconfig`. It prints the count and the size, and stops
+  with an error when a file is missing. `--out <dir>` stages elsewhere, which
+  is how `check-ios` tries it. `ios/build/` is not in git.
+- The Swift code is built and tested on GitHub, on a Mac, by the iOS
+  pull-request job: [The iOS app](ios.md) describes it.
+- What the simulator's web view can do (#86), as the job's first run printed
+  it on 23 December 2026: the `macos-26` image, Xcode 26.6, the iPhone 17
+  simulator of iOS 26.5. `'gpu' in navigator` is true, but
+  `navigator.gpu.requestAdapter()` gives `null`. So Real sand does not run
+  there (its report says "na", "Needs WebGPU (iOS 26 or later)"), and the
+  classic sand is shown: a screenshot of the job shows the classic sand, and
+  Real sand needs a phone. The page is a secure context, and `localStorage`
+  can be written. The engine's modules import (`realsand/boot.mjs`), and a
+  shader is fetched with status 200. The `xcode-27` image, with a simulator
+  of iOS 27, has not been tried yet. Each run tests the import and the
+  shader, and prints the other answers in the step "The probe's lines".
 - On GitHub, every pull request and every push to `main` runs the check
   group and the Node suites that take seconds (`.github/workflows/checks.yml`
   lists them; about three minutes, no browser and no `npm install`). The

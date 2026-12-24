@@ -12,8 +12,9 @@ file alone.
 The page's half is built: the section "The bridge" of `app.js`, tried
 against a stub of the shell by `tools/test/app-bridge.test.js`, and what
 the page says differently in the store app by
-`tools/test/app-bundled.test.js` ([Tests](../testing.md)). No shell exists
-yet. Where this file and the code disagree about the page's half, the code
+`tools/test/app-bundled.test.js` ([Tests](../testing.md)). The shell's
+half is in `ios/`; [The iOS app](../ios.md) says how much of it is built.
+Where this file and the code disagree about the page's half, the code
 is wrong.
 
 Section numbers are for citing: "(bridge design 4.1)".
@@ -50,6 +51,9 @@ Rules that hold for all three:
 - **The shell adds nothing else to the page.** One object and one handler:
   no function on `window` or `navigator` (no `navigator.vibrate`: the page
   asks for its haptics by message), and it never writes the page's storage.
+  It may send the window one event, the browser's own `resize`, when the
+  safe areas have changed (section 6, the last list). It leaves nothing
+  behind on the page.
 
 ## 2. Versions
 
@@ -559,6 +563,17 @@ something dead in it, and no word of it:
   `target="_blank"`. A web view opens no new window by itself: the shell
   is asked for one (`WKUIDelegate`), opens the address in the system
   browser and gives no window. The page never leaves the app.
+- **A `resize` when the safe areas change.** The page lays its glass out
+  between the bars, and measures again only at a `resize`. The bars keep
+  clear of the safe areas (`env(safe-area-inset-*)`) by the style sheet
+  alone. A web view may give the page those areas only after its first
+  frame, and no event comes with them. The bars then move, and the glass
+  stays as large as it was without them: it lies over the clock and behind
+  the panel. So the shell runs a script at the document's end that watches
+  the border box of the element `#safe`, whose padding is the safe areas,
+  and sends the window a `resize` at each change. A `resize` too many does
+  no harm. `#safe`, its padding and the page's `resize` listener are
+  relied on by this script. `check-ios` holds them.
 
 ## 7. What only a phone can show
 
