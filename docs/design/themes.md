@@ -118,7 +118,8 @@ glass (Reset, another duration), between the old sand and the new. A glass
 that waits, or has ended, changes at once. A card chosen by hand is always at
 once. The cards' own words follow the day whichever card is chosen: they are
 written as Tune opens, and again when the app comes back to the front with
-Tune open.
+Tune open; a chosen theme's card that a new month moves along the line stays
+in view.
 
 A theme does not touch Dark or Light, layered sand, the sand's light, or
 whether the frame is shown. What is saved is one word, the card chosen

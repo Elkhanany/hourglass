@@ -36,7 +36,7 @@
  *            Home and End go through the cards, each brought whole into view, none under 44 px
  *   MONTH    This month under a set date: the theme of the day, a month's several in turn; the person's own
  *            look in a month without one, which a sand changed by hand is part of; the cards right on the
- *            new day too when Tune was left open under None; the day changed
+ *            new day too when Tune was left open under None, and a chosen theme's card in view; the day changed
  *            while the app is open (looked at every 10 s, and back at the front) and while it is closed; a
  *            glass that runs or is paused keeps its look until it ends or is made new, through a
  *            reload too; dark and light are never touched; the same with Reduce Motion
@@ -759,6 +759,9 @@ async function month(env, o) {
     await tune.tap(t, card('none')); await settle(t); m.off = await themeState(t);
     await tune.tap(t, card('month')); await settle(t); m.again = await themeState(t);
     await tune.tap(t, card('lung')); await settle(t); await dayIs(t, 2027, 9, 1); m.hand = await themeState(t);
+    // ... and its card stays in view as a new month's order moves it along the open line: forwards, and back
+    await tune.tap(t, card('breast')); await settle(t); m.handLine = [await inLine(t)];
+    for (i of [10, 11, 9]) { await dayIs(t, 2027, i, 1); m.handLine.push(await inLine(t)); }
     // a sand by hand under This month's theme: None, and the next day changes nothing
     await tune.tap(t, card('month')); await settle(t);
     await tune.tap(t, '#sands [data-sand="lapis"]'); await settle(t);
@@ -795,6 +798,7 @@ function monthOk(m) {
     closed: { ok: wears(m.closed, 'brain', 'month', 'olivine,copper'), detail: js(m.closed) },
     unchosen: { ok: ow(m.off, 'none', 'olivine') && wears(m.again, 'brain', 'month', 'olivine,copper'), detail: js(m.off) + ' ' + js(m.again) },
     byHand: { ok: wears(m.hand, 'lung', 'lung', 'olivine,copper') && m.hand.month === 'Childhood cancer' && m.handSand.card === 'none' && m.handSand.aware === 'none' && m.handSand.own === 'lapis,goldband' && m.handSand.sand === 'lapis', detail: js(m.hand) + ' ' + js(m.handSand) },
+    moved: { ok: m.handLine.join('; ') === 'breast in, None out; breast in, None out; breast in, None out; breast in, None out', detail: m.handLine.join('; ') },
     reset: { ok: wearsOwn(m.reset, 'none', 'sahara', 'walnut', 'sahara'), detail: js(m.reset) },
     errors: { ok: m.errors.length === 0, detail: m.errors.slice(0, 2).join(' | ') }
   };
@@ -1236,10 +1240,12 @@ function fadeSandOk(m) {
       s.check('MONTH: the day changed while the app was closed: the theme of the new day at the start', mo.closed.ok, mo.closed.detail);
       s.check('MONTH: None within the month gives the own look at once, and This month the theme again', mo.unchosen.ok, mo.unchosen.detail);
       s.check('MONTH: a theme chosen by hand stays in another month, and the card This month beside it, Tune open, says that month\'s; a sand changed by hand under This month\'s theme ends it, and the next day changes nothing', mo.byHand.ok, mo.byHand.detail);
+      s.check('MONTH: ... and its own card stays in view as another month\'s order moves it along the line, Tune open (Breast cancer in September, October, November and September)', mo.moved.ok, mo.moved.detail);
       s.check('MONTH: the reset link ends This month in a month without a theme too', mo.reset.ok, mo.reset.detail);
       s.check('MONTH: no page or console errors', mo.errors.ok, mo.errors.detail);
       await control('MONTH: a copy that does not look at the day while it is open', 'clock', function () { return month(env, app(swap('awareTimer = setInterval(function () { awareStep(false); }, 10000);', 'awareTimer = setInterval(function () {}, 10000);'))); }, monthOk);
-      await control('MONTH: a copy that looks at the day only while This month is chosen (its cards are yesterday\'s)', 'left', function () { return month(env, app(swap("if (settings.aware !== 'month') { if (sheetOpen === sheetSettings) showThemes(); return; }", "if (settings.aware !== 'month') return;"))); }, monthOk);
+      await control('MONTH: a copy that looks at the day only while This month is chosen (its cards are yesterday\'s)', 'left', function () { return month(env, app(swap("if (settings.aware !== 'month') { if (sheetOpen === sheetSettings) themesOfDay(); return; }", "if (settings.aware !== 'month') return;"))); }, monthOk);
+      await control('MONTH: a copy that leaves the line where it was as another month\'s order moves the chosen card', 'moved', function () { return month(env, app(swap('if (b && b.offsetLeft !== at) themeChosenInView();', ''))); }, monthOk);
       await control('MONTH: a copy with the month\'s first theme all month', 'turns', function () { return month(env, { routes: [broken(env, 'sand/sands.js', swap('ids[(date.getDate() - 1) % ids.length]', 'ids[0]'))] }); }, monthOk);
       await control('MONTH: a copy where a sand changed by hand ends This month in a month without a theme', 'without', function () { return month(env, app(swap('    if (!awareShown) return;\n    settings.sand = sandId();', '    settings.sand = sandId();'))); }, monthOk);
       await control('MONTH: a copy that keeps the theme it had when the card was chosen', 'closed', function () { return month(env, app(swap("    if (settings.aware === 'month') return P.awarenessOn(date);\n", "    if (settings.aware === 'month') return P.awarenessOn(new Date(2026, 8, 2));\n"))); }, monthOk);

@@ -3960,7 +3960,7 @@
   }
   /** This month: the day looked at again, and its look shown if the glass is not in the middle of a run (`fresh`: it is being made new, out of sight). */
   function awareStep(fresh) {
-    if (settings.aware !== 'month') { if (sheetOpen === sheetSettings) showThemes(); return; }   // (the cards say the day's words whichever is chosen)
+    if (settings.aware !== 'month') { if (sheetOpen === sheetSettings) themesOfDay(); return; }   // (the cards say the day's words whichever is chosen)
     var id = awareAt(new Date());
     if (id === awareShown || (!fresh && (T.state === 'running' || T.state === 'paused'))) { showThemes(); return; }
     awareShown = id;
@@ -4016,6 +4016,12 @@
   }
   /** The chosen card in view, as the Sand tab is shown. */
   function themeChosenInView() { if (themesEl) themeInView(themesEl.querySelector('[aria-checked="true"]'), false); }
+  /** The cards written again while the line stands open: a chosen theme that another month's order moves along it stays in view. */
+  function themesOfDay() {
+    var b = themesEl && themesEl.querySelector('[aria-checked="true"]'), at = b ? b.offsetLeft : 0;
+    showThemes();
+    if (b && b.offsetLeft !== at) themeChosenInView();   // (else the line is left where a finger may have put it)
+  }
   if (themesEl) {
     ['none', 'month'].concat(P.AWARENESS_ORDER).forEach(themeCard);
     themesEl.addEventListener('click', function (e) {
