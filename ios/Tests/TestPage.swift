@@ -37,8 +37,8 @@ final class TestPage: NSObject, WKNavigationDelegate {
         webView.scrollView.contentInsetAdjustmentBehavior = .never   // (as WebShell has it)
     }
 
-    /// Loads the origin, over the app's own screen: a page in no window counts as hidden, and draws nothing.
-    func load(seconds: TimeInterval) throws {
+    /// Loads the origin, or another address of it, over the app's own screen: a page in no window counts as hidden, and draws nothing.
+    func load(_ address: URL = Origin.url, seconds: TimeInterval) throws {
         let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
         if let window = scenes.flatMap({ $0.windows }).first {
             webView.frame = window.bounds
@@ -46,7 +46,7 @@ final class TestPage: NSObject, WKNavigationDelegate {
         }
         let loaded = XCTestExpectation(description: "the page has loaded")
         self.loaded = loaded
-        webView.load(URLRequest(url: Origin.url))
+        webView.load(URLRequest(url: address))
         let outcome = XCTWaiter().wait(for: [loaded], timeout: seconds)
         self.loaded = nil
         if let trouble = trouble { throw Trouble(description: trouble) }
