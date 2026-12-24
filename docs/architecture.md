@@ -39,6 +39,7 @@ CHANGELOG.md                every release, newest first, and what it changed (se
 tools/icons.html            regenerates the icons from one SVG
 tools/ios/stage.js          copies the shipped files, and their version, to where the iOS project takes them
 tools/audio-identity.js     run by hand: shows that a change to sound/audio.js changed no sound
+tools/render-bowl.js        run by hand: renders the bowl's two sound files for the store app's notifications
 tools/split-physics.js      run by hand: cuts a physics.js of a branch from before the split into the pieces
 tools/test/                 development-only tests (not part of the app)
 .github/                    the quick checks on every pull request, the weekly Node suites, and the pull request template
@@ -1117,7 +1118,9 @@ These hold until a change says otherwise, with its reason.
   tests only. The store app wraps the same files and changes nothing of
   this (next).
 - **The store app is a small hand-written Swift shell** (#87) around the
-  very files the web release ships: one web view, no framework, no package.
+  very files the web release ships: one web view, no app framework, no
+  package. Of Apple's own it uses UIKit, WebKit and, for a local notification
+  at the end of a glass, UserNotifications (#95).
   The live site in a web view would not be a self-contained app, a native
   rewrite would be a second Hourglass, and a wrapper framework adds packages
   and migrations but no capability. `ios/project.json` is the project; the

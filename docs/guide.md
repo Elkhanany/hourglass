@@ -404,6 +404,15 @@ one chosen; the arrow keys, `Home` and `End` choose another in it.
     set back to before the end, the rings end. Between the phases of work and rest the bowl rings once, as
     before: *Rings* is for the last end. Reset, another duration, a turn or a
     new start stop it too.
+  - **In the store app, while you are away**: a glass that runs out while
+    the phone is locked or another app is open is signalled by a notification
+    with the bowl's sound; in work and rest each phase end has one too, with
+    the soft bowl. The app asks for permission at a Start. The notification
+    follows the ring switch and Focus: on a silent phone it is silent. It
+    does not follow *Completion bowl*, the *Bowl* level or the mute button.
+    It rings once: *Rings* is for the bowl in the app. Come back before the
+    end, and the bowl rings in the app as always. Without the permission,
+    nothing signals the end until you come back.
   - **Bowl**: the bowl's level, 0 to 100. 50 is the bowl as it always was,
     100 doubles it (6 dB asked; about 5 dB heard, since the app's limiter
     holds the peak back so nothing clips), 0 is silent.
@@ -471,8 +480,8 @@ one chosen; the arrow keys, `Home` and `End` choose another in it.
   (a pinch, `Esc`, a double-click of the background or a tap where the Zen
   button was still brings them back).
 - **Touch: Haptics**: a light tick from taps on the glass, buttons and
-  switches, where the phone supports it. On a phone that can vibrate it also
-  covers the end of a glass, landings and cracks. Turn it off and all of them
+  switches, where the phone supports it. In the store app, and on a phone that
+  can vibrate, it also covers the end of a glass, landings and cracks. Turn it off and all of them
   stop (see "Browser notes" below for an iPhone).
 - **Put the look and sound back as they came**: tap it, then tap again
   within three seconds ("Tap again to put them back"). The sand (Sahara
@@ -937,7 +946,9 @@ its sand still running then, comes back as a standing rest with the time it
 had; one saved as the glass turned after a work comes back as the rest that
 began at that moment. On an iPhone a locked screen stops the page, so the
 bowl between phases is heard only while the app is on screen (*Keep screen
-awake* is on by default while the glass runs).
+awake* is on by default while the glass runs). In the store app a
+notification signals each phase end meanwhile (see *End of the glass* in
+Tune).
 
 ## Playing with the glass
 
@@ -1379,7 +1390,7 @@ others. Drift with an ambience is the full effect.
   never asks for the system's full screen (a browser's own full screen, F11,
   is there for that).
 - Haptics use `navigator.vibrate` on Android. An iPhone has no vibration
-  API. Since iOS 18 a switch control taps the Taptic Engine when it flips,
+  API for a web page. Since iOS 18 a switch control taps the Taptic Engine when it flips,
   and since iOS 26.5 only when a finger really lands on it or on its label.
   So on an iPhone every control, and the glass itself, carries a transparent
   label over a hidden switch, and a tap that the app wants felt lets that
@@ -1390,7 +1401,10 @@ others. Drift with an ambience is the full effect.
   the finger lifts). *System Haptics* must be on in the iPhone's Sounds &
   Haptics settings. This is tested in a browser shaped like an iPhone
   (`app-haptics`), which has no Taptic Engine: whether the phone ticks can
-  only be felt on a phone.
+  only be felt on a phone. In the store app none of this is needed: the app
+  plays the taps itself, so landings, cracks, a catch, a half turn and the
+  end of a glass are felt too, with no finger on the screen. The end is felt
+  while the app is in front.
 - Every control takes a tap over a finger's size, 44 px wide and high, also
   where it is drawn smaller (from 1.26.0): the pills, the sand chip, the top bar's
   buttons, a sheet's close button, the Custom sheet's arrows, Tune's version
@@ -1426,4 +1440,9 @@ others. Drift with an ambience is the full effect.
   should the engine's files not match the app, says that Real sand cannot
   start in this version of the app. The store app shows no address to add
   anything to, so it has none of the diagnostics that only an address
-  reaches (`?debug=sand`, `?debug=motion`, `&rec=N`).
+  reaches (`?debug=sand`, `?debug=motion`, `&rec=N`). It has three things of
+  its own: the notification at the end of a glass (Tune, *End of the glass*),
+  haptics that need no finger on the screen (above), and quick actions. Touch
+  and hold the app's icon and choose 5, 15 or 30 minutes: the app opens with
+  that glass ready, waiting for **Start**. A glass that was running gives way
+  to it.

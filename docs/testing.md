@@ -146,20 +146,32 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   page reads. So one of these names changed on one side alone fails. A new
   field that the page sends and the shell does not read is no fault. What
   the shell does with a message is not looked at here: the unit tests of
-  the app read one of each type. The script that tells the page of its safe
-  areas is run against a stub: it watches the border box of `#safe`, sends
-  one `resize` for each change and touches nothing else, and the page has
-  that element, its padding and that listener. That the glass follows is not
-  seen here: a unit test of the app changes the safe areas in the simulator,
-  and holds that it does. The two notices of
+  the app read one of each type. The shell adds one user
+  script to the page, the native mode object at the document's start, and no
+  other. It tells the page nothing of the safe areas, so the page must watch
+  them by itself:
+  `index.html` has `#safe`, the style sheet gives it the safe areas as its
+  padding, and `app.js` watches its border box and measures the glass again
+  when it changes. That the glass follows is not seen here: `app-mode`
+  (SAFE) sees it in a browser, and a unit test of the app changes the safe
+  areas in the simulator and holds that the glass follows with no `resize`
+  event. The two notices of
   `realsand/LICENSES.md` are the texts they were (by a hash), and the project
   uses no package. `Info.plist`, as the project gives it, has the launch
   screen, the scene, portrait, iPhone and iOS 26.0, and none of the keys the
   app must not have; the privacy manifest is a whole property list. The
+  three quick actions have the seconds of `manifest.json`'s shortcuts, in the
+  same order, with the plain durations as titles. The
   origin is `app://hourglass/` in the code and in the guide, the Web
   Inspector is off by default, and the shell's content types cover every
   kind of file in `SHELL`. The Swift sources of `ios/` use no network API,
-  and no source of another kind may lie there. Its controls are copies
+  the app imports four Apple frameworks and no other, and no source of
+  another kind may lie there. It also holds the bowl's two sound files:
+  16-bit PCM WAV, under 30 seconds, at most 2,000,000 bytes, neither silent
+  nor clipped, ending in silence, and the very files `tools/render-bowl.js`
+  made, by their hashes. Those two are the only sound files `ios/` may hold,
+  and the names the notifications ask for (`EndSchedule.swift`) are theirs.
+  Its controls are copies
   of these files with one thing wrong, more than a hundred of them. A web
   change can fail it: a new kind of file in `SHELL` needs a row in
   `ios/App/WebFiles.swift`, and a new message to the shell needs its case in
@@ -172,7 +184,35 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   with an error when a file is missing. `--out <dir>` stages elsewhere, which
   is how `check-ios` tries it. `ios/build/` is not in git.
 - The Swift code is built and tested on GitHub, on a Mac, by the iOS
-  pull-request job: [The iOS app](ios.md) describes it.
+  pull-request job: [The iOS app](ios.md) describes it. What the unit tests
+  of the newer parts hold:
+  - **The end of a glass (#95).** `EndScheduleTests` holds which
+    notifications a session gives, and `EndSignalTests` going away and coming
+    back, with a stand-in for the system and a clock of its own.
+    `EndNotificationsTests` hands two notifications to the simulator's own
+    system and holds that none is left after they are taken back, and that
+    the bowl's two files are at the root of the built app. None of them asks
+    for permission.
+  - **The haptics (#97).** `HapticPatternTests` holds what each pattern the
+    page sends becomes, and odd ones: empty, zeros, an even count, far too
+    long, more than three taps. `HapticsTests` plays to a list in place of
+    the phone: the gap of a crack is kept, a new pattern drops the rest of
+    the old, nothing is played while the app is not active, and an end the
+    shell signalled is left out while another is played. A test in
+    `BridgeTests` takes the two together through going away and coming back.
+  - **The quick actions (#99).** `QuickActionTests` holds the table of the
+    quick actions, their address and the items in the built app. It loads a
+    page with `?t=900` and looks for 15 minutes chosen and waiting. It also
+    gives the app's own page a quick action, once while it runs (no reload)
+    and once with its functions taken away (loaded again with the glass). The
+    Home Screen's own menu is not tested: it is looked at on a phone.
+  - **The smoke test.** Its tap is the first Start, so the system's question
+    about notifications may come up there: the test looks for it in
+    SpringBoard, answers it with Allow, and says in a `HOURGLASS-PROBE` line
+    what it found. It passes without the question too.
+- `node tools/render-bowl.js` renders the bowl's sound files for the store
+  app, and with `--check` compares a new rendering with the files there. It
+  needs Chromium, and writes nothing with `--check`.
 - What the simulator's web view can do (#86), as the job's first run printed
   it on 23 December 2026: the `macos-26` image, Xcode 26.6, the iPhone 17
   simulator of iOS 26.5. `'gpu' in navigator` is true, but

@@ -2056,6 +2056,16 @@ Chromium, to within what a render there differs from itself. A character or
 an ambience the old engine does not have is listed as new, and the rest
 must still be what it was.
 
+The store app's notifications play the bowl from two sound files,
+`ios/App/Sounds/bowl.wav` and `bowl-soft.wav`, which `node
+tools/render-bowl.js` renders from this engine (#70). A change to `_bell()`
+or `chime()`, to the small room (`makeRoomIR`) or to the output chain in
+`_build()` means rendering them again: run the tool, listen to the files
+beside the app's own bowl, and put the two hashes it prints into
+`tools/test/check-ios.test.js`. `node tools/render-bowl.js --check` says
+whether the files are still what the engine makes. Nothing in the default run
+does, because it needs a browser.
+
 **A setting.** The store is described in
 [Architecture](architecture.md#appsettingsjs); the store loads and saves,
 and the rest stays by hand in the controller. In order:
