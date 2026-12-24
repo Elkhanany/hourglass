@@ -73,7 +73,8 @@ On the cards, the name above and the small line under it:
 - **None**: "Your own sand and frame".
 - **This month**: the name of the day's theme, "Breast cancer"; in a month
   without one "No theme in December"; and while a running glass keeps the
-  look before, "Breast cancer, after this glass".
+  look before, "Breast cancer, after this glass", or, as a month without one
+  begins, "No theme in December, after this glass".
 - A theme: its name, and its colour and month, "Pink, October"; in its own
   month "Pink, October, this month".
 

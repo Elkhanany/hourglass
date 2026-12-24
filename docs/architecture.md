@@ -356,7 +356,9 @@ pictures, pixel for pixel; any other pair is put together by
 change, since it is the renderer's colour table. A colour being dragged in
 the well changes the table at most once a frame (`setLook` with `live`) and
 draws the glass and frame once it is let go, then saved. The chip at the top
-steps through the sands. `Hourglass.setTheme(id)` is still the material of
+steps through the group of the sand in the glass (the nine and a custom colour
+once made, or the ten awareness sands), and, while an awareness theme is on,
+through the themes, sand and frame together. `Hourglass.setTheme(id)` is still the material of
 before (that sand over its own caps), for the tests and for the curious.
 
 The last thing in the Time tab is a quiet link, "Put the look and sound
