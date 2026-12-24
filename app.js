@@ -3695,6 +3695,7 @@
   // person's own.
   function own(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
   var awareShown = '';               // the awareness theme in the glass: an id of P.AWARENESS, '' none ("The awareness themes", below)
+  var awareEnded = false;            // one was just ended by hand: None is brought into view on the cards' line as it is shown chosen
   /** A colour asked for, as the settings keep it: hue 0..360 to a tenth, two shares of 1 to a thousandth. Null when it is not one. */
   function sandColorIn(v) {
     var h = +v.h, sat = +v.s, l = +v.l;
@@ -3760,6 +3761,7 @@
     holdFold('aware-open', P.AWARE_ORDER.indexOf(sandId()) >= 0);
     holdFold('aware-frames-open', P.AWARE_FINISHES.indexOf(finishId()) >= 0);
     showThemes();
+    if (awareEnded) { awareEnded = false; themeChosenInView(); }   // (sideways only: nothing under a finger moves)
     showFinishRow();
     shapeSand(rec);
   }
@@ -3945,6 +3947,7 @@
     if (!awareShown) return;
     settings.sand = sandId(); settings.finish = finishId();
     settings.aware = 'none'; awareShown = '';
+    awareEnded = true;
   }
   /** Choose a card: 'none', 'month', or a theme of P.AWARENESS. One save, and one cross-fade where the look changes. */
   function setAware(v, soft) {

@@ -30,7 +30,8 @@
  *            group: None, This month, and the ten, the present month's first, each with its swatch, its
  *            name, its colour and its month in words. One tap: sand, frame and glow, one save, one
  *            cross-fade, the theme's name on the chip; None gives the person's own sand and frame back,
- *            a custom one too; a sand or a frame changed by hand ends the theme and is kept; the chip
+ *            a custom one too; a sand or a frame changed by hand, a colour dragged in the well and
+ *            Hourglass.setTheme end the theme, what is in the glass is kept, and None is brought into view; the chip
  *            steps through the themes; a reload keeps it, and nothing else is seen first; the reset link ends it; the arrow keys,
  *            Home and End go through the cards, each brought whole into view, none under 44 px
  *   MONTH    This month under a set date: the theme of the day, a month's several in turn; the person's own
@@ -628,6 +629,20 @@ async function themes(env, o) {
         return (a === on[0] && on.length === 1 && a.tabIndex === 0 ? a.dataset.aware : 'ASTRAY') + (r.left >= g.left - 0.5 && r.right <= g.right + 0.5 ? '' : ' CUT');
       }));
     }
+    // a theme far along the line ended by hand: the card chosen then, None, is in view (inLine: the card checked, and whether it lies in the line)
+    m.inLine = [];
+    await tune.tap(t, card('lung')); await settle(t); m.inLine.push(await inLine(t));
+    await tune.tap(t, '#sands [data-sand="olivine"]'); await settle(t); m.inLine.push(await inLine(t));
+    // ... by a colour dragged in the well: looked at while it is dragged (nothing is saved yet), and let go
+    await tune.tap(t, card('pancreatic')); await settle(t); m.inLine.push(await inLine(t)); await themeState(t);
+    await well(t, 'input', '#3377bb'); await sleep(120);
+    m.inLine.push(await inLine(t)); m.dragged = await themeState(t);
+    await well(t, 'change', '#3377bb'); await settle(t);
+    m.dropped = await themeState(t);
+    // ... and by Hourglass.setTheme
+    await tune.tap(t, card('colorectal')); await settle(t); m.inLine.push(await inLine(t)); await themeState(t);
+    await t.eval(function () { window.Hourglass.setTheme('lapis'); }); await settle(t);
+    m.inLine.push(await inLine(t)); m.setTheme = await themeState(t);
     // the chip steps through the themes, name, sand and frame
     await t.eval(function () { window.Hourglass.setSand('garnet'); window.Hourglass.setFinish('copper'); }); await settle(t);
     await tune.tap(t, card('melanoma')); await settle(t);
@@ -649,6 +664,19 @@ async function themes(env, o) {
     return m;
   } finally { await t.close(); }
 }
+/** The card checked, whether it lies whole inside the line, and whether None does. */
+function inLine(t) {
+  return t.eval(function () {
+    var g = document.getElementById('themes'), l = g.getBoundingClientRect();
+    function inside(b) { var r = b.getBoundingClientRect(); return r.width > 0 && r.left >= l.left - 0.5 && r.right <= l.right + 0.5; }
+    var on = g.querySelectorAll('[aria-checked="true"]');
+    return (on.length === 1 ? on[0].dataset.aware : on.length + ' cards') + (on[0] && inside(on[0]) ? ' in' : ' out') + (inside(g.querySelector('[data-aware="none"]')) ? '' : ', None out');
+  });
+}
+/** What the browser's picker tells the colour well: 'input' as the colour is dragged, 'change' as it is let go. */
+function well(t, kind, hex) {
+  return t.eval(function (a) { var w = document.getElementById('sand-color'); w.value = a[1]; w.dispatchEvent(new Event(a[0], { bubbles: true })); }, [kind, hex]);
+}
 function themesOk(m) {
   var l = m.line, want = ['none|None|Your own sand and frame', 'month|This month|Breast cancer'].concat(THEMES.map(function (x) { return x[0] + '|' + x[1] + '|' + x[3] + ', ' + x[4] + (x[0] === 'breast' ? ', this month' : ''); }));
   var bad = THEMES.filter(function (x) { var a = m.on[x[0]]; return !wears(a, x[0], x[0], 'garnet,copper') || a.n !== '1,1,1' || a.look !== 'light light'; }).map(function (x) { return x[0] + ' ' + js(m.on[x[0]]); });
@@ -660,6 +688,10 @@ function themesOk(m) {
     byHand: { ok: m.sandBy.sand === 'olivine' && m.sandBy.finish === 'pinkband' && m.sandBy.own === 'olivine,pinkband' && m.sandBy.card === 'none' && m.sandBy.aware === 'none' && m.sandBy.chip === 'Olivine' && m.sandBy.n === '1,1,1' &&
                   m.sandNone.sand === 'olivine' && m.sandNone.own === 'olivine,pinkband' && m.frameBy.sand === 'teal' && m.frameBy.finish === 'sahara' && m.frameBy.own === 'teal,walnut' && m.frameBy.card === 'none' && m.frameBy.chip === 'Teal',
               detail: js(m.sandBy) + ' ' + js(m.frameBy) },
+    inView: { ok: m.inLine.join('; ') === 'lung in, None out; none in; pancreatic in, None out; none in; colorectal in, None out; none in', detail: m.inLine.join('; ') },
+    dragged: { ok: m.dragged.card === 'none' && m.dragged.chip === 'Custom' && m.dragged.label === 'Change sand' && m.dragged.worn === null && m.dragged.sands === 'custom' && m.dragged.finishes === 'purpleband' && typeof m.dragged.sand === 'object' && /^0,/.test(m.dragged.n) &&
+                   m.dropped.card === 'none' && m.dropped.aware === 'none' && m.dropped.own === 'custom,purpleband' && m.dropped.chip === 'Custom' && m.dropped.finish === 'purpleband' && /^1,/.test(m.dropped.n), detail: js(m.dragged) + ' let go: ' + js(m.dropped) },
+    setTheme: { ok: wearsOwn(m.setTheme, 'none', 'lapis', 'gold', 'lapis') && /^1,/.test(m.setTheme.n), detail: js(m.setTheme) },
     custom: { ok: m.customOn.sand === 'white' && m.customOn.own === 'custom,walnut' && m.customCard && js(m.customOff.look) === js({ h: 185, s: 0.5, l: 0.5 }) && m.customOff.chip === 'Custom' && m.customOff.well && m.customOff.saved === '185,0.5,0.5',
               detail: js(m.customOff) },
     keys: { ok: m.keys.join() === 'month,breast,melanoma,none,melanoma,none', detail: m.keys.join() },
@@ -1096,6 +1128,9 @@ function fadeSandOk(m) {
       s.check('THEMES: one tap on each of the ten sets its sand and its frame, the page\'s colours, its name on the chip and its card alone checked, in one save, one look given to the renderer and one cross-fade; the awareness groups open; the person\'s own sand and finish stay saved, and the light look stays', th.tap.ok, th.tap.detail);
       s.check('THEMES: None gives the person\'s own sand and frame back; a tap on the sand the theme has in the glass already changes and saves nothing', th.none.ok, th.none.detail);
       s.check('THEMES: a sand changed by hand under a theme, or a frame, ends it: None is the chosen card, the rest of the look stays as it stood, and that is the person\'s own from then on', th.byHand.ok, th.byHand.detail);
+      s.check('THEMES: ... and None, far back along the line by then, is brought into view: after a sand tapped, a colour dragged and Hourglass.setTheme', th.inView.ok, th.inView.detail);
+      s.check('THEMES: a colour dragged in the well ends the theme as it is dragged: None the chosen card, Custom on the chip and in the glass, the theme\'s frame kept, nothing saved; let go, that is the person\'s own look, in one save', th.dragged.ok, th.dragged.detail);
+      s.check('THEMES: Hourglass.setTheme ends it too: None, Lapis Lazuli in gold, in one save', th.setTheme.ok, th.setTheme.detail);
       s.check('THEMES: a custom sand of one\'s own waits under a theme, its colour on the card None, and comes back with it', th.custom.ok, th.custom.detail);
       s.check('THEMES: the arrow keys, End and Home go along the cards and round, choose as a tap does, and bring each card whole into view', th.keys.ok, th.keys.detail);
       s.check('THEMES: the chip steps to the next theme, sand, frame and name, with one save', th.chip.ok, th.chip.detail);
@@ -1107,6 +1142,9 @@ function fadeSandOk(m) {
         return themes(env, app(swap('    if (awareShown !== was) lookChosen(soft);\n', '    if (awareShown !== was) { if (awareShown) { settings.sand = sandId(); settings.finish = finishId(); } lookChosen(soft); }\n')));
       }, themesOk);
       await control('THEMES: a copy whose sand by hand leaves the theme\'s card chosen', 'byHand', function () { return themes(env, app(swap("    settings.aware = 'none'; awareShown = '';\n", "    awareShown = '';\n"))); }, themesOk);
+      await control('THEMES: a copy that leaves the line where it was as a theme ends by hand', 'inView', function () { return themes(env, app(swap('awareEnded = false; themeChosenInView(); }', 'awareEnded = false; }'))); }, themesOk);
+      await control('THEMES: a copy whose dragged colour does not end the theme', 'dragged', function () { return themes(env, app(swap("    if (!c) return;\n    ownLook();\n", "    if (!c) return;\n"))); }, themesOk);
+      await control('THEMES: a copy whose Hourglass.setTheme does not end the theme', 'setTheme', function () { return themes(env, app(swap('    ownLook();\n    settings.theme = settings.sand = id;', '    settings.theme = settings.sand = id;'))); }, themesOk);
       await control('THEMES: a copy that brings no card into view, and a style sheet whose cards do not scroll as they take the focus', 'keys', function () {
         return themes(env, app(function (src) { return swap('    if (d) themesEl.scrollBy(', '    if (false) themesEl.scrollBy(')(swap("    try { rs[j].focus(); } catch (err) {}", "    try { rs[j].focus({ preventScroll: true }); } catch (err) {}")(src)); }));
       }, themesOk);
