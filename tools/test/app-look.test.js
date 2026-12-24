@@ -981,10 +981,16 @@ async function edge(env, o) {
   try {
     m.css = await t.eval(function () {
       var root = document.documentElement, W = window.Hourglass, st = document.createElement('style'), out = { look: root.getAttribute('data-look'), other: [], n: 0 };
-      st.textContent = '* { transition: none !important; }'; document.head.appendChild(st);
       document.querySelector('.pill-custom').setAttribute('aria-pressed', 'true');
       function read() { return ['.act.primary', '#durations .pill[aria-checked="true"]', '.pill-custom'].map(function (q) { return getComputedStyle(document.querySelector(q)).boxShadow; }); }
       function both() { var a = read(), b; root.removeAttribute('data-look'); b = read(); root.setAttribute('data-look', 'light'); return { light: a, dark: b }; }
+      // with the pills' own transitions as they are: the fade put from its dark end to its light, and back, and its class taken off there, as the app does. What is read at once is where a transition would begin
+      root.classList.add('look-fade'); root.style.setProperty('--lk', '0');
+      st.textContent = '* { transition: none !important; }'; document.head.appendChild(st); read(); st.remove(); read();
+      root.style.setProperty('--lk', '1'); out.live1 = read();
+      root.style.setProperty('--lk', '0'); out.live0 = read();
+      root.classList.remove('look-fade'); root.style.removeProperty('--lk');
+      document.head.appendChild(st);
       out.white = both();
       // the fade between the looks, held at its ends: the dark look's shadows with a clear ring, and the light's
       root.classList.add('look-fade');
@@ -993,7 +999,7 @@ async function edge(env, o) {
       root.classList.remove('look-fade'); root.style.removeProperty('--lk');
       window.HourglassPhysics.SAND_ORDER.forEach(function (id) {
         if (id === 'white') return;
-        W.setSand(id); var q = both(); if (root.getAttribute('data-theme') === id) out.n++;
+        W.setSand(id); var q = both(); if (id === 'moonstone') out.plain = q.dark; if (root.getAttribute('data-theme') === id) out.n++;
         if (JSON.stringify(q.light) !== JSON.stringify(q.dark)) out.other.push(id);
       });
       W.setSand('white'); out.worn = root.getAttribute('data-theme');
@@ -1025,12 +1031,16 @@ async function edge(env, o) {
 }
 function edgeOk(m) {
   var c = m.css, bad = [], RING = / 0px 0px 0px 1px inset, /;
+  function plain(s) { return s.replace(/rgba\(\d+, \d+, \d+, 0\.26\)/, 'its glow'); }
+  function clear(r) { return !!r && / \/ 0\)$|, 0\)$/.test(r.colour); }
   function ring(s) { var i = s.search(RING); return i < 0 ? null : { colour: s.slice(0, i), rest: s.slice(i).replace(RING, '') }; }
   ['Play', 'the chosen duration', 'Custom'].forEach(function (n, i) {
-    var a = ring(c.white.light[i]), f0 = ring(c.fade0[i]);
-    if (!a || a.rest !== c.white.dark[i]) bad.push(n + ': not the shading it has in the dark look and one ring more: ' + c.white.light[i]);
+    var a = ring(c.white.light[i]), d = ring(c.white.dark[i]), f0 = ring(c.fade0[i]);
+    if (!clear(d) || plain(d.rest) !== plain(c.plain[i])) bad.push(n + ': in the dark look not a sand\'s shading and a clear ring: ' + c.white.dark[i]);
+    if (!a || !d || a.rest !== d.rest || clear(a)) bad.push(n + ': not the shading it has in the dark look and a ring to be seen: ' + c.white.light[i]);
+    if (c.live1[i] !== c.white.light[i] || c.live0[i] !== c.fade0[i]) bad.push(n + ': the ring does not go with the fade: ' + (c.live1[i] !== c.white.light[i] ? c.live1[i] : c.live0[i]));
     if (c.fade1[i] !== c.white.light[i]) bad.push(n + ': at the fade\'s light end ' + c.fade1[i]);
-    if (!f0 || f0.rest !== c.white.dark[i] || !/ \/ 0\)$|, 0\)$/.test(f0.colour)) bad.push(n + ': at the fade\'s dark end ' + c.fade0[i]);
+    if (!clear(f0) || !d || f0.rest !== d.rest) bad.push(n + ': at the fade\'s dark end ' + c.fade0[i]);
     if (!(m.px[i] >= 1.6 && m.px[i] <= 2.2)) bad.push(n + ': its edge ' + m.px[i].toFixed(2) + ' : 1 on the bar');
   });
   if (c.other.length || c.n !== 18) bad.push('other sands with an edge of their own on paper: ' + (c.other.join() || 'none') + ' of ' + c.n);
@@ -1335,12 +1345,15 @@ function fadeSandOk(m) {
     }
     if (wanted('edge')) {
       var ed = edgeOk(await edge(env));
-      s.check('EDGE: in the light look White\'s Play button, chosen duration and pressed Custom have an edge 1.6 to 2.2 : 1 on the bar, a ring over the shading they have in the dark look; in the fade between the looks it comes in from nothing; the other eighteen sands\' are as in the dark look', ed.ok, ed.detail);
+      s.check('EDGE: in the light look White\'s Play button, chosen duration and pressed Custom have an edge 1.6 to 2.2 : 1 on the bar, a ring over the shading every sand\'s have, clear in the dark look; in the fade between the looks it comes in from nothing and goes with the fade; the other eighteen sands\' are as in the dark look', ed.ok, ed.detail);
       await control('EDGE: a style sheet without the ring', null, function () {
         return edge(env, { routes: [broken(env, 'styles.css', function (c) { return c.replace(/\n\s*inset 0 0 0 1px var\(--edge-ring\),/, '').replace('inset 0 0 0 1px var(--edge-ring), ', ''); })] });
       }, edgeOk);
       await control('EDGE: a style sheet whose ring is there at once when the fade begins', null, function () {
         return edge(env, { routes: [broken(env, 'styles.css', swap('color-mix(in srgb, transparent, color-mix(in srgb, var(--accent) 74%, #241f19) var(--lp))', 'color-mix(in srgb, var(--accent) 74%, #241f19)'))] });
+      }, edgeOk);
+      await control('EDGE: a style sheet whose pills come to their ring in a time of their own, after the fade', null, function () {
+        return edge(env, { routes: [broken(env, 'styles.css', swap('{ transition-property: background, color, transform; }', '{ }'))] });
       }, edgeOk);
     }
   } catch (e) {
