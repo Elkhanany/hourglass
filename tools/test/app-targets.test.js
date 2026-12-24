@@ -279,7 +279,7 @@ async function areas(s, env, want) {
     var sc = wrong(await barsAt(env, [390, 600], [untargeted(env)])).filter(function (x) { return /pill|quick/.test(x.name); });
     s.check('... and without "Touch targets" its eight pills are ' + (sc[0] ? sc[0].h : '?') + ' px high to a tap (control)', sc.length === 8 && sp.length === 6 && sp[0].box[1] < 38, sc.map(says).join('; '));
   }
-  if (want('TUNE')) judge(s, 'TUNE: every control of Tune\'s four tabs likewise, each brought to the middle of its tab', m.tune, 70);
+  if (want('TUNE')) judge(s, 'TUNE: every control of Tune\'s four tabs likewise, each brought to the middle of its tab', m.tune, 80);
   if (want('DIAL')) judge(s, 'DIAL: the Custom sheet\'s Close, the dial\'s four arrows and Set likewise', m.dial, 6);
   if (want('PATTERNS')) judge(s, 'PATTERNS: the Patterns sheet\'s Close, and every row\'s name and "?", likewise', m.patterns, 15);
   if (want('SHARED')) {
