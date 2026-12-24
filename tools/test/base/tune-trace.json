@@ -1,5 +1,5 @@
 {
-  "from": "08bf4556c614cc18baf0624270683646dade91a8",
+  "from": "498f877ae3a6a9e63384845685856f70a2cd8428",
   "what": "What every control that changes a setting saves, calls on the engines and buzzes, in order: in its own tap (now) and after it (later) (tools/test/lib/trace.js)",
   "controls": [
     {
@@ -45,6 +45,136 @@
         ["buzz",8]
       ],
       "later": []
+    },
+    {
+      "name": "theme: this month (in October)",
+      "now": [
+        ["audio.unlock"],
+        ["save",{"aware":"month"}],
+        ["buzz",8]
+      ],
+      "later": [
+        ["renderer.setLook",{"sand":"pink","material":"sahara","finish":"pinkband"}]
+      ]
+    },
+    {
+      "name": "theme: breast, the look already there",
+      "now": [
+        ["audio.unlock"],
+        ["save",{"aware":"breast"}],
+        ["buzz",8]
+      ],
+      "later": []
+    },
+    {
+      "name": "theme: childhood",
+      "now": [
+        ["audio.unlock"],
+        ["save",{"aware":"childhood"}],
+        ["buzz",8]
+      ],
+      "later": [
+        ["renderer.setLook",{"sand":"gold","material":"sahara","finish":"goldband"}]
+      ]
+    },
+    {
+      "name": "theme: ovarian",
+      "now": [
+        ["audio.unlock"],
+        ["save",{"aware":"ovarian"}],
+        ["buzz",8]
+      ],
+      "later": [
+        ["renderer.setLook",{"sand":"teal","material":"rosequartz","finish":"tealband"}]
+      ]
+    },
+    {
+      "name": "theme: prostate",
+      "now": [
+        ["audio.unlock"],
+        ["save",{"aware":"prostate"}],
+        ["buzz",8]
+      ],
+      "later": [
+        ["renderer.setLook",{"sand":"lightblue","material":"sahara","finish":"lightblueband"}]
+      ]
+    },
+    {
+      "name": "theme: lymphoma",
+      "now": [
+        ["audio.unlock"],
+        ["save",{"aware":"lymphoma"}],
+        ["buzz",8]
+      ],
+      "later": [
+        ["renderer.setLook",{"sand":"limegreen","material":"sahara","finish":"limegreenband"}]
+      ]
+    },
+    {
+      "name": "theme: colorectal",
+      "now": [
+        ["audio.unlock"],
+        ["save",{"aware":"colorectal"}],
+        ["buzz",8]
+      ],
+      "later": [
+        ["renderer.setLook",{"sand":"darkblue","material":"moonstone","finish":"darkblueband"}]
+      ]
+    },
+    {
+      "name": "theme: lung",
+      "now": [
+        ["audio.unlock"],
+        ["save",{"aware":"lung"}],
+        ["buzz",8]
+      ],
+      "later": [
+        ["renderer.setLook",{"sand":"white","material":"sahara","finish":"whiteband"}]
+      ]
+    },
+    {
+      "name": "theme: pancreatic",
+      "now": [
+        ["audio.unlock"],
+        ["save",{"aware":"pancreatic"}],
+        ["buzz",8]
+      ],
+      "later": [
+        ["renderer.setLook",{"sand":"purple","material":"lapis","finish":"purpleband"}]
+      ]
+    },
+    {
+      "name": "theme: brain",
+      "now": [
+        ["audio.unlock"],
+        ["save",{"aware":"brain"}],
+        ["buzz",8]
+      ],
+      "later": [
+        ["renderer.setLook",{"sand":"grey","material":"sahara","finish":"greyband"}]
+      ]
+    },
+    {
+      "name": "theme: melanoma",
+      "now": [
+        ["audio.unlock"],
+        ["save",{"aware":"melanoma"}],
+        ["buzz",8]
+      ],
+      "later": [
+        ["renderer.setLook",{"sand":"black","material":"moonstone","finish":"blackband"}]
+      ]
+    },
+    {
+      "name": "theme: none, the own look back",
+      "now": [
+        ["audio.unlock"],
+        ["save",{"aware":"none"}],
+        ["buzz",8]
+      ],
+      "later": [
+        ["renderer.setTheme","sahara"]
+      ]
     },
     {
       "name": "sand: volcanic",
@@ -132,6 +262,123 @@
       ],
       "later": [
         ["renderer.setLook",{"sand":"amethyst","material":"sahara"}]
+      ]
+    },
+    {
+      "name": "awareness colours: unfolded",
+      "now": [
+        ["audio.unlock"]
+      ],
+      "later": []
+    },
+    {
+      "name": "sand: pink",
+      "now": [
+        ["audio.unlock"],
+        ["save",{"sand":"pink"}],
+        ["buzz",8]
+      ],
+      "later": [
+        ["renderer.setLook",{"sand":"pink","material":"sahara"}]
+      ]
+    },
+    {
+      "name": "sand: gold",
+      "now": [
+        ["audio.unlock"],
+        ["save",{"sand":"gold"}],
+        ["buzz",8]
+      ],
+      "later": [
+        ["renderer.setLook",{"sand":"gold","material":"sahara"}]
+      ]
+    },
+    {
+      "name": "sand: teal",
+      "now": [
+        ["audio.unlock"],
+        ["save",{"sand":"teal"}],
+        ["buzz",8]
+      ],
+      "later": [
+        ["renderer.setLook",{"sand":"teal","material":"sahara"}]
+      ]
+    },
+    {
+      "name": "sand: lightblue",
+      "now": [
+        ["audio.unlock"],
+        ["save",{"sand":"lightblue"}],
+        ["buzz",8]
+      ],
+      "later": [
+        ["renderer.setLook",{"sand":"lightblue","material":"sahara"}]
+      ]
+    },
+    {
+      "name": "sand: limegreen",
+      "now": [
+        ["audio.unlock"],
+        ["save",{"sand":"limegreen"}],
+        ["buzz",8]
+      ],
+      "later": [
+        ["renderer.setLook",{"sand":"limegreen","material":"sahara"}]
+      ]
+    },
+    {
+      "name": "sand: darkblue",
+      "now": [
+        ["audio.unlock"],
+        ["save",{"sand":"darkblue"}],
+        ["buzz",8]
+      ],
+      "later": [
+        ["renderer.setLook",{"sand":"darkblue","material":"sahara"}]
+      ]
+    },
+    {
+      "name": "sand: white",
+      "now": [
+        ["audio.unlock"],
+        ["save",{"sand":"white"}],
+        ["buzz",8]
+      ],
+      "later": [
+        ["renderer.setLook",{"sand":"white","material":"sahara"}]
+      ]
+    },
+    {
+      "name": "sand: purple",
+      "now": [
+        ["audio.unlock"],
+        ["save",{"sand":"purple"}],
+        ["buzz",8]
+      ],
+      "later": [
+        ["renderer.setLook",{"sand":"purple","material":"sahara"}]
+      ]
+    },
+    {
+      "name": "sand: grey",
+      "now": [
+        ["audio.unlock"],
+        ["save",{"sand":"grey"}],
+        ["buzz",8]
+      ],
+      "later": [
+        ["renderer.setLook",{"sand":"grey","material":"sahara"}]
+      ]
+    },
+    {
+      "name": "sand: black",
+      "now": [
+        ["audio.unlock"],
+        ["save",{"sand":"black"}],
+        ["buzz",8]
+      ],
+      "later": [
+        ["renderer.setLook",{"sand":"black","material":"sahara"}]
       ]
     },
     {
@@ -261,6 +508,123 @@
       ],
       "later": [
         ["renderer.setLook",{"sand":"sahara","material":"seaglass"}]
+      ]
+    },
+    {
+      "name": "awareness frames: unfolded",
+      "now": [
+        ["audio.unlock"]
+      ],
+      "later": []
+    },
+    {
+      "name": "finish: pinkband",
+      "now": [
+        ["audio.unlock"],
+        ["save",{"finish":"pinkband"}],
+        ["buzz",8]
+      ],
+      "later": [
+        ["renderer.setLook",{"sand":"sahara","material":"sahara","finish":"pinkband"}]
+      ]
+    },
+    {
+      "name": "finish: goldband",
+      "now": [
+        ["audio.unlock"],
+        ["save",{"finish":"goldband"}],
+        ["buzz",8]
+      ],
+      "later": [
+        ["renderer.setLook",{"sand":"sahara","material":"sahara","finish":"goldband"}]
+      ]
+    },
+    {
+      "name": "finish: tealband",
+      "now": [
+        ["audio.unlock"],
+        ["save",{"finish":"tealband"}],
+        ["buzz",8]
+      ],
+      "later": [
+        ["renderer.setLook",{"sand":"sahara","material":"rosequartz","finish":"tealband"}]
+      ]
+    },
+    {
+      "name": "finish: lightblueband",
+      "now": [
+        ["audio.unlock"],
+        ["save",{"finish":"lightblueband"}],
+        ["buzz",8]
+      ],
+      "later": [
+        ["renderer.setLook",{"sand":"sahara","material":"sahara","finish":"lightblueband"}]
+      ]
+    },
+    {
+      "name": "finish: limegreenband",
+      "now": [
+        ["audio.unlock"],
+        ["save",{"finish":"limegreenband"}],
+        ["buzz",8]
+      ],
+      "later": [
+        ["renderer.setLook",{"sand":"sahara","material":"sahara","finish":"limegreenband"}]
+      ]
+    },
+    {
+      "name": "finish: darkblueband",
+      "now": [
+        ["audio.unlock"],
+        ["save",{"finish":"darkblueband"}],
+        ["buzz",8]
+      ],
+      "later": [
+        ["renderer.setLook",{"sand":"sahara","material":"moonstone","finish":"darkblueband"}]
+      ]
+    },
+    {
+      "name": "finish: whiteband",
+      "now": [
+        ["audio.unlock"],
+        ["save",{"finish":"whiteband"}],
+        ["buzz",8]
+      ],
+      "later": [
+        ["renderer.setLook",{"sand":"sahara","material":"sahara","finish":"whiteband"}]
+      ]
+    },
+    {
+      "name": "finish: purpleband",
+      "now": [
+        ["audio.unlock"],
+        ["save",{"finish":"purpleband"}],
+        ["buzz",8]
+      ],
+      "later": [
+        ["renderer.setLook",{"sand":"sahara","material":"lapis","finish":"purpleband"}]
+      ]
+    },
+    {
+      "name": "finish: greyband",
+      "now": [
+        ["audio.unlock"],
+        ["save",{"finish":"greyband"}],
+        ["buzz",8]
+      ],
+      "later": [
+        ["renderer.setLook",{"sand":"sahara","material":"sahara","finish":"greyband"}]
+      ]
+    },
+    {
+      "name": "finish: blackband",
+      "now": [
+        ["audio.unlock"],
+        ["save",{"finish":"blackband"}],
+        ["buzz",8]
+      ],
+      "later": [
+        ["renderer.setLook",{"sand":"sahara","material":"moonstone","finish":"blackband"}]
       ]
     },
     {
@@ -1353,5 +1717,5 @@
       ]
     }
   ],
-  "saved": "{\"theme\":\"sahara\",\"character\":\"asmr\",\"volume\":0.8,\"muted\":false,\"chime\":true,\"tilt\":false,\"zenFull\":false,\"haptics\":true,\"keepAwake\":true,\"frame\":true,\"layers\":false,\"ambience\":\"none\",\"ambienceLevel\":0.5,\"breath\":false,\"breathPattern\":\"calm\",\"durationMs\":600000,\"restMs\":0,\"rounds\":1,\"motionSign\":0,\"mendNotes\":0,\"hintCrack\":false,\"hintZen\":0,\"grain\":0,\"hintMotion\":0,\"realSand\":false,\"realSandFails\":0,\"realSandWhy\":\"\",\"realSandNa\":\"\",\"realSandNaAt\":0,\"realSandBuild\":\"12\",\"v\":3,\"tuneTab\":\"time\",\"sand\":\"sahara\",\"sandColor\":\"330.6,0.447,0.553\",\"finish\":\"walnut\",\"shape\":\"classic\",\"sandLevel\":1,\"bowlLevel\":1,\"bowlRings\":\"once\",\"ambFade\":0,\"silentRing\":true,\"quick\":\"2,5,10,15,30,60\",\"endsAt\":false,\"background\":\"dark\",\"sandLight\":\"sunlit\",\"spatial\":false,\"spatialDrift\":true,\"longMs\":0,\"restSound\":\"soft\",\"pattern\":\"\",\"hintTips\":true}"
+  "saved": "{\"theme\":\"sahara\",\"character\":\"asmr\",\"volume\":0.8,\"muted\":false,\"chime\":true,\"tilt\":false,\"zenFull\":false,\"haptics\":true,\"keepAwake\":true,\"frame\":true,\"layers\":false,\"ambience\":\"none\",\"ambienceLevel\":0.5,\"breath\":false,\"breathPattern\":\"calm\",\"durationMs\":600000,\"restMs\":0,\"rounds\":1,\"motionSign\":0,\"mendNotes\":0,\"hintCrack\":false,\"hintZen\":0,\"grain\":0,\"hintMotion\":0,\"realSand\":false,\"realSandFails\":0,\"realSandWhy\":\"\",\"realSandNa\":\"\",\"realSandNaAt\":0,\"realSandBuild\":\"12\",\"v\":3,\"tuneTab\":\"time\",\"sand\":\"sahara\",\"sandColor\":\"330.6,0.447,0.553\",\"finish\":\"walnut\",\"shape\":\"classic\",\"sandLevel\":1,\"bowlLevel\":1,\"bowlRings\":\"once\",\"ambFade\":0,\"silentRing\":true,\"quick\":\"2,5,10,15,30,60\",\"endsAt\":false,\"background\":\"dark\",\"sandLight\":\"sunlit\",\"spatial\":false,\"spatialDrift\":true,\"longMs\":0,\"restSound\":\"soft\",\"pattern\":\"\",\"hintTips\":true,\"aware\":\"none\"}"
 }
