@@ -418,7 +418,8 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   each of the controls that change a setting (the twenty sands, the custom
   sand's colour well, the sixteen finishes, the twelve cards of the awareness
   themes, the two rows that unfold the awareness sands and frames, and the
-  glass shapes among them; the suite's check "the controls driven are the kept trace's" says how many)
+  glass shapes among them; the suite's check "the controls driven are the
+  kept trace's" says how many)
   saves, calls and buzzes in its own tap, and what follows it (what the cross-fade sets, the answer to
   the motion question, the boot after the reload a grain makes); a copy of
   `app.js` whose completion bowl saves after it has told the sound engine,
@@ -580,7 +581,8 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   changed. Both were made again for release 1.27.0, the awareness themes: the
   key `aware`, 'none', at the end of every full save; and in the Tune trace 34
   new entries, the twelve cards, the ten awareness sands, the ten awareness
-  frames and the two rows that unfold those. No other entry changed. A traced page is at
+  frames and the two rows that unfold those. No other entry changed. A
+  traced page is at
   noon (the recorder sets the hour of `new Date()`, and the day, 5 October), so Daytime traces the
   same at any hour of the run.
   The two traces use three ports: the suite's own and the next two.
@@ -1881,8 +1883,8 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   with the breathing pattern's row, the ambience's level and its fade
   shown, and the awareness sands and frames unfolded (the version line, a
   button, among them; from release 1.27.0 a run that misses those twenty, or a
-  style sheet that draws an awareness sand 40 px high, must fail); the Custom sheet's Close,
-  arrows and Set (its three steppers are
+  style sheet that draws an awareness sand 40 px high, must fail); the Custom sheet's
+  Close, arrows and Set (its three steppers are
   left to the Custom sheet's own checks); the Patterns sheet. ENGINE: the
   sand engine's view, opened by the version line with three failed starts
   saved: its Close, "Try again" and "Copy the report" (without "Touch
