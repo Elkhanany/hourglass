@@ -1008,10 +1008,10 @@ async function caseOldSaves(s, browser, T) {
 var SAVE_27 = { v: 3, realSand: false, hintTips: true, theme: 'sahara', sand: 'garnet', finish: 'brass', frame: false, volume: 0.3, background: 'hours', keepAwake: false, sandLight: 'soft', grain: 2,
   chime: false, bowlRings: 'tap', bowlLevel: 0, sandLevel: 0.4, ambience: 'rain', ambienceLevel: 0.7, ambFade: 600000, spatial: true, spatialDrift: false, restSound: 'birds', silentRing: false,
   tuneTab: 'time', endsAt: true, quick: '25,5,50,10,90,3' };
-// (until their rows go: the sand's light and the grain are still kept)
-var REFUSED_FROM_STAGE_2 = ['sandLight', 'grain'];
-/** What each of the keys comes up as in this tree: as it was, but Daytime and the version. */
-function wanted27(k) { return k === 'background' ? 'system' : k === 'v' ? 4 : SAVE_27[k]; }
+// (what comes up as something else: Daytime, Soft, Finest and the version)
+var CHANGED_27 = { background: 'system', sandLight: 'sunlit', grain: 0, v: 4 };
+/** What each of the keys comes up as in this tree, and stays when 1.27.0 opens it again: as it was, but those. */
+function wanted27(k) { return k in CHANGED_27 ? CHANGED_27[k] : SAVE_27[k]; }
 /** In the page before its scripts: its first frame, and how often the note on the background was shown. */
 function early27() {
   window.__notes = 0;
@@ -1033,7 +1033,7 @@ async function saves27(browser, T, dir) {
       function chosen(id, key) { var b = document.querySelector('#' + id + ' [aria-checked="true"]'); return b ? b.dataset[key] : null; }
       function on(id) { var e = document.getElementById(id); return e ? e.checked : null; }
       return { saved: JSON.parse(localStorage.getItem('hourglass.settings.v1')), first: window.__first, notes: window.__notes, look: document.documentElement.getAttribute('data-look') || 'dark',
-               shows: { background: chosen('looks', 'look'), headphones: chosen('spatial', 'spatial'), awake: on('opt-awake'), frame: on('opt-frame'), finish: chosen('finishes', 'finish') } };
+               shows: { background: chosen('looks', 'look'), light: chosen('lights', 'light'), grain: chosen('grains', 'grain'), headphones: chosen('spatial', 'spatial'), awake: on('opt-awake'), frame: on('opt-frame'), finish: chosen('finishes', 'finish') } };
     });
   }
   try {
@@ -1072,23 +1072,25 @@ function saves27Wrong(r, release) {
     if (r.again.saved[k] !== wanted27(k)) out.up.push('at the next launch ' + k + ' ' + j(r.again.saved[k]) + ' for ' + j(wanted27(k)));
     if (k !== 'v' && r.back.saved[k] !== wanted27(k)) out.back.push(k + ' ' + j(r.back.saved[k]) + ' for ' + j(wanted27(k)));
   });
-  REFUSED_FROM_STAGE_2.forEach(function (k) { if (r.up.saved[k] !== SAVE_27[k]) out.up.push(k + ' is no longer kept'); });
   if (r.upRelease !== release) out.up.push('the page is ' + r.upRelease);
   if (r.upProblems.concat(r.againProblems).length) out.up.push(r.upProblems.concat(r.againProblems).join('; '));
   if (!r.up.first || r.up.first.look !== 'light' || r.up.first.ground !== 'rgb(236, 233, 226)' || r.up.look !== 'light' || r.up.shows.background !== 'system') out.up.push('the look: ' + j([r.up.first, r.up.look, r.up.shows.background]));
   if (r.up.notes !== 1 || r.again.notes !== 0) out.up.push('the note said ' + r.up.notes + ' and ' + r.again.notes + ' times');
   if (r.backRelease !== '1.27.0' || r.backProblems.length) out.back.push('the page is ' + r.backRelease + ' ' + r.backProblems.join('; '));
-  if (j(r.back.shows) !== j({ background: 'system', headphones: 'around', awake: false, frame: false, finish: 'brass' })) out.back.push('it shows ' + j(r.back.shows));
+  if (j(r.back.shows) !== j({ background: 'system', light: 'sunlit', grain: '0', headphones: 'around', awake: false, frame: false, finish: 'brass' })) out.back.push('it shows ' + j(r.back.shows));
   return out;
 }
 async function caseSaves27(s, browser, T) {
   var w = saves27Wrong(await saves27(browser, T, T.over27.dir), T.over27.release);
-  s.check('SAVES 1.27: a save of 1.27.0 with Daytime, the screen left to go dark, no frame, Around, no bowl, a 10-minute fade and the tab "time" comes through the update: the first frame in the browser\'s look (light), Match phone chosen, the note said once and not again, ' +
-          'every other setting as it was (' + REFUSED_FROM_STAGE_2.join(' and ') + ' still among them), no error', w.up.length === 0, w.up.join('; '));
-  s.check('SAVES 1.27: ... and 1.27.0 installed again over it opens with no error: Device, Around, the screen\'s and the frame\'s switches off, Brass kept, every other setting as it was', w.back.length === 0, w.back.join('; '));
+  s.check('SAVES 1.27: a save of 1.27.0 with Daytime, Soft, Finest, the screen left to go dark, no frame, Around, no bowl, a 10-minute fade and the tab "time" comes through the update: the first frame in the browser\'s look (light), Match phone chosen, the note said once and not again, ' +
+          'the sand sunlit and its grain the classic one, every other setting as it was, no error', w.up.length === 0, w.up.join('; '));
+  s.check('SAVES 1.27: ... and 1.27.0 installed again over it opens with no error: Device, Around, the screen\'s and the frame\'s switches off, Brass kept, Sunlit and Classic chosen, every other setting as it was', w.back.length === 0, w.back.join('; '));
   var c = saves27Wrong(await saves27(browser, T, T.noStep4.dir), T.over27.release);
   s.check('SAVES 1.27: control: this tree without the settings\' version 4 step comes up dark, and says nothing: the check above fails on it',
           T.noStep4.found === 1 && c.up.indexOf('background "dark" for "system"') >= 0 && /the note said 0/.test(c.up.join()), 'found ' + T.noStep4.found + '; ' + c.up.join('; '));
+  var k = saves27Wrong(await saves27(browser, T, T.takesSoft.dir), T.over27.release);
+  s.check('SAVES 1.27: control: this tree with a settings store that still takes Soft keeps it, up and back: the two checks above fail on that alone',
+          T.takesSoft.found === 1 && k.up.join('|') === 'sandLight "soft" for "sunlit"|at the next launch sandLight "soft" for "sunlit"' && k.back.length === 2 && /^sandLight "soft"/.test(k.back[0]), 'found ' + T.takesSoft.found + '; ' + k.up.concat(k.back).join('; '));
 }
 
 async function main() {
@@ -1143,6 +1145,7 @@ async function main() {
     T.over27.release = pageRelease(T.over27.dir);
     T.anyStore = without(T.over27.dir, 'any-store', 'app.js', ' || !(w.HourglassSettings.VERSION >= 4)', '');
     T.noStep4 = without(T.over27.dir, 'no-step-4', 'app/settings.js', "if (values.background === 'hours') { values.background = 'system'; values.hintMatch = false; }", '');
+    T.takesSoft = without(T.over27.dir, 'takes-soft', 'app/settings.js', "{ id: 'sandLight', default: 'sunlit',\n      valid: function () { return false; } }", "{ id: 'sandLight', default: 'sunlit',\n      valid: function (v) { return v === 'soft'; } }");
     T.noFinish = without(T.tree, 'no-finish', 'app/settings.js', 'from: function (saved, reg) { return reg.finishOf(saved.theme); } }', '}');
     T.oldLab = copyTree(T.tree, 'old-lab');
     fs.rmSync(path.join(T.oldLab, 'lab', 'sand'), { recursive: true, force: true });
