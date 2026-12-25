@@ -247,7 +247,7 @@ var TUNE_NAMES = ['#sheet-settings .icon-btn.sheet-close', '#tab-sand', '#tab-gl
   each('characters', 'character', 'asmr warm pure chime bamboo dune'),
   each('rings', 'rings', 'silent once three tap'),
   ['#balance-open', '#amb-level', '#sand-level', '#bowl-level'], each('rest-sound', 'restSound', 'soft birds'),
-  ['label[for=opt-spatial]', 'label[for=opt-silent]'],
+  ['label[for=opt-spatial]', '#silent-row'],
   // Time
   each('quick', 'quick', '0 1 2 3 4 5'),
   ['label[for=opt-ends]', 'label[for=opt-breath]'], each('breaths', 'breath', 'calm box deep'),
@@ -269,6 +269,8 @@ async function unfold(t, rows) {
     if (!await t.eval(function (q) { return document.querySelector(q).getAttribute('aria-expanded') === 'true'; }, row)) throw new Error(row + ' did not unfold its group');
   }
 }
+/** A glass with a rest set: Tune's During a rest is shown. */
+function withRest(t) { return t.eval(function () { window.Hourglass.setDuration(1500000, 300000, 4); }); }
 /** The controls of the named tabs of Tune, each once, with the tab it is met in first. */
 async function tuneAreas(t, tabs) {
   var list = [], seen = {};
@@ -289,7 +291,7 @@ async function measured(env, o) {
     await t.eval(function () { document.getElementById('btn-motion').hidden = false; });
     m.tilt = (await all(t, '#hud-top')).filter(function (x) { return x.name !== '#readout'; });
     await t.eval(function () { document.getElementById('btn-motion').hidden = true; });
-    await t.eval(function () { window.Hourglass.setDuration(1500000, 300000, 4); });   // (a glass with a rest: Tune's During a rest)
+    await withRest(t);
     await unfold(t);
     m.tune = await tuneAreas(t, TABS);
     await tune.close(t);
@@ -350,6 +352,7 @@ async function areas(s, env, want) {
     var fc = await opn(env, { routes: [routed(env, 'styles.css', function (src) { return src + '\n#aware-sands button { height: 40px; min-height: 0; overflow: hidden; }\n'; })] }), folded, noBalance, small, extra;
     try {
       await sleep(900);
+      await withRest(fc);
       await unfold(fc, ['#balance-open']);
       folded = offList(await tuneAreas(fc, TABS));
       await tune.tap(fc, '#balance-open');                                    // (folded again)
