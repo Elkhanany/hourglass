@@ -45,13 +45,13 @@
  *   RESET     "Put the look and sound back as they came": the first tap only asks (and gives
  *             up after 3 s, when another tab is shown, when Tune is closed; a double tap is one
  *             tap); the second puts back the seventeen settings it names and no other (the sand
- *             and its finish among them, the sand's light, the background, the Sand and Bowl levels, the Rings, the fade before
+ *             and its finish among them, the sand's light, the background, the Sand and Bowl levels, how often the bowl rings, the fade before
  *             the end, Headphones (Off, its Drift on) and At rest; the custom sand's colour is kept, and so is Sound in silent mode), tells the
  *             engines what differed and nothing else, in order, rings no bowl, says so above the
  *             sheet, and loads nothing again; the first tap's question is said to a screen reader
  *             through a polite status drawn nowhere, emptied when the link gives up or answers
  *   SPATIAL   the Sound tab's row "Headphones", right after "Sound in silent mode": a radiogroup
- *             built like the Rings, Off, Around and Drift (with its help line), Off as the app
+ *             built like When time is up's, Off, Around and Drift (with its help line), Off as the app
  *             comes; a choice saves spatial and spatialDrift (Off keeps spatialDrift), tells the
  *             sound engine setDrift then setSpatial (the glass's arrival asked for only from Off),
  *             and the stage comes in by itself; the arrows move and choose; a reload comes up on
@@ -269,7 +269,7 @@ async function rememberBad(env) {
 
 /* ---- SPATIAL: Headphones: Off, Around, Drift -------------------------------------------- */
 // The Sound tab's last row, after "Sound in silent mode": "Headphones", a radiogroup of three built like
-// the Rings (Off, Around, Drift), Off as the app comes. Two records: spatial (the stage on) and spatialDrift
+// When time is up's (Off, Around, Drift), Off as the app comes. Two records: spatial (the stage on) and spatialDrift
 // (the water may move, on by default; Off leaves it as it was). A tap tells the sound engine setDrift and
 // then setSpatial, and asks for the glass's arrival only on a tap from Off; the arrows move and choose; a
 // reload comes up on the step saved; a save with spatial on and no spatialDrift (1.23.0's) shows Drift.
@@ -285,7 +285,8 @@ async function spatialRow(env, o) {
       return {
         radios: rs, label: head ? head.textContent : null, headInRow: !!head && !!row && row.contains(head),
         help: row && row.querySelector('span > small') ? row.querySelector('span > small').textContent : null,
-        group: g ? [g.tagName, g.className, g.getAttribute('role')].join('|') : null, rings: rings ? [rings.tagName, rings.className, rings.getAttribute('role')].join('|') : null,
+        group: g ? [g.tagName, g.className, g.getAttribute('role')].join('|') : null, rings: rings ? [rings.tagName, rings.className.replace(' four', ''), rings.getAttribute('role')].join('|') : null,   // (its choices are four, not three)
+       
         row: row ? [row.tagName, row.className, !!row.querySelector(':scope > span > b'), !!row.querySelector(':scope > span > small'), !!g && g.parentNode === row].join('|') : null,
         panel: row && row.closest('[role="tabpanel"]') ? row.closest('[role="tabpanel"]').id : null, afterSilent: !!row && !!nrow && row.previousElementSibling === nrow, last: !!row && !row.nextElementSibling,
         oldSwitch: !!document.getElementById('opt-spatial'),
@@ -983,9 +984,10 @@ function resetState(t) {
                frame: document.getElementById('opt-frame').checked, layers: document.getElementById('opt-layers').checked,
                volume: [document.getElementById('volume').value, document.getElementById('volume-out').textContent],
                character: one('#characters [aria-checked="true"]'), ambience: one('#ambiences [aria-checked="true"]'), ambRow: !document.getElementById('amb-row').hidden,
-               ambLevel: [document.getElementById('amb-level').value, document.getElementById('amb-out').textContent], chime: document.getElementById('opt-chime').checked,
+               ambLevel: [document.getElementById('amb-level').value, document.getElementById('amb-out').textContent], 
                sandLevel: [document.getElementById('sand-level').value, document.getElementById('sand-level-out').textContent],
-               bowlLevel: [document.getElementById('bowl-level').value, document.getElementById('bowl-level-out').textContent], bowlSub: !document.getElementById('bowl-sub').hidden,
+               bowlLevel: [document.getElementById('bowl-level').value, document.getElementById('bowl-level-out').textContent], bowlRow: !document.getElementById('bowl-level-row').hidden,
+               balance: document.getElementById('balance-open').textContent.trim(),
                rings: (document.querySelector('#rings [aria-checked="true"]') || {}).getAttribute ? document.querySelector('#rings [aria-checked="true"]').dataset.rings : null,
                fade: document.getElementById('opt-ambfade').checked, fadeRows: !document.getElementById('ambfade-rows').hidden, silent: document.getElementById('opt-silent').checked,
                spatial: (function () { var c = document.querySelector('#spatial [aria-checked="true"]'), n = document.querySelectorAll('#spatial [aria-checked="true"]').length; return c && n === 1 ? c.dataset.spatial : null; })(),
@@ -1143,10 +1145,10 @@ function resetOk(m, save) {
   var shown = {
     ok: sh.theme[0] === BACK.sand && sh.theme[1] === BACK.sand && sh.theme[2] === 'Sahara Quartz' && sh.finish === BACK.finish && sh.look.join() === 'sahara,sahara' &&
         now.sandColor === (save.sandColor || '') && sh.frame === BACK.frame && sh.layers === BACK.layers && sh.volume.join() === '80,80' && sh.character === BACK.character &&
-        sh.ambience === BACK.ambience && sh.ambRow === false && sh.ambLevel[0] === '50' && sh.chime === BACK.chime &&
+        sh.ambience === BACK.ambience && sh.ambRow === false && sh.ambLevel[0] === '50' && sh.balance === 'Balance' &&
         en.frame === BACK.frame && en.layers.join() === 'false,false' && en.volume === BACK.volume && en.character === BACK.character && en.ambience === BACK.ambience &&
         en.ambLevel === BACK.ambienceLevel && en.chime === BACK.chime && en.muted === !!save.muted &&
-        sh.sandLevel.join() === '100,100' && sh.bowlLevel.join() === '50,50' && sh.bowlSub === BACK.chime && sh.rings === BACK.bowlRings && sh.fade === false && sh.fadeRows === false &&
+        sh.sandLevel.join() === '100,100' && sh.bowlLevel.join() === '50,50' && sh.bowlRow === BACK.chime && sh.rings === BACK.bowlRings && sh.fade === false && sh.fadeRows === false &&
         en.sandLevel === BACK.sandLevel && en.bowlLevel === BACK.bowlLevel &&
         sh.silent === ('silentRing' in save ? save.silentRing : true) && en.silentRing === sh.silent && sh.spatial === 'off' && en.spatial === BACK.spatial && en.spatialDrift === BACK.spatialDrift &&
         sh.restSound === BACK.restSound && en.restSound === BACK.restSound,
@@ -2080,7 +2082,7 @@ function failing(v) { return Object.keys(v).filter(function (k) { return !v[k].o
 
     if (wanted('spatial')) {
       var spl = spatialRowOk(await spatialRow(env));
-      s.check('SPATIAL: the Sound tab ends with the row "Headphones", right after "Sound in silent mode": a radiogroup built like the Rings, Off, Around and Drift (each named, with its help line for headphones and for AirPods), Off as the app comes, the engine\'s Drift on', spl.row.ok, spl.row.detail);
+      s.check('SPATIAL: the Sound tab ends with the row "Headphones", right after "Sound in silent mode": a radiogroup built like When time is up\'s, Off, Around and Drift (each named, with its help line for headphones and for AirPods), Off as the app comes, the engine\'s Drift on', spl.row.ok, spl.row.detail);
       s.check('SPATIAL: a tap on Around saves spatial on and spatialDrift off, and the engine\'s stage comes in; Drift saves both on; ArrowLeft moves to Around and chooses it, Home to Off (spatialDrift kept), and the stage is taken down; ArrowRight to Around; a reload comes up on Around', spl.saved.ok, spl.saved.detail);
       s.check('SPATIAL: each choice tells the sound engine setDrift and then setSpatial, and asks for the glass\'s arrival only from Off (a tap and a key alike)', spl.told.ok, spl.told.detail);
       var splOld = spatialOldOk(await spatialRow(env, { bootOnly: true, storage: { 'hourglass.settings.v1': { v: 3, spatial: true } } }));
@@ -2332,10 +2334,13 @@ function failing(v) { return Object.keys(v).filter(function (k) { return !v[k].o
         return reset(env, { open: { routes: [broken(env, 'app.js', swap(/settings\.sandLevel = settingDefault\('sandLevel'\); /, ''))] } });
       }, resetOk);
       await control('RESET: a copy that leaves the Bowl level as it was', 'back', function () {
-        return reset(env, { open: { routes: [broken(env, 'app.js', swap(/ settings\.bowlLevel = settingDefault\('bowlLevel'\);/, ''))] } });
+        return reset(env, { open: { routes: [broken(env, 'app.js', swap(/(settingDefault\('sandLevel'\);) settings\.bowlLevel = settingDefault\('bowlLevel'\);/, '$1'))] } });
       }, resetOk);
-      await control('RESET: a copy that leaves the Rings as they were', 'back', function () {
+      await control('RESET: a copy that leaves how often the bowl rings as it was', 'back', function () {
         return reset(env, { open: { routes: [broken(env, 'app.js', swap(/settings\.bowlRings = settingDefault\('bowlRings'\); /, ''))] } });
+      }, resetOk);
+      await control('RESET: a copy that puts the bowl back and still shows Silent, without the bowl\'s level', 'shown', function () {
+        return reset(env, { open: { routes: [broken(env, 'app.js', swap(/    showBowl\(\);\n    if \(was\.ambFade/, '    if (was.ambFade'))] } });
       }, resetOk);
       await control('RESET: a copy that leaves the fade before the end as it was', 'back', function () {
         return reset(env, { open: { routes: [broken(env, 'app.js', swap(/ settings\.ambFade = settingDefault\('ambFade'\);/, ''))] } });
