@@ -1,5 +1,5 @@
 {
-  "from": "b363cc4c297021708c0c30f56d5a4ce2b556ec44",
+  "from": "6ab0cd7646cc38bfbfecaf417739792ce9eb6360",
   "what": "What every control that changes a setting saves, calls on the engines and buzzes, in order: in its own tap (now) and after it (later) (tools/test/lib/trace.js)",
   "controls": [
     {
@@ -765,6 +765,13 @@
       "later": []
     },
     {
+      "name": "balance: unfolded",
+      "now": [
+        ["audio.unlock"]
+      ],
+      "later": []
+    },
+    {
       "name": "sand level: 40",
       "now": [
         ["save",{"sandLevel":0.4}],
@@ -923,7 +930,7 @@
       "later": []
     },
     {
-      "name": "completion bowl: off",
+      "name": "when time is up: silent",
       "now": [
         ["audio.unlock"],
         ["save",{"chime":false}],
@@ -933,7 +940,7 @@
       "later": []
     },
     {
-      "name": "completion bowl: on",
+      "name": "when time is up: once, after silent",
       "now": [
         ["audio.unlock"],
         ["save",{"chime":true}],
@@ -944,7 +951,7 @@
       "later": []
     },
     {
-      "name": "rings: until a tap",
+      "name": "when time is up: until a tap",
       "now": [
         ["audio.unlock"],
         ["save",{"bowlRings":"tap"}],
@@ -953,19 +960,20 @@
       "later": []
     },
     {
-      "name": "rings: once",
+      "name": "bowl level: 0",
       "now": [
-        ["audio.unlock"],
-        ["save",{"bowlRings":"once"}],
-        ["buzz",8]
+        ["save",{"bowlLevel":0}],
+        ["audio.setBowlLevel",0]
       ],
       "later": []
     },
     {
-      "name": "rings: three times",
+      "name": "when time is up: 3 times, the bowl back at its level",
       "now": [
         ["audio.unlock"],
-        ["save",{"bowlRings":"three"}],
+        ["save",{"bowlLevel":1,"bowlRings":"three"}],
+        ["audio.setBowlLevel",1],
+        ["audio.chime",0],
         ["buzz",8]
       ],
       "later": []
