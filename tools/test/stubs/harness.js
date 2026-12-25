@@ -28,6 +28,16 @@
  * reaches a control of Tune through lib/tune.js, which opens Tune and shows
  * the control's tab; it never says itself which tab that is.
  *
+ * The screen's wake lock: this Chromium does not give one. Looked at on 25
+ * December 2026 (Playwright's headless Chromium 159, a page at 127.0.0.1): asked
+ * for navigator.wakeLock.request('screen'), it answers NotAllowedError ("Wake
+ * Lock permission request denied"), at the launch and within a touch alike. So
+ * every page is given a lock that is granted, as a phone grants it (refused while
+ * the page is hidden, and let go when it is). opts.wakeLock: 'refused' asks for a
+ * page whose every request is refused. A suite with a stand-in of its own
+ * (app-sound, app-realsand) or that takes navigator.wakeLock away (app-bundled)
+ * does so in its init, which runs after this one. app-regression holds both (LOCK).
+ *
  * The served tree is the app as it ships: every script index.html loads is
  * served as it is, and a tree that lacks one fails start() by name. The one
  * stand-in: with opts.motionStub, stubs/motion-stub.js (driven through
@@ -225,7 +235,29 @@ async function start(opts) {
   return env;
 }
 
+/** The page's side: WakeLock.request answers as a phone's does (grant), or refuses (see the head of this file). */
+function wakeLockStandIn(grant) {
+  if (typeof WakeLock === 'undefined') return;
+  var held = [];
+  WakeLock.prototype.request = function () {
+    if (!grant || document.hidden) return Promise.reject(new DOMException('Wake Lock permission request denied', 'NotAllowedError'));
+    var lock = new EventTarget();
+    lock.type = 'screen'; lock.released = false;
+    lock.release = function () {
+      var i = held.indexOf(lock);
+      if (i >= 0) { held.splice(i, 1); lock.released = true; lock.dispatchEvent(new Event('release')); }
+      return Promise.resolve();
+    };
+    held.push(lock);
+    return Promise.resolve(lock);
+  };
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) held.slice().forEach(function (lock) { lock.release(); });
+  }, true);
+}
+
 async function open(env, o) {
+  if (o.wakeLock !== undefined && o.wakeLock !== 'refused') throw new Error('harness: opts.wakeLock is \'refused\' or not given, not ' + o.wakeLock);
   var dev = playwright.devices['iPhone 12'];
   var context = await env.browser.newContext({
     userAgent: dev.userAgent,
@@ -239,6 +271,7 @@ async function open(env, o) {
   });
   await context.addInitScript({ path: PROFILES });
   await context.addInitScript({ path: PAGE_INIT });
+  await context.addInitScript(wakeLockStandIn, o.wakeLock !== 'refused');
   await context.addInitScript(tune.pageSide, tune.SHEET);     // the page's side of lib/tune.js: where a control of Tune is
   // every page: { v: 3, realSand: false } under what the test seeds (Real sand only when it asks
   // for it), or o.rawStorage as it is; once per test page, so a reload sees what the app saved

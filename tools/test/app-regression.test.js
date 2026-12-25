@@ -17,6 +17,8 @@
  *   - the harness serves the tree as it is: every script index.html loads,
  *     byte for byte, but the motion stub when a test asks for it, which is
  *     served at motion.js's own path (nothing is added to app.js)
+ *   - the harness gives every page a screen wake lock, as a phone does, and
+ *     refuses it to a page that asks for that (LOCK)
  *
  *   node tools/test/app-regression.test.js [--root <dir>] [--port <n>]
  */
@@ -140,6 +142,34 @@ async function testFlow(s, env) {
   s.check('FLOW: the wake-lock state reports', typeof wl === 'string' && wl.length > 0, wl);
   await H.invariants(s, t, 'FLOW');
   await t.close();
+}
+
+/** The screen's wake lock in the harness: given to every page, refused to one that asks for that (opts.wakeLock). */
+async function testLock(s, env) {
+  async function look(o) {
+    var t = await env.open(o);
+    try {
+      return await t.eval(async function () {
+        var ask = function () { return navigator.wakeLock.request('screen').then(function (l) { return l; }, function (e) { return e.name; }); };
+        var a = await ask(), out = { asked: typeof a === 'string' ? a : 'granted', idle: window.Hourglass.wakeState(), freed: 0 };
+        window.Hourglass.start();
+        await new Promise(function (r) { setTimeout(r, 400); });
+        out.running = window.Hourglass.wakeState();
+        // hidden: the browser lets every lock go, and gives none meanwhile
+        if (typeof a !== 'string') a.addEventListener('release', function () { out.freed++; });
+        Object.defineProperty(document, 'hidden', { configurable: true, get: function () { return true; } });
+        document.dispatchEvent(new Event('visibilitychange'));
+        var b = await ask();
+        out.hidden = typeof b === 'string' ? b : 'granted'; out.after = window.Hourglass.wakeState();
+        return out;
+      });
+    } finally { await t.close(); }
+  }
+  var ok = function (m) { return m.asked === 'granted' && m.running === 'active' && m.freed === 1 && m.hidden === 'NotAllowedError' && m.after !== 'active'; };
+  var given = await look({}), refused = await look({ wakeLock: 'refused' });
+  s.check('LOCK: the harness gives every page a screen wake lock: the app holds one while the sand runs, and a page hidden is let go and given none', ok(given), JSON.stringify(given));
+  s.check('LOCK: ... and a page opened with wakeLock: \'refused\' is refused each time (NotAllowedError), and the app reads it as failed (the check above fails there: its control)',
+          !ok(refused) && refused.asked === 'NotAllowedError' && refused.running === 'failed' && refused.hidden === 'NotAllowedError', JSON.stringify(refused));
 }
 
 /** What the page is served: each script index.html loads, as the tree has it, but a stand-in asked for. */
@@ -316,6 +346,7 @@ async function main() {
   try {
     await testFlow(s, env);
     await testServed(s, env);
+    await testLock(s, env);
   } catch (e) {
     s.check('no exception', false, e && e.stack ? e.stack.split('\n').slice(0, 4).join(' | ') : String(e));
   } finally {
