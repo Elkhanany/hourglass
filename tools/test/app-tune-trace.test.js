@@ -5,8 +5,8 @@
  * custom sand's colour well, Frame and its sixteen finishes, the two rows that unfold the awareness sands and frames, Layered sand, the six characters, the
  * volume, the six ambiences and their level, the fade before the end and its three lengths, the
  * row that unfolds the three levels (Balance), the Sand level, When time is up (Silent and its three
- * rings) and the Bowl level, Sound in silent mode,
- * Headphones (Around, Drift, Off),
+ * rings) and the Bowl level, Play in silent mode,
+ * Surround for headphones (on, off),
  * Real
  * motion, Full Zen, Breathing pace and its three patterns, Haptics, the six quick durations with the
  * custom duration's dial, Show when it ends, Tune's own close button, and the
