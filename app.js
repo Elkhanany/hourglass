@@ -5113,6 +5113,7 @@
   var RESET_ASK = 'Reset look and sound', RESET_SURE = 'Tap again to reset them';
   var RESET_DOUBLE_MS = 400;                         // a double tap is one tap
   var tuneReset = $('tune-reset'), resetText = $('tune-reset-text'), resetArmedAt = 0;
+  var resetAskedAt = 0;                              // when the question came up (resetArmedAt: when the finger made the tap that asked it)
   var resetDoneAt = -1e9;                            // when the second tap last answered
   // (the first tap's question, said through a polite status in the sheet that only a screen reader
   // hears: the link itself already shows it, and its new words are not read out on their own)
@@ -5185,10 +5186,12 @@
         resetText.textContent = RESET_SURE;
         if (resetSay) resetSay.textContent = RESET_SURE;
         resetArmedAt = now;
+        resetAskedAt = performance.now();
         buzz(8);
         return;
       }
       if (now - resetArmedAt < RESET_DOUBLE_MS) return;   // the second half of a double tap: not an answer
+      if (performance.now() - resetAskedAt < RESET_DOUBLE_MS) return;  // both taps waited for a page held up: the question was not there to be read
       resetLook();
       resetDoneAt = now;
       buzz(12);

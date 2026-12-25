@@ -45,7 +45,8 @@
  *   RESET     "Reset look and sound": the first tap only asks (and goes on asking, 5 s later too, until
  *             another tab is shown, the Settings tab's own button is tapped, Tune is closed or About is
  *             opened from it; a double tap is one tap, as the question and as the answer, also where the
- *             answer's own work holds the page and the second tap is handled late, by the haptic label too); the second puts back the seventeen settings it names and no other (the sand
+ *             answer's own work holds the page and the second tap is handled late, by the haptic label too; two
+ *             taps that waited for a page held up only ask, however far apart they were made); the second puts back the seventeen settings it names and no other (the sand
  *             and its finish among them, the background, the Sand and Bowl levels, how often the bowl rings, the fade before
  *             the end, Surround (off, its water moving) and During a rest; the custom sand's colour is kept, and so is Play in silent mode), tells the
  *             engines what differed and nothing else, in order, rings no bowl, says so above the
@@ -1164,6 +1165,63 @@ function resetBusyOk(m) {
             detail: how + saves.length + ' saved, buzzes ' + buzzed + ' ' + m.errors.slice(0, 2).join(' | ') },
     idle: { ok: m.done.link.join('|') === 'idle|' + ASK && !!m.done.say && m.done.say.text === '' && buzzed === one,
             detail: how + 'the link ' + m.done.link.join(': ') + ', the status ' + JSON.stringify(m.done.say ? m.done.say.text : null) + ', buzzes ' + buzzed }
+  };
+}
+/**
+ * Two real touches HELD_GAP ms apart, no double tap, on a page held up for HELD_MS as the first lands: the
+ * link comes to both at once, and its question was not on the screen for the second. A tap after that
+ * answers. Two taps the page was not held up for measure nothing: again, three times at most.
+ */
+var HELD_GAP = 550, HELD_MS = 900;
+async function resetHeld(env, o) {
+  for (var tries = 1; ; tries++) {
+    var m = await resetHeldOnce(env, o), c = m.clicks;
+    if (c.length === 2 && c[1].made - c[0].made >= 450 && c[0].handled > c[1].made && c[1].handled - c[0].handled < 300) return m;
+    if (tries === 3) throw new Error('no two taps on a page held up in three goes: ' + JSON.stringify(c));
+  }
+}
+async function resetHeldOnce(env, o) {
+  var t = await env.open(Object.assign({ init: trace.recorder, storage: { 'hourglass.settings.v1': CHANGED } }, o || {})), m = {};
+  try {
+    await sleep(900);
+    await tune.show(t, '#tune-reset');
+    var at = await t.eval(function (hold) {
+      var el = document.getElementById('tune-reset'), b = el.getBoundingClientRect(), held = false;
+      window.__clicks = [];
+      document.addEventListener('click', function (e) {
+        if (e.isTrusted && el.contains(e.target)) window.__clicks.push({ made: Math.round(e.timeStamp), handled: Math.round(performance.now()) });
+      }, true);
+      document.addEventListener('pointerdown', function () {
+        var t0 = performance.now();
+        if (!held) { held = true; while (performance.now() - t0 < hold) { /* (the page is held up) */ } }
+      }, true);
+      return { x: b.left + b.width / 2, y: b.top + b.height / 2 };
+    }, HELD_MS);
+    m.idle = await resetState(t);
+    // (nothing is waited for between the touches: the page answers none of them while it is held up)
+    var sent = [t.touch.down(at.x, at.y), t.touch.up()];
+    await sleep(HELD_GAP);
+    sent.push(t.touch.down(at.x, at.y), t.touch.up());
+    await Promise.all(sent);
+    await sleep(900);
+    m.clicks = await t.eval(function () { return window.__clicks; });
+    m.asked = await resetState(t);
+    await t.page.tap('#tune-reset');
+    await sleep(300);
+    m.done = await resetState(t);
+    m.errors = t.errors.slice();
+  } finally { await t.close(); }
+  return m;
+}
+/** `asks` (the two taps only ask: nothing saved, one buzz), and `answers` (the tap after them does). */
+function resetHeldOk(m) {
+  var c = m.clicks, saves = m.done.events.filter(function (e) { return e[0] === 'save'; });
+  return {
+    asks: { ok: m.idle.link[0] === 'idle' && m.asked.link.join('|') === 'armed|' + SURE && m.asked.saved === m.idle.saved && JSON.stringify(m.asked.events) === '[["buzz",8]]' && m.errors.length === 0,
+            detail: 'the two taps ' + (c[1].made - c[0].made) + ' ms apart, handled ' + (c[0].handled - c[0].made) + ' ms late and ' + (c[1].handled - c[0].handled) + ' ms apart: the link ' + m.asked.link.join(': ') +
+                    ', ' + JSON.stringify(m.asked.events).slice(0, 120) + (m.asked.saved === m.idle.saved ? '' : ' AND THE SAVE CHANGED') + ' ' + m.errors.slice(0, 2).join(' | ') },
+    answers: { ok: m.done.link.join('|') === 'idle|' + ASK && saves.length === 1 && saves[0][1].background === 'dark',
+               detail: 'the tap after them: the link ' + m.done.link.join(': ') + ', ' + saves.length + ' saved' }
   };
 }
 function names(ev) { return ev.map(function (e) { return e[0]; }); }
@@ -2373,6 +2431,9 @@ function failing(v) { return Object.keys(v).filter(function (k) { return !v[k].o
       s.check('RESET: ... and the second tap, handled that much later, asks nothing new: the link and the status are idle', by.idle.ok, by.idle.detail);
       var bp = resetBusyOk(await resetBusy(env, true));
       s.check('RESET: ... the same on an iPhone\'s shape, where the tap reaches the link by way of its haptic label', bp.once.ok && bp.idle.ok, (bp.once.ok ? bp.idle : bp.once).detail);
+      var hd = resetHeldOk(await resetHeld(env));
+      s.check('RESET: two real touches ' + HELD_GAP + ' ms apart on a page held up for ' + HELD_MS + ' ms as the first lands, so that both are handled at once: the link asks, and nothing is saved', hd.asks.ok, hd.asks.detail);
+      s.check('RESET: ... and a tap after them, the question on the screen, answers', hd.answers.ok, hd.answers.detail);
       // a save where only the material differs, and Haptics is off: one thing told, no buzz, Haptics still off
       var SOME = { theme: 'volcanic', haptics: false, tuneTab: 'time' }, m2 = await reset(env, { save: SOME }), v2 = resetOk(m2, SOME);
       s.check('RESET: from a save of 1.13.0 where only the material differs (Volcanic Black, so brass caps), with Haptics off: only the sand, its finish and the material are saved and set, no engine of the sound is told, nothing buzzes, Haptics stays off',
@@ -2406,14 +2467,18 @@ function failing(v) { return Object.keys(v).filter(function (k) { return !v[k].o
       await control('RESET: a copy whose haptic label hands the tap on without the time it was made (an iPhone\'s shape)', 'idle', function () {
         return resetBusy(env, true, { routes: [broken(env, 'app.js', swap(/      tapMade = e\.timeStamp;[^\n]*\n/, ''))] });
       }, resetBusyOk);
+      await control('RESET: a copy that does not ask how long its question has been on the screen', 'asks', function () {
+        return resetHeld(env, { routes: [broken(env, 'app.js', swap(/      if \(performance\.now\(\) - resetAskedAt < RESET_DOUBLE_MS\) return;[^\n]*\n/, ''))] });
+      }, resetHeldOk);
       await control('RESET: a copy that leaves showTab at once for the tab already shown', null, function () {
         return resetSameTab(env, { routes: [broken(env, 'app.js', swap(/    if \(!found && tabBtns\.length\) id = tabBtns\[0\]\.dataset\.tab;\n/,
           "$&    for (i = 0; i < tabBtns.length; i++) if (tabBtns[i].dataset.tab === id && tabBtns[i].getAttribute('aria-selected') === 'true') return id;\n"))] });
       }, resetSameTabOk);
       await control('RESET: a link that takes a double tap for its answer', 'gives', function () {
         return reset(env, { open: { routes: [broken(env, 'index.html', before(function () {
-          // (the second click of a pair is made 0.5 s later by its own time, which is what the link reads)
-          var skew = 0;
+          // (the second click of a pair comes 0.5 s later by its own time and by the page's clock: the link reads both)
+          var now = performance.now.bind(performance), skew = 0;
+          performance.now = function () { return now() + skew; };
           document.addEventListener('click', function (e) {
             if (!(e.target && e.target.closest && e.target.closest('#tune-reset'))) return;
             skew += 500;

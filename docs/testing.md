@@ -1588,10 +1588,13 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   button, by closing Tune and by opening About; a double tap one tap, as the
   question and as the answer, after which the link asks nothing new, also
   where the answer holds the page for 0.5 s and the second of two real touches
-  220 ms apart is handled late, by the haptic label of an iPhone too; a copy
-  that does not disarm as a tab is shown must fail, one that leaves the tab
-  already shown alone, one that asks again at the second half of an answer,
-  and one that takes the time a tap is handled for the time it was made), each
+  220 ms apart is handled late, by the haptic label of an iPhone too; two real
+  touches 550 ms apart that waited for a page held up for 0.9 s only ask, and
+  the next tap answers; a copy that does not disarm as a tab is shown must
+  fail, one that leaves the tab already shown alone, one that asks again at
+  the second half of an answer, one that takes the time a tap is handled for
+  the time it was made, and one that does not ask how long its question has
+  been on the screen), each
   tab taking a tap 3 px above and below what is drawn of it (`--only
   target`, at 393 x 852 and 320 x 568, its reach clear of the close button,
   the next tab and the rows), the focus kept in an open sheet by Tab and
