@@ -197,22 +197,22 @@ async function testQuick(s, env) {
   await sleep(300);
   var d = await both('#opt-layers', '#opt-layers', 700);
   s.check('QUICK: switched off and, 700 ms later, on again: on, in step', d.sw && d.sim === true && d.ren === true && !d.fading, JSON.stringify(d));
-  // Of one kind of change only the last happens: the sand chip tapped through four
-  // sands sets one, not four (each is a heavy change of the renderer's), and a switch
+  // Of one kind of change only the last happens: four sands tapped one after another
+  // set one, not four (each is a heavy change of the renderer's), and a switch
   // tapped on, off and on again is applied once. Another kind asked meanwhile still happens.
   await sleep(300);
   var e = await t.eval(function () {
     return new Promise(function (resolve) {
       var Hg = window.Hourglass, P = window.HourglassPhysics, R = Hg.renderer, n = { theme: 0, frame: 0, layers: 0 };
-      var st = R.setTheme, sk = R.setLook, sf = R.setFrame, sl = R.setLayers, chip = document.getElementById('btn-theme'), was = R.theme, frameWas = R.frame;
+      var st = R.setTheme, sk = R.setLook, sf = R.setFrame, sl = R.setLayers, sand = function (id) { document.querySelector('#sands [data-sand="' + id + '"]').click(); }, was = R.theme, frameWas = R.frame;
       R.setTheme = function () { n.theme++; return st.apply(R, arguments); };
       R.setLook = function () { n.theme++; return sk.apply(R, arguments); };      // (a sand over another's caps: the same change of the look)
       R.setFrame = function () { n.frame++; return sf.apply(R, arguments); };
       R.setLayers = function () { n.layers++; return sl.apply(R, arguments); };
-      chip.click(); chip.click();
+      sand('garnet'); sand('olivine');
       document.querySelector('#finishes [data-finish="none"]').click();      // (a change of the frame alone: a finish would ask for a look too)
       setTimeout(function () {
-        chip.click(); chip.click();
+        sand('moonstone'); sand('amethyst');
         var l = document.getElementById('opt-layers'); l.click(); l.click(); l.click();
       }, 120);
       setTimeout(function () {
@@ -225,8 +225,8 @@ async function testQuick(s, env) {
       }, 1300);
     });
   });
-  s.check('QUICK: the sand chip tapped four times, None once and Layered sand three times within one fade: one change of each kind, the last asked',
-          e.calls.theme === 1 && e.calls.frame === 1 && e.calls.layers === 1 && e.theme && e.moved && e.shown === e.saved && e.frame && e.layers && !e.fading, JSON.stringify(e));
+  s.check('QUICK: four sands tapped, None once and Layered sand three times within one fade: one change of each kind, the last asked',
+          e.calls.theme === 1 && e.calls.frame === 1 && e.calls.layers === 1 && e.theme && e.moved && e.saved === 'amethyst' && e.shown === e.saved && e.frame && e.layers && !e.fading, JSON.stringify(e));
   s.check('QUICK: no page or console errors', t.errors.length === 0, t.errors.slice(0, 3).join(' | '));
   await t.close();
 }
