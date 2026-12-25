@@ -1664,7 +1664,7 @@ async function testDefaultNa(s, env) {
     s.check('DEFAULT-NA: "na" (Needs WebGPU (iOS 26 or later), in the report) and nothing after the Sand tab\'s colophon but the version line; the classic sand with the crack sentence',
             st.dstate === 'na' && !st.shown && st.reason === 'Needs WebGPU (iOS 26 or later)' && st.crackShown,
             JSON.stringify(st));
-    s.check('DEFAULT-NA: saved: the setting on (never written off), version 3, the engine build, and this browser\'s user agent with the time it was found; no failure counted',
+    s.check('DEFAULT-NA: saved: the setting on (never written off), version 4, the engine build, and this browser\'s user agent with the time it was found; no failure counted',
             st.setting === true && st.v === 4 && st.build === ENGINE_BUILD && st.na === st.ua && !st.fails && st.naAt > Date.now() - 600000 && st.naAt <= Date.now() + 1000,
             JSON.stringify({ setting: st.setting, v: st.v, build: st.build, na: st.na, naAt: st.naAt, fails: st.fails }));
     // the next launch in the same browser: says so at once, loads nothing
@@ -1754,7 +1754,7 @@ async function testDefaultMock(s, env) {
     var st = await state(t), o = await t.eval(function () { return window.__open; });
     s.check('DEFAULT-MOCK: nothing saved: Real sand takes over (state on), nothing after the Sand tab\'s colophon but the version line, the crack sentence hidden',
             st.live && st.dstate === 'on' && st.reason === '' && !st.shown && !st.crackShown, JSON.stringify(st));
-    s.check('DEFAULT-MOCK: saved: the setting on, version 3, the engine build; nothing counted, nothing kept',
+    s.check('DEFAULT-MOCK: saved: the setting on, version 4, the engine build; nothing counted, nothing kept',
             st.setting === true && st.v === 4 && st.build === ENGINE_BUILD && !st.fails && !st.na && !st.why, JSON.stringify({ setting: st.setting, v: st.v, build: st.build, fails: st.fails, na: st.na }));
     s.check('DEFAULT-MOCK: the dark opening waited for the engine\'s first frame: the veil began to lift as the GPU sand took over (or, on a slower start, after the full second)',
             held(o), openingSays(o));
@@ -1816,7 +1816,8 @@ async function testMigrate(s, env) {
     s.check('MIGRATE: a save of version 1 with realSand false: on, saved with v 4', st2.live && st2.setting === true && st2.v === 4, JSON.stringify({ dstate: st2.dstate, setting: st2.setting, v: st2.v }));
   } finally { await t2.close(); }
   // a save of 1.21.1 (version 2) whose Real sand was turned off with the switch it had then: from
-  // 1.22.0 there is no switch, and it opens on Real sand (version 3, once); bc25789 kept it off
+  // 1.22.0 there is no switch, and it opens on Real sand (version 3's step turns it on, once; the save
+  // then says 4); bc25789 kept it off
   var t4 = await open1({ v: 2, realSand: false, realSandBuild: '10', theme: 'lapis', sand: 'lapis', finish: 'brass', sandLight: 'soft', durationMs: 10000, tuneTab: 'sand' });
   try {
     await waitLive(t4).catch(function () {});

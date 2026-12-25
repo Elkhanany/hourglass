@@ -35,7 +35,7 @@
  * every page is given a lock that is granted, as a phone grants it (refused while
  * the page is hidden, and let go when it is). opts.wakeLock: 'refused' asks for a
  * page whose every request is refused. A suite with a stand-in of its own
- * (app-sound, app-realsand) or that takes navigator.wakeLock away (app-bundled)
+ * (app-sound, app-realsand) or that takes navigator.wakeLock away (app-sound)
  * does so in its init, which runs after this one. app-regression holds both (LOCK).
  *
  * The served tree is the app as it ships: every script index.html loads is
