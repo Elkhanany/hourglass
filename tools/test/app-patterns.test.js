@@ -1143,8 +1143,8 @@ function faultIn(file, pairs) {
 }
 function serveType(env, file, body) {
   var origin = env.url.replace(/\/$/, '');
-  var type = /\.css$/.test(file) ? 'text/css' : 'text/javascript';
-  return { url: function (u) { return u.origin === origin && u.pathname === '/' + file; }, handler: function (route) {
+  var html = file === 'index.html', type = html ? 'text/html; charset=utf-8' : /\.css$/.test(file) ? 'text/css' : 'text/javascript';
+  return { url: function (u) { return u.origin === origin && (u.pathname === '/' + file || (html && u.pathname === '/')); }, handler: function (route) {
     route.fulfill({ status: 200, contentType: type, body: body });
   } };
 }
@@ -1164,6 +1164,18 @@ function patOld(files) {
       } };
     });
   } };
+}
+/**
+ * 84f5fe1's glyph alone, in today's page and style sheet: its drawing, and its one rule. (Its whole
+ * index.html is no control any more: today's app.js does not start on that page, and the check failed
+ * for that and not for the glyph.)
+ */
+function patGlyph(env) {
+  function one(text, re, what) { var m = text.match(re); if (!m) throw new Error('control: no ' + what); return m[0]; }
+  var DRAWN = /id="pill-patterns"[^>]*>\s*<svg[\s\S]*?<\/svg>/, RULE = /#duration-row \.pill-patterns \.ic \{[^}]*\}/;
+  var now = function (file) { return fs.readFileSync(path.join(env.root, file), 'utf8'); };
+  return [faultIn('index.html', [[one(now('index.html'), DRAWN, 'glyph in index.html'), one(base.show(PAT, 'index.html'), DRAWN, 'glyph in index.html at ' + PAT)]])(env),
+          faultIn('styles.css', [[one(now('styles.css'), RULE, 'rule for the glyph'), one(base.show(PAT, 'styles.css'), RULE, 'rule for the glyph at ' + PAT)]])(env)];
 }
 function settingsOf(t) { return t.eval(function (k) { return JSON.parse(localStorage.getItem(k) || '{}'); }, KEY); }
 function store(o) { var st = {}; st[KEY] = o; return st; }
@@ -2488,7 +2500,7 @@ async function oldAppCase(s, env) {
       { name: OLD_CSS.name, route: OLD_CSS.route, checks: ['word', 'cur-dark', 'cur-light'] },
       { name: 'a fault: the pill on its own line on every bar', route: F_CSS('@container (max-width: 619px) {\n  #duration-row .pill-patterns { flex: 1 0 100%;', '@container (max-width: 4000px) {\n  #duration-row .pill-patterns { flex: 1 0 100%;'), checks: ['wide'] },
       { name: 'a fault: the word hidden on a phone\'s bar', route: F_CSS('#duration-row .pill-patterns .ic { width: 20px;', '@container (max-width: 619px) { #duration-row .pill-patterns .pat-word { display: none; } }\n#duration-row .pill-patterns .ic { width: 20px;'), checks: ['word'] },
-      { name: patOld(['index.html', 'styles.css']).name, route: patOld(['index.html', 'styles.css']).route, checks: ['glyph'] }]],
+      { name: PAT + '\'s glyph', route: patGlyph, checks: ['glyph'] }]],
     ['menu', 'MENU', menuCase, [
       { name: OLD_APP.name, route: OLD_APP.route, checks: ['menu', 'bare', 'cards', 'folded'] },
       { name: 'a fault: one evidence label not as checked', route: F_APP("ev: 'Tested in one small trial'", "ev: 'Tested in a small trial'"), checks: ['cards'] },
