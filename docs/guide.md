@@ -1111,7 +1111,7 @@ decides what happens (on an iPhone; px are CSS pixels on screen):
 | Set it down, or let it go from under about 60 px | The sand jolts, without a sound. Never a mark. |
 | Let it go from about 65 to 110 px (it lands at 700 to 920 px/s) | It creaks, keeps about a third of a crack's worth of damage and shows a stress mark. About five such drops in a row crack it. |
 | Let it go from the top of the screen, or bang it on the desk or an edge at 920 px/s or more | It cracks at once: 16 to 24 cells long, longer the harder the blow. |
-| Bang it down at 1,800 px/s or more, or strike a cracked place again | It breaks through, and sand leaks out and gathers on the desk. Each further blow widens the breach. |
+| Bang it down at 1,800 px/s or more, or strike a cracked place again | It breaks through, and where sand lies at the hole it leaks out and gathers on the desk. Each further blow widens the breach. |
 | Eight quick knocks (taps under 0.4 s apart) near one place | Creaks from the fifth, a crack on the eighth, in one and a half to two and a half seconds. |
 | Three or four hard flicks in a row | A crack on a dome. Casual flicks do nothing. |
 | Stir it round at two turns a second | Creaks after about a second, a crack in about three. |

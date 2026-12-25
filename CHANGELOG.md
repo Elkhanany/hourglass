@@ -21,7 +21,8 @@ the commit of each.
   now. The side button may still turn the screen off, and the time goes
   on: in a browser or from the home screen the bowl then rings only when
   you come back; in the store app a notification can tell you when time is
-  up. A device that does not let the screen stay on is told of once.
+  up. If your device does not let the screen stay on, the app tells you so
+  once.
 - **The Time tab is now Settings.** It holds Real motion too and, at its
   foot, **How it works**, **About** and **Reset look and sound**. The
   version, the way to Sand engine and the count of the grains are in
@@ -45,8 +46,9 @@ the commit of each.
   until you turn the fade off; on again, it is 5.
 - **The sound during a rest** shows in Sound while your glass has a rest.
 - The six sounds of the sand have short names, a shape's button is there
-  only for another shape than yours and says its name, and the reset link
-  waits for your second tap as long as you stay on its tab.
+  only for another shape than yours and says its name, the small bar at the
+  top of every sheet is gone, and the reset link waits for your second tap
+  as long as you stay on its tab.
 - Kept as you set them: your levels, your rings, Birds, a glass without a
   frame.
 
