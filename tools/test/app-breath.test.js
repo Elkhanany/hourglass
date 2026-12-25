@@ -273,8 +273,8 @@ async function tune(s, env) {
       on: window.Hourglass.breath.on
     };
   });
-  s.check('TUNE: the main screen has the same buttons (5 top, one of them hidden; 13 bottom, with Patterns); Tune has its row (17 in all, with Layered sand, Grain, the custom sand\'s colour, Fade out before the end, Sound in silent mode, Headphones, Show when it ends and Background)',
-          ui.top === 5 && ui.bottom === 13 && ui.rows === 17, JSON.stringify({ top: ui.top, bottom: ui.bottom, rows: ui.rows }));
+  s.check('TUNE: the main screen has the same buttons (5 top, one of them hidden; 13 bottom, with Patterns); Tune has its row (' + tuneSheet.ROWS + ' in all: lib/tune.js)',
+          ui.top === 5 && ui.bottom === 13 && ui.rows === tuneSheet.ROWS, JSON.stringify({ top: ui.top, bottom: ui.bottom, rows: ui.rows }));
   s.check('TUNE: "Breathing pace" is the first row of the Time tab\'s "While it runs", its choice sits directly under it, then Full Zen',
           ui.tab === 'Time' && ui.group === 'While it runs' && ui.before === '(first)' && ui.then === 'breath-row' && ui.after === 'Full Zen' && ui.name === 'Breathing pace',
           ui.tab + ' / ' + ui.group + ': ' + ui.before + ' / ' + ui.name + ' / #' + ui.then + ' / ' + ui.after);

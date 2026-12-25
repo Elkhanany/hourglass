@@ -22,7 +22,7 @@
  *        and at the network through a route, also after a run, Tune, a theme, layered sand and a
  *        Reset; NOGPU's same route is the control), no engine, the CPU Sim is the sim; Tune offers
  *        no choice of sand (no row, switch or note for Real sand; Grain right after Layered sand;
- *        17 rows, with Headphones and At rest), the colophon followed by the version line at the Sand tab's foot, and nothing
+ *        as many rows as lib/tune.js's ROWS), the colophon followed by the version line at the Sand tab's foot, and nothing
  *        else after the colophon but the ways to the About sheet and to "How it works" (no line, no "Copy a report", nothing by any other name); Grain
  *        and Real motion's crack sentence shown.
  *  NOGPU Real sand on, the real engine, in this Chromium (navigator.gpu, but no adapter): the
@@ -470,10 +470,10 @@ async function testOff(s, env) {
           !document.getElementById('fallback-why') && !document.getElementById('realsand-report') && window.__sandFoot().length === 0, foot: window.__sandFoot(),
         rows: document.querySelectorAll('#sheet-settings .row').length };
     });
-    // (until 1.22.0 the row "Real sand", a switch, sat here between Layered sand and Grain; Tune had 16 rows then, and has again from 1.23.0, with Headphones; 17 with At rest)
+    // (until 1.22.0 the row "Real sand", a switch, sat here between Layered sand and Grain)
     s.check('OFF: Tune offers no choice of sand: no row, switch or note for Real sand, no row that names Real sand or the classic sand; Grain and its choices right after Layered sand; ' +
-            'at the Sand tab\'s foot the colophon and then the version line, and nothing else after the colophon but the ways to the About sheet and to "How it works" (no line for the classic sand standing in, from 1.22.1, nor anything by any other name); Tune has 17 rows (the Sand tab\'s Light, the Sound tab\'s four, the Time tab\'s Show when it ends and the Glass tab\'s Background among them)',
-            !ui.switch && !ui.row && !ui.note && !ui.named && ui.grainNext && ui.footClear && ui.rows === 17, JSON.stringify(ui));
+            'at the Sand tab\'s foot the colophon and then the version line, and nothing else after the colophon but the ways to the About sheet and to "How it works" (no line for the classic sand standing in, from 1.22.1, nor anything by any other name); Tune has ' + tune.ROWS + ' rows (lib/tune.js)',
+            !ui.switch && !ui.row && !ui.note && !ui.named && ui.grainNext && ui.footClear && ui.rows === tune.ROWS, JSON.stringify(ui));
     s.check('OFF: the hidden switch off (the tests\' classic sand, state off): nothing after the Sand tab\'s colophon but the version line (no line); Grain shown with its note, and Real motion\'s crack sentence; no "Copy a report" link',
             st.dstate === 'off' && !st.shown && st.reason === '' && st.grainShown && st.crackShown &&
             st.grainNote === 'Finer sand is more grains, and more work for the phone' && st.report === null,

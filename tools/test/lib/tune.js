@@ -11,12 +11,16 @@
  * tabs (the app before them: app-tune-trace --base and app-upgrade run such trees) is driven
  * the same way: the sheet opened, the control scrolled to.
  *
+ * ROWS is how many rows (.row) Tune has: one number for the six suites that count them, so a
+ * row added or taken away on purpose changes it here and nowhere else.
+ *
  *   var tune = require('./lib/tune.js');
  *   await tune.show(t, '#opt-tilt')           Tune open, the control's tab shown, the control in view
  *                                             -> { opened, tab } (what it had to do: tab is the tab's name, or null)
  *   await tune.tap(t, '#opt-tilt')            the same, then a finger on it (Playwright's tap)
  *   await tune.open(t), tune.close(t)         the Tune button, the close button; each waits for the sheet
  *   await tune.where(t, '#opt-tilt')          -> { found, inTune, open, panel, tab, name, shown }: nothing is touched
+ *   tune.ROWS                                 the rows Tune has
  *   await tune.tabs(t)                        -> the tabs as the page has them, each with its panel
  *   await tune.rest(t)                        the sheet has come to rest (it slides, and a tab may scroll)
  *   tune.pageSide                             the page's side (window.__tune), an init script: the browser
@@ -35,6 +39,8 @@
 'use strict';
 
 var SHEET = 'sheet-settings';
+/** The rows (.row) of Tune's four panels (app-regression, e2e-calm, app-breath, app-sequence, app-realsand and app-tune count them). */
+var ROWS = 17;
 
 function pageOf(t) { return t && t.page ? t.page : t; }
 function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
@@ -225,6 +231,6 @@ async function tap(t, sel, opts) {
 }
 
 module.exports = {
-  SHEET: SHEET, pageSide: pageSide, ready: ready,
+  SHEET: SHEET, ROWS: ROWS, pageSide: pageSide, ready: ready,
   where: where, tabs: tabs, isOpen: isOpen, rest: rest, open: open, close: close, show: show, tap: tap
 };
