@@ -176,6 +176,10 @@ var OLD_APP = { name: '9426982\'s app.js', route: oldApp };
 /** 84f5fe1's app.js in place of app.js: 1.25.0 before its fix round's timing fixes (TURN-REST to IDS). */
 var PRE = '84f5fe1';
 function preApp(env) { return OLDAPP.serveOld(env, PRE); }
+/** 84f5fe1's sound engine in place of today's, with an empty setDrift, which today's app.js calls at the launch and that engine had not (the app would not start, and no check would be asked). */
+function preAudio(env) {
+  return serveType(env, 'sound/audio.js', base.show(PRE, 'sound/audio.js') + '\nif (!HourglassAudio.prototype.setDrift) HourglassAudio.prototype.setDrift = function () {};\n');
+}
 var PRE_APP = { name: PRE + '\'s app.js', route: preApp };
 
 /* ---- page helpers -------------------------------------------------------------------------- */
@@ -2598,7 +2602,7 @@ async function oldAppCase(s, env) {
       { name: 'a fault: nothing made at a Start', route: fault([['    if (seq.rest) audio.prepareRest(true);\n', '']]), checks: ['start'] },
       { name: OLD_APP.name, route: OLD_APP.route, checks: ['row'] }]],
     ['birds', 'BIRDS', birdsMore, [
-      { name: PRE + '\'s sound/audio.js', route: function (env) { return serveType(env, 'sound/audio.js', base.show(PRE, 'sound/audio.js')); }, checks: ['launch', 'restored', 'audition', 'softer'] },
+      { name: PRE + '\'s sound/audio.js', route: preAudio, checks: ['launch', 'restored', 'audition', 'softer'] },
       { name: 'a fault: birds asked for before the engine was ready never made once it is (sound/audio.js)', route: faultIn('sound/audio.js', [['    else if (this._restSet) this.prepareRest(true);\n', '']]), checks: ['restored'] },
       { name: PRE_APP.name, route: PRE_APP.route, checks: ['audition', 'softer', 'level-row'] },
       { name: 'a fault: the audition\'s birds never let go (sound/audio.js)', route: faultIn('sound/audio.js', [['      if (self._birdPreview === pv && !self._restSet) self._birdsRelease();', '']]), checks: ['audition'] },
