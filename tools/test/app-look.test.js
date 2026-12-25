@@ -797,6 +797,34 @@ function chipOk(m) {
   };
 }
 
+/** Tune opened by the name and by its button; a sheet opened from it and closed, which brings Tune back; Tune closed: what has the focus. */
+async function chipBack(env, o) {
+  var t = await themePage(env, o, { sand: 'garnet', finish: 'copper' }), m = { errors: [] };
+  try {
+    for (var by of ['btn-theme', 'btn-settings']) {
+      for (var from of [['about', '#about-open', '#sheet-about'], ['how', '#how-open', '#sheet-how'], ['quick', '#quick button', '#sheet-custom']]) {
+        await t.page.tap('#' + by); await tune.rest(t); await sleep(120);
+        await tune.tap(t, from[1]); await sleep(700);
+        var there = await open(from[2]);
+        await t.page.tap(from[2] + ' .sheet-close'); await sleep(700); await tune.rest(t);
+        there = there && !(await open(from[2])) && (await open('#sheet-settings'));
+        await t.page.tap('#sheet-settings .sheet-close'); await sleep(700);
+        m[by + ' ' + from[0]] = (there ? '' : 'NOT THERE AND BACK, ') + (await t.eval(function () { return document.activeElement.id || document.activeElement.tagName; }));
+      }
+    }
+    m.errors = t.errors.slice();
+  } finally { await t.close(); }
+  return m;
+  function open(sel) { return t.eval(function (q) { return document.querySelector(q).classList.contains('open'); }, sel); }
+}
+function chipBackOk(m) {
+  function one(by, from) { var is = m[by + ' ' + from]; return { ok: is === by, detail: by + ', ' + from + ', closed: ' + is }; }
+  var b = ['about', 'how', 'quick'].map(function (f) { return one('btn-settings', f); });
+  return { about: one('btn-theme', 'about'), how: one('btn-theme', 'how'), quick: one('btn-theme', 'quick'),
+           button: { ok: b.every(function (x) { return x.ok; }), detail: b.map(function (x) { return x.detail; }).join('; ') },
+           errors: { ok: m.errors.length === 0, detail: m.errors.slice(0, 2).join(' | ') || 'none' } };
+}
+
 /** The day set, and the page told as a phone tells it (it comes to the front). */
 async function dayIs(t, y, mo, d, quiet) {
   await t.eval(function (a) { window.__setDay(a[0], a[1], a[2]); if (!a[3]) window.dispatchEvent(new Event('focus')); }, [y, mo, d, !!quiet]);
@@ -1595,6 +1623,16 @@ function fadeSandOk(m) {
       await control('CHIP: a copy that opens Tune where it was', 'themes', function () { return chip(env, app(swap("    chooseTab('sand');\n    openTune(btnTheme", '    openTune(btnTheme'))); }, chipOk);
       await control('CHIP: a copy that scrolls by scrollIntoView', 'page', function () { return chip(env, app(swap('tuneTo(head, chosen);        // (measured', 'head.scrollIntoView();        // (measured'))); }, chipOk);
       await control('CHIP: a copy whose name starts the glass anew', 'runs', function () { return chip(env, app(swap("    chooseTab('sand');\n    openTune(btnTheme", "    if (T.state === 'running') $('btn-reset').click();\n    chooseTab('sand');\n    openTune(btnTheme"))); }, chipOk);
+      var cb = chipBackOk(await chipBack(env));
+      s.check('CHIP: Tune opened by the name, About opened from it and closed, Tune closed: the focus is on the name', cb.about.ok, cb.about.detail);
+      s.check('CHIP: ... How it works in place of About: the same', cb.how.ok, cb.how.detail);
+      s.check('CHIP: ... a quick duration\'s dial in place of About: the same', cb.quick.ok, cb.quick.detail);
+      s.check('CHIP: ... and Tune opened by its own button: the focus is on that button, after each of the three', cb.button.ok, cb.button.detail);
+      s.check('CHIP: no page or console errors, there and back', cb.errors.ok, cb.errors.detail);
+      await control('CHIP: a copy that comes back from About as if its button had opened Tune', 'about', function () { return chipBack(env, app(swap('openSheet(sheetSettings, tuneOpener, aboutOpen);', 'openSheet(sheetSettings, btnSettings, aboutOpen);'))); }, chipBackOk);
+      await control('CHIP: a copy that comes back so from How it works', 'how', function () { return chipBack(env, app(swap('openSheet(sheetSettings, tuneOpener, howOpen);', 'openSheet(sheetSettings, btnSettings, howOpen);'))); }, chipBackOk);
+      await control('CHIP: a copy that comes back so from a quick duration\'s dial', 'quick', function () { return chipBack(env, app(swap('openSheet(sheetSettings, tuneOpener, back);', 'openSheet(sheetSettings, btnSettings, back);'))); }, chipBackOk);
+      await control('CHIP: a copy that takes the name for Tune\'s opener every time', 'button', function () { return chipBack(env, app(swap('    tuneOpener = opener;\n', '    tuneOpener = btnTheme;\n'))); }, chipBackOk);
     }
     if (wanted('names')) {
       var nm = namesOk(await names(env));
