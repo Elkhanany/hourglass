@@ -912,16 +912,16 @@ html[data-look="light"] .about-body:focus-visible, html[data-look="light"] .abou
 .well::-webkit-color-swatch-wrapper { padding: 0; }
 .well::-webkit-color-swatch { border: 0; border-radius: 50%; }
 .well::-moz-color-swatch { border: 0; border-radius: 50%; }
-/* The finishes: six caps, six a row (three on the narrowest phones), and the ten awareness frames, five a row */
-.sub-head { margin: 2px 2px 8px; font-size: 12.5px; color: var(--ink-3); }
-.finishes { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; }
-@media (max-width: 339px) { .finishes { grid-template-columns: repeat(3, 1fr); } }
+/* Frame: None and six caps, four a row, and the ten awareness frames, five a row (four on the narrowest phones) */
+.finishes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
 @media (min-width: 340px) { .finishes.five { grid-template-columns: repeat(5, 1fr); } }
 .finishes button { padding: 10px 0 8px; gap: 7px; }
 .cap {
   width: 34px; height: 13px; border-radius: 4px;
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12), 0 3px 8px rgba(0, 0, 0, 0.45);
 }
+/* None: an empty outline */
+.cap-none { box-shadow: inset 0 0 0 1px var(--ink-3); }
 /* each the caps' own three tones (sand/sands.js THEMES[...].cap: hi, mid, lo) */
 .cap-walnut { background: linear-gradient(180deg, rgb(112, 70, 42), rgb(70, 41, 23) 55%, rgb(30, 17, 9)); }
 .cap-brass { background: linear-gradient(180deg, rgb(196, 170, 108), rgb(136, 110, 58) 55%, rgb(58, 44, 18)); }
@@ -1037,9 +1037,10 @@ html[data-look="light"] .about-body:focus-visible, html[data-look="light"] .abou
 }
 
 /* Shape (the Glass tab): the shape looked at, large, beside the shapes Tune offers, three a row,
-   each drawn at one scale; a tap only looks, "Use this shape" keeps it (app.js: showShapes) */
+   each drawn at one scale; a tap only looks, the button under it keeps it (app.js: showShapes) */
 .shape-pick { display: grid; grid-template-columns: 31% 1fr; gap: 8px; align-items: start; }
 .shape-preview {
+  align-self: stretch;                       /* (as tall as the shapes beside it, whether its button is there or not) */
   display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 4px;
   padding: 10px 4px 10px; border-radius: 20px;
   background: var(--raise); box-shadow: inset 0 0 0 1px var(--hair);
@@ -1053,8 +1054,6 @@ html[data-look="light"] .about-body:focus-visible, html[data-look="light"] .abou
   transition: background 0.2s, color 0.2s, transform 0.12s;
 }
 .shape-use:active { transform: scale(0.97); }
-.shape-use[data-state="in-use"] { background: transparent; color: var(--ink-3); box-shadow: inset 0 0 0 1px var(--hair); cursor: default; }
-.shape-use[data-state="in-use"]:active { transform: none; }
 .shapes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; align-content: start; }
 .shapes button {
   display: flex; flex-direction: column; align-items: center; gap: 2px;
@@ -1118,7 +1117,6 @@ html[data-look="light"] .about-body:focus-visible, html[data-look="light"] .abou
 #balance .slider-row { margin: 0 4px; }
 #balance-open { margin-top: 10px; }
 #ambfade-rows { margin-top: 10px; }
-.rows .sub .sub-head { margin-top: 0; }
 input[type="range"] {
   -webkit-appearance: none; appearance: none;
   width: 100%; height: 30px; margin: 0; background: transparent; touch-action: pan-y;
@@ -1175,6 +1173,7 @@ input[type="range"]::-moz-range-thumb {
 #tilt-crack { display: inline; }      /* Real motion's crack sentence: the classic sand's alone (app.js showReal) */
 /* a choice that belongs to the switch above it (the breathing pattern) */
 .rows .sub { padding: 0 12px 12px; }
+#frame-sub { padding-top: 12px; }       /* (the first thing on its card) */
 .rows .sub + .row { box-shadow: inset 0 1px 0 var(--hair); }
 .rows .sub i { font-style: normal; font-size: 0.92em; font-variant-numeric: tabular-nums; color: var(--ink-3); margin-left: 2px; }
 /* ... in the chosen button, whose ground is the lightest in the dark look, four fifths of the button's own ink (the third ink is under 4.5 to 1 there) */
@@ -1503,9 +1502,9 @@ html[data-theme="white"] .act.primary {
 html[data-theme="white"] .pill[aria-checked="true"], html[data-theme="white"] .pill[aria-pressed="true"] {
   box-shadow: inset 0 0 0 1px var(--edge-ring), inset 0 1px 0 rgba(255, 255, 255, 0.4), inset 0 -6px 10px rgba(0, 0, 0, 0.10);
 }
-/* ... and the sheets' buttons filled with the accent: the dial's Set (its own list after the ring), Use this shape, Try again */
+/* ... and the sheets' buttons filled with the accent: the dial's Set (its own list after the ring), the shape's, Try again */
 html[data-theme="white"] .cta { box-shadow: inset 0 0 0 1px var(--edge-ring), inset 0 1px 0 rgba(255, 255, 255, 0.4), inset 0 -8px 16px rgba(0, 0, 0, 0.10); }
-html[data-theme="white"] .shape-use:not([data-state="in-use"]), html[data-theme="white"] .engine-act.primary { box-shadow: inset 0 0 0 1px var(--edge-ring); }
+html[data-theme="white"] .shape-use, html[data-theme="white"] .engine-act.primary { box-shadow: inset 0 0 0 1px var(--edge-ring); }
 html[data-look="light"] .chip .swatch { box-shadow: 0 0 0 1px rgba(40, 32, 20, 0.18); }
 html[data-look="light"] #scrim { background: rgba(40, 34, 26, 0.28); }
 html[data-look="light"] #scrim.light { background: rgba(40, 34, 26, 0.08); }
@@ -1521,6 +1520,7 @@ html[data-look="light"] .sands [aria-checked="true"], html[data-look="light"] .f
 }
 html[data-look="light"] .orb { box-shadow: inset 0 -6px 10px rgba(0, 0, 0, 0.30), inset 0 0 0 1px rgba(40, 32, 20, 0.16), 0 3px 8px rgba(60, 46, 28, 0.22); }
 html[data-look="light"] .cap { box-shadow: inset 0 0 0 1px rgba(40, 32, 20, 0.14), 0 2px 6px rgba(60, 46, 28, 0.22); }
+html[data-look="light"] .cap-none { box-shadow: inset 0 0 0 1px var(--ink-3); }
 html[data-look="light"] .themes [aria-checked="true"], html[data-look="light"] .shapes button[aria-checked="true"] { box-shadow: inset 0 0 0 1.5px var(--accent-text); }
 html[data-look="light"] .shapes button.in-use b::after { background: var(--accent-text); }
 html[data-look="light"] .shape-art .bore { fill: rgba(31, 29, 26, 0.04); stroke: rgba(31, 29, 26, 0.62); }
@@ -1625,6 +1625,7 @@ html.look-fade .cap {
   box-shadow: inset 0 0 0 1px color-mix(in srgb, rgba(255, 255, 255, 0.12), rgba(40, 32, 20, 0.14) var(--lp)),
     0 calc(3px - 1px * var(--lk)) calc(8px - 2px * var(--lk)) color-mix(in srgb, rgba(0, 0, 0, 0.45), rgba(60, 46, 28, 0.22) var(--lp));
 }
+html.look-fade .cap-none { box-shadow: inset 0 0 0 1px var(--ink-3); }
 html.look-fade .themes [aria-checked="true"], html.look-fade .shapes button[aria-checked="true"], html.look-fade #quick button.lit { box-shadow: inset 0 0 0 1.5px var(--accent-text); }
 html.look-fade .shapes button.in-use b::after { background: var(--accent-text); }
 html.look-fade .shape-art .bore { fill: color-mix(in srgb, rgba(236, 231, 223, 0.05), rgba(31, 29, 26, 0.04) var(--lp)); stroke: color-mix(in srgb, rgba(236, 231, 223, 0.62), rgba(31, 29, 26, 0.62) var(--lp)); }

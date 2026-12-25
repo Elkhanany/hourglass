@@ -2936,8 +2936,8 @@
       right = hudBottom.getBoundingClientRect().left;
       if (right - left < 120) { left = 0; right = vw; }
     } else {
-      top = hudTop.getBoundingClientRect().bottom + (settings.frame ? 6 : 14);
-      bottom = hudBottom.querySelector('.panel').getBoundingClientRect().top - (settings.frame ? 12 : 18);
+      top = hudTop.getBoundingClientRect().bottom + (renderer.frame ? 6 : 14);
+      bottom = hudBottom.querySelector('.panel').getBoundingClientRect().top - (renderer.frame ? 12 : 18);
     }
     // room when the controls are dimmed: the whole screen
     var safe = safeInsets();
@@ -3216,7 +3216,7 @@
     if (s.durationMs !== T.durationMs) return false;   // a different glass
     var was = typeof s.shape === 'string' ? s.shape : 'classic';   // (a session saved before the shapes: the classic glass)
     if (was !== glassShape()) {
-      // The same time in another shape (Tune's "Use this shape"): the sand is counted anew, as a
+      // The same time in another shape (the button in Tune's Glass tab): the sand is counted anew, as a
       // share of what each glass holds when full for this time, so that sand added with + Sand
       // keeps its share; the pace is scaled with it, so the time left is what it was. A crack
       // belongs to the other glass.
@@ -3689,7 +3689,8 @@
   // P.FINISHES) are chosen apart. settings.theme, the material of releases before 1.14.0,
   // follows the sand while it is one of the six themes. While an awareness theme is on, the sand
   // and the finish in the glass are the theme's (sandId, finishId) and those settings keep the
-  // person's own.
+  // person's own. Whether there is a frame at all is settings.frame; a theme always has one
+  // (frameShown), and what is saved stays the person's own under it too.
   function own(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
   var awareShown = '';               // the awareness theme in the glass: an id of P.AWARENESS, '' none ("The awareness themes", below)
   var awareEnded = false;            // one was just ended by hand: None is brought into view on the cards' line as it is shown chosen
@@ -3703,6 +3704,20 @@
   /** The sand and the finish in the glass: the awareness theme's while one is on, else the person's own. */
   function sandId() { return awareShown ? P.AWARENESS[awareShown].sand : settings.sand; }
   function finishId() { return awareShown ? P.AWARENESS[awareShown].finish : settings.finish; }
+  /** Whether the glass wears a frame: always under an awareness theme, else as the person chose. */
+  function frameShown() { return !!awareShown || settings.frame; }
+  /** What Tune's Frame shows chosen: 'none', or the finish in the glass. (None is the page's own word: no record of P.FINISHES.) */
+  function frameChoice() { return frameShown() ? finishId() : 'none'; }
+  var frameAsked = settings.frame;   // the frame the renderer has, or is about to have behind the fade
+  /** The frame comes or goes, behind the fade, if it is not as it was last asked for. */
+  function showFrame() {
+    if (frameShown() === frameAsked) return;
+    frameAsked = frameShown();
+    softSwap('frame', function () {
+      renderer.setFrame(frameAsked);
+      layout();                                        // the bare glass can sit larger
+    });
+  }
   /** The sand in use, as the renderer is asked for it: an id, or the custom colour { h, s, l }. */
   function sandAsked() {
     var id = sandId();
@@ -3754,12 +3769,11 @@
     if (orb) orb.style.background = c ? customOrb(c) : '';
     if ($('sandcolor-rows')) $('sandcolor-rows').hidden = sandId() !== 'custom';
     if (well && c && !live) well.value = hexOf(P.customSand.clamp(c.h, c.s, c.l));   // (the colour really used, not the one asked)
-    checkOne('#finishes [data-finish]', 'finish', finishId());
+    checkOne('#finishes [data-finish]', 'finish', frameChoice());
     holdFold('aware-open', P.AWARE_ORDER.indexOf(sandId()) >= 0);
-    holdFold('aware-frames-open', P.AWARE_FINISHES.indexOf(finishId()) >= 0);
+    holdFold('aware-frames-open', frameShown() && P.AWARE_FINISHES.indexOf(finishId()) >= 0);
     showThemes();
     if (awareEnded) { awareEnded = false; themeChosenInView(); }   // (sideways only: nothing under a finger moves)
-    showFinishRow();
     shapeSand(rec);
   }
   /** The custom sand's swatch in its colour c, as the style sheet draws the others. */
@@ -3767,8 +3781,6 @@
     var o = P.customSand(c.h, c.s, c.l).ui.orb;
     return 'radial-gradient(circle at 32% 26%, rgba(255, 255, 255, 0.6), transparent 29%), linear-gradient(160deg, ' + o[0] + ', ' + o[1] + ' 55%, ' + o[2] + ')';
   }
-  /** The finish is chosen only while there is a frame to wear it. */
-  function showFinishRow() { if ($('finish-sub')) $('finish-sub').hidden = !settings.frame; }
   /*
    * The folds. The awareness sands, the awareness frames and the Sound tab's three levels (Balance)
    * come folded under one row each (index.html: .fold, whose aria-controls names the group): the
@@ -3827,12 +3839,14 @@
     showSand();
     if (soft) softSwap('look', function () { lookToRenderer(false); });
     else { softDrop('look'); lookToRenderer(false); }
+    showFrame();                                       // (after the look: a theme that comes or goes may bring a frame or take it)
     dirty = true;
   }
   /**
    * Choose the sand: an id of P.SANDS, a colour { h, s, l } (a custom sand; the colour
    * really used is P.customSand.clamp of it), or 'custom' for the custom sand made last.
-   * The frame keeps its finish; an awareness theme ends (ownLook). Anything else is no sand
+   * The frame keeps its finish; an awareness theme ends (ownLook), and someone who has no frame of
+   * their own (None) has the bare glass again. Anything else is no sand
    * and changes nothing, nor does the sand the theme that is on has in the glass already.
    */
   function setSand(v, soft) {
@@ -3876,11 +3890,22 @@
       dirty = true;
     });
   }
-  /** Choose the frame's finish: an id of P.FINISHES. The sand stays; an awareness theme ends (ownLook). */
+  /**
+   * Choose the frame: a finish, an id of P.FINISHES, which puts the frame on, or 'none', which takes
+   * it off and keeps the finish for the next time. The sand stays; an awareness theme ends (ownLook).
+   */
   function setFinish(id, soft) {
+    if (id === 'none') {
+      if (!frameShown()) return;
+      ownLook();
+      settings.frame = false; save();
+      showSand();
+      showFrame();
+      return;
+    }
     if (typeof id !== 'string' || !own(P.FINISHES, id) || (awareShown && id === finishId())) return;
     ownLook();
-    settings.finish = id;
+    settings.frame = true; settings.finish = id;
     lookChosen(soft);
   }
   /**
@@ -3931,7 +3956,10 @@
    *    opened on another day, the glass still has its look (the session's `aware`).
    *  - The cards themselves (This month's words, the marks "this month", the order) follow the day under
    *    None and a theme chosen by hand too: as Tune opens, and as the app comes back with Tune open.
-   *  - Dark or light, and whether there is a frame at all, are not a theme's.
+   *  - A theme always has its frame. Someone who chose None sees it while the theme is on, and has the
+   *    bare glass back with the card None, in a month without a theme, or with a sand changed by hand:
+   *    settings.frame is written by a tap on None or on a finish alone (and by the reset link).
+   *  - Dark or light is not a theme's.
    */
   var themesEl = $('themes'), awareTimer = 0;
   var THEME_PEEK = 24;               // px of the next card left in view beside a card brought into view
@@ -3940,7 +3968,7 @@
     if (settings.aware === 'month') return P.awarenessOn(date);
     return typeof settings.aware === 'string' && own(P.AWARENESS, settings.aware) ? settings.aware : '';
   }
-  /** What is in the glass is the person's own from here: a theme on is ended, its sand and frame kept as they stand. */
+  /** What is in the glass is the person's own from here: a theme on is ended, its sand and finish kept as they stand (settings.frame is left alone: showFrame). */
   function ownLook() {
     if (!awareShown) return;
     settings.sand = sandId(); settings.finish = finishId();
@@ -3965,6 +3993,7 @@
     showSand();                                        // (nothing to save: the card chosen is the same)
     if (fresh) { softDrop('look'); lookToRenderer(false); }
     else softSwap('look', function () { lookToRenderer(false); });
+    showFrame();                                       // (behind the fade even in a sweep: the frame changes the size of the glass)
     dirty = true;
   }
   /** A card: its swatch, its name, and a line of words under it. */
@@ -4436,7 +4465,7 @@
   var sheetFocus = 0;                                  // the timer that gives an opening sheet the focus
   /**
    * `focusOn`: where the focus goes instead of the close button (Tune open again after the reload
-   * of "Use this shape": no tap came first, so a button given the focus would wear its ring).
+   * after another shape is used: no tap came first, so a button given the focus would wear its ring).
    */
   function openSheet(el, opener, focusOn) {
     if (sheetOpen === el) return;
@@ -4844,17 +4873,6 @@
     showRestSound();
     buzz(8);
   });
-  function swapFrame() {
-    softSwap('frame', function () {
-      renderer.setFrame(settings.frame);
-      layout();                                        // the bare glass can sit larger
-    });
-  }
-  $('opt-frame').addEventListener('change', function (e) {
-    settings.frame = e.target.checked; save();
-    showFinishRow();
-    swapFrame();
-  });
   // Layered sand: the sand in the glass is laid in strata where it lies (or
   // goes back to one tone), behind the same slow cross-fade as a new material.
   function swapLayers() {
@@ -4875,7 +4893,7 @@
     app.classList.toggle('zen-full', settings.zenFull);
   });
   /*
-   * The page loaded again by itself. Two things do it: "Use this shape", and
+   * The page loaded again by itself. Two things do it: another shape used, and
    * the sand engine's "Try again". The session is saved first, so a glass that runs goes on.
    * `open`, when given, is kept in sessionStorage's hourglass.openNow for the new launch (Boot:
    * the tab of Tune, or the sand engine's view, open again at once). The glass fades (the class
@@ -4906,7 +4924,8 @@
    * Shape (the Glass tab): the shapes Tune offers, each drawn small at one scale (a wide glass
    * shows wide, a small one small), and the one looked at drawn large beside them. A tap on a
    * shape only shows it there: nothing is saved and the glass behind stays as it is, so the
-   * shapes can be compared one after another. "Use this shape" keeps it: another shape is
+   * shapes can be compared one after another. While it is another than the one in use, a button
+   * under it ("Use Lozenge") keeps it: another shape is
    * another lattice, so the session is saved (with this glass's shape
    * and what it holds when full, so that the time left is kept in the new glass), the glass
    * fades and the page is built afresh; Tune comes back open on this tab.
@@ -4976,7 +4995,7 @@
     var sd = (rec || sandRecord()).sand;
     if (sd) panel.style.setProperty('--shape-sand', 'hsl(' + (Math.round(sd.h * 10) / 10) + ', ' + (Math.round(sd.s * 1000) / 10) + '%, ' + (Math.round(sd.l * 1000) / 10) + '%)');
   }
-  /** The shape looked at, the one in use, and the button that keeps it, as they stand. */
+  /** The shape looked at, the one in use, and the button that keeps it (none for the one in use), as they stand. */
   function showShapes() {
     if (!shapesEl) return;
     var inUse = glassShape(), bs = shapesEl.querySelectorAll('[data-shape]');
@@ -4989,10 +5008,8 @@
     }
     if ($('shape-big').getAttribute('data-shape') !== shapeLooked) { drawShape($('shape-big'), shapeLooked); $('shape-big').setAttribute('data-shape', shapeLooked); }
     $('shape-name').textContent = P.SHAPES[shapeLooked].name;
-    var used = shapeLooked === inUse;
-    shapeUse.dataset.state = used ? 'in-use' : 'use';
-    shapeUse.textContent = used ? 'In use' : 'Use this shape';
-    shapeUse.setAttribute('aria-disabled', used ? 'true' : 'false');
+    shapeUse.hidden = shapeLooked === inUse;
+    $('shape-use-text').textContent = 'Use ' + P.SHAPES[shapeLooked].name;   // (into its span: the button's own text would take the iPhone's label out of it, hapticMount)
   }
   /** Tune opened: it shows the glass in use. */
   function lookAtShapeInUse() { shapeLooked = glassShape(); showShapes(); }
@@ -5120,7 +5137,8 @@
     if (themeWas || cardWas !== settings.aware || was.theme !== settings.theme || was.sand !== settings.sand || was.finish !== settings.finish) {
       showSand(); softSwap('look', function () { lookToRenderer(false); });     // (the custom colour is kept for its swatch)
     }
-    if (was.frame !== settings.frame) { $('opt-frame').checked = settings.frame; showFinishRow(); swapFrame(); }
+    if (was.frame !== settings.frame) showSand();
+    showFrame();
     if (was.layers !== settings.layers) { $('opt-layers').checked = settings.layers; swapLayers(); }
     if (was.background !== settings.background) showLook();       // (faded, as any change of look)
     // the sound (nothing is auditioned, and the bowl is not rung)
@@ -6674,7 +6692,6 @@
   audio.setCracked(crackState());                      // a cracked glass rings dull from the start
   app.classList.toggle('zen-full', settings.zenFull);
   $('opt-ends').checked = settings.endsAt;
-  $('opt-frame').checked = settings.frame;
   $('opt-layers').checked = settings.layers;
   $('opt-zen').checked = settings.zenFull;
   $('opt-haptics').checked = settings.haptics;
@@ -6698,6 +6715,8 @@
   showLook(true);                                     // the background (index.html has put it on the page already): never faded
   renderer._prepareLooks();                           // (both looks' glass made now, so that a change of look compiles nothing)
   renderer.prepareSun();                              // (the sunlit sand's tables made now, not in the first frames)
+  frameAsked = frameShown();                          // (a theme has a frame whatever is saved: known once the session has said which)
+  if (renderer.frame !== frameAsked) renderer.setFrame(frameAsked);
   zoom.style.transition = 'none';                     // arrive in place, not shrinking from the Zen size
   layout();
   void zoom.offsetWidth;
@@ -6705,7 +6724,7 @@
   // (a glass restored running has started: its sound comes in gently once it is heard, as at a Start)
   if (restored && T.state === 'running') soundBegins(false);
   setState(restored ? T.state : 'idle');
-  // Back from "Use this shape" (its 'hourglass.openNow' names the tab): Tune is open again on the
+  // Back from a shape used (its 'hourglass.openNow' names the tab): Tune is open again on the
   // Glass tab at once, with no slide.
   if (reopen === 'glass') {
     showTab('glass');
@@ -6728,7 +6747,7 @@
    * The dark opening (settings design 5.3, a decision of the design): while Real sand starts, the veil
    * waits up to 1 s more for the engine's first frame, so that most launches open on Real sand;
    * then, or at once if the engine is slower (the classic sand shows meanwhile), it fades up as
-   * ever. A reload that should open at once (a later "Use this shape") sets sessionStorage
+   * ever. A reload that should open at once (another shape used) sets sessionStorage
    * 'hourglass.openNow' before it reloads, and is not held.
    */
   function holdVeil(t0) {

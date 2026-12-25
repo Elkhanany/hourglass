@@ -278,30 +278,27 @@
       <!-- Glass: its shape, and the frame round it -->
       <div id="panel-glass" class="tab-panel" role="tabpanel" aria-labelledby="tab-glass" data-tab="glass" hidden>
         <!-- The shapes (app.js fills #shapes from glass/shapes.js's SHAPE_ORDER, the shapes Tune offers, before the
-             page is labelled for the iPhone's tick). A tap on one only shows it here; "Use this shape" builds it. -->
+             page is labelled for the iPhone's tick). A tap on one only shows it here; the button, there for any but the one in use, builds it. Its words go
+             into the span, never into the button: the iPhone's label lies in the button. -->
         <h3>Shape</h3>
         <div class="shape-pick">
           <div id="shape-preview" class="shape-preview">
             <svg id="shape-big" class="shape-art" aria-hidden="true"></svg>
             <b id="shape-name">Classic</b>
-            <button id="shape-use" class="shape-use" type="button" data-state="in-use" aria-disabled="true">In use</button>
+            <button id="shape-use" class="shape-use" type="button" hidden><span id="shape-use-text">Use Classic</span></button>
           </div>
           <div id="shapes" class="shapes" role="radiogroup" aria-label="Glass shape"></div>
         </div>
         <p class="note shape-note">Using a shape builds the glass anew; the time keeps running.</p>
-        <h3>Frame</h3>
+        <h3 id="frame-head">Frame</h3>
         <div class="rows rows-single">
-          <label class="row" for="opt-frame">
-            <span><b>Show the frame</b><small>Turned posts and caps around the glass</small></span>
-            <input id="opt-frame" class="switch" type="checkbox" role="switch" checked>
-          </label>
-          <!-- the finish of the caps and posts, chosen apart from the sand (hidden while the frame is off) -->
-          <div class="sub" id="finish-sub">
-            <p class="sub-head" id="finish-head">Finish</p>
-            <!-- one group of radios in two: the six, then the awareness finishes (a band of the colour inlaid in one of
+          <!-- no frame at all, or the finish of its caps and posts, chosen apart from the sand -->
+          <div class="sub" id="frame-sub">
+            <!-- one group of radios in two: None and the six, then the awareness finishes (a band of the colour inlaid in one of
                  the six), folded as the awareness sands are -->
-            <div id="finishes" role="radiogroup" aria-labelledby="finish-head">
+            <div id="finishes" role="radiogroup" aria-labelledby="frame-head">
               <div class="finishes">
+                <button type="button" role="radio" aria-checked="false" data-finish="none" aria-label="None: the glass alone"><span class="cap cap-none" aria-hidden="true"></span><span class="nm">None</span></button>
                 <button type="button" role="radio" aria-checked="true" data-finish="walnut"><span class="cap cap-walnut" aria-hidden="true"></span><span class="nm">Walnut</span></button>
                 <button type="button" role="radio" aria-checked="false" data-finish="brass"><span class="cap cap-brass" aria-hidden="true"></span><span class="nm">Brass</span></button>
                 <button type="button" role="radio" aria-checked="false" data-finish="silver"><span class="cap cap-silver" aria-hidden="true"></span><span class="nm">Silver</span></button>
