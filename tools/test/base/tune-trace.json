@@ -1,5 +1,5 @@
 {
-  "from": "65fffd6ddfc631b78bb7fe4c76c49baf977cc3fa",
+  "from": "d3c69a6be07f3b294697079a6696ca4a81accdae",
   "what": "What every control that changes a setting saves, calls on the engines and buzzes, in order: in its own tap (now) and after it (later) (tools/test/lib/trace.js)",
   "controls": [
     {
@@ -1244,15 +1244,20 @@
       "later": []
     },
     {
-      "name": "sand, by the chip in the top bar: the next one",
+      "name": "Tune closed, for the name in the top bar",
+      "now": [
+        ["audio.unlock"]
+      ],
+      "later": []
+    },
+    {
+      "name": "the sand's name in the top bar: Tune, at the sands",
       "now": [
         ["audio.unlock"],
-        ["save",{"theme":"volcanic","sand":"volcanic"}],
+        ["save",{"tuneTab":"sand"}],
         ["buzz",8]
       ],
-      "later": [
-        ["renderer.setLook",{"sand":"volcanic","material":"sahara"}]
-      ]
+      "later": []
     },
     {
       "name": "duration: 10 minutes (a pill)",
@@ -1374,7 +1379,7 @@
         ["renderer.prepareSun"],
         ["renderer.layout"],
         ["save",{}],
-        ["renderer.setLook",{"sand":"volcanic","material":"sahara"}],
+        ["renderer.setTheme","sahara"],
         ["remove","hourglass.session.v1"]
       ]
     },
@@ -1429,7 +1434,7 @@
         ["renderer.prepareSun"],
         ["renderer.layout"],
         ["save",{}],
-        ["renderer.setLook",{"sand":"volcanic","material":"sahara"}],
+        ["renderer.setTheme","sahara"],
         ["remove","hourglass.session.v1"]
       ]
     },
@@ -1484,6 +1489,17 @@
         ["audio.unlock"]
       ],
       "later": []
+    },
+    {
+      "name": "sand: volcanic, for the reset to put back",
+      "now": [
+        ["audio.unlock"],
+        ["save",{"theme":"volcanic","sand":"volcanic"}],
+        ["buzz",8]
+      ],
+      "later": [
+        ["renderer.setLook",{"sand":"volcanic","material":"sahara"}]
+      ]
     },
     {
       "name": "the look and sound reset: the first tap",
