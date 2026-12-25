@@ -124,12 +124,12 @@ What the page does with it:
   The same value is on the page's handle as `window.Hourglass.native`, for
   a look in the inspector and for the tests.
 - Bundled, these read or go otherwise than in a browser:
-  - **The version line**, at the foot of Tune's Sand tab, is the page's
-    own release (`index.html`'s `hourglass-version`) and `build`, and
-    nothing more: "Version 1.26.0 · build 42". No service worker is asked:
-    the files are the bundle's, and there is no offline copy to compare
-    with. `version` is not shown. Only its words change: the line is the
-    button it is in a browser (from 1.26.0), and a tap on it opens the
+  - **The version line**, in the About sheet (at the foot of Tune's Sand tab
+    to 1.27.0), is the page's own release (`index.html`'s `hourglass-version`)
+    and `build`, and nothing more: "Version 1.26.0 · build 42". No service
+    worker is asked: the files are the bundle's, and there is no offline copy
+    to compare with. `version` is not shown. Only its words change: the line
+    is the button it is in a browser (from 1.26.0), and a tap on it opens the
     sand engine's view, "Sand engine", which says which sand runs and why.
   - **The note of a page that could not start** (a file missing from the
     bundle, or one that would not load) reads "Hourglass could not start.
@@ -333,9 +333,9 @@ that same end itself (5.5) may leave it out.
 | `look` | string | `"dark"` or `"light"`: the look the page is in |
 | `background` | string | the page's colour as `#rrggbb`: `"#0b0c0e"` dark, `"#f3f0ea"` light |
 
-Sent at the launch, and once at each change: the moon button, Tune's
-choice, the system's own setting where the page follows it, 7:00 and 19:00
-with Daytime. Never twice for the same look.
+Sent at the launch, and once at each change: the moon button, Tune's choice,
+the system's own setting where the page follows it (*Match phone*), also one
+that changed while the page was away. Never twice for the same look.
 
 What the shell may assume: the page paints the whole screen, the safe
 areas too. `look` is for what the shell itself draws around or over it:
@@ -350,12 +350,14 @@ the status bar's ink, and the colour behind the web view.
 The keys are the records of `app/settings.js`: 51 of them in 1.26.0, the
 last `hintTips`, the page's own note that the first launch's tips were
 shown; 52 in 1.27.0, the last `aware`, the awareness themes' card that is
-chosen ([Architecture](../architecture.md) lists them). The shell keeps the text
-and hands it back, unchanged, as `HourglassNative.settings` at the next
-launch (section 3), where the page uses it if it has lost its own. The
-shell may read a key from it (today's reads `chime`, `muted`, `volume` and
-`bowlLevel`, to know whether the bowl would be heard); it never
-changes it, and it never writes the page's storage.
+chosen; 54 in 1.28.0, the last two `hintMatch` and `hintAwake`, the page's own
+notes that two sentences were said ([Architecture](../architecture.md) lists
+them). The shell keeps the text and hands it back, unchanged, as
+`HourglassNative.settings` at the next launch (section 3), where the page uses
+it if it has lost its own. The shell may read a key from it (today's reads
+`chime`, `muted`, `volume` and `bowlLevel`, to know whether the bowl would be
+heard; *Silent* under *When time is up* is `chime` false, or a `bowlLevel` of
+0); it never changes it, and it never writes the page's storage.
 
 When it is sent: after a save that was written to the page's storage, and
 only then (a save the storage refused is not told, so the shell's copy
@@ -372,13 +374,14 @@ was lost, from the shell.
 
 ### 4.5 The page loads itself again
 
-The page calls `location.reload()` in three places, each at something the
+The page calls `location.reload()` in two places, each at something the
 person did, the running glass saved first:
 
-- another **Grain** in Tune (the classic sand's; hidden while Real sand
-  runs);
-- **Use this shape** in Tune's Glass tab;
+- the button that builds another shape in Tune's Glass tab (**Use Lozenge**,
+  by the shape's name);
 - **Try again** in Sand engine, after a start of Real sand that failed.
+
+(To 1.27.0 there was a third, another **Grain** in Tune.)
 
 Before it does, the page sends what it held back of the `session` and the
 `settings` (from 1.26.1), in the turn of the tap. The load begins 320 ms
@@ -433,10 +436,11 @@ event comes late or not at all, and both together do no harm.
 
 ### 5.2 `cameBack()`
 
-The app is on the screen again. The page does what it does when the
-browser tells it that it is shown: the clock catches up (an end that
-passed meanwhile is found now), Daytime's look is looked at again, the
-screen is kept awake again, and the sound is asked to run again.
+The app is on the screen again. The page does what it does when the browser
+tells it that it is shown: the clock catches up (an end that passed meanwhile
+is found now), the phone's light or dark setting is looked at again where the
+page follows it (*Match phone*), the screen is kept awake again, and the sound
+is asked to run again.
 
 Call it when the app becomes active. If an end was signalled while it was
 away, call `endSignalled` first (5.5).
@@ -481,9 +485,9 @@ The page takes `at` and the end it finds to be the same end when they are
 within 2 s of each other. For that end, and no other:
 
 - if the page has not found the end yet (the usual case: the page did not
-  run while the phone was locked), then, when it does, the glass is
-  `done` as ever, but the page asks for no bowl, begins no rings (Tune's
-  **Rings**) and sends no `buzz`;
+  run while the phone was locked), then, when it does, the glass is `done` as
+  ever, but the page asks for no bowl, begins no rings (**3 times** or **Until
+  a tap** under Tune's **When time is up**) and sends no `buzz`;
 - if the page has found it already (it ran once more before the call
   came), the bowl it asked for is stopped, a bowl still to ring because
   the sound was stopped is not rung, and the rings are ended. The end's
@@ -552,14 +556,16 @@ Said plainly, so that nobody builds on it:
   The support address is to be added to its words once there is one: the
   place is marked `SUPPORT ADDRESS` in `app.js`'s `updating()` and in the
   last lines of `index.html`, which hold the same words.
-- **Only the wordings of section 3 follow from the native mode object.**
-  The rows about motion, about headphones and about Zen read as in a
-  browser.
+- **Only the wordings of section 3 follow from the native mode object**, and
+  two more: *Silent*'s note in Tune, which names the notification beside the
+  bowl, and the paragraph on the screen in How it works, which ends with the
+  notification. The rows about motion, about headphones and about Zen read as
+  in a browser.
 - **Only the end of the glass can be signalled.** A phase end of a
   sequence that the shell signalled is not told to the page: back within
   10 s of it, the page still rings its soft bowl.
-- **Rings stay the page's.** A bowl that rings again (Tune's **Rings**) is
-  rung only by the page, in view. The shell signals an end once.
+- **Rings stay the page's.** A bowl that rings again (**3 times**, **Until a
+  tap**) is rung only by the page, in view. The shell signals an end once.
 - **Keeping the screen awake** is the page's own wake lock. There is no
   message for it.
 - **No word from the page that it has started, or could not.** The first
@@ -587,11 +593,11 @@ something dead in it, and no word of it:
   the person taps **Try again** there.
 - **The page's own reloads are allowed**, and `sessionStorage` lives
   through them (4.5).
-- **The one outside link opens in the system browser.** It is the
-  source's address in About and licences, an `https:` link with
-  `target="_blank"`. A web view opens no new window by itself: the shell
-  is asked for one (`WKUIDelegate`), opens the address in the system
-  browser and gives no window. The page never leaves the app.
+- **The one outside link opens in the system browser.** It is the source's
+  address in the About sheet, an `https:` link with `target="_blank"`. A web
+  view opens no new window by itself: the shell is asked for one
+  (`WKUIDelegate`), opens the address in the system browser and gives no
+  window. The page never leaves the app.
 - **The safe areas, whenever they come.** The page lays its glass out
   between the bars. The bars keep clear of the safe areas
   (`env(safe-area-inset-*)`) by the style sheet alone. A web view may give
@@ -635,10 +641,12 @@ These are open until a shell runs on a phone:
   settings the shell kept back. `loadAgain()` in `app.js` sends what is
   held back before the page loads itself again, and `safeMoved()` measures
   the glass again when the safe areas change.
-- What asks `bundled()`: `versionLine()`, the pre-flight's `updating()`,
-  the worker's registration, and for the sand engine's view `engineWord()`,
-  `engineAgain()` and `loadAgain()` (the page's own reload), in `app.js`; the
-  last lines of `index.html` have a test of their own.
+- What asks `bundled()`: `versionLine()`, *Silent*'s note (`#rings-note`) and
+  the end of How it works' paragraph on the screen (`#how-screen`), the
+  pre-flight's `updating()`, the worker's registration, and for the sand
+  engine's view `engineWord()`, `engineAgain()` and `loadAgain()` (the page's
+  own reload), in `app.js`; the last lines of `index.html` have a test of
+  their own.
 - `tools/test/app-bridge.test.js`: the stub and the checks, each with a
   copy of the page that must fail it; its `reload` group is the page's own
   reload with a save held back, and its `tips` group a new install in the
