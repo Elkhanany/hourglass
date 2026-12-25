@@ -39,7 +39,7 @@
  *              Haptics off, at most one in 50 ms, never the page's own vibration, and on an
  *              iPhone's shape no switch laid over the controls; every message of the contract's
  *              form
- *   reload     the page's own reload (another Grain, tapped within a second of another save): the
+ *   reload     the page's own reload (another shape used, within a second of another save): the
  *              settings held back are told in the tap's turn, before the page hides, and once; the
  *              text is the one the new page reads and tells first
  *   tips       a new install in the shell (nothing saved), where the first launch's four tips
@@ -836,7 +836,8 @@ async function reloadCase(env, routes) {
     var a = await t.eval(function (key) {
       document.getElementById('opt-ends').click();                                        // told at once
       var first = localStorage.getItem(key), n0 = JSON.parse(sessionStorage.getItem('__kept')).length;
-      document.querySelector('#grains [data-grain="1"]').click();                         // saved within the second, and the page loads itself again
+      document.querySelector('#shapes [data-shape="delta"]').click();                     // (only looked at: nothing saved)
+      document.getElementById('shape-use').click();                                       // saved within the second, and the page loads itself again
       return { first: first, second: localStorage.getItem(key), n0: n0, n1: JSON.parse(sessionStorage.getItem('__kept')).length };
     }, KEY);
     var came = await until(t, function () { return sessionStorage.getItem('__loads') === '2' && !!window.Hourglass; }, null, 8000);
@@ -845,9 +846,9 @@ async function reloadCase(env, routes) {
     var old = kept.filter(function (k) { return k[0] === 1; }).map(function (k) { return k[1]; }), hid = old.indexOf('pagehide'), next = kept.filter(function (k) { return k[0] === 2; });
     var told = old.map(function (x, i) { return x === a.second ? i : -1; }).filter(function (i) { return i >= 0; });
     var says = 'loaded again ' + came + '; in the tap\'s turn ' + (a.n1 - a.n0) + '; told at ' + j(told) + ' of ' + old.length + ', pagehide at ' + hid + '; the new page told ' + next.length;
-    out.held = res('RELOAD: a setting saved within a second of another, by the tap that makes the page load itself again (another Grain): the text held back is told in that turn, before the page hides, and exactly once; and it is the text the new page starts from',
-      came && a.first !== a.second && JSON.parse(a.second).grain === 1 && old[a.n0 - 1] === a.first && a.n1 === a.n0 + 1 && hid > 0 && told.length === 1 && told[0] < hid &&
-      next.length > 0 && next[0][1] !== 'pagehide' && JSON.parse(next[0][1]).grain === 1 && t.errors.length === 0,
+    out.held = res('RELOAD: a setting saved within a second of another, by the tap that makes the page load itself again (another shape used): the text held back is told in that turn, before the page hides, and exactly once; and it is the text the new page starts from',
+      came && a.first !== a.second && JSON.parse(a.first).shape !== 'delta' && JSON.parse(a.second).shape === 'delta' && old[a.n0 - 1] === a.first && a.n1 === a.n0 + 1 && hid > 0 && told.length === 1 && told[0] < hid &&
+      next.length > 0 && next[0][1] !== 'pagehide' && JSON.parse(next[0][1]).shape === 'delta' && t.errors.length === 0,
       says + ' ' + t.errors.join(' | '));
   } finally { await t.close(); }
   return out;

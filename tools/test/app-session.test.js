@@ -10,7 +10,7 @@
  *    a plain launch before it, the control, picks the running glass up.
  *  - Launched at "./?t=300", the preset is applied once and ?t= leaves the
  *    address: a running glass is kept, with its time, through the browser's
- *    reload and the app's own for "Use this shape" and Grain (Real sand's switch,
+ *    reload and the app's own for "Use this shape" (Real sand's switch,
  *    whose reload was a third, went in 1.22.0), and
  *    a duration picked after the launch is kept (a pill, then a reload). The
  *    control: a copy of app.js that leaves ?t= in the address loses them.
@@ -167,10 +167,10 @@ var KEPT = [
         document.getElementById('shape-use').click();
       });
     } },
-  { name: 'another Grain', how: function (t) {
+  { name: 'two shapes looked at and the second used (Florence)', how: function (t) {
       return t.eval(function () {
-        var bs = document.querySelectorAll('#grains [data-grain]');
-        for (var i = 0; i < bs.length; i++) if (bs[i].getAttribute('aria-checked') !== 'true') { bs[i].click(); return; }
+        ['delta', 'florence'].forEach(function (id) { document.querySelector('#shapes [data-shape="' + id + '"]').click(); });
+        document.getElementById('shape-use').click();
       });
     } },
   { name: 'the 15-minute pill after the launch, then the browser\'s reload', pick: 15, how: function (t) { return t.page.reload(); } }
