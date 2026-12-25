@@ -6,28 +6,26 @@
  * (lib/seed.js), so a case seeds realSand: true to have it, or rawStorage for exactly what it gives
  * ({}: a first launch). From 1.22.1 the line at the Sand tab's foot that said the sand was drawn
  * without the graphics chip on this device, and why (with "Copy a report" after a failure), is gone
- * in every state, and each case finds nothing after the tab's colophon but the version line,
- * whatever it might be called. (Under the version line stand the way to the About sheet, the
- * button "About and licences", and the way to "How it works", the button of that name. They say
- * nothing of which sand runs and are passed by wherever a case says "nothing but the version
- * line"; with any other words either would be found: stubs/page-init.js.)
- * What says which sand runs in Tune itself is the colophon's "on the graphics
+ * in every state, and each case finds nothing more in the Sand tab after Layered sand's rows, nor
+ * in the first block of the About sheet beside its four own lines (from 1.28.0 the colophon and the
+ * version line stand there), whatever it might be called: stubs/page-init.js.
+ * What says which sand runs on the page is the colophon's "on the graphics
  * chip", only while Real sand runs, and a takeover's toast. The
  * state of Real sand, and the reason given with it, are read from the report (realSandReport(),
  * what ?debug=sand copies); the fallback itself is as it was. The version line is a button: it
  * opens the sand engine's view, which says the state and the reason in words (VIEW, below),
- * and which is no line at the tab's foot.
+ * and which is no line there.
  *
  *  OFF   the hidden switch off: nothing under realsand/ is requested (by the page's own record,
  *        and at the network through a route, also after a run, Tune, a theme, layered sand and a
  *        Reset; NOGPU's same route is the control), no engine, the CPU Sim is the sim; Tune offers
  *        no choice of sand (no row, switch or note for Real sand; Layered sand the last of its rows;
- *        as many rows as lib/tune.js's ROWS), the colophon followed by the version line at the Sand tab's foot, and nothing
- *        else after the colophon but the ways to the About sheet and to "How it works" (no line, no "Copy a report", nothing by any other name); Real
+ *        as many rows as lib/tune.js's ROWS), and the tab ends with it; in About's first block the version line and the colophon, and nothing
+ *        else that speaks of a sand but what the version line opens (no line, no "Copy a report", nothing by any other name); Real
  *        motion's crack sentence shown.
  *  NOGPU Real sand on, the real engine, in this Chromium (navigator.gpu, but no adapter): the
  *        engine is loaded, does not start: "na", "Needs WebGPU (iOS 26 or later)" (in the report),
- *        and nothing after the Sand tab's colophon but the version line; the setting stays on and
+ *        and nothing more in the Sand tab or in About's first block; the setting stays on and
  *        the user agent is kept; the CPU sand runs, no errors.
  *  MOCK  Real sand on, the real adapter (realsand/app-sand.mjs) with a mock GPU whose neck is
  *        the valve test's plant (stubs/realsand-mock-boot.mjs, served as realsand/boot.mjs):
@@ -100,7 +98,7 @@
  *  ASLEEP the GPU sand asleep is drawn again after a theme, the screen turned and back, and the
  *        Frame switch, in #c-sand's box; a layout that changes nothing does not touch #c-gpu.
  *  QUIET the engine ready in the middle of a Flip takes over only once the turn is over; without
- *        ?debug=sand nothing follows the Sand tab's colophon but the version line while it runs.
+ *        ?debug=sand nothing more stands in the Sand tab or in About's first block while it runs.
  *
  *  SOUNDS the bed heard when the glass is moved, in every state (design 8). The mock engine says
  *        what its sand does (stubs/realsand-mock-boot.mjs: __mockEnv.feeds, the frame record as the
@@ -163,12 +161,12 @@
  *        time. The control (appWithout: stateAfterSwap as it was before the rule): the same turns
  *        end the waiting glass at the first and run it at the second, and its points cross.
  *
- *  COLOPHON the Sand tab's colophon says which sand runs also while Tune stays open as the sand
+ *  COLOPHON the About sheet's colophon says which sand runs also while the sheet stays open as the sand
  *        changes hands (1.22.1): opened at a launch while the classic sand stands in (a slow start),
  *        its grains, no "graphics chip", then Real sand's points "on the graphics chip" once it has
  *        taken over; opened on Real sand, the chip lost: the classic sand's grains at once, and the
  *        points "on the graphics chip" again once rebuilt. The control (appWithout: the handover
- *        not writing it, as up to 1.22.1): it keeps what it said as Tune opened.
+ *        not writing it, as up to 1.22.1): it keeps what it said as the sheet opened.
  *
  *  Some controls are app.js with one thing undone (appWithout), served in its place: the check
  *  that thing answers must fail on it.
@@ -184,7 +182,7 @@
  *        the look the page opened in.
  *  VIEW  the sand engine's view (a sheet, "Sand engine"), which the version line opens: the line
  *        is a button, named for a screen reader by its words and "Sand engine"; the view takes
- *        Tune's place and gives it back, the focus on the version line. It says which sand runs
+ *        the About sheet's place and gives it back, the focus on the version line, and About gives Tune back. It says which sand runs
  *        and why in the states on (the mock engine), na (the real engine, no adapter here),
  *        failed (the mock engine's self-test), gaveup (three failed starts saved), starting (a
  *        slow start), off, updating (an engine of another build) and paused (no adapter where
@@ -217,10 +215,10 @@ var sleep = H.sleep;
 var KEY = 'hourglass.settings.v1';
 var PLANT = fs.readFileSync(path.join(__dirname, 'lib', 'realsand-plant.js'), 'utf8');
 var MOCK = fs.readFileSync(path.join(__dirname, 'stubs', 'realsand-mock-boot.mjs'), 'utf8');
-// From 1.22.1 nothing follows the Sand tab's colophon but the version line, in any state (until
+// From 1.22.1 no line on the page says that the classic sand stands in, in any state (until
 // then a line there said "The sand is drawn without the graphics chip on this device." and why,
 // with "Copy a report" after a failure). The checks look for anything there, whatever it is called
-// or says (stubs/page-init.js __sandFoot), and for the old line's ids and words anywhere in the tab.
+// or says in the Sand tab and in About's first block (stubs/page-init.js __sandFoot), and for the old line's ids and words anywhere in either.
 // What still shows which sand runs: the colophon's "on the graphics chip", only while Real sand
 // runs, and a takeover's toast. The state of Real sand and the reason given with it (app.js
 // showReal) are the report's: Hourglass.realSandReport(), what ?debug=sand copies.
@@ -371,7 +369,7 @@ function loseNow(t, why, reason) {
       var sim = Hg.sim;
       return { before: before, cpu: sim instanceof window.HourglassPhysics.Sim, top: sim.nTop, total: sim.total, rem: Hg.timer.rem,
         tick: Hg.timer.lastTick, real: document.getElementById('app').classList.contains('real'),
-        reason: JSON.parse(window.Hourglass.realSandReport()).why, rstate: JSON.parse(window.Hourglass.realSandReport()).state, said: !!(document.getElementById('fallback-line') || document.getElementById('fallback-why') || document.getElementById('realsand-report')) || /without the graphics chip|Copy a report/.test(document.getElementById('panel-sand').textContent) || window.__sandFoot().length > 0, toasts: window.__toasts.slice() };
+        reason: JSON.parse(window.Hourglass.realSandReport()).why, rstate: JSON.parse(window.Hourglass.realSandReport()).state, said: !!(document.getElementById('fallback-line') || document.getElementById('fallback-why') || document.getElementById('realsand-report')) || /without the graphics chip|Copy a report/.test(window.__sandWords()) || window.__sandFoot().length > 0, toasts: window.__toasts.slice() };
     });
   }, [why, reason || 'unknown']);
 }
@@ -393,11 +391,11 @@ function untouched(L) {
 function state(t) {
   return t.eval(function () {
     var Hg = window.Hourglass, s = JSON.parse(localStorage.getItem('hourglass.settings.v1') || '{}');
-    var gpu = document.getElementById('c-gpu'), rep = JSON.parse(Hg.realSandReport()), panel = document.getElementById('panel-sand');
-    // (shown: anything after the Sand tab's colophon but the version line (foot: what it is), or the old line's words or link anywhere in the tab, in any state)
+    var gpu = document.getElementById('c-gpu'), rep = JSON.parse(Hg.realSandReport());
+    // (shown: anything more in the Sand tab or in About's first block (foot: what it is), or the old line's words or link anywhere in either, in any state)
     return { reason: rep.why, rstate: rep.state, dstate: rep.state,
       shown: !!(document.getElementById('fallback-line') || document.getElementById('fallback-why') || document.getElementById('realsand-report')) ||
-        /without the graphics chip|Copy a report/.test(panel.textContent) || window.__sandFoot().length > 0, foot: window.__sandFoot(),
+        /without the graphics chip|Copy a report/.test(window.__sandWords()) || window.__sandFoot().length > 0, foot: window.__sandFoot(),
       noSwitch: !document.getElementById('opt-realsand') && !document.getElementById('realsand-row'),
       setting: s.realSand, fails: s.realSandFails, why: s.realSandWhy, na: s.realSandNa, naAt: s.realSandNaAt, build: s.realSandBuild, v: s.v, ua: navigator.userAgent,
       crackShown: !document.getElementById('tilt-crack').hidden, engine: !!Hg.realSand,
@@ -460,20 +458,20 @@ async function testOff(s, env) {
     s.check('OFF: nothing under realsand/ is requested, no engine, the CPU Sim is the sim, no #c-gpu',
             st.requested.length === 0 && !st.engine && st.cpu && !st.gpu && !st.real && !st.setting, JSON.stringify(st));
     var ui = await t.eval(function () {
-      var layers = document.getElementById('opt-layers').closest('.row'), next = layers.nextElementSibling, foot = document.querySelector('#panel-sand > p.colophon');
+      var layers = document.getElementById('opt-layers').closest('.row'), next = layers.nextElementSibling, foot = document.querySelector('#sheet-about [data-block="app"] > p.colophon');
       var words = Array.prototype.map.call(document.querySelectorAll('#sheet-settings .row b, #sheet-settings .row small'), function (e) { return e.textContent; }).join(' | ');
       return { switch: !!document.getElementById('opt-realsand'), row: !!document.getElementById('realsand-row'), note: !!document.getElementById('realsand-note'),
         named: /real sand|classic sand/i.test(words),
         layersLast: !next && layers.parentNode.id === 'rows-sand', old: document.querySelectorAll('#grain-row, #grains, #light-row, #lights').length,
-        footClear: !!foot && foot.nextElementSibling === document.getElementById('version-line') && !document.getElementById('fallback-line') &&
+        footClear: !!foot && !foot.nextElementSibling && !document.querySelector('#panel-sand .colophon, #panel-sand .quiet-link') && !document.getElementById('fallback-line') &&
           !document.getElementById('fallback-why') && !document.getElementById('realsand-report') && window.__sandFoot().length === 0, foot: window.__sandFoot(),
         rows: document.querySelectorAll('#sheet-settings .row').length };
     });
     // (until 1.22.0 the row "Real sand", a switch, sat here after Layered sand; until 1.27.0 Grain and Light did)
     s.check('OFF: Tune offers no choice of sand: no row, switch or note for Real sand, no row that names Real sand or the classic sand; Layered sand is the last of its rows, with no Grain and no Light after it; ' +
-            'at the Sand tab\'s foot the colophon and then the version line, and nothing else after the colophon but the ways to the About sheet and to "How it works" (no line for the classic sand standing in, from 1.22.1, nor anything by any other name); Tune has ' + tune.ROWS + ' rows (lib/tune.js)',
+            'the Sand tab ends there, and in About\'s first block stand the version line, what it opens and the colophon, and nothing else (no line for the classic sand standing in, from 1.22.1, nor anything by any other name); Tune has ' + tune.ROWS + ' rows (lib/tune.js)',
             !ui.switch && !ui.row && !ui.note && !ui.named && ui.layersLast && ui.old === 0 && ui.footClear && ui.rows === tune.ROWS, JSON.stringify(ui));
-    s.check('OFF: the hidden switch off (the tests\' classic sand, state off): nothing after the Sand tab\'s colophon but the version line (no line); Real motion\'s crack sentence shown; no "Copy a report" link',
+    s.check('OFF: the hidden switch off (the tests\' classic sand, state off): nothing more in the Sand tab or in About\'s first block (no line); Real motion\'s crack sentence shown; no "Copy a report" link',
             st.dstate === 'off' && !st.shown && st.reason === '' && st.crackShown && st.report === null,
             JSON.stringify([st.dstate, st.shown, st.reason, st.crackShown, st.report]));
     // the glass run, Tune opened, a theme and layered sand chosen, a Reset: still nothing of the engine
@@ -502,7 +500,7 @@ async function testNoGpu(s, env) {
     s.check('NOGPU: the engine is loaded (boot.mjs and its modules, seen by the page and at the network) and does not start: this Chromium has no adapter',
             st.requested.indexOf('/realsand/boot.mjs') >= 0 && st.requested.indexOf('/realsand/app-sand.mjs') >= 0 && !st.engine &&
             net.hits.indexOf('/realsand/boot.mjs') >= 0 && net.hits.indexOf('/realsand/app-sand.mjs') >= 0, st.requested.length + ' requested, ' + net.hits.length + ' at the network');
-    s.check('NOGPU: the classic sand stands in (state na, "Needs WebGPU (iOS 26 or later)" in the report), and nothing at the Sand tab\'s foot says so (the sand engine\'s view does: VIEW): nothing after the Sand tab\'s colophon but the version line, no line, no report link (it said so until 1.22.1)',
+    s.check('NOGPU: the classic sand stands in (state na, "Needs WebGPU (iOS 26 or later)" in the report), and nothing at the Sand tab\'s foot says so (the sand engine\'s view does: VIEW): nothing more in the Sand tab or in About\'s first block, no line, no report link (it said so until 1.22.1)',
             st.dstate === 'na' && !st.shown && st.reason === 'Needs WebGPU (iOS 26 or later)' && st.report === null && st.cpu, JSON.stringify(st));
     s.check('NOGPU: the setting is never written off: it stays on, this browser\'s user agent is kept (realSandNa), no failure counted; the crack sentence shown',
             st.setting === true && st.na === st.ua && !!st.ua && !st.fails && st.why === 'Needs WebGPU (iOS 26 or later)' && st.crackShown,
@@ -536,7 +534,7 @@ async function testMock(s, env) {
             h.parent === 'rotor' && h.prev === 'c-sand' && h.box && h.gpuOpacity === '1' && h.sandOpacity === '0' && h.bloomOpacity === '0', JSON.stringify(h));
     s.check('HANDOVER: the CPU Sim was the sim first; the monitor hooked the GPU sand when it took over; the counts carried over',
             h.hooks === 2 && h.total === h.want && h.top === h.total, JSON.stringify({ hooks: h.hooks, total: h.total, top: h.top, want: h.want }));
-    s.check('HANDOVER: nothing after the Sand tab\'s colophon but the version line (no line, no "Copy a report"); Real motion\'s crack sentence is hidden (the classic sand\'s alone)',
+    s.check('HANDOVER: nothing more in the Sand tab or in About\'s first block (no line, no "Copy a report"); Real motion\'s crack sentence is hidden (the classic sand\'s alone)',
             st.reason === '' && !st.shown && st.report === null && !st.crackShown, JSON.stringify([st.reason, st.shown, st.report, st.crackShown]));
 
     /* ---- END: a 10 s glass ---------------------------------------------- */
@@ -737,12 +735,12 @@ async function testMock(s, env) {
         cpu = Hg.sim;
         return { before: before, cpu: cpu instanceof window.HourglassPhysics.Sim, top: cpu.nTop, total: cpu.total, rem: Hg.timer.rem, tick: Hg.timer.lastTick,
           real: document.getElementById('app').classList.contains('real'), toast: document.getElementById('toast').textContent,
-          reason: JSON.parse(window.Hourglass.realSandReport()).why, rstate: JSON.parse(window.Hourglass.realSandReport()).state, said: !!(document.getElementById('fallback-line') || document.getElementById('fallback-why') || document.getElementById('realsand-report')) || /without the graphics chip|Copy a report/.test(document.getElementById('panel-sand').textContent) || window.__sandFoot().length > 0, hooks0: __mon.hooks };
+          reason: JSON.parse(window.Hourglass.realSandReport()).why, rstate: JSON.parse(window.Hourglass.realSandReport()).state, said: !!(document.getElementById('fallback-line') || document.getElementById('fallback-why') || document.getElementById('realsand-report')) || /without the graphics chip|Copy a report/.test(window.__sandWords()) || window.__sandFoot().length > 0, hooks0: __mon.hooks };
       });
     });
     s.check('LOSS: the CPU Sim is the sim in the same frame, at the ledger\'s counts; the clock untouched; #c-sand back',
             L.cpu && !L.real && L.top === L.before.top && L.total === L.before.total && L.rem === L.before.rem && L.tick === L.before.tick, JSON.stringify(L));
-    s.check('LOSS: the toast says Real sand paused: the graphics chip was reset; the report says lost, for that, and nothing after the Sand tab\'s colophon but the version line',
+    s.check('LOSS: the toast says Real sand paused: the graphics chip was reset; the report says lost, for that, and nothing more in the Sand tab or in About\'s first block',
             L.toast === 'Real sand paused: the graphics chip was reset' && L.rstate === 'lost' && L.reason === 'the graphics chip was reset' && !L.said, JSON.stringify([L.toast, L.rstate, L.reason, L.said]));
     // (and the monitor has looked since: it hooks a new sim at its next frame. From 1.23.1 the
     // rebuild waits the session's 30 s, where it waited 2 s: this 10 s glass ends on the classic sand meanwhile)
@@ -778,7 +776,7 @@ async function testFail(s, env) {
   try {
     await waitFor(t, function () { return /^(failed|gaveup)$/.test(JSON.parse(window.Hourglass.realSandReport()).state); }, 15000);
     var st = await state(t);
-    s.check('FAIL: a start failure of the second kind: the CPU sand, no engine or canvas left, the setting kept, the report says why ("failed": its self-test failed), and nothing at the Sand tab\'s foot says so (the sand engine\'s view does: VIEW): nothing after the Sand tab\'s colophon but the version line (no line, no "Copy a report")',
+    s.check('FAIL: a start failure of the second kind: the CPU sand, no engine or canvas left, the setting kept, the report says why ("failed": its self-test failed), and nothing at the Sand tab\'s foot says so (the sand engine\'s view does: VIEW): nothing more in the Sand tab or in About\'s first block (no line, no "Copy a report")',
             st.cpu && !st.engine && !st.gpu && !st.real && st.setting === true && st.fails === 1 && st.dstate === 'failed' &&
             st.reason === 'its self-test failed' && !st.shown && st.report === null && st.crackShown, JSON.stringify(st));
     for (var i = 0; i < 2; i++) {
@@ -786,7 +784,7 @@ async function testFail(s, env) {
       await waitFor(t, function () { return /^(failed|gaveup)$/.test(JSON.parse(window.Hourglass.realSandReport()).state); }, 15000);
     }
     st = await state(t);
-    s.check('FAIL: three launches in a row: "gaveup" (it did not start 3 times: its self-test failed), the setting still kept, nothing after the Sand tab\'s colophon but the version line',
+    s.check('FAIL: three launches in a row: "gaveup" (it did not start 3 times: its self-test failed), the setting still kept, nothing more in the Sand tab or in About\'s first block',
             st.fails === 3 && st.setting === true && st.dstate === 'gaveup' && st.reason === 'its self-test failed' && !st.shown, JSON.stringify(st));
     await t.reload();
     await sleep(1500);
@@ -795,7 +793,7 @@ async function testFail(s, env) {
             st.reason === 'its self-test failed', JSON.stringify(st));
     // (until 1.22.0 the switch turned off and on cleared the count; there is none now: another engine
     // build clears it, BUILD below. Until 1.22.1 a line at the Sand tab's foot said so, with "Copy a report")
-    s.check('FAIL: ... nothing after the Sand tab\'s colophon but the version line (no line, no "Copy a report"), and nothing offers a switch to turn: no switch, no row for Real sand',
+    s.check('FAIL: ... nothing more in the Sand tab or in About\'s first block (no line, no "Copy a report"), and nothing offers a switch to turn: no switch, no row for Real sand',
             !st.shown && st.report === null && st.noSwitch && st.setting === true && st.fails === 3, JSON.stringify({ shown: st.shown, report: st.report, noSwitch: st.noSwitch }));
     await H.invariants(s, t, 'FAIL');
   } finally { await t.close(); }
@@ -839,7 +837,7 @@ async function testStamp(s, env) {
     await waitFor(t, function () { return JSON.parse(window.Hourglass.realSandReport()).state === 'updating'; }, 15000);
     await sleep(500);
     var st = await state(t);
-    s.check('STAMP: a build stamp other than app.js\'s: "updating" (nothing after the Sand tab\'s colophon but the version line), the CPU sand, no engine, the setting kept, no failure counted',
+    s.check('STAMP: a build stamp other than app.js\'s: "updating" (nothing more in the Sand tab or in About\'s first block), the CPU sand, no engine, the setting kept, no failure counted',
             st.dstate === 'updating' && st.reason === '' && !st.shown && st.report === null && st.cpu && !st.engine && !st.gpu && st.setting === true && !st.fails, JSON.stringify(st));
     await H.invariants(s, t, 'STAMP');
   } finally { await t.close(); }
@@ -873,13 +871,13 @@ async function testSlow(s, env) {
     var mid = await t.eval(function () {
       var Hg = window.Hourglass, cg = document.getElementById('c-gpu'), rs = Hg.realSand;
       var st = JSON.parse(localStorage.getItem('hourglass.settings.v1') || '{}');
-      return { reason: JSON.parse(window.Hourglass.realSandReport()).why, rstate: JSON.parse(window.Hourglass.realSandReport()).state, said: !!(document.getElementById('fallback-line') || document.getElementById('fallback-why') || document.getElementById('realsand-report')) || /without the graphics chip|Copy a report/.test(document.getElementById('panel-sand').textContent) || window.__sandFoot().length > 0, cpu: Hg.sim instanceof window.HourglassPhysics.Sim,
+      return { reason: JSON.parse(window.Hourglass.realSandReport()).why, rstate: JSON.parse(window.Hourglass.realSandReport()).state, said: !!(document.getElementById('fallback-line') || document.getElementById('fallback-why') || document.getElementById('realsand-report')) || /without the graphics chip|Copy a report/.test(window.__sandWords()) || window.__sandFoot().length > 0, cpu: Hg.sim instanceof window.HourglassPhysics.Sim,
         engine: !!rs, starts: window.__mockEnv.starts, ready: !!(rs && rs.ready), real: document.getElementById('app').classList.contains('real'),
         sand: getComputedStyle(document.getElementById('c-sand')).opacity, gpu: cg ? getComputedStyle(cg).opacity : 'none',
         veil: +getComputedStyle(document.getElementById('veil')).opacity, state: Hg.timer.state, top: Hg.sim.nTop, total: Hg.sim.total,
         fails: st.realSandFails | 0 };
     });
-    s.check('SLOW: 2.5 s into a 4 s start: the CPU sand is the sim, shown, and running (grains through the neck); "starting", nothing after the Sand tab\'s colophon but the version line; the engine not ready',
+    s.check('SLOW: 2.5 s into a 4 s start: the CPU sand is the sim, shown, and running (grains through the neck); "starting", nothing more in the Sand tab or in About\'s first block; the engine not ready',
             mid.cpu && mid.engine && mid.starts === 1 && !mid.ready && !mid.real && mid.sand === '1' && (mid.gpu === 'none' || mid.gpu === '0') &&
             mid.state === 'running' && mid.top < mid.total && mid.reason === '' && !mid.said && mid.rstate === 'starting', JSON.stringify(mid));
     var op = await t.eval(function () { return window.__open; });
@@ -979,12 +977,12 @@ async function testWake(s, env) {
     // web app cannot open (its own storage, its own address): a browser tab at the app's address can
     var lk = await t.eval(function () {
       var got = window.Hourglass.realSandReport();
-      return { link: !!document.getElementById('realsand-report'), said: !!(document.getElementById('fallback-line') || document.getElementById('fallback-why') || document.getElementById('realsand-report')) || /without the graphics chip|Copy a report/.test(document.getElementById('panel-sand').textContent) || window.__sandFoot().length > 0, report: got };
+      return { link: !!document.getElementById('realsand-report'), said: !!(document.getElementById('fallback-line') || document.getElementById('fallback-why') || document.getElementById('realsand-report')) || /without the graphics chip|Copy a report/.test(window.__sandWords()) || window.__sandFoot().length > 0, report: got };
     });
     var got = null;
     try { got = lk && lk.report ? JSON.parse(lk.report) : null; } catch (e) { got = null; }
     var gs = got && got.stats, gf = gs && gs.fall && gs.fall.log && gs.fall.log[0];
-    s.check('WAKE: while the GPU sand runs nothing after the Sand tab\'s colophon but the version line (no line, no "Copy a report"); the report (realSandReport, what ?debug=sand copies) holds the start-up times and the stream\'s first fall',
+    s.check('WAKE: while the GPU sand runs nothing more in the Sand tab or in About\'s first block (no line, no "Copy a report"); the report (realSandReport, what ?debug=sand copies) holds the start-up times and the stream\'s first fall',
             !!lk && !lk.link && !lk.said && !!gs && gs.times && gs.times.pipelines >= 0 &&
             gs.times.firstFrame > 0 && gs.times.glass >= 0 && !!gf && gf.s >= 0 && gf.wall >= 0 && got.setting === true && got.live === true && got.state === 'on',
             JSON.stringify({ link: lk && lk.link, said: lk && lk.said, times: gs && gs.times, fall: gf }));
@@ -1044,10 +1042,10 @@ async function testLife(s, env) {
     await waitLive(t, 8000);
     var A2 = await t.eval(function () {
       var Hg = window.Hourglass, st = Hg.realSand.stats();
-      return { reason: JSON.parse(window.Hourglass.realSandReport()).why, said: !!(document.getElementById('fallback-line') || document.getElementById('fallback-why') || document.getElementById('realsand-report')) || /without the graphics chip|Copy a report/.test(document.getElementById('panel-sand').textContent) || window.__sandFoot().length > 0, rstate: JSON.parse(window.Hourglass.realSandReport()).state, toasts: window.__toasts.slice(), rebuilds: st.n.rebuilds, losses: st.n.losses,
+      return { reason: JSON.parse(window.Hourglass.realSandReport()).why, said: !!(document.getElementById('fallback-line') || document.getElementById('fallback-why') || document.getElementById('realsand-report')) || /without the graphics chip|Copy a report/.test(window.__sandWords()) || window.__sandFoot().length > 0, rstate: JSON.parse(window.Hourglass.realSandReport()).state, toasts: window.__toasts.slice(), rebuilds: st.n.rebuilds, losses: st.n.losses,
         devices: window.__mockEnv.devices, creates: window.__mockEnv.creates, run: Hg.timer.state };
     });
-    s.check('LIFE: ... silently (no toast, "starting", nothing after the Sand tab\'s colophon but the version line); rebuilt only once the page is back, and the GPU sand takes over again: "On"',
+    s.check('LIFE: ... silently (no toast, "starting", nothing more in the Sand tab or in About\'s first block); rebuilt only once the page is back, and the GPU sand takes over again: "On"',
             A.reason === '' && !A.said && A.rstate === 'starting' && A.toasts.length === 0 && A2.toasts.length === 0 && !hiddenNow.live && hiddenNow.rebuilds === 0 &&
             A2.rstate === 'on' && A2.rebuilds === 1 && A2.losses === 1 && A2.devices === 2 && A2.creates === 1 && A2.run === 'running',
             JSON.stringify({ lost: [A.rstate, A.reason], hidden: hiddenNow, back: A2 }));
@@ -1056,9 +1054,9 @@ async function testLife(s, env) {
     var B = await loseNow(t, 'mock: the graphics chip was reset');
     var tB = Date.now();
     await waitLive(t, 45000);
-    var B2 = await t.eval(function () { var st = window.Hourglass.realSand.stats(); return { reason: JSON.parse(window.Hourglass.realSandReport()).why, said: !!(document.getElementById('fallback-line') || document.getElementById('fallback-why') || document.getElementById('realsand-report')) || /without the graphics chip|Copy a report/.test(document.getElementById('panel-sand').textContent) || window.__sandFoot().length > 0, rstate: JSON.parse(window.Hourglass.realSandReport()).state, rebuilds: st.n.rebuilds, losses: st.n.losses }; });
+    var B2 = await t.eval(function () { var st = window.Hourglass.realSand.stats(); return { reason: JSON.parse(window.Hourglass.realSandReport()).why, said: !!(document.getElementById('fallback-line') || document.getElementById('fallback-why') || document.getElementById('realsand-report')) || /without the graphics chip|Copy a report/.test(window.__sandWords()) || window.__sandFoot().length > 0, rstate: JSON.parse(window.Hourglass.realSandReport()).state, rebuilds: st.n.rebuilds, losses: st.n.losses }; });
     var backMs = Date.now() - tB;
-    s.check('LIFE: lost in view: the CPU sand in the same frame, the clock untouched, the toast says Real sand paused, and the report that it is lost (nothing after the Sand tab\'s colophon but the version line)',
+    s.check('LIFE: lost in view: the CPU sand in the same frame, the clock untouched, the toast says Real sand paused, and the report that it is lost (nothing more in the Sand tab or in About\'s first block)',
             untouched(B) && B.toasts.indexOf('Real sand paused: the graphics chip was reset') >= 0 && B.rstate === 'lost' && B.reason === 'the graphics chip was reset' && !B.said, JSON.stringify(B));
     s.check('LIFE: ... and it comes back after 30 s: "On"', B2.rstate === 'on' && B2.rebuilds === 2 && B2.losses === 2 && backMs >= 29500 && backMs < 36000,
             JSON.stringify(B2) + ', back after ' + backMs + ' ms');
@@ -1068,11 +1066,11 @@ async function testLife(s, env) {
     await sleep(4000);
     var C2 = await t.eval(function () {
       var Hg = window.Hourglass, st = Hg.realSand.stats(), S = JSON.parse(localStorage.getItem('hourglass.settings.v1') || '{}');
-      return { reason: JSON.parse(window.Hourglass.realSandReport()).why, said: !!(document.getElementById('fallback-line') || document.getElementById('fallback-why') || document.getElementById('realsand-report')) || /without the graphics chip|Copy a report/.test(document.getElementById('panel-sand').textContent) || window.__sandFoot().length > 0, rstate: JSON.parse(window.Hourglass.realSandReport()).state, cpu: Hg.sim instanceof window.HourglassPhysics.Sim, rebuilds: st.n.rebuilds,
+      return { reason: JSON.parse(window.Hourglass.realSandReport()).why, said: !!(document.getElementById('fallback-line') || document.getElementById('fallback-why') || document.getElementById('realsand-report')) || /without the graphics chip|Copy a report/.test(window.__sandWords()) || window.__sandFoot().length > 0, rstate: JSON.parse(window.Hourglass.realSandReport()).state, cpu: Hg.sim instanceof window.HourglassPhysics.Sim, rebuilds: st.n.rebuilds,
         devices: window.__mockEnv.devices, setting: S.realSand, fails: S.realSandFails | 0, run: Hg.timer.state, top: Hg.sim.nTop };
     });
     var FINAL = 'Paused after the graphics chip was reset twice; it will try again next launch';
-    s.check('LIFE: a second loss in view within 10 minutes: the CPU sand, the clock untouched, the toast and the report say it is paused until the next launch (nothing after the Sand tab\'s colophon but the version line)',
+    s.check('LIFE: a second loss in view within 10 minutes: the CPU sand, the clock untouched, the toast and the report say it is paused until the next launch (nothing more in the Sand tab or in About\'s first block)',
             untouched(C) && C.rstate === 'paused' && C.reason === FINAL && !C.said && C.toasts.indexOf(FINAL) >= 0, JSON.stringify(C));
     s.check('LIFE: ... no rebuild (4 s on), the CPU sand runs on, the setting kept and nothing counted',
             C2.rstate === 'paused' && C2.reason === FINAL && !C2.said && C2.cpu && C2.rebuilds === 2 && C2.devices === 3 && C2.setting === true && C2.fails === 0 && C2.run === 'running' &&
@@ -1123,7 +1121,7 @@ async function lifeLossBefore(s, env) {
     var a = await t.eval(function () {
       var Hg = window.Hourglass, rs = Hg.realSand;
       return { cpu: Hg.sim instanceof window.HourglassPhysics.Sim, lost: !!(rs && rs._lostInfo), ready: !!(rs && rs.ready),
-        real: document.getElementById('app').classList.contains('real'), reason: JSON.parse(window.Hourglass.realSandReport()).why, said: !!(document.getElementById('fallback-line') || document.getElementById('fallback-why') || document.getElementById('realsand-report')) || /without the graphics chip|Copy a report/.test(document.getElementById('panel-sand').textContent) || window.__sandFoot().length > 0, rstate: JSON.parse(window.Hourglass.realSandReport()).state };
+        real: document.getElementById('app').classList.contains('real'), reason: JSON.parse(window.Hourglass.realSandReport()).why, said: !!(document.getElementById('fallback-line') || document.getElementById('fallback-why') || document.getElementById('realsand-report')) || /without the graphics chip|Copy a report/.test(window.__sandWords()) || window.__sandFoot().length > 0, rstate: JSON.parse(window.Hourglass.realSandReport()).state };
     });
     s.check('LIFE (LOST BEFORE THE HANDOVER): the device lost after adopt(), before the handover\'s frame: the CPU sand stays the sim, the engine not ready, the note says it paused',
             a.cpu && a.lost && !a.ready && !a.real && a.rstate === 'lost' && a.reason === 'the graphics chip was reset' && !a.said, JSON.stringify(a));
@@ -1140,7 +1138,7 @@ async function lifeLossBefore(s, env) {
       return { k: k, headRise: rise, headLostLive: head.filter(function (r) { return r[7] === 1 && r[8] === 1; }).length, tail: k > 0 ? rows.slice(k - 1) : [] };
     });
     var rows = cut.tail;
-    var b = await t.eval(function () { var rs = window.Hourglass.realSand, T = window.Hourglass.timer; return { n: rs.stats().n, rate: T.rate, reason: JSON.parse(window.Hourglass.realSandReport()).why, said: !!(document.getElementById('fallback-line') || document.getElementById('fallback-why') || document.getElementById('realsand-report')) || /without the graphics chip|Copy a report/.test(document.getElementById('panel-sand').textContent) || window.__sandFoot().length > 0, rstate: JSON.parse(window.Hourglass.realSandReport()).state }; });
+    var b = await t.eval(function () { var rs = window.Hourglass.realSand, T = window.Hourglass.timer; return { n: rs.stats().n, rate: T.rate, reason: JSON.parse(window.Hourglass.realSandReport()).why, said: !!(document.getElementById('fallback-line') || document.getElementById('fallback-why') || document.getElementById('realsand-report')) || /without the graphics chip|Copy a report/.test(window.__sandWords()) || window.__sandFoot().length > 0, rstate: JSON.parse(window.Hourglass.realSandReport()).state }; });
     var lostLive = cut.headLostLive + rows.filter(function (r) { return r[7] === 1 && r[8] === 1; }).length, rise = Math.max(cut.headRise, maxRise(rows)), k = cut.k;
     var end = rows.length > 1 ? endOf(rows.slice(1)) : { done: false, liveAll: false, d: NaN, frames: NaN, early: NaN };
     s.check('LIFE (LOST BEFORE THE HANDOVER): no frame runs on the lost engine; rebuilt after 30 s, it takes over ("On"); nTop rises by no more than the settle\'s flow (0.4 s of the clock\'s) at the handover',
@@ -1173,11 +1171,11 @@ async function lifeFinalBack(s, env) {
     var a = await t.eval(function () {
       var Hg = window.Hourglass, rs = Hg.realSand, st = rs.stats();
       return { cpu: Hg.sim instanceof window.HourglassPhysics.Sim, live: Hg.sim === rs, ready: rs.ready, real: document.getElementById('app').classList.contains('real'),
-        reason: JSON.parse(window.Hourglass.realSandReport()).why, said: !!(document.getElementById('fallback-line') || document.getElementById('fallback-why') || document.getElementById('realsand-report')) || /without the graphics chip|Copy a report/.test(document.getElementById('panel-sand').textContent) || window.__sandFoot().length > 0, rstate: JSON.parse(window.Hourglass.realSandReport()).state, losses: st.n.losses, rebuilds: st.n.rebuilds, toasts: window.__toasts.slice(), run: Hg.timer.state, top: Hg.sim.nTop };
+        reason: JSON.parse(window.Hourglass.realSandReport()).why, said: !!(document.getElementById('fallback-line') || document.getElementById('fallback-why') || document.getElementById('realsand-report')) || /without the graphics chip|Copy a report/.test(window.__sandWords()) || window.__sandFoot().length > 0, rstate: JSON.parse(window.Hourglass.realSandReport()).state, losses: st.n.losses, rebuilds: st.n.rebuilds, toasts: window.__toasts.slice(), run: Hg.timer.state, top: Hg.sim.nTop };
     });
     await sleep(1000);
     var top2 = await t.eval(function () { return window.Hourglass.sim.nTop; });
-    s.check('LIFE (LOST AGAIN AT ONCE): a second loss right after the rebuild\'s onBack is final: the CPU sand stays the sim and runs on, the report says so (nothing after the Sand tab\'s colophon but the version line), never "On"',
+    s.check('LIFE (LOST AGAIN AT ONCE): a second loss right after the rebuild\'s onBack is final: the CPU sand stays the sim and runs on, the report says so (nothing more in the Sand tab or in About\'s first block), never "On"',
             a.cpu && !a.live && !a.ready && !a.real && a.rstate === 'paused' && a.reason === FINAL && !a.said && a.losses === 2 && a.rebuilds === 1 && a.run === 'running' && top2 < a.top,
             JSON.stringify(a) + ', nTop 1 s later ' + top2);
     await H.invariants(s, t, 'LIFE (LOST AGAIN AT ONCE)');
@@ -1419,7 +1417,7 @@ async function testQuiet(s, env) {
     var end = await runToEnd(t, 20000);
     s.check('QUIET: ... and the glass ends on time', end.done && end.liveAll && end.d >= -5 && end.d <= 30 && end.early === 0, fmtEnd(end));
     var st = await state(t), dbg = await t.eval(function () { return !!document.getElementById('debug-sand'); });
-    s.check('QUIET: without ?debug=sand (as the home-screen web app opens), with Real sand running, nothing after the Sand tab\'s colophon but the version line: no line, no "Copy a report"',
+    s.check('QUIET: without ?debug=sand (as the home-screen web app opens), with Real sand running, nothing more in the Sand tab or in About\'s first block: no line, no "Copy a report"',
             st.report === null && !st.shown && st.reason === '' && !dbg, JSON.stringify({ report: st.report, shown: st.shown, overlay: dbg }));
     await H.invariants(s, t, 'QUIET');
   } finally { await t.close(); }
@@ -1438,7 +1436,7 @@ async function testNoRebuild(s, env) {
     var MSG = 'Real sand could not restart after the graphics chip was reset; it will try again next launch';
     await waitFor(t, function (m) { return JSON.parse(window.Hourglass.realSandReport()).why === m; }, 45000, MSG).catch(function () {});   // (the rebuild is tried 30 s after the loss)
     var st = await state(t), n = await t.eval(function () { var Hg = window.Hourglass; return { rebuilds: Hg.realSand.stats().n.rebuilds, run: Hg.timer.state }; });
-    s.check('NOREBUILD: the rebuild finds no device: the CPU sand stays (taken over in the frame of the loss), the report says it will try again next launch, and nothing at the Sand tab\'s foot says so: nothing after the Sand tab\'s colophon but the version line (no line, no "Copy a report")',
+    s.check('NOREBUILD: the rebuild finds no device: the CPU sand stays (taken over in the frame of the loss), the report says it will try again next launch, and nothing at the Sand tab\'s foot says so: nothing more in the Sand tab or in About\'s first block (no line, no "Copy a report")',
             untouched(L) && st.cpu && !st.live && !st.real && st.dstate === 'paused' && st.reason === MSG && !st.shown && st.report === null && n.rebuilds === 1 && n.run === 'running',
             JSON.stringify({ L: L, state: st.dstate, reason: st.reason, shown: st.shown, n: n }));
     s.check('NOREBUILD: ... the setting kept, nothing counted', st.setting === true && !st.fails, JSON.stringify(st));
@@ -1642,7 +1640,7 @@ async function testCrash(s, env) {
 function rowState(t) {
   return t.eval(function () {
     var Hg = window.Hourglass, rep = JSON.parse(Hg.realSandReport()), e = window.__mockEnv;
-    return { dstate: rep.state, reason: rep.why, said: !!(document.getElementById('fallback-line') || document.getElementById('fallback-why') || document.getElementById('realsand-report')) || /without the graphics chip|Copy a report/.test(document.getElementById('panel-sand').textContent) || window.__sandFoot().length > 0,
+    return { dstate: rep.state, reason: rep.why, said: !!(document.getElementById('fallback-line') || document.getElementById('fallback-why') || document.getElementById('realsand-report')) || /without the graphics chip|Copy a report/.test(window.__sandWords()) || window.__sandFoot().length > 0,
       live: !!Hg.realSand && Hg.sim === Hg.realSand, cpu: Hg.sim instanceof window.HourglassPhysics.Sim, engine: !!Hg.realSand,
       watchdog: rep.watchdog, hangLog: (rep.log || []).filter(function (l) { return /watchdog/.test(l); }).length,
       creates: e ? e.creates : 0, gpus: document.querySelectorAll('#c-gpu').length, run: Hg.timer.state, mode: Hg.realSand ? Hg.realSand.stats().mode : null,
@@ -1661,7 +1659,7 @@ async function testDefaultNa(s, env) {
     var boots = net.hits.filter(function (p) { return p === '/realsand/boot.mjs'; }).length;
     s.check('DEFAULT-NA: nothing saved: Real sand is on, so the engine is loaded once (boot.mjs and its modules) and finds no adapter',
             boots === 1 && net.hits.indexOf('/realsand/app-sand.mjs') >= 0 && !st.engine && st.cpu && !st.real, JSON.stringify({ hits: net.hits.length, boots: boots }));
-    s.check('DEFAULT-NA: "na" (Needs WebGPU (iOS 26 or later), in the report) and nothing after the Sand tab\'s colophon but the version line; the classic sand with the crack sentence',
+    s.check('DEFAULT-NA: "na" (Needs WebGPU (iOS 26 or later), in the report) and nothing more in the Sand tab or in About\'s first block; the classic sand with the crack sentence',
             st.dstate === 'na' && !st.shown && st.reason === 'Needs WebGPU (iOS 26 or later)' && st.crackShown,
             JSON.stringify(st));
     s.check('DEFAULT-NA: saved: the setting on (never written off), version 4, the engine build, and this browser\'s user agent with the time it was found; no failure counted',
@@ -1689,7 +1687,7 @@ async function testDefaultNa(s, env) {
             net.hits.slice(n1).indexOf('/realsand/boot.mjs') >= 0 && st.na === st.ua && st.setting === true, JSON.stringify({ hits: net.hits.slice(n1).length, na: st.na === st.ua }));
     // (until 1.22.0 a tap on the switch's row in "na" tried again: there is none now; another user
     // agent, above, seven days gone, NA-EXPIRE, or another engine build, BUILD, try again)
-    s.check('DEFAULT-NA: nothing to tap: no switch or row for Real sand, nothing after the Sand tab\'s colophon but the version line (no line, no "Copy a report"), the setting still on',
+    s.check('DEFAULT-NA: nothing to tap: no switch or row for Real sand, nothing more in the Sand tab or in About\'s first block (no line, no "Copy a report"), the setting still on',
             st.noSwitch && !st.shown && st.report === null && st.setting === true && st.dstate === 'na',
             JSON.stringify({ noSwitch: st.noSwitch, shown: st.shown, report: st.report, setting: st.setting }));
     await t.eval(function () { window.Hourglass.start(); });
@@ -1752,7 +1750,7 @@ async function testDefaultMock(s, env) {
     await waitLive(t);
     await sleep(600);
     var st = await state(t), o = await t.eval(function () { return window.__open; });
-    s.check('DEFAULT-MOCK: nothing saved: Real sand takes over (state on), nothing after the Sand tab\'s colophon but the version line, the crack sentence hidden',
+    s.check('DEFAULT-MOCK: nothing saved: Real sand takes over (state on), nothing more in the Sand tab or in About\'s first block, the crack sentence hidden',
             st.live && st.dstate === 'on' && st.reason === '' && !st.shown && !st.crackShown, JSON.stringify(st));
     s.check('DEFAULT-MOCK: saved: the setting on, version 4, the engine build; nothing counted, nothing kept',
             st.setting === true && st.v === 4 && st.build === ENGINE_BUILD && !st.fails && !st.na && !st.why, JSON.stringify({ setting: st.setting, v: st.v, build: st.build, fails: st.fails, na: st.na }));
@@ -1804,7 +1802,7 @@ async function testMigrate(s, env) {
     await t.reload();
     await sleep(1000);
     st = await state(t);
-    s.check('MIGRATE: once: set off afterwards (the hidden switch), it stays off at the next launches (v 4, realSand false, nothing requested, nothing after the Sand tab\'s colophon but the version line)',
+    s.check('MIGRATE: once: set off afterwards (the hidden switch), it stays off at the next launches (v 4, realSand false, nothing requested, nothing more in the Sand tab or in About\'s first block)',
             st.dstate === 'off' && st.setting === false && st.v === 4 && st.requested.length === 0 && !st.engine && !st.shown,
             JSON.stringify({ dstate: st.dstate, setting: st.setting, v: st.v, req: st.requested.length }));
   } finally { await t.close(); }
@@ -1823,7 +1821,7 @@ async function testMigrate(s, env) {
     await waitLive(t4).catch(function () {});
     await sleep(400);
     var st4 = await state(t4), keep4 = await t4.eval(function () { var o = JSON.parse(localStorage.getItem('hourglass.settings.v1')); return [o.sand, o.finish, o.sandLight, o.durationMs].join(); });
-    s.check('MIGRATE: a save of 1.21.1 (version 2) with Real sand turned off opens on Real sand: it takes over, nothing after the Sand tab\'s colophon but the version line, saved with v 4 and realSand true; its Soft is Sunlit now, saved so, the rest kept',
+    s.check('MIGRATE: a save of 1.21.1 (version 2) with Real sand turned off opens on Real sand: it takes over, nothing more in the Sand tab or in About\'s first block, saved with v 4 and realSand true; its Soft is Sunlit now, saved so, the rest kept',
             st4.live && st4.dstate === 'on' && !st4.shown && st4.setting === true && st4.v === 4 && keep4 === 'lapis,brass,sunlit,10000',
             JSON.stringify({ dstate: st4.dstate, setting: st4.setting, v: st4.v, keep: keep4 }));
   } finally { await t4.close(); }
@@ -1832,7 +1830,7 @@ async function testMigrate(s, env) {
   try {
     await sleep(1500);
     var st3 = await state(t3);
-    s.check('MIGRATE (control): a save of version 3 with realSand false stays off: nothing under realsand/ requested, the CPU sand, nothing after the Sand tab\'s colophon but the version line',
+    s.check('MIGRATE (control): a save of version 3 with realSand false stays off: nothing under realsand/ requested, the CPU sand, nothing more in the Sand tab or in About\'s first block',
             st3.dstate === 'off' && st3.setting === false && st3.v === 4 && st3.requested.length === 0 && !st3.engine && st3.cpu && !st3.shown,
             JSON.stringify({ dstate: st3.dstate, setting: st3.setting, v: st3.v, req: st3.requested.length }));
     await H.invariants(s, t3, 'MIGRATE');
@@ -1948,7 +1946,7 @@ async function testRestart(s, env) {
 
   // (a) the chip stops answering; the engine the watchdog starts 30 s later (2 s until 1.23.0) finds no adapter
   var a = await run([null, NOADAPTER], true, []);
-  s.check('RESTART: the watchdog fires, and the engine started 30 s later finds no adapter: "' + RESTART_WHY + '" (state paused, in the report; nothing after the Sand tab\'s colophon but the version line), the classic sand with the crack sentence shown, ' +
+  s.check('RESTART: the watchdog fires, and the engine started 30 s later finds no adapter: "' + RESTART_WHY + '" (state paused, in the report; nothing more in the Sand tab or in About\'s first block), the classic sand with the crack sentence shown, ' +
           'nothing kept or counted, the setting on',
           hangOk(a.hang) && a.starts === 2 && nothingKept(a.after) && a.errors.length === 0, JSON.stringify({ starts: a.starts, after: kept(a.after), errors: a.errors }));
   s.check('RESTART: ... and the next launch tries again, and takes over ("On")', asked(a.next) && a.next.live && a.next.dstate === 'on' && !a.next.na, JSON.stringify(kept(a.next)));
@@ -2029,7 +2027,7 @@ function hangNow(t, loseAfter) {
         res({ ms: now - t0, prev: prev, end: Hg.timer.lastTick + Hg.timer.rem, run: Hg.timer.state,
           top: Hg.sim.nTop, total: Hg.sim.total, ledger: rs ? { top: rs.nTop, total: rs.total } : null,
           real: document.getElementById('app').classList.contains('real'), dstate: JSON.parse(window.Hourglass.realSandReport()).state,
-          reason: JSON.parse(window.Hourglass.realSandReport()).why, said: !!(document.getElementById('fallback-line') || document.getElementById('fallback-why') || document.getElementById('realsand-report')) || /without the graphics chip|Copy a report/.test(document.getElementById('panel-sand').textContent) || window.__sandFoot().length > 0, toasts: window.__toasts.slice(), crackShown: !document.getElementById('tilt-crack').hidden });
+          reason: JSON.parse(window.Hourglass.realSandReport()).why, said: !!(document.getElementById('fallback-line') || document.getElementById('fallback-why') || document.getElementById('realsand-report')) || /without the graphics chip|Copy a report/.test(window.__sandWords()) || window.__sandFoot().length > 0, toasts: window.__toasts.slice(), crackShown: !document.getElementById('tilt-crack').hidden });
       })();
     });
   }, loseAfter || 0);
@@ -2053,7 +2051,7 @@ async function testHang(s, env) {
     var h1 = await hangNow(t);
     s.check('HANG: the GPU stops answering while the glass runs in view: after 4 s (here ' + (h1 ? (h1.ms / 1000).toFixed(2) : '-') + ' s) the CPU sand takes over, at the stopped engine\'s counts, the clock untouched',
             hangOk(h1), JSON.stringify(h1));
-    s.check('HANG: the toast says "Real sand paused: the graphics chip stopped answering", and the report that it is lost for that (state lost), nothing after the Sand tab\'s colophon but the version line',
+    s.check('HANG: the toast says "Real sand paused: the graphics chip stopped answering", and the report that it is lost for that (state lost), nothing more in the Sand tab or in About\'s first block',
             !!h1 && h1.toasts.indexOf(HANG_MSG) >= 0 && h1.reason === 'the graphics chip stopped answering' && !h1.said && h1.dstate === 'lost' && !h1.crackShown, JSON.stringify(h1 && { toasts: h1.toasts, reason: h1.reason, said: h1.said, dstate: h1.dstate }));
     var c0 = await t.eval(function () { var e = window.__mockEnv; e.hold = false; return { creates: e.creates, at: performance.now() }; });
     await waitLive(t, 45000);
@@ -2729,10 +2727,10 @@ async function testWaits(s, env) {
 }
 
 /*
- * COLOPHON (1.22.1): the Sand tab's colophon says which sand runs (its grains, "each one simulated", and "on the graphics
- * chip" while Real sand runs) also while Tune stays open as the sand changes hands (app.js sandColophon, from handover).
- * Tune opened at a launch while the classic sand stands in (a slow start, the engine's start held 4 s) and left open:
- * the classic sand's grains, no "graphics chip"; once Real sand has taken over, its points "on the graphics chip". Tune
+ * COLOPHON (1.22.1): the About sheet's colophon says which sand runs (its grains, "each one simulated", and "on the graphics
+ * chip" while Real sand runs) also while the sheet stays open as the sand changes hands (app.js sandColophon, from handover).
+ * About opened from Tune at a launch while the classic sand stands in (a slow start, the engine's start held 4 s) and left open:
+ * the classic sand's grains, no "graphics chip"; once Real sand has taken over, its points "on the graphics chip". About
  * opened again on Real sand and left open, the chip lost: at once the classic sand's grains, no "graphics chip"; rebuilt
  * after 2 s and taken over: the points "on the graphics chip" again. Until 1.22.1 it was written only as Tune opened, and
  * open across a takeover or a loss it said what had run before. The control: app.js whose handover does not write it.
@@ -2741,29 +2739,27 @@ async function colophonRun(env, routes) {
   var t = await openMock(env, { seed: 43, startDelay: 4000 }, { durationMs: 60000 }, { routes: routes });
   var read = function () {
     return t.eval(function () {
-      var Hg = window.Hourglass, c = document.querySelector('#panel-sand > p.colophon'), live = !!Hg.realSand && Hg.sim === Hg.realSand;
-      return { open: !document.getElementById('sheet-settings').hidden, live: live, cpu: Hg.sim instanceof window.HourglassPhysics.Sim,
+      var Hg = window.Hourglass, c = document.querySelector('#sheet-about [data-block="app"] > p.colophon'), live = !!Hg.realSand && Hg.sim === Hg.realSand;
+      return { open: window.__tune.aboutIsOpen() && c.getClientRects().length > 0, live: live, cpu: Hg.sim instanceof window.HourglassPhysics.Sim,
                text: c ? c.textContent.replace(/\s+/g, ' ').trim() : '', count: (live ? Hg.realSand.points : Hg.sim.total).toLocaleString(),
                rstate: JSON.parse(Hg.realSandReport()).state };
     });
   };
   try {
     await sleep(1500);                                                   // (the veil lifted, the classic sand standing in)
-    await t.page.tap('#btn-settings');
-    await sleep(600);
+    await tune.show(t, '#grain-count');                                  // (Tune, and from it the About sheet)
     var a = await read();
-    await waitLive(t, 20000);                                            // (Real sand takes over, Tune still open)
+    await waitLive(t, 20000);                                            // (Real sand takes over, About still open)
     await sleep(400);
     var b = await read();
-    await t.page.tap('#sheet-settings .sheet-close');
-    await sleep(800);
-    await t.page.tap('#btn-settings');                                   // (Tune opened on Real sand)
-    await sleep(600);
+    await tune.close(t);                                                 // (About and Tune closed)
+    await sleep(300);
+    await tune.show(t, '#grain-count');                                  // (opened again on Real sand)
     var b2 = await read();
     await watchToasts(t);
-    var lost = await loseNow(t, 'mock: the graphics chip was reset with Tune open');
+    var lost = await loseNow(t, 'mock: the graphics chip was reset with About open');
     var c = await read();
-    await waitLive(t, 45000);                                            // (rebuilt after 30 s, Tune still open)
+    await waitLive(t, 45000);                                            // (rebuilt after 30 s, About still open)
     await sleep(400);
     var d = await read();
     return { a: a, b: b, b2: b2, c: c, d: d, lost: lost, errors: t.errors.slice() };
@@ -2771,7 +2767,7 @@ async function colophonRun(env, routes) {
 }
 function colophonOk(m) {
   var said = function (r, gpu) { return r.text === r.count + ' grains, each one simulated' + (gpu ? ' on the graphics chip' : '') + '. Every sound is synthesised live.'; };
-  var show = function (r) { return (r.live ? 'Real sand' : r.cpu ? 'the classic sand' : '?') + ' (' + r.rstate + '), Tune ' + (r.open ? 'open' : 'closed') + ': "' + r.text + '"'; };
+  var show = function (r) { return (r.live ? 'Real sand' : r.cpu ? 'the classic sand' : '?') + ' (' + r.rstate + '), About ' + (r.open ? 'open' : 'closed') + ': "' + r.text + '"'; };
   return {
     takeover: { ok: m.a.open && m.a.cpu && !m.a.live && said(m.a, false) && m.b.open && m.b.live && said(m.b, true),
                 detail: 'at the launch ' + show(m.a) + '; taken over ' + show(m.b) },
@@ -2781,13 +2777,13 @@ function colophonOk(m) {
 }
 async function testColophon(s, env) {
   var k = colophonOk(await colophonRun(env));
-  s.check('COLOPHON: Tune opened at a launch while the classic sand stands in, and left open: the Sand tab\'s colophon gives its grains, "each one simulated." with no "graphics chip"; once Real sand has taken over, its points, "each one simulated on the graphics chip." (until 1.22.1 it kept what it said as Tune opened)',
+  s.check('COLOPHON: the About sheet opened at a launch while the classic sand stands in, and left open: its colophon gives its grains, "each one simulated." with no "graphics chip"; once Real sand has taken over, its points, "each one simulated on the graphics chip." (until 1.22.1 it kept what it said before)',
           k.takeover.ok, k.takeover.detail);
-  s.check('COLOPHON: Tune opened on Real sand and left open, the graphics chip lost: at once the classic sand\'s grains, no "graphics chip"; rebuilt and taken over: the points "on the graphics chip" again (until 1.22.1 it went on saying "on the graphics chip")',
+  s.check('COLOPHON: About opened on Real sand and left open, the graphics chip lost: at once the classic sand\'s grains, no "graphics chip"; rebuilt and taken over: the points "on the graphics chip" again (until 1.22.1 it went on saying "on the graphics chip")',
           k.loss.ok, k.loss.detail);
-  var old = appWithout(env, [['    sandColophon();                  // (Tune may be open: its Sand tab says which sand runs)\n', '']]);
+  var old = appWithout(env, [['    sandColophon();                  // (the About sheet may be open: it says which sand runs)\n', '']]);
   var c = colophonOk(await colophonRun(env, [old.route]));
-  s.check('COLOPHON (control): app.js whose handover does not write the colophon (as up to 1.22.1): both fail, the colophon saying what ran as Tune opened',
+  s.check('COLOPHON (control): app.js whose handover does not write the colophon (as up to 1.22.1): both fail, the colophon saying what ran as the sheet opened',
           old.found && !c.takeover.ok && !c.loss.ok, (old.found ? '' : 'the text to undo is not in app.js; ') + c.takeover.detail + ' | ' + c.loss.detail);
 }
 
@@ -3004,7 +3000,7 @@ function viewRead(t) {
       return e ? { text: e.textContent, tag: e.tagName, shown: e.getClientRects().length > 0, w: Math.round(r.width), h: Math.round(r.height) } : null;
     };
     Array.prototype.forEach.call(b.querySelectorAll('.engine-facts > div'), function (d) { facts[d.querySelector('dt').textContent] = d.querySelector('dd').textContent; });
-    return { there: true, open: !s.hidden && s.classList.contains('open'), tune: !!tuneEl && !tuneEl.hidden && tuneEl.classList.contains('open'),
+    return { there: true, open: !s.hidden && s.classList.contains('open'), tune: !!tuneEl && !tuneEl.hidden && tuneEl.classList.contains('open'), about: window.__tune.aboutIsOpen(),
       dialog: [s.getAttribute('role'), s.getAttribute('aria-modal'), (document.getElementById(s.getAttribute('aria-labelledby')) || {}).textContent].join(),
       focus: !a ? null : a === s ? 'sheet' : a.classList.contains('sheet-close') && s.contains(a) ? 'close' : a.id || a.tagName,
       state: sand ? sand.getAttribute('data-state') : null, now: words('.engine-now'), next: words('.engine-next'),
@@ -3013,7 +3009,15 @@ function viewRead(t) {
       blocks: Array.prototype.map.call(b.children, function (c) { return c.getAttribute('data-block') + (c.hidden ? ' (hidden)' : ''); }) };
   });
 }
-/** The version line tapped as a person taps it (Tune opened and the line brought into view first), and the view once it stands. */
+/** Tune as it is, back from the About sheet: open or not, its tab, how far it stands from its end, and the focus. */
+function tuneBack(t) {
+  return t.eval(function () {
+    var b = window.__tune.scroller('#about-open');
+    return { open: window.__tune.isOpen(), about: window.__tune.aboutIsOpen(), tab: (document.querySelector('#tune-tabs [aria-selected="true"]') || {}).id, end: Math.round(b.scrollHeight - b.clientHeight - b.scrollTop), top: b.scrollTop,
+             focus: (document.activeElement || {}).id };
+  });
+}
+/** The version line tapped as a person taps it (Tune opened, from it the About sheet, and the line brought into view first), and the view once it stands. */
 async function viewOpen(t) {
   await tune.tap(t, '#version-line');
   await waitFor(t, function () { var s = document.getElementById('sheet-engine'); return !!s && !s.hidden && s.classList.contains('open'); }, 5000).catch(function () {});
@@ -3233,45 +3237,53 @@ async function viewRunning(env, routes) {
 }
 
 async function testView(s, env) {
-  /* the version line is a button, and the view takes Tune's place and gives it back */
+  /* the version line is a button, and the view takes the About sheet's place and gives it back; About closed then gives Tune back */
   var button = async function (routes) {
     var t = await env.open({ routes: routes }), o = {};
     try {
       await sleep(700);
       await tune.show(t, '#version-line');
+      await t.eval(function () { window.__tune.scroller('#version-line').scrollTop = 30; });   // (so that how far it is scrolled is seen to come back)
       o.line = await t.eval(function () {
         var v = document.getElementById('version-line'), cs = getComputedStyle(v);
         return { tag: v.tagName, type: v.getAttribute('type'), popup: v.getAttribute('aria-haspopup'), text: v.textContent, label: v.getAttribute('aria-label'),
           underlined: /underline/.test(cs.textDecorationLine), foot: window.__sandFoot(), top: window.__tune.scroller(v).scrollTop };
       });
       o.named = await t.page.getByRole('button', { name: o.line.text + '. Sand engine', exact: true }).count();
-      o.opened = await viewOpen(t);
+      await t.page.tap('#version-line');
+      await sleep(900);
+      o.opened = await viewRead(t);
       if (o.opened.open) await t.page.tap('#sheet-engine .sheet-close');
       await sleep(900);
       o.closed = await viewRead(t);
-      o.back = await t.eval(function () {
-        return { tab: (document.querySelector('#tune-tabs [aria-selected="true"]') || {}).id, top: window.__tune.scroller(document.getElementById('version-line')).scrollTop };
-      });
+      o.back = await t.eval(function () { return { top: window.__tune.scroller('#version-line').scrollTop }; });
+      if (o.closed.about) await t.page.tap('#sheet-about .sheet-close');
+      await sleep(900);
+      o.tune = await tuneBack(t);
       o.errors = t.errors.slice();
     } finally { await t.close(); }
     return o;
   };
   var buttonOk = function (b) {
     return b.line.tag === 'BUTTON' && b.line.type === 'button' && b.line.popup === 'dialog' && /^Version \d+\.\d+\.\d+/.test(b.line.text) && b.line.label === b.line.text + '. Sand engine' &&
-      b.named === 1 && b.line.underlined && b.line.foot.length === 0 && b.opened.open && !b.opened.tune && b.opened.dialog === 'dialog,true,Sand engine' && b.opened.focus === 'close' &&
-      b.opened.blocks.join() === 'sand,figures,again (hidden),report,screen' && !b.closed.open && b.closed.tune && b.closed.focus === 'version-line' && b.back.tab === 'tab-sand' &&
-      Math.abs(b.back.top - b.line.top) <= 1 && b.errors.length === 0;
+      b.named === 1 && b.line.underlined && b.line.foot.length === 0 && b.opened.open && !b.opened.tune && !b.opened.about && b.line.top > 0 && b.opened.dialog === 'dialog,true,Sand engine' && b.opened.focus === 'close' &&
+      b.opened.blocks.join() === 'sand,figures,again (hidden),report,screen' && !b.closed.open && b.closed.about && !b.closed.tune && b.closed.focus === 'version-line' &&
+      Math.abs(b.back.top - b.line.top) <= 1 && b.tune.open && !b.tune.about && b.tune.tab === 'tab-time' && b.tune.focus === 'about-open' && b.errors.length === 0;
   };
   var b = await button([]);
-  s.check('VIEW: the version line is a button, underlined as the page\'s quiet links are, its words unchanged ("' + b.line.text + '") and named for a screen reader by them and "Sand engine"; it is the only thing after the Sand tab\'s colophon ' +
-          'but the ways to the About sheet and to "How it works"; a tap opens the sheet "Sand engine" in Tune\'s place (a dialog named by its title, the focus on its close button; its boxes: ' + b.opened.blocks.join(', ') +
-          '), and its close button gives Tune back on the Sand tab, scrolled as it was, the focus on the version line',
+  s.check('VIEW: the version line is a button, underlined as the page\'s quiet links are, its words unchanged ("' + b.line.text + '") and named for a screen reader by them and "Sand engine"; it stands in About\'s first block, ' +
+          'which holds nothing but its own four lines; a tap opens the sheet "Sand engine" in About\'s place (a dialog named by its title, the focus on its close button; its boxes: ' + b.opened.blocks.join(', ') +
+          '), and its close button gives About back, scrolled as it was, the focus on the version line; and About\'s gives Tune back on the Settings tab, the focus on the link',
           buttonOk(b), JSON.stringify({ line: b.line, named: b.named, opened: { open: b.opened.open, tune: b.opened.tune, dialog: b.opened.dialog, focus: b.opened.focus },
-            closed: { open: b.closed.open, tune: b.closed.tune, focus: b.closed.focus }, back: b.back, errors: b.errors }));
+            closed: { open: b.closed.open, about: b.closed.about, tune: b.closed.tune, focus: b.closed.focus }, back: b.back, tune: b.tune, errors: b.errors }));
   var plain = appWithout(env, [["    if (!sheetEngine || !engineBody) return patEl('p', 'colophon version');", "    if (app) return patEl('p', 'colophon version');"]]);
   var bc = await button([plain.route]);
   s.check('VIEW (control): app.js that leaves the version line the plain line it was fails that check: no button, no name, and a tap opens nothing',
           plain.found && !buttonOk(bc) && bc.line.tag === 'P' && !bc.opened.open, JSON.stringify({ line: bc.line, named: bc.named, open: bc.opened.open }));
+  var astray = appWithout(env, [['      openSheet(sheetAbout, null, engineOpen);\n', '      openSheet(sheetSettings, btnSettings);\n']]);
+  var ba = await button([astray.route]);
+  s.check('VIEW (control): app.js whose view gives way to Tune, as to 1.27.0, and not to About, fails it too',
+          astray.found && !buttonOk(ba) && ba.opened.open && !ba.closed.about && ba.closed.tune, JSON.stringify({ closed: { about: ba.closed.about, tune: ba.closed.tune, focus: ba.closed.focus } }));
 
   /* which sand runs, and why, in eight states (the ninth, lost, below) */
   var live = await viewLive(env, []), st = await viewStates(env, [], ['na', 'failed', 'gaveup', 'starting', 'off', 'updating', 'paused']), EIGHT = ['on', 'na', 'failed', 'gaveup', 'starting', 'off', 'updating', 'paused'];
@@ -3431,7 +3443,10 @@ async function testView(s, env) {
       o.asked = boot.asked;
       if (o.view.open) await t.page.tap('#sheet-engine .sheet-close');
       await sleep(900);
-      o.tune = await t.eval(function () { return { open: window.__tune.isOpen(), where: document.getElementById('sim-where').textContent, focus: (document.activeElement || {}).id }; });
+      o.about = await t.eval(function () { return { open: window.__tune.aboutIsOpen(), blocks: document.querySelectorAll('#sheet-about [data-block]').length, where: document.getElementById('sim-where').textContent, focus: (document.activeElement || {}).id }; });
+      if (o.about.open) await t.page.tap('#sheet-about .sheet-close');
+      await sleep(900);
+      o.tune = await tuneBack(t);
       o.errors = t.errors.filter(function (e) { return /^pageerror/.test(e); });
     } finally { await t.close(); }
     return o;
@@ -3444,16 +3459,17 @@ async function testView(s, env) {
       f.open && f.state === 'gaveup' && f.now === 'The classic sand is running.' && /^Real sand did not start three times in a row/.test(f.next || '') && f.facts.Reason === 'The sand engine could not be loaded' &&
       f.facts['Failed starts'] === '3 in a row' && f.again.shown &&
       r.asked === 4 && r.st.live && r.st.dstate === 'on' && !r.st.fails && !r.st.why && r.view.open && r.view.state === 'on' && r.view.now === 'Real sand is running.' && !r.view.again.shown &&
-      r.tune.open && r.tune.where === ' on the graphics chip' && r.tune.focus === 'version-line' && r.errors.length === 0;
+      r.about.open && r.about.blocks === 4 && r.about.where === ' on the graphics chip' && r.about.focus === 'version-line' &&
+      r.tune.open && !r.tune.about && r.tune.tab === 'tab-time' && r.tune.top > 100 && r.tune.end <= 1 && r.tune.focus === 'about-open' && r.errors.length === 0;
   };
   var roadSays = function (r) {
     return JSON.stringify({ launches: r.launches.map(function (x) { return [x.dstate, x.fails, x.asked]; }), fourth: [r.fourth.state, r.fourth.next, r.fourth.facts, r.fourth.again.shown],
-      then: { asked: r.asked, dstate: r.st.dstate, live: r.st.live, fails: r.st.fails, view: [r.view.open, r.view.state, r.view.now], tune: r.tune }, errors: r.errors });
+      then: { asked: r.asked, dstate: r.st.dstate, live: r.st.live, fails: r.st.fails, view: [r.view.open, r.view.state, r.view.now], about: r.about, tune: r.tune }, errors: r.errors });
   };
   var r1 = await road([]);
   s.check('VIEW: the engine\'s module served under a content type no module may have (text/plain), three launches in a row: "failed", "failed", then "gaveup"; the fourth launch asks for nothing, nothing at the Sand tab\'s foot says so, ' +
           'and the view does: "The classic sand is running.", that Real sand did not start three times in a row and is no longer tried, the reason ("The sand engine could not be loaded") and "Try again". ' +
-          'Once the module is served, "Try again" brings Real sand back: asked for again, taken over, nothing counted; the view says "Real sand is running.", and closed it gives way to Tune, whose colophon says "on the graphics chip"',
+          'Once the module is served, "Try again" brings Real sand back: asked for again, taken over, nothing counted; the view says "Real sand is running.", and closed it gives way to About (all four of its blocks there), whose colophon says "on the graphics chip"; and About closed gives way to Tune, on the Settings tab at its foot',
           roadOk(r1), roadSays(r1));
   var r2 = await road([kept.route]);
   s.check('VIEW (control): with the "Try again" that forgets nothing, the module served again is never asked for, and Real sand does not come back',

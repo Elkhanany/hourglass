@@ -771,7 +771,7 @@ async function installRelief(a) {
           } catch (e) { px = -2; }
         }
         return { live: !!rs && H.sim === rs, rstate: JSON.parse(H.realSandReport()).state, state: H.timer.state,
-          line: !!(document.getElementById('fallback-line') || document.getElementById('realsand-report')) || /without the graphics chip/.test(document.getElementById('panel-sand').textContent),
+          line: !!(document.getElementById('fallback-line') || document.getElementById('realsand-report')) || /without the graphics chip/.test(document.getElementById('panel-sand').textContent + document.getElementById('sheet-about').textContent),
           rem: H.timer.rem, nTop: H.sim.nTop, total: H.sim.total, want: H.grainsFor(H.timer.durationMs),
           pts: rs ? rs.valve.Pts(H.sim.total) : 0, points: rs ? rs.points : 0, gpuCount: rs && rs.solver ? rs.solver.count : 0,
           tally: st && st.tally, audit: a, px: px, times: st && st.times, n: st && st.n, mode: st && st.mode,

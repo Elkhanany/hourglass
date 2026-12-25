@@ -9,7 +9,7 @@
  *   BUTTON    the moon button turns to the other look and back, saved as a choice of its own
  *             ('light', 'dark'), also from 'system' (Match phone), which it leaves; a reload keeps it
  *   OLD       a save from before the background (1.18.0's) comes up dark and saves 'dark'
- *   RESET     "Put the look and sound back as they came" puts the background back to dark
+ *   RESET     "Reset look and sound" puts the background back to dark
  *   FIRST     the first frame the browser paints is in the look of each choice (a control: the
  *             page without its early script opens a light choice on a dark frame); so is the first
  *             launch of a save of 1.27.0 with Daytime ('hours'), as the browser is set (a control: an
@@ -366,7 +366,7 @@ async function reset(s, env) {
   await tune.tap(t, '#tune-reset'); await sleep(600);
   await tune.tap(t, '#tune-reset'); await sleep(900);
   var b = await lookOf(t);
-  s.check('RESET: "Put the look and sound back as they came" puts the light background back to dark, saved', lookIs(a, 'light', 'light') && lookIs(b, 'dark', 'dark'), said(a) + ' → ' + said(b));
+  s.check('RESET: "Reset look and sound" puts the light background back to dark, saved', lookIs(a, 'light', 'light') && lookIs(b, 'dark', 'dark'), said(a) + ' → ' + said(b));
   await t.close();
 }
 
@@ -1617,7 +1617,7 @@ async function standaloneCase(s, env) {
     !!c && c.app[3] > c.h && c.panel > c.h, c ? 'app ' + c.app.join(',') + ' of ' + c.w + 'x' + c.h + ', bar to ' + c.panel : 'git show failed: the commit is not in this clone');
 }
 
-/* ---- the page's measures, in the sand engine's view (1.20.2; to 1.25.0 a line at the tab's foot) ------ */
+/* ---- the page's measures, in the sand engine's view (1.20.2; to 1.25.0 a line at the Sand tab's foot) ------ */
 // The measures are the last thing in the view that the version line opens (app.js, "The sand
 // engine's view"). To 1.25.0 a tap on the version line showed them for 8 s in a line of their
 // own at the foot of the Sand tab.
