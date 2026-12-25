@@ -266,7 +266,11 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
     SpringBoard, answers it with Allow, and says in a `HOURGLASS-PROBE` line
     what it found. In the job the question must come, and not before the tap:
     the job says that its simulator is new ([The iOS app](ios.md)). Anywhere
-    else the test passes without the question too.
+    else the test passes without the question too. At its end it opens Tune,
+    its Settings tab and About, and says in a line of the same kind which sand
+    the colophon there names ("Real sand" or "the classic sand"; "not told" is
+    a way in that no longer finds the sentence). That line fails nothing: it
+    is to be read in the job's log.
 - `node tools/render-bowl.js` renders the bowl's sound files for the store
   app, and with `--check` compares a new rendering with the files there. It
   needs Chromium, and writes nothing with `--check`.
@@ -1515,7 +1519,7 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   (`base.REV_127` of `lib/base.js`, the release before Tune lost its switches),
   whose page and store have not what this script takes (`missingParts()` asks
   for a store of version 4 or later; its control, a copy that does not ask,
-  builds over the old page or throws); a lab
+  throws); a lab
   page that meets another build (the app's cache stays whole); and an update
   that never finishes over a copy installed before the snapshot worker
   (13a9772's worker fetches each file it answers into its copy, so offline
@@ -1583,8 +1587,10 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   that puts
   the quick durations and Show when it ends back; its first tap's question said
   to a screen reader through a status drawn nowhere, still standing after 5 s
-  and given up by another tab, by closing Tune and by opening About; a copy
-  that does not disarm as a tab is shown must fail), each
+  and given up by another tab, by closing Tune and by opening About; a double
+  tap one tap, as the question and as the answer, after which the link asks
+  nothing new; a copy that does not disarm as a tab is shown must fail, and one
+  that asks again at the second half of an answer), each
   tab taking a tap 3 px above and below what is drawn of it (`--only
   target`, at 393 x 852 and 320 x 568, its reach clear of the close button,
   the next tab and the rows), the focus kept in an open sheet by Tab and
@@ -1666,7 +1672,9 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   none the same lights Custom); the dial closed three ways without Set
   (nothing changes); the keyboard and the names a screen reader meets
   ("Quick duration 3: 10 minutes, change", "Set quick duration 3 to 12
-  minutes"); the tab at 393 x 852, 375 x 667 and 320 x 568 (no sideways
+  minutes"); at 320 x 568, in a browser that forgets how far a hidden sheet
+  was scrolled, Tune back from the dial where it was, the button in view (a
+  copy that does not put the place back must fail); the tab at 393 x 852, 375 x 667 and 320 x 568 (no sideways
   scroll, nothing outside the sheet or cut, buttons of 44 px at least) and
   six "99" pills under the glass at 320 px; and Show when it ends with a
   clock the test sets and a fixed locale and time zone (en-GB in
@@ -1852,10 +1860,13 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   rewritten for 1.28.0; to 1.27.0 a tap on it stepped to the next sand), which
   opens Tune at the sands from any tab, changes, saves and fades nothing,
   leaves a running glass running and the page itself unscrolled, has the focus
-  on the sand in the glass, brought into view where it is one of the folded
-  ten, or, under a theme, on its card, and gets the focus back as Tune closes
-  (controls: a copy that gives the focus to Close, one that opens Tune where it
-  was); the two groups of sands under their headings, one stop for `Tab` and
+  on the sand in the glass, a custom one too, brought into view where it is one
+  of the folded ten, also at 320 x 568, or, under a theme, on its card, and
+  gets the focus back as Tune closes (`--only chip`; controls: a copy that gives the
+  focus to Close, one that opens Tune where it was or at the tab's top, one
+  that leaves a sand below the edge, one that steps to another sand, one that
+  scrolls by `scrollIntoView` and so moves the page, one that starts the glass
+  anew); the two groups of sands under their headings, one stop for `Tab` and
   one run for the arrow keys (GROUPS); the awareness themes (release
   1.27.0): the line of cards and its words, each theme in one tap, one save
   and one cross-fade, None, a sand or a frame changed by hand, a

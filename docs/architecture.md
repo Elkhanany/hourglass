@@ -165,11 +165,13 @@ short screen) 2 px above, which is all the row that scrolls the six shows
 there, and below as far as makes 44 (the Patterns pill is a pill like the
 six, and wide wherever it stands: in 1.25.0 it was 32 px wide on a phone); the
 dial's arrows (34 px) 8 px away from the wheel and the 2 px towards it; the
-reset link, and the two links before it at the foot of the Settings tab, 2 px
-below (the room the sheet leaves under its last row: more, and the tab would
-scroll further) and above as far as makes 44; the version line in the About
-sheet, a button drawn as small as the line always was, as far above and below
-as makes 44, over words that take no tap of their own; and the volume's slider
+reset link, at the foot of the Settings tab, 2 px below (the room the sheet
+leaves under its last row: more, and the tab would scroll further) and above as
+far as makes 44, which its own margin of 8 px keeps clear of the reach of
+the link over it; the two links before it, How it works and About, are drawn 44
+px tall and reach the same 2 px below; the version line in the About sheet, a
+button drawn as small as the line always was (17 px), 2 px below and some 25 px
+above, over the app's name, which takes no tap of its own; and the volume's slider
 is 44 px high itself in the 30 px of room it had, by a negative margin, its
 line where it was (the three levels under Balance are drawn as tall as they
 take a tap). Nothing that is drawn moves: `app-targets` measures every
@@ -364,15 +366,18 @@ once it is let go, then saved. The name at the top (the sand's, or the theme's
 while one is on) opens Tune on the Sand tab, at the sand in the glass or,
 under a theme, at the line of cards, with the focus on the one chosen; it
 changes nothing by itself (to 1.27.0 it stepped to the next sand or theme).
-The place is set by the sheet body's own scroll, never by `scrollIntoView`:
-the sheet is still below the screen then, and the page itself could scroll.
+The Tune button and the name open the sheet through one function, `openTune`.
+The place is set by the sheet body's own scroll (`tuneTo`: the heading Colour
+just under the tabs, then as far down as the sand in the glass needs), never by
+`scrollIntoView`: the sheet is still below the screen then, and the page itself
+could scroll.
 `Hourglass.setTheme(id)` is still the material of before (that sand over its
 own caps), for the tests and for the curious.
 
 The last thing in the Settings tab is a quiet link, "Reset look and sound".
 Its first tap asks for a second (a second tap sooner than 0.4 s, half of a
-double tap, is not an answer), and the question stands until another tab is
-shown, another sheet opens or Tune closes (to 1.27.0 it gave up after three
+double tap, is not an answer, and a tap that soon after the answer asks nothing
+new), and the question stands until another tab is shown, another sheet opens or Tune closes (to 1.27.0 it gave up after three
 seconds); the second sets the sand (with the material that follows it), the
 frame and its finish, the theme's card, layered sand, the background, the
 volume, the sand's sound, the ambience and its level and its fade before the
@@ -584,8 +589,9 @@ sources) is one more block in that list. Three things about it are decided:
 The sheet takes Tune's place and gives it back: opening it puts Tune away at
 once, as a quick duration's dial does, and closing it (the close button, the
 scrim, `Esc`) opens Tune again on the Settings tab, scrolled as it was (put
-back by `app.js`: some browsers forget how far a hidden sheet was scrolled),
-with the focus on the link. Its body is a `role="document"` that takes the
+back by `app.js`, `about.back`: some browsers forget how far a hidden sheet was
+scrolled; a quick duration's dial does the same with `quickBack`), with the
+focus on the link. Its body is a `role="document"` that takes the
 focus, so the keys scroll it, and its text can be selected, as nothing else on
 the page can but that of the two sheets below, whose bodies are of the same
 class (`user-select: text`; a long press there is not swallowed by the page's
@@ -616,11 +622,13 @@ is the sixth sheet, of the same family: an empty shell in `index.html`, filled
 by `app.js` ("The sand engine's view"). It takes the About sheet's place and
 gives it back the same way, scrolled as it was, the focus on the version line;
 from there a second step gives Tune back (to 1.27.0 the line was in Tune, and
-one step did). It says on the page what only the report of `?debug=sand` said
+one step did). `engine.back` keeps how far About was scrolled. It says on the page what only the report of `?debug=sand` said
 from 1.22.1 to 1.25.0, at an address an installed app cannot open. Its way in
 is the version line, which `app.js` makes a button for it (`versionButton`);
 `versionLine` only writes the line's words, so whoever changes the words
-changes nothing of the button. Each time the words are written, an observer on
+changes nothing of the button. While an update waits it writes the About link's
+words too, into the span `#about-word`: the button itself holds the label an
+iPhone's finger lands on. Each time the words are written, an observer on
 the button makes its `aria-label` of them and "Sand engine", and gives the
 button back the label an iPhone's finger lands on (`hapticMount`), which new
 words would take away with them. On a page without the sheet the line is the
@@ -644,8 +652,10 @@ connection, no worker in control and no bundle to answer (`navigator.onLine`,
 `workerInControl`, `bundled()`) the browser would put its own error page in
 the app's place, so it says so in a toast and changes nothing. Its note in
 `hourglass.openNow` is `engine`, on which the next start opens the view again
-at once, with no slide, after `loadRealSand` has begun the new start, so that
-the view says how it goes. That is the only way out of `gaveup` short of a new
+at once, with no slide (`engineReopen`), after `loadRealSand` has begun the new
+start, so that the view says how it goes; closed, it gives way to About, and
+that to Tune at the foot of its Settings tab, as if it had been opened from
+there. That is the only way out of `gaveup` short of a new
 engine build: nothing else asks for the engine again. What counts as a failed
 start is as it was (`realFail`): a file of the engine that cannot be loaded
 counts, unless the phone has no connection. "Copy the report" calls
@@ -1223,7 +1233,10 @@ These hold until a change says otherwise, with its reason.
   `render-regression`: with no cracks, the picture pixel for pixel, and
   `drawSand`'s time within 5 %), f446085's `audio.js` (`audio-levels`: the
   sand's level), and 7f71786's colour table (`sim-tone`: layered sand off is
-  the table it always was). A change that only moves code passes them with
+  the table it always was). The settings are held to release 1.27.0, 422c49c
+  (`base.REV_127`), the last before Tune lost its switches: its own store and
+  its own page read what this one saves (`settings-unit`, `app-upgrade`,
+  `app-look`). A change that only moves code passes them with
   no change of baseline; a change to the drawing that must change pixels
   ships its new baseline in a commit of its own, reviewed. What the app
   does with its settings is pinned the same way, to files kept in

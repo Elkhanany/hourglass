@@ -1003,7 +1003,7 @@ blocks were the sound from before the lock at its level, then cut off. As it
 runs again `_onState` sets the output, the ambience's bus and the sand's four
 beds (the hush and the crackle, on sand and on glass) to nothing there.
 Nothing opens the output while the context is stopped: the volume and the mute
-(`_applyMaster`: the mute button, `M`, the Volume slider, Restore defaults,
+(`_applyMaster`: the mute button, `M`, the Volume slider, the reset link,
 also in the gesture that resumes the context) are set on it only while the
 context runs, and are kept for `_onState`'s rise, which goes to them as they
 are then (until 1.22.1 one set while it was stopped glided up from the time it
