@@ -11,6 +11,45 @@ commit is tagged `v<version>` ("Releasing" in
 1.25.0 were made before that rule; the table at the end of this file gives
 the commit of each.
 
+## 1.28.0 (2026-12-25)
+
+- **Fewer switches in Tune.** What had one right answer is settled. The
+  sand is always lit from one side, its grain is always the classic one,
+  and the screen stays on while the sand runs, where the device allows it.
+  If you had chosen Soft light, or Fine or Finest grain, it is changed to
+  Sunlit and Classic. If you had turned *Keep screen awake* off, it is on
+  now. The side button may still turn the screen off, and the time goes
+  on: in a browser or from the home screen the bowl then rings only when
+  you come back; in the store app a notification can tell you when time is
+  up. A device that does not let the screen stay on is told of once.
+- **The Time tab is now Settings.** It holds Real motion too and, at its
+  foot, **How it works**, **About** and **Reset look and sound**. The
+  version, the way to Sand engine and the count of the grains are in
+  About.
+- **The sand's name** at the top opens Tune at the sands, or at the themes
+  while one is on. It no longer changes the sand.
+- **Background** is Dark, Light or Match phone. Daytime is gone: if you
+  had it, the background now follows your phone, and a note says so once.
+- **Frame** has None as its first choice. A theme always brings its frame,
+  also where you had turned the frame off; a sand of your own, or the card
+  None, gives you the bare glass back.
+- **When time is up** joins the bowl and its rings in one choice: Silent,
+  Once, 3 times or Until a tap.
+- **Balance**, a row that unfolds, holds the levels of the ambience, the
+  sand and the bowl. **Volume** stays in view.
+- **Surround for headphones** is one switch. The water moves, and stands
+  still if your phone is set to reduce motion. If you had Around on, it
+  stands still as before.
+- **The fade before the end** is over the last 5 minutes, or the last half
+  of a glass shorter than 10. A 1 or 10 minutes you had chosen goes on
+  until you turn the fade off; on again, it is 5.
+- **The sound during a rest** shows in Sound while your glass has a rest.
+- The six sounds of the sand have short names, a shape's button is there
+  only for another shape than yours and says its name, and the reset link
+  waits for your second tap as long as you stay on its tab.
+- Kept as you set them: your levels, your rings, Birds, a glass without a
+  frame.
+
 ## 1.27.0 (2026-12-25)
 
 - **Awareness themes.** Ten themes in the colours by which cancers are
