@@ -76,12 +76,13 @@
  *  HIDDEN    hidden a second before a work's end (no frames): the softening is scheduled for that
  *            end and the return for the rest's end (no settle); the interval's calls add nothing;
  *            shown again and paused in the rest, the sound stays at the rest's level.
- *  BIRDS     Tune's "At rest": Softer | Birds, saved and told; the birds are never made at a launch,
+ *  BIRDS     Tune's "During a rest": Softer | Birds, saved and told; the birds are never made at a launch,
  *            made at the Start of a sequence with Birds chosen, and let go with Softer. A running
  *            sequence found at a launch: no birds before a touch, and after one they play in its rest
  *            (heard above 1.5 kHz). Birds pressed in Tune is heard for about 8 s, the water as it was,
- *            then let go with a plain glass; Softer ends it. With no water the Ambience level row is
- *            there while Birds is chosen.
+ *            then kept silent for the glass's rest, and let go with it (a quick duration); Softer ends
+ *            it. With no water the Ambience level row is there while Birds is chosen and the glass has
+ *            a rest.
  *
  * The fix round's timing (against 84f5fe1's app.js, 1.25.0 before it, where that shows the fault, and
  * against one change that undoes the fix):
@@ -955,7 +956,7 @@ async function birdsApp(env, routes) {
     await tune.tap(t, '[data-rest-sound="soft"]');
     await sleep(300);
     var r2 = await row();
-    out.push(result('row', 'Tune\'s "At rest": Softer | Birds, Softer as the app comes; Birds checked alone, saved, told, and with a rest set made; Softer again saved, told, and the birds let go',
+    out.push(result('row', 'Tune\'s "During a rest": Softer | Birds, Softer as the app comes; Birds checked alone, saved, told, and with a rest set made; Softer again saved, told, and the birds let go',
       r0.words === 'Softer|Birds' && r0.on === 'soft' && r0.mode === 'soft' && !r0.birds && r1.on === 'birds' && r1.saved === 'birds' && r1.mode === 'birds' && made &&
       r2.on === 'soft' && r2.saved === 'soft' && r2.mode === 'soft' && !r2.birds,
       JSON.stringify({ before: r0, birds: r1, soft: r2 })));
@@ -976,7 +977,7 @@ function birdState(t) {
 /**
  * BIRDS, more (the sound round's fixes): a running sequence found at a launch with Birds makes nothing
  * before a touch, and its birds play in its rest after one (heard above 1.5 kHz); Birds pressed in Tune
- * is heard for about 8 s and let go after it with a plain glass; Softer ends that; the Ambience level
+ * is heard for about 8 s, then kept silent for the glass's rest and let go with the rest; Softer ends that; the Ambience level
  * row is there with Birds and no water.
  */
 async function birdsMore(env, routes) {
@@ -1014,8 +1015,10 @@ async function birdsMore(env, routes) {
       R.phase === 1 && R.birds === 'playing' && R.kb > 0 && Math.abs(R.bird - R.kb) <= 0.02 * R.kb && R.course > 0.99 && rest.length >= 100 && top >= med + 12 && over >= 3 && top > -90,
       JSON.stringify({ rest: R, above1k5: { readings: rest.length, median: +med.toFixed(1), loudest: +top.toFixed(1), over12: over } })));
   } finally { errs = errs.concat(t.errors); await t.close(); }
-  // Birds pressed in Tune, a plain glass (a brook running): heard for about 8 s, the water as it was, then let go
-  t = await env.open({ init: pageInit, routes: routes, storage: store({ ambience: 'brook' }) });
+  // Birds pressed in Tune, on a glass with a rest that waits (a plain one has no row for it), a brook running: heard for
+  // about 8 s, the water as it was, then silent and kept for the rest; a glass without a rest, and they are let go
+  var REST_GLASS = { ambience: 'brook', durationMs: 1500000, restMs: 300000, rounds: 4 };
+  t = await env.open({ init: pageInit, routes: routes, storage: store(REST_GLASS) });
   try {
     await sleep(1200);
     await tune.tap(t, '[data-rest-sound="birds"]');
@@ -1023,12 +1026,17 @@ async function birdsMore(env, routes) {
     for (var i = 0; i < 28; i++) { await sleep(500); A.push(await birdState(t)); }
     var open = A.filter(function (q) { return q.kb > 0 && q.bird >= 0.95 * q.kb && q.course > 0.99; }).length;
     var dry = A.every(function (q) { return q.duck === 0 && q.soft === 0; }), last = A[A.length - 1];
-    out.push(result('audition', 'Birds pressed in Tune with a plain glass: their gain opens to their level (95 %) with their course, the water not softened (restDuck and restSoft exactly 0); 14 s on the gain is exactly 0 and the birds let go',
-      open >= 4 && dry && last.bird === 0 && last.birds === 'none',
+    out.push(result('audition', 'Birds pressed in Tune with a glass that has a rest, waiting: their gain opens to their level (95 %) with their course, the water not softened (restDuck and restSoft exactly 0); 14 s on the gain is exactly 0, and the birds are kept for the rest',
+      open >= 4 && dry && last.bird === 0 && last.birds === 'playing',
       JSON.stringify({ open: open + ' of ' + A.length + ' readings', level: A[0].kb, water: dry ? 'as it was' : 'softened', each: A.filter(function (q, k) { return k % 4 === 3; }).map(function (q) { return [q.birds, +(q.bird || 0).toFixed(4), +(q.course || 0).toFixed(3)]; }), last: last })));
+    await tune.close(t); await sleep(400);
+    await t.page.tap('#durations [data-quick="1"]');
+    await until(t, function () { return !window.Hourglass.audio._birds; }, 6000);
+    var gone = await birdState(t);
+    out.push(result('let-go', '... and a quick duration, which has no rest, lets them go', gone.birds === 'none' && last.birds === 'playing', JSON.stringify(gone)));
   } finally { errs = errs.concat(t.errors); await t.close(); }
   // Birds pressed, then Softer 3 s on: the audition ends, the birds let go
-  t = await env.open({ init: pageInit, routes: routes, storage: store({ ambience: 'brook' }) });
+  t = await env.open({ init: pageInit, routes: routes, storage: store(REST_GLASS) });
   try {
     await sleep(1200);
     await tune.tap(t, '[data-rest-sound="birds"]');
@@ -2629,7 +2637,8 @@ async function oldAppCase(s, env) {
       { name: PRE + '\'s sound/audio.js', route: preAudio, checks: ['launch', 'restored', 'audition', 'softer'] },
       { name: 'a fault: birds asked for before the engine was ready never made once it is (sound/audio.js)', route: faultIn('sound/audio.js', [['    else if (this._restSet) this.prepareRest(true);\n', '']]), checks: ['restored'] },
       { name: PRE_APP.name, route: PRE_APP.route, checks: ['audition', 'softer', 'level-row'] },
-      { name: 'a fault: the audition\'s birds never let go (sound/audio.js)', route: faultIn('sound/audio.js', [['      if (self._birdPreview === pv && !self._restSet) self._birdsRelease();', '']]), checks: ['audition'] },
+      { name: 'a fault: the birds let go though the glass has a rest (sound/audio.js)', route: faultIn('sound/audio.js', [['if (self._birdPreview === pv && !self._restSet) self._birdsRelease();', 'if (self._birdPreview === pv) self._birdsRelease();']]), checks: ['audition'] },
+      { name: 'a fault: a new duration does not tell the engine that the rest is gone', route: fault([['    audio.prepareRest(seq.rest > 0);                    // (Birds: made now for a glass with a rest, let go for one without)\n', '']]), checks: ['let-go'] },
       { name: 'a fault: the level row with a water only', route: fault([["ambRow.hidden = settings.ambience === 'none' && !(settings.restSound === 'birds' && seq.rest > 0);", "ambRow.hidden = settings.ambience === 'none';"]]), checks: ['level-row'] },
       { name: 'a fault: the level row with Birds, rest or none (as up to 1.27.0)', route: fault([["!(settings.restSound === 'birds' && seq.rest > 0);", "settings.restSound !== 'birds';"]]), checks: ['level-row'] }]],
     // the fix round's timing (84f5fe1: 1.25.0 before it)
