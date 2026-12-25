@@ -1040,20 +1040,24 @@ async function birdsMore(env, routes) {
     out.push(result('softer', 'Softer pressed during that audition: it ends (their gain exactly 0 within 5 s) and the birds are let go',
       s0.kb > 0 && s0.bird >= 0.9 * s0.kb && s1.bird === 0 && s1.birds === 'none', JSON.stringify({ birds: s0, softer: s1 })));
   } finally { errs = errs.concat(t.errors); await t.close(); }
-  // the Ambience level row: with no water, there while Birds is chosen
-  t = await env.open({ init: pageInit, routes: routes, storage: store({ ambience: 'none', restSound: 'birds' }) });
+  // the Ambience level row (in Balance, unfolded): with no water, there while Birds is chosen and the glass has a rest
+  t = await env.open({ init: pageInit, routes: routes, storage: store({ ambience: 'none', restSound: 'birds', durationMs: 1500000, restMs: 300000, rounds: 4 }) });
   try {
     await sleep(1200);
     var shown = function () { return t.eval(function () { var r = document.getElementById('amb-row'); return !r.hidden && r.getClientRects().length > 0 ? 'shown' : (r.hidden ? 'hidden' : 'no box'); }); };
-    var w0 = await t.eval(function () { return document.getElementById('amb-row').hidden ? 'hidden' : 'shown'; });
+    await tune.show(t, '#sand-level');                    // (the fold open: a row in it has a box, or is hidden)
+    var w0 = await shown();
     await tune.tap(t, '[data-rest-sound="soft"]');
     await sleep(300);
     var w1 = await shown();
     await tune.tap(t, '[data-rest-sound="birds"]');
     await sleep(300);
     var w2 = await shown();
-    out.push(result('level-row', 'no water chosen: the Ambience level row is there with Birds (at a launch, and Birds pressed again) and not with Softer',
-      w0 === 'shown' && w1 === 'hidden' && w2 === 'shown', JSON.stringify({ launch: w0, softer: w1, birds: w2 })));
+    await t.eval(function () { window.Hourglass.setDuration(300000); });      // (as a quick duration does)
+    await sleep(300);
+    var w3 = await shown();
+    out.push(result('level-row', 'no water chosen, a glass with a rest: the Ambience level row is there with Birds (at a launch, and Birds pressed again) and not with Softer; and it goes with the rest',
+      w0 === 'shown' && w1 === 'hidden' && w2 === 'shown' && w3 === 'hidden', JSON.stringify({ launch: w0, softer: w1, birds: w2, noRest: w3 })));
   } finally { errs = errs.concat(t.errors); await t.close(); }
   out.push(result('errors', 'no page or console errors', errs.length === 0, errs.slice(0, 3).join(' | ')));
   return out;
@@ -2626,7 +2630,8 @@ async function oldAppCase(s, env) {
       { name: 'a fault: birds asked for before the engine was ready never made once it is (sound/audio.js)', route: faultIn('sound/audio.js', [['    else if (this._restSet) this.prepareRest(true);\n', '']]), checks: ['restored'] },
       { name: PRE_APP.name, route: PRE_APP.route, checks: ['audition', 'softer', 'level-row'] },
       { name: 'a fault: the audition\'s birds never let go (sound/audio.js)', route: faultIn('sound/audio.js', [['      if (self._birdPreview === pv && !self._restSet) self._birdsRelease();', '']]), checks: ['audition'] },
-      { name: 'a fault: the level row with a water only', route: fault([["ambRow.hidden = settings.ambience === 'none' && settings.restSound !== 'birds';", "ambRow.hidden = settings.ambience === 'none';"]]), checks: ['level-row'] }]],
+      { name: 'a fault: the level row with a water only', route: fault([["ambRow.hidden = settings.ambience === 'none' && !(settings.restSound === 'birds' && seq.rest > 0);", "ambRow.hidden = settings.ambience === 'none';"]]), checks: ['level-row'] },
+      { name: 'a fault: the level row with Birds, rest or none (as up to 1.27.0)', route: fault([["!(settings.restSound === 'birds' && seq.rest > 0);", "settings.restSound !== 'birds';"]]), checks: ['level-row'] }]],
     // the fix round's timing (84f5fe1: 1.25.0 before it)
     ['turnrest', 'TURN-REST', turnRest, [PRE_APP,
       { name: 'a fault: a turn out of a rest always back to work running', route: F_APP("return paused ? 'paused' : 'running'; }", "return 'running'; }"), checks: ['pause'] }]],
