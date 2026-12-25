@@ -151,7 +151,7 @@
       valid: function (v) { return v >= 0 && v <= 2; } },
     { id: 'bowlRings', default: 'once',          // how often the bowl rings at the end: once, three times, or until a tap (kept while it is silent)
       valid: function (v) { return v === 'three' || v === 'tap'; } },
-    { id: 'ambFade', default: 0,                 // the ambience fades out over the glass's last stretch (ms): 0 off, or 1, 5 or 10 minutes
+    { id: 'ambFade', default: 0,                 // the ambience fades out over the glass's last stretch (ms): 0 off, or 5 minutes (1 and 10: chosen to 1.27.0, kept until it is switched off)
       valid: function (v) { return v === 60000 || v === 300000 || v === 600000; } },
     { id: 'silentRing', default: true },         // sound with the ringer switched off (the page's audio session 'playback'); off: 'ambient'
     // The Time tab: the six durations under the glass, set in the Time tab, and when the running glass ends.
@@ -167,18 +167,18 @@
     // before 1.21.0 has none; to 1.27.0 also 'soft', the even light of before: a save with it comes up 'sunlit').
     { id: 'sandLight', default: 'sunlit',
       valid: function () { return false; } },
-    // Headphones: Spatial (Tune's Sound tab): the sound engine's stage, the glass heard in front of the
+    // Surround for headphones (Tune's Sound tab; Headphones to 1.27.0): the sound engine's stage, the glass heard in front of the
     // listener on headphones. Off as the app comes and for a save from before it; the app never turns it on.
     { id: 'spatial', default: false },
-    // Headphones' Drift (the same row's third step): with the stage on, the water moves slowly around the
-    // listener. On by default, so a save with the stage on and without it (1.23.0's) shows Drift; kept
-    // as it was when the row is set Off.
+    // Whether Surround's water moves slowly around the listener. On by default, so a save with the stage on
+    // and without it (1.23.0's) moves. False is the Around of 1.24.0 to 1.27.0, which stands still: the
+    // switch leaves it alone (no control writes it from 1.28.0), and the reset link puts the movement back.
     { id: 'spatialDrift', default: true },
     // The long break (Custom's "Long break"; from 1.25.0): ms, 0 off, else whole minutes from 1 to 60. It takes
     // the last rest's place, so it is kept only with a rest and two rounds or more (repair).
     { id: 'longMs', default: 0,
       valid: function (v) { return v % 60000 === 0 && v >= 60000 && v <= 3600000; } },
-    // The sound while the glass stands for a rest (Tune's Sound tab, "At rest"; from 1.25.0): 'soft', the
+    // The sound while the glass stands for a rest (Tune's Sound tab, "During a rest"; from 1.25.0): 'soft', the
     // ambience muffled and lower, as the app comes and for a save from before it; 'birds', two birds far off.
     { id: 'restSound', default: 'soft',
       valid: function (v) { return v === 'birds'; } },

@@ -397,10 +397,14 @@
   audio.sandLevel = settings.sandLevel;               // (Tune's Sound tab: the sand's level, the bowl's, and the ringer switch)
   audio.bowlLevel = settings.bowlLevel;
   audio.silentRing = settings.silentRing;
-  audio.setRestSound(settings.restSound);              // how a rest sounds (Tune's At rest): the mode only, nothing is made at launch
+  audio.setRestSound(settings.restSound);              // how a rest sounds (Tune's During a rest): the mode only, nothing is made at launch
   if (!settings.silentRing) audio.setSilentRing(false);   // the audio session follows the ringer switch from the launch on
-  audio.setDrift(settings.spatialDrift);                  // Headphones: Off, Around or Drift, as it was left (whether the water may move first,
-  if (settings.spatial) audio.setSpatial(true);           // then the stage, built with the sound at the first tap; no arrival at a start)
+  var driftTold;                                          // whether the sound engine was last told that the water may move
+  /** Whether Surround's water may move: the person's own (a saved Around stands still), and never with Reduce Motion, of which nothing is saved. */
+  function driftNow() { return settings.spatialDrift && !reduceMotion; }
+  function tellDrift() { driftTold = driftNow(); audio.setDrift(driftTold); }
+  tellDrift();                                            // Surround, as it was left: whether the water may move first,
+  if (settings.spatial) audio.setSpatial(true);           // then the stage (built with the sound at the first tap; no arrival at a start)
   // The phone's own motion: what it feels, how it turns, where down is.
   // Its sign convention differs between engines; once learned it is kept.
   var motion = new window.HourglassMotion({ sign: settings.motionSign });
@@ -984,6 +988,7 @@
     save();
     audio.prepareRest(seq.rest > 0);                    // (Birds: made now for a glass with a rest, let go for one without)
     showAmbRow();                                       // (... and their level: the ambience's row comes and goes with the rest)
+    showRestRow();                                      // (... and so does Tune's During a rest)
     syncPills();
     showBreath();                                       // (Tune's breathing switch shows what a Calm pattern does with the light)
     lightApply();
@@ -4594,7 +4599,7 @@
 
   /*
    * Every radio group (the durations under the glass, and Tune's sands, shapes, finishes,
-   * looks, ambiences, fades, sounds, rings and breaths) is one stop in the Tab order, as the tab
+   * looks, ambiences, sounds, rings and breaths) is one stop in the Tab order, as the tab
    * row is: its checked option (the shape looked at, for the shapes; the first, when none is) has
    * tabindex 0 and the others -1, kept so as aria-checked changes. In a group the arrow keys
    * (Right and Down the next, Left and Up the one before, round the ends), Home and End move the
@@ -4657,29 +4662,21 @@
     ambLevel.style.setProperty('--fill', v + '%');
     showAmbFade();
   }
-  // the ambience's fade before the end: a switch and, when on, over how long (with an ambience chosen)
-  var ambFadeRows = $('ambfade-rows'), optAmbFade = $('opt-ambfade'), ambFadeSub = $('ambfade-sub'), ambFades = $('ambfades');
+  // the ambience's fade before the end (with an ambience chosen): a switch, for the last 5 minutes. A stretch
+  // of 1 or 10 minutes chosen before 1.28.0 goes on until the switch is turned off; the note names the one in force
+  var ambFadeRows = $('ambfade-rows'), optAmbFade = $('opt-ambfade'), ambFadeNote = $('ambfade-note');
   function showAmbFade() {
     if (!ambFadeRows || !optAmbFade) return;
+    var mins = (settings.ambFade || 300000) / 60000;
     ambFadeRows.hidden = settings.ambience === 'none';
     optAmbFade.checked = settings.ambFade > 0;
-    if (ambFadeSub) ambFadeSub.hidden = !(settings.ambFade > 0);
-    if (ambFades) {
-      var b = ambFades.querySelectorAll('button'), want = settings.ambFade > 0 ? settings.ambFade : 300000;
-      for (var i = 0; i < b.length; i++) b[i].setAttribute('aria-checked', +b[i].dataset.fade === want ? 'true' : 'false');
-    }
+    // ("at most": a glass shorter than twice that fades over its last half, ambFadeShare)
+    if (ambFadeNote) ambFadeNote.textContent = 'Over the last ' + (mins === 1 ? 'minute' : mins + ' minutes') + ' at most, so the glass ends in quiet';
   }
   if (optAmbFade) optAmbFade.addEventListener('change', function (e) {
     settings.ambFade = e.target.checked ? 300000 : 0;      // turned on: the last 5 minutes
     save();
     showAmbFade();
-  });
-  if (ambFades) ambFades.addEventListener('click', function (e) {
-    var b = e.target.closest('button');
-    if (!b) return;
-    settings.ambFade = +b.dataset.fade; save();
-    showAmbFade();
-    buzz(8);
   });
   $('ambiences').addEventListener('click', function (e) {
     var b = e.target.closest('button');
@@ -4779,52 +4776,49 @@
       setTimeout(function () { if (document.activeElement !== bowlLevel) showBowl(); }, BOWL_ROW_MS);
     });
   }
-  // sound in silent mode: the page's audio session (where the browser lets a page choose). The
-  // note's words are index.html's own (#silent-note), and name no switch and no browser: a phone
-  // may have no ringer switch, and the store app shows no browser.
-  var optSilent = $('opt-silent'), silentNote = $('silent-note');
+  // Play in silent mode: the page's audio session. No row where the browser lets no page choose, and the
+  // saved value is left alone there. (The note names no switch and no browser: a phone may have no ringer
+  // switch, and the store app shows no browser.)
+  var optSilent = $('opt-silent'), silentRow = $('silent-row');
   function showSilent() {
     if (!optSilent) return;
     optSilent.checked = settings.silentRing;
     var choice = false;
     try { choice = !!navigator.audioSession; } catch (e) {}
-    if (silentNote) silentNote.textContent = choice ?
-      'On: plays in silent mode. Off: silent when the phone is, and other music plays on.' :
-      'This device decides by itself';
+    if (silentRow) silentRow.hidden = !choice;
   }
   if (optSilent) optSilent.addEventListener('change', function (e) {
     settings.silentRing = e.target.checked; save();
     audio.setSilentRing(settings.silentRing);
   });
-  // Headphones: Off, Around or Drift: the sound engine's stage (the sound placed all around the listener),
-  // and with Drift the water moving slowly in it. Two records: spatial (the stage on) and spatialDrift (the
-  // water may move), which Off leaves as it was. The engine crosses over by itself, once its room is made;
-  // Off as the app comes, and only this turns it on. Switched on from Off, the glass arrives.
-  var spatialEl = $('spatial');
-  function spatialStep() { return settings.spatial ? (settings.spatialDrift ? 'drift' : 'around') : 'off'; }
+  // Surround for headphones: the sound engine's stage (the sound placed all around the listener), with the
+  // water moving slowly in it. The switch is `spatial` alone. `spatialDrift` (the water may move) is read and
+  // never written here: false is an Around chosen before 1.28.0, which stands still, through off and on too.
+  // The engine crosses over by itself, once its room is made; off as the app comes, and only this turns it
+  // on. Switched on, the glass arrives.
+  var optSpatial = $('opt-spatial'), spatialAirpods = $('spatial-airpods');
   function showSpatial() {
-    if (!spatialEl) return;
-    var step = spatialStep(), b = spatialEl.querySelectorAll('button');
-    for (var i = 0; i < b.length; i++) b[i].setAttribute('aria-checked', b[i].dataset.spatial === step ? 'true' : 'false');
+    if (!optSpatial) return;
+    optSpatial.checked = settings.spatial;
+    if (spatialAirpods) spatialAirpods.hidden = !settings.spatial;
+    // (a hidden text would still be read out as the switch's description: tied to it only while it shows)
+    if (settings.spatial) optSpatial.setAttribute('aria-describedby', 'spatial-airpods');
+    else optSpatial.removeAttribute('aria-describedby');
   }
-  if (spatialEl) spatialEl.addEventListener('click', function (e) {
-    var b = e.target.closest('button');
-    if (!b) return;
-    var step = b.dataset.spatial, was = settings.spatial;
-    settings.spatial = step !== 'off';
-    if (step !== 'off') settings.spatialDrift = step === 'drift';
-    save();
-    audio.setDrift(settings.spatialDrift);
-    audio.setSpatial(settings.spatial, { arrive: !was && settings.spatial });
+  if (optSpatial) optSpatial.addEventListener('change', function (e) {
+    settings.spatial = e.target.checked; save();
+    tellDrift();
+    audio.setSpatial(settings.spatial, { arrive: settings.spatial });
     showSpatial();
-    buzz(8);
   });
   $('opt-ends').addEventListener('change', function (e) {
     settings.endsAt = e.target.checked; save();
     showEnds();
   });
-  // At rest (the Sound tab): how the sound changes while the glass stands for a rest, Softer or Birds
-  var restSoundEl = $('rest-sound');
+  // During a rest (the Sound tab): how the sound changes while the glass stands for a rest, Softer or Birds.
+  // Shown only for a glass with a rest; the choice is kept for the next one.
+  var restSoundEl = $('rest-sound'), restRows = $('rest-sound-rows');
+  function showRestRow() { if (restRows) restRows.hidden = !(seq.rest > 0); }
   function showRestSound() {
     if (!restSoundEl) return;
     var b = restSoundEl.querySelectorAll('button');
@@ -5068,8 +5062,8 @@
   // second one within three seconds; the second puts the look and the sound back as a new
   // install has them: the awareness theme (None), the sand, the frame and its finish, layered sand, the background (dark), the volume, the sand's sound
   // and its level, the ambience, its level and its fade before the end, the bowl, its rings and its
-  // level, and Headphones (Off, its Drift on as it comes). Everything else is kept: the durations and a sequence,
-  // breathing, Zen, haptics, Real motion, sound in silent mode (how the
+  // level, and Surround (off, and its water moving when it is next turned on). Everything else is kept: the durations and a sequence,
+  // breathing, Zen, haptics, Real motion, Play in silent mode (how the
   // phone treats the app: put back on, it could ring in a quiet room), the mute button, what the
   // app has learned and hinted. Nothing is loaded again, and the running
   // time is not touched.
@@ -5112,7 +5106,7 @@
     settings.spatial = settingDefault('spatial'); settings.spatialDrift = settingDefault('spatialDrift');
     settings.restSound = settingDefault('restSound');
     settings.hintMatch = true;                          // (the background is chosen: the note on Match phone has nothing to say)
-    // (Sound in silent mode is kept: it is how the phone treats the app, and putting it back on could ring in a quiet room)
+    // (Play in silent mode is kept: it is how the phone treats the app, and putting it back on could ring in a quiet room)
     save();
     // the look, behind one cross-fade
     if (themeWas || cardWas !== settings.aware || was.theme !== settings.theme || was.sand !== settings.sand || was.finish !== settings.finish) {
@@ -5133,7 +5127,7 @@
     showBowl();
     if (was.ambFade !== settings.ambFade) showAmbFade();
     if (was.spatial !== settings.spatial || was.spatialDrift !== settings.spatialDrift) {
-      audio.setDrift(settings.spatialDrift); audio.setSpatial(settings.spatial); showSpatial();
+      tellDrift(); audio.setSpatial(settings.spatial); showSpatial();
     }
     if (was.restSound !== settings.restSound) { audio.setRestSound(settings.restSound); showRestSound(); }
   }
@@ -5403,8 +5397,9 @@
    *  The same glass, gentler: let go, it glides home without a fall or a
    *  sway, a turn never spins on, the phone's shaking is halved and capped
    *  below what lifts the bed (and cannot crack the glass), and nothing
-   *  flashes. What a finger does to the glass still counts: knocked, spun
-   *  hard or banged on the desk it creaks and cracks as ever.
+   *  flashes, and the water of Surround stands still around the listener.
+   *  What a finger does to the glass still counts: knocked, spun hard or banged
+   *  on the desk it creaks and cracks as ever.
    * ==================================================================== */
   var reduceMotion = false;
   var rmq = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
@@ -5412,6 +5407,7 @@
     reduceMotion = !!on;
     sim.reduced = reduceMotion;
     renderer.reduced = reduceMotion;
+    if (driftNow() !== driftTold) tellDrift();          // (Surround's water stands still; only on a change: at the launch it has been told)
     if (reduceMotion && rot === 'free') { enterDetent(); syncMode(); }
   }
   if (rmq) {
@@ -6681,6 +6677,7 @@
   showSilent();
   showSpatial();
   showRestSound();
+  showRestRow();
   showBreath();
   showTab(settings.tuneTab);                           // Tune will open on the tab last used
   light.on = lightOn(); light.k = light.on ? lightKey() : '';

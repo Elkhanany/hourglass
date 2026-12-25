@@ -1172,8 +1172,6 @@ input[type="range"]::-moz-range-thumb {
 .row span { display: grid; gap: 2px; }
 .row b { font-size: 15.5px; font-weight: 500; }
 .row small { font-size: 12.5px; color: var(--ink-3); line-height: 1.3; }
-/* a row whose choice is three steps (Headphones: Off, Around, Drift): the words above, the steps the row's width under them */
-#spatial-row { flex-direction: column; align-items: stretch; gap: 10px; padding-bottom: 12px; }
 #tilt-crack { display: inline; }      /* Real motion's crack sentence: the classic sand's alone (app.js showReal) */
 /* a choice that belongs to the switch above it (the breathing pattern) */
 .rows .sub { padding: 0 12px 12px; }
