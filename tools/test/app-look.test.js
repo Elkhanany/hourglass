@@ -656,7 +656,7 @@ async function themes(env, o) {
     m.seen = await t.eval(function () { var w = window.__worn.filter(function (x) { return x[0] < 0.999; }); return { frames: w.length, sands: w.map(function (x) { return x[1] + '/' + x[2]; }).filter(function (x, i, a) { return a.indexOf(x) === i; }).join() }; });
     // the reset link ends it
     await tune.show(t, '#tune-reset'); await themeState(t);
-    await tune.tap(t, '#tune-reset'); await sleep(500); await t.page.tap('#tune-reset'); await settle(t);
+    await tune.tap(t, '#tune-reset'); await sleep(700); await t.page.tap('#tune-reset'); await settle(t);
     m.reset = await themeState(t);
     m.errors = t.errors.slice();
     return m;
@@ -899,7 +899,7 @@ async function month(env, o) {
     await t.eval(function () { window.Hourglass.setTheme('sahara'); }); await settle(t);
     await dayIs(t, 2027, 12, 1);
     await tune.tap(t, card('month')); await settle(t); await themeState(t);
-    await tune.tap(t, '#tune-reset'); await sleep(500); await t.page.tap('#tune-reset'); await settle(t);
+    await tune.tap(t, '#tune-reset'); await sleep(700); await t.page.tap('#tune-reset'); await settle(t);
     m.reset = await themeState(t);
     m.errors = t.errors.slice();
     return m;
@@ -1150,11 +1150,11 @@ async function frames(env, o, only) {
     await theme('ovarian'); m.kept = await tap(card('none'));
     await theme('breast'); m.sandOn = await tap('#sands [data-sand="olivine"]');
     await tap(none);
-    await tune.tap(t, '#tune-reset'); await sleep(500); await t.page.tap('#tune-reset'); await settle(t);
+    await tune.tap(t, '#tune-reset'); await sleep(700); await t.page.tap('#tune-reset'); await settle(t);
     m.reset = await frameNow(t);
     // the same with a theme's frame over the None
     await tap(none); m.over = await tap(card('breast'));
-    await tune.tap(t, '#tune-reset'); await sleep(500); await t.page.tap('#tune-reset'); await settle(t);
+    await tune.tap(t, '#tune-reset'); await sleep(700); await t.page.tap('#tune-reset'); await settle(t);
     m.overReset = await frameNow(t);
     await reloaded(t); m.overAgain = await frameNow(t);
     // This month, from None: a day in a month with a theme, one without, and back, the app closed over it too

@@ -270,8 +270,8 @@ function dial(sel, v) { return { dial: sel, value: v }; }
 // the rings and the fade before the end to put back, so its
 // save, its cross-fade and what it tells the sound engine are in the trace (what it does with every
 // setting changed is app-tune's). The second tap is
-// 'slow': a person's second tap, at least 0.4 s after the first (a quicker one is the second
-// half of a double tap, which the link takes for no answer; app-tune holds that).
+// 'slow': a person's second tap, well over 0.4 s after the first one's question was drawn (a
+// quicker one the link takes for no answer; app-tune holds that).
 var DRIVE = [
   ['open Tune', click('#btn-settings')],
   ['tab: glass', click('#tune-tabs [data-tab="glass"]')],
@@ -528,7 +528,7 @@ async function tune(env, only) {
         reaches.push(cur);
         await rest(before, 'the way to "' + d[0] + '" (' + step.did + ')');
       }
-      if (d[2] === 'slow') await sleep(450);
+      if (d[2] === 'slow') await sleep(700);
       r = await act(d[1]);
       if (r.missing) throw new Error('trace: no control for "' + d[0] + '" (' + (d[1].click || d[1].slide || d[1].dial) + ')');
       if (cur) cur.later = cur.later.concat(r.earlier);
