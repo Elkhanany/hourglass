@@ -16,7 +16,7 @@
  *  Math.random replaced by a seeded generator and the clock by a counter, so that a run can be
  *  repeated):
  *   - the tables: every acoustic character's numbers and resonators, every ambience's layers
- *     (length, rate, audition), apart from what only the cards read (id, icon);
+ *     (length, rate, audition), apart from what only the cards read (id, name, icon);
  *   - the sand's own material, as prepare() makes it (the noises, the single grains, the beds);
  *   - every ambience's loops, both ears of every layer, at two seeds, and where a first hearing
  *     starts in them (each layer's cue);
@@ -38,7 +38,8 @@
  * difference; one that is gone is. The tool checks itself each time: what is made twice is the
  * same (the samples in Node, within 80 dB under the sound through the graph: else nothing can be
  * compared here), every render has sound in it (two silences are no proof), and a character
- * with its hush 1 % louder, and a loop made from another seed, are told apart (controls).
+ * with its hush 1 % louder, and a loop made from another seed, are told apart (controls),
+ * while one with another name alone is not.
  *
  * The page is served from memory through Playwright's routing: nothing listens on the port
  * (default $PORT, else 8803, the audio suites'). Exits 0 when no sound has changed.
@@ -119,7 +120,7 @@ function load(src, name) {
     seed: function (s) { box.__rnd = seeded(s); vm.runInContext('Math.random = __rnd;', box); clock = 0; }
   };
 }
-/** What the engine reads of its tables, as text: every field but id and icon (the cards' own). */
+/** What the engine reads of its tables, as text: every field but id, name and icon (the cards' own). */
 function tables(A) {
   function plain(rec, skip) {
     var out = {};
@@ -131,9 +132,9 @@ function tables(A) {
     return out;
   }
   var t = { characters: {}, ambiences: {} };
-  Object.keys(A.CHARACTERS).forEach(function (id) { t.characters[id] = JSON.stringify(plain(A.CHARACTERS[id], ['id', 'icon'])); });
+  Object.keys(A.CHARACTERS).forEach(function (id) { t.characters[id] = JSON.stringify(plain(A.CHARACTERS[id], ['id', 'name', 'icon'])); });
   Object.keys(A.AMBIENCES).forEach(function (id) {
-    var d = A.AMBIENCES[id], o = plain(d, ['id', 'icon', 'layers']);
+    var d = A.AMBIENCES[id], o = plain(d, ['id', 'name', 'icon', 'layers']);
     o.layers = (d.layers || []).map(function (L) { return plain(L, []); });
     t.ambiences[id] = JSON.stringify(o);
   });
@@ -185,6 +186,12 @@ function nodePart() {
   }).join(' | ').slice(0, 600));
   check(Object.keys(tb.characters).join() === Object.keys(tn.characters).slice(0, Object.keys(tb.characters).length).join(),
     '... in the order they were in', Object.keys(tn.characters).join(', '));
+  // (a name is the card's: another is no difference; a number is)
+  var C = load(NOW_SRC, NOW_FILE).A, first = C.CHARACTERS[chars[0]], as = tn.characters[chars[0]];
+  first.name += ' (another name)';
+  var renamed = tables(C).characters[chars[0]];
+  first.whisper *= 1.01;
+  check(renamed === as && tables(C).characters[chars[0]] !== as, '... and ' + chars[0] + ' under another name is the same, with its hush 1 % louder told apart (control)');
 
   var ambs = sameKeys('ambiences', tb.ambiences, tn.ambiences);
   var diffA = ambs.filter(function (id) { return tb.ambiences[id] !== tn.ambiences[id]; });
