@@ -257,11 +257,11 @@ function dial(sel, v) { return { dial: sel, value: v }; }
 // kept apart (reaches), so a control's entry holds what the control did and nothing of how it
 // was got to; app-tune-trace holds every reach to the kept entry of the line that drives the
 // same element (a tab's, or "open Tune"). The tabs have lines of their own at the start. The
-// two links at the foot of the Sand tab, which open the About sheet and "How it works", set
+// two links at the foot of the Settings tab, which open "How it works" and the About sheet, set
 // nothing, but they are buttons of Tune: each one's tap, and its sheet's close button that
-// brings Tune back, come just before the reset link, where the Sand tab is shown. So is the
-// version line above them, the button that opens the sand engine's view: its tap and that
-// view's close button come just before the About sheet's (the view's own two buttons are not
+// brings Tune back, come just before the reset link, which stands under them. Within the About
+// sheet stands the version line, the button that opens the sand engine's view: its tap, and that
+// view's close button that brings About back, come between About's own two (the view's own two buttons are not
 // Tune's, and "Try again" shows only after a start of Real sand that failed: app-realsand's
 // VIEW holds what they do). The
 // reset link's two taps come last, after every control that changes the look and the sound
@@ -275,7 +275,7 @@ var DRIVE = [
   ['open Tune', click('#btn-settings')],
   ['tab: glass', click('#tune-tabs [data-tab="glass"]')],
   ['tab: sound', click('#tune-tabs [data-tab="sound"]')],
-  ['tab: time', click('#tune-tabs [data-tab="time"]')],
+  ['tab: settings', click('#tune-tabs [data-tab="time"]')],
   ['tab: sand', click('#tune-tabs [data-tab="sand"]')],
   ['theme: this month (in October)', click('#themes [data-aware="month"]')],
   ['theme: breast, the look already there', click('#themes [data-aware="breast"]')],
@@ -414,14 +414,14 @@ var DRIVE = [
   ['shape: classic, looked at', click('#shapes [data-shape="classic"]')],
   ['shape: classic, used', click('#shape-use'), 'reload'],
   ['Tune closed', click('#sheet-settings .sheet-close')],
-  ['sand engine: the view opened (the version line)', click('#version-line')],
-  ['sand engine: the view closed, Tune again', click('#sheet-engine .sheet-close')],
-  ['about and licences: the sheet opened', click('#about-open')],
-  ['about and licences: the sheet closed, Tune again', click('#sheet-about .sheet-close')],
   ['how it works: the sheet opened', click('#how-open')],
   ['how it works: the sheet closed, Tune again', click('#sheet-how .sheet-close')],
-  ['the look and sound put back: the first tap', click('#tune-reset')],
-  ['the look and sound put back: the second tap', click('#tune-reset'), 'slow']
+  ['about: the sheet opened', click('#about-open')],
+  ['sand engine: the view opened (the version line)', click('#version-line')],
+  ['sand engine: the view closed, About again', click('#sheet-engine .sheet-close')],
+  ['about: the sheet closed, Tune again', click('#sheet-about .sheet-close')],
+  ['the look and sound reset: the first tap', click('#tune-reset')],
+  ['the look and sound reset: the second tap', click('#tune-reset'), 'slow']
 ];
 var CONTROLS = DRIVE.map(function (d) { return d[0]; });
 // what holds or changes a setting in Tune's sheet: every switch, every choice of a group, every
