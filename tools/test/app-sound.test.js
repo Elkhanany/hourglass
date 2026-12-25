@@ -34,7 +34,10 @@
  *             bowl rings once and the next phase is not held up (from 1.25.0 one turn, after the
  *             first rest: a work's rest begins at once); the last end rings three times
  *   AWAKE     the rings keep the screen awake (the wake lock held past the 12 s the end has
- *             always had) only with Keep screen awake on; it is let go once they end
+ *             always had), whatever a save from before 1.28.0 says of the switch it had; it is let go
+ *             once they end. A device that refuses the lock is told of once (1.28.0): after a Start or
+ *             a resume by hand, when a request made in a touch that counts was refused too; never over
+ *             a glass found running at the launch, on a hidden page, or with a lock given
  *   ASLEEP    a glass that ran out while the phone slept: the bowl as it comes back, the rings
  *             counted from it (never crowded on it), none past 10 minutes after the real end;
  *             and (owed) one that ran out while its sound engine's context was stopped (the lock
@@ -142,13 +145,32 @@ function soundInit(arg) {
   window.__hide = function (on) { window.__hidden = !!on; document.dispatchEvent(new Event('visibilitychange')); };
   var W = window.__wake = { held: 0, requests: 0, releases: 0 };
   try {
-    Object.defineProperty(navigator, 'wakeLock', { configurable: true, value: { request: function () {
-      W.requests++; W.held++;
+    // (arg.wake: 'refused', every request; 'touch', all but one within a second of a finger lifted, a click or a key; 'none', no lock at all)
+    if (arg && arg.wake === 'touch') ['pointerup', 'touchend', 'click', 'keydown'].forEach(function (n) { window.addEventListener(n, function () { W.touched = performance.now(); }, true); });
+    if (arg && arg.wake === 'none') { delete Navigator.prototype.wakeLock; delete navigator.wakeLock; }
+    else Object.defineProperty(navigator, 'wakeLock', { configurable: true, value: { request: function () {
+      W.requests++;
+      if (arg && (arg.wake === 'refused' || (arg.wake === 'touch' && !(performance.now() - W.touched < 1000)))) return Promise.reject(new DOMException('refused', 'NotAllowedError'));
+      W.held++;
       var lock = new EventTarget(), gone = false;
       lock.release = function () { if (!gone) { gone = true; W.held--; W.releases++; } return Promise.resolve(); };
       return Promise.resolve(lock);
     } } });
   } catch (e) {}
+  // how often the note that the device lets the screen go dark was shown on this page
+  if (arg && arg.notes) {
+    window.__said = 0;
+    // (before the app's own script, which may show one as it starts)
+    document.addEventListener('readystatechange', function () {
+      if (document.readyState !== 'interactive') return;
+      var el = document.getElementById('toast'), on = false;
+      new MutationObserver(function () {
+        var now = el.classList.contains('show') && el.textContent === arg.notes;
+        if (now && !on) window.__said++;
+        on = now;
+      }).observe(el, { attributes: true, childList: true, characterData: true, subtree: true });
+    });
+  }
   if (arg && arg.session) {
     var S = window.__session = { type: 'auto', sets: [] };
     var obj = {};
@@ -190,7 +212,7 @@ async function until(t, fn, arg, ms) {
 
 /** A 10 s glass with the rings asked for, run to its end (the clock moved on to 0.4 s before it). → { t, t0, first } */
 async function toEnd(env, o) {
-  var settings = Object.assign({ durationMs: 10000, bowlRings: 'three', chime: true, keepAwake: true }, o.settings || {});
+  var settings = Object.assign({ durationMs: 10000, bowlRings: 'three', chime: true }, o.settings || {});
   var store = {}; store[KEY] = settings;
   var t = await env.open({ storage: store, init: soundInit, initArg: o.initArg || {}, routes: o.routes || [], viewport: o.viewport });
   await sleep(700);
@@ -609,11 +631,11 @@ function roundsOk(m) {
   };
 }
 
-/* ---- AWAKE: the rings keep the screen on only with Keep screen awake ------------------------- */
+/* ---- AWAKE: the rings keep the screen on, whatever a save of 1.27.0 says of its switch --------- */
 async function awake(env, routes) {
   var out = {};
   for (var on = 1; on >= 0; on--) {
-    var r = await toEnd(env, { settings: { bowlRings: 'three', keepAwake: !!on }, routes: routes }), t = r.t;
+    var r = await toEnd(env, { settings: { bowlRings: 'three', keepAwake: !!on }, routes: routes }), t = r.t, ran = (await snap(t)).wake;
     try {
       await at(t, r.t0, 13000);                                   // past the 12 s an end has always kept the screen on
       await t.eval(function () { window.__hide(false); });        // (anything that asks again whether to keep it: here a visibilitychange)
@@ -621,17 +643,77 @@ async function awake(env, routes) {
       var mid = await snap(t);
       await at(t, r.t0, 2 * GAP + 60); await sleep(400);          // the last ring
       var after = await snap(t);
-      out[on ? 'on' : 'off'] = { mid: mid.wake, rings: mid.rings, after: after.wake, ringsAfter: after.rings };
+      out[on ? 'on' : 'off'] = { ran: ran.requests, mid: mid.wake, rings: mid.rings, after: after.wake, ringsAfter: after.rings };
     } finally { await t.close(); }
   }
   return out;
 }
 function awakeOk(m) {
-  return {
-    on: { ok: !!m.on.rings && m.on.mid.held === 1 && m.on.ringsAfter === null && m.on.after.held === 0,
-          detail: 'Keep screen awake on: 13 s after the end, with rings to come, the lock held ' + m.on.mid.held + '; after the last ring held ' + m.on.after.held },
-    off: { ok: !!m.off.rings && m.off.mid.requests === 0 && m.off.after.requests === 0, detail: 'Keep screen awake off: ' + m.off.mid.requests + ' requests for the lock with rings to come' }
-  };
+  function one(r, saved) {
+    return { ok: r.ran > 0 && !!r.rings && r.mid.held === 1 && r.ringsAfter === null && r.after.held === 0,
+             detail: 'saved ' + saved + ': asked for ' + r.ran + ' times by the end; 13 s after it, with rings to come, the lock held ' + r.mid.held + '; after the last ring held ' + r.after.held };
+  }
+  return { on: one(m.on, 'as it comes'), off: one(m.off, 'with 1.27.0\'s switch off') };
+}
+
+var AWAKE_SAY = 'This device lets the screen go dark while the sand runs';
+/** One page for a wake lock of a kind (soundInit's arg.wake; undefined: given), a 10 minute glass, and what its case asks of it. */
+async function refused(env, routes, parts) {
+  var out = {}, all = ['refused', 'given', 'hidden', 'touch', 'none'];
+  parts = parts || all;
+  for (var i = 0; i < all.length; i++) {
+    var p = all[i], st = {};
+    if (parts.indexOf(p) < 0) continue;
+    st[KEY] = { durationMs: 600000 };
+    var t = await env.open({ storage: st, init: soundInit, initArg: { wake: p === 'given' ? undefined : p === 'hidden' ? 'none' : p, notes: AWAKE_SAY }, routes: routes || [] }), m = out[p] = { seen: [] };
+    var now = function () {
+      return t.eval(function (k) { var s = JSON.parse(localStorage.getItem(k)); return { said: window.__said, kept: s.hintAwake, state: window.Hourglass.timer.state, wake: window.Hourglass.wakeState(), held: window.__wake.held }; }, KEY);
+    };
+    var tap = async function (what) {
+      if (what === 'glass') { var g = await t.glass(); await t.page.touchscreen.tap(g.cx, g.cy); } else await t.page.touchscreen.tap(12, 420);   // (the desk beside the glass)
+      await sleep(700); m.seen.push(await now());
+    };
+    try {
+      await sleep(1200);
+      if (p === 'refused' || p === 'given') {
+        await tap('glass'); await tap('glass');                         // a Start, and a pause
+        await sleep(4200);                                              // (the note has gone)
+        await tap('glass');                                             // a resume
+        await t.reload(); await sleep(1500);
+        m.seen.push(await now());                                       // found running
+        await tap('glass'); await tap('glass');                         // paused, and resumed
+      } else if (p === 'hidden') {
+        await t.eval(function () { window.__hide(true); window.Hourglass.start(); });
+        await sleep(400);
+        await t.eval(function () { window.__hide(false); });
+        await sleep(400); m.seen.push(await now());
+      } else {
+        await t.eval(function () { window.Hourglass.start(); });        // (by the test, in no touch)
+        await sleep(300);
+        // the settings as they were: what this Start may have said is not this launch's
+        await t.eval(function (k) { var s = JSON.parse(localStorage.getItem(k)); s.hintAwake = false; localStorage.setItem(k, JSON.stringify(s)); }, KEY);
+        await t.reload(); await sleep(2000);
+        m.seen.push(await now());                                       // found running
+        if (p === 'touch') await tap('desk');
+        else { await tap('glass'); await tap('glass'); }                // paused, and resumed
+      }
+      m.errors = t.errors.slice();
+    } finally { await t.close(); }
+  }
+  return out;
+}
+function refusedOk(m) {
+  function said(r) { return r.seen.map(function (x) { return x.said; }).join(); }
+  function tell(r) { return r.seen.map(function (x) { return x.state + ' (' + x.wake + ', held ' + x.held + '): said ' + x.said + ', kept ' + x.kept; }).join('; ') + ' ' + r.errors.join(' | '); }
+  function calm(r) { return r.errors.length === 0; }
+  var out = {}, a = m.refused, b = m.given, h = m.hidden, t = m.touch, n = m.none;
+  // (the first page's three taps, then the next launch: found running, a pause, a resume)
+  if (a) out.refused = { ok: said(a) === '1,1,1,0,0,0' && a.seen.every(function (x) { return x.kept === true; }) && a.seen[0].state === 'running' && a.seen[2].state === 'running' && a.seen[3].state === 'running' && a.seen[5].state === 'running' && calm(a), detail: tell(a) };
+  if (b) out.given = { ok: said(b) === '0,0,0,0,0,0' && b.seen.every(function (x) { return x.kept === false; }) && b.seen[0].held === 1 && b.seen[5].held === 1 && calm(b), detail: tell(b) };
+  if (h) out.hidden = { ok: said(h) === '0' && h.seen[0].kept === false && h.seen[0].state === 'running' && calm(h), detail: tell(h) };
+  if (t) out.touch = { ok: said(t) === '0,0' && t.seen[0].state === 'running' && t.seen[0].wake === 'failed' && t.seen[1].state === 'running' && t.seen[1].held === 1 && t.seen[1].kept === false && calm(t), detail: tell(t) };
+  if (n) out.none = { ok: said(n) === '0,0,1' && n.seen[0].state === 'running' && n.seen[0].kept === false && n.seen[2].state === 'running' && n.seen[2].kept === true && calm(n), detail: tell(n) };
+  return out;
 }
 
 /* ---- BACK: the clock set back an hour after the end ------------------------------------------- */
@@ -639,7 +721,7 @@ async function back(env, routes) {
   var out = {};
   var cases = [['tap', 'tap'], ['once', 'once']];
   for (var i = 0; i < cases.length; i++) {
-    var r = await toEnd(env, { settings: { bowlRings: cases[i][1], keepAwake: true }, routes: routes }), t = r.t;
+    var r = await toEnd(env, { settings: { bowlRings: cases[i][1] }, routes: routes }), t = r.t;
     try {
       await sleep(600);
       var before = await snap(t);
@@ -1222,7 +1304,7 @@ function owedOk(m) {
 /**
  * ... with the rings: a 10 s glass that runs out while the page is hidden and the context stopped (the end
  * found by the hidden page's clock), then back. `three` (Three times): back 0.3 s before the first ring
- * after the bowl was due; `tap` (Until a tap, Keep screen awake on): back 0.3 s before the second, past the
+ * after the bowl was due; `tap` (Until a tap): back 0.3 s before the second, past the
  * 12 s the end keeps the screen on; `tapped` (Three times): back with the context left stopped until a
  * touch, as on an iPhone where it runs again only at one, then a tap on the glass.
  */
@@ -1230,7 +1312,7 @@ async function owedRings(env, routes, parts) {
   var out = {}, ring = { three: ['three', 1], tap: ['tap', 2], tapped: ['three', 0] };
   parts = parts || ['three', 'tap', 'tapped'];
   for (var i = 0; i < parts.length; i++) {
-    var p = parts[i], st = {}; st[KEY] = { durationMs: 10000, chime: true, bowlRings: ring[p][0], keepAwake: p === 'tap' };
+    var p = parts[i], st = {}; st[KEY] = { durationMs: 10000, chime: true, bowlRings: ring[p][0] };
     var t = await env.open({ storage: st, init: soundInit, routes: routes || [] }), m = out[p] = {};
     try {
       await sleep(700);
@@ -1420,9 +1502,21 @@ function owedRingsOk(m) {
     }
     if (wanted('awake')) {
       var ak = awakeOk(await awake(env));
-      s.check('AWAKE: with Keep screen awake on, the rings keep the screen on past the end\'s 12 s, and let it go after the last', ak.on.ok, ak.on.detail);
-      s.check('AWAKE: with it off, the rings never ask for the screen', ak.off.ok, ak.off.detail);
+      s.check('AWAKE: the screen is kept on while the sand runs, by the rings past the end\'s 12 s, and let go after the last', ak.on.ok, ak.on.detail);
+      s.check('AWAKE: a save of 1.27.0 with Keep screen awake off, a switch that is gone, keeps it on just the same', ak.off.ok, ak.off.detail);
       await control('AWAKE: a copy whose rings do not keep the screen on', 'on', function () { return awake(env, copyOf('app.js', / \|\| ringsDue\(\)\)\)\);/, ')));')); }, awakeOk);
+      await control('AWAKE: a copy that still heeds the saved switch', 'off', function () { return awake(env, copyOf('app.js', /    return !document\.hidden &&\n/, '    return settings.keepAwake && !document.hidden &&\n')); }, awakeOk);
+      var rf = refusedOk(await refused(env));
+      s.check('AWAKE: a device that refuses the lock is told of once, at the first Start by a tap ("' + AWAKE_SAY + '"): not at the resume, not over the glass found running at the next launch, nor at its resume', rf.refused.ok, rf.refused.detail);
+      s.check('AWAKE: ... with the lock given, nothing is said and the lock is held', rf.given.ok, rf.given.detail);
+      s.check('AWAKE: ... a Start while the page is hidden says nothing, and the note stays due', rf.hidden.ok, rf.hidden.detail);
+      s.check('AWAKE: a lock that is given only in a touch, over a glass found running at the launch: refused then, and nothing said; held after the first touch, and the note not used up', rf.touch.ok, rf.touch.detail);
+      s.check('AWAKE: ... with no lock at all: nothing said at that launch, and the note at the first resume by hand', rf.none.ok, rf.none.detail);
+      await control('AWAKE: a copy that never remembers that it said so', 'refused', function () { return refused(env, copyOf('app.js', /    settings\.hintAwake = true;\n/, ''), ['refused']); }, refusedOk);
+      await control('AWAKE: a copy that says it on a hidden page', 'hidden', function () { return refused(env, copyOf('app.js', /T\.state !== 'running' \|\| document\.hidden \|\| performance/, 'T.state !== \'running\' || performance'), ['hidden']); }, refusedOk);
+      var first = function (src) { return swap(/if \(inHand\) sayAwake\(\);/, 'sayAwake();')(swap(/if \(awakeAsk && T\.state === 'running'\) sayAwake\(\);/, "if (T.state === 'running') sayAwake();")(src)); };
+      await control('AWAKE: a copy that speaks from the first refusal', 'touch', function () { return refused(env, [broken(env, 'app.js', first)], ['touch']); }, refusedOk);
+      await control('AWAKE: ... and the same without a lock at all', 'none', function () { return refused(env, [broken(env, 'app.js', first)], ['none']); }, refusedOk);
     }
     if (wanted('asleep')) {
       var sl = asleepOk(await asleep(env));

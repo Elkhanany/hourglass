@@ -4,7 +4,7 @@
  * design 3.4, rows 1 and 2).
  *
  *   ORDER    the Time tab, top to bottom: "Quick durations" (its six buttons and their note), "The
- *            clock" (Show when it ends, then Keep screen awake), then the rows that were there
+ *            clock" (Show when it ends), then the rows that were there
  *            (While it runs, Touch, the reset link)
  *   QUICK    with nothing saved, the six pills under the glass and the six buttons of the Time
  *            tab say 1, 5, 10, 15, 30 and 60 minutes, named as before ("5 minutes"), and "Quick
@@ -333,7 +333,7 @@ async function fit(env, o) {
   }
   return m;
 }
-var ORDER = ['h3 Quick durations', 'the six', 'h3 The clock', 'rows: Show when it ends, Keep screen awake', 'h3 While it runs', 'rows: Breathing pace, Full Zen', 'h3 Touch', 'rows: Haptics', 'the reset link'];
+var ORDER = ['h3 Quick durations', 'the six', 'h3 The clock', 'rows: Show when it ends', 'h3 While it runs', 'rows: Breathing pace, Full Zen', 'h3 Touch', 'rows: Haptics', 'the reset link'];
 function fitOk(m) {
   var first = m.tabs['393 x 852'];
   var bad = Object.keys(m.tabs).filter(function (k) { var x = m.tabs[k]; return x.out.length || x.small || x.sideways > 0 || x.page > 0; });
@@ -496,15 +496,15 @@ function failing(v) { return Object.keys(v).filter(function (k) { return !v[k].o
   try {
     if (wanted('order') || wanted('fit')) {
       var f = fitOk(await fit(env));
-      s.check('ORDER: the Time tab is Quick durations (the six), The clock (Show when it ends, Keep screen awake), then the rows that were there (While it runs, Touch, the reset link)', f.order.ok, f.order.detail);
+      s.check('ORDER: the Time tab is Quick durations (the six), The clock (Show when it ends), then the rows that were there (While it runs, Touch, the reset link)', f.order.ok, f.order.detail);
       s.check('FIT: at 393 x 852, 375 x 667 and 320 x 568 (with "99" in all six) the Time tab has no sideways scroll, every row, heading and button within the sheet and none cut, the six buttons at least 44 x 44 px', f.tab.ok, f.tab.detail);
       s.check('FIT: with "99" in all six, the pills under the glass and Custom fit a 320 px screen with no sideways scroll', f.pills.ok, f.pills.detail);
       s.check('FIT: no page or console errors', f.errors.ok, f.errors.detail);
-      await control('ORDER: a page with Keep screen awake above Show when it ends', 'order', function () {
+      await control('ORDER: a page with Haptics where Show when it ends stands, and that one under Touch', 'order', function () {
         return fit(env, { open: copy('index.html', function (src) {
-          var a = src.indexOf('<label class="row" for="opt-ends">'), b = src.indexOf('<label class="row" for="opt-awake">'), e = src.indexOf('</label>', b) + 8;
-          var ends = src.slice(a, b), awake = src.slice(b, e);
-          return src.slice(0, a) + awake + '\n          ' + ends.trim() + src.slice(e);
+          var a = src.indexOf('<label class="row" for="opt-ends">'), ae = src.indexOf('</label>', a) + 8, b = src.indexOf('<label class="row" for="opt-haptics">'), e = src.indexOf('</label>', b) + 8;
+          if (a < 0 || b < ae) throw new Error('control: the two rows are not in index.html in that order');
+          return src.slice(0, a) + src.slice(b, e) + src.slice(ae, b) + src.slice(a, ae) + src.slice(e);
         }) });
       }, fitOk);
       await control('FIT: a style sheet that keeps the six buttons six across at 320 px (and lets them shrink) makes them narrower than 44 px', 'tab', function () {
