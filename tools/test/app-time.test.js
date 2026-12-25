@@ -603,7 +603,7 @@ function failing(v) { return Object.keys(v).filter(function (k) { return !v[k].o
         return keys(env, { open: copy('app.js', swap("': ' + minutesSaid(q) + ', change'", "': ' + minutesSaid(q)")) });
       }, keysOk);
       await control('KEYS: a copy that leaves the focus on the page when the dial closes', 'keys', function () {
-        return keys(env, { open: copy('app.js', swap('      openSheet(sheetSettings, btnSettings, back);', '      openSheet(sheetSettings, btnSettings, sheetSettings);')) });
+        return keys(env, { open: copy('app.js', swap('      openSheet(sheetSettings, tuneOpener, back);', '      openSheet(sheetSettings, tuneOpener, sheetSettings);')) });
       }, keysOk);
       var fg = forgetsOk(await forgets(env)).it;
       s.check('KEYS: at 320 x 568, in a browser that forgets how far a hidden sheet was scrolled, the fifth button\'s dial closed gives Tune back where it was, the button in view with the focus on it', fg.ok, fg.detail);

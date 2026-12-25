@@ -4479,14 +4479,14 @@
     if (el === sheetCustom && quickEdit !== null && !instant) {
       var back = quickBtns[quickEdit];
       tuneOpening();
-      openSheet(sheetSettings, btnSettings, back);
+      openSheet(sheetSettings, tuneOpener, back);
       if (tuneBody) tuneBody.scrollTop = quickBack;
       tuneEdges();
     }
     // the About sheet closed: back to Tune as it was left (the Settings tab, scrolled as it was), the focus on the link
     if (el === sheetAbout && !instant) {
       tuneOpening();
-      openSheet(sheetSettings, btnSettings, aboutOpen);
+      openSheet(sheetSettings, tuneOpener, aboutOpen);
       if (tuneBody) tuneBody.scrollTop = about.back;     // (a browser may forget how far a sheet put away was scrolled)
       tuneEdges();
     }
@@ -4499,7 +4499,7 @@
     // ... and so does the "How it works" sheet: Tune as it was left, the focus on that sheet's link
     if (el === sheetHow && !instant) {
       tuneOpening();
-      openSheet(sheetSettings, btnSettings, howOpen);
+      openSheet(sheetSettings, tuneOpener, howOpen);
       if (tuneBody) tuneBody.scrollTop = how.back;
       tuneEdges();
     }
@@ -4526,11 +4526,13 @@
     $('sim-where').textContent = real ? ' on the graphics chip' : '';
     $('spilled').textContent = sim.lost > 0 ? ' · ' + sim.lost.toLocaleString() + ' spilled' : '';
   }
+  var tuneOpener = btnSettings;   // what Tune was opened by: the focus goes back to it, a sheet opened from Tune and closed in between too
   /**
    * Tune opened from the top bar, by `opener`: on the tab last used, from its top; or with the heading
    * `head` just under the tabs and `chosen`, the choice in use below it, in view and given the focus.
    */
   function openTune(opener, chosen, head) {
+    tuneOpener = opener;
     tuneOpening();
     openSheet(sheetSettings, opener, chosen);
     if (tuneBody) tuneBody.scrollTop = 0;
