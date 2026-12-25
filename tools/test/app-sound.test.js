@@ -19,7 +19,8 @@
  *             as it comes back from Silent, and not from one ring to another. The Bowl slider
  *             drawn to 0 shows Silent at once and stays until the focus has left it, a choice is
  *             made, another tab is shown or Tune opens again; and the press that takes the focus
- *             away lands where it was aimed. Silent's note, in a browser and in the store app,
+ *             away, short or held, lands where it was aimed. The slider keeps its place on the screen
+ *             as the note comes and goes above it. Silent's note, in a browser and in the store app,
  *             tied to Silent alone; and each choice's spoken name begins with its words
  *   BALANCE   the fold of the three levels: closed as it comes, its sliders out of the Tab order,
  *             opened by a tap and by Enter, its last row clear of the sheet's lower fade at 320 ×
@@ -453,6 +454,26 @@ async function endPart(env, routes, only) {
       m.left = await endState(t);
     } finally { await shut(t); }
   }
+  // where the slider stands as a finger draws it to 0 and back, in the sheet's length and at its very top (Balance open there)
+  if (wants('place')) {
+    t = await page({ bowlRings: 'three' });
+    try {
+      await tune.show(t, '#bowl-level');
+      m.place = [];
+      for (var from of ['middle', 'top']) {
+        m.place.push(await t.eval(async function (from) {
+          var b = document.getElementById('bowl-level'), body = window.__tune.scroller('#bowl-level'), out = [];
+          if (from === 'top') body.scrollTop = 0;
+          for (var v of [50, 0, 1, 0, 50]) {
+            b.value = v; b.dispatchEvent(new Event('input', { bubbles: true }));
+            await new Promise(function (r) { requestAnimationFrame(function () { requestAnimationFrame(r); }); });
+            out.push([v, Math.round(b.getBoundingClientRect().top * 10) / 10, !document.getElementById('rings-note').hidden]);
+          }
+          return out;
+        }, from));
+      }
+    } finally { await shut(t); }
+  }
   // the ways the row goes with no focus in it (a finger on an iPhone gives a slider none)
   if (wants('ways')) {
     t = await page({ bowlRings: 'three' });
@@ -476,8 +497,8 @@ async function endPart(env, routes, only) {
       m.ways.opened = (await endState(t)).row;
     } finally { await shut(t); }
   }
-  // a press on the switch under the levels, the slider at 0 and holding the focus
-  if (wants('press')) {
+  // a press on the switch under the levels, the slider at 0 and holding the focus: a short one, and one held
+  for (var held of [['press', 110], ['held', 600]]) if (wants(held[0])) {
     t = await page({ bowlRings: 'three' }, { session: true });
     try {
       await tune.show(t, '#bowl-level');
@@ -487,9 +508,9 @@ async function endPart(env, routes, only) {
       await t.eval(function () { document.getElementById('bowl-level').focus({ preventScroll: true }); });
       await t.page.keyboard.press('Home'); await sleep(200);
       var p = await t.eval(function () { var r = document.querySelector('label[for="opt-spatial"]').getBoundingClientRect(); return { x: r.left + 20, y: r.bottom - 8, on: document.getElementById('opt-spatial').checked }; });
-      await t.page.mouse.move(p.x, p.y); await t.page.mouse.down(); await sleep(110); await t.page.mouse.up();
-      await sleep(600);
-      m.press = { before: p.on, after: await t.eval(function () { return document.getElementById('opt-spatial').checked; }), row: (await endState(t)).row };
+      await t.page.mouse.move(p.x, p.y); await t.page.mouse.down(); await sleep(held[1]); await t.page.mouse.up();
+      await sleep(900);
+      m[held[0]] = { before: p.on, after: await t.eval(function () { return document.getElementById('opt-spatial').checked; }), row: (await endState(t)).row };
     } finally { await shut(t); }
   }
   // Silent's note, its words in a browser and in the store app, and what it is tied to; and the choices' spoken names
@@ -537,7 +558,11 @@ function endOk(m) {
     out.tab = { ok: b && m.ways.tab === false, detail: j(m.ways) };
     out.opened = { ok: b && m.ways.opened === false, detail: j(m.ways) };
   }
-  if (m.press) out.press = { ok: m.press.before === false && m.press.after === true && m.press.row === false, detail: j(m.press) };
+  if (m.place) {
+    out.place = { ok: m.place.every(function (w) { return w.every(function (x) { return Math.abs(x[1] - w[0][1]) <= 1 && x[2] === (x[0] === 0); }); }),
+                  detail: m.place.map(function (w) { return w.map(function (x) { return x[0] + ' at ' + x[1] + ' px' + (x[2] ? ', the note shown' : ''); }).join('; '); }).join(' | ') };
+  }
+  ['press', 'held'].forEach(function (k) { if (m[k]) out[k] = { ok: m[k].before === false && m[k].after === true && m[k].row === false, detail: j(m[k]) }; });
   if (m.notes) {
     out.note = { ok: m.notes[0].text === NOTE_WEB && m.notes[1].text === NOTE_APP && m.notes.every(function (n) { return n.tied === 'silent'; }), detail: m.notes.map(function (n) { return n.text + ' (tied to ' + n.tied + ')'; }).join(' | ') };
     var off = m.notes[0].names.filter(function (n) { return n[1].indexOf(n[0]) !== 0; });
@@ -1835,6 +1860,8 @@ function owedRingsOk(m) {
       s.check('END: ... or another tab is shown', en.tab.ok, en.tab.detail);
       s.check('END: ... or Tune is opened again', en.opened.ok, en.opened.detail);
       s.check('END: ... and the press that takes the focus away, on the switch below, still turns that switch', en.press.ok, en.press.detail);
+      s.check('END: ... a press held for 0.6 s too, and the row goes after it', en.held.ok, en.held.detail);
+      s.check('END: the slider stays where it is, to a pixel, as it is drawn to 0 and off it and Silent\'s note comes and goes above it', en.place.ok, en.place.detail);
       s.check('END: Silent\'s note names the notification in the store app and not in a browser, and is tied to Silent alone', en.note.ok, en.note.detail);
       s.check('END: each of the four spoken names begins with the words on its button', en.names.ok, en.names.detail);
       s.check('END: no page or console errors', en.errors.ok, en.errors.detail);
@@ -1852,7 +1879,9 @@ function owedRingsOk(m) {
       await endCopy('a copy whose slider stays when Silent is tapped', 'choice', 'ways', /    showBowl\(\);\n    buzz\(8\);\n/, '    if (to !== was) showBowl();\n    buzz(8);\n');
       await endCopy('a copy whose slider stays when another tab is shown', 'tab', 'ways', /    showBowl\(\); +\/\/ \(as in tuneOpening\)\n/, '');
       await endCopy('a copy whose slider stays when Tune opens again', 'opened', 'ways', /    showBowl\(\); +\/\/ \(a level drawn to 0[^\n]*\n/, '');
-      await endCopy('a copy whose rows close up under a press', 'press', 'press', /var BOWL_ROW_MS = 300;/, 'var BOWL_ROW_MS = 0;');
+      await endCopy('a copy whose rows close up under a press', 'press', 'press', /function \(\) \{ setTimeout\(bowlRowGo, BOWL_ROW_MS\); \}/, 'function () { setTimeout(showBowl, 0); }');
+      await endCopy('a copy whose rows close up under a press that is held', 'held', 'held', /      if \(performance\.now\(\) - pressAt < BOWL_ROW_MS\)[^\n]*\n/, '');
+      await endCopy('a copy whose note pushes the slider down', 'place', 'place', /      body\.scrollTop \+= bowlLevel[^\n]*\n/, '');
       await endCopy('a copy that names the notification in a browser too', 'note', 'words', /if \(ringsNote && bundled\(\)\)/, 'if (ringsNote)');
       await endCopy('a page that ties the note to the whole group', 'note', 'words', /(<div id="rings" [^>]*)>/, '$1 aria-describedby="rings-note">', 'index.html');
       await endCopy('a page that still speaks "Three times, ..."', 'names', 'words', /aria-label="3 times, about/, 'aria-label="Three times, about', 'index.html');

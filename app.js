@@ -4722,7 +4722,7 @@
   // When time is up: the bowl, silent or how often it rings, and its level (in Balance)
   var ringsEl = $('rings'), ringsNote = $('rings-note'), bowlRow = $('bowl-level-row'), bowlLevel = $('bowl-level'), bowlLevelOut = $('bowl-level-out');
   if (ringsNote && bundled()) ringsNote.textContent = 'Also silences the bowl between work and rest, and the notification.';   // (a browser has no notification)
-  var BOWL_ROW_MS = 300;             // ms from the focus leaving the bowl's level at 0 to its row's going
+  var BOWL_ROW_MS = 300;             // ms from the focus leaving the bowl's level at 0, or the press ending, to its row's going
   /** The choice "When time is up" shows: Silent while the bowl is off or its level is 0, else how often it rings. */
   function endChoice() { return settings.chime && settings.bowlLevel > 0 ? settings.bowlRings : 'silent'; }
   /**
@@ -4768,13 +4768,21 @@
       settings.bowlLevel = bowlLevel.value / 50; save();
       audio.setBowlLevel(settings.bowlLevel);
       ringsUnheard();
+      var body = sheetSettings.querySelector('.sheet-body'), at = bowlLevel.getBoundingClientRect().top;
       showBowl(true);
+      body.scrollTop += bowlLevel.getBoundingClientRect().top - at;   // (Silent's note comes and goes above it: the slider stays under the finger)
     });
     bowlLevel.addEventListener('change', function () { if (endChoice() !== 'silent') audio.chime(0); });   // heard at its new level once let go
-    // (a moment after the focus has gone: the press that took it away lands where it was aimed, before the rows close up)
-    bowlLevel.addEventListener('blur', function () {
-      setTimeout(function () { if (document.activeElement !== bowlLevel) showBowl(); }, BOWL_ROW_MS);
-    });
+    // (a moment after the focus has gone, and after the press that took it away, however long it is held:
+    // it lands where it was aimed, before the rows close up)
+    var pressAt = -1e9;                                // when the last press ended; Infinity while one is held
+    document.addEventListener('pointerdown', function () { pressAt = Infinity; }, true);
+    ['pointerup', 'pointercancel'].forEach(function (n) { document.addEventListener(n, function () { pressAt = performance.now(); }, true); });
+    var bowlRowGo = function () {
+      if (performance.now() - pressAt < BOWL_ROW_MS) { setTimeout(bowlRowGo, BOWL_ROW_MS); return; }
+      if (document.activeElement !== bowlLevel) showBowl();
+    };
+    bowlLevel.addEventListener('blur', function () { setTimeout(bowlRowGo, BOWL_ROW_MS); });
   }
   // Play in silent mode: the page's audio session. No row where the browser lets no page choose, and the
   // saved value is left alone there. (The note names no switch and no browser: a phone may have no ringer
