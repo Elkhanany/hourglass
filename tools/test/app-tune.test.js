@@ -39,7 +39,7 @@
  *             first and back
  *   HAPTIC    on an iPhone's shape every button and switch row of all four panels, the tabs
  *             and the reset link carry their haptic label from the boot, before Tune is ever
- *             opened; a tab's tap and the link's taps tick
+ *             opened, and still with it open and shapes looked at; a tab's tap and the link's taps tick
  *   TOAST     said while Tune is open, a toast sits just above the sheet, 4 px clear of it, and
  *             goes with it
  *   RESET     "Put the look and sound back as they came": the first tap only asks (and gives
@@ -452,7 +452,7 @@ function place(t) {
 }
 /**
  * One phone: where the sheet stands against the neck, where the tab row stands on each tab, and
- * what a scroll does to it. o.extra: the frame switched off, and the window made another size.
+ * what a scroll does to it. o.extra: the frame taken off, and the window made another size.
  */
 async function sized(env, size, o) {
   o = o || {};
@@ -497,8 +497,8 @@ async function sized(env, size, o) {
     m.end = await place(t);
     m.start = p0;
     if (o.extra) {
-      // the frame switched off: the bare glass sits larger, and layout() runs behind the cross-fade
-      await tune.tap(t, '#opt-frame');
+      // None, the frame taken off: the bare glass sits larger, and layout() runs behind the cross-fade
+      await tune.tap(t, '#finishes [data-finish="none"]');
       await sleep(1300);
       await tune.rest(t);
       m.noFrame = await geo(t);
@@ -733,7 +733,7 @@ async function haptic(env, o) {
   }
   try {
     await sleep(900);
-    m.boot = await t.eval(function () {
+    var COUNT = function () {
       var s = document.getElementById('sheet-settings'), hosts = Array.prototype.slice.call(s.querySelectorAll('button, label.row')), bad = [], per = {};
       hosts.forEach(function (h) {
         var l = h._haptic, ok = !!l && l.parentNode === h && l.matches('label.haptic[aria-hidden="true"]') && l.querySelectorAll('input[type="checkbox"][switch]').length === 1;
@@ -744,8 +744,13 @@ async function haptic(env, o) {
       });
       return { vibrate: typeof navigator.vibrate, opened: window.__tune.isOpen(), hosts: hosts.length, bad: bad, per: per, labels: s.querySelectorAll('.haptic').length,
                reset: !!document.getElementById('tune-reset') && !!document.getElementById('tune-reset')._haptic };
-    });
+    };
+    m.boot = await t.eval(COUNT);
     await tune.open(t);
+    // Tune open, two shapes looked at and the one in use again: the button's words have been written three times and more
+    for (var sh of ['delta', 'bell', 'classic']) await t.eval(function (id) { document.querySelector('#shapes [data-shape="' + id + '"]').click(); }, sh);
+    m.open = await t.eval(COUNT);
+    await tune.show(t, '#sands [data-sand="sahara"]');
     m.tab = await tapOn('#sheet-settings [role="tab"][data-tab="glass"]');
     m.tabLook = await look(t);
     m.tabAgain = await tapOn('#sheet-settings [role="tab"][data-tab="glass"]');
@@ -760,12 +765,13 @@ async function haptic(env, o) {
   return m;
 }
 function hapticOk(m) {
-  var b = m.boot, P = TABS.map(function (k) { return 'panel-' + k; });
+  var b = m.boot, op = m.open, P = TABS.map(function (k) { return 'panel-' + k; });
   var whole = P.every(function (id) { return b.per[id] && b.per[id][0] > 0; }) && !!b.per.tabs && b.per.tabs[0] === 4;
   return {
     boot: { ok: b.vibrate === 'undefined' && !b.opened && whole && b.bad.length === 0 && b.labels === b.hosts && b.reset,
             detail: P.concat(['tabs', 'head']).map(function (id) { return id.replace('panel-', '') + ' ' + (b.per[id] ? b.per[id][1] + ' of ' + b.per[id][0] : 'none'); }).join(', ') +
                     (b.bad.length ? '; without: ' + b.bad.join(', ') : '') + '; ' + b.labels + ' labels in the sheet' },
+    open: { ok: op.opened && op.bad.length === 0 && op.hosts >= b.hosts && op.labels === op.hosts, detail: op.labels + ' labels on ' + op.hosts + ' buttons and rows' + (op.bad.length ? '; without: ' + op.bad.join(', ') : '') },
     taps: { ok: m.tab && shows(m.tabLook, 'glass') && m.tabAgain && m.ask && m.asked === 'armed' && m.sure && m.done === 'idle: ' + DONE && m.errors.length === 0,
             detail: 'a tab ' + m.tab + ' (' + brief(m.tabLook) + '), the tab shown ' + m.tabAgain + ', the link ' + m.ask + ' (' + m.asked + ') and ' + m.sure + ' (' + m.done + ') ' + m.errors.slice(0, 2).join(' | ') }
   };
@@ -966,7 +972,7 @@ function resetState(t) {
       saved: localStorage.getItem(key),
       shown: { theme: [document.documentElement.dataset.theme, one('#sands [aria-checked="true"]'), document.getElementById('theme-name') ? document.getElementById('theme-name').textContent : ''],
                finish: one('#finishes [aria-checked="true"]'), look: [Hg.renderer.look.sand, Hg.renderer.look.material],
-               frame: document.getElementById('opt-frame').checked, layers: document.getElementById('opt-layers').checked,
+               frame: ['none', ''].indexOf(one('#finishes [aria-checked="true"]') || '') < 0, layers: document.getElementById('opt-layers').checked,
                volume: [document.getElementById('volume').value, document.getElementById('volume-out').textContent],
                character: one('#characters [aria-checked="true"]'), ambience: one('#ambiences [aria-checked="true"]'), ambRow: !document.getElementById('amb-row').hidden,
                ambLevel: [document.getElementById('amb-level').value, document.getElementById('amb-out').textContent],
@@ -1186,7 +1192,7 @@ var BEFORE = {
 // where Keep screen awake's row stood at 122a7fd ([16, 558, 377, 616] then), and taller;
 // the heading above it is where it was)
 // (1.15.0: the Glass tab's first row is its shape picker, .shape-pick, in the place where the
-// frame's row stood at 122a7fd ([16, 555, 377, 609.25] then); it is taller, and the frame's row is
+// frame's row stood at 122a7fd ([16, 555, 377, 609.25] then); it is taller, and the frames are
 // now under it)
 /** The edges as they are now: shown or not (their opacity, once a transition is done), where, and what they are. */
 function edges(t) {
@@ -1967,7 +1973,7 @@ function failing(v) { return Object.keys(v).filter(function (k) { return !v[k].o
         s.check('PLACE: a tab that scrolls, under a finger and to its end, leaves the tab row, the sheet and the page where they were', z.scroll.ok, z.scroll.detail);
         s.check('TOP: the sheet\'s top edge is 44 px under the glass\'s neck, and its lower edge is the screen\'s', z.top.ok, z.top.detail);
         if (z.frame) {
-          s.check('TOP: the frame switched off (the bare glass sits larger): the sheet\'s top follows the neck', z.frame.ok, z.frame.detail);
+          s.check('TOP: the frame taken off by None (the bare glass sits larger): the sheet\'s top follows the neck', z.frame.ok, z.frame.detail);
           s.check('TOP: the window made another size: the sheet\'s top follows the neck', z.resize.ok, z.resize.detail);
         }
         s.check('PLACE, TOP at ' + SIZES[i].join(' x ') + ': no page or console errors', z.errors.ok, z.errors.detail);
@@ -2170,6 +2176,7 @@ function failing(v) { return Object.keys(v).filter(function (k) { return !v[k].o
       var h = hapticOk(await haptic(env));
       s.check('HAPTIC: at the boot, before Tune is ever opened, every button and switch row of all four panels, the four tabs and the reset link carry one haptic label each, and there are no others',
               h.boot.ok, h.boot.detail);
+      s.check('HAPTIC: ... and still do with Tune open and shapes looked at, the button that uses one among them, whose words change', h.open.ok, h.open.detail);
       s.check('HAPTIC: a tap on a tab ticks (also on the tab already shown), and so do both taps on the reset link', h.taps.ok, h.taps.detail);
       await control('HAPTIC: a copy that makes a button of a panel after the labels are laid leaves it without one', 'boot', function () {
         return haptic(env, { routes: [broken(env, 'app.js', after(function () {
@@ -2177,6 +2184,9 @@ function failing(v) { return Object.keys(v).filter(function (k) { return !v[k].o
           b.type = 'button'; b.id = 'made-late'; b.textContent = 'Made late';
           if (p) p.appendChild(b);
         }))] });
+      }, hapticOk);
+      await control('HAPTIC: a copy that writes the shape\'s words into the button itself', 'open', function () {
+        return haptic(env, { routes: [broken(env, 'app.js', swap(/\$\('shape-use-text'\)\.textContent = /, 'shapeUse.textContent = '))] });
       }, hapticOk);
       await control('HAPTIC: a copy whose tabs ask for no tick', 'taps', function () {
         return haptic(env, { routes: [broken(env, 'index.html', before(function () {

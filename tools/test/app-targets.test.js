@@ -238,7 +238,7 @@ var TUNE_NAMES = ['#sheet-settings .icon-btn.sheet-close', '#tab-sand', '#tab-gl
   ['label[for=opt-tilt]', 'label[for=opt-layers]', '#version-line', '#about-open', '#how-open'],
   // Glass
   each('shapes', 'shape', 'classic lozenge ampoule trumpet florence onion bell gourd delta'),
-  ['#shape-use', 'label[for=opt-frame]'], each('finishes', 'finish', 'walnut brass silver gold copper driftwood'),
+  ['#shape-use'], each('finishes', 'finish', 'none walnut brass silver gold copper driftwood'),
   ['#aware-frames-open'], each('aware-frames', 'finish', AWARE.split(' ').map(function (c) { return c + 'band'; }).join(' ')),
   each('looks', 'look', 'dark light system'),
   // Sound
@@ -269,6 +269,8 @@ async function unfold(t, rows) {
     if (!await t.eval(function (q) { return document.querySelector(q).getAttribute('aria-expanded') === 'true'; }, row)) throw new Error(row + ' did not unfold its group');
   }
 }
+/** A shape looked at: Tune's Glass tab shows the button that uses it. */
+function withShape(t) { return tune.tap(t, '#shapes [data-shape="delta"]').then(function () { return sleep(300); }); }
 /** A glass with a rest set: Tune's During a rest is shown. */
 function withRest(t) { return t.eval(function () { window.Hourglass.setDuration(1500000, 300000, 4); }); }
 /** The controls of the named tabs of Tune, each once, with the tab it is met in first. */
@@ -293,6 +295,7 @@ async function measured(env, o) {
     await t.eval(function () { document.getElementById('btn-motion').hidden = true; });
     await withRest(t);
     await unfold(t);
+    await withShape(t);
     m.tune = await tuneAreas(t, TABS);
     await tune.close(t);
     await sleep(700);
@@ -354,6 +357,7 @@ async function areas(s, env, want) {
       await sleep(900);
       await withRest(fc);
       await unfold(fc, ['#balance-open']);
+      await withShape(fc);
       folded = offList(await tuneAreas(fc, TABS));
       await tune.tap(fc, '#balance-open');                                    // (folded again)
       await unfold(fc, ['#aware-open', '#aware-frames-open']);

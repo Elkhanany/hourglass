@@ -4,15 +4,15 @@
  * offers, and the time kept when the shape changes.
  *
  *   PICK     the Glass tab opens with its Shape section, above the frame's: the shape in use
- *            drawn large with "In use", and beside it the shapes Tune offers (glass/shapes.js
+ *            drawn large, with no button, and beside it the shapes Tune offers (glass/shapes.js
  *            SHAPE_ORDER, those with offered: all nine, Classic, Lozenge, Delta, Ampoule,
  *            Trumpet, Florence, Onion, Bell, Gourd), a radiogroup three a row, each drawn
  *            small and all at one scale (Delta drawn wider than Bell by their own widths); a
  *            shape held back (Trumpet, held on the test's page alone) is not shown
- *   LOOK     a tap on a shape only shows it: the large drawing, its name and "Use this shape";
- *            nothing saved, nothing loaded again, the glass behind as it was; tapping the
- *            shape in use again says "In use"
- *   USE      a 5-minute glass, 40 % of it run, and "Use this shape" on Delta: the page is built
+ *   LOOK     a tap on a shape only shows it: the large drawing, its name and a button, "Use
+ *            Delta"; nothing saved, nothing loaded again, the glass behind as it was; tapping the
+ *            shape in use again takes the button away, and the picker keeps its height
+ *   USE      a 5-minute glass, 40 % of it run, and "Use Delta": the page is built
  *            again in Delta and Tune comes back open on the Glass tab at once, Delta in use;
  *            the time left is what it was (within a frame), the sand counted anew as the same
  *            share of Delta's full glass, as much of it above the neck as the clock asks (within
@@ -115,10 +115,10 @@ function picker(t) {
     });
     var big = document.getElementById('shape-big');
     return { first: kids[0] && kids[0].tagName === 'H3' ? kids[0].textContent : null, heads: heads,
-             pickBeforeFrame: !!(panel.querySelector('.shape-pick').compareDocumentPosition(document.getElementById('opt-frame')) & Node.DOCUMENT_POSITION_FOLLOWING),
+             pickBeforeFrame: !!(panel.querySelector('.shape-pick').compareDocumentPosition(document.getElementById('finishes')) & Node.DOCUMENT_POSITION_FOLLOWING),
              role: group.getAttribute('role'), label: group.getAttribute('aria-label'), list: list,
              big: big.getAttribute('data-shape'), bigView: big.getAttribute('viewBox'), name: document.getElementById('shape-name').textContent,
-             use: { text: use.textContent, state: use.dataset.state, disabled: use.getAttribute('aria-disabled') } };
+             use: use.hidden && !use.getClientRects().length ? null : use.textContent, high: ['.shape-pick', '.shape-preview'].map(function (q) { return Math.round(panel.querySelector(q).getBoundingClientRect().height * 10) / 10; }).join(' and ') };
   });
 }
 /** The glass and the clock as they are now; rem as of this very moment (not of the last frame). */
@@ -135,7 +135,7 @@ async function tapEl(t, sel) {
   var c = await t.eval(function (q) { var r = document.querySelector(q).getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }, sel);
   await t.touch.tap(c.x, c.y, 60);
 }
-/** Wait for the page built again (after "Use this shape"), and Tune at rest. */
+/** Wait for the page built again (after a shape is used), and Tune at rest. */
 async function rebuilt(t, ms) {
   var end = Date.now() + (ms || 15000);
   for (;;) {
@@ -218,7 +218,7 @@ function pickOk(p) {
              detail: ids.join(', ') + (hd.length ? ' (held on this page: ' + hd.join(', ') + ')' : '') + '; three a row: ' + rows },
     scale: { ok: oneView && scale, detail: 'one view box: ' + oneView + '; drawn width delta/bell ' + wr.toFixed(3) + ' (theirs ' + wantW.toFixed(3) + '), height onion/bell ' + hr.toFixed(3) + ' (theirs ' + wantH.toFixed(3) + ')' },
     inUse: { ok: byId.classic && byId.classic.checked === 'true' && byId.classic.inUse && p.list.filter(function (b) { return b.inUse || b.checked === 'true'; }).length === 1 &&
-                 p.big === 'classic' && p.name === 'Classic' && p.use.text === 'In use' && p.use.disabled === 'true',
+                 p.big === 'classic' && p.name === 'Classic' && p.use === null,
              detail: JSON.stringify({ big: p.big, name: p.name, use: p.use }) }
   };
 }
@@ -231,7 +231,7 @@ async function look(env, o) {
     await sleep(700);
     await t.eval(function () { window.__shapeMarker = true; window.Hourglass.sim.__shapeMarker = true; });
     await tune.show(t, '#shapes [data-shape="delta"]');        // (the Glass tab shown: that is saved, as any tab)
-    var g0 = await glassNow(t), s0 = await saved(t);
+    var g0 = await glassNow(t), s0 = await saved(t), p0 = await picker(t);
     await tapEl(t, '#shapes [data-shape="delta"]');
     await sleep(400);
     var pd = await picker(t), g1 = await glassNow(t), s1 = await saved(t);
@@ -241,18 +241,18 @@ async function look(env, o) {
     await tapEl(t, '#shapes [data-shape="classic"]');
     await sleep(300);
     var pc = await picker(t), g2 = await glassNow(t), s2 = await saved(t);
-    return { pd: pd, pb: pb, pc: pc, g0: g0, g1: g1, g2: g2, same: s0 === s1 && s1 === s2, s0: s0, s1: s1, errors: t.errors.slice() };
+    return { p0: p0, pd: pd, pb: pb, pc: pc, g0: g0, g1: g1, g2: g2, same: s0 === s1 && s1 === s2, s0: s0, s1: s1, errors: t.errors.slice() };
   } finally { await t.close(); }
 }
 function lookOk(m) {
   function on(p) { return p.list.filter(function (b) { return b.checked === 'true'; }).map(function (b) { return b.id; }).join(); }
-  var shows = on(m.pd) === 'delta' && m.pd.big === 'delta' && m.pd.name === 'Delta' && m.pd.use.text === 'Use this shape' && m.pd.use.disabled === 'false' &&
-              on(m.pb) === 'bell' && m.pb.name === 'Bell' && m.pb.use.text === 'Use this shape' &&
-              on(m.pc) === 'classic' && m.pc.name === 'Classic' && m.pc.use.text === 'In use' && m.pc.use.disabled === 'true' &&
+  var shows = on(m.pd) === 'delta' && m.pd.big === 'delta' && m.pd.name === 'Delta' && m.pd.use === 'Use Delta' &&
+              on(m.pb) === 'bell' && m.pb.name === 'Bell' && m.pb.use === 'Use Bell' &&
+              on(m.pc) === 'classic' && m.pc.name === 'Classic' && m.pc.use === null && m.pd.high === m.p0.high && m.pc.high === m.p0.high &&
               m.pd.list.filter(function (b) { return b.inUse; }).map(function (b) { return b.id; }).join() === 'classic';
   var still = m.same && m.g1.marker && m.g2.marker && m.g1.simMarked && m.g1.shape === 'classic' && m.g2.shape === 'classic' && m.g1.total === m.g0.total;
   return {
-    shows: { ok: shows, detail: 'Delta: ' + JSON.stringify([on(m.pd), m.pd.name, m.pd.use.text]) + '; Bell: ' + JSON.stringify([on(m.pb), m.pb.name, m.pb.use.text]) + '; Classic: ' + JSON.stringify([on(m.pc), m.pc.name, m.pc.use.text]) },
+    shows: { ok: shows, detail: 'Delta: ' + JSON.stringify([on(m.pd), m.pd.name, m.pd.use]) + '; Bell: ' + JSON.stringify([on(m.pb), m.pb.name, m.pb.use]) + '; Classic: ' + JSON.stringify([on(m.pc), m.pc.name, m.pc.use]) + '; the picker and its drawing\'s card ' + [m.p0.high, m.pd.high, m.pc.high].join(', ') + ' px high' },
     still: { ok: still, detail: 'saved the same: ' + m.same + (m.same ? '' : ' (' + m.s0 + ' then ' + m.s1 + ')') + '; the page and the glass the same: ' + (m.g1.marker && m.g1.simMarked) + ', ' + m.g1.shape + ', ' + m.g0.total + ' -> ' + m.g1.total + ' grains' },
     errors: { ok: m.errors.length === 0, detail: m.errors.slice(0, 2).join(' | ') }
   };
@@ -312,8 +312,8 @@ function useOk(m) {
     built: { ok: a.shape === 'delta' && !a.marker && m.saved.shape === 'delta' && a.state === 'running' && b.state === 'running',
              detail: 'built in ' + a.shape + ', saved ' + m.saved.shape + ', ' + b.state + ' -> ' + a.state },
     tune: { ok: m.tune.open && m.tune.tab === 'glass' && !m.tune.flag && m.pick.list.filter(function (x) { return x.inUse; }).map(function (x) { return x.id; }).join() === 'delta' &&
-                m.pick.big === 'delta' && m.pick.use.text === 'In use',
-            detail: JSON.stringify(m.tune) + '; in use ' + m.pick.list.filter(function (x) { return x.inUse; }).map(function (x) { return x.id; }).join() + ', ' + m.pick.use.text },
+                m.pick.big === 'delta' && m.pick.use === null,
+            detail: JSON.stringify(m.tune) + '; in use ' + m.pick.list.filter(function (x) { return x.inUse; }).map(function (x) { return x.id; }).join() + ', the button ' + m.pick.use },
     // (no tap came before the reload: a button given the focus would wear its ring)
     focus: { ok: m.tune.focus === 'sheet-settings' && !m.tune.ring, detail: 'the focus on ' + m.tune.focus + (m.tune.ring ? ', with a ring' : ', no ring') },
     time: { ok: Math.abs(keptMs) <= FRAME && Math.abs(b.rem / b.dur - 0.6) < 0.02,
@@ -522,7 +522,7 @@ async function main() {
       var ph = pickOk(await pick(env, { hold: ['trumpet'] }));
       s.check('PICK: a shape held back is not shown (Trumpet, held on this page)', ph.group.ok, ph.group.detail);
       s.check('PICK: every shape drawn at one scale (Delta wider than Bell by their own widths, Onion taller)', pk.scale.ok, pk.scale.detail);
-      s.check('PICK: Classic is in use, drawn large, its button "In use"', pk.inUse.ok, pk.inUse.detail);
+      s.check('PICK: Classic is in use, drawn large, with no button to use it', pk.inUse.ok, pk.inUse.detail);
       await control('a copy that draws each shape to fill its own box loses the one scale', 'scale', function () {
         return pick(env, app(chain(swap('    if (!shapeBox) {                                    // one box for all: every shape at the same scale', '    shapeBox = null;\n    if (!shapeBox) {'),
                                    swap('        var gi = P.makeGeometry(1, SHAPE_IDS[i]);', '        var gi = g;'))));
@@ -530,19 +530,28 @@ async function main() {
       await control('a copy that offers every registered shape shows the one held back', 'group', function () {
         return pick(env, Object.assign({ hold: ['trumpet'] }, app(swap('if (P.SHAPES[P.SHAPE_ORDER[si]].offered) SHAPE_IDS.push', 'SHAPE_IDS.push'))));
       }, pickOk);
+      await control('a copy that shows a button for the shape in use', 'inUse', function () {
+        return pick(env, app(swap('    shapeUse.hidden = shapeLooked === inUse;\n', '    shapeUse.hidden = false;\n')));
+      }, pickOk);
     }
     if (wanted('look')) {
       var lk = lookOk(await look(env));
-      s.check('LOOK: a tap shows the shape, large, with its name and "Use this shape"; the shape in use again says "In use"', lk.shows.ok, lk.shows.detail);
+      s.check('LOOK: a tap shows the shape, large, with its name and a button of its name, "Use Delta", "Use Bell"; the shape in use again has none, and the picker and the drawing\'s card keep their height', lk.shows.ok, lk.shows.detail);
       s.check('LOOK: ... and only shows it: nothing saved, the page not loaded again, the glass behind as it was', lk.still.ok, lk.still.detail);
       s.check('LOOK: no page or console errors', lk.errors.ok, lk.errors.detail);
       await control('a copy whose tap on a shape saves it', 'still', function () {
         return look(env, app(swap('      shapeLooked = b.dataset.shape;\n', '      shapeLooked = b.dataset.shape; settings.shape = shapeLooked; save();\n')));
       }, lookOk);
+      await control('a style sheet whose card grows as its button comes', 'shows', function () {
+        return look(env, { open: { routes: [broken(env, 'styles.css', swap('  align-self: stretch;                       /*', '  /*'))] } });
+      }, lookOk);
+      await control('a copy whose button names the shape in use, not the one looked at', 'shows', function () {
+        return look(env, app(swap("'Use ' + P.SHAPES[shapeLooked].name;", "'Use ' + P.SHAPES[inUse].name;")));
+      }, lookOk);
     }
     if (wanted('use')) {
       var us = useOk(await use(env));
-      s.check('USE: "Use this shape" builds the page again in Delta, saved, the glass still running', us.built.ok, us.built.detail);
+      s.check('USE: "Use Delta" builds the page again in Delta, saved, the glass still running', us.built.ok, us.built.detail);
       s.check('USE: Tune is open again at once on the Glass tab, Delta in use', us.tune.ok, us.tune.detail);
       s.check('USE: ... with the focus on Tune itself, and no focus ring on a button', us.focus.ok, us.focus.detail);
       s.check('USE: changed at 40 % of a 5-minute glass, the time left is kept within a frame', us.time.ok, us.time.detail);
