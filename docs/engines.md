@@ -55,11 +55,12 @@ the pieces fit together).
 - **Sleep map.** Only rows near something that changed are swept, so a settled
   pile costs almost nothing during long timers.
 - **Sand rendering.** Each grain is a lit 2×2 bead with a persistent colour
-  seed, written straight into an `ImageData` buffer. Under Tune's Light: Soft
-  (the sand as it was drawn up to 1.20) it has depth-based ambient occlusion,
-  a rim-lit surface, glossy facets and mica glints; under Sunlit (as the app
-  comes) it is lit by one key light, below. A half-resolution bloom layer adds
-  the light scattered around the brightest grains.
+  seed, written straight into an `ImageData` buffer. The app's sand is sunlit:
+  lit by one key light, below. The renderer also has Soft, the sand as it was
+  drawn up to 1.20, with depth-based ambient occlusion, a rim-lit surface,
+  glossy facets and mica glints; it was a choice of Tune's to 1.27.0, and the
+  tests still draw it. A half-resolution bloom layer adds the light scattered
+  around the brightest grains.
 - **Glass rendering.** The vessel is a surface of revolution, so every pixel
   has an exact 3-D normal. A WebGL fragment shader lights it like a renderer
   would: Fresnel reflection of a small studio (softbox, strip, kickers, a
@@ -101,19 +102,22 @@ the pieces fit together).
 
 ### The sunlit sand
 
-Tune's **Light: Sunlit** (`settings.sandLight`, `renderer.setSandLight`)
-lights the classic sand with one key light; Soft is `drawSand` as it was,
-byte for byte in the dark look (in the light look it draws the falling
-grains and a pale sand's tops as below, *The light look's falling grains*). The key is `HourglassPhysics.KEY_LIGHT` (`sand/sands.js`), a
-unit vector in the screen's axes (x right, y up, z toward the eye) from the
-upper left and in front, the quarter of the glass's key softbox in
-`glass/gl.js`'s room, so the glass's highlight and the sand's lit flank
-agree; Real sand reads the same constant. The light stays in the room: it is
-turned back by the glass's angle against the room in the frame being drawn
-(`drawSand(rot)`, which the app gives `sim.angle + sim.tilt`; the sand is
-drawn before the glass, and in the frame of a swap the angle the glass was
-last drawn at is the other way up), so it stays upper left on screen when
-the glass leans, is turned over, and in the frame it swaps its ends.
+The classic sand is lit by one key light (`renderer.setSandLight('sunlit')`,
+which the app always asks for: from 1.21.0 to 1.27.0 Tune had a row, Light,
+with Sunlit and Soft, and `settings.sandLight` takes no other value than
+'sunlit' now); Soft, which the renderer keeps, is `drawSand` as it was, byte
+for byte in the dark look (in the light look it draws the falling grains and a
+pale sand's tops as below, *The light look's falling grains*). The key is
+`HourglassPhysics.KEY_LIGHT` (`sand/sands.js`), a unit vector in the screen's
+axes (x right, y up, z toward the eye) from the upper left and in front, the
+quarter of the glass's key softbox in `glass/gl.js`'s room, so the glass's
+highlight and the sand's lit flank agree; Real sand reads the same constant.
+The light stays in the room: it is turned back by the glass's angle against
+the room in the frame being drawn (`drawSand(rot)`, which the app gives
+`sim.angle + sim.tilt`; the sand is drawn before the glass, and in the frame
+of a swap the angle the glass was last drawn at is the other way up), so it
+stays upper left on screen when the glass leans, is turned over, and in the
+frame it swaps its ends.
 
 - **The body** of sand pressed against the front glass is a surface of
   revolution like the bore: across a row its normal is (s, 0, √(1 − s²)) with
@@ -185,11 +189,11 @@ on a filled phone-size glass (207 × 453 cells, 24,165 grains), `drawSand`
 takes 0.94 ms under Soft and 1.18 ms under Sunlit (median, a desktop JIT at
 a load of 2; an earlier, more loaded measure saw +1 to +12 %), and a frame
 that builds the look's tables (once per sixteenth of a fade) about 2.3 ms.
-It has not been measured on a phone. The timer, the physics and the sound read nothing
-of it: the light only reads the bed. The shape's and the look's tables (some
-8 ms in a browser) are made as the app boots (`renderer.prepareSun()`, after
-the look and the sand are set), so the first frames only draw; the dark
-opening that lifts at once ("Use this shape") is not held by them.
+It has not been measured on a phone. The timer, the physics and the sound read
+nothing of it: the light only reads the bed. The shape's and the look's tables
+(some 8 ms in a browser) are made as the app boots (`renderer.prepareSun()`,
+after the look and the sand are set), so the first frames only draw; the dark
+opening that lifts at once (a shape used) is not held by them.
 
 #### The light look's falling grains
 
@@ -552,10 +556,13 @@ bit-identical with f446085.
 ## Finer sand
 
 A glass built at p times the scale holds p² times the grains, each 1/p the
-size (**Tune › Grain**: Fine is p = √2, Finest p = 2). Left to itself it
-would also run in slow motion: a grain moves a cell a sweep, and there are p
-times the cells to cross. `Sim.setPace(p)` makes the finer sand behave on
-screen as the sand it replaces:
+size. (Tune offered it to 1.27.0, as Grain: Fine is p = √2, Finest p = 2. From
+1.28.0 the app always builds the classic grain, and a glass kept in another is
+restored in it by its time; what follows is what the engine can do, held by
+`sim-grain` and by `app-grain`'s SAME.) Left to itself it would also run in
+slow motion: a grain moves a cell a sweep, and there are p times the cells to
+cross. `Sim.setPace(p)` makes the finer sand behave on screen as the sand it
+replaces:
 
 - **Gravity** is p times as many cells a second², so a grain falls from the
   neck to the heap in the same time.
@@ -951,25 +958,27 @@ is what the grains land on.
 Output passes through a generated 0.35 s room impulse response, a compressor and
 a soft clipper.
 
-Six characters re-voice the same grains. *Close-Miked ASMR*, the default, is
-the sand alone, close and dry. *Warm Glass* is a thicker, softer glass that
-the grains ring gently, with more room and a darker tone; *Pure Sand Whisper*
-is mostly the hush. Three more change the vessel itself, by retuning the
-resonator bank, letting the sand ring it, and changing the pitch of every
-grain:
+Six characters re-voice the same grains. *Close*, the default, is the sand
+alone, close and dry. *Warm* is a thicker, softer glass that the grains ring
+gently, with more room and a darker tone; *Whisper* is mostly the hush. Three
+more change the vessel itself, by retuning the resonator bank, letting the
+sand ring it, and changing the pitch of every grain:
 
-- *Singing Glass*: resonators tuned to a D major pentatonic with long rings, so
+- *Singing*: resonators tuned to a D major pentatonic with long rings, so
   every grain strikes a small bell.
-- *Bamboo Rainstick*: broad, quickly damped woody resonances and lower-pitched
+- *Rainstick*: broad, quickly damped woody resonances and lower-pitched
   grains.
-- *Desert Dune*: low resonances (150 Hz upward) driven hard by the hush, for
-  the hum of sliding sand. Much of it sits below what a phone speaker
-  reproduces; it is meant for headphones.
+- *Dune*: low resonances (150 Hz upward) driven hard by the hush, for the hum
+  of sliding sand. Much of it sits below what a phone speaker reproduces; it
+  is meant for headphones.
+
+(To 1.27.0 their names were Close-Miked ASMR, Warm Glass, Pure Sand Whisper,
+Singing Glass, Bamboo Rainstick and Desert Dune. The ids are as they were.)
 
 An optional **ambience** plays behind the sand while it runs, bypassing the
 character's tone shaping. It keeps flowing through the last grain, then
 recedes under the bowl. Through a rest of a work and rest sequence it goes
-on, changed (*At rest*, below).
+on, changed (*During a rest*, below).
 
 **Coming in** (release 1.20.1). When a glass is set running the app tells
 the engine: `begin(seconds, resumed)`, from `setState` in `app.js` whenever
@@ -977,43 +986,43 @@ the state becomes running from another (`soundBegins`: a start from waiting
 or from finished by any way, a resume after a pause), and for a new glass
 that runs on (another duration picked while it ran). A resume is a glass
 that has run and was paused; one that stands paused without having run
-(given sand after it ran out, or found paused at a launch) starts. A turn of a running
-glass, a sequence's own turn between two phases and a rest's beginning change no state and
-tell it nothing. Coming back to a running glass is a start (from 1.22.1):
-when the engine's context runs again after it stopped (`onstate`: the lock
-screen, a call or another app stopped it after it had run) the app calls
-`begin(max(seconds, RETURN_RISE), false)`, RETURN_RISE 40 s, so the whole
-of a start's rise comes however little time is left (the sand over 1.5 s,
-the ambience silent 2 s, then rising over 8), from the silence the context
-resumes in. `_hushStopped` sets the output to nothing at the time the
-context stopped, as it stops and again just before the engine resumes it
-(for a stop that iOS tells of late), so the first blocks the audio thread
-renders once it runs again are silent: `_onState`, which handles the run,
-comes on the main thread, later still while the page catches up, and until
-1.22.1 those blocks were the sound from before the lock at its level, then
-cut off. As it runs again `_onState` sets the output, the ambience's bus and
-the sand's four beds (the hush and the crackle, on sand and on glass) to
-nothing there. Nothing opens the output while the context is stopped: the
-volume and the mute (`_applyMaster`: the mute button, `M`, the Sound slider,
-Restore defaults, also in the gesture that resumes the context) are set on
-it only while the context runs, and are kept for `_onState`'s rise, which
-goes to them as they are then (until 1.22.1 one set while it was stopped
-glided up from the time it had stopped, and the first blocks were the sand
-and the stream from before the lock again). An end cuts that rise as it cuts any. The context's first run is no
-return: the touch that makes it has started the glass, or the launch found
+(given sand after it ran out, or found paused at a launch) starts. A turn of a
+running glass, a sequence's own turn between two phases and a rest's beginning
+change no state and tell it nothing. Coming back to a running glass is a start
+(from 1.22.1): when the engine's context runs again after it stopped
+(`onstate`: the lock screen, a call or another app stopped it after it had
+run) the app calls `begin(max(seconds, RETURN_RISE), false)`, RETURN_RISE 40
+s, so the whole of a start's rise comes however little time is left (the sand
+over 1.5 s, the ambience silent 2 s, then rising over 8), from the silence the
+context resumes in. `_hushStopped` sets the output to nothing at the time the
+context stopped, as it stops and again just before the engine resumes it (for
+a stop that iOS tells of late), so the first blocks the audio thread renders
+once it runs again are silent: `_onState`, which handles the run, comes on the
+main thread, later still while the page catches up, and until 1.22.1 those
+blocks were the sound from before the lock at its level, then cut off. As it
+runs again `_onState` sets the output, the ambience's bus and the sand's four
+beds (the hush and the crackle, on sand and on glass) to nothing there.
+Nothing opens the output while the context is stopped: the volume and the mute
+(`_applyMaster`: the mute button, `M`, the Volume slider, Restore defaults,
+also in the gesture that resumes the context) are set on it only while the
+context runs, and are kept for `_onState`'s rise, which goes to them as they
+are then (until 1.22.1 one set while it was stopped glided up from the time it
+had stopped, and the first blocks were the sand and the stream from before the
+lock again). An end cuts that rise as it cuts any. The context's first run is
+no return: the touch that makes it has started the glass, or the launch found
 the glass running and began its sound as a start. Until 1.22.1 it came
-straight back, the output gliding up in about half a second and the
-ambience with it. A page hidden while its context keeps running (a browser on a
-computer) never stopped, and hears no rise. And a glass that ran out while
-the context was stopped (its bowl asked for and unheard: `chime` plays only
-on a running context) rings that bowl once the context runs again, if it is
-still the glass that ran out (`bowlOwed`; a start or a Reset forgets it,
-and so does a tap that stops the bowl, `ringsStop(true)`, as on an iPhone
-whose context runs again only at a touch); the rings are counted from that
-bowl as from one found late (`ringsBegin` from it, Until a tap still ending
-10 minutes after the real end, `bowlEnd`), whether or not the first frame
-back has stepped them, and the wake lock is asked for again for them. The times are one record in `sound/audio.js`, `IN`, under
-the comment that states the rules:
+straight back, the output gliding up in about half a second and the ambience
+with it. A page hidden while its context keeps running (a browser on a
+computer) never stopped, and hears no rise. And a glass that ran out while the
+context was stopped (its bowl asked for and unheard: `chime` plays only on a
+running context) rings that bowl once the context runs again, if it is still
+the glass that ran out (`bowlOwed`; a start or a Reset forgets it, and so does
+a tap that stops the bowl, `ringsStop(true)`, as on an iPhone whose context
+runs again only at a touch); the rings are counted from that bowl as from one
+found late (`ringsBegin` from it, Until a tap still ending 10 minutes after
+the real end, `bowlEnd`), whether or not the first frame back has stepped
+them, and the wake lock is asked for again for them. The times are one record
+in `sound/audio.js`, `IN`, under the comment that states the rules:
 
 - at a start the sand's own stream (its hush, its crackle, its grains, the
   slumps down its pile) rises from silence over 1.5 s, on a plain ease in
@@ -1070,19 +1079,36 @@ runs sounds as in release 1.20.0, to the last bits.
 - *Waterfall*: a small fall from a few metres away. A coloured rush (weight from 160 Hz to 1 kHz, then 3 dB less per octave; the ears share its lows, not its highs) that spits and splashes in short bursts of band-passed noise, over a plunge pool that gurgles with low bubbles. Three loops (12.1, 13.9 and 31.3 s) that line up again after six days.
 - *Drips*: drops falling one at a time into a still pool in a small stone grotto. A drop is the bubble it drags under: a short tone that curls upward as it closes, a plop if the drop was big, a plink if small, often with a second, smaller bubble after it. The stone gives every drop back as about 800 dulled copies a second, fading over 1.6 s, so the room rings on at the drop's own pitch. Ten drops on three loops (21.7, 18.5 and 15.3 s) that meet differently every time round, over a faint trickle far off. It is quiet by nature: its loudest drops peak where the brook does, but its level over time is about 13 dB lower.
 
-All are synthesised into seamless loops in short steps, the saved one while the page settles after loading, another the first time it is chosen. The ocean, the waterfall and the drips are made in slices of a few milliseconds (40 to 80 of them, 0.1 to 0.25 s of work spread over one to three seconds); the brook and the rain in a dozen longer ones. Only the chosen ambience holds any sound: at most 8 MB of PCM, kept small by giving each loop no higher a sample rate than its sound needs (8 to 24 kHz for the new ones). The cap is for each sound, not for all: with *Birds* chosen (*At rest*, below) the birds hold about 7.1 MB more of their own while a glass with a rest is set. Choosing another lets the previous one go once it has faded. Where a browser makes no buffer below 22.05 kHz (WebKit before iOS 14.5), those loops are drawn out to a whole multiple of their rate, which plays as the same sound and costs about twice the memory (a little more for the ocean). Chosen in Tune, an ambience plays long enough to be heard, counted from the moment it sounds: five seconds of brook, rain or waterfall; one whole wave of the ocean (twelve seconds, from where its swell comes up); nine seconds of drips, at least three drops.
+All are synthesised into seamless loops in short steps, the saved one while
+the page settles after loading, another the first time it is chosen. The
+ocean, the waterfall and the drips are made in slices of a few milliseconds
+(40 to 80 of them, 0.1 to 0.25 s of work spread over one to three seconds);
+the brook and the rain in a dozen longer ones. Only the chosen ambience holds
+any sound: at most 8 MB of PCM, kept small by giving each loop no higher a
+sample rate than its sound needs (8 to 24 kHz for the new ones). The cap is
+for each sound, not for all: with *Birds* chosen (*During a rest*, below) the
+birds hold about 7.1 MB more of their own while a glass with a rest is set.
+Choosing another lets the previous one go once it has faded. Where a browser
+makes no buffer below 22.05 kHz (WebKit before iOS 14.5), those loops are
+drawn out to a whole multiple of their rate, which plays as the same sound and
+costs about twice the memory (a little more for the ocean). Chosen in Tune, an
+ambience plays long enough to be heard, counted from the moment it sounds:
+five seconds of brook, rain or waterfall; one whole wave of the ocean (twelve
+seconds, from where its swell comes up); nine seconds of drips, at least three
+drops.
 
-**At rest** (release 1.25.0). While the glass of a work and rest sequence
-stands for a rest, no sand falls and the sand is silent; the ambience goes
-on, changed as Tune's *At rest* says (the setting `restSound`). The app
-tells the engine four things: the mode (`setRestSound('soft' | 'birds')`),
-that a glass with a rest is set or one without (`prepareRest(on)`), with
-every frame whether the glass stands for a rest (`rest` in what `update` is
-given; `setRest(on, inS)` underneath, which a hidden page calls with the
-seconds until the clock alone will change it, so a rest that begins or ends
-unseen changes the sound at its time), and that *Birds* was pressed in Tune
-(`auditionBirds()`). The rules and the numbers are one block in
-`sound/audio.js`, under `REST` and `BIRD`:
+**During a rest** (release 1.25.0; the row was *At rest* to 1.27.0). While the
+glass of a work and rest sequence stands for a rest, no sand falls and the
+sand is silent; the ambience goes on, changed as Tune's *During a rest* says
+(the setting `restSound`; the row is there only for a glass with a rest, and
+the choice is kept without one). The app tells the engine four things: the
+mode (`setRestSound('soft' | 'birds')`), that a glass with a rest is set or
+one without (`prepareRest(on)`), with every frame whether the glass stands for
+a rest (`rest` in what `update` is given; `setRest(on, inS)` underneath, which
+a hidden page calls with the seconds until the clock alone will change it, so
+a rest that begins or ends unseen changes the sound at its time), and that
+*Birds* was pressed in Tune (`auditionBirds()`). The rules and the numbers are
+one block in `sound/audio.js`, under `REST` and `BIRD`:
 
 - *Softer*, as the app comes. Two paths stand beside the ambience, after
   its fade before the end (`ambEnd`), and both are silent outside a rest:
@@ -1134,22 +1160,21 @@ dB under the median of the five waters' level over time (measured: 11.9
 dB), their phrases' spectral centroid near 2.6 kHz.
 
 The birds are no ambience: they have no card, are in neither registry, and
-are never on the stage of *Headphones* (Around or Drift; plain stereo, one bird a
+are never on the stage of *Surround for headphones* (plain stereo, one bird a
 little left, one a little right, into the compressor and the room). They
 have gains of their own in a row: the rest's fade and their level
-(`birdBus`), the ambience's course (`birdCourse`: a pause, the end, a
-hidden page), and the fade before the end (`birdEnd`). They hold 7.07 MB
-of PCM once made, under the ambience's cap of 8 MB (the engine's file
-throws as it loads if they are ever more). Nothing is made as the app opens, nor
-before the sound engine is made (by a first touch): asked for before then,
-the wish is kept, and they are made as the engine is built. They are made
-in short slices the first time they are wanted (`prepareRest(true)` with
-*Birds* chosen: a glass with a rest set or started), and set playing once
-made, at once silent. They are made at a Start on purpose, not when a rest
-comes near: a rest that begins on a hidden page or a locked phone has no
-frame to make them in, and only birds that already play can be scheduled to
-come in. They are let go, after their fade, when *Softer* is chosen or a
-glass without a rest is set.
+(`birdBus`), the ambience's course (`birdCourse`: a pause, the end, a hidden
+page), and the fade before the end (`birdEnd`). They hold 7.07 MB of PCM once
+made, under the ambience's cap of 8 MB (the engine's file throws as it loads
+if they are ever more). Nothing is made as the app opens, nor before the sound
+engine is made (by a first touch): asked for before then, the wish is kept,
+and they are made as the engine is built. They are made in short slices the
+first time they are wanted (`prepareRest(true)` with *Birds* chosen: a glass
+with a rest set or started), and set playing once made, at once silent. They
+are made at a Start on purpose, not when a rest comes near: a rest that begins
+on a hidden page or a locked phone has no frame to make them in, and only
+birds that already play can be scheduled to come in. They are let go, after
+their fade, when *Softer* is chosen or a glass without a rest is set.
 
 Pressed in Tune, *Birds* is heard for about 8 s (`auditionBirds()`,
 `BIRD.audition`), with the engine running and the sound on: made first if
@@ -1191,13 +1216,18 @@ sets, `WATER`, `SURF`, `FALLS`, `DRIPS`, the ambiences' records, `LEVEL`) as a s
 
 ## The stage: headphones (`setSpatial`, `setDrift`)
 
-Tune's Sound tab sets it: *Headphones: Off, Around or Drift*, two settings,
-`spatial` (false as the app comes) and `spatialDrift` (true): Off is
-`spatial` false; on, `spatialDrift` picks Drift or Around. The app tells the
-engine `setDrift(spatialDrift)` first, then `setSpatial(spatial)`. With the
-stage off, the engine is the graph described above, node for node and sample
-for sample (`node tools/audio-identity.js --base 9426982`: the same samples):
-nothing of the stage is made.
+Tune's Sound tab sets it, *Surround for headphones*: one switch, `spatial`
+(false as the app comes). The stage has two steps, **Around**, which stands
+still, and **Drift**, whose water moves, and `setDrift` says which. To 1.27.0
+the row was *Headphones: Off, Around or Drift*, and the step was the person's
+choice. Now the app decides (`driftNow` in `app.js`): Drift, unless the system
+asks for reduced motion, or `spatialDrift` is false, which only someone who
+chose Around before has saved. The app tells the engine `setDrift(driftNow())`
+first, then `setSpatial(spatial)`, at the launch and as the switch moves, and
+`setDrift` alone when Reduce Motion is turned on or off. With the stage off,
+the engine is the graph described above, node for node and sample for sample
+(`node tools/audio-identity.js --base 9426982`: the same samples): nothing of
+the stage is made.
 
 **The two steps.** Around places everything and keeps it still: the sand in a
 small glass ahead, its single grains landing left and right of it, the bowl
@@ -1346,31 +1376,31 @@ silent). Front against behind and height are weak cues with a generic head.
 ## Real sand in the app
 
 **Real sand** is the app's sand: the default from 1.10.0 (settings design
-5), and from 1.22.0 the only sand Tune speaks of. There is no switch; the
-classic sand is the fallback, wherever Real sand cannot run or did not
-start (below). From 1.22.1 the line `#fallback-line` that stood at the
-foot of Tune's Sand tab while the classic sand stood in (that the sand was
-drawn without the graphics chip on this device, and why, with **Copy a
-report** after a failure) is gone, in every state, and every fallback below
-is taken as before. What still shows which sand runs: the Sand tab's
-colophon, the sentence that counts the grains, says "each one simulated on
-the graphics chip" (`#sim-where` holds "on the graphics chip") only while
-Real sand runs, and a takeover in view brings its toast (*Real sand
-paused*, and why). The sentence is written as Tune opens and whenever the
-sand changes hands (`sandColophon`, from `handover`), so it is right also
-while Tune stays open across a takeover or a loss (from 1.22.1; until then
-only as Tune opened, and it went on saying what had run then).
-The state and the reason given with it (`showReal`) are kept for the report
-(`realReport`, its `state` and `why`). The setting `realSand` stays, as a hidden switch: with it false
-nothing of the GPU engine is requested, the app runs the classic sand and
-says nothing; only the tests set it so (`tools/test/lib/seed.js`), or an
-edit of the storage. The app never writes it off. The settings carry a
-version, `v: 3`, read once from the saved object: a save without it, or of
-version 1, comes up with Real sand on (every launch before 1.10.0 saved
-`realSand: false`, so such a save cannot say "turned off"), and so does a
-save of version 2 (1.10.0 to 1.21.1 had a switch, and a `false` saved with
-it would keep the classic sand for good with no switch to turn it back);
-from version 3 on a saved `false` is kept.
+5), and from 1.22.0 the only sand the app speaks of. There is no switch; the
+classic sand is the fallback, wherever Real sand cannot run or did not start
+(below). From 1.22.1 the line `#fallback-line` that stood at the foot of
+Tune's Sand tab while the classic sand stood in (that the sand was drawn
+without the graphics chip on this device, and why, with **Copy a report**
+after a failure) is gone, in every state, and every fallback below is taken as
+before. What still shows which sand runs, beside the sand engine's view: the
+colophon of the About sheet (at the foot of the Sand tab to 1.27.0), the
+sentence that counts the grains, says "each one simulated on the graphics
+chip" (`#sim-where` holds "on the graphics chip") only while Real sand runs,
+and a takeover in view brings its toast (*Real sand paused*, and why). The
+sentence is written as Tune opens and whenever the sand changes hands
+(`sandColophon`, from `handover`), so it is right also while About stays open
+across a takeover or a loss. The state and the reason given with it
+(`showReal`) are kept for the report (`realReport`, its `state` and `why`).
+The setting `realSand` stays, as a hidden switch: with it false nothing of the
+GPU engine is requested, the app runs the classic sand and says nothing; only
+the tests set it so (`tools/test/lib/seed.js`), or an edit of the storage. The
+app never writes it off. The settings carry a version (`v`, 4 today), read
+once from the saved object: a save without one, or of version 1, comes up with
+Real sand on (every launch before 1.10.0 saved `realSand: false`, so such a
+save cannot say "turned off"), and so does a save of version 2 (1.10.0 to
+1.21.1 had a switch, and a `false` saved with it would keep the classic sand
+for good with no switch to turn it back); from version 3 on a saved `false` is
+kept.
 
 `app.js` is a classic script and stays one, so it never imports the engine
 itself: with the setting on, and where `navigator.gpu` exists, it appends
@@ -1490,8 +1520,8 @@ tells it.
 The dark opening (`holdVeil`, settings design 5.3). While Real sand starts,
 the boot veil waits up to 1 s more for the engine's first frame (the
 handover), then fades up as before. A reload that should open at once (a
-later "Use this shape") sets sessionStorage `hourglass.openNow` first; the
-boot takes the key and does not wait.
+shape used) sets sessionStorage `hourglass.openNow` first; the boot takes the
+key and does not wait.
 
 What the GPU sand looks like. Each simulated point is drawn as one grain in
 the colour of the CPU sand's grain at its place (its seed, carried into every
@@ -1500,16 +1530,17 @@ and layered sand's second tone are the same as the classic sand's and change
 with them at once. The solver's neck is a little wider than the drawn one, so
 each grain is drawn pulled in toward the axis near the neck (by the drawn
 width over the simulated one, row by row) and the sand lies inside the glass
-the app draws. The grains are lit from the upper left of the room: under
-Tune's Sunlit by the classic sand's own key, body, free surface and glints
-(see "Real sand under the same light" above); under Soft each grain is a bead
-lit from that side and no more, the canvas's turn taken back by the glass's
-angle on screen. Grains in flight are drawn as their streaks (comets, no longer
-than a 60 Hz frame's way: "The streak" above), a bed moving as a whole sharp
-(the lab's rule). Reset is drawn as the classic sand draws it, in about
-a second: the old sand drawn into the neck (every grain's squared distance
-from the neck falling by the same amount, the sand frozen), then the new bed
-shown from the neck up under a rising heap, with the thread that pours it.
+the app draws. The grains are lit from the upper left of the room: sunlit, as
+the app always asks, by the classic sand's own key, body, free surface and
+glints (see "Real sand under the same light" above); under Soft each grain is
+a bead lit from that side and no more, the canvas's turn taken back by the
+glass's angle on screen. Grains in flight are drawn as their streaks (comets,
+no longer than a 60 Hz frame's way: "The streak" above), a bed moving as a
+whole sharp (the lab's rule). Reset is drawn as the classic sand draws it, in
+about a second: the old sand drawn into the neck (every grain's squared
+distance from the neck falling by the same amount, the sand frozen), then the
+new bed shown from the neck up under a rising heap, with the thread that pours
+it.
 
 Layered sand on the GPU. A grain keeps its colour while it falls; when it
 first comes to rest below the neck it takes the tone the layer schedule
@@ -1627,18 +1658,17 @@ classic sand; every other buzz is the app's own.
 
 With Real sand on the glass does not crack: a blow thumps and clacks, cracks
 the glass already has stay and can be mended, and Reset makes it whole. The
-glow, rim light and depth shading of the CPU sand are not drawn. Grain is
-the classic sand's and is hidden meanwhile; the GPU sand keeps its own.
-`?debug=sand` shows the engine's figures on screen (its power mode, rate,
-counts, the stream's first fall, the start-up times, the heat guard's
-trips) and its **copy the report** copies them with its log, the state and
-its reason. A home-screen web app cannot reach that address (its own
-storage, its own address): there, and anywhere, the sand engine's view
+glow, rim light and depth shading of the CPU sand are not drawn. The GPU sand
+keeps a grain of its own. `?debug=sand` shows the engine's figures on screen
+(its power mode, rate, counts, the stream's first fall, the start-up times,
+the heat guard's trips) and its **copy the report** copies them with its log,
+the state and its reason. A home-screen web app cannot reach that address (its
+own storage, its own address): there, and anywhere, the sand engine's view
 copies the same report with **Copy the report** (from 1.22.1 to 1.25.0
 `?debug=sand` was the only way to one; until 1.22.1 the line's **Copy a
 report** gave one after a failure, and until 1.22.0 the switch's row did);
-`?offscreen=1` is for the tests only (the engine draws offscreen and
-accepts a software adapter).
+`?offscreen=1` is for the tests only (the engine draws offscreen and accepts a
+software adapter).
 
 ## Real sand: the engine, the frame and the valve
 
@@ -1653,7 +1683,7 @@ imports the same files.
 | `solver.mjs`, `shaders/` | the PB-MPM solver on WebGPU and its WGSL: the neck's throttle and membrane, the tally (with each bulb's bed, for the sound), each bed's fastest fall between readbacks while a fall is possible (`spreadShift.wgsl` `csBeds`, `prepare.wgsl` `csKeep`, the `bedPeak` buffer; from build 8), the flip pass, appends, readbacks, the tone pass |
 | `glass.mjs` | the glass on the solver's grid, built from the app's own geometry (`makeGeometry`, `profile` of `glass/shapes.js`), with the neck's warp; the neck is widened for the solver only up to the bulb's widest row (from build 7), so that in every shape the bulb's far end, where the sand lies, is the glass the app draws |
 | `fill.mjs` | fills: the lattice, and `fromLattice`, the GPU bed laid where the CPU sand's grains are, each with its grain's colour seed |
-| `grains.mjs`, `shaders/grains.wgsl`, `shaders/relief.wgsl` | the grains drawn: the palette from the Renderer's colour table, the warp, the room's light, the sweep; under Tune's Sunlit each grain lit by the classic sand's key and colour table, the free surface from the beds' relief (read-only passes over the points: two from build 9, three from build 10, the surface where the bed is and weighed by how far it is trusted) |
+| `grains.mjs`, `shaders/grains.wgsl`, `shaders/relief.wgsl` | the grains drawn: the palette from the Renderer's colour table, the warp, the room's light, the sweep; sunlit, each grain lit by the classic sand's key and colour table, the free surface from the beds' relief (read-only passes over the points: two from build 9, three from build 10, the surface where the bed is and weighed by how far it is trusted) |
 | `layers.mjs`, `shaders/tone.wgsl` | layered sand on the GPU: the layer schedule, fresh tones as grains come to rest, the pattern after a turn |
 | `modes.mjs` | the power modes: asleep, full, calm and the heat guard |
 | `rate.mjs`, `pace.mjs` | auto Hz (480 to 1,440 substeps a second), and the GPU's pace (two frames in flight at most, the budget) |
@@ -1890,20 +1920,19 @@ in the console (`defineCharacter "tin": lp is undefined, not a number`), and
 
 **A sand.** A record in `SANDS` in `sand/sands.js`, and its id in `SAND_ORDER`
 (the order Tune shows the sands in). It is two groups: the nine, and the
-awareness sands (`AWARE_ORDER`: ten plain colours, from 1.27.0); the name at
-the top steps through the group the sand in the glass is of. The record holds
-the grain tables of the sand (`sand`) and of its companion tone for layered
-sand (`sand2`), the glints, how the sand takes the light, the glass's tint,
-the glow behind the glass, and `ui`, what the page wears with it (the accent,
-its ink, the glow and the three stops of its swatch). The first six are the
-sands of `THEMES`, the same tables. Its button goes into its group in Tune's
-`#sands` in `index.html` (`data-sand` and its `orb`), and the page's own colours under
-`[data-theme="…"]` and `.orb-…` in `styles.css`; `look-unit` checks the
-record against what the colour table, layered sand and the eye need, and the
-style sheet against its `ui`, and that no two sands share an accent or are
-told apart by the accent alone. `customSand(h, s, l)` makes a whole record from
-one colour (the custom sand), and `customSand.clamp` is the colour it really
-uses.
+awareness sands (`AWARE_ORDER`: ten plain colours, from 1.27.0), folded under a
+row of their own in Tune. The record holds the grain tables of the sand
+(`sand`) and of its companion tone for layered sand (`sand2`), the glints, how
+the sand takes the light, the glass's tint, the glow behind the glass, and
+`ui`, what the page wears with it (the accent, its ink, the glow and the three
+stops of its swatch). The first six are the sands of `THEMES`, the same
+tables. Its button goes into its group in Tune's `#sands` in `index.html`
+(`data-sand` and its `orb`), and the page's own colours under
+`[data-theme="…"]` and `.orb-…` in `styles.css`; `look-unit` checks the record
+against what the colour table, layered sand and the eye need, and the style
+sheet against its `ui`, and that no two sands share an accent or are told
+apart by the accent alone. `customSand(h, s, l)` makes a whole record from one
+colour (the custom sand), and `customSand.clamp` is the colour it really uses.
 
 **A frame's finish.** A record in `FINISHES` in `sand/sands.js`: its name,
 `theme` (the one of the six `THEMES` whose wood or metal it is) and `cap`,
@@ -1917,17 +1946,18 @@ grain and under the bevel) and round each post's ring (`_drawBack`), between
 two fine dark lines, so it reads as let into the wood or metal; it is the
 same both ways up, since those layers turn with the glass. A `cap` without a
 band draws what it always drew: `render-frames` holds the six to release
-1.26.1, pixel for pixel.
-`Renderer.setLook({ sand, material })` puts a sand over the caps of a theme,
-and `setLook({ sand, finish })` over a finish by its id, which a band needs;
-the app hands one of the six sands over its own caps to `setTheme`, the
-renderer's own bundle. A new finish goes into its group in Tune's `#finishes`
-in `index.html` (`data-finish`) with a `.cap-…` swatch in `styles.css`;
-`look-unit` checks both, that the band is its sand's colour and that it
-stands out on its material.
-Real sand needs nothing for a sand: its palette
-comes from the Renderer's table. A saved sand or finish the app does not
-know falls back to Sahara Quartz and walnut.
+1.26.1, pixel for pixel. `Renderer.setLook({ sand, material })` puts a sand
+over the caps of a theme, and `setLook({ sand, finish })` over a finish by its
+id, which a band needs; the app hands one of the six sands over its own caps
+to `setTheme`, the renderer's own bundle. A new finish goes into its group in
+Tune's `#finishes` in `index.html` (`data-finish`) with a `.cap-…` swatch in
+`styles.css`; `look-unit` checks both, that the band is its sand's colour and
+that it stands out on its material. *None*, the first choice of that group
+(from 1.28.0), is no finish and has no record: it is the page's own button for
+`frame` at false, and belongs in neither `FINISHES` nor `FINISH_ORDER`. Real
+sand needs nothing for a sand: its palette comes from the Renderer's table. A
+saved sand or finish the app does not know falls back to Sahara Quartz and
+walnut.
 
 **An awareness theme.** A record in `AWARENESS` in `sand/sands.js`, and its id
 in `AWARENESS_ORDER`: `name` (the cancer in plain words), `sand`, `finish`
@@ -1968,11 +1998,11 @@ true`): its curve stays in `profile()`, so its numbers never move.
   between 0 and 1, one bulge), then the lattice's rules at scale `q` for
   sand of the pace `pace` (the neck, one bulge, a funnel that opens by at
   most a cell a row, an end wide enough to pour into, two bulbs that mirror
-  each other); the first of those is what `new P.Sim({ shape: id })`
-  refuses the shape with at that size. The app builds its glass at scale
-  1.08 (a phone) or 1.3 times the pace, at paces 1, √2 and 2 (Grain in
-  Tune), so `P.checkShape(id, 1.08 * 2, 2)` asks about a phone with Finest
-  sand.
+  each other); the first of those is what `new P.Sim({ shape: id })` refuses
+  the shape with at that size. The app builds its glass at scale 1.08 (a
+  phone) or 1.3, at pace 1 (to 1.27.0 also at √2 and 2 times that, the finer
+  grains Tune offered: `P.checkShape(id, 1.08 * 2, 2)` asks about a phone with
+  the finest).
 - What picks it up: `P.SHAPES[id]` and `P.SHAPE_ORDER`; `new P.Sim({ shape:
   id })` and the Renderer on it; `P.makeGeometry(q, id)` with `P.profile(u,
   g)` for its outline, the classic's too; Real sand, which takes the glass
@@ -2007,26 +2037,24 @@ glass should crackle louder than `beds`), the room and the tone (`room`,
 and, if it has its own glass, its resonators (`modes`: six rows of `[Hz, Q,
 gain, shift]` in a `MODES_*` table, with `tick` and `bed` for the pitch of
 the grains; the thin glass of `MODES` when it names none). The levels are
-gains, set by ear against the six records there are, which are the guide
-to their ranges, and then held by `audio-levels`. `low` and `high` are
-decibels on a low shelf at 230 Hz and a high shelf at 6.2 kHz (0: flat),
-and `lp` is the low-pass in hertz (18000 for Close-Miked ASMR, 5200 for
-Desert Dune). The icon is what is drawn inside the card's `<svg>`:
-`ICON_GLASS`, the small hourglass every sound card shares, and the sound's
-own mark beside it.
+gains, set by ear against the six records there are, which are the guide to
+their ranges, and then held by `audio-levels`. `low` and `high` are decibels
+on a low shelf at 230 Hz and a high shelf at 6.2 kHz (0: flat), and `lp` is
+the low-pass in hertz (18000 for Close, 5200 for Dune). The icon is what is
+drawn inside the card's `<svg>`: `ICON_GLASS`, the small hourglass every sound
+card shares, and the sound's own mark beside it.
 
 - What is checked as the page loads, and refused by name: the id, the name
   and the icon, every number, `modes` (exactly six rows of four numbers:
   the graph has six bands), and a field that is none of a character's.
 - What picks it up: `HourglassAudio.CHARACTERS[id]`, which the engine and
-  the saved setting read (a saved character the app does not know falls
-  back to Close-Miked ASMR), and `HourglassAudio.characters()`, the cards'
-  `{ id, name, icon }` in order. Tune's cards are still written by hand in
-  `index.html`: a `<button type="button" role="radio" aria-checked="false"
-  data-character="…">` in `#characters`, the icon inside its `<svg
-  class="ic" viewBox="0 0 24 24" aria-hidden="true">` and the name in its
-  `<span>`. The click handler is the group's own, so the card needs nothing
-  in `app.js`.
+  the saved setting read (a saved character the app does not know falls back
+  to Close), and `HourglassAudio.characters()`, the cards' `{ id, name, icon
+  }` in order. Tune's cards are still written by hand in `index.html`: a
+  `<button type="button" role="radio" aria-checked="false"
+  data-character="…">` in `#characters`, the icon inside its `<svg class="ic"
+  viewBox="0 0 24 24" aria-hidden="true">` and the name in its `<span>`. The
+  click handler is the group's own, so the card needs nothing in `app.js`.
 - What checks it: `check-registry` fails until the cards and the registry
   say the same (id, name and icon, in order, each card a choice of its
   group); `audio-levels` renders every character of the registry behind
@@ -2133,21 +2161,24 @@ and the rest stays by hand in the controller. In order:
    lines and each file's `from` line, and nothing else.
 7. The row count: six suites count Tune's rows (`app-regression`,
    `e2e-calm`, `app-breath`, `app-sequence`, `app-realsand`, and `app-tune`'s
-   reset place check), 17 since *At rest* came in 1.25.0, and
-   `app-grain` holds that Grain follows Layered sand, so a new row changes
-   those on purpose (`check-harness` finds every suite that counts them named
-   here). Five of them count the bar under the glass too (13 buttons with
-   the Patterns pill: `app-regression`, `e2e-calm`, `app-breath`,
-   `app-sequence` and `app-layers`). `app-patterns` counts its own sheet's
-   nine rows, not Tune's.
+   reset place check). The number is written once, `ROWS` in
+   `tools/test/lib/tune.js`: 12 from release 1.28.0. A new row changes it
+   there, on purpose; `check-harness` finds every suite that counts them named
+   here, and fails a suite that types the number. Two suites hold lists of
+   names a new control joins: `app-targets` every control Tune shows
+   (`TUNE_NAMES`), `app-tune` the radio groups (`RADIO_GROUPS`). Five suites
+   count the bar under the glass too (13 buttons with the Patterns pill:
+   `app-regression`, `e2e-calm`, `app-breath`, `app-sequence` and
+   `app-layers`). `app-patterns` counts its own sheet's nine rows, not Tune's.
 
 `settings-unit` needs no change for a record after the old ones: it holds
 the store's first 31 records to the app before the store, and leaves newer
 keys out of that comparison. It does fail for a `settings.…` name in
 `app.js` that is no record (a name misspelt), for a key bound with
 `bindSwitch` that is no switch of the store, for a record `app.js` neither
-names nor binds, and for a `from` without its example (`FROM` in the
-suite: a saved object, and the value it must come up with, which is not
-the default). These steps were tried on a scratch copy with a switch made
-from an older key: the three suites passed with its own lines and nothing
-else changed.
+names nor binds (but `keepAwake`, on a short list of those kept for an older
+release: a choice that goes keeps its record, so that whoever goes back finds
+it), and for a `from` without its example (`FROM` in the suite: a saved
+object, and the value it must come up with, which is not the default). These
+steps were tried on a scratch copy with a switch made from an older key: the
+three suites passed with its own lines and nothing else changed.
