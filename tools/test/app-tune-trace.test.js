@@ -12,7 +12,8 @@
  * custom duration's dial, Show when it ends, Tune's own close button, and the
  * version line (the button that opens the sand engine's view) and the links to the About sheet
  * and to "How it works", each with its sheet's close button, which set nothing), and the
- * mute button, the sand chip and a duration pill, which save too.
+ * mute button and a duration pill, which save too, and the sand's name in the top bar, which opens Tune at the sands
+ * and saves no more than that tab.
  *
  * For each: what its own tap does before it returns (now: the save, the calls on the sound
  * engine, the Sim, the Renderer and the sensors, the buzz), and what follows (later: what the

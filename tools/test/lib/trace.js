@@ -265,7 +265,8 @@ function dial(sel, v) { return { dial: sel, value: v }; }
 // Tune's, and "Try again" shows only after a start of Real sand that failed: app-realsand's
 // VIEW holds what they do). The
 // reset link's two taps come last, after every control that changes the look and the sound
-// (until 1.22.0 Real sand's switch came after them): there it has a sand, a volume, an ambience level, the sand's and the bowl's levels,
+// (until 1.22.0 Real sand's switch came after them), and a sand is chosen for them just before (until 1.28.0 the
+// name in the top bar stepped to one): there it has a sand, a volume, an ambience level, the sand's and the bowl's levels,
 // the rings and the fade before the end to put back, so its
 // save, its cross-fade and what it tells the sound engine are in the trace (what it does with every
 // setting changed is app-tune's). The second tap is
@@ -400,7 +401,8 @@ var DRIVE = [
   ['breathing pace: off', click('#opt-breath')],
   ['haptics: off', click('#opt-haptics')],
   ['haptics: on', click('#opt-haptics')],
-  ['sand, by the chip in the top bar: the next one', click('#btn-theme')],
+  ['Tune closed, for the name in the top bar', click('#sheet-settings .sheet-close')],
+  ['the sand\'s name in the top bar: Tune, at the sands', click('#btn-theme')],
   ['duration: 10 minutes (a pill)', click('#durations .pill[data-min="10"]')],
   ['shape: lozenge, looked at', click('#shapes [data-shape="lozenge"]')],
   ['shape: ampoule, looked at', click('#shapes [data-shape="ampoule"]')],
@@ -420,6 +422,7 @@ var DRIVE = [
   ['sand engine: the view opened (the version line)', click('#version-line')],
   ['sand engine: the view closed, About again', click('#sheet-engine .sheet-close')],
   ['about: the sheet closed, Tune again', click('#sheet-about .sheet-close')],
+  ['sand: volcanic, for the reset to put back', click('#sands [data-sand="volcanic"]')],
   ['the look and sound reset: the first tap', click('#tune-reset')],
   ['the look and sound reset: the second tap', click('#tune-reset'), 'slow']
 ];
