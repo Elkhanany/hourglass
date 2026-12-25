@@ -60,7 +60,7 @@
  *          was (from 1.22.1). Control: --root of the tree before.
  *  CALM    Reduce Motion: no fade at a work's end (the rest stands), the sand
  *          fades across at a rest's end in the turn's time; with the
- *          Completion bowl off, no bowl.
+ *          Silent under When time is up, no bowl.
  *  REVIEW  the page hidden during the gap after a rest: one bowl, not two; on
  *          short screens a sequence's phase line is still there for a screen
  *          reader, and on screen in landscape.
@@ -1227,7 +1227,7 @@ async function testCalm(s, env) {
           'gap ' + (gp.end - gp.at) + ' ms, work ' + Math.round(p3.began - p.t) + ' ms, "' + p.status + '"');
   s.check('CALM: in Zen the controls stay dim through it', w.zenAt > 0 && w.zenLost === 0 && gp.zen === true, 'zen lost on ' + w.zenLost + ' frames');
   var bells = w.bells.filter(function (b) { return near(b.f0, 349.23, 0.01); });
-  s.check('CALM: with the Completion bowl off there is no bowl, between the phases or at the end', bells.length === 0 && e.state === 'done',
+  s.check('CALM: with Silent under When time is up there is no bowl, between the phases or at the end', bells.length === 0 && e.state === 'done',
           bells.length + ' bowls sounded (' + w.chimes.length + ' asked for; audio ' + (w.audio ? 'running' : 'not running') + ')');
   await H.invariants(s, t, 'CALM');
   await t.close();

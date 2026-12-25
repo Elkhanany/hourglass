@@ -45,7 +45,7 @@
  *   RESET     "Put the look and sound back as they came": the first tap only asks (and gives
  *             up after 3 s, when another tab is shown, when Tune is closed; a double tap is one
  *             tap); the second puts back the seventeen settings it names and no other (the sand
- *             and its finish among them, the sand's light, the background, the Sand and Bowl levels, how often the bowl rings, the fade before
+ *             and its finish among them, the background, the Sand and Bowl levels, how often the bowl rings, the fade before
  *             the end, Surround (off, its water moving) and During a rest; the custom sand's colour is kept, and so is Play in silent mode), tells the
  *             engines what differed and nothing else, in order, rings no bowl, says so above the
  *             sheet, and loads nothing again; the first tap's question is said to a screen reader
@@ -969,7 +969,7 @@ function resetState(t) {
                frame: document.getElementById('opt-frame').checked, layers: document.getElementById('opt-layers').checked,
                volume: [document.getElementById('volume').value, document.getElementById('volume-out').textContent],
                character: one('#characters [aria-checked="true"]'), ambience: one('#ambiences [aria-checked="true"]'), ambRow: !document.getElementById('amb-row').hidden,
-               ambLevel: [document.getElementById('amb-level').value, document.getElementById('amb-out').textContent], 
+               ambLevel: [document.getElementById('amb-level').value, document.getElementById('amb-out').textContent],
                sandLevel: [document.getElementById('sand-level').value, document.getElementById('sand-level-out').textContent],
                bowlLevel: [document.getElementById('bowl-level').value, document.getElementById('bowl-level-out').textContent], bowlRow: !document.getElementById('bowl-level-row').hidden,
                balance: document.getElementById('balance-open').textContent.trim(),
@@ -1246,7 +1246,7 @@ async function hint(env, o) {
       }
       // a finger where the hint is, on a tab at its top: the row or sand under it answers (the lowest
       // point of the hint over one). The Sand tab first; where its hint lies over no row or sand (as
-      // since the sheet stands taller: Grain's name and note are under it there, which take no tap),
+      // when Grain's name and note were under it there, which took no tap),
       // the first of the other tabs whose hint lies over one
       var e, pt, onTab = null, TRY = ['sand', 'time', 'sound', 'glass'];
       var STATE = function (q) {
@@ -1399,7 +1399,7 @@ function hintReducedOk(m) {
 /* ---- RADIOS ------------------------------------------------------------------------------ */
 // Every group of the page, by name, in the order of the alphabet: the durations under the glass and Tune's.
 var RADIO_GROUPS = ['ambiences', 'breaths', 'characters', 'durations', 'finishes', 'looks', 'rest-sound', 'rings', 'sands', 'shapes', 'themes'];
-// The groups whose arrow keys are tried in Tune (Grain is left out: a choice there builds the page again).
+// The groups whose arrow keys are tried in Tune (rest-sound is left out: its row shows only for a glass with a rest).
 var RADIO_TRY = ['sands', 'shapes', 'finishes', 'looks', 'ambiences', 'characters', 'rings', 'breaths'];
 async function radios(env, o) {
   o = o || {};
@@ -2220,7 +2220,7 @@ function failing(v) { return Object.keys(v).filter(function (k) { return !v[k].o
       s.check('RESET: the link is a button at the end of the Time tab, no row; its first tap only asks ("' + SURE + '", one buzz, nothing set or saved) and after 3 s it has given up', v.ask.ok, v.ask.detail);
       s.check('RESET: it gives up at once when another tab is shown and when Tune is closed; a double tap is one tap and still only asks', v.gives.ok, v.gives.detail);
       s.check('RESET: the second tap puts back the seventeen it names (the sand, the material that follows it, the finish, frame, layered sand, the background, volume, sand sound and the Sand level, ambience, its level and its fade before the end, bowl, its Rings and the Bowl level, Surround, its two records: the stage off and its water moving, During a rest), each to a new install\'s value', v.back.ok, v.back.detail);
-      s.check('RESET: ... and keeps every other saved setting byte for byte (the custom sand\'s colour too, for its swatch; Sound in silent mode as it was set, off here; the six quick durations and "Show when it ends" as they were set), loads nothing again and leaves the glass as it is', v.kept.ok, v.kept.detail);
+      s.check('RESET: ... and keeps every other saved setting byte for byte (the custom sand\'s colour too, for its swatch; Play in silent mode as it was set, off here; the six quick durations and "Show when it ends" as they were set), loads nothing again and leaves the glass as it is', v.kept.ok, v.kept.detail);
       s.check('RESET: saved once, then the sound engine told its ten in order (Surround: whether the water moves, then the stage; then During a rest, last) and one buzz, inside the tap; the look (one call for sand and finish), the frame and the layers behind one cross-fade; the bowl is not rung', v.engines.ok, v.engines.detail);
       s.check('RESET: the controls and the engines show it (the mute button left as it was)', v.shown.ok, v.shown.detail);
       s.check('RESET: the link is as it was, and "' + DONE + '" is said just above the sheet', v.says.ok, v.says.detail);
@@ -2330,7 +2330,7 @@ function failing(v) { return Object.keys(v).filter(function (k) { return !v[k].o
       await control('RESET: a copy that leaves the fade before the end as it was', 'back', function () {
         return reset(env, { open: { routes: [broken(env, 'app.js', swap(/ settings\.ambFade = settingDefault\('ambFade'\);/, ''))] } });
       }, resetOk);
-      await control('RESET: a copy that puts Sound in silent mode back on too', 'kept', function () {
+      await control('RESET: a copy that puts Play in silent mode back on too', 'kept', function () {
         return reset(env, { open: { routes: [broken(env, 'app.js', swap(/settings\.bowlRings = settingDefault\('bowlRings'\); /, "settings.bowlRings = settingDefault('bowlRings'); settings.silentRing = settingDefault('silentRing'); "))] } });
       }, resetOk);
       await control('RESET: a copy that says it done in the usual place, on the rows', 'says', function () {

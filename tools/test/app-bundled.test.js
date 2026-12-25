@@ -22,8 +22,8 @@
  *             moment with a connection, with a connection without one. An object with one
  *             field wrong is no object: the update's words
  *   words     the row of Tune that spoke of a browser or of a ringer switch, in both editions:
- *             Sound in silent mode where there is a choice (the words of the markup itself)
- *             and where there is none ("This device decides by itself"); and with the stub
+ *             Play in silent mode where there is a choice (the words of the markup itself),
+ *             and no row where there is none; and with the stub
  *             nothing the page holds, shown or hidden, speaks of a browser or a ringer: the
  *             sand engine's view among it (it is made when it first opens, so it is opened
  *             first) and "How it works", whose words are the page's own but for one ending: what

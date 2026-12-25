@@ -30,7 +30,7 @@
  *   LEVELS    the Sand and Bowl sliders: saved as v/100 and v/50, told to the sound engine (its
  *             gain for the sand, (v/100)^1.5), shown again after a reload; Bowl rung once let go
  *   RINGS     on a clock moved by the test (Date.now() shifted, as app-sequence does): "Once"
- *             rings no more; "Three times" again 8.5 s and 17 s after the first; "Until a tap"
+ *             rings no more; "3 times" again 8.5 s and 17 s after the first; "Until a tap"
  *             every 8.5 s, the last no later than 10 minutes after the first; and the first ring
  *             is the bowl as it always was, 0.75 s after the last grain
  *   TAP       while the bowl is still to ring, the first tap on the glass, the first button (the
@@ -40,14 +40,14 @@
  *             not eaten with it: only the rest of the first gesture is
  *   TWO       two fingers landing together on the glass while the bowl is to ring again (the
  *             phone picked up, a pinch begun) only stop it: the second finger is of the stopping
- *             gesture, eaten with it, and the glass does not turn; with Rings once, two fingers
+ *             gesture, eaten with it, and the glass does not turn; with Once, two fingers
  *             do nothing, as always
  *   QUIET     muted, Volume at 0 or Bowl at 0, the rings do not begin and the first tap after the
  *             end works as always; muted, or a slider brought to 0, while they are due, they stop
  *   AWAY      nothing rings while the page is hidden (a locked phone, another app): back on
  *             screen, the rings whose time has passed are dropped, not played late, the next
  *             comes on its time, and after 10 minutes away there is none
- *   ROUNDS    a work and rest sequence (two rounds, "Three times"): between the phases the soft
+ *   ROUNDS    a work and rest sequence (two rounds, "3 times"): between the phases the soft
  *             bowl rings once and the next phase is not held up (from 1.25.0 one turn, after the
  *             first rest: a work's rest begins at once); the last end rings three times
  *   AWAKE     the rings keep the screen awake (the wake lock held past the 12 s the end has
@@ -60,13 +60,13 @@
  *             and (owed) one that ran out while its sound engine's context was stopped (the lock
  *             screen: the page hidden, the context suspended), its bowl unheard then: that bowl
  *             rings once the context runs again, once (from 1.22.1; until then it never rang);
- *             with Three times and Until a tap, back 0.3 s before a ring was due on the end's
+ *             with 3 times and Until a tap, back 0.3 s before a ring was due on the end's
  *             count, the rings are counted from that bowl (the next 8.5 s after it), Until a
  *             tap's last no later than 10 minutes after the end, the screen kept on for them;
  *             and with the context stopped until a touch (as on an iPhone where it runs again
  *             only at one), the tap that stops the bowl rings nothing
  *   BACK      the clock set back an hour after the end: the rings end (with the screen's lock and
- *             the tap they would take); with Rings once, the end's 12 s of screen let go
+ *             the tap they would take); with Once, the end's 12 s of screen let go
  *   FADE      the ambience's share as the glass runs out, for each length saved (1 and 10 minutes
  *             come from before 1.28.0: kept until the switch is turned off, on again 5; the row's
  *             note names the length in force), at given times left:
@@ -710,7 +710,7 @@ async function rings(env, routes) {
     await at(r.t, r.t0, GAP + 100); await at(r.t, r.t0, 2 * GAP + 100); await at(r.t, r.t0, 60000);
     out.once = { done: r.done, first: r.first, rings: s0.rings, more: (await bowl(r.t)).chimes.length - n0 };
   } finally { await r.t.close(); }
-  // Three times
+  // 3 times
   r = await toEnd(env, { settings: { bowlRings: 'three' }, routes: routes });
   try {
     var t = r.t, b0 = (await bowl(t)).chimes.length, s1 = await snap(r.t), times = [];
@@ -748,7 +748,7 @@ function ringsOk(m) {
              detail: 'the first bowl asked for with delay ' + (th.first && th.first.delay) + ' s at the end; the rings counted from ' + (th.t0 - (th.first ? th.first.t : 0)) + ' ms after it' },
     once: { ok: o.done && o.rings === null && o.more === 0, detail: 'Once: rings ' + JSON.stringify(o.rings) + ', ' + o.more + ' more bowls in the next minute' },
     three: { ok: th.done && th.rings0 && th.rings0.n === 2 && th.before1 === 0 && th.before2 === 1 && th.times.length === 2 && near(th.times[0], GAP) && near(th.times[1], 2 * GAP) && th.after === null && !th.soft,
-             detail: 'Three times: rings at ' + th.times.join(', ') + ' ms after the first (8500, 17000 asked), none before their time (' + th.before1 + ', ' + th.before2 + '), none after; then ' + JSON.stringify(th.after) },
+             detail: '3 times: rings at ' + th.times.join(', ') + ' ms after the first (8500, 17000 asked), none before their time (' + th.before1 + ', ' + th.before2 + '), none after; then ' + JSON.stringify(th.after) },
     tap: { ok: tp.rings0 && tp.rings0.n === 70 && tp.three === 3 && tp.at70 === 4 && tp.live === null && tp.total === 4 && near(tp.last, 70 * GAP) && tp.after === null,
            detail: 'Until a tap: ' + tp.three + ' rings in the first 26 s, then (the clock moved to 595.3 s) the 70th at ' + tp.last + ' ms, ' + tp.total + ' in all; past 10 minutes none, and then ' + JSON.stringify(tp.after) +
                    ' (times ' + tp.times.join(', ') + ')' }
@@ -1115,7 +1115,7 @@ function asleepOk(m) {
   for (var i = 1; i < th.bowls.length; i++) after.push(th.bowls[i] - th.bowls[0]);   // (the test's clock moves a quarter second at a time)
   return {
     three: { ok: th.state === 'done' && th.bowls.length === 3 && after.every(function (g, k) { return g >= (k + 1) * GAP && g <= (k + 1) * GAP + 400; }) && !th.errors.length,
-             detail: 'Three times, the end found 8 s late: ' + th.bowls.length + ' bowls, the rings ' + after.join(' and ') + ' ms after the first (' + GAP + ' and ' + 2 * GAP + ' asked)' },
+             detail: '3 times, the end found 8 s late: ' + th.bowls.length + ' bowls, the rings ' + after.join(' and ') + ' ms after the first (' + GAP + ' and ' + 2 * GAP + ' asked)' },
     long: { ok: lg.state === 'done' && lg.bowls.length === 1 && lg.rings === null && !lg.errors.length,
             detail: 'Until a tap, the end found 11 minutes late: ' + lg.bowls.length + ' bowl (the end\'s, late), then rings ' + JSON.stringify(lg.rings) }
   };
@@ -1734,9 +1734,9 @@ function owedOk(m) {
 }
 /**
  * ... with the rings: a 10 s glass that runs out while the page is hidden and the context stopped (the end
- * found by the hidden page's clock), then back. `three` (Three times): back 0.3 s before the first ring
+ * found by the hidden page's clock), then back. `three` (3 times): back 0.3 s before the first ring
  * after the bowl was due; `tap` (Until a tap): back 0.3 s before the second, past the
- * 12 s the end keeps the screen on; `tapped` (Three times): back with the context left stopped until a
+ * 12 s the end keeps the screen on; `tapped` (3 times): back with the context left stopped until a
  * touch, as on an iPhone where it runs again only at one, then a tap on the glass.
  */
 async function owedRings(env, routes, parts) {
@@ -1912,7 +1912,7 @@ function owedRingsOk(m) {
       var rg = ringsOk(await rings(env));
       s.check('RINGS: the first ring is the bowl as it always was, 0.75 s after the last grain, and the rings are counted from it', rg.first.ok, rg.first.detail);
       s.check('RINGS: "Once" rings no more', rg.once.ok, rg.once.detail);
-      s.check('RINGS: "Three times" rings again 8.5 s and 17 s after the first, not before, and then no more', rg.three.ok, rg.three.detail);
+      s.check('RINGS: "3 times" rings again 8.5 s and 17 s after the first, not before, and then no more', rg.three.ok, rg.three.detail);
       s.check('RINGS: "Until a tap" rings every 8.5 s, the last no later than 10 minutes after the first', rg.tap.ok, rg.tap.detail);
       await control('RINGS: a copy whose rings go on past 10 minutes (20)', 'tap', function () { return rings(env, copyOf('app.js', /RING_MAX = 600000/, 'RING_MAX = 1200000')); }, ringsOk);
       await control('RINGS: a copy that rings three times 6 s apart', 'three', function () { return rings(env, copyOf('app.js', /RING_GAP = 8500/, 'RING_GAP = 6000')); }, ringsOk);
@@ -1952,7 +1952,7 @@ function owedRingsOk(m) {
       var tf = twoOk(await two(env));
       s.check('TWO: while the bowl is to ring again (Until a tap), two fingers landing together near the top of the glass only stop it: the glass does not turn', tf.top.ok, tf.top.detail);
       s.check('TWO: ... and the same two fingers across its middle', tf.middle.ok, tf.middle.detail);
-      s.check('TWO: with Rings once (nothing due) two fingers together do nothing, as always', tf.onceTop.ok && tf.onceMiddle.ok, tf.onceTop.detail + ' | ' + tf.onceMiddle.detail);
+      s.check('TWO: with Once (nothing due) two fingers together do nothing, as always', tf.onceTop.ok && tf.onceMiddle.ok, tf.onceTop.detail + ' | ' + tf.onceMiddle.detail);
       await control('TWO: a copy that takes a finger landing while the stopping one is down for a new gesture (as up to 1.21.1)', 'top', function () {
         return two(env, copyOf('app.js', /    if \(ringEat && ringEat\.ids && !ringEat\.up\) \{[^\n]*\n[^\n]*\n      ringEaten\(e\);\n      return;\n    \}\n/, ''));
       }, twoOk);
@@ -1984,7 +1984,7 @@ function owedRingsOk(m) {
     if (wanted('rounds')) {
       var ro = roundsOk(await rounds(env));
       s.check('ROUNDS: between the phases of a sequence the soft bowl rings once each time and the next phase is not held up (the rings never due in a phase)', ro.between.ok, ro.between.detail);
-      s.check('ROUNDS: the last end rings as Rings says (three times)', ro.last.ok, ro.last.detail);
+      s.check('ROUNDS: the last end rings as When time is up says (3 times)', ro.last.ok, ro.last.detail);
       // (from 1.25.0 phaseEnd has the soft bowl twice, at a work's end and at a rest's: the copy rings again at the work's)
       await control('ROUNDS: a copy that rings again between phases too', 'between', function () {
         return rounds(env, [broken(env, 'app.js', function (src) {
@@ -2012,7 +2012,7 @@ function owedRingsOk(m) {
     }
     if (wanted('asleep')) {
       var sl = asleepOk(await asleep(env));
-      s.check('ASLEEP: a glass that ran out while the phone slept (found 8 s late, Three times): the bowl as it comes back, then the rings 8.5 s apart from it, never crowded on it', sl.three.ok, sl.three.detail);
+      s.check('ASLEEP: a glass that ran out while the phone slept (found 8 s late, 3 times): the bowl as it comes back, then the rings 8.5 s apart from it, never crowded on it', sl.three.ok, sl.three.detail);
       s.check('ASLEEP: ... found 11 minutes late (Until a tap): the end\'s bowl, and no rings past the 10 minutes after the end', sl.long.ok, sl.long.detail);
       await control('ASLEEP: a copy that counts the rings from the real end (as up to 1.19.0)', 'three', function () {
         return asleep(env, copyOf('app.js', /    ringsBegin\(endWall \+ BOWL_AT, bowlEnd\);/, '    ringsBegin(bowlEnd);'));
@@ -2024,7 +2024,7 @@ function owedRingsOk(m) {
     if (wanted('back')) {
       var bk = backOk(await back(env));
       s.check('BACK: the clock set back an hour while the bowl is to ring again: the rings end, the screen is let go, and the next tap works', bk.rings.ok, bk.rings.detail);
-      s.check('BACK: ... and set back within the 12 s an end keeps the screen on (Rings once): the screen is let go', bk.once.ok, bk.once.detail);
+      s.check('BACK: ... and set back within the 12 s an end keeps the screen on (Once): the screen is let go', bk.once.ok, bk.once.detail);
       await control('BACK: a copy whose rings wait for the clock to come back', 'rings', function () { return back(env, copyOf('app.js', /    if \(now < endWall - 1000\) \{ ringsStop\(\); return; \}[^\n]*\n/, '')); }, backOk);
       await control('BACK: a copy whose end keeps the screen on while the clock is behind it', 'once', function () { return back(env, copyOf('app.js', /return ago >= -1000 && ago < END_AWAKE;/, 'return ago < END_AWAKE;')); }, backOk);
     }
@@ -2130,7 +2130,7 @@ function owedRingsOk(m) {
         return owed(env, copyOf('app.js', /      if \(bowlOwed && T\.state === 'done'\) \{\n        audio\.chime\(BOWL_AT \/ 1000\);\n/, '      if (false) {\n'));
       }, owedOk);
       var orr = owedRingsOk(await owedRings(env));
-      s.check('ASLEEP: ... with Three times, back 0.3 s before the first ring after the bowl was due: the bowl as the context runs, the next ring 8.5 s after it, never crowded on it (the rings counted from that bowl, as from one found late)', orr.three.ok, orr.three.detail);
+      s.check('ASLEEP: ... with 3 times, back 0.3 s before the first ring after the bowl was due: the bowl as the context runs, the next ring 8.5 s after it, never crowded on it (the rings counted from that bowl, as from one found late)', orr.three.ok, orr.three.detail);
       s.check('ASLEEP: ... with Until a tap, back 0.3 s before the second ring, past the 12 s the end keeps the screen on: the same, the last ring still no later than 10 minutes after the end, and the screen kept on for the rings', orr.tap.ok, orr.tap.detail);
       s.check('ASLEEP: ... and back with the context stopped until a touch (as on an iPhone where it runs again only at one): the tap that stops the bowl rings nothing, the bowl still to ring stopped with it', orr.tapped.ok, orr.tapped.detail);
       await control('ASLEEP: a copy of app.js whose late bowl leaves the rings counted from the end (a ring 0.45 s from it)', 'three', function () {

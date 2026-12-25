@@ -23,8 +23,8 @@
  *        Reset; NOGPU's same route is the control), no engine, the CPU Sim is the sim; Tune offers
  *        no choice of sand (no row, switch or note for Real sand; Layered sand the last of its rows;
  *        as many rows as lib/tune.js's ROWS), the colophon followed by the version line at the Sand tab's foot, and nothing
- *        else after the colophon but the ways to the About sheet and to "How it works" (no line, no "Copy a report", nothing by any other name); Grain
- *        and Real motion's crack sentence shown.
+ *        else after the colophon but the ways to the About sheet and to "How it works" (no line, no "Copy a report", nothing by any other name); Real
+ *        motion's crack sentence shown.
  *  NOGPU Real sand on, the real engine, in this Chromium (navigator.gpu, but no adapter): the
  *        engine is loaded, does not start: "na", "Needs WebGPU (iOS 26 or later)" (in the report),
  *        and nothing after the Sand tab's colophon but the version line; the setting stays on and
