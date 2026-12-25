@@ -633,8 +633,7 @@
     }
   };
   // The order Tune shows them in, in two groups: the nine, and the awareness sands (AWARE_ORDER).
-  // The name at the top of the screen steps through the group of the sand in the glass, not
-  // through all of them (app.js, "Custom" being of the nine's group).
+  // "Custom" is of the nine's group (app.js).
   var AWARE_ORDER = ['pink', 'gold', 'teal', 'lightblue', 'limegreen', 'darkblue', 'white', 'purple', 'grey', 'black'];
   var SAND_ORDER = ['sahara', 'volcanic', 'moonstone', 'lapis', 'rosequartz', 'seaglass', 'garnet', 'olivine', 'amethyst'].concat(AWARE_ORDER);
 

@@ -3659,9 +3659,9 @@
    * Change something about the instrument behind a slow cross-fade. What is
    * asked for while the fade comes in waits with it and happens once the
    * instrument is out of sight: every `kind` of change asked for (the look,
-   * the frame, the layers), and of one kind only the last, so the chip
-   * tapped quickly through four sands sets one, not four (each rebuilds the
-   * renderer's picture of the sand and the glass).
+   * the frame, the layers), and of one kind only the last, so four sands
+   * tapped quickly set one, not four (each rebuilds the renderer's picture
+   * of the sand and the glass).
    */
   var softTimer = 0, softQueue = [];
   function softSwap(kind, fn) {
@@ -3746,7 +3746,8 @@
   /**
    * The page wears the sand: every sand of P.SANDS has its colours in
    * the style sheet (data-theme); the custom sand's are set on the root element. Its name, or
-   * the awareness theme's while one is on, is on the chip, and the controls that choose it show it chosen.
+   * the awareness theme's while one is on, is at the top of the screen (a tap on it opens Tune there:
+   * btnTheme), and the controls that choose it show it chosen.
    */
   function showSand(live) {
     var rec = sandRecord(), root = document.documentElement, ui = rec.ui;
@@ -3762,7 +3763,7 @@
     }
     themeName.textContent = awareShown ? P.AWARENESS[awareShown].name : rec.name;
     btnTheme.classList.toggle('theme', !!awareShown);
-    btnTheme.setAttribute('aria-label', awareShown ? 'Change theme, ' + P.AWARENESS[awareShown].name : 'Change sand');
+    btnTheme.setAttribute('aria-label', themeName.textContent + (awareShown ? ', change the theme' : ', change the sand'));
     checkOne('#sands [data-sand]', 'sand', sandId());
     // the custom sand's swatch wears its colour once there is one (until then the colours of every sand)
     var c = Store.colorOf(settings.sandColor), orb = $('orb-custom'), well = $('sand-color');
@@ -3919,22 +3920,6 @@
     settings.finish = P.finishOf(id);
     lookChosen(soft);
   }
-  // The chip in the top bar steps through one group of the sands, the one the sand in the glass
-  // is of: the nine, then the custom one once a colour has been made; or the awareness sands
-  // (P.AWARE_ORDER). Tune goes from one group to the other. The frame keeps its finish. While an
-  // awareness theme is on it shows the theme's name, and steps through the themes, sand and frame.
-  function chipOrder() {
-    var aware = P.AWARE_ORDER;
-    if (aware.indexOf(settings.sand) >= 0) return aware;
-    return P.SAND_ORDER.filter(function (id) { return aware.indexOf(id) < 0; }).concat(Store.colorOf(settings.sandColor) ? ['custom'] : []);
-  }
-  btnTheme.addEventListener('click', function () {
-    var order = chipOrder(), ids = P.AWARENESS_ORDER;
-    if (awareShown) setAware(ids[(ids.indexOf(awareShown) + 1) % ids.length], true);
-    else setSand(order[(order.indexOf(settings.sand) + 1) % order.length], true);
-    buzz(8);
-  });
-
   /* ---- the awareness themes ------------------------------------------- */
   /*
    * A theme (P.AWARENESS; docs/design/themes.md) is a sand and the frame of the same colour, known
@@ -4540,13 +4525,26 @@
     $('sim-where').textContent = real ? ' on the graphics chip' : '';
     $('spilled').textContent = sim.lost > 0 ? ' · ' + sim.lost.toLocaleString() + ' spilled' : '';
   }
-  btnSettings.addEventListener('click', function () {
+  /**
+   * Tune opened from the top bar, by `opener`: on the tab last used, from its top; or with the heading
+   * `head` just under the tabs and `chosen`, the choice in use below it, in view and given the focus.
+   */
+  function openTune(opener, chosen, head) {
     tuneOpening();
-    openSheet(sheetSettings, btnSettings);
-    if (tuneBody) tuneBody.scrollTop = 0;              // on the tab last used, from its top
+    openSheet(sheetSettings, opener, chosen);
+    if (tuneBody) tuneBody.scrollTop = 0;
+    if (tuneBody && head) tuneTo(head, chosen);        // (measured once the sheet is open: a hidden one has no boxes)
     themeChosenInView();
     tuneEdges();
     buzz(8);
+  }
+  btnSettings.addEventListener('click', function () { openTune(btnSettings); });
+  // The sand's name at the top opens Tune at what it names: the sands, or the awareness themes while
+  // one of them is on. It changes nothing of the look. The chosen one has the focus, and closing gives it back to the name.
+  btnTheme.addEventListener('click', function () {
+    var chosen = document.querySelector((awareShown ? '#themes' : '#sands') + ' [aria-checked="true"]');
+    chooseTab('sand');
+    openTune(btnTheme, chosen, awareShown ? null : $('sands-head'));
   });
 
   /* ---- Tune's tabs ---------------------------------------------------- */
@@ -4600,7 +4598,19 @@
       for (var ei = 0; ei < tuneBody.children.length; ei++) edgeWatch.observe(tuneBody.children[ei]);
     }
   }
-  /** A tab chosen (a tap, or a key on the tab row): shown, and remembered for the next opening. */
+  var TUNE_TOP = 16, TUNE_FOOT = 44;                   // px the two edges cover (styles.css: .edge-top, .edge-more)
+  /**
+   * Tune's rows scrolled so that `head` stands just under the tab row, clear of the edge there, and then
+   * down as far as `chosen` needs to stand clear of the lower one. By the difference of two boxes, which the
+   * sheet's own way up does not change: scrollIntoView would scroll the page too while the sheet is still below the screen.
+   */
+  function tuneTo(head, chosen) {
+    var top = tuneBody.getBoundingClientRect().top;
+    tuneBody.scrollTop += head.getBoundingClientRect().top - top - TUNE_TOP;
+    var below = chosen ? chosen.getBoundingClientRect().bottom - (top + tuneBody.clientHeight - TUNE_FOOT) : 0;
+    if (below > 0) tuneBody.scrollTop += Math.ceil(below);
+  }
+  /** A tab chosen (a tap, a key on the tab row, or the sand's name): shown, and remembered for the next opening. */
   function chooseTab(id) {
     id = showTab(id);
     if (id !== settings.tuneTab) { settings.tuneTab = id; save(); }
