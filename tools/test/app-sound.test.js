@@ -1,15 +1,31 @@
 #!/usr/bin/env node
 /*
- * Tune's Sound tab, in the app (settings design 3.3, round 1, step 5): the Sand level, the Bowl
- * level, how often the bowl rings, the ambience's fade before the end, and Sound in silent mode.
+ * Tune's Sound tab, in the app: the Volume, the ambience's fade before the end, When time is up
+ * (the bowl: Silent, Once, 3 times, Until a tap), the three levels under Balance, and Sound in
+ * silent mode.
  *
  *   LAYOUT    at 393 × 852, 375 × 667 and 320 × 568, with every row shown (an ambience chosen,
- *             its fade on, the bowl on): the tab's rows in the design's order, each slider with
- *             its word and its value ("Sand 100", "Bowl 50"), nothing wider than the sheet, no
- *             sideways scroll, no word cut off, a finger's 44 px for every new control, and
- *             each named for a screen reader as the rows before them are (a radio group with a
- *             name and its radios, switches, labelled sliders); the bowl's rows go while the
- *             bowl is off, the fade's with no ambience, its three lengths while it is off
+ *             its fade on, the bowl on, Balance unfolded): the tab's rows in the design's order,
+ *             each slider with its word and its value ("Volume 80", "Sand 100", "Bowl 50"), the
+ *             first named "Volume" aloud too, nothing wider than the sheet, no sideways scroll,
+ *             no word cut off, each row of choices as wide as its group, a finger's 44 px for
+ *             every control, and each named for a screen reader (a radio group with a name and
+ *             its radios, switches, labelled sliders); with Silent the bowl's level goes and its
+ *             note comes, the fade goes with no ambience, its three lengths while it is off
+ *   END       When time is up shows what is saved, and saves what is chosen: each ring, and
+ *             Silent for a bowl that is off or at level 0 (which the launch does not rewrite).
+ *             Silent saves the bowl off alone; a ring turns it on, and gives a bowl at 0 its
+ *             level back; one save a tap, none for the choice already shown; the bowl heard once
+ *             as it comes back from Silent, and not from one ring to another. The Bowl slider
+ *             drawn to 0 shows Silent at once and stays until the focus has left it, a choice is
+ *             made, another tab is shown or Tune opens again; and the press that takes the focus
+ *             away lands where it was aimed. Silent's note, in a browser and in the store app,
+ *             tied to Silent alone; and each choice's spoken name begins with its words
+ *   BALANCE   the fold of the three levels: closed as it comes, its sliders out of the Tab order,
+ *             opened by a tap and by Enter, its last row clear of the sheet's lower fade at 320 ×
+ *             568; "Balance: sand off" with the sand at 0; the ambience's level there with Birds
+ *             and no ambience only while the glass has a rest (a plain glass, 25/5 from Patterns,
+ *             a quick duration)
  *   LEVELS    the Sand and Bowl sliders: saved as v/100 and v/50, told to the sound engine (its
  *             gain for the sand, (v/100)^1.5), shown again after a reload; Bowl rung once let go
  *   RINGS     on a clock moved by the test (Date.now() shifted, as app-sequence does): "Once"
@@ -25,7 +41,7 @@
  *             phone picked up, a pinch begun) only stop it: the second finger is of the stopping
  *             gesture, eaten with it, and the glass does not turn; with Rings once, two fingers
  *             do nothing, as always
- *   QUIET     muted, Sound at 0 or Bowl at 0, the rings do not begin and the first tap after the
+ *   QUIET     muted, Volume at 0 or Bowl at 0, the rings do not begin and the first tap after the
  *             end works as always; muted, or a slider brought to 0, while they are due, they stop
  *   AWAY      nothing rings while the page is hidden (a locked phone, another app): back on
  *             screen, the rings whose time has passed are dropped, not played late, the next
@@ -102,7 +118,7 @@
  * fail it. The copy is handed to the page in place of the file it stands for; the tree served is
  * the app as it ships.
  *
- *   node tools/test/app-sound.test.js [--port <n>] [--root <dir>] [--only layout,levels,rings,tap,twice,two,quiet,away,rounds,awake,asleep,back,fade,silent,restored,return,rendered,owed]
+ *   node tools/test/app-sound.test.js [--port <n>] [--root <dir>] [--only layout,end,balance,levels,rings,tap,twice,two,quiet,away,rounds,awake,asleep,back,fade,silent,restored,return,rendered,owed]
  */
 'use strict';
 var fs = require('fs'), path = require('path');
@@ -239,23 +255,25 @@ async function at(t, t0, ms) {
 function since(list, n) { return list.slice(n); }
 
 /* ---- LAYOUT ------------------------------------------------------------------------------- */
-var ORDER = ['#volume', '#ambiences', '#amb-level', '#opt-ambfade', '#ambfades', '#characters', '#sand-level', '#opt-chime', '#rings', '#bowl-level', '#opt-silent'];
-async function layout(env, routes) {
+var ORDER = ['#volume', '#ambiences', '#opt-ambfade', '#ambfades', '#characters', '#rings', '#balance-open', '#amb-level', '#sand-level', '#bowl-level', '#opt-silent'];
+var NOTE_WEB = 'Also silences the bowl between work and rest.', NOTE_APP = 'Also silences the bowl between work and rest, and the notification.';
+async function layout(env, routes, sizes) {
   var out = [];
-  for (var i = 0; i < SIZES.length; i++) {
+  for (var i = 0; i < (sizes || SIZES.length); i++) {
     var st = {}; st[KEY] = { ambience: 'brook', ambFade: 300000, chime: true, tuneTab: 'sound' };
     var t = await env.open({ storage: st, viewport: { width: SIZES[i][0], height: SIZES[i][1] }, routes: routes || [] });
     try {
       await sleep(600);
+      await tune.show(t, '#sand-level');               // (Balance unfolded)
       await tune.show(t, '#opt-silent');
       var m = await t.eval(function (order) {
         var panel = document.getElementById('panel-sound'), body = panel.closest('.sheet-body') || panel, br = body.getBoundingClientRect();
         var els = order.map(function (q) { return document.querySelector(q); });
         var inOrder = els.every(function (el, k) { return el && (k === 0 || (els[k - 1].compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING)); });
         var wide = [], small = [], cut = [], seen = [];
-        var check = ['#sand-level', '#bowl-level', '#opt-ambfade', '#opt-silent'].map(function (q) { var e = document.querySelector(q); return e.closest('label') || e; })
+        var check = ['#amb-level', '#balance-open', '#sand-level', '#bowl-level', '#opt-ambfade', '#opt-silent'].map(function (q) { var e = document.querySelector(q); return e.closest('label') || e; })
           .concat(Array.prototype.slice.call(document.querySelectorAll('#rings button, #ambfades button')))
-          .concat([document.getElementById('sand-level'), document.getElementById('bowl-level')]);
+          .concat(['amb-level', 'sand-level', 'bowl-level'].map(function (id) { return document.getElementById(id); }));
         check.forEach(function (el) {
           var r = el.getBoundingClientRect(), name = el.id || (el.dataset.rings ? 'rings ' + el.dataset.rings : el.dataset.fade ? 'fade ' + el.dataset.fade : el.className);
           seen.push(name);
@@ -263,23 +281,29 @@ async function layout(env, routes) {
           if (r.height < 44 - 0.01) small.push(name + ' ' + r.height.toFixed(1) + ' px high');
           if (el.tagName === 'BUTTON' && el.scrollWidth > el.clientWidth + 1) cut.push(name + ' ' + el.scrollWidth + ' > ' + el.clientWidth);
         });
+        // a row of choices ends where its group does (its padding 3 px): as many columns as choices
+        ['rings', 'rest-sound'].forEach(function (id) {
+          var g = document.getElementById(id), gr = g.getBoundingClientRect(), lr = g.lastElementChild.getBoundingClientRect();
+          if (Math.abs(gr.right - lr.right - 3) > 1.5 || lr.top - gr.top > 5) cut.push('#' + id + ' leaves ' + Math.round(gr.right - lr.right) + ' px beside its last choice, or it stands on a second line');
+        });
         var sib = function (id) { var o = document.getElementById(id), lab = o.closest('label').querySelector('.lab'); return (lab.textContent || '').trim() + ' ' + o.textContent; };
         var aria = [];
-        [['#rings', 'Rings'], ['#ambfades', 'Fade out over']].forEach(function (g) {
+        [['#rings', 'When time is up', 4], ['#ambfades', 'Fade out over', 3]].forEach(function (g) {
           var el = document.querySelector(g[0]), named = el.getAttribute('aria-label') || (document.getElementById(el.getAttribute('aria-labelledby') || '') || {}).textContent;
           if (el.getAttribute('role') !== 'radiogroup' || named !== g[1]) aria.push(g[0] + ' is ' + el.getAttribute('role') + ' named ' + JSON.stringify(named));
           var radios = el.querySelectorAll('button[role="radio"]'), on = el.querySelectorAll('button[aria-checked="true"]');
-          if (radios.length !== 3 || on.length !== 1) aria.push(g[0] + ': ' + radios.length + ' radios, ' + on.length + ' checked');
+          if (radios.length !== g[2] || on.length !== 1) aria.push(g[0] + ': ' + radios.length + ' radios, ' + on.length + ' checked');
         });
         ['#opt-ambfade', '#opt-silent'].forEach(function (q) {
           var el = document.querySelector(q);
           if (el.getAttribute('role') !== 'switch' || el.type !== 'checkbox' || !el.closest('label.row') || !el.closest('label.row').querySelector('b')) aria.push(q + ' is no named switch');
         });
-        ['#sand-level', '#bowl-level'].forEach(function (q) { if (!document.querySelector(q).getAttribute('aria-label')) aria.push(q + ' has no name'); });
+        ['#volume', '#amb-level', '#sand-level', '#bowl-level'].forEach(function (q) { if (!document.querySelector(q).getAttribute('aria-label')) aria.push(q + ' has no name'); });
         return {
           inOrder: inOrder, wide: wide, small: small, cut: cut, aria: aria, n: seen.length,
           sideways: [document.documentElement.scrollWidth - window.innerWidth, body.scrollWidth - body.clientWidth, panel.scrollWidth - panel.clientWidth],
-          words: { sand: sib('sand-level-out'), bowl: sib('bowl-level-out') },
+          words: { sand: sib('sand-level-out'), bowl: sib('bowl-level-out'), amb: sib('amb-out'), volume: sib('volume-out') },
+          volume: document.getElementById('volume').getAttribute('aria-label'),
           names: Array.prototype.map.call(document.querySelectorAll('#rings button, #ambfades button'), function (b) { return b.textContent.trim(); }),
           rows: [(document.querySelector('label[for="opt-ambfade"] b') || {}).textContent, (document.querySelector('label[for="opt-silent"] b') || {}).textContent]
         };
@@ -287,15 +311,16 @@ async function layout(env, routes) {
       // what comes and goes: the bowl off, no ambience, the fade off
       m.hiding = await t.eval(function () {
         var shown = function (id) { var e = document.getElementById(id); return !!e && e.getClientRects().length > 0; }, out = {};
-        out.before = [shown('bowl-sub'), shown('ambfade-rows'), shown('ambfade-sub')];
-        document.getElementById('opt-chime').click();
+        var end = function (v) { document.querySelector('#rings [data-rings="' + v + '"]').click(); };
+        out.before = [shown('bowl-level-row'), shown('rings-note'), shown('ambfade-rows'), shown('ambfade-sub')];
+        end('silent');
         document.getElementById('opt-ambfade').click();
-        out.off = [shown('bowl-sub'), shown('ambfade-sub')];
+        out.off = [shown('bowl-level-row'), shown('rings-note'), shown('ambfade-sub')];
         document.querySelector('#ambiences [data-ambience="none"]').click();
         out.none = shown('ambfade-rows');
-        document.getElementById('opt-chime').click();
+        end('once');
         document.querySelector('#ambiences [data-ambience="rain"]').click();
-        out.back = [shown('bowl-sub'), shown('ambfade-rows'), shown('ambfade-sub')];
+        out.back = [shown('bowl-level-row'), shown('rings-note'), shown('ambfade-rows'), shown('ambfade-sub')];
         return out;
       });
       m.size = SIZES[i].join(' x ');
@@ -308,17 +333,297 @@ async function layout(env, routes) {
 function layoutOk(list) {
   var ok = {}, all = function (f) { return list.every(f); }, say = function (f) { return list.map(function (m) { return m.size + ': ' + f(m); }).join('; '); };
   ok.order = { ok: all(function (m) { return m.inOrder && m.rows.join('|') === 'Fade out before the end|Sound in silent mode' &&
-                                       m.names.join('|') === 'Last minute|Last 5 min|Last 10 min|Once|Three times|Until a tap' &&
-                                       m.words.sand === 'Sand 100' && m.words.bowl === 'Bowl 50'; }),
+                                       m.names.join('|') === 'Last minute|Last 5 min|Last 10 min|Silent|Once|3 times|Until a tap' &&
+                                       m.words.sand === 'Sand 100' && m.words.bowl === 'Bowl 50' && m.words.amb === 'Ambience 50'; }),
                detail: say(function (m) { return (m.inOrder ? 'in order' : 'OUT OF ORDER') + ', ' + m.words.sand + ', ' + m.words.bowl + ', ' + m.names.join('/'); }) };
+  ok.volume = { ok: all(function (m) { return m.words.volume === 'Volume 80' && m.volume === 'Volume'; }), detail: say(function (m) { return m.words.volume + ', named ' + JSON.stringify(m.volume); }) };
   ok.fit = { ok: all(function (m) { return m.wide.length === 0 && m.cut.length === 0 && m.sideways.every(function (x) { return x <= 0; }); }),
              detail: say(function (m) { return 'sideways ' + m.sideways.join('/') + (m.wide.length ? '; wider than the sheet: ' + m.wide.join(', ') : '') + (m.cut.length ? '; cut: ' + m.cut.join(', ') : ''); }) };
-  ok.hit = { ok: all(function (m) { return m.small.length === 0 && m.n >= 12; }), detail: say(function (m) { return m.n + ' controls' + (m.small.length ? ', under 44 px: ' + m.small.join(', ') : ', each 44 px or more'); }) };
+  ok.hit = { ok: all(function (m) { return m.small.length === 0 && m.n >= 16; }), detail: say(function (m) { return m.n + ' controls' + (m.small.length ? ', under 44 px: ' + m.small.join(', ') : ', each 44 px or more'); }) };
   ok.aria = { ok: all(function (m) { return m.aria.length === 0; }), detail: say(function (m) { return m.aria.join(', ') || 'named'; }) };
-  ok.hiding = { ok: all(function (m) { var h = m.hiding; return h.before.join() === 'true,true,true' && h.off.join() === 'false,false' && h.none === false && h.back.join() === 'true,true,false'; }),
+  ok.hiding = { ok: all(function (m) { var h = m.hiding; return h.before.join() === 'true,false,true,true' && h.off.join() === 'false,true,false' && h.none === false && h.back.join() === 'true,false,true,false'; }),
                 detail: say(function (m) { return JSON.stringify(m.hiding); }) };
   ok.errors = { ok: all(function (m) { return m.errors.length === 0; }), detail: say(function (m) { return m.errors.slice(0, 2).join(' | ') || 'none'; }) };
   return ok;
+}
+
+/* ---- END: When time is up ------------------------------------------------------------------ */
+/** Every save of the settings counted, and what the sound engine is told of the bowl. */
+function endInit(arg) {
+  var L = window.__end = { saves: 0, calls: [] }, set = Storage.prototype.setItem;
+  Storage.prototype.setItem = function (k) { if (k === 'hourglass.settings.v1') L.saves++; return set.apply(this, arguments); };
+  if (arg && arg.native) window.HourglassNative = arg.native;
+}
+function endListen(t) {
+  return t.eval(function () {
+    var A = window.Hourglass.audio, L = window.__end;
+    ['setChimeEnabled', 'setBowlLevel', 'chime'].forEach(function (n) {
+      var was = A[n];
+      A[n] = function (x) { L.calls.push(n + ' ' + x); return was.apply(A, arguments); };
+    });
+    L.saves = 0;
+  });
+}
+/** What When time is up shows, what is saved, and what was done since the last look. */
+function endState(t) {
+  return t.eval(function (key) {
+    var L = window.__end, s = JSON.parse(localStorage.getItem(key) || '{}'), A = window.Hourglass.audio, note = document.getElementById('rings-note'), row = document.getElementById('bowl-level-row');
+    var on = [].filter.call(document.querySelectorAll('#rings [role="radio"]'), function (b) { return b.getAttribute('aria-checked') === 'true'; });
+    var r = { shown: on.map(function (b) { return b.dataset.rings; }).join(), note: note.hidden ? null : note.textContent, row: !row.hidden, drawn: row.getClientRects().length > 0,
+              saved: [s.chime, s.bowlRings, s.bowlLevel].join(), engine: [A.chimeEnabled, A.bowlLevel].join(), level: document.getElementById('bowl-level').value,
+              saves: L.saves, calls: L.calls.splice(0).join('; '), focus: (document.activeElement || {}).id || '' };
+    L.saves = 0;
+    return r;
+  }, KEY);
+}
+// each saved state, what it is shown as, and whether the bowl's level has its row
+var END_SAVES = [
+  ['a new install', {}, 'once', 'true,once,1'],
+  ['3 times saved', { bowlRings: 'three' }, 'three', 'true,three,1'],
+  ['Until a tap saved', { bowlRings: 'tap', bowlLevel: 1.6 }, 'tap', 'true,tap,1.6'],
+  ['the bowl off, Until a tap kept', { chime: false, bowlRings: 'tap' }, 'silent', 'false,tap,1'],
+  ['the bowl on at level 0', { bowlLevel: 0, bowlRings: 'three' }, 'silent', 'true,three,0']
+];
+async function endPart(env, routes, only) {
+  var m = { errors: [] }, wants = function (k) { return !only || only.indexOf(k) >= 0; };
+  async function page(save, o) {
+    var st = {}; st[KEY] = Object.assign({ tuneTab: 'sound' }, save);
+    var t = await env.open({ storage: st, init: endInit, initArg: { native: (o || {}).native || null }, routes: routes || [] });
+    await sleep(700);
+    return t;
+  }
+  async function shut(t) { m.errors = m.errors.concat(t.errors); await t.close(); }
+  var t, i;
+  if (wants('states')) {
+    m.states = [];
+    for (i = 0; i < END_SAVES.length; i++) {
+      t = await page(END_SAVES[i][1]);
+      try { m.states.push(await endState(t)); } finally { await shut(t); }
+    }
+  }
+  // taps, from the bowl off: Until a tap (its own ring kept), 3 times, Silent, Silent again
+  if (wants('taps')) {
+    t = await page({ chime: false, bowlRings: 'tap', bowlLevel: 1.6 });
+    try {
+      await endListen(t);
+      m.taps = [];
+      for (var c of ['tap', 'three', 'silent', 'silent', 'once']) {
+        await tune.tap(t, '#rings [data-rings="' + c + '"]');
+        await sleep(200);
+        m.taps.push(await endState(t));
+      }
+      await t.reload();
+      await sleep(600);
+      m.again = await endState(t);
+    } finally { await shut(t); }
+  }
+  // a bowl at level 0, and a ring chosen
+  if (wants('zero')) {
+    t = await page({ bowlLevel: 0, bowlRings: 'three' });
+    try {
+      await endListen(t);
+      await tune.tap(t, '#rings [data-rings="three"]');
+      await sleep(200);
+      m.zero = await endState(t);
+    } finally { await shut(t); }
+  }
+  // the slider, by its keys: to 0, up again, to 0 again, and the focus on to the next control
+  if (wants('slider')) {
+    t = await page({ bowlRings: 'three' });
+    try {
+      await tune.show(t, '#bowl-level');
+      await endListen(t);
+      var kb = t.page.keyboard;
+      await t.eval(function () { document.getElementById('bowl-level').focus(); });
+      await kb.press('Home'); await sleep(500);
+      m.s0 = await endState(t);
+      await kb.press('ArrowRight'); await sleep(200);
+      m.s1 = await endState(t);
+      await kb.press('Home'); await sleep(200);
+      await kb.press('Shift+Tab'); await sleep(600);
+      m.left = await endState(t);
+    } finally { await shut(t); }
+  }
+  // the ways the row goes with no focus in it (a finger on an iPhone gives a slider none)
+  if (wants('ways')) {
+    t = await page({ bowlRings: 'three' });
+    try {
+      var zero = async function () {
+        await tune.show(t, '#bowl-level');
+        await t.eval(function () { var b = document.getElementById('bowl-level'); b.value = 0; b.dispatchEvent(new Event('input', { bubbles: true })); });
+        return (await endState(t)).drawn;
+      };
+      var once = function () { return t.eval(function () { document.querySelector('#rings [data-rings="once"]').click(); }); };
+      m.ways = { before: [] };
+      m.ways.before.push(await zero());
+      await t.eval(function () { document.querySelector('#rings [data-rings="silent"]').click(); });
+      m.ways.choice = (await endState(t)).row;
+      await once(); m.ways.before.push(await zero());
+      await t.eval(function () { document.querySelector('#tune-tabs [data-tab="glass"]').click(); });
+      m.ways.tab = (await endState(t)).row;
+      await t.eval(function () { document.querySelector('#tune-tabs [data-tab="sound"]').click(); });
+      await once(); m.ways.before.push(await zero());
+      await tune.close(t); await tune.open(t);
+      m.ways.opened = (await endState(t)).row;
+    } finally { await shut(t); }
+  }
+  // a press on the switch under the levels, the slider at 0 and holding the focus
+  if (wants('press')) {
+    t = await page({ bowlRings: 'three' });
+    try {
+      await tune.show(t, '#bowl-level');
+      await tune.show(t, '#opt-silent');
+      await t.eval(function () { document.getElementById('bowl-level').focus({ preventScroll: true }); });
+      await t.page.keyboard.press('Home'); await sleep(200);
+      var p = await t.eval(function () { var r = document.querySelector('label[for="opt-silent"] b').getBoundingClientRect(); return { x: r.left + 10, y: r.top + r.height / 2, on: document.getElementById('opt-silent').checked }; });
+      await t.page.mouse.move(p.x, p.y); await t.page.mouse.down(); await sleep(110); await t.page.mouse.up();
+      await sleep(600);
+      m.press = { before: p.on, after: await t.eval(function () { return document.getElementById('opt-silent').checked; }), row: (await endState(t)).row };
+    } finally { await shut(t); }
+  }
+  // Silent's note, its words in a browser and in the store app, and what it is tied to; and the choices' spoken names
+  if (wants('words')) {
+    m.notes = [];
+    for (i = 0; i < 2; i++) {
+      t = await page({ chime: false }, { native: i ? { contract: 1, platform: 'ios', version: '1.0.0', build: '42', osBuild: '23B85' } : null });
+      try {
+        m.notes.push(await t.eval(function () {
+          var g = document.getElementById('rings');
+          return { text: document.getElementById('rings-note').textContent, tied: [].map.call(document.querySelectorAll('[aria-describedby="rings-note"]'), function (e) { return e.dataset.rings || e.id; }).join(),
+                   names: [].map.call(g.querySelectorAll('button'), function (b) { return [b.textContent.trim(), b.getAttribute('aria-label') || b.textContent.trim()]; }) };
+        }));
+      } finally { await shut(t); }
+    }
+  }
+  return m;
+}
+function endOk(m) {
+  var j = JSON.stringify, out = {};
+  if (m.states) {
+    var bad = END_SAVES.map(function (c, i) { var x = m.states[i]; return x.shown === c[2] && x.row === (c[2] !== 'silent') && x.note === (c[2] === 'silent' ? NOTE_WEB : null) ? '' : c[0] + ' ' + j(x); }).filter(Boolean);
+    out.shown = { ok: !bad.length, detail: bad.join('; ') || END_SAVES.map(function (c, i) { return c[0] + ': ' + m.states[i].shown; }).join('; ') };
+    var wrote = END_SAVES.map(function (c, i) { var x = m.states[i], e = c[3].split(','); return x.saved === c[3] && x.engine === e[0] + ',' + e[2] ? '' : c[0] + ' saved ' + x.saved + ', the engine ' + x.engine; }).filter(Boolean);
+    out.kept = { ok: !wrote.length, detail: wrote.join('; ') || m.states.map(function (x) { return x.saved; }).join('; ') };
+  }
+  if (m.taps) {
+    var a = m.taps;
+    var told = function (x) { return x.shown + ' [' + x.saved + '] ' + x.saves + ' save' + (x.saves === 1 ? '' : 's') + ', ' + (x.calls || 'the engine told nothing'); };
+    out.saves = { ok: a.map(function (x) { return x.saves; }).join() === '1,1,1,0,1', detail: a.map(told).join('; ') };
+    out.heard = { ok: a.map(function (x) { return x.calls; }).join('|') === 'setChimeEnabled true; chime 0||setChimeEnabled false||setChimeEnabled true; chime 0', detail: a.map(told).join('; ') };
+    out.back = { ok: a.map(function (x) { return x.shown + ' ' + x.saved; }).join('|') === 'tap true,tap,1.6|three true,three,1.6|silent false,three,1.6|silent false,three,1.6|once true,once,1.6' &&
+                     a[2].note === NOTE_WEB && a[2].row === false && a[4].note === null && a[4].row === true && m.again.shown === 'once' && m.again.saved === 'true,once,1.6',
+                 detail: a.map(told).join('; ') + '; after a reload ' + m.again.shown };
+  }
+  if (m.zero) out.zero = { ok: m.zero.shown === 'three' && m.zero.saved === 'true,three,1' && m.zero.saves === 1 && m.zero.calls === 'setBowlLevel 1; chime 0' && m.zero.row && m.zero.level === '50', detail: j(m.zero) };
+  if (m.s0) {
+    out.slider = { ok: m.s0.shown === 'silent' && m.s0.saved === 'true,three,0' && m.s0.note === NOTE_WEB && m.s0.drawn && m.s0.focus === 'bowl-level' && m.s0.calls === 'setBowlLevel 0' &&
+                       m.s1.shown === 'three' && m.s1.saved === 'true,three,0.02' && m.s1.note === null && m.s1.drawn && m.s1.calls === 'setBowlLevel 0.02; chime 0', detail: j([m.s0, m.s1]) };
+    out.leaves = { ok: m.left.shown === 'silent' && !m.left.row && m.left.focus !== 'bowl-level' && m.left.focus !== '', detail: j(m.left) };
+  }
+  if (m.ways) {
+    var b = m.ways.before.join() === 'true,true,true';
+    out.choice = { ok: b && m.ways.choice === false, detail: j(m.ways) };
+    out.tab = { ok: b && m.ways.tab === false, detail: j(m.ways) };
+    out.opened = { ok: b && m.ways.opened === false, detail: j(m.ways) };
+  }
+  if (m.press) out.press = { ok: m.press.before === true && m.press.after === false && m.press.row === false, detail: j(m.press) };
+  if (m.notes) {
+    out.note = { ok: m.notes[0].text === NOTE_WEB && m.notes[1].text === NOTE_APP && m.notes.every(function (n) { return n.tied === 'silent'; }), detail: m.notes.map(function (n) { return n.text + ' (tied to ' + n.tied + ')'; }).join(' | ') };
+    var off = m.notes[0].names.filter(function (n) { return n[1].indexOf(n[0]) !== 0; });
+    out.names = { ok: !off.length && m.notes[0].names.map(function (n) { return n[1]; }).join('|') === 'Silent|Once|3 times, about 8 seconds apart|Until a tap, for 10 minutes at most', detail: j(m.notes[0].names) };
+  }
+  out.errors = { ok: m.errors.length === 0, detail: m.errors.slice(0, 2).join(' | ') || 'none' };
+  return out;
+}
+
+/* ---- BALANCE: the fold of the three levels -------------------------------------------------- */
+function balState(t) {
+  return t.eval(function () {
+    var row = document.getElementById('balance-open'), box = document.getElementById('balance'), a = document.activeElement;
+    var drawn = function (id) { return document.getElementById(id).getClientRects().length > 0; };
+    var last = [].filter.call(box.querySelectorAll('.slider-row'), function (r) { return r.getClientRects().length > 0; }).pop();
+    return { expanded: row.getAttribute('aria-expanded'), name: row.textContent.trim(), group: [box.getAttribute('role'), box.getAttribute('aria-labelledby')].join(), rows: [drawn('amb-row'), drawn('sand-level-row'), drawn('bowl-level-row')].join(),
+             focus: a ? a.id : '', inside: !!a && box.contains(a),
+             last: last ? last.id : null, clear: last ? Math.round(document.querySelector('#sheet-settings .edge-more').getBoundingClientRect().top - last.getBoundingClientRect().bottom) : null };
+  });
+}
+async function balance(env, routes, only) {
+  var m = { errors: [] }, wants = function (k) { return !only || only.indexOf(k) >= 0; }, st, t;
+  if (wants('fold')) {
+    st = {}; st[KEY] = { ambience: 'rain', tuneTab: 'sound' };
+    t = await env.open({ storage: st, viewport: { width: 320, height: 568 }, routes: routes || [] });
+    try {
+      await sleep(600);
+      await tune.show(t, '#rings');
+      m.closed = await balState(t);
+      await t.eval(function () { document.getElementById('balance-open').focus(); });
+      await t.page.keyboard.press('Tab');
+      m.tabbed = await balState(t);
+      // (the row at the sheet's lower edge, where what it opens is out of sight)
+      await t.eval(function () { document.getElementById('balance-open').scrollIntoView({ block: 'end' }); });
+      await tune.rest(t);
+      await t.page.tap('#balance-open');
+      await sleep(400); await tune.rest(t);
+      m.open = await balState(t);
+      await t.page.tap('#balance-open'); await sleep(200);
+      m.shut = await balState(t);
+      await t.eval(function () { document.getElementById('balance-open').focus(); });
+      await t.page.keyboard.press('Enter'); await sleep(200);
+      m.enter = await balState(t);
+      await t.page.keyboard.press('Tab');
+      m.next = await balState(t);
+      m.errors = m.errors.concat(t.errors);
+    } finally { await t.close(); }
+  }
+  if (wants('name')) {
+    st = {}; st[KEY] = { sandLevel: 0, tuneTab: 'sound' };
+    t = await env.open({ storage: st, routes: routes || [] });
+    try {
+      await sleep(600);
+      await tune.show(t, '#rings');
+      m.off = await balState(t);
+      var to = function (v) { return t.eval(function (x) { var e = document.getElementById('sand-level'); e.value = x; e.dispatchEvent(new Event('input', { bubbles: true })); }, v); };
+      await to(40); m.some = await balState(t);
+      await to(0); m.none = await balState(t);
+      m.errors = m.errors.concat(t.errors);
+    } finally { await t.close(); }
+  }
+  // Birds and no ambience: a plain glass, a glass with a rest (25/5 from Patterns), a quick duration
+  if (wants('rest')) {
+    st = {}; st[KEY] = { ambience: 'none', restSound: 'birds', chime: false, tuneTab: 'sound' };
+    t = await env.open({ storage: st, routes: routes || [] });
+    try {
+      await sleep(600);
+      var look = async function () {
+        await tune.show(t, '#sand-level');
+        var r = await balState(t), rest = await t.eval(function () { return window.Hourglass.seq.rest; });
+        await tune.close(t);
+        await sleep(700);
+        return { rows: r.rows, rest: rest };
+      };
+      m.plain = await look();
+      await t.page.tap('#pill-patterns'); await sleep(900);
+      await t.eval(function () { document.querySelector('.pat-pick[data-pattern="pomodoro"]').click(); });
+      await sleep(1500);
+      m.rest = await look();
+      await t.page.tap('#durations .pill[data-min="10"]'); await sleep(1500);
+      m.quick = await look();
+      m.errors = m.errors.concat(t.errors);
+    } finally { await t.close(); }
+  }
+  return m;
+}
+function balanceOk(m) {
+  var j = JSON.stringify, out = {};
+  if (m.closed) {
+    out.closed = { ok: m.closed.expanded === 'false' && m.closed.rows === 'false,false,false' && m.closed.name === 'Balance' && m.closed.group === 'group,balance-open' && !m.tabbed.inside && m.tabbed.focus !== '' && m.tabbed.focus !== 'balance-open', detail: j([m.closed, m.tabbed]) };
+    out.opens = { ok: m.open.expanded === 'true' && m.open.rows === 'true,true,true' && m.shut.expanded === 'false' && m.shut.rows === 'false,false,false' && m.enter.expanded === 'true' && m.enter.rows === 'true,true,true' && m.next.focus === 'amb-level', detail: j([m.open, m.shut, m.enter, m.next]) };
+    out.clear = { ok: m.open.last === 'bowl-level-row' && m.open.clear >= 0, detail: 'the last row (' + m.open.last + ') ends ' + m.open.clear + ' px above the fade' };
+  }
+  if (m.off) out.name = { ok: [m.off, m.some, m.none].map(function (x) { return x.expanded + ' ' + x.name; }).join('|') === 'false Balance: sand off|false Balance|false Balance: sand off', detail: [m.off, m.some, m.none].map(function (x) { return x.name; }).join(' | ') };
+  if (m.plain) out.rest = { ok: m.plain.rest === 0 && m.plain.rows === 'false,true,false' && m.rest.rest === 300000 && m.rest.rows === 'true,true,false' && m.quick.rest === 0 && m.quick.rows === 'false,true,false', detail: 'the rows of the ambience, the sand and the bowl: a plain glass ' + j(m.plain) + ', 25/5 ' + j(m.rest) + ', a quick duration ' + j(m.quick) };
+  out.errors = { ok: m.errors.length === 0, detail: m.errors.slice(0, 2).join(' | ') || 'none' };
+  return out;
 }
 
 /* ---- LEVELS ------------------------------------------------------------------------------- */
@@ -552,8 +857,8 @@ function quietOk(m) {
   var stop = function (x, what) {
     return { ok: !!x.due && x.after.rings === null && !x.errors.length, detail: what + ' while the rings are due: rings ' + JSON.stringify(x.due) + ' -> ' + JSON.stringify(x.after.rings) + (x.errors.length ? '; ' + x.errors.join(' | ') : '') };
   };
-  return { muted: arm(m.muted, 'muted'), sound0: arm(m.sound0, 'Sound at 0'), bowl0: arm(m.bowl0, 'Bowl at 0'),
-           toMute: stop(m.toMute, 'muted'), toSound0: stop(m.toSound0, 'Sound brought to 0'), toBowl0: stop(m.toBowl0, 'Bowl brought to 0') };
+  return { muted: arm(m.muted, 'muted'), sound0: arm(m.sound0, 'Volume at 0'), bowl0: arm(m.bowl0, 'Bowl at 0'),
+           toMute: stop(m.toMute, 'muted'), toSound0: stop(m.toSound0, 'Volume brought to 0'), toBowl0: stop(m.toBowl0, 'Bowl brought to 0') };
 }
 
 /* ---- AWAY: hidden, nothing rings; back, nothing late --------------------------------------- */
@@ -1161,7 +1466,7 @@ function returnedOk(m) {
  *             one keydown, the page busy 60 ms after it: the output set to the volume and the mute
  *             only while the context runs (_applyMaster; until 1.22.1 it glided to them from the
  *             time the context had stopped)
- *   volume    the volume set (Sound 50) while the context is stopped, as the Sound slider or Restore
+ *   volume    the volume set (Volume 50) while the context is stopped, as the Volume slider or Restore
  *             defaults set it; shown with the context left stopped, then run again from outside the
  *             engine (as iOS ending an interruption), the page busy 60 ms after it: the same
  *   outside   the same, the volume not set: _onState's hush as the context stops
@@ -1400,15 +1705,71 @@ function owedRingsOk(m) {
   try {
     if (wanted('layout')) {
       var lo = layoutOk(await layout(env));
-      s.check('LAYOUT: at 393 x 852, 375 x 667 and 320 x 568 the Sound tab\'s rows are in the design\'s order (Sound, Ambience and its level, Fade out before the end and its three lengths, Sand sound, Sand, Completion bowl, Rings, Bowl, Sound in silent mode) and words, each slider with its word and value', lo.order.ok, lo.order.detail);
-      s.check('LAYOUT: ... nothing wider than the sheet, no sideways scroll, no word cut off', lo.fit.ok, lo.fit.detail);
-      s.check('LAYOUT: ... every new control takes a finger\'s 44 px', lo.hit.ok, lo.hit.detail);
-      s.check('LAYOUT: ... and is named for a screen reader as the rows before it are (two radio groups of three, two switches, two labelled sliders)', lo.aria.ok, lo.aria.detail);
-      s.check('LAYOUT: the bowl\'s Rings and level go while the bowl is off, the fade\'s row with no ambience, its three lengths while it is off', lo.hiding.ok, lo.hiding.detail);
+      s.check('LAYOUT: at 393 x 852, 375 x 667 and 320 x 568 the Sound tab\'s rows are in the design\'s order (Volume, Ambience, Fade out before the end and its three lengths, Sand sound, When time is up, Balance with the levels of the ambience, the sand and the bowl, Sound in silent mode) and words, each slider with its word and value', lo.order.ok, lo.order.detail);
+      s.check('LAYOUT: ... the first is the "Volume", seen and spoken', lo.volume.ok, lo.volume.detail);
+      s.check('LAYOUT: ... nothing wider than the sheet, no sideways scroll, no word cut off, the four choices of When time is up and the two of the rest each on one line as wide as their group', lo.fit.ok, lo.fit.detail);
+      s.check('LAYOUT: ... every control below the Volume takes a finger\'s 44 px', lo.hit.ok, lo.hit.detail);
+      s.check('LAYOUT: ... and is named for a screen reader as the rows before it are (a radio group of four and one of three, two switches, four labelled sliders)', lo.aria.ok, lo.aria.detail);
+      s.check('LAYOUT: with Silent the bowl\'s level goes and the note under the choices comes, and a ring turns that round; the fade\'s row goes with no ambience, its three lengths while it is off', lo.hiding.ok, lo.hiding.detail);
       s.check('LAYOUT: no page or console errors', lo.errors.ok, lo.errors.detail);
-      await control('LAYOUT: a copy whose Rings will not wrap (each choice 120 px)', 'fit', function () { return layout(env, [broken(env, 'styles.css', add('#rings button { white-space: nowrap; min-width: 120px; }'))]); }, layoutOk);
-      await control('LAYOUT: a copy whose new sliders are 30 px high', 'hit', function () { return layout(env, [broken(env, 'styles.css', add('.slider-row.tall input[type="range"] { height: 30px; }'))]); }, layoutOk);
-      await control('LAYOUT: a copy that leaves the bowl\'s rows shown with the bowl off', 'hiding', function () { return layout(env, copyOf('app.js', /if \(bowlSub\) bowlSub\.hidden = !settings\.chime;/, '')); }, layoutOk);
+      await control('LAYOUT: a copy whose choices under When time is up will not wrap (each choice 120 px)', 'fit', function () { return layout(env, [broken(env, 'styles.css', add('#rings button { white-space: nowrap; min-width: 120px; }'))]); }, layoutOk);
+      await control('LAYOUT: a copy whose three levels are 30 px high', 'hit', function () { return layout(env, [broken(env, 'styles.css', add('.slider-row.tall input[type="range"] { height: 30px; }'))]); }, layoutOk);
+      await control('LAYOUT: a copy whose Softer and Birds take two thirds of their row (a grid of three)', 'fit', function () { return layout(env, [broken(env, 'styles.css', swap(/\.segmented\.two \{[^}]*\}\n/, ''))], 1); }, layoutOk);
+      await control('LAYOUT: a copy that still says "Sound" on the first slider', 'volume', function () { return layout(env, [broken(env, 'index.html', swap(/<\/svg>Volume<\/span>/, '</svg>Sound</span>'))], 1); }, layoutOk);
+      await control('LAYOUT: a copy that still speaks it "Sound volume"', 'volume', function () { return layout(env, [broken(env, 'index.html', swap(/aria-label="Volume"/, 'aria-label="Sound volume"'))], 1); }, layoutOk);
+      await control('LAYOUT: a copy that leaves the bowl\'s level shown with Silent', 'hiding', function () { return layout(env, copyOf('app.js', /if \(bowlRow\) bowlRow\.hidden = silent && !keep;/, ''), 1); }, layoutOk);
+    }
+    if (wanted('end')) {
+      var en = endOk(await endPart(env));
+      s.check('END: When time is up shows what is saved: Once as the app comes, 3 times, Until a tap; Silent for a bowl that is off (its Until a tap kept) and for one at level 0, with the note, and without the bowl\'s level', en.shown.ok, en.shown.detail);
+      s.check('END: ... and the launch rewrites none of it: the bowl at level 0 stays on, at 0, its rings kept', en.kept.ok, en.kept.detail);
+      s.check('END: from Silent to Until a tap, 3 times, Silent, Silent, Once: the bowl\'s switch, its rings and its level saved as chosen (Silent turns the bowl off alone), shown, and there after a reload', en.back.ok, en.back.detail);
+      s.check('END: ... one save a tap, and none for the choice already shown', en.saves.ok, en.saves.detail);
+      s.check('END: ... the bowl heard once as it comes back from Silent, and not from one ring to another', en.heard.ok, en.heard.detail);
+      s.check('END: a ring chosen with the bowl at level 0 gives the bowl its level back (1, shown 50) in the same save, told to the sound engine', en.zero.ok, en.zero.detail);
+      s.check('END: the Bowl slider brought to 0 by its keys shows Silent and the note at once, rings nothing, and stays with its focus; one step up and the rings are back, heard', en.slider.ok, en.slider.detail);
+      s.check('END: ... its row goes once the focus has left it', en.leaves.ok, en.leaves.detail);
+      s.check('END: ... or, with no focus in it, once a choice is made', en.choice.ok, en.choice.detail);
+      s.check('END: ... or another tab is shown', en.tab.ok, en.tab.detail);
+      s.check('END: ... or Tune is opened again', en.opened.ok, en.opened.detail);
+      s.check('END: ... and the press that takes the focus away, on the switch below, still turns that switch', en.press.ok, en.press.detail);
+      s.check('END: Silent\'s note names the notification in the store app and not in a browser, and is tied to Silent alone', en.note.ok, en.note.detail);
+      s.check('END: each of the four spoken names begins with the words on its button', en.names.ok, en.names.detail);
+      s.check('END: no page or console errors', en.errors.ok, en.errors.detail);
+      var endCopy = function (label, part, run, re, to, file) { return control('END: ' + label, part, function () { return endPart(env, copyOf(file || 'app.js', re, to), [run]); }, endOk); };
+      await endCopy('a copy that shows a bowl at level 0 as ringing', 'shown', 'states', /return settings\.chime && settings\.bowlLevel > 0 \? settings\.bowlRings/, 'return settings.chime ? settings.bowlRings');
+      await endCopy('a copy that turns such a bowl off at the launch', 'kept', 'states', /\n  showBowl\(\);\n  showSilent\(\);/, '\n  if (!(settings.bowlLevel > 0)) settings.chime = false;\n  showBowl();\n  showSilent();');
+      await endCopy('a copy whose Silent forgets the rings', 'back', 'taps', /if \(to === 'silent'\) settings\.chime = false; /, "if (to === 'silent') { settings.chime = false; settings.bowlRings = 'once'; } ");
+      await endCopy('a copy that saves for the choice already shown', 'saves', 'taps', /    if \(to !== was\) \{\n/, '    if (true) {\n');
+      await endCopy('a copy whose bowl is not heard as it comes back', 'heard', 'taps', /      if \(was === 'silent'\) audio\.chime\(0\);[^\n]*\n/, '');
+      await endCopy('a copy that rings from one ring to another', 'heard', 'taps', /if \(was === 'silent'\) audio\.chime\(0\);/, "if (to !== 'silent') audio.chime(0);");
+      await endCopy('a copy that leaves the bowl at level 0 under a ring', 'zero', 'zero', /        if \(!\(settings\.bowlLevel > 0\)\) settings\.bowlLevel = settingDefault\('bowlLevel'\);[^\n]*\n/, '');
+      await endCopy('a copy whose slider goes from under the finger at 0', 'slider', 'slider', /      showBowl\(true\);\n/, '      showBowl();\n');
+      await endCopy('a copy whose slider rings a bowl brought to 0', 'slider', 'slider', /if \(endChoice\(\) !== 'silent'\) audio\.chime\(0\); \}/, 'if (settings.chime) audio.chime(0); }');
+      await endCopy('a copy whose slider stays when the focus has gone', 'leaves', 'slider', /if \(document\.activeElement !== bowlLevel\) showBowl\(\);/, '');
+      await endCopy('a copy whose slider stays when Silent is tapped', 'choice', 'ways', /    showBowl\(\);\n    buzz\(8\);\n/, '    if (to !== was) showBowl();\n    buzz(8);\n');
+      await endCopy('a copy whose slider stays when another tab is shown', 'tab', 'ways', /    showBowl\(\); +\/\/ \(as in tuneOpening\)\n/, '');
+      await endCopy('a copy whose slider stays when Tune opens again', 'opened', 'ways', /    showBowl\(\); +\/\/ \(a level drawn to 0[^\n]*\n/, '');
+      await endCopy('a copy whose rows close up under a press', 'press', 'press', /var BOWL_ROW_MS = 300;/, 'var BOWL_ROW_MS = 0;');
+      await endCopy('a copy that names the notification in a browser too', 'note', 'words', /if \(ringsNote && bundled\(\)\)/, 'if (ringsNote)');
+      await endCopy('a page that ties the note to the whole group', 'note', 'words', /(<div id="rings" [^>]*)>/, '$1 aria-describedby="rings-note">', 'index.html');
+      await endCopy('a page that still speaks "Three times, ..."', 'names', 'words', /aria-label="3 times, about/, 'aria-label="Three times, about', 'index.html');
+    }
+    if (wanted('balance')) {
+      var ba = balanceOk(await balance(env));
+      s.check('BALANCE: the three levels come folded under one row, "Balance": none is drawn, and Tab goes past them', ba.closed.ok, ba.closed.detail);
+      s.check('BALANCE: a tap opens the row and folds it again, Enter opens it, and Tab then goes to the first level', ba.opens.ok, ba.opens.detail);
+      s.check('BALANCE: at 320 x 568, opened at the sheet\'s lower edge, the last level\'s row is brought clear of the lower fade', ba.clear.ok, ba.clear.detail);
+      s.check('BALANCE: with the sand at 0 the row says "Balance: sand off", from the launch and as the slider moves', ba.name.ok, ba.name.detail);
+      s.check('BALANCE: Birds and no ambience: the ambience\'s level is not there on a plain glass, is there once 25/5 is chosen in Patterns, and goes with a quick duration (the bowl\'s is not there: Silent)', ba.rest.ok, ba.rest.detail);
+      s.check('BALANCE: no page or console errors', ba.errors.ok, ba.errors.detail);
+      var balCopy = function (label, part, run, re, to, file) { return control('BALANCE: ' + label, part, function () { return balance(env, copyOf(file || 'app.js', re, to), [run]); }, balanceOk); };
+      await balCopy('a page that comes with it open', 'closed', 'fold', /(<div id="balance" [^>]*) hidden>/, '$1>', 'index.html');
+      await balCopy('a page whose row opens nothing', 'opens', 'fold', /id="balance-open" class="fold"/, 'id="balance-open" class="fold-not"', 'index.html');
+      await balCopy('a style sheet without the margin that brings it clear of the fade', 'clear', 'fold', /#aware-sands, #aware-frames, #balance \{/, '#aware-sands, #aware-frames {', 'styles.css');
+      await balCopy('a copy whose row never says the sand is off', 'name', 'name', /    if \(balanceName\) balanceName\.textContent[^\n]*\n/, '');
+      await balCopy('a copy that does not look at the rest when another glass is set', 'rest', 'rest', /    showAmbRow\(\); +\/\/ \(\.\.\. and their level[^\n]*\n/, '');
+      await balCopy('a copy that shows the level with Birds, rest or none', 'rest', 'rest', /!\(settings\.restSound === 'birds' && seq\.rest > 0\)/, "settings.restSound !== 'birds'");
     }
     if (wanted('levels')) {
       var lv = levelsOk(await levels(env));
@@ -1468,16 +1829,16 @@ function owedRingsOk(m) {
     if (wanted('quiet')) {
       var qu = quietOk(await quiet(env));
       s.check('QUIET: with the app muted, the rings do not begin, and the first tap on the glass after the end turns it', qu.muted.ok, qu.muted.detail);
-      s.check('QUIET: ... the same with Sound at 0', qu.sound0.ok, qu.sound0.detail);
+      s.check('QUIET: ... the same with Volume at 0', qu.sound0.ok, qu.sound0.detail);
       s.check('QUIET: ... and with Bowl at 0', qu.bowl0.ok, qu.bowl0.detail);
       s.check('QUIET: muted while the rings are due, they stop', qu.toMute.ok, qu.toMute.detail);
-      s.check('QUIET: ... and so with Sound brought to 0', qu.toSound0.ok, qu.toSound0.detail);
+      s.check('QUIET: ... and so with Volume brought to 0', qu.toSound0.ok, qu.toSound0.detail);
       s.check('QUIET: ... or Bowl', qu.toBowl0.ok, qu.toBowl0.detail);
       var armsAll = copyOf('app.js', /    var n = ringsHeard\(\) \? ringsLast/, '    var n = settings.chime ? ringsLast');
       await control('QUIET: a copy whose rings begin whenever the bowl is on (as up to 1.19.0): muted', 'muted', function () { return quiet(env, armsAll); }, quietOk);
-      await control('QUIET: ... Sound at 0', 'sound0', function () { return quiet(env, armsAll); }, quietOk);
+      await control('QUIET: ... Volume at 0', 'sound0', function () { return quiet(env, armsAll); }, quietOk);
       await control('QUIET: ... Bowl at 0', 'bowl0', function () { return quiet(env, armsAll); }, quietOk);
-      await control('QUIET: a copy whose rings go on when Sound is brought to 0', 'toSound0', function () { return quiet(env, copyOf('app.js', /    showVolume\(\); save\(\);\n    ringsUnheard\(\);\n/, '    showVolume(); save();\n')); }, quietOk);
+      await control('QUIET: a copy whose rings go on when Volume is brought to 0', 'toSound0', function () { return quiet(env, copyOf('app.js', /    showVolume\(\); save\(\);\n    ringsUnheard\(\);\n/, '    showVolume(); save();\n')); }, quietOk);
       await control('QUIET: a copy whose rings go on when Bowl is brought to 0', 'toBowl0', function () { return quiet(env, copyOf('app.js', /      audio\.setBowlLevel\(settings\.bowlLevel\);\n      ringsUnheard\(\);\n/, '      audio.setBowlLevel(settings.bowlLevel);\n')); }, quietOk);
       await control('QUIET: a copy whose rings go on when the app is muted', 'toMute', function () { return quiet(env, copyOf('app.js', /    audio\.setMuted\(m\);\n    ringsUnheard\(\);\n/, '    audio.setMuted(m);\n')); }, quietOk);
     }
@@ -1597,7 +1958,7 @@ function owedRingsOk(m) {
       var AUDIO = paths.script('audio.js', env.root);
       var rd = renderedOk(await rendered(env, [], WAYS));
       s.check('RETURN: as rendered, back by other ways, each the page busy 60 ms as the context runs again, every block after the lock under -40 dB until the rise begins: muted before the lock, the context stopped until a gesture, and the first gesture back M: the sound unlocked and unmuted in one keydown (the output set to the volume and the mute only while the context runs; until 1.22.1 the sound from before the lock came back first)', rd.unmute.ok, rd.unmute.detail);
-      s.check('RETURN: ... the volume set (Sound 50) while the context is stopped (as the Sound slider or Restore defaults set it), then the context run again from outside the engine (as iOS ending an interruption, the engine not asking; until 1.22.1 this too brought the sound from before the lock back first)', rd.volume.ok, rd.volume.detail);
+      s.check('RETURN: ... the volume set (Volume 50) while the context is stopped (as the Volume slider or Restore defaults set it), then the context run again from outside the engine (as iOS ending an interruption, the engine not asking; until 1.22.1 this too brought the sound from before the lock back first)', rd.volume.ok, rd.volume.detail);
       s.check('RETURN: ... the same, the volume not set: the context run again from outside the engine', rd.outside.ok, rd.outside.detail);
       s.check('RETURN: ... the stop told to the engine only once the context runs again (as iOS can tell it late), and the context resumed by the engine as the page is shown', rd.lateShow.ok, rd.lateShow.detail);
       s.check('RETURN: ... the stop not told, the page in view throughout (a call), and the context running again at the first gesture, a key that does nothing else', rd.lateKey.ok, rd.lateKey.detail);
