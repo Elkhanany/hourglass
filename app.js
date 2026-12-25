@@ -5112,8 +5112,9 @@
   // time is not touched.
   var RESET_ASK = 'Reset look and sound', RESET_SURE = 'Tap again to reset them';
   var RESET_DOUBLE_MS = 400;                         // a double tap is one tap
-  var tuneReset = $('tune-reset'), resetText = $('tune-reset-text'), resetArmedAt = 0;
-  var resetAskedAt = 0;                              // when the question came up (resetArmedAt: when the finger made the tap that asked it)
+  var tuneReset = $('tune-reset'), resetText = $('tune-reset-text');
+  var resetTapAt = 0;                                // when the last tap that was no answer was made: the one that asked, then each one refused
+  var resetAskedAt = Infinity, resetAsks = 0;        // when the question had been drawn (Infinity: not yet), and which question it is
   var resetDoneAt = -1e9;                            // when the second tap last answered
   // (the first tap's question, said through a polite status in the sheet that only a screen reader
   // hears: the link itself already shows it, and its new words are not read out on their own)
@@ -5176,7 +5177,23 @@
     }
     if (was.restSound !== settings.restSound) { audio.setRestSound(settings.restSound); showRestSound(); }
   }
+  /**
+   * The question has just been put in the page: note when it is drawn. The first callback comes before the
+   * frame that draws it, the second after it. A hidden page draws no frame and calls neither: the question
+   * then waits, unanswerable, until it has been seen, as it should.
+   */
+  function resetDrawn() {
+    var ask = ++resetAsks;
+    resetAskedAt = Infinity;
+    requestAnimationFrame(function () {
+      requestAnimationFrame(function () { if (ask === resetAsks) resetAskedAt = performance.now(); });
+    });
+  }
   if (tuneReset && resetText) {
+    // (a key held down goes on clicking by its own repeats: one long press asks, and does not answer)
+    tuneReset.addEventListener('keydown', function (e) {
+      if (e.repeat && (e.key === 'Enter' || e.key === ' ')) e.preventDefault();
+    });
     tuneReset.addEventListener('click', function (e) {
       // (when the finger tapped, not when the page came to it: the answer's own work can hold a second tap up for longer than a double tap lasts)
       var now = tappedAt(e);
@@ -5185,13 +5202,14 @@
         tuneReset.setAttribute('data-state', 'armed');
         resetText.textContent = RESET_SURE;
         if (resetSay) resetSay.textContent = RESET_SURE;
-        resetArmedAt = now;
-        resetAskedAt = performance.now();
+        resetTapAt = now;
+        resetDrawn();
         buzz(8);
         return;
       }
-      if (now - resetArmedAt < RESET_DOUBLE_MS) return;   // the second half of a double tap: not an answer
-      if (performance.now() - resetAskedAt < RESET_DOUBLE_MS) return;  // both taps waited for a page held up: the question was not there to be read
+      // an answer is made 0.4 s or more after the question was drawn, and after the last tap refused here:
+      // neither a double tap, nor a burst, nor a tap that waited for a page held up is one
+      if (now - resetTapAt < RESET_DOUBLE_MS || now - resetAskedAt < RESET_DOUBLE_MS) { resetTapAt = now; return; }
       resetLook();
       resetDoneAt = now;
       buzz(12);

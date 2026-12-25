@@ -1588,13 +1588,20 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   button, by closing Tune and by opening About; a double tap one tap, as the
   question and as the answer, after which the link asks nothing new, also
   where the answer holds the page for 0.5 s and the second of two real touches
-  220 ms apart is handled late, by the haptic label of an iPhone too; two real
-  touches 550 ms apart that waited for a page held up for 0.9 s only ask, and
-  the next tap answers; a copy that does not disarm as a tab is shown must
+  220 ms apart is handled late, by the haptic label of an iPhone too; an
+  answer made 0.4 s or more after the question was drawn and after the last
+  tap refused: two real touches 550 ms apart on a page held up for 0.9 s,
+  before the first is handled or in the frame after it, only ask, and so do
+  three touches 260 ms apart and Enter held down for 0.65 s with its repeats,
+  and the next tap or press answers each; Enter twice, or Space, 0.6 s apart
+  asks and answers; a copy that does not disarm as a tab is shown must
   fail, one that leaves the tab already shown alone, one that asks again at
   the second half of an answer, one that takes the time a tap is handled for
-  the time it was made, and one that does not ask how long its question has
-  been on the screen), each
+  the time it was made, one that does not ask how long its question has been
+  on the screen, one that counts from when the question was put in the page
+  and one from the frame before it is drawn, one in which a refused tap does
+  not start the 0.4 s again, one that leaves a held key its repeats, one that
+  takes no key, and one that takes a double tap for its answer), each
   tab taking a tap 3 px above and below what is drawn of it (`--only
   target`, at 393 x 852 and 320 x 568, its reach clear of the close button,
   the next tab and the rows), the focus kept in an open sheet by Tab and

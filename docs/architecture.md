@@ -375,10 +375,13 @@ could scroll.
 own caps), for the tests and for the curious.
 
 The last thing in the Settings tab is a quiet link, "Reset look and sound".
-Its first tap asks for a second (a second tap sooner than 0.4 s, half of a
-double tap, is not an answer, nor is one handled before the question has been
-up for 0.4 s, as when both waited for a page held up; and a tap that soon
-after the answer asks nothing new), and the question stands until another tab
+Its first tap asks for a second. An answer is a tap made 0.4 s or more after
+the question was drawn (`resetDrawn`, the frame after the one the words were
+put in; a hidden page draws none, and the question waits) and after the last
+tap the link refused: neither the second half of a double tap, nor a burst of
+taps, nor a tap that waited for a page held up is one. A tap within 0.4 s of
+the answer asks nothing new, and a held key's repeats do nothing: one long
+press asks, two presses ask and answer. The question stands until another tab
 is shown, another sheet opens or Tune closes (to 1.27.0 it gave up after three
 seconds); the second sets the sand (with the material that follows it), the
 frame and its finish, the theme's card, layered sand, the background, the

@@ -45,8 +45,10 @@
  *   RESET     "Reset look and sound": the first tap only asks (and goes on asking, 5 s later too, until
  *             another tab is shown, the Settings tab's own button is tapped, Tune is closed or About is
  *             opened from it; a double tap is one tap, as the question and as the answer, also where the
- *             answer's own work holds the page and the second tap is handled late, by the haptic label too; two
- *             taps that waited for a page held up only ask, however far apart they were made); the second puts back the seventeen settings it names and no other (the sand
+ *             answer's own work holds the page and the second tap is handled late, by the haptic label too; an
+ *             answer is made 0.4 s or more after the question was drawn and after the last tap refused, so two
+ *             taps on a page held up, before the first is handled or after it, only ask, and so do a burst of
+ *             taps and a key held down); the second puts back the seventeen settings it names and no other (the sand
  *             and its finish among them, the background, the Sand and Bowl levels, how often the bowl rings, the fade before
  *             the end, Surround (off, its water moving) and During a rest; the custom sand's colour is kept, and so is Play in silent mode), tells the
  *             engines what differed and nothing else, in order, rings no bowl, says so above the
@@ -1009,6 +1011,45 @@ function resetState(t) {
     };
   }, KEY);
 }
+/**
+ * In the page: the clicks a finger or a key makes on the link from here on (when each was made, by its own
+ * time, and when it was handled), when the question each asked was drawn (the frame after its own), and
+ * the keys pressed there. `hold`: the page is held up for so long at the first tap, 'before' the link
+ * hears it, 'after' (in the frame that would draw the question) or 'both'. Returns the link's middle.
+ */
+function watchLink(hold) {
+  var el = document.getElementById('tune-reset'), b = el.getBoundingClientRect(), W = window.__link, held = false;
+  function busy() { var t0 = performance.now(); while (performance.now() - t0 < hold.ms) { /* (the page is held up) */ } }
+  if (!W) {
+    W = window.__link = {};
+    // (heard on the document, after the link itself)
+    document.addEventListener('click', function (e) {
+      if (!e.isTrusted || !el.contains(e.target)) return;
+      W.clicks.push({ made: Math.round(e.timeStamp), handled: Math.round(performance.now()) });
+      if (W.clicks.length === 1 && hold && hold.where !== 'before') requestAnimationFrame(busy);
+      if (el.getAttribute('data-state') === 'armed' && !W.armed) {
+        requestAnimationFrame(function () { requestAnimationFrame(function () { W.drawn.push(Math.round(performance.now())); }); });
+      }
+      W.armed = el.getAttribute('data-state') === 'armed';
+    });
+    document.addEventListener('keydown', function (e) {
+      if (e.target === el) W.keys.push({ key: e.key, repeat: e.repeat, at: Math.round(e.timeStamp) });
+    }, true);
+    if (hold && hold.where !== 'after') document.addEventListener('pointerdown', function () { if (!held) { held = true; busy(); } }, true);
+  }
+  W.clicks = []; W.drawn = []; W.keys = []; W.armed = el.getAttribute('data-state') === 'armed';
+  return { x: b.left + b.width / 2, y: b.top + b.height / 2 };
+}
+/** Real touches at one place, so many ms apart. Nothing is waited for between them: a page held up answers none. */
+async function touches(t, at, gaps) {
+  var sent = [t.touch.down(at.x, at.y), t.touch.up()];
+  for (var i = 0; i < gaps.length; i++) {
+    await sleep(gaps[i]);
+    sent.push(t.touch.down(at.x, at.y), t.touch.up());
+  }
+  await Promise.all(sent);
+}
+var DOUBLE_GAP = 220;
 async function reset(env, o) {
   o = o || {};
   var t = await env.open(Object.assign({ init: trace.recorder, storage: { 'hourglass.settings.v1': o.save || CHANGED } }, o.open || {})), m = {};
@@ -1050,10 +1091,20 @@ async function reset(env, o) {
     await aboutGone(t);
     await tune.show(t, link);
     m.about = await resetState(t);
-    // a double tap is one tap (two clicks in one moment), and still only asks
-    await t.eval(function () { var el = document.getElementById('tune-reset'); el.click(); el.click(); });
-    await sleep(500);
-    m.double = await resetState(t);
+    // a double tap is one tap (two real touches, the second made once the question is drawn), and still only asks
+    for (var tries = 1; ; tries++) {
+      var at = await t.eval(watchLink), w;
+      await touches(t, at, [DOUBLE_GAP]);
+      await sleep(700);
+      m.double = await resetState(t);
+      w = await t.eval(function () { return window.__link; });
+      m.pair = w.clicks.length === 2 ? { apart: w.clicks[1].made - w.clicks[0].made, drawn: w.drawn[0] - w.clicks[0].made } : null;
+      if (m.pair && m.pair.apart < 390 && m.pair.apart > m.pair.drawn + 20) break;
+      if (tries === 3) throw new Error('no double tap on a question that is drawn in three goes: ' + JSON.stringify(w));
+      await tapTab(t, 'time');                         // (not a double tap, or a page held up: the question taken back, and again)
+      await tune.show(t, link);
+      await resetState(t);
+    }
     // the second tap
     await t.page.tap(link);
     await sleep(120);
@@ -1065,7 +1116,7 @@ async function reset(env, o) {
     // and once more, with nothing left to put back
     await sleep(1800);                                 // (the toast has gone)
     await t.page.tap(link);
-    await sleep(600);
+    await sleep(700);
     await t.eval(function () { window.__trace.take(); });
     await t.page.tap(link);
     await sleep(700);
@@ -1073,7 +1124,7 @@ async function reset(env, o) {
     // the question answered by a double tap: it is one answer, and asks nothing new
     await sleep(500);
     await t.page.tap(link);
-    await sleep(600);
+    await sleep(700);
     m.askedLast = (await resetState(t)).link[0];
     await t.eval(function () { var el = document.getElementById('tune-reset'); el.click(); el.click(); });
     await sleep(500);
@@ -1168,43 +1219,44 @@ function resetBusyOk(m) {
   };
 }
 /**
- * Two real touches HELD_GAP ms apart, no double tap, on a page held up for HELD_MS as the first lands: the
- * link comes to both at once, and its question was not on the screen for the second. A tap after that
- * answers. Two taps the page was not held up for measure nothing: again, three times at most.
+ * Quick or late taps on the idle link that only ask, and a tap after them that answers, all real touches.
+ *   HELD_BEFORE   two, HELD_GAP ms apart, no double tap, the page held up for HELD_MS as the first lands: the
+ *                 link comes to both at once
+ *   HELD_AFTER    the same two, the page held up in the frame after the first was handled: the question is in
+ *                 the page, not yet drawn, when the second is made
+ *   BURST         three, BURST_GAP ms apart: the third more than 0.4 s after the question was drawn, and less
+ *                 than that after the second
+ * `made` says whether the taps came as they were meant to (the machine may be late): if not they measure
+ * nothing, and it is done again, three times at most.
  */
-var HELD_GAP = 550, HELD_MS = 900;
-async function resetHeld(env, o) {
+var HELD_GAP = 550, HELD_MS = 900, BURST_GAP = 260;
+var HELD_BEFORE = { gaps: [HELD_GAP], hold: { where: 'before', ms: HELD_MS }, made: function (c) {
+  return c[1].made - c[0].made >= 450 && c[0].handled > c[1].made && c[1].handled - c[0].handled < 300;
+} };
+var HELD_AFTER = { gaps: [HELD_GAP], hold: { where: 'after', ms: HELD_MS }, made: function (c, drawn) {
+  return c[1].made - c[0].handled >= 420 && c[0].handled - c[0].made < 300 && drawn > c[1].made && c[1].handled - c[0].handled >= 420;
+} };
+var BURST = { gaps: [BURST_GAP, BURST_GAP], made: function (c, drawn) {
+  return c[1].made - c[0].made < 390 && c[2].made - c[1].made < 390 && c[2].made - drawn >= 410;
+} };
+async function resetTaps(env, how, o) {
   for (var tries = 1; ; tries++) {
-    var m = await resetHeldOnce(env, o), c = m.clicks;
-    if (c.length === 2 && c[1].made - c[0].made >= 450 && c[0].handled > c[1].made && c[1].handled - c[0].handled < 300) return m;
-    if (tries === 3) throw new Error('no two taps on a page held up in three goes: ' + JSON.stringify(c));
+    var m = await resetTapsOnce(env, how, o);
+    if (m.clicks.length === how.gaps.length + 1 && m.drawn > 0 && how.made(m.clicks, m.drawn)) return m;
+    if (tries === 3) throw new Error('the taps did not come as meant in three goes: ' + JSON.stringify([m.clicks, m.drawn]));
   }
 }
-async function resetHeldOnce(env, o) {
+async function resetTapsOnce(env, how, o) {
   var t = await env.open(Object.assign({ init: trace.recorder, storage: { 'hourglass.settings.v1': CHANGED } }, o || {})), m = {};
   try {
     await sleep(900);
     await tune.show(t, '#tune-reset');
-    var at = await t.eval(function (hold) {
-      var el = document.getElementById('tune-reset'), b = el.getBoundingClientRect(), held = false;
-      window.__clicks = [];
-      document.addEventListener('click', function (e) {
-        if (e.isTrusted && el.contains(e.target)) window.__clicks.push({ made: Math.round(e.timeStamp), handled: Math.round(performance.now()) });
-      }, true);
-      document.addEventListener('pointerdown', function () {
-        var t0 = performance.now();
-        if (!held) { held = true; while (performance.now() - t0 < hold) { /* (the page is held up) */ } }
-      }, true);
-      return { x: b.left + b.width / 2, y: b.top + b.height / 2 };
-    }, HELD_MS);
+    var at = await t.eval(watchLink, how.hold);
     m.idle = await resetState(t);
-    // (nothing is waited for between the touches: the page answers none of them while it is held up)
-    var sent = [t.touch.down(at.x, at.y), t.touch.up()];
-    await sleep(HELD_GAP);
-    sent.push(t.touch.down(at.x, at.y), t.touch.up());
-    await Promise.all(sent);
-    await sleep(900);
-    m.clicks = await t.eval(function () { return window.__clicks; });
+    await touches(t, at, how.gaps);
+    await sleep(1000);
+    var w = await t.eval(function () { return window.__link; });
+    m.clicks = w.clicks.slice(); m.drawn = w.drawn[0];
     m.asked = await resetState(t);
     await t.page.tap('#tune-reset');
     await sleep(300);
@@ -1213,15 +1265,95 @@ async function resetHeldOnce(env, o) {
   } finally { await t.close(); }
   return m;
 }
-/** `asks` (the two taps only ask: nothing saved, one buzz), and `answers` (the tap after them does). */
-function resetHeldOk(m) {
-  var c = m.clicks, saves = m.done.events.filter(function (e) { return e[0] === 'save'; });
+/** `asks` (the taps only ask: nothing saved, one buzz), and `answers` (the tap after them does). */
+function resetTapsOk(m) {
+  var c = m.clicks, saves = m.done.events.filter(function (e) { return e[0] === 'save'; }), t0 = c[0].made;
   return {
     asks: { ok: m.idle.link[0] === 'idle' && m.asked.link.join('|') === 'armed|' + SURE && m.asked.saved === m.idle.saved && JSON.stringify(m.asked.events) === '[["buzz",8]]' && m.errors.length === 0,
-            detail: 'the two taps ' + (c[1].made - c[0].made) + ' ms apart, handled ' + (c[0].handled - c[0].made) + ' ms late and ' + (c[1].handled - c[0].handled) + ' ms apart: the link ' + m.asked.link.join(': ') +
-                    ', ' + JSON.stringify(m.asked.events).slice(0, 120) + (m.asked.saved === m.idle.saved ? '' : ' AND THE SAVE CHANGED') + ' ' + m.errors.slice(0, 2).join(' | ') },
+            detail: 'taps made at ' + c.map(function (x) { return x.made - t0; }).join(', ') + ' ms and handled at ' + c.map(function (x) { return x.handled - t0; }).join(', ') + ', the question drawn at ' + (m.drawn - t0) +
+                    ': the link ' + m.asked.link.join(': ') + ', ' + JSON.stringify(m.asked.events).slice(0, 120) + (m.asked.saved === m.idle.saved ? '' : ' AND THE SAVE CHANGED') + ' ' + m.errors.slice(0, 2).join(' | ') },
     answers: { ok: m.done.link.join('|') === 'idle|' + ASK && saves.length === 1 && saves[0][1].background === 'dark',
                detail: 'the tap after them: the link ' + m.done.link.join(': ') + ', ' + saves.length + ' saved' }
+  };
+}
+/**
+ * The link by the keyboard: Enter held down for KEY_HELD ms, with a keyboard's own repeats (the first after
+ * half a second, then 30 a second), and a press after it; Enter twice, KEY_GAP ms apart; the same two of
+ * Space. Keys that came too late or too early measure nothing: again, three times at most.
+ */
+var KEY_HELD = 650, KEY_GAP = 600;
+async function resetKeys(env, o) {
+  for (var tries = 1; ; tries++) {
+    var m = await resetKeysOnce(env, o);
+    if (m.late.length === 0) return m;
+    if (tries === 3) throw new Error('the keys did not come as meant in three goes: ' + m.late.join('; '));
+  }
+}
+async function resetKeysOnce(env, o) {
+  var t = await env.open(Object.assign({ init: trace.recorder, storage: { 'hourglass.settings.v1': CHANGED } }, o || {})), m = { late: [] }, kb = t.page.keyboard;
+  function watched() { return t.eval(function () { return window.__link; }); }
+  /** A question still up is taken back, whatever came before: each of the four begins at the idle link. */
+  async function fresh() {
+    await tapTab(t, 'time');
+    await tune.show(t, '#tune-reset');
+    await t.page.focus('#tune-reset');
+    await resetState(t);
+  }
+  async function held(key) {
+    await fresh();
+    await t.eval(watchLink);
+    var t0 = Date.now();
+    await kb.down(key);                                // (a key that is down already comes as its repeat)
+    await sleep(500);
+    while (Date.now() - t0 < KEY_HELD) { await kb.down(key); await sleep(33); }
+    await kb.up(key);
+    await sleep(700);
+    var w = await watched(), rep = w.keys.filter(function (k) { return k.repeat; }), last = rep.length ? rep[rep.length - 1].at : 0;
+    // (Space clicks as it is let go: there its question is drawn after the last repeat)
+    if (rep.length < 2 || (key === 'Enter' && last - w.drawn[0] < 410)) m.late.push(key + ' held: ' + JSON.stringify(w));
+    var st = await resetState(t);
+    st.keys = key + ' down for ' + (last - w.keys[0].at) + ' ms, ' + rep.length + ' repeats';
+    return st;
+  }
+  async function twice(key) {
+    await fresh();
+    await t.eval(watchLink);
+    await kb.press(key);
+    await sleep(KEY_GAP);
+    await kb.press(key);
+    await sleep(700);
+    var w = await watched(), first = w.keys[0], second = w.keys[1];
+    if (w.keys.length !== 2 || (w.drawn.length && second.at - w.drawn[0] < 410)) m.late.push(key + ' twice: ' + JSON.stringify(w));
+    var st = await resetState(t);
+    st.keys = key + ', ' + key + ' ' + (second.at - first.at) + ' ms apart';
+    return st;
+  }
+  try {
+    await sleep(900);
+    await tune.show(t, '#tune-reset');
+    m.idle = await resetState(t);
+    m.held = await held('Enter');
+    await kb.press('Enter');
+    await sleep(700);
+    m.answered = await resetState(t);
+    m.enter = await twice('Enter');
+    m.space = await twice('Space');
+    m.spaceHeld = await held('Space');
+    m.errors = t.errors.slice();
+  } finally { await t.close(); }
+  return m;
+}
+/** `held` (one long press asks, saves nothing, and the next press answers), and `presses` (two presses ask and answer, Enter and Space). */
+function resetKeysOk(m) {
+  var saves = m.answered.events.filter(function (e) { return e[0] === 'save'; });
+  var both = function (st) { return st.link.join('|') === 'idle|' + ASK && JSON.stringify(st.events) === '[["buzz",8],["save",{}],["buzz",12]]'; };
+  var asks = function (st) { return st.link.join('|') === 'armed|' + SURE && JSON.stringify(st.events) === '[["buzz",8]]'; };
+  var says = function (st) { return st.keys + ': the link ' + st.link.join(': ') + ', ' + JSON.stringify(st.events).slice(0, 120); };
+  return {
+    held: { ok: m.idle.link[0] === 'idle' && asks(m.held) && m.held.saved === m.idle.saved && m.answered.link.join('|') === 'idle|' + ASK && saves.length === 1 && saves[0][1].background === 'dark' &&
+                asks(m.spaceHeld) && m.errors.length === 0,
+            detail: says(m.held) + (m.held.saved === m.idle.saved ? '' : ' AND THE SAVE CHANGED') + '; the next press: ' + m.answered.link.join(': ') + ', ' + saves.length + ' saved; ' + says(m.spaceHeld) + ' ' + m.errors.slice(0, 2).join(' | ') },
+    presses: { ok: both(m.enter) && both(m.space), detail: says(m.enter) + '; ' + says(m.space) }
   };
 }
 function names(ev) { return ev.map(function (e) { return e[0]; }); }
@@ -1262,7 +1394,7 @@ function resetOk(m, save) {
     ok: m.otherTab.link.join('|') === 'idle|' + ASK && differing(m.otherTab.saved, before).length === 0 && m.closed.link.join('|') === 'idle|' + ASK && untouched(m.closed) &&
         m.asks === 'armed' && m.about.link.join('|') === 'idle|' + ASK && untouched(m.about) &&
         m.double.link.join('|') === 'armed|' + SURE && untouched(m.double) && quiet(m.double),
-    detail: 'another tab shown: ' + m.otherTab.link[0] + '; Tune closed: ' + m.closed.link[0] + '; asked again (' + m.asks + ') and About opened: ' + m.about.link[0] + '; a double tap: ' + m.double.link[0] + ' ' + JSON.stringify(m.double.events) +
+    detail: 'another tab shown: ' + m.otherTab.link[0] + '; Tune closed: ' + m.closed.link[0] + '; asked again (' + m.asks + ') and About opened: ' + m.about.link[0] + '; a double tap (' + m.pair.apart + ' ms apart, the question drawn after ' + m.pair.drawn + ' ms): ' + m.double.link[0] + ' ' + JSON.stringify(m.double.events) +
             (untouched(m.double) ? '' : ' AND THE SAVE CHANGED')
   };
   // 2. what is put back, and what is kept
@@ -2431,9 +2563,18 @@ function failing(v) { return Object.keys(v).filter(function (k) { return !v[k].o
       s.check('RESET: ... and the second tap, handled that much later, asks nothing new: the link and the status are idle', by.idle.ok, by.idle.detail);
       var bp = resetBusyOk(await resetBusy(env, true));
       s.check('RESET: ... the same on an iPhone\'s shape, where the tap reaches the link by way of its haptic label', bp.once.ok && bp.idle.ok, (bp.once.ok ? bp.idle : bp.once).detail);
-      var hd = resetHeldOk(await resetHeld(env));
-      s.check('RESET: two real touches ' + HELD_GAP + ' ms apart on a page held up for ' + HELD_MS + ' ms as the first lands, so that both are handled at once: the link asks, and nothing is saved', hd.asks.ok, hd.asks.detail);
-      s.check('RESET: ... and a tap after them, the question on the screen, answers', hd.answers.ok, hd.answers.detail);
+      var hb = resetTapsOk(await resetTaps(env, HELD_BEFORE));
+      s.check('RESET: two real touches ' + HELD_GAP + ' ms apart on a page held up for ' + HELD_MS + ' ms as the first lands, so that both are handled at once: the link asks, and nothing is saved', hb.asks.ok, hb.asks.detail);
+      s.check('RESET: ... and a tap after them, the question on the screen, answers', hb.answers.ok, hb.answers.detail);
+      var ha = resetTapsOk(await resetTaps(env, HELD_AFTER));
+      s.check('RESET: the same two touches, the page held up for ' + HELD_MS + ' ms in the frame after the first was handled, so that the second is made before the question is drawn: the link asks, and nothing is saved', ha.asks.ok, ha.asks.detail);
+      s.check('RESET: ... and a tap after them answers', ha.answers.ok, ha.answers.detail);
+      var bu = resetTapsOk(await resetTaps(env, BURST));
+      s.check('RESET: a burst, three real touches ' + BURST_GAP + ' ms apart, the third more than 0.4 s after the question was drawn: the link asks, and nothing is saved', bu.asks.ok, bu.asks.detail);
+      s.check('RESET: ... and a tap a second later answers', bu.answers.ok, bu.answers.detail);
+      var ky = resetKeysOk(await resetKeys(env));
+      s.check('RESET: Enter held down on the link for ' + KEY_HELD + ' ms, with the keyboard\'s own repeats, asks once and saves nothing, and the next press answers; Space held asks once too', ky.held.ok, ky.held.detail);
+      s.check('RESET: Enter twice ' + KEY_GAP + ' ms apart asks and answers, and so does Space', ky.presses.ok, ky.presses.detail);
       // a save where only the material differs, and Haptics is off: one thing told, no buzz, Haptics still off
       var SOME = { theme: 'volcanic', haptics: false, tuneTab: 'time' }, m2 = await reset(env, { save: SOME }), v2 = resetOk(m2, SOME);
       s.check('RESET: from a save of 1.13.0 where only the material differs (Volcanic Black, so brass caps), with Haptics off: only the sand, its finish and the material are saved and set, no engine of the sound is told, nothing buzzes, Haptics stays off',
@@ -2441,16 +2582,16 @@ function failing(v) { return Object.keys(v).filter(function (k) { return !v[k].o
               [v2.back, v2.kept, v2.engines].filter(function (x) { return !x.ok; }).map(function (x) { return x.detail; }).join('; ') || v2.engines.detail);
       // the controls
       var copy = function (fn, file) { return function () { return reset(env, { open: { routes: [broken(env, file || 'app.js', after(fn))] } }); }; };
-      await control('RESET: a link that needs no second tap (it answers itself half a second later)', 'ask', copy(function () {
+      await control('RESET: a link that needs no second tap (it answers itself 0.6 s later)', 'ask', copy(function () {
         var el = document.getElementById('tune-reset'), busy = false;
         el.addEventListener('click', function () {
           if (busy || el.getAttribute('data-state') !== 'armed') return;
           busy = true;
-          setTimeout(function () { el.click(); busy = false; }, 450);
+          setTimeout(function () { el.click(); busy = false; }, 600);
         });
       }), resetOk);
       await control('RESET: a link that gives up after 3 s, as to 1.27.0', 'ask', function () {
-        return reset(env, { open: { routes: [broken(env, 'app.js', swap(/        resetArmedAt = now;\n/, '$&        setTimeout(resetDisarm, 3000);\n'))] } });
+        return reset(env, { open: { routes: [broken(env, 'app.js', swap(/        resetTapAt = now;\n/, '$&        setTimeout(resetDisarm, 3000);\n'))] } });
       }, resetOk);
       await control('RESET: a copy whose question stands though another tab was shown (no resetDisarm in showTab)', 'gives', function () {
         return reset(env, { open: { routes: [broken(env, 'app.js', swap(/    tuneEdges\(\);\n    resetDisarm\(\);\n/, '    tuneEdges();\n'))] } });
@@ -2468,23 +2609,30 @@ function failing(v) { return Object.keys(v).filter(function (k) { return !v[k].o
         return resetBusy(env, true, { routes: [broken(env, 'app.js', swap(/      tapMade = e\.timeStamp;[^\n]*\n/, ''))] });
       }, resetBusyOk);
       await control('RESET: a copy that does not ask how long its question has been on the screen', 'asks', function () {
-        return resetHeld(env, { routes: [broken(env, 'app.js', swap(/      if \(performance\.now\(\) - resetAskedAt < RESET_DOUBLE_MS\) return;[^\n]*\n/, ''))] });
-      }, resetHeldOk);
+        return resetTaps(env, HELD_BEFORE, { routes: [broken(env, 'app.js', swap(/ \|\| now - resetAskedAt < RESET_DOUBLE_MS\)/, ')'))] });
+      }, resetTapsOk);
+      await control('RESET: a copy that counts from when the question was put in the page, not from when it was drawn', 'asks', function () {
+        return resetTaps(env, HELD_AFTER, { routes: [broken(env, 'app.js', swap(/        resetDrawn\(\);\n/, '        resetAskedAt = performance.now();\n'))] });
+      }, resetTapsOk);
+      await control('RESET: a copy that counts from the frame before the question is drawn (its first callback)', 'asks', function () {
+        return resetTaps(env, HELD_AFTER, { routes: [broken(env, 'app.js', swap(/      requestAnimationFrame\((function \(\) \{ if \(ask === resetAsks\) resetAskedAt = performance\.now\(\); \})\);\n/, '      ($1)();\n'))] });
+      }, resetTapsOk);
+      await control('RESET: a copy in which a refused tap does not start the 0.4 s again', 'asks', function () {
+        return resetTaps(env, BURST, { routes: [broken(env, 'app.js', swap(/\{ resetTapAt = now; return; \}/, 'return;'))] });
+      }, resetTapsOk);
+      await control('RESET: a copy whose link leaves a held key its repeats', 'held', function () {
+        return resetKeys(env, { routes: [broken(env, 'app.js', swap(/    tuneReset\.addEventListener\('keydown', function \(e\) \{\n[^\n]*\n    \}\);\n/, ''))] });
+      }, resetKeysOk);
+      await control('RESET: a copy whose link takes no press of a key at all', 'presses', function () {
+        return resetKeys(env, { routes: [broken(env, 'app.js', swap(/if \(e\.repeat && \(e\.key === 'Enter' \|\| e\.key === ' '\)\)/, "if (e.key === 'Enter' || e.key === ' ')"))] });
+      }, resetKeysOk);
       await control('RESET: a copy that leaves showTab at once for the tab already shown', null, function () {
         return resetSameTab(env, { routes: [broken(env, 'app.js', swap(/    if \(!found && tabBtns\.length\) id = tabBtns\[0\]\.dataset\.tab;\n/,
           "$&    for (i = 0; i < tabBtns.length; i++) if (tabBtns[i].dataset.tab === id && tabBtns[i].getAttribute('aria-selected') === 'true') return id;\n"))] });
       }, resetSameTabOk);
+      // (no pause asked of a tap: the second of two touches, made once the question is drawn, answers it)
       await control('RESET: a link that takes a double tap for its answer', 'gives', function () {
-        return reset(env, { open: { routes: [broken(env, 'index.html', before(function () {
-          // (the second click of a pair comes 0.5 s later by its own time and by the page's clock: the link reads both)
-          var now = performance.now.bind(performance), skew = 0;
-          performance.now = function () { return now() + skew; };
-          document.addEventListener('click', function (e) {
-            if (!(e.target && e.target.closest && e.target.closest('#tune-reset'))) return;
-            skew += 500;
-            Object.defineProperty(e, 'timeStamp', { value: e.timeStamp + skew });
-          }, true);
-        }))] } });
+        return reset(env, { open: { routes: [broken(env, 'app.js', swap(/  var RESET_DOUBLE_MS = 400;/, '  var RESET_DOUBLE_MS = 0;'))] } });
       }, resetOk);
       await control('RESET: a copy that puts Full Zen back too', 'kept', copy(function () {
         var el = document.getElementById('tune-reset'), armed = false;
