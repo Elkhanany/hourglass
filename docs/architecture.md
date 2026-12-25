@@ -376,20 +376,21 @@ own caps), for the tests and for the curious.
 
 The last thing in the Settings tab is a quiet link, "Reset look and sound".
 Its first tap asks for a second (a second tap sooner than 0.4 s, half of a
-double tap, is not an answer, and a tap that soon after the answer asks nothing
-new), and the question stands until another tab is shown, another sheet opens or Tune closes (to 1.27.0 it gave up after three
-seconds); the second sets the sand (with the material that follows it), the
-frame and its finish, the theme's card, layered sand, the background, the
-volume, the sand's sound, the ambience and its level and its fade before the
-end, the bowl (on), its rings and its level, the sand's level, Surround (off,
-with its water moving) and During a rest to their records' defaults (the
-custom sand's colour is kept, for its swatch; the six quick durations and Show
-when it ends are kept, as the durations are), saves once, and tells the
-engines only what differed, the look behind one cross-fade. Values that have
-no control any more are put back too: a fade of 1 or 10 minutes, water that
-stands still. Everything else is kept, Play in silent mode among it (how the
-phone treats the app: put back on, it could ring in a quiet room), and nothing
-is loaded again.
+double tap, is not an answer, and a tap that soon after the answer asks
+nothing new), and the question stands until another tab is shown, another
+sheet opens or Tune closes (to 1.27.0 it gave up after three seconds); the
+second sets the sand (with the material that follows it), the frame and its
+finish, the theme's card, layered sand, the background, the volume, the sand's
+sound, the ambience and its level and its fade before the end, the bowl (on),
+its rings and its level, the sand's level, Surround (off, with its water
+moving) and During a rest to their records' defaults (the custom sand's colour
+is kept, for its swatch; the six quick durations and Show when it ends are
+kept, as the durations are), saves once, and tells the engines only what
+differed, the look behind one cross-fade. Values that have no control any more
+are put back too: a fade of 1 or 10 minutes, water that stands still.
+Everything else is kept, Play in silent mode among it (how the phone treats
+the app: put back on, it could ring in a quiet room), and nothing is loaded
+again.
 
 The Sound tab holds, under the sand's sound cards, When time is up, one
 choice over three records (`endChoice`): Silent while the bowl is off

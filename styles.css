@@ -1143,8 +1143,9 @@ input[type="range"]::-moz-range-thumb {
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
 }
 
-/* Time: the six quick durations, as they stand under the glass; a touch sets one with the custom
-   duration's dial. Six across, each at least 44 px wide and tall; under 360 px, two rows of three. */
+/* Settings (the tab whose key is 'time', below Real motion and the other switches): the six quick
+   durations, as they stand under the glass; a touch sets one with the custom duration's dial. Six
+   across, each at least 44 px wide and tall; under 360 px, two rows of three. */
 .quick-pick { padding: 10px; border-radius: 20px; background: var(--raise); box-shadow: inset 0 0 0 1px var(--hair); }
 #quick { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
 #quick button {

@@ -6357,7 +6357,7 @@
     } }
   ];
   var engineBody = sheetEngine ? sheetEngine.querySelector('.engine-body') : null, engineOpen = null;
-  // back: how far Tune was scrolled when the version line was tapped; key: what the view said last (engineKey)
+  // back: how far the About sheet was scrolled when the version line was tapped; key: what the view said last (engineKey)
   var engine = { built: false, back: 0, key: '', boxes: {}, again: false };
   function buildEngine() {
     engine.built = true;

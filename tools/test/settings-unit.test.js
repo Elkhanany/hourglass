@@ -741,7 +741,7 @@ function shapeProblems(store) {
   return out;
 }
 var offeredIds = Object.keys(SHAPES).filter(function (id) { return SHAPES[id].offered; }), heldIds = Object.keys(SHAPES).filter(function (id) { return !SHAPES[id].offered; });
-// (until the Sound and Time tabs' keys this asked for the shape to be the last record; it is the 36th, after the finish, and the keys added since come after it)
+// (until the Sound and Settings tabs' keys this asked for the shape to be the last record; it is the 36th, after the finish, and the keys added since come after it)
 var sp = shapeProblems(S), shapeRec = S.RECORDS[35];
 check(sp.length === 0 && shapeRec.id === 'shape' && shapeRec.default === 'classic' && S.RECORDS[34].id === 'finish',
   'the shape: the 36th record, after the finish, \'classic\' by default; a save of 1.13.0 and one of 1.10.0 come up as the classic glass, every other setting as they give it; each offered shape (' + offeredIds.join(', ') +
@@ -880,7 +880,7 @@ var LOOSE = [
 check(LOOSE.every(function (t) { return !/too few/.test(t); }),
   '... and a store that checks the theme, the sand or the finish the loose way (the table\'s entry, inherited or not) is found out, each on every one of the names (control)', LOOSE.join('; '));
 
-/* ---- 4d. the Time tab: the quick durations and "Show when it ends" -------------------------- */
+/* ---- 4d. the Settings tab: the quick durations and "Show when it ends" ---------------------- */
 // Two records after the shape and the Sound tab's five (so the last two), in this order: `quick`, the six pills under the glass as six whole
 // minute counts of 1 to 99 joined by commas ("1,5,10,15,30,60" by default, today's six), and
 // `endsAt`, the switch that shows when the running glass ends (off by default). A save from before
@@ -932,7 +932,7 @@ function timeProblems(store) {
 }
 var tp = timeProblems(S);
 check(tp.length === 0 && S.quickOf(QUICK_DEFAULT).join() === '1,5,10,15,30,60',
-  'the Time tab: quick then endsAt, the 42nd and 43rd records, right after the shape and the Sound tab\'s five (\'' + QUICK_DEFAULT + '\' and false by default); a save of 1.13.0, 1.10.0 and 1.15.0 comes up with both defaults and every other setting as it gives it; ' +
+  'the Settings tab: quick then endsAt, the 42nd and 43rd records, right after the shape and the Sound tab\'s five (\'' + QUICK_DEFAULT + '\' and false by default); a save of 1.13.0, 1.10.0 and 1.15.0 comes up with both defaults and every other setting as it gives it; ' +
   QUICK_GOOD.length + ' good sets of six (two the same, all 99, in any order) kept as they are; ' + QUICK_BAD.length + ' bad ones (five, seven, a nought, 100, a fraction, 1e1, "01", letters, spaces, not a string ...) are the default six as a whole, and saved so',
   tp.slice(0, 4).join('; ') + (tp.length > 4 ? ' (' + tp.length + ' in all)' : ''));
 // controls: a store that keeps any string, one that keeps the good pills of a bad set (a deliberate difference from the rule: all or none), and one with the two the other way round
@@ -1043,7 +1043,7 @@ check(spdOff.length >= 3 && spdBefore.length >= 1 && spdNone.length >= 3 && spdW
   [spdOff.length, spdBefore.length, spdNone.length, spdWord.length, spdNoLine.length, spdAll.length].join(', ') + ' problems');
 
 /* ---- 4e. the background ------------------------------------------------------------------ */
-// One record after the Time tab's two, the last (the 44th): `background`, 'dark' by default (every
+// One record after the Settings tab's two, the last (the 44th): `background`, 'dark' by default (every
 // install looks as it always has), else 'light' or 'system' (Match phone: the device's own light or
 // dark setting). 'hours' (Daytime, to 1.27.0) in a save of a version before 4, or of none, comes up as 'system' with its
 // note due (`hintMatch` false); in a save of version 4 it is no value any more. A save from before it comes up dark, every other setting as

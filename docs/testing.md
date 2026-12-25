@@ -989,23 +989,21 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   ahead (a hidden page) at its time, ten calls what one makes, and the same
   end said again from a clock a few milliseconds off (the page's against the
   context's) sets nothing again wherever it falls. BIRDS: under
-  8 MB, never on the stage with Surround on (Around or Drift), fades τ 1.0 s in
-  and
-  0.5 s out then exactly 0, Pause closes their course, the Ambience slider
-  moves them, eleven phrases all different, the first and last 0.1 s of
-  every slot silent (both seams of the loop among them), none made before
-  the engine is ready and any made set playing once it is (84f5fe1's engine
-  as its control). BIRD-GATE: in 450 s never two phrases at once, each where
-  the plan puts it in its slot (within 0.1 s) and the heard slots 2, 3 or 4
-  apart, the gaps from start to start over five minutes no cycle (more than
-  four values, no period of 1 to 8 gaps; its control has every phrase 0.3 s
-  in, as before), the whole order the same again only at 429 s, two renders
-  the same samples. BIRD-LVL: the birds' 50 ms peak 12 ±
-  2 dB under the waters' median long-term level, centroid 1.5 to 6 kHz,
-  nothing above 7 kHz within 30 dB of the peak, the phrases made at
-  22.05 kHz and at 44.1 kHz alike within 1 dB below 7 kHz (nothing folded).
-  Every check has a control, a copy of the engine with one change that must
-  fail (`--measure` prints the levels only).
+  8 MB, never on the stage with Surround on (Around or Drift), fades τ 1.0 s
+  in and 0.5 s out then exactly 0, Pause closes their course, the Ambience
+  slider moves them, eleven phrases all different, the first and last 0.1 s of
+  every slot silent (both seams of the loop among them), none made before the
+  engine is ready and any made set playing once it is (84f5fe1's engine as its
+  control). BIRD-GATE: in 450 s never two phrases at once, each where the plan
+  puts it in its slot (within 0.1 s) and the heard slots 2, 3 or 4 apart, the
+  gaps from start to start over five minutes no cycle (more than four values,
+  no period of 1 to 8 gaps; its control has every phrase 0.3 s in, as before),
+  the whole order the same again only at 429 s, two renders the same samples.
+  BIRD-LVL: the birds' 50 ms peak 12 ± 2 dB under the waters' median long-term
+  level, centroid 1.5 to 6 kHz, nothing above 7 kHz within 30 dB of the peak,
+  the phrases made at 22.05 kHz and at 44.1 kHz alike within 1 dB below 7 kHz
+  (nothing folded). Every check has a control, a copy of the engine with one
+  change that must fail (`--measure` prints the levels only).
 - `app-*`: the app's own acceptance tests (permission, gestures, motion,
   re-timing, session, the existing flow), on the app as it ships
   (`app-motion` also has the classic sand heard before the start: nothing at
@@ -1584,17 +1582,16 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   in all, with controls that leave one as it was, and what it keeps, the
   custom sand's colour, Play in silent mode, the six quick durations and Show
   when it ends among it, with a control that puts silent mode back on and one
-  that puts
-  the quick durations and Show when it ends back; its first tap's question said
-  to a screen reader through a status drawn nowhere, still standing after 5 s
-  and given up by another tab, by the Settings tab's own button, by closing
-  Tune and by opening About; a double tap one tap, as the question and as the
-  answer, after which the link asks nothing new, also where the answer holds
-  the page for 0.5 s and the second of two real touches 220 ms apart is
-  handled late, by the haptic label of an iPhone too; a copy that does not
-  disarm as a tab is shown must fail, one that leaves the tab already shown
-  alone, one that asks again at the second half of an answer, and one that
-  takes the time a tap is handled for the time it was made), each
+  that puts the quick durations and Show when it ends back; its first tap's
+  question said to a screen reader through a status drawn nowhere, still
+  standing after 5 s and given up by another tab, by the Settings tab's own
+  button, by closing Tune and by opening About; a double tap one tap, as the
+  question and as the answer, after which the link asks nothing new, also
+  where the answer holds the page for 0.5 s and the second of two real touches
+  220 ms apart is handled late, by the haptic label of an iPhone too; a copy
+  that does not disarm as a tab is shown must fail, one that leaves the tab
+  already shown alone, one that asks again at the second half of an answer,
+  and one that takes the time a tap is handled for the time it was made), each
   tab taking a tap 3 px above and below what is drawn of it (`--only
   target`, at 393 x 852 and 320 x 568, its reach clear of the close button,
   the next tab and the rows), the focus kept in an open sheet by Tab and

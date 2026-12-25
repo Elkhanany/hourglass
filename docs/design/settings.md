@@ -130,8 +130,7 @@ The reset link puts the look and the sound back as a new install has them: a
 first tap asks, a second does it, and everything else is kept. The question
 stands until another tab is shown, another sheet opens or Tune closes (to
 1.27.0 it gave up after three seconds). It puts back what has no control any
-more too: a fade of 1 or 10
-minutes, and water that stands still.
+more too: a fade of 1 or 10 minutes, and water that stands still.
 
 **The screen** has no row. It is kept on while the sand runs and while the
 bowl is still to ring. `keepAwake`, the switch to 1.27.0, stays a record,

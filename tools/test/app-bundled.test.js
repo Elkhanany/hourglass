@@ -304,7 +304,7 @@ async function noteCase(env, routes, keys) {
     r = await bares(env, [[css, on]], routes);
     out.css = res('NOTE: ... and with the style sheet withheld, over the app that runs unstyled', said(r[0], NOT_STARTED, true), tell(r));
   }
-  if (wants(keys, 'web') || wants(keys, 'link') || wants(keys, 'asks')) {
+  if (wants(keys, 'web')) {
     r = await bares(env, [[script, {}], [app, {}], [css, {}], [script, { offline: true }], [app, { offline: true }]], routes);
     out.web = res('NOTE: without it the page says that it is updating, as ever: "' + UPDATING_ONLINE + '" with a connection (a script, app.js or the style sheet withheld), "' + UPDATING + '" without one',
       said(r[0], UPDATING_ONLINE) && said(r[1], UPDATING_ONLINE) && said(r[2], UPDATING_ONLINE, true) && said(r[3], UPDATING) && said(r[4], UPDATING), tell(r));
@@ -439,7 +439,7 @@ async function workerCase(env, routes, keys) {
     out.bundled = res('WORKER: with the native mode object the page registers no service worker, though it is served over http',
       a.loaded === 'complete' && a.scheme === 'http:' && a.urls.length === 0 && a.errors.length === 0, j(a));
   }
-  if (wants(keys, 'web') || wants(keys, 'link') || wants(keys, 'asks')) {
+  if (wants(keys, 'web')) {
     a = await registeredBy(env, null, routes); b = await registeredBy(env, DAMAGED, routes);
     out.web = res('WORKER: without it, and with an object that has one field wrong, the page registers ./sw.js once it has loaded, as ever',
       j(a.urls) === '["./sw.js"]' && j(b.urls) === '["./sw.js"]' && a.errors.length + b.errors.length === 0, j(a) + ' / ' + j(b));
@@ -627,7 +627,7 @@ async function settingsCase(env, routes, keys) {
     out.table = res('SETTINGS: each of the ' + r.n + ' damaged native mode objects of the table, with sound settings in it, puts nothing back; and the app started with one of them (its build a number) has its defaults',
       r.n > 40 && r.bad.length === 0 && defaults(d, null), r.bad.slice(0, 4).join(' | ') + ' ' + j(d));
   }
-  if (wants(keys, 'web') || wants(keys, 'link') || wants(keys, 'asks')) {
+  if (wants(keys, 'web')) {
     r = await restored(env, routes, null, null);
     var none = await restored(env, routes, NATIVE, null);
     out.web = res('SETTINGS: with no native mode object, and with one that holds no settings, nothing is put into the page\'s storage, and it starts with its defaults', defaults(r, null) && defaults(none, null), j(r) + ' / ' + j(none));
