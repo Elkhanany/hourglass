@@ -148,7 +148,7 @@ final class SmokeTests: XCTestCase {
         }
     }
 
-    /// Which sand ran: only Tune says it, at the foot of its Sand tab. Never a failure.
+    /// Which sand ran: only the About sheet says it, which opens from the foot of Tune's Settings tab. Never a failure.
     @MainActor
     private func logWhichSand(in app: XCUIApplication) {
         guard let tune = PageSeen(app).thing("Tune:") else {
@@ -156,6 +156,16 @@ final class SmokeTests: XCTestCase {
             return
         }
         tap(tune, in: app)
+        guard let settings = atRest("Settings", in: app) else {
+            log("sand: not told, the Settings tab was not found. The page showed " + PageSeen(app).description)
+            return
+        }
+        tap(settings, in: app)
+        guard let about = broughtIntoView("About", in: app) else {
+            log("sand: not told, the way to About was not found. The page showed " + PageSeen(app).description)
+            return
+        }
+        tap(about, in: app)
         let seen = watch(app, seconds: 30) { $0.says("each one simulated") }
         if seen.says("simulated on the graphics chip") {
             log("sand: Real sand")
@@ -164,6 +174,33 @@ final class SmokeTests: XCTestCase {
         } else {
             log("sand: not told. The page showed " + seen.description)
         }
+    }
+
+    /// The first thing whose label begins so, once it stands still (a sheet slides, a tab scrolls): up to 10 s.
+    @MainActor
+    private func atRest(_ beginning: String, in app: XCUIApplication) -> PageSeen.Thing? {
+        let end = Date().addingTimeInterval(10)
+        var last = PageSeen(app).thing(beginning)
+        while Date() < end {
+            Thread.sleep(forTimeInterval: 0.5)
+            let now = PageSeen(app).thing(beginning)
+            if let now = now, let last = last, now.frame == last.frame { return now }
+            last = now
+        }
+        return nil
+    }
+
+    /// The same, scrolled to: the open sheet is drawn up by a finger until the thing is on the screen, clear of its lower edge.
+    @MainActor
+    private func broughtIntoView(_ beginning: String, in app: XCUIApplication) -> PageSeen.Thing? {
+        for _ in 0..<8 {
+            guard let thing = atRest(beginning, in: app) else { return nil }
+            if thing.frame.midY < app.frame.maxY - 60 { return thing }
+            let low = app.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.88))
+            let high = app.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.72))
+            low.press(forDuration: 0.05, thenDragTo: high)
+        }
+        return nil
     }
 
     /// A picture kept in the result bundle, whether the test passes or not.
