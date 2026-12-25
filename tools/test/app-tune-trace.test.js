@@ -4,7 +4,8 @@
  * Every control of Tune (the four tabs, the reset link's two taps, the twelve cards of the awareness themes, the twenty sands and the
  * custom sand's colour well, Frame and its sixteen finishes, the two rows that unfold the awareness sands and frames, Layered sand, the six characters, the
  * volume, the six ambiences and their level, the fade before the end and its three lengths, the
- * Sand level, the completion bowl, its three Rings and the Bowl level, Sound in silent mode,
+ * row that unfolds the three levels (Balance), the Sand level, When time is up (Silent and its three
+ * rings) and the Bowl level, Sound in silent mode,
  * Headphones (Around, Drift, Off),
  * Real
  * motion, Full Zen, Breathing pace and its three patterns, Haptics, the six quick durations with the
@@ -29,7 +30,7 @@
  * tab from the page): what getting there logs is kept out of the control's entry, and must be
  * what the kept trace has for a tap on that tab (or on the Tune button, after a reload) and
  * nothing more.
- * The controls of this check: a copy of app.js whose completion bowl tells the sound engine
+ * The controls of this check: a copy of app.js whose "When time is up" tells the sound engine
  * before it saves, and whose Haptics switch no longer buzzes, must fail at those two; a copy
  * of the page with one switch more must be found to have a control nothing drives; and a copy
  * whose tabs tell the sound engine something as they are shown must be found out on the way
@@ -108,13 +109,13 @@ function first(list, name) { return (list || []).filter(function (e) { return e[
 
     // what the trace sees: the places where the order matters most
     var vol = byName(kept, 'volume: 30'), muted = byName(kept, 'volume: 55, while muted'), hOn = byName(kept, 'haptics: on'), hOff = byName(kept, 'haptics: off');
-    var chime = byName(kept, 'completion bowl: on'), tiltOn = byName(kept, 'real motion: on'), mat = byName(kept, 'sand: lapis'), fin = byName(kept, 'finish: gold'), walnut = byName(kept, 'finish: walnut'), well = byName(kept, 'sand: custom, a colour of its own (the well, let go)'), shaped = byName(kept, 'shape: delta, used');
+    var chime = byName(kept, 'when time is up: once, after silent'), tiltOn = byName(kept, 'real motion: on'), mat = byName(kept, 'sand: lapis'), fin = byName(kept, 'finish: gold'), walnut = byName(kept, 'finish: walnut'), well = byName(kept, 'sand: custom, a colour of its own (the well, let go)'), shaped = byName(kept, 'shape: delta, used');
     var lay = byName(kept, 'layered sand: on');
     s.check('the kept trace sees: the volume told to the sound engine before it is saved, and un-muting inside it',
             names(vol.now).join() === 'audio.setVolume,save' && first(vol.now, 'save')[1].volume === 0.3 &&
             names(muted.now).join() === 'audio.setVolume,save,audio.setMuted,save' && muted.now[1][1].muted === false && muted.now[1][1].volume === 0.55,
             JSON.stringify(vol.now) + ' ' + JSON.stringify(muted.now));
-    s.check('... a switch: saved, then the engine, then one buzz of the sheet; Haptics its own buzz (12) first, and none when it is turned off',
+    s.check('... a choice (When time is up, from Silent to Once): saved once, then the engine, the bowl heard, then one buzz; Haptics its own buzz (12) first, and none when it is turned off',
             names(chime.now).join() === 'audio.unlock,save,audio.setChimeEnabled,audio.chime,buzz' && chime.now[4][1] === 8 &&
             JSON.stringify(hOn.now.slice(-2)) === '[["buzz",12],["buzz",8]]' && names(hOff.now).indexOf('buzz') < 0,
             JSON.stringify(chime.now) + ' ' + JSON.stringify(hOn.now) + ' ' + JSON.stringify(hOff.now));
@@ -134,7 +135,7 @@ function first(list, name) { return (list || []).filter(function (e) { return e[
             trace.CONTROLS.every(function (n) { return !/real sand/i.test(n); }),
             JSON.stringify(shaped.now) + ' ' + trace.CONTROLS.filter(function (n) { return /real sand/i.test(n); }).join());
 
-    // the reset link, tapped where the sand, the volume, the ambience level, the Sound tab's four (the Sand level, the Bowl level, Rings and the fade) and the background
+    // the reset link, tapped where the sand, the volume, the ambience level, the Sound tab's four (the Sand level, the Bowl level, how often the bowl rings and the fade) and the background
     // (light, by the moon button: 1.19.0) differ from the defaults: one save of what it put back, the renderer and the sound engine told, the look behind the cross-fade
     var reset = byName(kept, 'the look and sound put back: the second tap'), resetSave = first(reset && reset.now, 'save');
     s.check('... the reset link\'s second tap, after the look and the sound were changed: one save that puts back the sand, the volume, the ambience level, the Sand and Bowl levels, Rings, the fade and the background (dark), the renderer told the dark look at once and the glass drawn at the fade\'s start (1.21.0), the sound engine each of the four levels, its buzz (12), and the look set behind the cross-fade',
@@ -145,16 +146,16 @@ function first(list, name) { return (list || []).filter(function (e) { return e[
     /* ---- control: a copy that changes the order in two handlers, and has a switch more in Tune ---- */
     var ENDS = '<input id="opt-ends" class="switch" type="checkbox" role="switch">';
     var dir = trace.patched(env.root, [
-      ['    settings.chime = e.target.checked; save();\n    audio.setChimeEnabled(settings.chime);\n', '    settings.chime = e.target.checked;\n    audio.setChimeEnabled(settings.chime); save();\n'],
+      ['      save();\n      if (settings.chime !== chimeWas) audio.setChimeEnabled(settings.chime);\n', '      if (settings.chime !== chimeWas) audio.setChimeEnabled(settings.chime);\n      save();\n'],
       ['    settings.haptics = e.target.checked; save();\n    buzz(12);\n', '    settings.haptics = e.target.checked; save();\n'],
       [ENDS, ENDS + '<input id="opt-extra" class="switch" type="checkbox" role="switch">', 'index.html']
     ]);
     var envC = await H.start({ root: dir, port: env.port + 1 }), c;
-    var ONLY = ['open Tune', 'completion bowl: off', 'completion bowl: on', 'haptics: off', 'haptics: on', 'full Zen: on'];
+    var ONLY = ['open Tune', 'when time is up: silent', 'when time is up: once, after silent', 'haptics: off', 'haptics: on', 'full Zen: on'];
     try { c = await trace.tune(envC, ONLY); } finally { await envC.close(); }
     var failed = ONLY.filter(function (n) { return trace.differ(byName(kept, n), byName(c, n)).length > 0; });
-    s.check('CONTROL: a copy of app.js whose completion bowl tells the sound engine before it saves, and whose Haptics switch has lost its buzz, fails at those (and only there)',
-            failed.join() === 'completion bowl: off,completion bowl: on,haptics: on', failed.join());
+    s.check('CONTROL: a copy of app.js whose "When time is up" tells the sound engine before it saves, and whose Haptics switch has lost its buzz, fails at those (and only there)',
+            failed.join() === 'when time is up: silent,when time is up: once, after silent,haptics: on', failed.join());
     s.check('CONTROL: a copy of the page with one switch more in Tune is found to have a control that no line drives',
             c.undriven.indexOf('#opt-extra') >= 0 && c.undriven.length === mine.undriven.length + 1, c.undriven.join(', ') || 'none found');
     s.check('CONTROL: ... and in that copy the way to those controls is still a plain tap on their tabs (' + c.reaches.length + ' steps)',
