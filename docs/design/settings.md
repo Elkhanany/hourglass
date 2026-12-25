@@ -128,9 +128,9 @@ newer release waits, the link itself says so ("About · update 1.28.1 ready").
 
 The reset link puts the look and the sound back as a new install has them: a
 first tap asks, a second does it, and everything else is kept. The question
-stands until another tab is shown, another sheet opens or Tune closes. (To
-1.27.0 it gave up after three seconds, which is short for whoever listens to
-the page.) It puts back what has no control any more too: a fade of 1 or 10
+stands until another tab is shown, another sheet opens or Tune closes (to
+1.27.0 it gave up after three seconds). It puts back what has no control any
+more too: a fade of 1 or 10
 minutes, and water that stands still.
 
 **The screen** has no row. It is kept on while the sand runs and while the

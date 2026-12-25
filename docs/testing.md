@@ -1577,7 +1577,7 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   at boot, the reset link (what it puts back, the sand, the frame and its
   finish among it, the Sand and Bowl levels, When time is up, the fade before
   the end, Surround (off, its water moving) and During a rest, seventeen things
-  in all, each with a control that leaves it as it was, and what it keeps, the
+  in all, with controls that leave one as it was, and what it keeps, the
   custom sand's colour, Play in silent mode, the six quick durations and Show
   when it ends among it, with a control that puts silent mode back on and one
   that puts
