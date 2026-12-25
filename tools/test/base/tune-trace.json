@@ -1,5 +1,5 @@
 {
-  "from": "498f877ae3a6a9e63384845685856f70a2cd8428",
+  "from": "06f848b60f32a5dd971578fcfcdc26aa1b6419e9",
   "what": "What every control that changes a setting saves, calls on the engines and buzzes, in order: in its own tap (now) and after it (later) (tools/test/lib/trace.js)",
   "controls": [
     {
@@ -29,7 +29,7 @@
       "later": []
     },
     {
-      "name": "tab: time",
+      "name": "tab: settings",
       "now": [
         ["audio.unlock"],
         ["save",{"tuneTab":"time"}],
@@ -434,7 +434,7 @@
       ]
     },
     {
-      "name": "frame: off",
+      "name": "frame: none",
       "now": [
         ["audio.unlock"],
         ["save",{"frame":false}],
@@ -445,13 +445,14 @@
       ]
     },
     {
-      "name": "frame: on",
+      "name": "frame: walnut, from none",
       "now": [
         ["audio.unlock"],
         ["save",{"frame":true}],
         ["buzz",8]
       ],
       "later": [
+        ["renderer.setTheme","sahara"],
         ["renderer.setFrame",true]
       ]
     },
@@ -650,19 +651,10 @@
       "later": []
     },
     {
-      "name": "background: device",
+      "name": "background: match phone",
       "now": [
         ["audio.unlock"],
         ["save",{"background":"system"}],
-        ["buzz",8]
-      ],
-      "later": []
-    },
-    {
-      "name": "background: daytime",
-      "now": [
-        ["audio.unlock"],
-        ["save",{"background":"hours"}],
         ["buzz",8]
       ],
       "later": []
@@ -774,6 +766,13 @@
       "later": []
     },
     {
+      "name": "balance: unfolded",
+      "now": [
+        ["audio.unlock"]
+      ],
+      "later": []
+    },
+    {
       "name": "sand level: 40",
       "now": [
         ["save",{"sandLevel":0.4}],
@@ -877,33 +876,6 @@
       "later": []
     },
     {
-      "name": "fade out before the end: the last minute",
-      "now": [
-        ["audio.unlock"],
-        ["save",{"ambFade":60000}],
-        ["buzz",8]
-      ],
-      "later": []
-    },
-    {
-      "name": "fade out before the end: the last 10 minutes",
-      "now": [
-        ["audio.unlock"],
-        ["save",{"ambFade":600000}],
-        ["buzz",8]
-      ],
-      "later": []
-    },
-    {
-      "name": "fade out before the end: the last 5 minutes",
-      "now": [
-        ["audio.unlock"],
-        ["save",{"ambFade":300000}],
-        ["buzz",8]
-      ],
-      "later": []
-    },
-    {
       "name": "fade out before the end: off",
       "now": [
         ["audio.unlock"],
@@ -932,7 +904,7 @@
       "later": []
     },
     {
-      "name": "completion bowl: off",
+      "name": "when time is up: silent",
       "now": [
         ["audio.unlock"],
         ["save",{"chime":false}],
@@ -942,7 +914,7 @@
       "later": []
     },
     {
-      "name": "completion bowl: on",
+      "name": "when time is up: once, after silent",
       "now": [
         ["audio.unlock"],
         ["save",{"chime":true}],
@@ -953,7 +925,7 @@
       "later": []
     },
     {
-      "name": "rings: until a tap",
+      "name": "when time is up: until a tap",
       "now": [
         ["audio.unlock"],
         ["save",{"bowlRings":"tap"}],
@@ -962,19 +934,20 @@
       "later": []
     },
     {
-      "name": "rings: once",
+      "name": "bowl level: 0",
       "now": [
-        ["audio.unlock"],
-        ["save",{"bowlRings":"once"}],
-        ["buzz",8]
+        ["save",{"bowlLevel":0}],
+        ["audio.setBowlLevel",0]
       ],
       "later": []
     },
     {
-      "name": "rings: three times",
+      "name": "when time is up: 3 times, the bowl back at its level",
       "now": [
         ["audio.unlock"],
-        ["save",{"bowlRings":"three"}],
+        ["save",{"bowlLevel":1,"bowlRings":"three"}],
+        ["audio.setBowlLevel",1],
+        ["audio.chime",0],
         ["buzz",8]
       ],
       "later": []
@@ -988,7 +961,7 @@
       "later": []
     },
     {
-      "name": "sound in silent mode: off",
+      "name": "play in silent mode: off",
       "now": [
         ["audio.unlock"],
         ["save",{"silentRing":false}],
@@ -998,7 +971,7 @@
       "later": []
     },
     {
-      "name": "sound in silent mode: on",
+      "name": "play in silent mode: on",
       "now": [
         ["audio.unlock"],
         ["save",{"silentRing":true}],
@@ -1008,29 +981,18 @@
       "later": []
     },
     {
-      "name": "headphones: around (from off, the glass arrives)",
+      "name": "surround for headphones: on",
       "now": [
         ["audio.unlock"],
-        ["save",{"spatial":true,"spatialDrift":false}],
-        ["audio.setDrift",false],
+        ["save",{"spatial":true}],
+        ["audio.setDrift",true],
         ["audio.setSpatial",true,{"arrive":true}],
         ["buzz",8]
       ],
       "later": []
     },
     {
-      "name": "headphones: drift",
-      "now": [
-        ["audio.unlock"],
-        ["save",{"spatialDrift":true}],
-        ["audio.setDrift",true],
-        ["audio.setSpatial",true,{"arrive":false}],
-        ["buzz",8]
-      ],
-      "later": []
-    },
-    {
-      "name": "headphones: off (drift kept)",
+      "name": "surround for headphones: off",
       "now": [
         ["audio.unlock"],
         ["save",{"spatial":false}],
@@ -1041,7 +1003,7 @@
       "later": []
     },
     {
-      "name": "at rest: birds",
+      "name": "during a rest: birds",
       "now": [
         ["audio.unlock"],
         ["save",{"restSound":"birds"}],
@@ -1053,7 +1015,7 @@
       "later": []
     },
     {
-      "name": "at rest: softer",
+      "name": "during a rest: softer",
       "now": [
         ["audio.unlock"],
         ["save",{"restSound":"soft"}],
@@ -1179,24 +1141,6 @@
       "later": []
     },
     {
-      "name": "keep screen awake: off",
-      "now": [
-        ["audio.unlock"],
-        ["save",{"keepAwake":false}],
-        ["buzz",8]
-      ],
-      "later": []
-    },
-    {
-      "name": "keep screen awake: on",
-      "now": [
-        ["audio.unlock"],
-        ["save",{"keepAwake":true}],
-        ["buzz",8]
-      ],
-      "later": []
-    },
-    {
       "name": "real motion: on",
       "now": [
         ["audio.unlock"],
@@ -1300,15 +1244,20 @@
       "later": []
     },
     {
-      "name": "sand, by the chip in the top bar: the next one",
+      "name": "Tune closed, for the name in the top bar",
+      "now": [
+        ["audio.unlock"]
+      ],
+      "later": []
+    },
+    {
+      "name": "the sand's name in the top bar: Tune, at the sands",
       "now": [
         ["audio.unlock"],
-        ["save",{"theme":"volcanic","sand":"volcanic"}],
+        ["save",{"tuneTab":"sand"}],
         ["buzz",8]
       ],
-      "later": [
-        ["renderer.setLook",{"sand":"volcanic","material":"sahara"}]
-      ]
+      "later": []
     },
     {
       "name": "duration: 10 minutes (a pill)",
@@ -1430,7 +1379,7 @@
         ["renderer.prepareSun"],
         ["renderer.layout"],
         ["save",{}],
-        ["renderer.setLook",{"sand":"volcanic","material":"sahara"}],
+        ["renderer.setTheme","sahara"],
         ["remove","hourglass.session.v1"]
       ]
     },
@@ -1485,192 +1434,12 @@
         ["renderer.prepareSun"],
         ["renderer.layout"],
         ["save",{}],
-        ["renderer.setLook",{"sand":"volcanic","material":"sahara"}],
+        ["renderer.setTheme","sahara"],
         ["remove","hourglass.session.v1"]
       ]
     },
     {
-      "name": "grain: fine",
-      "now": [
-        ["audio.unlock"],
-        ["save",{"grain":1}],
-        ["buzz",8],
-        ["remove","hourglass.session.v1"]
-      ],
-      "later": [
-        ["(the page is loaded again)"],
-        ["get","hourglass.settings.v1"],
-        ["get","hourglass.settings.v1"],
-        ["Sim.setPace",1.414214],
-        ["new Sim",{"scale":1.527351,"seed":"(a seed)"}],
-        ["new Renderer"],
-        ["renderer.setFrame",true],
-        ["renderer.setSandLight","sunlit"],
-        ["sim.setLayers",false],
-        ["renderer.setLayers",false],
-        ["new Audio"],
-        ["audio.volume =",0.55],
-        ["audio.muted =",false],
-        ["audio.character =","asmr"],
-        ["audio.chimeEnabled =",true],
-        ["audio.ambience =","none"],
-        ["audio.ambLevel =",0.7],
-        ["audio.setRestSound","soft"],
-        ["audio.setDrift",true],
-        ["new Motion",{"sign":0}],
-        ["get","hourglass.openNow"],
-        ["sim.reset",17947],
-        ["get","hourglass.session.v1"],
-        ["audio.setCracked","intact"],
-        ["save",{}],
-        ["audio.setMuted",false],
-        ["save",{}],
-        ["audio.setCharacter","asmr"],
-        ["renderer.setPaper",true],
-        ["renderer.setSandLight","sunlit"],
-        ["renderer.prepareSun"],
-        ["renderer.layout"],
-        ["save",{}],
-        ["renderer.setLook",{"sand":"volcanic","material":"sahara"}],
-        ["remove","hourglass.session.v1"]
-      ]
-    },
-    {
-      "name": "grain: finest",
-      "now": [
-        ["audio.unlock"],
-        ["save",{"grain":2}],
-        ["buzz",8],
-        ["remove","hourglass.session.v1"]
-      ],
-      "later": [
-        ["(the page is loaded again)"],
-        ["get","hourglass.settings.v1"],
-        ["get","hourglass.settings.v1"],
-        ["Sim.setPace",2],
-        ["new Sim",{"scale":2.16,"seed":"(a seed)"}],
-        ["new Renderer"],
-        ["renderer.setFrame",true],
-        ["renderer.setSandLight","sunlit"],
-        ["sim.setLayers",false],
-        ["renderer.setLayers",false],
-        ["new Audio"],
-        ["audio.volume =",0.55],
-        ["audio.muted =",false],
-        ["audio.character =","asmr"],
-        ["audio.chimeEnabled =",true],
-        ["audio.ambience =","none"],
-        ["audio.ambLevel =",0.7],
-        ["audio.setRestSound","soft"],
-        ["audio.setDrift",true],
-        ["new Motion",{"sign":0}],
-        ["get","hourglass.openNow"],
-        ["sim.reset",35856],
-        ["get","hourglass.session.v1"],
-        ["audio.setCracked","intact"],
-        ["save",{}],
-        ["audio.setMuted",false],
-        ["save",{}],
-        ["audio.setCharacter","asmr"],
-        ["renderer.setPaper",true],
-        ["renderer.setSandLight","sunlit"],
-        ["renderer.prepareSun"],
-        ["renderer.layout"],
-        ["save",{}],
-        ["renderer.setLook",{"sand":"volcanic","material":"sahara"}],
-        ["remove","hourglass.session.v1"]
-      ]
-    },
-    {
-      "name": "grain: classic",
-      "now": [
-        ["audio.unlock"],
-        ["save",{"grain":0}],
-        ["buzz",8],
-        ["remove","hourglass.session.v1"]
-      ],
-      "later": [
-        ["(the page is loaded again)"],
-        ["get","hourglass.settings.v1"],
-        ["get","hourglass.settings.v1"],
-        ["new Sim",{"scale":1.08,"seed":"(a seed)"}],
-        ["new Renderer"],
-        ["renderer.setFrame",true],
-        ["renderer.setSandLight","sunlit"],
-        ["sim.setLayers",false],
-        ["renderer.setLayers",false],
-        ["new Audio"],
-        ["audio.volume =",0.55],
-        ["audio.muted =",false],
-        ["audio.character =","asmr"],
-        ["audio.chimeEnabled =",true],
-        ["audio.ambience =","none"],
-        ["audio.ambLevel =",0.7],
-        ["audio.setRestSound","soft"],
-        ["audio.setDrift",true],
-        ["new Motion",{"sign":0}],
-        ["get","hourglass.openNow"],
-        ["sim.reset",8948],
-        ["get","hourglass.session.v1"],
-        ["audio.setCracked","intact"],
-        ["save",{}],
-        ["audio.setMuted",false],
-        ["save",{}],
-        ["audio.setCharacter","asmr"],
-        ["renderer.setPaper",true],
-        ["renderer.setSandLight","sunlit"],
-        ["renderer.prepareSun"],
-        ["renderer.layout"],
-        ["save",{}],
-        ["renderer.setLook",{"sand":"volcanic","material":"sahara"}],
-        ["remove","hourglass.session.v1"]
-      ]
-    },
-    {
-      "name": "light: soft",
-      "now": [
-        ["audio.unlock"],
-        ["save",{"sandLight":"soft"}],
-        ["renderer.setSandLight","soft"],
-        ["buzz",8]
-      ],
-      "later": []
-    },
-    {
-      "name": "light: sunlit",
-      "now": [
-        ["audio.unlock"],
-        ["save",{"sandLight":"sunlit"}],
-        ["renderer.setSandLight","sunlit"],
-        ["buzz",8]
-      ],
-      "later": []
-    },
-    {
-      "name": "sand engine: the view opened (the version line)",
-      "now": [
-        ["audio.unlock"],
-        ["buzz",8]
-      ],
-      "later": []
-    },
-    {
-      "name": "sand engine: the view closed, Tune again",
-      "now": [
-        ["audio.unlock"]
-      ],
-      "later": []
-    },
-    {
-      "name": "about and licences: the sheet opened",
-      "now": [
-        ["audio.unlock"],
-        ["buzz",8]
-      ],
-      "later": []
-    },
-    {
-      "name": "about and licences: the sheet closed, Tune again",
+      "name": "Tune closed",
       "now": [
         ["audio.unlock"]
       ],
@@ -1692,7 +1461,7 @@
       "later": []
     },
     {
-      "name": "the look and sound put back: the first tap",
+      "name": "about: the sheet opened",
       "now": [
         ["audio.unlock"],
         ["buzz",8]
@@ -1700,7 +1469,48 @@
       "later": []
     },
     {
-      "name": "the look and sound put back: the second tap",
+      "name": "sand engine: the view opened (the version line)",
+      "now": [
+        ["audio.unlock"],
+        ["buzz",8]
+      ],
+      "later": []
+    },
+    {
+      "name": "sand engine: the view closed, About again",
+      "now": [
+        ["audio.unlock"]
+      ],
+      "later": []
+    },
+    {
+      "name": "about: the sheet closed, Tune again",
+      "now": [
+        ["audio.unlock"]
+      ],
+      "later": []
+    },
+    {
+      "name": "sand: volcanic, for the reset to put back",
+      "now": [
+        ["audio.unlock"],
+        ["save",{"theme":"volcanic","sand":"volcanic"}],
+        ["buzz",8]
+      ],
+      "later": [
+        ["renderer.setLook",{"sand":"volcanic","material":"sahara"}]
+      ]
+    },
+    {
+      "name": "the look and sound reset: the first tap",
+      "now": [
+        ["audio.unlock"],
+        ["buzz",8]
+      ],
+      "later": []
+    },
+    {
+      "name": "the look and sound reset: the second tap",
       "now": [
         ["audio.unlock"],
         ["save",{"theme":"sahara","volume":0.8,"ambienceLevel":0.5,"sand":"sahara","sandLevel":1,"bowlLevel":1,"bowlRings":"once","ambFade":0,"background":"dark"}],
@@ -1717,5 +1527,5 @@
       ]
     }
   ],
-  "saved": "{\"theme\":\"sahara\",\"character\":\"asmr\",\"volume\":0.8,\"muted\":false,\"chime\":true,\"tilt\":false,\"zenFull\":false,\"haptics\":true,\"keepAwake\":true,\"frame\":true,\"layers\":false,\"ambience\":\"none\",\"ambienceLevel\":0.5,\"breath\":false,\"breathPattern\":\"calm\",\"durationMs\":600000,\"restMs\":0,\"rounds\":1,\"motionSign\":0,\"mendNotes\":0,\"hintCrack\":false,\"hintZen\":0,\"grain\":0,\"hintMotion\":0,\"realSand\":false,\"realSandFails\":0,\"realSandWhy\":\"\",\"realSandNa\":\"\",\"realSandNaAt\":0,\"realSandBuild\":\"12\",\"v\":3,\"tuneTab\":\"time\",\"sand\":\"sahara\",\"sandColor\":\"330.6,0.447,0.553\",\"finish\":\"walnut\",\"shape\":\"classic\",\"sandLevel\":1,\"bowlLevel\":1,\"bowlRings\":\"once\",\"ambFade\":0,\"silentRing\":true,\"quick\":\"2,5,10,15,30,60\",\"endsAt\":false,\"background\":\"dark\",\"sandLight\":\"sunlit\",\"spatial\":false,\"spatialDrift\":true,\"longMs\":0,\"restSound\":\"soft\",\"pattern\":\"\",\"hintTips\":true,\"aware\":\"none\"}"
+  "saved": "{\"theme\":\"sahara\",\"character\":\"asmr\",\"volume\":0.8,\"muted\":false,\"chime\":true,\"tilt\":false,\"zenFull\":false,\"haptics\":true,\"keepAwake\":true,\"frame\":true,\"layers\":false,\"ambience\":\"none\",\"ambienceLevel\":0.5,\"breath\":false,\"breathPattern\":\"calm\",\"durationMs\":600000,\"restMs\":0,\"rounds\":1,\"motionSign\":0,\"mendNotes\":0,\"hintCrack\":false,\"hintZen\":0,\"grain\":0,\"hintMotion\":0,\"realSand\":false,\"realSandFails\":0,\"realSandWhy\":\"\",\"realSandNa\":\"\",\"realSandNaAt\":0,\"realSandBuild\":\"12\",\"v\":4,\"tuneTab\":\"time\",\"sand\":\"sahara\",\"sandColor\":\"330.6,0.447,0.553\",\"finish\":\"walnut\",\"shape\":\"classic\",\"sandLevel\":1,\"bowlLevel\":1,\"bowlRings\":\"once\",\"ambFade\":0,\"silentRing\":true,\"quick\":\"2,5,10,15,30,60\",\"endsAt\":false,\"background\":\"dark\",\"sandLight\":\"sunlit\",\"spatial\":false,\"spatialDrift\":true,\"longMs\":0,\"restSound\":\"soft\",\"pattern\":\"\",\"hintTips\":true,\"aware\":\"none\",\"hintMatch\":true,\"hintAwake\":false}"
 }

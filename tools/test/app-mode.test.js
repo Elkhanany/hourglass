@@ -1,22 +1,25 @@
 /*
  * Light and dark, the Zen button and the double-click (1.19.0).
  *
- *   CHOICES   each of the four backgrounds saved (dark, light, system, hours) comes up in its look:
+ *   CHOICES   each of the three backgrounds saved (dark, light, system) comes up in its look:
  *             the page's data-look, its theme-color and color-scheme, the renderer's shading, the
  *             moon button's state and name, the Tune row's choice
  *   TUNE      a choice in Tune's Glass tab changes the look and is saved; nothing is built again
  *             (the same Sim and Renderer, the glass not swapped out, no reset)
  *   BUTTON    the moon button turns to the other look and back, saved as a choice of its own
- *             ('light', 'dark'), also from 'system' and from 'hours'; a reload keeps it
+ *             ('light', 'dark'), also from 'system' (Match phone), which it leaves; a reload keeps it
  *   OLD       a save from before the background (1.18.0's) comes up dark and saves 'dark'
- *   RESET     "Put the look and sound back as they came" puts the background back to dark
+ *   RESET     "Reset look and sound" puts the background back to dark
  *   FIRST     the first frame the browser paints is in the look of each choice (a control: the
- *             page without its early script opens a light choice on a dark frame)
+ *             page without its early script opens a light choice on a dark frame); so is the first
+ *             launch of a save of 1.27.0 with Daytime ('hours'), as the browser is set (a control: an
+ *             early script that no longer knows the word)
  *   SYSTEM    'system' follows the browser's colour scheme, emulated light and dark, also when it
- *             changes while the app is open (a control: without the listener it does not)
- *   HOURS     'hours' by the device's clock on both sides of 7:00 and of 19:00; carried across each
- *             while open, and across a return from the background (controls: without the timer,
- *             without the return)
+ *             changes while the app is open (a control: without the listener it does not), and when it
+ *             changed with no event while the app was away (a control: without the look on return)
+ *   UPGRADE   a save of 1.27.0 with Daytime: Match phone chosen and saved, and the note that says so
+ *             once: not at the next launch, not while the page is hidden, never after a choice made
+ *             by hand, and after a rest's own note (controls: a copy without each of these)
  *   RUNNING   a running glass keeps its exact time across changes of look
  *   CONTRAST  every text of the page, the bars, the four tabs of Tune and the dial sheet: its colour
  *             against its ground (computed styles), 4.5 to 1 at least in both looks, the third ink
@@ -34,7 +37,7 @@
  *             a control without the light shading fails each
  *   PALE      Moonstone, and a pale custom sand, stand out of the paper in the light look
  *   LAYOUT    Tune's Background row and the dial sheet in the light look at 393 x 852 and
- *             320 x 568: the four choices fit, the line under them shows whole
+ *             320 x 568: the three choices fit, one row, a finger tall
  *   ZEN       the Zen button is named for the window, with the corner icon (not the moon), and not
  *             pressed; in Zen the same button is pressed and "Leave Zen" (a control: an app that
  *             leaves its name alone)
@@ -103,9 +106,6 @@ function opn(env, o) {
 }
 
 var KEY = 'hourglass.settings.v1';
-// Daytime is by the device's own clock, never UTC's: its cases open in a zone nine hours from UTC
-// (no summer time), where the UTC hour is on the other side of 7:00 and 19:00 at noon and at 18:00
-var ZONE = 'Asia/Tokyo';
 var SHOTS = process.env.HOURGLASS_SHOTS || '';
 var PAPER = '#f3f0ea', NIGHT = '#0b0c0e';
 
@@ -117,21 +117,6 @@ function routed(env, file, change) {
   return { url: function (u) { return u.origin === origin && (u.pathname === '/' + file || (file === 'index.html' && u.pathname === '/')); }, handler: function (route) {
     route.fulfill({ status: 200, contentType: /\.css$/.test(file) ? 'text/css' : (/\.html$/.test(file) ? 'text/html' : 'text/javascript'), body: out });
   } };
-}
-
-/* ---- the clock: `new Date()` at a given time of day (Date.now and timers untouched) -------- */
-function fakeClock(a) {
-  var Real = Date, off = 0;
-  function at(h, m, s) { var r = new Real(); return new Real(r.getFullYear(), r.getMonth(), r.getDate(), h, m, s).getTime() - r.getTime(); }
-  window.__setClock = function (h, m, s) { off = at(h, m, s); };
-  window.__setClock(a[0], a[1], a[2]);
-  function D() {
-    if (!arguments.length) return new Real(Real.now() + off);
-    var args = [null].concat(Array.prototype.slice.call(arguments));
-    return new (Function.prototype.bind.apply(Real, args))();
-  }
-  D.prototype = Real.prototype; D.now = Real.now; D.UTC = Real.UTC; D.parse = Real.parse;
-  window.Date = D;
 }
 
 /* ---- the first frame: what the page is painted in, at the first frame it is drawn ---------- */
@@ -296,15 +281,15 @@ async function outline(t) {
 /* ---- the suite ------------------------------------------------------------------------- */
 async function choices(s, env) {
   var rows = [];
-  for (var c of ['dark', 'light', 'system', 'hours']) {
-    var t = await opn(env, { storage: { background: c }, timezoneId: ZONE, init: fakeClock, initArg: [12, 0, 0] });
+  for (var c of ['dark', 'light', 'system']) {
+    var t = await opn(env, { storage: { background: c } });
     await sleep(500);
     var l = await lookOf(t);
-    var want = c === 'dark' ? 'dark' : 'light';          // (system: the browser's scheme, light here; hours: noon)
+    var want = c === 'dark' ? 'dark' : 'light';          // (system: the browser's scheme, light here)
     rows.push(c + ' ' + (lookIs(l, want, c) ? 'ok' : said(l)));
     await t.close();
   }
-  s.check('CHOICES: each of the four saved comes up in its look (dark; light; system in a light browser; hours at noon), the page, its metas, the renderer, the moon button (sun shown in light) and the Tune row as one',
+  s.check('CHOICES: each of the three saved comes up in its look (dark; light; system in a light browser), the page, its metas, the renderer, the moon button (sun shown in light) and the Tune row as one',
     rows.every(function (r) { return / ok$/.test(r); }), rows.join('; '));
 }
 
@@ -313,7 +298,7 @@ async function tuneRow(s, env) {
   await sleep(600);
   await t.eval(function () { var W = window.Hourglass; window.__ids = { sim: W.sim, renderer: W.renderer }; window.__resets = 0; var r0 = W.sim.reset; W.sim.reset = function () { window.__resets++; return r0.apply(this, arguments); }; });
   var seen = [];
-  for (var c of ['light', 'system', 'hours', 'dark']) {
+  for (var c of ['system', 'dark', 'light', 'dark']) {
     await tune.tap(t, '#looks [data-look="' + c + '"]');
     await sleep(150);
     var l = await lookOf(t), quiet = await t.eval(function () {
@@ -323,10 +308,12 @@ async function tuneRow(s, env) {
     });
     seen.push(c + ':' + l.look + (quiet ? '' : ' REBUILT') + (l.saved === c ? '' : ' saved ' + l.saved));
   }
-  var note = await t.eval(function () { var n = document.getElementById('look-note'), r = n.getBoundingClientRect(); return { text: n.textContent, h: r.height }; });
-  s.check('TUNE: Dark, Light, Device and Daytime in the Glass tab change the look (one cross-fade of the page, FADE) and are saved; nothing is built again, the glass is not swapped out',
-    seen.join() === 'light:light,system:light,hours:' + (new Date().getHours() >= 7 && new Date().getHours() < 19 ? 'light' : 'dark') + ',dark:dark', seen.join(', '));
-  s.check('TUNE: one plain line under the choices says what Device and Daytime do', /Device/.test(note.text) && /Daytime/.test(note.text) && /7:00/.test(note.text) && note.h > 10, JSON.stringify(note));
+  var three = await t.eval(function () {
+    return Array.prototype.map.call(document.querySelectorAll('#looks button'), function (b) { return b.textContent + '=' + (b.getAttribute('aria-label') || b.textContent); }).join('; ');
+  });
+  s.check('TUNE: Dark, Light and Match phone in the Glass tab change the look (one cross-fade of the page, FADE) and are saved; nothing is built again, the glass is not swapped out',
+    seen.join() === 'system:light,dark:dark,light:light,dark:dark', seen.join(', '));
+  s.check('TUNE: the three choices as they are read and as they are spoken', three === 'Dark=Dark; Light=Light; Match phone=Match phone: light or dark, as the phone is set', three);
   s.check('TUNE: no page errors', t.errors.length === 0, t.errors.slice(0, 2).join(' | '));
   await t.close();
 }
@@ -344,21 +331,23 @@ async function button(s, env) {
   s.check('BUTTON: the moon button: dark, a tap light (the sun shown, pressed), kept over a reload, a tap dark again; saved as light, then dark',
     lookIs(a, 'dark', 'dark') && lookIs(b, 'light', 'light') && lookIs(c, 'light', 'light') && lookIs(d, 'dark', 'dark'), [a, b, c, d].map(said).join(' | '));
   await t.close();
-  // from 'system' (a dark browser) and from 'hours' (noon): a tap is the other look, as a choice of its own
+  // from Match phone, in a dark browser and in a light one: a tap is the other look, as a choice of its own; the phone is followed no more
   var u = await opn(env, { storage: { background: 'system' } });
   await u.page.emulateMedia({ colorScheme: 'dark' }); await sleep(300);
   var e = await lookOf(u);
   await u.page.tap('#btn-look'); await sleep(200);
   var f = await lookOf(u);
   await u.close();
-  var v = await opn(env, { storage: { background: 'hours' }, timezoneId: 'UTC', init: fakeClock, initArg: [12, 0, 0] });
+  var v = await opn(env, { storage: { background: 'system' } });
   await sleep(400);
   var g = await lookOf(v);
   await v.page.tap('#btn-look'); await sleep(200);
   var h = await lookOf(v);
+  await v.page.emulateMedia({ colorScheme: 'dark' }); await v.page.emulateMedia({ colorScheme: 'light' }); await sleep(300);
+  var after = await lookOf(v);
   await v.close();
-  s.check('BUTTON: from Device in a dark browser a tap gives light, and from Daytime at noon a tap gives dark, each kept as a choice of its own',
-    lookIs(e, 'dark', 'system') && lookIs(f, 'light', 'light') && lookIs(g, 'light', 'hours') && lookIs(h, 'dark', 'dark'), [e, f, g, h].map(said).join(' | '));
+  s.check('BUTTON: from Match phone in a dark browser a tap gives light, and in a light one dark, each kept as a choice of its own, which the browser\'s setting no longer changes',
+    lookIs(e, 'dark', 'system') && lookIs(f, 'light', 'light') && lookIs(g, 'light', 'system') && lookIs(h, 'dark', 'dark') && lookIs(after, 'dark', 'dark'), [e, f, g, h, after].map(said).join(' | '));
 }
 
 async function oldSave(s, env) {
@@ -377,14 +366,16 @@ async function reset(s, env) {
   await tune.tap(t, '#tune-reset'); await sleep(600);
   await tune.tap(t, '#tune-reset'); await sleep(900);
   var b = await lookOf(t);
-  s.check('RESET: "Put the look and sound back as they came" puts the light background back to dark, saved', lookIs(a, 'light', 'light') && lookIs(b, 'dark', 'dark'), said(a) + ' → ' + said(b));
+  s.check('RESET: "Reset look and sound" puts the light background back to dark, saved', lookIs(a, 'light', 'light') && lookIs(b, 'dark', 'dark'), said(a) + ' → ' + said(b));
   await t.close();
 }
 
 async function first(s, env) {
   var rows = [], ok = true;
-  async function one(choice, scheme, hour, want, routes) {
-    var t = await opn(env, { storage: { background: choice }, timezoneId: ZONE, init: fakeClock, initArg: [hour, 0, 0], routes: routes });
+  // ('hours': the save of 1.27.0 is put back before every load, so that the frame looked at is the first launch's)
+  function daytimeAgain(st) { for (var k in st) localStorage.setItem(k, JSON.stringify(st[k])); }
+  async function one(choice, scheme, want, routes) {
+    var t = await opn(env, choice === 'hours' ? { rawStorage: daytime(), init: daytimeAgain, initArg: daytime(), routes: routes } : { storage: { background: choice }, routes: routes });
     if (scheme) await t.page.emulateMedia({ colorScheme: scheme });
     await t.context.addInitScript(firstFrame);
     await t.reload();
@@ -393,25 +384,17 @@ async function first(s, env) {
     var bg = want === 'light' ? 'rgb(243, 240, 234)' : 'rgb(11, 12, 14)', edge = want === 'light' ? 'rgb(236, 233, 226)' : 'rgb(9, 10, 12)';   // (the canvas is the room's edge: GROUND)
     var good = !!f && f.html === edge && (f.body === null || f.body === bg) && (f.veil === null || f.veil === 'rgba(0, 0, 0, 0)' || f.veil === bg) &&
       (want === 'light' ? f.look === 'light' && f.theme === PAPER : f.look === null && f.theme === NIGHT);
-    return { good: good, said: choice + (scheme ? ' (' + scheme + ')' : '') + (choice === 'hours' ? ' at ' + hour + ':00' : '') + ' → ' + JSON.stringify(f) };
+    return { good: good, said: choice + (scheme ? ' (' + scheme + ')' : '') + ' → ' + JSON.stringify(f) };
   }
-  var cases = [['dark', null, 12, 'dark'], ['light', null, 12, 'light'], ['system', 'light', 12, 'light'], ['system', 'dark', 12, 'dark'], ['hours', null, 12, 'light'], ['hours', null, 22, 'dark']];
-  for (var c of cases) { var r = await one(c[0], c[1], c[2], c[3]); rows.push(r.said); ok = ok && r.good; }
-  s.check('FIRST: the first frame painted is in the look of each choice (dark; light; Device in a light and a dark browser; Daytime at noon and at 22:00): the canvas (the room\'s edge), the page, the veil and the theme-color', ok, rows.join(' | '));
+  var cases = [['dark', null, 'dark'], ['light', null, 'light'], ['system', 'light', 'light'], ['system', 'dark', 'dark'], ['hours', 'light', 'light'], ['hours', 'dark', 'dark']];
+  for (var c of cases) { var r = await one(c[0], c[1], c[2]); rows.push(r.said); ok = ok && r.good; }
+  s.check('FIRST: the first frame painted is in the look of each choice (dark; light; Match phone in a light and a dark browser; a save of 1.27.0 with Daytime, at its first launch here, in a light and a dark browser): the canvas (the room\'s edge), the page, the veil and the theme-color', ok, rows.join(' | '));
   var noEarly = routed(env, 'index.html', function (src) { return src.replace(/<script>\s*\(function \(\) \{\s*try \{\s*var s = JSON\.parse[\s\S]*?<\/script>/, ''); });
-  var ctl = await one('light', null, 12, 'light', [noEarly]);
+  var ctl = await one('light', null, 'light', [noEarly]);
   s.check('... and the page without its early script opens a light choice on a dark first frame (control)', !ctl.good, ctl.said);
-  var utc = await one('hours', null, 12, 'light', [utcPage(env)]);
-  s.check('... and a page whose early script reads the UTC hour opens Daytime at noon in ' + ZONE + ' on a dark first frame (control)', !utc.good, utc.said);
+  var forgot = await one('hours', 'light', 'light', [routed(env, 'index.html', function (src) { return src.replace("b === 'system' || b === 'hours'", "b === 'system'"); })]);
+  s.check('... and a page whose early script no longer knows \'hours\' opens that save on a dark first frame in a light browser (control)', !forgot.good, forgot.said);
 }
-/** Copies that read the UTC hour for Daytime, not the device's (the app, and the page's early script). */
-function utcApp(env) {
-  return routed(env, 'app.js', function (src) { return src.replace("var h = date.getHours(); return h >= DAY[0]", "var h = date.getUTCHours(); return h >= DAY[0]").replace('h = now.getHours();\n    next.setHours(', 'h = now.getUTCHours();\n    next.setUTCHours('); });
-}
-function utcPage(env) {
-  return routed(env, 'index.html', function (src) { return src.replace("h = new Date().getHours(), light = false;", "h = new Date().getUTCHours(), light = false;"); });
-}
-
 async function system(s, env, routes) {
   var t = await opn(env, { storage: { background: 'system' }, routes: routes });
   var seq = [];
@@ -422,112 +405,156 @@ async function system(s, env, routes) {
 
 async function systemCase(s, env) {
   var seq = await system(s, env);
-  s.check('SYSTEM: Device follows the browser\'s colour scheme as it changes while the app is open: light, dark, light again', seq === 'light,dark,light', seq);
+  s.check('SYSTEM: Match phone follows the browser\'s colour scheme as it changes while the app is open: light, dark, light again', seq === 'light,dark,light', seq);
   var deaf = routed(env, 'app.js', function (src) { return src.replace("if (schemeQ.addEventListener) schemeQ.addEventListener('change', onScheme); else if (schemeQ.addListener) schemeQ.addListener(onScheme);", ''); });
   var ctl = await system(s, env, [deaf]);
   s.check('... and an app that does not listen for the change stays as it opened (control)', ctl !== 'light,dark,light', ctl);
-}
-
-async function hoursAt(env, h, m, sec, routes) {
-  var t = await opn(env, { storage: { background: 'hours' }, timezoneId: ZONE, init: fakeClock, initArg: [h, m, sec], routes: routes });
-  await sleep(300);
-  return t;
-}
-async function hoursCase(s, env) {
-  var rows = [], ok = true, t, a, b;
-  // both sides of each boundary, at the launch
-  for (var c of [[6, 59, 0, 'dark'], [7, 0, 30, 'light'], [18, 59, 0, 'light'], [19, 0, 30, 'dark'], [0, 30, 0, 'dark'], [12, 0, 0, 'light']]) {
-    t = await hoursAt(env, c[0], c[1], c[2]);
-    a = await lookOf(t); await t.close();
-    rows.push(c[0] + ':' + String(c[1]).padStart(2, '0') + ' ' + a.look); ok = ok && a.look === c[3] && lookIs(a, c[3], 'hours');
+  // a phone's change may reach a sleeping page late, or never: here the browser's answer turns and no event says so
+  function silentScheme() {
+    var real = window.matchMedia.bind(window);
+    window.__light = false;
+    window.matchMedia = function (q) {
+      if (q !== '(prefers-color-scheme: light)') return real(q);
+      return { get matches() { return window.__light; }, addEventListener: function () {}, addListener: function () {} };
+    };
   }
-  s.check('HOURS: Daytime by the device\'s clock (in ' + ZONE + '): dark at 6:59 and 19:00:30 and 0:30, light at 7:00:30, 18:59 and noon', ok, rows.join(', '));
-  t = await hoursAt(env, 12, 0, 0, [utcApp(env), utcPage(env)]);
-  a = await lookOf(t); await t.close();
-  s.check('... and an app that reads the UTC hour is dark at noon there (control)', a.look === 'dark', said(a));
-  // carried across each boundary while open
-  async function across(h, m, sec, routes) {
-    var u = await hoursAt(env, h, m, sec, routes), x = (await lookOf(u)).look;
-    var left = await u.eval(function () { var n = new Date(), b = new Date(n.getTime()); b.setMinutes(60, 0, 0); return b.getTime() - n.getTime(); });
-    await sleep(left + 900);
-    var y = (await lookOf(u)).look; await u.close();
-    return x + '→' + y;
-  }
-  var morning = await across(6, 59, 48), evening = await across(18, 59, 48);
-  s.check('HOURS: while the app is open the look turns at 7:00 (dark to light) and at 19:00 (light to dark)', morning === 'dark→light' && evening === 'light→dark', 'from 6:59:48 ' + morning + ', from 18:59:48 ' + evening);
-  var noTimer = routed(env, 'app.js', function (src) { return src.replace('lookTimer = setTimeout(showLook, ', 'lookTimer = 0 && setTimeout(showLook, '); });
-  var ctl1 = await across(18, 59, 48, [noTimer]);
-  s.check('... and an app without the timer stays light past 19:00 (control)', ctl1 !== 'light→dark', ctl1);
-  // across a return from the background: the clock moved on while the page was hidden (a phone's timers sleep)
-  async function back(h0, h1, routes) {
-    var u = await hoursAt(env, h0, 0, 0, routes), x = (await lookOf(u)).look;
-    await u.eval(function (h) {
-      var hid = true;
-      Object.defineProperty(document, 'hidden', { configurable: true, get: function () { return hid; } });
-      Object.defineProperty(document, 'visibilityState', { configurable: true, get: function () { return hid ? 'hidden' : 'visible'; } });
-      document.dispatchEvent(new Event('visibilitychange'));
-      window.__setClock(h, 30, 0);
-      hid = false;
-      document.dispatchEvent(new Event('visibilitychange'));
-    }, h1);
-    await sleep(200);
-    var y = (await lookOf(u)).look; await u.close();
-    return x + '→' + y;
-  }
-  var night = await back(18, 19), day = await back(6, 7);
-  s.check('HOURS: back from the background with the clock past the hour, the look is the hour\'s at once (18:00 light → 19:30 dark; 6:00 dark → 7:30 light)', night === 'light→dark' && day === 'dark→light', night + ', ' + day);
-  var noReturn = routed(env, 'app.js', function (src) {
-    return src.replace("document.addEventListener('visibilitychange', function () { if (!document.hidden && settings.background === 'hours') showLook(); });", '')
-              .replace("window.addEventListener('focus', function () { if (settings.background === 'hours') showLook(); });", '');
-  });
-  var ctl2 = await back(18, 19, [noReturn]);
-  s.check('... and an app that does not look again on its return stays light (control)', ctl2 !== 'light→dark', ctl2);
-
-  // the clock set by hand, or the time zone changed (after a flight), with the app open and in front:
-  // no event comes, and the timer for 19:00 counts the time gone by, not the clock
-  async function moved(how, routes) {
-    var u = await opn(env, { storage: { background: 'hours' }, timezoneId: how === 'zone' ? undefined : ZONE, init: fakeClock, initArg: [18, 0, 0], routes: routes });
-    if (how === 'zone') {          // (the zone set by this page's own session, which alone can change it again: then the page opened in it)
-      await u.cdp.send('Emulation.setTimezoneOverride', { timezoneId: 'Europe/London' });
-      await u.reload();
-    }
+  async function returned(routes) {
+    var t = await opn(env, { storage: { background: 'system' }, init: silentScheme, routes: routes }), seen = [];
     await sleep(300);
-    var x = (await lookOf(u)).look;
-    if (how === 'clock') await u.eval(function () { window.__setClock(19, 30, 0); });
-    else await u.cdp.send('Emulation.setTimezoneOverride', { timezoneId: 'Asia/Tokyo' });   // (18:00 in London is 3:00 there)
-    await sleep(12500);
-    var y = await lookOf(u), h = await u.eval(function () { return new Date().getHours(); });
-    await u.close();
-    return { said: x + '→' + y.look + ' (' + h + ':xx)', ok: x === 'light' && y.look === (h >= 7 && h < 19 ? 'light' : 'dark') && lookIs(y, y.look, 'hours'), look: y.look };
+    for (var how of ['visibilitychange', 'pageshow', 'focus']) {
+      await t.eval(function (how) {
+        window.__light = !window.__light;
+        if (how === 'visibilitychange') {
+          var hid = true;
+          Object.defineProperty(document, 'hidden', { configurable: true, get: function () { return hid; } });
+          document.dispatchEvent(new Event(how)); hid = false; document.dispatchEvent(new Event(how));
+        } else window.dispatchEvent(new Event(how));
+      }, how);
+      await sleep(200);
+      var l = await lookOf(t);
+      seen.push(l.look + (l.choice === 'system' && l.saved === 'system' ? '' : ' ' + l.saved));
+    }
+    await t.close();
+    return seen.join();
   }
-  var clock = await moved('clock'), zone = await moved('zone');
-  s.check('HOURS: the clock set from 18:00 to 19:30 with the app open and in front, no event: dark within 12.5 s; the zone changed from London (18:00) to Tokyo: the look of the hour there, dark',
-    clock.ok && clock.look === 'dark' && zone.ok && zone.look === 'dark', clock.said + ', zone ' + zone.said);
-  var noClock = routed(env, 'app.js', function (src) { return src.replace('if (!lookClockTimer) lookClockTimer = setInterval(lookClock, 10000);', ''); });
-  var ctl3 = await moved('clock', [noClock]);
-  s.check('... and an app that does not look at the clock while open stays light after the clock is set (control)', ctl3.look === 'light', ctl3.said);
+  var ret = await returned();
+  s.check('SYSTEM: the browser\'s setting turned with no event while the app was away: back at the front the look is the new one, by each of the three ways a return is known (the page shown, pageshow, focus)', ret === 'light,dark,light', ret);
+  var asleep = routed(env, 'app.js', function (src) {
+    return src.replace("  document.addEventListener('visibilitychange', function () { if (!document.hidden && settings.background === 'system') showLook(); });\n", '')
+              .replace("  window.addEventListener('pageshow', function () { if (settings.background === 'system') showLook(); });\n", '')
+              .replace("  window.addEventListener('focus', function () { if (settings.background === 'system') showLook(); });\n", '');
+  });
+  var ctl2 = await returned([asleep]);
+  s.check('... and an app that does not look again on its return stays as it was (control)', ctl2 === 'dark,dark,dark', ctl2);
+}
 
-  // the note under the row in the device's own clock, as the state line's end
-  async function note(locale, routes) {
-    var u = await opn(env, { storage: { background: 'hours', endsAt: true }, locale: locale, timezoneId: ZONE, init: fakeClock, initArg: [12, 0, 0], routes: routes });
-    await sleep(500);
-    await u.eval(function () { window.Hourglass.setDuration(60000); });
-    await sleep(2600);
-    await u.eval(function () { window.Hourglass.start(); });
-    await sleep(1200);
-    var r = await u.eval(function () {
-      var b = document.querySelector('#looks [data-look="hours"]');
-      return { note: document.getElementById('look-note').textContent, label: b.getAttribute('aria-label'), ends: (document.getElementById('ends') || {}).textContent || '' };
-    });
-    await u.close();
-    return r;
+/* ---- the upgrade from 1.27.0 with Daytime -------------------------------------------------- */
+var MATCH_SAY = 'The background now matches your phone, light or dark';
+/** The launch's document hidden until __show() (kept over a reload once shown), and every note #toast shows: [{ text, t, gone }]. */
+function watchToasts(hidden) {
+  if (hidden && !sessionStorage.getItem('__shown')) {
+    var hid = true;
+    Object.defineProperty(document, 'hidden', { configurable: true, get: function () { return hid; } });
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: function () { return hid ? 'hidden' : 'visible'; } });
+    window.__show = function () { hid = false; sessionStorage.setItem('__shown', '1'); document.dispatchEvent(new Event('visibilitychange')); };
   }
-  var us = await note('en-US'), gb = await note('en-GB'), twelve = /7:00\s?AM to 7:00\s?PM/;
-  s.check('HOURS: the note under Background says Daytime\'s hours in the device\'s clock, as the state line\'s end does: en-US "' + us.note.replace(/[\s\S]*Daytime is /, '').trim() + '" and "' + us.ends.trim() + '"; en-GB "' + gb.note.replace(/[\s\S]*Daytime is /, '').trim() + '"',
-    twelve.test(us.note) && twelve.test(us.label) && /\d:\d\d\s?[AP]M/.test(us.ends) && /07:00 to 19:00/.test(gb.note) && !/[AP]M/.test(gb.ends) && /\d\d:\d\d/.test(gb.ends), JSON.stringify([us, gb]));
-  var fixed = routed(env, 'app.js', function (src) { return src.replace("if (note) note.textContent = note.textContent.replace('7:00 to 19:00', a + ' to ' + z);", ''); });
-  var ctl4 = await note('en-US', [fixed]);
-  s.check('... and an app that leaves the note as written says 19:00 beside a 12-hour end (control)', !twelve.test(ctl4.note) && /19:00/.test(ctl4.note), ctl4.note);
+  var list = window.__toasts = [];
+  // (before the app's own script, which may show one as it starts)
+  document.addEventListener('readystatechange', function () {
+    if (document.readyState !== 'interactive') return;
+    var el = document.getElementById('toast');
+    function look() {
+      var on = el.classList.contains('show'), last = list[list.length - 1], text = el.textContent, now = performance.now();
+      if (last && !last.gone && (!on || last.text !== text)) last.gone = now;
+      if (on && (!last || last.gone)) list.push({ text: text, t: now, gone: 0 });
+    }
+    new MutationObserver(look).observe(el, { attributes: true, childList: true, characterData: true, subtree: true });
+  });
+}
+function toastsOf(t) { return t.eval(function () { return window.__toasts.map(function (x) { return { text: x.text, ms: x.gone ? Math.round(x.gone - x.t) : 0 }; }); }); }
+function matches(list) { return list.filter(function (x) { return x.text === MATCH_SAY; }).length; }
+/** 1.27.0's save with Daytime, and whatever else is given. */
+function daytime(more) { var st = {}; st[KEY] = Object.assign({ v: 3, realSand: false, background: 'hours', hintTips: true }, more || {}); return st; }
+
+/** The first launch with that save, and two after it: how it looks, and the notes of each. */
+async function upgraded(env, routes) {
+  var t = await opn(env, { rawStorage: daytime(), routes: routes, init: watchToasts, initArg: false }), said = [], look;
+  await sleep(3000);
+  look = await lookOf(t); said.push(matches(await toastsOf(t)));
+  var kept = await t.eval(function (KEY) { var v = JSON.parse(localStorage.getItem(KEY)); return [v.v, v.background, v.hintMatch].join(); }, KEY);
+  for (var i = 0; i < 2; i++) { await t.reload(); await sleep(3000); said.push(matches(await toastsOf(t))); }
+  var errors = t.errors.slice(0, 2).join(' | ');
+  await t.close();
+  return { look: look, said: said.join(), kept: kept, errors: errors };
+}
+/** The first launch hidden; `how` done meanwhile; then shown, and one launch more: how often the note was said at each. */
+async function hiddenFirst(env, how, routes) {
+  var t = await opn(env, { rawStorage: daytime(), routes: routes, init: watchToasts, initArg: true });
+  await sleep(2600);
+  var before = matches(await toastsOf(t));
+  if (how === 'moon') await t.eval(function () { document.getElementById('btn-look').click(); });
+  if (how === 'reset') {
+    await t.eval(function () { document.getElementById('tune-reset').click(); });
+    await sleep(700);
+    await t.eval(function () { document.getElementById('tune-reset').click(); });
+  }
+  await sleep(200);
+  await t.eval(function () { window.__show(); });
+  await sleep(how === 'reset' ? 3600 : 1200);           // (the reset's own note is read first)
+  var shown = matches(await toastsOf(t)), bg = await t.eval(function (KEY) { return JSON.parse(localStorage.getItem(KEY)).background; }, KEY);
+  await t.reload(); await sleep(2600);
+  var next = matches(await toastsOf(t));
+  await t.close();
+  return [before, shown, next].join() + ' ' + bg;
+}
+/** A session of 1.27.0 that stands in the rest after its first glass, and the save that goes with it. */
+async function resting(env) {
+  var seq = { durationMs: 60000, restMs: 120000, rounds: 2 };
+  var t = await opn(env, { storage: seq });
+  await sleep(600);
+  await t.eval(function () { window.Hourglass.start(); });
+  await sleep(400);
+  await t.eval(function () { window.Hourglass.pause(); });
+  await sleep(200);
+  var s = JSON.parse(await t.eval(function () { return localStorage.getItem('hourglass.session.v1'); }));
+  await t.close();
+  s.seq = [120000, 2, 1, 0]; s.rem = 120000; s.state = 'running'; s.at = Date.now();
+  var st = daytime(seq);
+  st['hourglass.session.v1'] = s;
+  return st;
+}
+/** That launch: the notes, in order, with how long each stood. */
+async function overRest(env, routes) {
+  var t = await opn(env, { rawStorage: await resting(env), routes: routes, init: watchToasts, initArg: false });
+  await sleep(7000);
+  var list = await toastsOf(t);
+  await t.close();
+  return list;
+}
+function restFirst(list) { return list.length === 2 && /^Resting\. Flip to /.test(list[0].text) && list[0].ms >= 3900 && list[1].text === MATCH_SAY; }
+
+async function upgrade(s, env) {
+  var u = await upgraded(env);
+  s.check('UPGRADE: a save of 1.27.0 with Daytime comes up with Match phone chosen (light, in a light browser), saved so with version 4; the note "' + MATCH_SAY + '" is said once, at that launch, and at neither of the next two',
+    lookIs(u.look, 'light', 'system') && u.said === '1,0,0' && u.kept === '4,system,true' && !u.errors, 'said ' + u.said + '; saved ' + u.kept + '; ' + said(u.look) + ' ' + u.errors);
+  var every = routed(env, 'app.js', function (src) { return src.replace('    settings.hintMatch = true;\n    if (save()) toast(', '    if (save()) toast('); });
+  var ctl = await upgraded(env, [every]);
+  s.check('... and a copy that does not keep that it was said says it at every launch (control)', ctl.said === '1,1,1', 'said ' + ctl.said);
+  var plain = await hiddenFirst(env, ''), moon = await hiddenFirst(env, 'moon'), back = await hiddenFirst(env, 'reset');
+  s.check('UPGRADE: the first launch hidden: nothing said until the page is shown, then once, and not at the next launch; with the moon button tapped meanwhile, or the look reset, never, then or later',
+    plain === '0,1,0 system' && moon === '0,0,0 dark' && back === '0,0,0 dark', 'hidden, shown, next: ' + plain + '; the moon button ' + moon + '; the reset ' + back);
+  var loose = routed(env, 'app.js', function (src) {
+    return src.replace("settings.hintMatch !== false || settings.background !== 'system' || document.hidden", 'settings.hintMatch !== false || document.hidden')
+              .replace("    settings.background = v;\n    settings.hintMatch = true;", '    settings.background = v;')
+              .replace("    settings.hintMatch = true;                          // (the background is chosen:", '    // (the background is chosen:');
+  });
+  var c1 = await hiddenFirst(env, 'moon', [loose]), c2 = await hiddenFirst(env, 'reset', [loose]);
+  s.check('... and a copy that does not ask what the background is now, and is not settled by a choice or the reset, says it over a dark background (control)', c1 === '0,1,0 dark' && c2 === '0,1,0 dark', c1 + '; ' + c2);
+  var rest = await overRest(env);
+  s.check('UPGRADE: with a rest standing at that launch its own note is read to its end, and then the background\'s', restFirst(rest), JSON.stringify(rest));
+  var rude = routed(env, 'app.js', function (src) { return src.replace('    if (wait > 0) { setTimeout(sayMatch, wait + 50); return; }', '    '); });
+  var c3 = await overRest(env, [rude]);
+  s.check('... and a copy that does not wait takes the rest\'s note away (control)', !restFirst(c3) && matches(c3) === 1 && c3[0].ms < 3900, JSON.stringify(c3));
 }
 
 async function running(s, env) {
@@ -876,11 +903,11 @@ async function layout(s, env) {
     await tune.show(t, '#looks', { block: 'center' });
     await sleep(400);
     var m = await t.eval(function () {
-      var g = document.getElementById('looks'), bs = g.querySelectorAll('button'), r = g.getBoundingClientRect(), n = document.getElementById('look-note').getBoundingClientRect();
+      var g = document.getElementById('looks'), bs = g.querySelectorAll('button'), r = g.getBoundingClientRect();
       var fit = Array.prototype.every.call(bs, function (b) { var q = b.getBoundingClientRect(); return b.scrollWidth <= b.clientWidth + 1 && q.left >= r.left - 0.5 && q.right <= r.right + 0.5 && q.height >= 44; });
       var one = Array.prototype.every.call(bs, function (b) { return b.getBoundingClientRect().top === bs[0].getBoundingClientRect().top; });
       var body = document.querySelector('#sheet-settings .sheet-body').getBoundingClientRect();
-      return { n: bs.length, fit: fit, oneRow: one, words: Array.prototype.map.call(bs, function (b) { return b.textContent; }).join(','), noteWhole: n.left >= body.left && n.right <= body.right + 0.5 && n.height > 10,
+      return { n: bs.length, fit: fit, oneRow: one, words: Array.prototype.map.call(bs, function (b) { return b.textContent; }).join(','), inside: r.left >= body.left && r.right <= body.right + 0.5,
                page: document.documentElement.scrollWidth <= innerWidth };
     });
     if (SHOTS) await t.page.screenshot({ path: path.join(SHOTS, 'mode-tune-glass-light-' + size.width + '.png') });
@@ -892,11 +919,11 @@ async function layout(s, env) {
     });
     if (SHOTS) await t.page.screenshot({ path: path.join(SHOTS, 'mode-dial-light-' + size.width + '.png') });
     await t.close();
-    var good = m.n === 4 && m.fit && m.oneRow && m.words === 'Dark,Light,Device,Daytime' && m.noteWhole && m.page && dial.inView && dial.wheel && dial.set && /^rgba\(250, 248, 244/.test(dial.bg);
+    var good = m.n === 3 && m.fit && m.oneRow && m.words === 'Dark,Light,Match phone' && m.inside && m.page && dial.inView && dial.wheel && dial.set && /^rgba\(250, 248, 244/.test(dial.bg);
     ok = ok && good;
     rows.push(size.width + ' x ' + size.height + ': ' + JSON.stringify(m) + ' dial ' + JSON.stringify(dial));
   }
-  s.check('LAYOUT: in the light look at 393 x 852 and 320 x 568 the Background row holds its four choices in one row, each whole and a finger tall, the line under them whole; the dial sheet in view on its paper sheet', ok, rows.join(' | '));
+  s.check('LAYOUT: in the light look at 393 x 852 and 320 x 568 the Background row holds its three choices in one row, each whole and a finger tall; the dial sheet in view on its paper sheet', ok, rows.join(' | '));
 }
 
 /** The Zen button as it is: whether the app is in Zen, the button's name, its pressed state and its icon's path. */
@@ -1590,7 +1617,7 @@ async function standaloneCase(s, env) {
     !!c && c.app[3] > c.h && c.panel > c.h, c ? 'app ' + c.app.join(',') + ' of ' + c.w + 'x' + c.h + ', bar to ' + c.panel : 'git show failed: the commit is not in this clone');
 }
 
-/* ---- the page's measures, in the sand engine's view (1.20.2; to 1.25.0 a line at the tab's foot) ------ */
+/* ---- the page's measures, in the sand engine's view (1.20.2; to 1.25.0 a line at the Sand tab's foot) ------ */
 // The measures are the last thing in the view that the version line opens (app.js, "The sand
 // engine's view"). To 1.25.0 a tap on the version line showed them for 8 s in a line of their
 // own at the foot of the Sand tab.
@@ -1809,7 +1836,7 @@ async function pictures(env) {
     await run('RESET', reset);
     await run('FIRST', first);
     await run('SYSTEM', systemCase);
-    await run('HOURS', hoursCase);
+    await run('UPGRADE', upgrade);
     await run('RUNNING', running);
     await run('CONTRAST', contrast);
     await run('MORE', moreCase);

@@ -59,8 +59,8 @@
  *          paused before a grain fell and then turned over comes back as it
  *          was (from 1.22.1). Control: --root of the tree before.
  *  CALM    Reduce Motion: no fade at a work's end (the rest stands), the sand
- *          fades across at a rest's end in the turn's time; with the
- *          Completion bowl off, no bowl.
+ *          fades across at a rest's end in the turn's time; with
+ *          Silent under When time is up, no bowl.
  *  REVIEW  the page hidden during the gap after a rest: one bowl, not two; on
  *          short screens a sequence's phase line is still there for a screen
  *          reader, and on screen in landscape.
@@ -86,6 +86,7 @@
 'use strict';
 var fs = require('fs'), path = require('path');
 var H = require('./stubs/harness.js');
+var tune = require('./lib/tune.js');
 var sleep = H.sleep;
 
 var BOWL = 750, SETTLE = 1200, TURN = 2600, GAP = SETTLE + TURN;      // app.js: SEQ_BOWL, SEQ_SETTLE, SEQ_TURN
@@ -310,7 +311,7 @@ async function testUi(s, env) {
   s.check('UI: the Custom pill says it, shown and spoken; no preset is selected', m.label === '5·3 ×2' && m.pressed === 'true' && m.checked === 0 &&
           m.aria === 'Custom duration: 5 minutes, then rest 3 minutes, 2 rounds', '"' + m.label + '" / "' + m.aria + '"');
   s.check('UI: the sequence is kept in the settings', m.saved.join() === '300000,180000,2', m.saved.join());
-  s.check('UI: no new buttons on the main screen (5 top, one of them hidden, the background\'s moon among them; 13 bottom, with Patterns), and no Tune row of its own (17, with Layered sand, Grain, Light, Breathing pace, the custom sand\'s colour, Fade out before the end, Sound in silent mode, Headphones, At rest, Show when it ends and Background)', m.top === 5 && m.bottom === 13 && m.rows === 17,
+  s.check('UI: no new buttons on the main screen (5 top, one of them hidden, the background\'s moon among them; 13 bottom, with Patterns), and no Tune row of its own (' + tune.ROWS + ' in all: lib/tune.js)', m.top === 5 && m.bottom === 13 && m.rows === tune.ROWS,
           JSON.stringify({ top: m.top, bottom: m.bottom, rows: m.rows }));
 
   // it fits at 360 px: the usual sequence and the longest one
@@ -1226,7 +1227,7 @@ async function testCalm(s, env) {
           'gap ' + (gp.end - gp.at) + ' ms, work ' + Math.round(p3.began - p.t) + ' ms, "' + p.status + '"');
   s.check('CALM: in Zen the controls stay dim through it', w.zenAt > 0 && w.zenLost === 0 && gp.zen === true, 'zen lost on ' + w.zenLost + ' frames');
   var bells = w.bells.filter(function (b) { return near(b.f0, 349.23, 0.01); });
-  s.check('CALM: with the Completion bowl off there is no bowl, between the phases or at the end', bells.length === 0 && e.state === 'done',
+  s.check('CALM: with Silent under When time is up there is no bowl, between the phases or at the end', bells.length === 0 && e.state === 'done',
           bells.length + ' bowls sounded (' + w.chimes.length + ' asked for; audio ' + (w.audio ? 'running' : 'not running') + ')');
   await H.invariants(s, t, 'CALM');
   await t.close();

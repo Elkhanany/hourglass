@@ -111,10 +111,7 @@ function recorder() {
     return s === null ? null : s.split(JSON.stringify(navigator.userAgent)).join('"(the user agent)"');
   };
 
-  /* the hour of the day: noon in a traced page, so that the background's Daytime (light from 7:00 to
-     19:00) traces the same at any hour of the run (Date.now and the clock's time are untouched) */
-  Date.prototype.getHours = function () { return 12; };
-  /* ... and the day: 5 October, so that the awareness themes' cards stand in one order and This month is one
+  /* the day: 5 October (Date.now and the clock's time are untouched), so that the awareness themes' cards stand in one order and This month is one
      theme (the breast cancer one) on any day of the run */
   Date.prototype.getMonth = function () { return 9; };
   Date.prototype.getDate = function () { return 5; };
@@ -224,7 +221,7 @@ var STORAGES = [
   { name: 'a damaged save: wrong types, unknown names, values out of range', save: {
     v: 2, realSand: false, theme: 'granite', character: 'tuba', volume: 'loud', muted: 1, chime: null, frame: 'yes', layers: 0, ambience: 'jungle', ambienceLevel: 2.5,
     breath: 1, breathPattern: 'fast', durationMs: 1, restMs: 5, rounds: 99, motionSign: 7, grain: 5, hintZen: 'x', extra: { a: 1 } } },
-  { name: '"?t=45" over a saved sequence, the finest grain', query: '?t=45', save: {
+  { name: '"?t=45" over a saved sequence, the finest grain saved', query: '?t=45', save: {
     v: 2, realSand: false, realSandBuild: '5', durationMs: 1500000, restMs: 300000, rounds: 4, grain: 2 } },
   { name: 'a version-2 save, the glass in the delta shape', save: {
     v: 2, realSand: false, realSandBuild: '7', tuneTab: 'glass', shape: 'delta' } }
@@ -260,25 +257,26 @@ function dial(sel, v) { return { dial: sel, value: v }; }
 // kept apart (reaches), so a control's entry holds what the control did and nothing of how it
 // was got to; app-tune-trace holds every reach to the kept entry of the line that drives the
 // same element (a tab's, or "open Tune"). The tabs have lines of their own at the start. The
-// two links at the foot of the Sand tab, which open the About sheet and "How it works", set
+// two links at the foot of the Settings tab, which open "How it works" and the About sheet, set
 // nothing, but they are buttons of Tune: each one's tap, and its sheet's close button that
-// brings Tune back, come just before the reset link, where the Sand tab is shown. So is the
-// version line above them, the button that opens the sand engine's view: its tap and that
-// view's close button come just before the About sheet's (the view's own two buttons are not
+// brings Tune back, come just before the reset link, which stands under them. Within the About
+// sheet stands the version line, the button that opens the sand engine's view: its tap, and that
+// view's close button that brings About back, come between About's own two (the view's own two buttons are not
 // Tune's, and "Try again" shows only after a start of Real sand that failed: app-realsand's
 // VIEW holds what they do). The
 // reset link's two taps come last, after every control that changes the look and the sound
-// (until 1.22.0 Real sand's switch came after them): there it has a sand, a volume, an ambience level, the sand's and the bowl's levels,
+// (until 1.22.0 Real sand's switch came after them), and a sand is chosen for them just before (until 1.28.0 the
+// name in the top bar stepped to one): there it has a sand, a volume, an ambience level, the sand's and the bowl's levels,
 // the rings and the fade before the end to put back, so its
 // save, its cross-fade and what it tells the sound engine are in the trace (what it does with every
 // setting changed is app-tune's). The second tap is
-// 'slow': a person's second tap, at least 0.4 s after the first (a quicker one is the second
-// half of a double tap, which the link takes for no answer; app-tune holds that).
+// 'slow': a person's second tap, well over 0.4 s after the first one's question was drawn (a
+// quicker one the link takes for no answer; app-tune holds that).
 var DRIVE = [
   ['open Tune', click('#btn-settings')],
   ['tab: glass', click('#tune-tabs [data-tab="glass"]')],
   ['tab: sound', click('#tune-tabs [data-tab="sound"]')],
-  ['tab: time', click('#tune-tabs [data-tab="time"]')],
+  ['tab: settings', click('#tune-tabs [data-tab="time"]')],
   ['tab: sand', click('#tune-tabs [data-tab="sand"]')],
   ['theme: this month (in October)', click('#themes [data-aware="month"]')],
   ['theme: breast, the look already there', click('#themes [data-aware="breast"]')],
@@ -316,8 +314,8 @@ var DRIVE = [
   ['sand: sahara', click('#sands [data-sand="sahara"]')],
   ['sand: custom again, the colour kept', click('#sands [data-sand="custom"]')],
   ['sand: sahara, again', click('#sands [data-sand="sahara"]')],
-  ['frame: off', click('#opt-frame')],
-  ['frame: on', click('#opt-frame')],
+  ['frame: none', click('#finishes [data-finish="none"]')],
+  ['frame: walnut, from none', click('#finishes [data-finish="walnut"]')],
   ['finish: brass', click('#finishes [data-finish="brass"]')],
   ['finish: silver', click('#finishes [data-finish="silver"]')],
   ['finish: gold', click('#finishes [data-finish="gold"]')],
@@ -335,10 +333,9 @@ var DRIVE = [
   ['finish: greyband', click('#finishes [data-finish="greyband"]')],
   ['finish: blackband', click('#finishes [data-finish="blackband"]')],
   ['finish: walnut', click('#finishes [data-finish="walnut"]')],
-  // the background (a traced page is a browser asked for the light colour scheme, at noon: below)
+  // the background (a traced page is a browser asked for the light colour scheme: Match phone is light)
   ['background: light', click('#looks [data-look="light"]')],
-  ['background: device', click('#looks [data-look="system"]')],
-  ['background: daytime', click('#looks [data-look="hours"]')],
+  ['background: match phone', click('#looks [data-look="system"]')],
   ['background: dark', click('#looks [data-look="dark"]')],
   ['the light look, by the moon button (the top bar)', click('#btn-look')],
   ['layered sand: on', click('#opt-layers')],
@@ -349,6 +346,7 @@ var DRIVE = [
   ['character: bamboo', click('#characters [data-character="bamboo"]')],
   ['character: dune', click('#characters [data-character="dune"]')],
   ['character: asmr', click('#characters [data-character="asmr"]')],
+  ['balance: unfolded', click('#balance-open')],
   ['sand level: 40', slide('#sand-level', 40)],
   ['volume: 30', slide('#volume', 30)],
   ['mute (the top bar)', click('#btn-mute')],
@@ -360,25 +358,23 @@ var DRIVE = [
   ['ambience: drips', click('#ambiences [data-ambience="drips"]')],
   ['ambience level: 70', slide('#amb-level', 70)],
   ['fade out before the end: on (the last 5 minutes)', click('#opt-ambfade')],
-  ['fade out before the end: the last minute', click('#ambfades [data-fade="60000"]')],
-  ['fade out before the end: the last 10 minutes', click('#ambfades [data-fade="600000"]')],
-  ['fade out before the end: the last 5 minutes', click('#ambfades [data-fade="300000"]')],
   ['fade out before the end: off', click('#opt-ambfade')],
   ['fade out before the end: on again', click('#opt-ambfade')],
   ['ambience: none', click('#ambiences [data-ambience="none"]')],
-  ['completion bowl: off', click('#opt-chime')],
-  ['completion bowl: on', click('#opt-chime')],
-  ['rings: until a tap', click('#rings [data-rings="tap"]')],
-  ['rings: once', click('#rings [data-rings="once"]')],
-  ['rings: three times', click('#rings [data-rings="three"]')],
+  // (in this order the reset link still has the bowl's level and its rings to put back)
+  ['when time is up: silent', click('#rings [data-rings="silent"]')],
+  ['when time is up: once, after silent', click('#rings [data-rings="once"]')],
+  ['when time is up: until a tap', click('#rings [data-rings="tap"]')],
+  ['bowl level: 0', slide('#bowl-level', 0)],
+  ['when time is up: 3 times, the bowl back at its level', click('#rings [data-rings="three"]')],
   ['bowl level: 80', slide('#bowl-level', 80)],
-  ['sound in silent mode: off', click('#opt-silent')],
-  ['sound in silent mode: on', click('#opt-silent')],
-  ['headphones: around (from off, the glass arrives)', click('#spatial [data-spatial="around"]')],
-  ['headphones: drift', click('#spatial [data-spatial="drift"]')],
-  ['headphones: off (drift kept)', click('#spatial [data-spatial="off"]')],
-  ['at rest: birds', click('#rest-sound [data-rest-sound="birds"]')],
-  ['at rest: softer', click('#rest-sound [data-rest-sound="soft"]')],
+  ['play in silent mode: off', click('#opt-silent')],
+  ['play in silent mode: on', click('#opt-silent')],
+  ['surround for headphones: on', click('#opt-spatial')],
+  ['surround for headphones: off', click('#opt-spatial')],
+  // (the traced glass has no rest, so this row is hidden: its clicks set and tell the same all the same)
+  ['during a rest: birds', click('#rest-sound [data-rest-sound="birds"]')],
+  ['during a rest: softer', click('#rest-sound [data-rest-sound="soft"]')],
   ['quick duration 1: its dial opened', click('#quick [data-quick="0"]')],
   ['quick duration 1: the dial turned to 2 minutes', dial('#wheel-min', 2)],
   ['quick duration 1: set to 2 minutes', click('#custom-set')],
@@ -394,8 +390,6 @@ var DRIVE = [
   ['quick duration 6: the dial closed, nothing set', click('#sheet-custom .sheet-close')],
   ['show when it ends: on', click('#opt-ends')],
   ['show when it ends: off', click('#opt-ends')],
-  ['keep screen awake: off', click('#opt-awake')],
-  ['keep screen awake: on', click('#opt-awake')],
   ['real motion: on', click('#opt-tilt'), 'motion'],
   ['real motion: off', click('#opt-tilt')],
   ['full Zen: on', click('#opt-zen')],
@@ -407,7 +401,8 @@ var DRIVE = [
   ['breathing pace: off', click('#opt-breath')],
   ['haptics: off', click('#opt-haptics')],
   ['haptics: on', click('#opt-haptics')],
-  ['sand, by the chip in the top bar: the next one', click('#btn-theme')],
+  ['Tune closed, for the name in the top bar', click('#sheet-settings .sheet-close')],
+  ['the sand\'s name in the top bar: Tune, at the sands', click('#btn-theme')],
   ['duration: 10 minutes (a pill)', click('#durations .pill[data-min="10"]')],
   ['shape: lozenge, looked at', click('#shapes [data-shape="lozenge"]')],
   ['shape: ampoule, looked at', click('#shapes [data-shape="ampoule"]')],
@@ -420,19 +415,16 @@ var DRIVE = [
   ['shape: delta, used', click('#shape-use'), 'reload'],
   ['shape: classic, looked at', click('#shapes [data-shape="classic"]')],
   ['shape: classic, used', click('#shape-use'), 'reload'],
-  ['grain: fine', click('#grains [data-grain="1"]'), 'reload'],
-  ['grain: finest', click('#grains [data-grain="2"]'), 'reload'],
-  ['grain: classic', click('#grains [data-grain="0"]'), 'reload'],
-  ['light: soft', click('#lights [data-light="soft"]')],
-  ['light: sunlit', click('#lights [data-light="sunlit"]')],
-  ['sand engine: the view opened (the version line)', click('#version-line')],
-  ['sand engine: the view closed, Tune again', click('#sheet-engine .sheet-close')],
-  ['about and licences: the sheet opened', click('#about-open')],
-  ['about and licences: the sheet closed, Tune again', click('#sheet-about .sheet-close')],
+  ['Tune closed', click('#sheet-settings .sheet-close')],
   ['how it works: the sheet opened', click('#how-open')],
   ['how it works: the sheet closed, Tune again', click('#sheet-how .sheet-close')],
-  ['the look and sound put back: the first tap', click('#tune-reset')],
-  ['the look and sound put back: the second tap', click('#tune-reset'), 'slow']
+  ['about: the sheet opened', click('#about-open')],
+  ['sand engine: the view opened (the version line)', click('#version-line')],
+  ['sand engine: the view closed, About again', click('#sheet-engine .sheet-close')],
+  ['about: the sheet closed, Tune again', click('#sheet-about .sheet-close')],
+  ['sand: volcanic, for the reset to put back', click('#sands [data-sand="volcanic"]')],
+  ['the look and sound reset: the first tap', click('#tune-reset')],
+  ['the look and sound reset: the second tap', click('#tune-reset'), 'slow']
 ];
 var CONTROLS = DRIVE.map(function (d) { return d[0]; });
 // what holds or changes a setting in Tune's sheet: every switch, every choice of a group, every
@@ -536,7 +528,7 @@ async function tune(env, only) {
         reaches.push(cur);
         await rest(before, 'the way to "' + d[0] + '" (' + step.did + ')');
       }
-      if (d[2] === 'slow') await sleep(450);
+      if (d[2] === 'slow') await sleep(700);
       r = await act(d[1]);
       if (r.missing) throw new Error('trace: no control for "' + d[0] + '" (' + (d[1].click || d[1].slide || d[1].dial) + ')');
       if (cur) cur.later = cur.later.concat(r.earlier);

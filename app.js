@@ -46,7 +46,9 @@
     });
     if (typeof w.HourglassAudio !== 'function') out.push('HourglassAudio');
     if (typeof w.HourglassMotion !== 'function') out.push('HourglassMotion');
-    if (!w.HourglassSettings || typeof w.HourglassSettings.load !== 'function') out.push('HourglassSettings');
+    // (version 4: the store that knows 'hintMatch' and has turned Daytime into Match phone. One from before it comes
+    // with a page from before it, which has not this script's elements)
+    if (!w.HourglassSettings || typeof w.HourglassSettings.load !== 'function' || !(w.HourglassSettings.VERSION >= 4)) out.push('HourglassSettings');
     return out;
   }
   /**
@@ -351,7 +353,8 @@
   // four times the grains, each smaller. The simulation keeps pace, so the
   // finer sand moves on screen as the classic sand does (Sim.setPace), and
   // what is counted in grains here is scaled by fine2: the pour, what the
-  // ear and the desk are given, the last grains of the tail.
+  // ear and the desk are given, the last grains of the tail. (Nobody chooses a
+  // finer sand from 1.28.0: the setting is always 0, the classic grain.)
   var fine = P.Sim.setPace ? [1, Math.SQRT2, 2][settings.grain] : 1, fine2 = fine * fine;
   if (fine > 1) P.Sim.setPace(fine);
   var sim = new P.Sim(simOptions((roomy ? 1.3 : 1.08) * fine, (Date.now() & 0x7fffffff) | 1));
@@ -376,7 +379,7 @@
     glBack: $('c-glass-back'), glFront: $('c-glass-front')
   });
   renderer.setFrame(settings.frame);
-  renderer.setSandLight(settings.sandLight);   // (Tune's Light: the sunlit sand, or the soft light of before)
+  renderer.setSandLight(settings.sandLight);   // (the sunlit sand: from 1.28.0 there is no other to choose)
   sim.setLayers(settings.layers);    // (before the glass is filled: the fill is laid in bands)
   renderer.setLayers(settings.layers);
   // sand that got out of the glass, on the desk below it
@@ -394,10 +397,14 @@
   audio.sandLevel = settings.sandLevel;               // (Tune's Sound tab: the sand's level, the bowl's, and the ringer switch)
   audio.bowlLevel = settings.bowlLevel;
   audio.silentRing = settings.silentRing;
-  audio.setRestSound(settings.restSound);              // how a rest sounds (Tune's At rest): the mode only, nothing is made at launch
+  audio.setRestSound(settings.restSound);              // how a rest sounds (Tune's During a rest): the mode only, nothing is made at launch
   if (!settings.silentRing) audio.setSilentRing(false);   // the audio session follows the ringer switch from the launch on
-  audio.setDrift(settings.spatialDrift);                  // Headphones: Off, Around or Drift, as it was left (whether the water may move first,
-  if (settings.spatial) audio.setSpatial(true);           // then the stage, built with the sound at the first tap; no arrival at a start)
+  var driftTold;                                          // whether the sound engine was last told that the water may move
+  /** Whether Surround's water may move: the person's own (a saved Around stands still), and never with Reduce Motion, of which nothing is saved. */
+  function driftNow() { return settings.spatialDrift && !reduceMotion; }
+  function tellDrift() { driftTold = driftNow(); audio.setDrift(driftTold); }
+  tellDrift();                                            // Surround, as it was left: whether the water may move first,
+  if (settings.spatial) audio.setSpatial(true);           // then the stage (built with the sound at the first tap; no arrival at a start)
   // The phone's own motion: what it feels, how it turns, where down is.
   // Its sign convention differs between engines; once learned it is kept.
   var motion = new window.HourglassMotion({ sign: settings.motionSign });
@@ -591,7 +598,7 @@
     }
     return endsWords;
   }
-  /** The device's own short time of day (12 or 24 hour, as its locale has it): the end's, and Daytime's hours in Tune. */
+  /** The device's own short time of day (12 or 24 hour, as its locale has it): the end's on the state line. */
   function shortTime() { return new Intl.DateTimeFormat(undefined, { timeStyle: 'short' }); }
   /** The end on the state line, and in the time's label: written only when it changes. */
   function showEnds() {
@@ -653,6 +660,7 @@
 
   var pendingStart = false;
   function start() {
+    awakeAsk = true;                                    // (set going by hand: a device that will not keep its screen on may say so once)
     ringsStop();                                        // a new start ends a bowl that rings again
     bowlOwed = false;                                   // (and one still to ring: audio.onstate)
     if (resetting) { pendingStart = true; return; }     // mid cross-fade: start as soon as it lands
@@ -723,8 +731,8 @@
     return Math.pow(Math.max(0, rem) / stretch, 1.5);
   }
 
-  /* ---- the bowl that rings again (Tune: Rings) --------------------------
-   * "Once" is the bowl as it always was. "Three times" rings it again about 8.5 s and 17 s after
+  /* ---- the bowl that rings again (Tune: When time is up) -----------------
+   * "Once" is the bowl as it always was. "3 times" rings it again about 8.5 s and 17 s after
    * the first; "Until a tap" every 8.5 s, for 10 minutes at most. Only the end of a glass (the
    * last of a sequence) rings again: between two phases the soft bowl rings once and the next
    * phase is never held up. The rings keep their times on the wall clock and are rung from the
@@ -737,7 +745,7 @@
    * While the bowl is still to ring again, the first tap (on the glass, a button, anywhere), or
    * the first key, only stops it, and a bowl still to ring with it: it is used up, and does
    * nothing else. Reset, another duration, a turn and a start stop it too. The
-   * screen is kept awake for the rings only when Keep screen awake is on.
+   * screen is kept awake while a ring is due, as it is while the sand runs (wantAwake).
    */
   var BOWL_AT = 750;                 // ms from the last grain to the bowl
   var RING_GAP = 8500, RING_MAX = 600000, RING_LATE = 2000;   // ms: between two rings; the last no later than this after the first; a ring later than this is dropped
@@ -751,7 +759,7 @@
     if (n > 0) rings = { t0: t0, k: 1, n: n };
   }
   /**
-   * The bowl can be heard: on, the app not muted, Sound and Bowl above 0. Only then do the rings
+   * The bowl can be heard: on, the app not muted, Volume and Bowl above 0. Only then do the rings
    * begin (and take the first tap); muted or turned down to 0 while they are due, they stop.
    * (The phone's own ringer switch cannot be seen by a page.)
    */
@@ -979,6 +987,8 @@
     checkPattern(false);                                // (a pattern its figures no longer fit is no longer the glass's)
     save();
     audio.prepareRest(seq.rest > 0);                    // (Birds: made now for a glass with a rest, let go for one without)
+    showAmbRow();                                       // (... and their level: the ambience's row comes and goes with the rest)
+    showRestRow();                                      // (... and so does Tune's During a rest)
     syncPills();
     showBreath();                                       // (Tune's breathing switch shows what a Calm pattern does with the light)
     lightApply();
@@ -2569,19 +2579,18 @@
    *  Light and dark
    *
    *  The background (settings.background, Tune's Glass tab): 'dark', the app
-   *  as it has always looked; 'light', the same on paper white; 'system', as
-   *  the device's own light or dark setting, followed while the app is open;
-   *  'hours', light from 7:00 to 19:00 by the device's clock and dark at
-   *  night, changed at the hour and looked at again whenever the app comes
-   *  back to the front, and every 10 s while it stays there (a clock set by
-   *  hand, a new time zone after a flight). index.html puts the saved choice on the page before
+   *  as it has always looked; 'light', the same on paper white; 'system'
+   *  ("Match phone"), as the device's own light or dark setting, followed
+   *  while the app is open and looked at again whenever it comes back to the
+   *  front. index.html puts the saved choice on the page before
    *  its first paint, by the same rule (lookIn); from then on this keeps it.
    *  A look is the page's colours (styles.css, html[data-look]), the glass's
    *  own shading (renderer.setPaper) and the page's theme-color and
    *  color-scheme, which a phone's status bar and a PC's title bar follow.
    *  Changing it builds nothing again: a running glass runs on, untouched.
    *  The moon button shows the look in use (a moon in the dark, a sun in the
-   *  light) and turns to the other one, as a choice of its own, kept.
+   *  light) and turns to the other one, as a choice of its own, kept: from
+   *  Match phone it goes to Dark or Light, and the phone is followed no more.
    *
    *  A change while the app is open is one cross-fade of the whole picture,
    *  LOOK_FADE_MS long: the page's colours are the two looks' mixed by one
@@ -2594,10 +2603,9 @@
    *  the look on the first frame), nor is a change with Reduce Motion, nor one
    *  made while the page is hidden: those are at once.
    * ==================================================================== */
-  var DAY = [7, 19];                 // the hours of the light look, by the device's clock: from 7:00 to 19:00
   var LOOK_PAGE = { dark: ['#0b0c0e', 'dark', 'black-translucent'], light: ['#f3f0ea', 'light', 'default'] };   // theme-color, color-scheme, the status bar
   var schemeQ = window.matchMedia ? window.matchMedia('(prefers-color-scheme: light)') : null;
-  var btnLook = $('btn-look'), lookTimer = 0, lookDue = 0, lookClockTimer = 0;
+  var btnLook = $('btn-look');
   var lookShown = document.documentElement.getAttribute('data-look') === 'light' ? 'light' : 'dark';
   var LOOK_FADE_MS = 340;            // the whole way from one look to the other (a part of the way takes its part of this)
   var lookFade = { anim: null, raf: 0, to: 0 };
@@ -2658,7 +2666,7 @@
     lookFade.raf = requestAnimationFrame(lookFadeStep);
   }
   /**
-   * The sand's light (Tune's Sand tab, Light): 'sunlit' or 'soft' to the classic sand, and to Real
+   * The sand's light (settings.sandLight, 'sunlit' always from 1.28.0): told to the classic sand, and to Real
    * sand with how much of the light look is shown, m (0 the dark, 1 the light, between while the
    * looks fade), as real.setLight(light, m). The classic sand reads the look from the renderer's own
    * (setPaper, _paperMix). An engine without setLight is left as it is.
@@ -2668,11 +2676,10 @@
     if (real && typeof real.setLight === 'function') { try { real.setLight(settings.sandLight, m); } catch (e) { /* (the sand draws on as it was) */ } }
     dirty = true;
   }
-  /** The look a choice gives at `date`: 'light' or 'dark'. */
-  function lookIn(choice, date) {
+  /** The look a choice gives now: 'light' or 'dark'. */
+  function lookIn(choice) {
     if (choice === 'light') return 'light';
     if (choice === 'system') return schemeQ && schemeQ.matches ? 'light' : 'dark';
-    if (choice === 'hours') { var h = date.getHours(); return h >= DAY[0] && h < DAY[1] ? 'light' : 'dark'; }
     return 'dark';
   }
   /**
@@ -2680,7 +2687,7 @@
    * faded (above), but at the launch (`atOnce`), with Reduce Motion and while the page is hidden.
    */
   function showLook(atOnce) {
-    var now = new Date(), look = lookIn(settings.background, now), light = look === 'light', root = document.documentElement;
+    var look = lookIn(settings.background), light = look === 'light', root = document.documentElement;
     if (light) root.setAttribute('data-look', 'light'); else root.removeAttribute('data-look');
     var pg = LOOK_PAGE[look], m;
     if ((m = document.querySelector('meta[name="color-scheme"]'))) m.setAttribute('content', pg[1]);
@@ -2697,33 +2704,12 @@
     if (btnLook) btnLook.setAttribute('aria-pressed', light ? 'true' : 'false');
     checkOne('#looks [data-look]', 'look', settings.background);
     if (shellPort) tellLook(look);                     // the store app: its shell paints what lies around the page (The bridge)
-    // Daytime: again at the next 7:00 or 19:00 (and whenever the app comes back to the front, below),
-    // and every 10 s while it is open: a timer counts the time gone by, not the clock, so a clock set by
-    // hand or a new time zone (after a flight) would leave it hours early or late
-    clearTimeout(lookTimer);
-    if (settings.background === 'hours') {
-      var wait = Math.max(1000, toNextHour(now) + 250);
-      lookDue = performance.now() + wait;
-      lookTimer = setTimeout(showLook, wait);
-      if (!lookClockTimer) lookClockTimer = setInterval(lookClock, 10000);
-    } else if (lookClockTimer) { clearInterval(lookClockTimer); lookClockTimer = 0; }
   }
-  /** How long from `now` to the next 7:00 or 19:00 by the device's clock, in ms. */
-  function toNextHour(now) {
-    var next = new Date(now.getTime()), h = now.getHours();
-    next.setHours(h < DAY[0] ? DAY[0] : (h < DAY[1] ? DAY[1] : DAY[0] + 24), 0, 0, 0);
-    return next.getTime() - now.getTime();
-  }
-  /** Daytime, every 10 s: the look again, and the timer set again, when the clock or the zone has moved. */
-  function lookClock() {
-    if (settings.background !== 'hours') return;
-    var now = new Date();
-    if (lookIn('hours', now) !== lookShown || Math.abs(performance.now() + Math.max(1000, toNextHour(now) + 250) - lookDue) > 2000) showLook();
-  }
-  /** Choose the background: 'dark', 'light', 'system' or 'hours'. Saved, and shown at once. */
+  /** Choose the background: 'dark', 'light' or 'system'. Saved, and shown at once. */
   function setBackground(v) {
-    if (v !== 'dark' && v !== 'light' && v !== 'system' && v !== 'hours') return;
+    if (v !== 'dark' && v !== 'light' && v !== 'system') return;
     settings.background = v;
+    settings.hintMatch = true;                          // (chosen by hand: nothing to be told of Match phone, now or later)
     save();
     showLook();
   }
@@ -2735,21 +2721,26 @@
     var b = e.target.closest('[data-look]');
     if (b) { setBackground(b.dataset.look); buzz(8); }
   });
-  // Daytime's hours under the row, in the device's own 12 or 24 hour clock, as the state line's end says them
-  (function () {
-    var note = $('look-note'), b = document.querySelector('#looks [data-look="hours"]'), f, a, z;
-    try { f = shortTime(); a = f.format(new Date(2000, 0, 1, DAY[0])); z = f.format(new Date(2000, 0, 1, DAY[1])); } catch (e) { return; }
-    if (note) note.textContent = note.textContent.replace('7:00 to 19:00', a + ' to ' + z);
-    if (b) b.setAttribute('aria-label', 'Daytime: light from ' + a + ' to ' + z + ', dark at night');
-  })();
   if (schemeQ) {
     var onScheme = function () { if (settings.background === 'system') showLook(); };
     if (schemeQ.addEventListener) schemeQ.addEventListener('change', onScheme); else if (schemeQ.addListener) schemeQ.addListener(onScheme);
   }
-  // back to the front (a phone's timers sleep in the background): the hour may have passed meanwhile
-  document.addEventListener('visibilitychange', function () { if (!document.hidden && settings.background === 'hours') showLook(); });
-  window.addEventListener('pageshow', function () { if (settings.background === 'hours') showLook(); });
-  window.addEventListener('focus', function () { if (settings.background === 'hours') showLook(); });
+  // back to the front: a phone's change of appearance may reach a sleeping page late, or never
+  document.addEventListener('visibilitychange', function () { if (!document.hidden && settings.background === 'system') showLook(); });
+  window.addEventListener('pageshow', function () { if (settings.background === 'system') showLook(); });
+  window.addEventListener('focus', function () { if (settings.background === 'system') showLook(); });
+
+  /** Once, after the upgrade that turned Daytime into Match phone (settings, version 4), while the background still is that. */
+  function sayMatch() {
+    if (settings.hintMatch !== false || settings.background !== 'system' || document.hidden) return;
+    var wait = toastUntil - performance.now();
+    if (wait > 0) { setTimeout(sayMatch, wait + 50); return; }        // (another note is up: "Resting. Flip to ...")
+    settings.hintMatch = true;
+    if (save()) toast('The background now matches your phone, light or dark', 5200);
+  }
+  // (at the end of the opening, holdVeil at Boot; or, where the page was hidden then, once it is shown)
+  var veilGone = false;
+  document.addEventListener('visibilitychange', function () { if (!document.hidden && veilGone) sayMatch(); });
 
   /* ======================================================================
    *  Breathing pace
@@ -2945,8 +2936,8 @@
       right = hudBottom.getBoundingClientRect().left;
       if (right - left < 120) { left = 0; right = vw; }
     } else {
-      top = hudTop.getBoundingClientRect().bottom + (settings.frame ? 6 : 14);
-      bottom = hudBottom.querySelector('.panel').getBoundingClientRect().top - (settings.frame ? 12 : 18);
+      top = hudTop.getBoundingClientRect().bottom + (renderer.frame ? 6 : 14);
+      bottom = hudBottom.querySelector('.panel').getBoundingClientRect().top - (renderer.frame ? 12 : 18);
     }
     // room when the controls are dimmed: the whole screen
     var safe = safeInsets();
@@ -3027,6 +3018,9 @@
   var HAPTIC_TAPS = !shellPort && !navigator.vibrate && ('ontouchstart' in window || navigator.maxTouchPoints > 0);
   var gestureUntil = 0, tickWanted = 0;
   var tapOn = null, tapX = 0, tapY = 0, tapAt = 0;   // the label under the finger of a tap in the making
+  var tapMade = 0;                                   // while a control hears a tap its label hands on: when the finger made it
+  /** When the finger made this tap, on performance.now()'s clock, however late the page came to it. */
+  function tappedAt(e) { return tapMade || e.timeStamp || performance.now(); }
   function buzz(pattern, endAt) {
     if (!settings.haptics) return;
     if (shellPort) { tellBuzz(pattern, endAt); return; }   // the store app: its shell plays it (The bridge; endAt: the end of a glass, its time)
@@ -3099,10 +3093,12 @@
     tapOn = label; tapAt = performance.now();        // while the control hears it, a buzz belongs to this tap
     // the control hears the tap as it always did (the glass has heard it already, as the finger lifted)
     if (host !== stage) {
+      tapMade = e.timeStamp;                         // (the click made here has a time of its own: now)
       host.dispatchEvent(new MouseEvent('click', {
         bubbles: true, cancelable: true, composed: true, view: window, detail: e.detail,
         screenX: e.screenX, screenY: e.screenY, clientX: e.clientX, clientY: e.clientY
       }));
+      tapMade = 0;
     }
     // asked for a tap: the switch is left to flip, and the phone ticks. Not asked: it stays as it is.
     if (tickWanted && performance.now() - tickWanted < 1000) tickWanted = 0; else e.preventDefault();
@@ -3140,46 +3136,51 @@
     toastTimer = setTimeout(function () { toastEl.classList.remove('show'); }, ms || 2200);
   }
 
-  /* ---- keep the screen awake while the sand is flowing --------------- */
+  /* ---- keep the screen awake while the sand is flowing ---------------
+   * Always, where the device allows it (until 1.27.0 a switch of Tune). A device that refuses is told of
+   * once (sayAwake; settings.hintAwake). One refusal proves nothing: some browsers want a gesture, so it is
+   * asked for again at the next touch (onGesture). The note is due only after a Start or a resume by hand in
+   * this launch, and only when a request made within a touch that counts was refused too. A finger down gives
+   * a page no right to ask; its lifting does. A glass found running at a launch says nothing.
+   */
   var wakeLock = null, wakePending = false, wakeState = 'idle';   // idle | active | failed | unsupported
-  var awakeNote = $('awake-note');
+  var awakeAsk = false;              // a Start or a resume by hand, whose screen note has not been settled
+  var handAt = -1e9;                 // the last event that gives a page the right to ask (a finger lifted, a click, a key)
   function wantAwake() {
-    return settings.keepAwake && !document.hidden &&
+    return !document.hidden &&
       (T.state === 'running' || (T.state === 'done' && (justEnded() || ringsDue())));
   }
-  function showAwake() {
-    awakeNote.textContent =
-      wakeState === 'unsupported' ? 'Not available here' :
-      !settings.keepAwake ? 'Off: the screen may dim and lock' :
-      wakeState === 'active' ? 'On now' :
-      wakeState === 'failed' ? 'Not available right now' :
-      'While the sand is flowing';
+  /** That this device will not keep its screen on: said once, over a running glass in sight with nothing else to read. */
+  function sayAwake() {
+    awakeAsk = false;
+    if (settings.hintAwake || T.state !== 'running' || document.hidden || performance.now() < toastUntil || (tip && tip.on)) return;   // (a later Start asks again)
+    settings.hintAwake = true;
+    save();
+    toast('This device lets the screen go dark while the sand runs', 3600);
   }
   function syncWakeLock() {
-    if (!('wakeLock' in navigator)) { wakeState = 'unsupported'; showAwake(); return; }
+    if (!('wakeLock' in navigator)) { wakeState = 'unsupported'; if (awakeAsk && T.state === 'running') sayAwake(); return; }
     if (wantAwake()) {
       if (wakeLock || wakePending) return;
       wakePending = true;
+      var inHand = awakeAsk && performance.now() - handAt < 1000;
       navigator.wakeLock.request('screen').then(function (wl) {
         wakePending = false;
-        wakeLock = wl; wakeState = 'active';
+        wakeLock = wl; wakeState = 'active'; awakeAsk = false;
         wl.addEventListener('release', function () {
           if (wakeLock === wl) wakeLock = null;
           if (wakeState === 'active') wakeState = 'idle';
-          showAwake();
           // the system let go (tab hidden, power saving): take it back when allowed
           setTimeout(syncWakeLock, 500);
         });
-        showAwake();
         if (!wantAwake()) syncWakeLock();
-      }).catch(function () { wakePending = false; wakeState = 'failed'; showAwake(); });
+      }).catch(function () { wakePending = false; wakeState = 'failed'; if (inHand) sayAwake(); });
     } else {
       if (wakeLock) {
         var wl = wakeLock; wakeLock = null;
         try { wl.release().catch(function () {}); } catch (e) {}
       }
       if (wakeState !== 'unsupported') wakeState = 'idle';
-      showAwake();
     }
   }
 
@@ -3220,7 +3221,7 @@
     if (s.durationMs !== T.durationMs) return false;   // a different glass
     var was = typeof s.shape === 'string' ? s.shape : 'classic';   // (a session saved before the shapes: the classic glass)
     if (was !== glassShape()) {
-      // The same time in another shape (Tune's "Use this shape"): the sand is counted anew, as a
+      // The same time in another shape (the button in Tune's Glass tab): the sand is counted anew, as a
       // share of what each glass holds when full for this time, so that sand added with + Sand
       // keeps its share; the pace is scaled with it, so the time left is what it was. A crack
       // belongs to the other glass.
@@ -3234,7 +3235,7 @@
       s.scale = sim.geo.q;
       delete s.damage;
     } else if (s.scale !== sim.geo.q) {
-      // The same glass in another grain (Tune), or on a screen that has changed its size class:
+      // The same glass kept in another grain (Tune had finer ones until 1.28.0), or on a screen that has changed its size class:
       // its sand is counted anew. A crack is kept cell by cell, so this glass comes back whole.
       var r2 = sim.geo.q / s.scale;
       r2 *= r2;
@@ -3300,7 +3301,8 @@
    * ==================================================================== */
 
   // Every gesture: unlock audio (iOS) and wake the HUD.
-  function onGesture() {
+  function onGesture(e) {
+    if (e && !/^(pointerdown|touchstart)$/.test(e.type)) handAt = performance.now();   // (keep the screen awake)
     audio.unlock();
     if (wakeState === 'failed') syncWakeLock();       // some browsers want a gesture
   }
@@ -3662,9 +3664,9 @@
    * Change something about the instrument behind a slow cross-fade. What is
    * asked for while the fade comes in waits with it and happens once the
    * instrument is out of sight: every `kind` of change asked for (the look,
-   * the frame, the layers), and of one kind only the last, so the chip
-   * tapped quickly through four sands sets one, not four (each rebuilds the
-   * renderer's picture of the sand and the glass).
+   * the frame, the layers), and of one kind only the last, so four sands
+   * tapped quickly set one, not four (each rebuilds the renderer's picture
+   * of the sand and the glass).
    */
   var softTimer = 0, softQueue = [];
   function softSwap(kind, fn) {
@@ -3692,7 +3694,8 @@
   // P.FINISHES) are chosen apart. settings.theme, the material of releases before 1.14.0,
   // follows the sand while it is one of the six themes. While an awareness theme is on, the sand
   // and the finish in the glass are the theme's (sandId, finishId) and those settings keep the
-  // person's own.
+  // person's own. Whether there is a frame at all is settings.frame; a theme always has one
+  // (frameShown), and what is saved stays the person's own under it too.
   function own(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
   var awareShown = '';               // the awareness theme in the glass: an id of P.AWARENESS, '' none ("The awareness themes", below)
   var awareEnded = false;            // one was just ended by hand: None is brought into view on the cards' line as it is shown chosen
@@ -3706,6 +3709,20 @@
   /** The sand and the finish in the glass: the awareness theme's while one is on, else the person's own. */
   function sandId() { return awareShown ? P.AWARENESS[awareShown].sand : settings.sand; }
   function finishId() { return awareShown ? P.AWARENESS[awareShown].finish : settings.finish; }
+  /** Whether the glass wears a frame: always under an awareness theme, else as the person chose. */
+  function frameShown() { return !!awareShown || settings.frame; }
+  /** What Tune's Frame shows chosen: 'none', or the finish in the glass. (None is the page's own word: no record of P.FINISHES.) */
+  function frameChoice() { return frameShown() ? finishId() : 'none'; }
+  var frameAsked = settings.frame;   // the frame the renderer has, or is about to have behind the fade
+  /** The frame comes or goes, behind the fade, if it is not as it was last asked for. */
+  function showFrame() {
+    if (frameShown() === frameAsked) return;
+    frameAsked = frameShown();
+    softSwap('frame', function () {
+      renderer.setFrame(frameAsked);
+      layout();                                        // the bare glass can sit larger
+    });
+  }
   /** The sand in use, as the renderer is asked for it: an id, or the custom colour { h, s, l }. */
   function sandAsked() {
     var id = sandId();
@@ -3734,7 +3751,8 @@
   /**
    * The page wears the sand: every sand of P.SANDS has its colours in
    * the style sheet (data-theme); the custom sand's are set on the root element. Its name, or
-   * the awareness theme's while one is on, is on the chip, and the controls that choose it show it chosen.
+   * the awareness theme's while one is on, is at the top of the screen (a tap on it opens Tune there:
+   * btnTheme), and the controls that choose it show it chosen.
    */
   function showSand(live) {
     var rec = sandRecord(), root = document.documentElement, ui = rec.ui;
@@ -3750,19 +3768,18 @@
     }
     themeName.textContent = awareShown ? P.AWARENESS[awareShown].name : rec.name;
     btnTheme.classList.toggle('theme', !!awareShown);
-    btnTheme.setAttribute('aria-label', awareShown ? 'Change theme, ' + P.AWARENESS[awareShown].name : 'Change sand');
+    btnTheme.setAttribute('aria-label', themeName.textContent + (awareShown ? ', change the theme' : ', change the sand'));
     checkOne('#sands [data-sand]', 'sand', sandId());
     // the custom sand's swatch wears its colour once there is one (until then the colours of every sand)
     var c = Store.colorOf(settings.sandColor), orb = $('orb-custom'), well = $('sand-color');
     if (orb) orb.style.background = c ? customOrb(c) : '';
     if ($('sandcolor-rows')) $('sandcolor-rows').hidden = sandId() !== 'custom';
     if (well && c && !live) well.value = hexOf(P.customSand.clamp(c.h, c.s, c.l));   // (the colour really used, not the one asked)
-    checkOne('#finishes [data-finish]', 'finish', finishId());
+    checkOne('#finishes [data-finish]', 'finish', frameChoice());
     holdFold('aware-open', P.AWARE_ORDER.indexOf(sandId()) >= 0);
-    holdFold('aware-frames-open', P.AWARE_FINISHES.indexOf(finishId()) >= 0);
+    holdFold('aware-frames-open', frameShown() && P.AWARE_FINISHES.indexOf(finishId()) >= 0);
     showThemes();
     if (awareEnded) { awareEnded = false; themeChosenInView(); }   // (sideways only: nothing under a finger moves)
-    showFinishRow();
     shapeSand(rec);
   }
   /** The custom sand's swatch in its colour c, as the style sheet draws the others. */
@@ -3770,14 +3787,13 @@
     var o = P.customSand(c.h, c.s, c.l).ui.orb;
     return 'radial-gradient(circle at 32% 26%, rgba(255, 255, 255, 0.6), transparent 29%), linear-gradient(160deg, ' + o[0] + ', ' + o[1] + ' 55%, ' + o[2] + ')';
   }
-  /** The finish is chosen only while there is a frame to wear it. */
-  function showFinishRow() { if ($('finish-sub')) $('finish-sub').hidden = !settings.frame; }
   /*
-   * The folds. Tune's second groups, the awareness sands and the awareness frames, come folded
-   * under one row each (index.html: .fold, whose aria-controls names the group): the group is
-   * `hidden`, so its choices are out of the Tab order and a screen reader passes them by. The row
-   * opens it and folds it again. A group that holds the choice in use opens by itself and stays
-   * open (its row aria-disabled), so what is chosen is never hidden. Nothing of it is saved.
+   * The folds. The awareness sands, the awareness frames and the Sound tab's three levels (Balance)
+   * come folded under one row each (index.html: .fold, whose aria-controls names the group): the
+   * group is `hidden`, so its controls are out of the Tab order and a screen reader passes them by.
+   * The row opens it and folds it again. An awareness group that holds the choice in use opens by
+   * itself and stays open (its row aria-disabled), so what is chosen is never hidden; Balance is
+   * never held. Nothing of it is saved.
    */
   function setFold(row, open) {
     var box = $(row.getAttribute('aria-controls'));
@@ -3829,12 +3845,14 @@
     showSand();
     if (soft) softSwap('look', function () { lookToRenderer(false); });
     else { softDrop('look'); lookToRenderer(false); }
+    showFrame();                                       // (after the look: a theme that comes or goes may bring a frame or take it)
     dirty = true;
   }
   /**
    * Choose the sand: an id of P.SANDS, a colour { h, s, l } (a custom sand; the colour
    * really used is P.customSand.clamp of it), or 'custom' for the custom sand made last.
-   * The frame keeps its finish; an awareness theme ends (ownLook). Anything else is no sand
+   * The frame keeps its finish; an awareness theme ends (ownLook), and someone who has no frame of
+   * their own (None) has the bare glass again. Anything else is no sand
    * and changes nothing, nor does the sand the theme that is on has in the glass already.
    */
   function setSand(v, soft) {
@@ -3878,11 +3896,22 @@
       dirty = true;
     });
   }
-  /** Choose the frame's finish: an id of P.FINISHES. The sand stays; an awareness theme ends (ownLook). */
+  /**
+   * Choose the frame: a finish, an id of P.FINISHES, which puts the frame on, or 'none', which takes
+   * it off and keeps the finish for the next time. The sand stays; an awareness theme ends (ownLook).
+   */
   function setFinish(id, soft) {
+    if (id === 'none') {
+      if (!frameShown()) return;
+      ownLook();
+      settings.frame = false; save();
+      showSand();
+      showFrame();
+      return;
+    }
     if (typeof id !== 'string' || !own(P.FINISHES, id) || (awareShown && id === finishId())) return;
     ownLook();
-    settings.finish = id;
+    settings.frame = true; settings.finish = id;
     lookChosen(soft);
   }
   /**
@@ -3896,22 +3925,6 @@
     settings.finish = P.finishOf(id);
     lookChosen(soft);
   }
-  // The chip in the top bar steps through one group of the sands, the one the sand in the glass
-  // is of: the nine, then the custom one once a colour has been made; or the awareness sands
-  // (P.AWARE_ORDER). Tune goes from one group to the other. The frame keeps its finish. While an
-  // awareness theme is on it shows the theme's name, and steps through the themes, sand and frame.
-  function chipOrder() {
-    var aware = P.AWARE_ORDER;
-    if (aware.indexOf(settings.sand) >= 0) return aware;
-    return P.SAND_ORDER.filter(function (id) { return aware.indexOf(id) < 0; }).concat(Store.colorOf(settings.sandColor) ? ['custom'] : []);
-  }
-  btnTheme.addEventListener('click', function () {
-    var order = chipOrder(), ids = P.AWARENESS_ORDER;
-    if (awareShown) setAware(ids[(ids.indexOf(awareShown) + 1) % ids.length], true);
-    else setSand(order[(order.indexOf(settings.sand) + 1) % order.length], true);
-    buzz(8);
-  });
-
   /* ---- the awareness themes ------------------------------------------- */
   /*
    * A theme (P.AWARENESS; docs/design/themes.md) is a sand and the frame of the same colour, known
@@ -3933,7 +3946,10 @@
    *    opened on another day, the glass still has its look (the session's `aware`).
    *  - The cards themselves (This month's words, the marks "this month", the order) follow the day under
    *    None and a theme chosen by hand too: as Tune opens, and as the app comes back with Tune open.
-   *  - Dark or light, and whether there is a frame at all, are not a theme's.
+   *  - A theme always has its frame. Someone who chose None sees it while the theme is on, and has the
+   *    bare glass back with the card None, in a month without a theme, or with a sand changed by hand:
+   *    settings.frame is written by a tap on None or on a finish alone (and by the reset link).
+   *  - Dark or light is not a theme's.
    */
   var themesEl = $('themes'), awareTimer = 0;
   var THEME_PEEK = 24;               // px of the next card left in view beside a card brought into view
@@ -3942,7 +3958,7 @@
     if (settings.aware === 'month') return P.awarenessOn(date);
     return typeof settings.aware === 'string' && own(P.AWARENESS, settings.aware) ? settings.aware : '';
   }
-  /** What is in the glass is the person's own from here: a theme on is ended, its sand and frame kept as they stand. */
+  /** What is in the glass is the person's own from here: a theme on is ended, its sand and finish kept as they stand (settings.frame is left alone: showFrame). */
   function ownLook() {
     if (!awareShown) return;
     settings.sand = sandId(); settings.finish = finishId();
@@ -3967,6 +3983,7 @@
     showSand();                                        // (nothing to save: the card chosen is the same)
     if (fresh) { softDrop('look'); lookToRenderer(false); }
     else softSwap('look', function () { lookToRenderer(false); });
+    showFrame();                                       // (behind the fade even in a sweep: the frame changes the size of the glass)
     dirty = true;
   }
   /** A card: its swatch, its name, and a line of words under it. */
@@ -4069,7 +4086,7 @@
 
   /* ---- duration pills ----------------------------------------------- */
   // The six pills under the glass are the setting `quick`, six whole minute counts in the order the
-  // person set them (Tune's Time tab sets each with the custom-duration dial). Two may be the same
+  // person set them (Tune's Settings tab sets each with the custom-duration dial). Two may be the same
   // number: the lit one is the first whose minutes are the glass's; none, and Custom is lit.
   var quickBtns = $('quick') ? $('quick').querySelectorAll('button[data-quick]') : [];
   /** The six minute counts: the setting, or the default six should it ever not be six of 1 to 99. */
@@ -4077,7 +4094,7 @@
     return Store.quickOf(settings.quick) || Store.quickOf(settingDefault('quick'));
   }
   function minutesSaid(m) { return m + (m === 1 ? ' minute' : ' minutes'); }
-  /** Each pill under the glass, and each button of Tune's Time tab, shows its minutes. */
+  /** Each pill under the glass, and each button of Tune's Settings tab, shows its minutes. */
   function showQuick() {
     var mins = quickMins(), pills = durations.querySelectorAll('.pill[data-quick]'), i;
     for (i = 0; i < pills.length; i++) {
@@ -4438,7 +4455,7 @@
   var sheetFocus = 0;                                  // the timer that gives an opening sheet the focus
   /**
    * `focusOn`: where the focus goes instead of the close button (Tune open again after the reload
-   * of "Use this shape": no tap came first, so a button given the focus would wear its ring).
+   * after another shape is used: no tap came first, so a button given the focus would wear its ring).
    */
   function openSheet(el, opener, focusOn) {
     if (sheetOpen === el) return;
@@ -4463,31 +4480,31 @@
     var done = function () { if (sheetOpen !== el) el.hidden = true; if (!sheetOpen) scrim.hidden = true; };
     if (instant) done(); else setTimeout(done, 560);
     if (sheetOpener && !instant) { try { sheetOpener.focus({ preventScroll: true }); } catch (e) {} }
-    // a quick duration's dial closed (set or not): back to Tune, the focus on that pill's button
+    // a quick duration's dial closed (set or not): back to Tune, scrolled as it was, the focus on that pill's button
     if (el === sheetCustom && quickEdit !== null && !instant) {
       var back = quickBtns[quickEdit];
       tuneOpening();
-      openSheet(sheetSettings, btnSettings, back);
+      openSheet(sheetSettings, tuneOpener, back);
+      if (tuneBody) tuneBody.scrollTop = quickBack;
       tuneEdges();
     }
-    // the About sheet closed: back to Tune as it was left (the Sand tab, scrolled as it was), the focus on the link
+    // the About sheet closed: back to Tune as it was left (the Settings tab, scrolled as it was), the focus on the link
     if (el === sheetAbout && !instant) {
       tuneOpening();
-      openSheet(sheetSettings, btnSettings, aboutOpen);
+      openSheet(sheetSettings, tuneOpener, aboutOpen);
       if (tuneBody) tuneBody.scrollTop = about.back;     // (a browser may forget how far a sheet put away was scrolled)
       tuneEdges();
     }
-    // ... and the sand engine's view the same way, the focus on the version line
+    // ... and the sand engine's view closed: back to the About sheet it was opened from, scrolled as it was, the focus on the version line
     if (el === sheetEngine && !instant) {
-      tuneOpening();
-      openSheet(sheetSettings, btnSettings, engineOpen);
-      if (tuneBody) tuneBody.scrollTop = engine.back;
-      tuneEdges();
+      sandColophon();
+      openSheet(sheetAbout, null, engineOpen);
+      if (aboutBody) aboutBody.scrollTop = engine.back;
     }
     // ... and so does the "How it works" sheet: Tune as it was left, the focus on that sheet's link
     if (el === sheetHow && !instant) {
       tuneOpening();
-      openSheet(sheetSettings, btnSettings, howOpen);
+      openSheet(sheetSettings, tuneOpener, howOpen);
       if (tuneBody) tuneBody.scrollTop = how.back;
       tuneEdges();
     }
@@ -4495,18 +4512,18 @@
   scrim.addEventListener('click', function () { closeSheet(); });
   var closers = document.querySelectorAll('.sheet-close');
   for (var ci = 0; ci < closers.length; ci++) closers[ci].addEventListener('click', function () { closeSheet(); });
-  /** Tune as it opens: the awareness themes' cards and the counts under the Sand tab, the shape in use on the Glass tab. */
+  /** Tune as it opens: the awareness themes' cards, the count of the grains (in the About sheet), the shape in use on the Glass tab. */
   function tuneOpening() {
     showThemes();                                      // (the month may have changed since)
     sandColophon();
     lookAtShapeInUse();
+    showBowl();                                        // (a level drawn to 0 and left there: its row goes now)
   }
   /**
-   * The Sand tab's colophon: the grains of the sand that runs and, while Real sand runs, that they are
-   * simulated on the graphics chip. Written as Tune opens, and as the sand changes hands (handover:
-   * Real sand taking over, or lost and given back to the classic sand), so that it is right while Tune
-   * stays open too (until 1.22.1 only as Tune opened: open across a takeover or a loss, it said what
-   * had run before).
+   * The About sheet's colophon: the grains of the sand that runs and, while Real sand runs, that they are
+   * simulated on the graphics chip. Written as Tune opens, which is the way to that sheet, and as the
+   * sand changes hands (handover: Real sand taking over, or lost and given back to the classic sand),
+   * so that it is right while the sheet stays open too.
    */
   function sandColophon() {
     // (Real sand: the material points the graphics chip simulates)
@@ -4514,17 +4531,32 @@
     $('sim-where').textContent = real ? ' on the graphics chip' : '';
     $('spilled').textContent = sim.lost > 0 ? ' · ' + sim.lost.toLocaleString() + ' spilled' : '';
   }
-  btnSettings.addEventListener('click', function () {
+  var tuneOpener = btnSettings;   // what Tune was opened by: the focus goes back to it, a sheet opened from Tune and closed in between too
+  /**
+   * Tune opened from the top bar, by `opener`: on the tab last used, from its top; or with the heading
+   * `head` just under the tabs and `chosen`, the choice in use below it, in view and given the focus.
+   */
+  function openTune(opener, chosen, head) {
+    tuneOpener = opener;
     tuneOpening();
-    openSheet(sheetSettings, btnSettings);
-    if (tuneBody) tuneBody.scrollTop = 0;              // on the tab last used, from its top
+    openSheet(sheetSettings, opener, chosen);
+    if (tuneBody) tuneBody.scrollTop = 0;
+    if (tuneBody && head) tuneTo(head, chosen);        // (measured once the sheet is open: a hidden one has no boxes)
     themeChosenInView();
     tuneEdges();
     buzz(8);
+  }
+  btnSettings.addEventListener('click', function () { openTune(btnSettings); });
+  // The sand's name at the top opens Tune at what it names: the sands, or the awareness themes while
+  // one of them is on. It changes nothing of the look. The chosen one has the focus, and closing gives it back to the name.
+  btnTheme.addEventListener('click', function () {
+    var chosen = document.querySelector((awareShown ? '#themes' : '#sands') + ' [aria-checked="true"]');
+    chooseTab('sand');
+    openTune(btnTheme, chosen, awareShown ? null : $('sands-head'));
   });
 
   /* ---- Tune's tabs ---------------------------------------------------- */
-  // Tune is four tabs at one height (settings design 2): Sand, Glass, Sound, Time. All four
+  // Tune is four tabs at one height (settings design 2): Sand, Glass, Sound, Settings. All four
   // panels are in the page from the start and one shows; the sheet opens on the tab last used
   // (settings.tuneTab), each tab from its top. Arrow keys move along the tab row. A page
   // without the tab row is left as it is: nothing here needs it.
@@ -4542,6 +4574,7 @@
       panel = $(tabBtns[i].getAttribute('aria-controls'));
       if (panel) panel.hidden = !on;
     }
+    showBowl();                                        // (as in tuneOpening)
     if (tuneBody) tuneBody.scrollTop = 0;
     themeChosenInView();
     tuneEdges();
@@ -4554,7 +4587,7 @@
    * the sheet); once it is scrolled from its top, its rows fade out under the tab row
    * ('scrolled'). Within EDGE_SLACK px of either end counts as the end. Read again on a scroll, a
    * tab shown and an opening; and, through a ResizeObserver, whenever the scroller changes size
-   * (a resize, a rotation) or a panel does (rows that appear or go: Grain with Real sand, the
+   * (a resize, a rotation) or a panel does (rows that appear or go: "Your colour", the
    * breathing choice), which moves no scroll. A closed sheet has nothing to scroll
    * and shows neither.
    */
@@ -4573,7 +4606,19 @@
       for (var ei = 0; ei < tuneBody.children.length; ei++) edgeWatch.observe(tuneBody.children[ei]);
     }
   }
-  /** A tab chosen (a tap, or a key on the tab row): shown, and remembered for the next opening. */
+  var TUNE_TOP = 16, TUNE_FOOT = 44;                   // px the two edges cover (styles.css: .edge-top, .edge-more)
+  /**
+   * Tune's rows scrolled so that `head` stands just under the tab row, clear of the edge there, and then
+   * down as far as `chosen` needs to stand clear of the lower one. By the difference of two boxes, which the
+   * sheet's own way up does not change: scrollIntoView would scroll the page too while the sheet is still below the screen.
+   */
+  function tuneTo(head, chosen) {
+    var top = tuneBody.getBoundingClientRect().top;
+    tuneBody.scrollTop += head.getBoundingClientRect().top - top - TUNE_TOP;
+    var below = chosen ? chosen.getBoundingClientRect().bottom - (top + tuneBody.clientHeight - TUNE_FOOT) : 0;
+    if (below > 0) tuneBody.scrollTop += Math.ceil(below);
+  }
+  /** A tab chosen (a tap, a key on the tab row, or the sand's name): shown, and remembered for the next opening. */
   function chooseTab(id) {
     id = showTab(id);
     if (id !== settings.tuneTab) { settings.tuneTab = id; save(); }
@@ -4598,8 +4643,8 @@
   }
 
   /*
-   * Every radio group (the durations under the glass, and Tune's sands, grains, shapes, finishes,
-   * looks, ambiences, fades, sounds, rings and breaths) is one stop in the Tab order, as the tab
+   * Every radio group (the durations under the glass, and Tune's sands, shapes, finishes,
+   * looks, ambiences, sounds, rings and breaths) is one stop in the Tab order, as the tab
    * row is: its checked option (the shape looked at, for the shapes; the first, when none is) has
    * tabindex 0 and the others -1, kept so as aria-checked changes. In a group the arrow keys
    * (Right and Down the next, Left and Up the one before, round the ends), Home and End move the
@@ -4651,8 +4696,8 @@
   });
   // ambience: an optional layer behind the sand
   var ambRow = $('amb-row'), ambLevel = $('amb-level'), ambOut = $('amb-out');
-  /** The level row: shown with an ambience chosen, and with Birds at rest (their level follows it: sound/audio.js setRest). */
-  function showAmbRow() { ambRow.hidden = settings.ambience === 'none' && settings.restSound !== 'birds'; }
+  /** The level row: shown with an ambience chosen, and with Birds while the glass has a rest (their level follows it: sound/audio.js setRest). */
+  function showAmbRow() { ambRow.hidden = settings.ambience === 'none' && !(settings.restSound === 'birds' && seq.rest > 0); }
   function showAmbience() {
     var b = document.querySelectorAll('#ambiences button');
     for (var i = 0; i < b.length; i++) b[i].setAttribute('aria-checked', b[i].dataset.ambience === settings.ambience ? 'true' : 'false');
@@ -4662,29 +4707,21 @@
     ambLevel.style.setProperty('--fill', v + '%');
     showAmbFade();
   }
-  // the ambience's fade before the end: a switch and, when on, over how long (with an ambience chosen)
-  var ambFadeRows = $('ambfade-rows'), optAmbFade = $('opt-ambfade'), ambFadeSub = $('ambfade-sub'), ambFades = $('ambfades');
+  // the ambience's fade before the end (with an ambience chosen): a switch, for the last 5 minutes. A stretch
+  // of 1 or 10 minutes chosen before 1.28.0 goes on until the switch is turned off; the note names the one in force
+  var ambFadeRows = $('ambfade-rows'), optAmbFade = $('opt-ambfade'), ambFadeNote = $('ambfade-note');
   function showAmbFade() {
     if (!ambFadeRows || !optAmbFade) return;
+    var mins = (settings.ambFade || 300000) / 60000;
     ambFadeRows.hidden = settings.ambience === 'none';
     optAmbFade.checked = settings.ambFade > 0;
-    if (ambFadeSub) ambFadeSub.hidden = !(settings.ambFade > 0);
-    if (ambFades) {
-      var b = ambFades.querySelectorAll('button'), want = settings.ambFade > 0 ? settings.ambFade : 300000;
-      for (var i = 0; i < b.length; i++) b[i].setAttribute('aria-checked', +b[i].dataset.fade === want ? 'true' : 'false');
-    }
+    // ("at most": a glass shorter than twice that fades over its last half, ambFadeShare)
+    if (ambFadeNote) ambFadeNote.textContent = 'Over the last ' + (mins === 1 ? 'minute' : mins + ' minutes') + ' at most, so the glass ends in quiet';
   }
   if (optAmbFade) optAmbFade.addEventListener('change', function (e) {
     settings.ambFade = e.target.checked ? 300000 : 0;      // turned on: the last 5 minutes
     save();
     showAmbFade();
-  });
-  if (ambFades) ambFades.addEventListener('click', function (e) {
-    var b = e.target.closest('button');
-    if (!b) return;
-    settings.ambFade = +b.dataset.fade; save();
-    showAmbFade();
-    buzz(8);
   });
   $('ambiences').addEventListener('click', function (e) {
     var b = e.target.closest('button');
@@ -4712,34 +4749,40 @@
     showVolume(); save();
     ringsUnheard();
   });
-  $('opt-chime').addEventListener('change', function (e) {
-    settings.chime = e.target.checked; save();
-    audio.setChimeEnabled(settings.chime);
-    if (settings.chime) audio.chime(0);                // audition it
-    else ringsStop();
-    showBowl();
-  });
-  // the sand's own level: its sounds (both sands'), not the bowl's nor the ambience's
-  var sandLevel = $('sand-level'), sandLevelOut = $('sand-level-out');
+  // the sand's own level: its sounds (both sands'), not the bowl's nor the ambience's. At 0 the fold it is
+  // in says so: closed, nothing else would tell why the sand is silent
+  var sandLevel = $('sand-level'), sandLevelOut = $('sand-level-out'), balanceName = $('balance-name');
   function showSandLevel() {
     if (!sandLevel) return;
     var v = Math.round(settings.sandLevel * 100);
     sandLevel.value = v; if (sandLevelOut) sandLevelOut.textContent = v;
     sandLevel.style.setProperty('--fill', v + '%');
+    if (balanceName) balanceName.textContent = v === 0 ? 'Balance: sand off' : 'Balance';
   }
   if (sandLevel) sandLevel.addEventListener('input', function () {
     settings.sandLevel = sandLevel.value / 100; save();
     audio.setSandLevel(settings.sandLevel);
     showSandLevel();
   });
-  // the bowl: how often it rings and how loud (shown while it is on)
-  var bowlSub = $('bowl-sub'), ringsEl = $('rings'), bowlLevel = $('bowl-level'), bowlLevelOut = $('bowl-level-out');
-  function showBowl() {
-    if (bowlSub) bowlSub.hidden = !settings.chime;
+  // When time is up: the bowl, silent or how often it rings, and its level (in Balance)
+  var ringsEl = $('rings'), ringsNote = $('rings-note'), bowlRow = $('bowl-level-row'), bowlLevel = $('bowl-level'), bowlLevelOut = $('bowl-level-out');
+  if (ringsNote && bundled()) ringsNote.textContent = 'Also silences the bowl between work and rest, and the notification.';   // (a browser has no notification)
+  var BOWL_ROW_MS = 300;             // ms from the focus leaving the bowl's level at 0, or the press ending, to its row's going
+  /** The choice "When time is up" shows: Silent while the bowl is off or its level is 0, else how often it rings. */
+  function endChoice() { return settings.chime && settings.bowlLevel > 0 ? settings.bowlRings : 'silent'; }
+  /**
+   * The choice, Silent's note, and the bowl's level: no row with Silent. `keep`: the row stays all the same,
+   * for the slider that has just been drawn to 0 must not vanish under the finger or the focus. It goes once
+   * the focus leaves it, a choice is made, another tab is shown or Tune opens again.
+   */
+  function showBowl(keep) {
+    var choice = endChoice(), silent = choice === 'silent';
     if (ringsEl) {
       var b = ringsEl.querySelectorAll('button');
-      for (var i = 0; i < b.length; i++) b[i].setAttribute('aria-checked', b[i].dataset.rings === settings.bowlRings ? 'true' : 'false');
+      for (var i = 0; i < b.length; i++) b[i].setAttribute('aria-checked', b[i].dataset.rings === choice ? 'true' : 'false');
     }
+    if (ringsNote) ringsNote.hidden = !silent;
+    if (bowlRow) bowlRow.hidden = silent && !keep;
     if (bowlLevel) {
       var v = Math.round(settings.bowlLevel * 50);
       bowlLevel.value = v; if (bowlLevelOut) bowlLevelOut.textContent = v;
@@ -4749,8 +4792,19 @@
   if (ringsEl) ringsEl.addEventListener('click', function (e) {
     var b = e.target.closest('button');
     if (!b) return;
-    settings.bowlRings = b.dataset.rings; save();
-    if (settings.bowlRings === 'once') ringsStop();
+    var to = b.dataset.rings, was = endChoice(), chimeWas = settings.chime, levelWas = settings.bowlLevel;
+    if (to !== was) {
+      if (to === 'silent') settings.chime = false;     // (its rings and its level are kept for the next time)
+      else {
+        settings.chime = true; settings.bowlRings = to;
+        if (!(settings.bowlLevel > 0)) settings.bowlLevel = settingDefault('bowlLevel');   // (a bowl at 0 would stay silent)
+      }
+      save();
+      if (settings.chime !== chimeWas) audio.setChimeEnabled(settings.chime);
+      if (settings.bowlLevel !== levelWas) audio.setBowlLevel(settings.bowlLevel);
+      if (to === 'silent' || to === 'once') ringsStop();
+      if (was === 'silent') audio.chime(0);            // heard once, as it comes back
+    }
     showBowl();
     buzz(8);
   });
@@ -4759,60 +4813,65 @@
       settings.bowlLevel = bowlLevel.value / 50; save();
       audio.setBowlLevel(settings.bowlLevel);
       ringsUnheard();
-      showBowl();
+      var body = sheetSettings.querySelector('.sheet-body'), at = bowlLevel.getBoundingClientRect().top;
+      showBowl(true);
+      body.scrollTop += bowlLevel.getBoundingClientRect().top - at;   // (Silent's note comes and goes above it: the slider stays under the finger)
     });
-    bowlLevel.addEventListener('change', function () { if (settings.chime) audio.chime(0); });   // heard at its new level once let go
+    bowlLevel.addEventListener('change', function () { if (endChoice() !== 'silent') audio.chime(0); });   // heard at its new level once let go
+    // (a moment after the focus has gone, and after the press that took it away, however long it is held:
+    // it lands where it was aimed, before the rows close up)
+    var pressAt = -1e9;                                // when the last press ended; Infinity while one is held
+    document.addEventListener('pointerdown', function () { pressAt = Infinity; }, true);
+    ['pointerup', 'pointercancel'].forEach(function (n) { document.addEventListener(n, function () { pressAt = performance.now(); }, true); });
+    var bowlRowGo = function () {
+      if (performance.now() - pressAt < BOWL_ROW_MS) { setTimeout(bowlRowGo, BOWL_ROW_MS); return; }
+      if (document.activeElement !== bowlLevel) showBowl();
+    };
+    bowlLevel.addEventListener('blur', function () { setTimeout(bowlRowGo, BOWL_ROW_MS); });
   }
-  // sound in silent mode: the page's audio session (where the browser lets a page choose). The
-  // note's words are index.html's own (#silent-note), and name no switch and no browser: a phone
-  // may have no ringer switch, and the store app shows no browser.
-  var optSilent = $('opt-silent'), silentNote = $('silent-note');
+  // Play in silent mode: the page's audio session. No row where the browser lets no page choose, and the
+  // saved value is left alone there. (The note names no switch and no browser: a phone may have no ringer
+  // switch, and the store app shows no browser.)
+  var optSilent = $('opt-silent'), silentRow = $('silent-row');
   function showSilent() {
     if (!optSilent) return;
     optSilent.checked = settings.silentRing;
     var choice = false;
     try { choice = !!navigator.audioSession; } catch (e) {}
-    if (silentNote) silentNote.textContent = choice ?
-      'On: plays in silent mode. Off: silent when the phone is, and other music plays on.' :
-      'This device decides by itself';
+    if (silentRow) silentRow.hidden = !choice;
   }
   if (optSilent) optSilent.addEventListener('change', function (e) {
     settings.silentRing = e.target.checked; save();
     audio.setSilentRing(settings.silentRing);
   });
-  // Headphones: Off, Around or Drift: the sound engine's stage (the sound placed all around the listener),
-  // and with Drift the water moving slowly in it. Two records: spatial (the stage on) and spatialDrift (the
-  // water may move), which Off leaves as it was. The engine crosses over by itself, once its room is made;
-  // Off as the app comes, and only this turns it on. Switched on from Off, the glass arrives.
-  var spatialEl = $('spatial');
-  function spatialStep() { return settings.spatial ? (settings.spatialDrift ? 'drift' : 'around') : 'off'; }
+  // Surround for headphones: the sound engine's stage (the sound placed all around the listener), with the
+  // water moving slowly in it. The switch is `spatial` alone. `spatialDrift` (the water may move) is read and
+  // never written here: false is an Around chosen before 1.28.0, which stands still, through off and on too.
+  // The engine crosses over by itself, once its room is made; off as the app comes, and only this turns it
+  // on. Switched on, the glass arrives.
+  var optSpatial = $('opt-spatial'), spatialAirpods = $('spatial-airpods');
   function showSpatial() {
-    if (!spatialEl) return;
-    var step = spatialStep(), b = spatialEl.querySelectorAll('button');
-    for (var i = 0; i < b.length; i++) b[i].setAttribute('aria-checked', b[i].dataset.spatial === step ? 'true' : 'false');
+    if (!optSpatial) return;
+    optSpatial.checked = settings.spatial;
+    if (spatialAirpods) spatialAirpods.hidden = !settings.spatial;
+    // (a hidden text would still be read out as the switch's description: tied to it only while it shows)
+    if (settings.spatial) optSpatial.setAttribute('aria-describedby', 'spatial-airpods');
+    else optSpatial.removeAttribute('aria-describedby');
   }
-  if (spatialEl) spatialEl.addEventListener('click', function (e) {
-    var b = e.target.closest('button');
-    if (!b) return;
-    var step = b.dataset.spatial, was = settings.spatial;
-    settings.spatial = step !== 'off';
-    if (step !== 'off') settings.spatialDrift = step === 'drift';
-    save();
-    audio.setDrift(settings.spatialDrift);
-    audio.setSpatial(settings.spatial, { arrive: !was && settings.spatial });
+  if (optSpatial) optSpatial.addEventListener('change', function (e) {
+    settings.spatial = e.target.checked; save();
+    tellDrift();
+    audio.setSpatial(settings.spatial, { arrive: settings.spatial });
     showSpatial();
-    buzz(8);
   });
   $('opt-ends').addEventListener('change', function (e) {
     settings.endsAt = e.target.checked; save();
     showEnds();
   });
-  $('opt-awake').addEventListener('change', function (e) {
-    settings.keepAwake = e.target.checked; save();
-    syncWakeLock();
-  });
-  // At rest (the Sound tab): how the sound changes while the glass stands for a rest, Softer or Birds
-  var restSoundEl = $('rest-sound');
+  // During a rest (the Sound tab): how the sound changes while the glass stands for a rest, Softer or Birds.
+  // Shown only for a glass with a rest; the choice is kept for the next one.
+  var restSoundEl = $('rest-sound'), restRows = $('rest-sound-rows');
+  function showRestRow() { if (restRows) restRows.hidden = !(seq.rest > 0); }
   function showRestSound() {
     if (!restSoundEl) return;
     var b = restSoundEl.querySelectorAll('button');
@@ -4829,17 +4888,6 @@
     if (settings.restSound === 'birds' && !(T.state === 'running' && restSounding())) audio.auditionBirds();
     showRestSound();
     buzz(8);
-  });
-  function swapFrame() {
-    softSwap('frame', function () {
-      renderer.setFrame(settings.frame);
-      layout();                                        // the bare glass can sit larger
-    });
-  }
-  $('opt-frame').addEventListener('change', function (e) {
-    settings.frame = e.target.checked; save();
-    showFinishRow();
-    swapFrame();
   });
   // Layered sand: the sand in the glass is laid in strata where it lies (or
   // goes back to one tone), behind the same slow cross-fade as a new material.
@@ -4861,7 +4909,7 @@
     app.classList.toggle('zen-full', settings.zenFull);
   });
   /*
-   * The page loaded again by itself. Three things do it: another grain, "Use this shape", and
+   * The page loaded again by itself. Two things do it: another shape used, and
    * the sand engine's "Try again". The session is saved first, so a glass that runs goes on.
    * `open`, when given, is kept in sessionStorage's hourglass.openNow for the new launch (Boot:
    * the tab of Tune, or the sand engine's view, open again at once). The glass fades (the class
@@ -4889,40 +4937,12 @@
     }, RELOAD_FADE + RELOAD_LOST);
   }
   /*
-   * Grain: the same glass in finer sand. Another grain is another lattice,
-   * so the page builds the glass afresh (loadAgain); the running time is kept (the
-   * session is saved, and restored by its time), a crack is not.
-   */
-  function syncGrains() {
-    var bs = $('grains').querySelectorAll('[data-grain]');
-    for (var i = 0; i < bs.length; i++) bs[i].setAttribute('aria-checked', +bs[i].dataset.grain === settings.grain ? 'true' : 'false');
-  }
-  /* Light: the sand lit by one key light (Sunlit, as the app comes) or the even light of before (Soft). */
-  function syncLights() { checkOne('#lights [data-light]', 'light', settings.sandLight); }
-  if ($('lights')) $('lights').addEventListener('click', function (e) {
-    var b = e.target.closest ? e.target.closest('[data-light]') : null;
-    if (!b || b.dataset.light === settings.sandLight) return;
-    settings.sandLight = b.dataset.light === 'soft' ? 'soft' : 'sunlit';
-    save(); syncLights();
-    sandLightTo(lookNow());
-    buzz(8);
-  });
-  syncLights();
-  $('grains').addEventListener('click', function (e) {
-    var b = e.target.closest ? e.target.closest('[data-grain]') : null;
-    if (!b) return;
-    var g = +b.dataset.grain;
-    if (g === settings.grain) return;
-    settings.grain = g; save(); syncGrains();
-    buzz(8);
-    loadAgain('');
-  });
-  /*
    * Shape (the Glass tab): the shapes Tune offers, each drawn small at one scale (a wide glass
    * shows wide, a small one small), and the one looked at drawn large beside them. A tap on a
    * shape only shows it there: nothing is saved and the glass behind stays as it is, so the
-   * shapes can be compared one after another. "Use this shape" keeps it: another shape is
-   * another lattice, so, as for another grain, the session is saved (with this glass's shape
+   * shapes can be compared one after another. While it is another than the one in use, a button
+   * under it ("Use Lozenge") keeps it: another shape is
+   * another lattice, so the session is saved (with this glass's shape
    * and what it holds when full, so that the time left is kept in the new glass), the glass
    * fades and the page is built afresh; Tune comes back open on this tab.
    */
@@ -4991,7 +5011,7 @@
     var sd = (rec || sandRecord()).sand;
     if (sd) panel.style.setProperty('--shape-sand', 'hsl(' + (Math.round(sd.h * 10) / 10) + ', ' + (Math.round(sd.s * 1000) / 10) + '%, ' + (Math.round(sd.l * 1000) / 10) + '%)');
   }
-  /** The shape looked at, the one in use, and the button that keeps it, as they stand. */
+  /** The shape looked at, the one in use, and the button that keeps it (none for the one in use), as they stand. */
   function showShapes() {
     if (!shapesEl) return;
     var inUse = glassShape(), bs = shapesEl.querySelectorAll('[data-shape]');
@@ -5004,10 +5024,8 @@
     }
     if ($('shape-big').getAttribute('data-shape') !== shapeLooked) { drawShape($('shape-big'), shapeLooked); $('shape-big').setAttribute('data-shape', shapeLooked); }
     $('shape-name').textContent = P.SHAPES[shapeLooked].name;
-    var used = shapeLooked === inUse;
-    shapeUse.dataset.state = used ? 'in-use' : 'use';
-    shapeUse.textContent = used ? 'In use' : 'Use this shape';
-    shapeUse.setAttribute('aria-disabled', used ? 'true' : 'false');
+    shapeUse.hidden = shapeLooked === inUse;
+    $('shape-use-text').textContent = 'Use ' + P.SHAPES[shapeLooked].name;   // (into its span: the button's own text would take the iPhone's label out of it, hapticMount)
   }
   /** Tune opened: it shows the glass in use. */
   function lookAtShapeInUse() { shapeLooked = glassShape(); showShapes(); }
@@ -5081,23 +5099,27 @@
   });
 
   /* ---- the look and the sound as they came ---------------------------- */
-  // The quiet link at the end of the Time tab (settings design 3.4). A first tap asks for a
-  // second one within three seconds; the second puts the look and the sound back as a new
-  // install has them: the awareness theme (None), the sand, the frame and its finish, layered sand, the sand's light (Sunlit), the background (dark), the volume, the sand's sound
+  // The quiet link at the end of the Settings tab (settings design 3.4). A first tap asks for a
+  // second one, and goes on asking until the person leaves the tab: another tab, Tune closed, or a
+  // sheet opened from it (About, How it works, a quick duration's dial) takes the question back.
+  // The second tap puts the look and the sound back as a new
+  // install has them: the awareness theme (None), the sand, the frame and its finish, layered sand, the background (dark), the volume, the sand's sound
   // and its level, the ambience, its level and its fade before the end, the bowl, its rings and its
-  // level, and Headphones (Off, its Drift on as it comes). Everything else is kept: the grain, the durations and a sequence,
-  // breathing, Zen, the screen kept awake, haptics, Real motion, sound in silent mode (how the
+  // level, and Surround (off, and its water moving when it is next turned on). Everything else is kept: the durations and a sequence,
+  // breathing, Zen, haptics, Real motion, Play in silent mode (how the
   // phone treats the app: put back on, it could ring in a quiet room), the mute button, what the
   // app has learned and hinted. Nothing is loaded again, and the running
   // time is not touched.
-  var RESET_ASK = 'Put the look and sound back as they came', RESET_SURE = 'Tap again to put them back';
-  var RESET_MS = 3000, RESET_DOUBLE_MS = 400;        // how long it waits for the second tap; a double tap is one tap
-  var tuneReset = $('tune-reset'), resetText = $('tune-reset-text'), resetTimer = 0, resetArmedAt = 0;
+  var RESET_ASK = 'Reset look and sound', RESET_SURE = 'Tap again to reset them';
+  var RESET_DOUBLE_MS = 400;                         // a double tap is one tap
+  var tuneReset = $('tune-reset'), resetText = $('tune-reset-text');
+  var resetTapAt = 0;                                // when the last tap that was no answer was made: the one that asked, then each one refused
+  var resetAskedAt = Infinity, resetAsks = 0;        // when the question had been drawn (Infinity: not yet), and which question it is
+  var resetDoneAt = -1e9;                            // when the second tap last answered
   // (the first tap's question, said through a polite status in the sheet that only a screen reader
   // hears: the link itself already shows it, and its new words are not read out on their own)
   var resetSay = $('tune-reset-say');
   function resetDisarm() {
-    clearTimeout(resetTimer);
     if (!tuneReset || !resetText || tuneReset.getAttribute('data-state') === 'idle') return;
     tuneReset.setAttribute('data-state', 'idle');
     resetText.textContent = RESET_ASK;
@@ -5111,7 +5133,7 @@
   function resetLook() {
     var themeWas = awareShown, cardWas = settings.aware;
     var was = {
-      theme: settings.theme, sand: settings.sand, finish: settings.finish, frame: settings.frame, layers: settings.layers, background: settings.background, volume: settings.volume, sandLight: settings.sandLight,
+      theme: settings.theme, sand: settings.sand, finish: settings.finish, frame: settings.frame, layers: settings.layers, background: settings.background, volume: settings.volume,
       character: settings.character, ambience: settings.ambience, ambienceLevel: settings.ambienceLevel, chime: settings.chime,
       sandLevel: settings.sandLevel, bowlLevel: settings.bowlLevel, bowlRings: settings.bowlRings, ambFade: settings.ambFade, spatial: settings.spatial,
       spatialDrift: settings.spatialDrift, restSound: settings.restSound
@@ -5121,7 +5143,6 @@
     settings.aware = settingDefault('aware'); awareShown = '';
     settings.frame = settingDefault('frame'); settings.layers = settingDefault('layers');
     settings.background = settingDefault('background');
-    settings.sandLight = settingDefault('sandLight');
     settings.volume = settingDefault('volume'); settings.character = settingDefault('character');
     settings.ambience = settingDefault('ambience'); settings.ambienceLevel = settingDefault('ambienceLevel');
     settings.chime = settingDefault('chime');
@@ -5129,50 +5150,71 @@
     settings.bowlRings = settingDefault('bowlRings'); settings.ambFade = settingDefault('ambFade');
     settings.spatial = settingDefault('spatial'); settings.spatialDrift = settingDefault('spatialDrift');
     settings.restSound = settingDefault('restSound');
-    // (Sound in silent mode is kept: it is how the phone treats the app, and putting it back on could ring in a quiet room)
+    settings.hintMatch = true;                          // (the background is chosen: the note on Match phone has nothing to say)
+    // (Play in silent mode is kept: it is how the phone treats the app, and putting it back on could ring in a quiet room)
     save();
     // the look, behind one cross-fade
     if (themeWas || cardWas !== settings.aware || was.theme !== settings.theme || was.sand !== settings.sand || was.finish !== settings.finish) {
       showSand(); softSwap('look', function () { lookToRenderer(false); });     // (the custom colour is kept for its swatch)
     }
-    if (was.frame !== settings.frame) { $('opt-frame').checked = settings.frame; showFinishRow(); swapFrame(); }
+    if (was.frame !== settings.frame) showSand();
+    showFrame();
     if (was.layers !== settings.layers) { $('opt-layers').checked = settings.layers; swapLayers(); }
     if (was.background !== settings.background) showLook();       // (faded, as any change of look)
-    if (was.sandLight !== settings.sandLight) { syncLights(); sandLightTo(lookNow()); }
     // the sound (nothing is auditioned, and the bowl is not rung)
     if (was.volume !== settings.volume) { audio.setVolume(settings.volume); showVolume(); }
     if (was.character !== settings.character) { audio.setCharacter(settings.character); showCharacter(); }
     if (was.ambience !== settings.ambience) { audio.setAmbience(settings.ambience, false); showAmbience(); }
     if (was.ambienceLevel !== settings.ambienceLevel) { audio.setAmbienceLevel(settings.ambienceLevel, false); showAmbience(); }
-    if (was.chime !== settings.chime) { audio.setChimeEnabled(settings.chime); $('opt-chime').checked = settings.chime; }
+    if (was.chime !== settings.chime) { audio.setChimeEnabled(settings.chime); }
     if (was.sandLevel !== settings.sandLevel) { audio.setSandLevel(settings.sandLevel); showSandLevel(); }
     if (was.bowlLevel !== settings.bowlLevel) audio.setBowlLevel(settings.bowlLevel);
     if (was.bowlRings !== settings.bowlRings) ringsStop();
     showBowl();
     if (was.ambFade !== settings.ambFade) showAmbFade();
     if (was.spatial !== settings.spatial || was.spatialDrift !== settings.spatialDrift) {
-      audio.setDrift(settings.spatialDrift); audio.setSpatial(settings.spatial); showSpatial();
+      tellDrift(); audio.setSpatial(settings.spatial); showSpatial();
     }
     if (was.restSound !== settings.restSound) { audio.setRestSound(settings.restSound); showRestSound(); }
   }
+  /**
+   * The question has just been put in the page: note when it is drawn. The first callback comes before the
+   * frame that draws it, the second after it. A hidden page draws no frame and calls neither: the question
+   * then waits, unanswerable, until it has been seen, as it should.
+   */
+  function resetDrawn() {
+    var ask = ++resetAsks;
+    resetAskedAt = Infinity;
+    requestAnimationFrame(function () {
+      requestAnimationFrame(function () { if (ask === resetAsks) resetAskedAt = performance.now(); });
+    });
+  }
   if (tuneReset && resetText) {
-    tuneReset.addEventListener('click', function () {
-      var now = performance.now();
+    // (a key held down goes on clicking by its own repeats: one long press asks, and does not answer)
+    tuneReset.addEventListener('keydown', function (e) {
+      if (e.repeat && (e.key === 'Enter' || e.key === ' ')) e.preventDefault();
+    });
+    tuneReset.addEventListener('click', function (e) {
+      // (when the finger tapped, not when the page came to it: the answer's own work can hold a second tap up for longer than a double tap lasts)
+      var now = tappedAt(e);
       if (tuneReset.getAttribute('data-state') !== 'armed') {
+        if (now - resetDoneAt < RESET_DOUBLE_MS) return;  // the second half of a double tap that answered: it asks nothing new
         tuneReset.setAttribute('data-state', 'armed');
         resetText.textContent = RESET_SURE;
         if (resetSay) resetSay.textContent = RESET_SURE;
-        resetArmedAt = now;
-        clearTimeout(resetTimer);
-        resetTimer = setTimeout(resetDisarm, RESET_MS);
+        resetTapAt = now;
+        resetDrawn();
         buzz(8);
         return;
       }
-      if (now - resetArmedAt < RESET_DOUBLE_MS) return;   // the second half of a double tap: not an answer
+      // an answer is made 0.4 s or more after the question was drawn, and after the last tap refused here:
+      // neither a double tap, nor a burst, nor a tap that waited for a page held up is one
+      if (now - resetTapAt < RESET_DOUBLE_MS || now - resetAskedAt < RESET_DOUBLE_MS) { resetTapAt = now; return; }
       resetLook();
+      resetDoneAt = now;
       buzz(12);
       resetDisarm();
-      toast('Look and sound put back');
+      toast('Look and sound reset');
     });
   }
 
@@ -5203,9 +5245,10 @@
     var ms = (wheelValue(wheelMin) * 60 + wheelValue(wheelSec)) * 1000;
     return Math.max(10000, ms);
   }
-  // The same sheet sets a quick duration (Tune's Time tab): its minutes only, 1 to 99, no rest.
+  // The same sheet sets a quick duration (Tune's Settings tab): its minutes only, 1 to 99, no rest.
   // quickEdit is the pill being set (0 to 5), or null for the glass's own custom duration.
   var quickEdit = null, customTitle = $('custom-title');
+  var quickBack = 0;                                 // how far Tune was scrolled when a quick duration's dial opened
   function quickMin() { return Math.max(1, wheelValue(wheelMin)); }
   function customMode(i) {
     quickEdit = i;
@@ -5334,11 +5377,12 @@
     showDraft();
   }
   /**
-   * Quick duration i, from Tune's Time tab: the same sheet, its minutes only. Tune closes behind it
+   * Quick duration i, from Tune's Settings tab: the same sheet, its minutes only. Tune closes behind it
    * and comes back when it closes, set or not, with the focus on that pill's button.
    */
   function openQuick(i) {
     customMode(i);
+    quickBack = tuneBody ? tuneBody.scrollTop : 0;
     openSheet(sheetCustom, null);
     setWheel(wheelMin, quickMins()[i], false);
     setWheel(wheelSec, 0, false);
@@ -5421,8 +5465,9 @@
    *  The same glass, gentler: let go, it glides home without a fall or a
    *  sway, a turn never spins on, the phone's shaking is halved and capped
    *  below what lifts the bed (and cannot crack the glass), and nothing
-   *  flashes. What a finger does to the glass still counts: knocked, spun
-   *  hard or banged on the desk it creaks and cracks as ever.
+   *  flashes, and the water of Surround stands still around the listener.
+   *  What a finger does to the glass still counts: knocked, spun hard or banged
+   *  on the desk it creaks and cracks as ever.
    * ==================================================================== */
   var reduceMotion = false;
   var rmq = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
@@ -5430,6 +5475,7 @@
     reduceMotion = !!on;
     sim.reduced = reduceMotion;
     renderer.reduced = reduceMotion;
+    if (driftNow() !== driftTold) tellDrift();          // (Surround's water stands still; only on a change: at the launch it has been told)
     if (reduceMotion && rot === 'free') { enterDetent(); syncMode(); }
   }
   if (rmq) {
@@ -5648,8 +5694,8 @@
    *  takes over between two frames (handover): `sim` becomes the GPU sand,
    *  which has every member of the CPU Sim this script uses, and the two
    *  canvases cross-fade. Any failure gives the CPU sand back in the same
-   *  frame, the clock untouched. Which sand runs shows in the Sand
-   *  tab's colophon, "on the graphics chip" (#sim-where) while Real sand
+   *  frame, the clock untouched. Which sand runs shows in the About
+   *  sheet's colophon, "on the graphics chip" (#sim-where) while Real sand
    *  runs, and in a takeover's toast ("Real sand paused: ..."); why the
    *  classic sand stands in is said in the sand engine's view, which the
    *  version line opens (below, "The sand engine's view"; until 1.22.1 a
@@ -5720,7 +5766,7 @@
   var REAL_NA_MS = 7 * 86400000;     // how long "this browser cannot have it" is believed without another try
   var realLogLines = [];
   var realWhy = '';                  // the reason given with the state (showReal), for the report
-  var grainRow = $('grain-row'), grainChoice = $('grains') && $('grains').parentNode, tiltCrack = $('tilt-crack');
+  var tiltCrack = $('tilt-crack');
   var REAL_WHY = {
     nogpu: 'Needs WebGPU (iOS 26 or later)', noadapter: 'Needs WebGPU (iOS 26 or later)',
     fallback: 'Its graphics are too slow',
@@ -5766,17 +5812,15 @@
    * 'starting', 'on', and while the classic sand stands in 'na', 'failed', 'gaveup', 'updating',
    * 'lost' and 'paused'. Nothing in Tune itself says it (until 1.22.1 a line at the foot of the Sand
    * tab did, with a link that copied the report after a failure); there, which sand runs shows only
-   * in the Sand tab's colophon, "on the graphics chip" while Real sand runs (#sim-where), and in a
+   * in the About sheet's colophon, "on the graphics chip" while Real sand runs (#sim-where), and in a
    * takeover's toast (onRealLost, the watchdog).
-   * Grain and the crack sentence of Real motion are the classic sand's:
+   * The crack sentence of Real motion is the classic sand's:
    * shown only while it is the sand that runs, or will run for the session.
    */
   function showReal(state, why) {
     realState = state;
     realWhy = why ? String(why) : (state === 'lost' ? REAL_WHY.lost : '');
     var gpu = settings.realSand && (state === 'on' || state === 'starting' || state === 'lost');
-    if (grainRow) grainRow.hidden = gpu;
-    if (grainChoice) grainChoice.hidden = gpu;
     if (tiltCrack) tiltCrack.hidden = gpu;
     engineTold();                    // (the view, if it is open, says the new state)
   }
@@ -5975,7 +6019,7 @@
       sim = cpuSim;
       app.classList.remove('real');
     }
-    sandColophon();                  // (Tune may be open: its Sand tab says which sand runs)
+    sandColophon();                  // (the About sheet may be open: it says which sand runs)
     engineTold();                    // (... or the sand engine's view)
     dirty = true;
   }
@@ -6111,13 +6155,14 @@
   /* ======================================================================
    *  The version line
    *
-   *  At the foot of Tune's Sand tab: the release this page is (index.html's
+   *  In the About sheet, under the app's name: the release this page is (index.html's
    *  hourglass-version) and the one installed for offline use, which the
    *  service worker answers by message. "Version 1.10.0" when the two are
    *  the same; "· offline copy not installed yet" with no worker or no
    *  answer within a second; "· update 1.11.0 ready: close and reopen" when
-   *  a newer release is installed. Made by script (no markup of its own),
-   *  and only where Tune's sheet is; its state is in data-state.
+   *  a newer release is installed: then the way to the sheet says so too,
+   *  "About · update 1.11.0 ready" (#about-word). Made by script (no markup
+   *  of its own), and only where the sheet is; its state is in data-state.
    *
    *  In the store app (bundled()) there is no worker and no offline copy:
    *  the line is the release and the app's own build, "Version 1.10.0 ·
@@ -6128,21 +6173,20 @@
    *  (versionButton, below): it takes whatever words it is given here, the
    *  store app's too, where it opens the view as it does in a browser.
    * ==================================================================== */
-  /** This page's release, "1.25.0": index.html's hourglass-version. The version line and the About sheet both read it here. */
+  /** This page's release, "1.25.0": index.html's hourglass-version. The version line and the tag in the About sheet both read it here. */
   function pageVersion() {
     var meta = document.querySelector('meta[name="hourglass-version"]');
     return (meta && meta.getAttribute('content')) || 'unknown';
   }
   function versionLine() {
-    var body = $('panel-sand') || (sheetSettings && sheetSettings.querySelector('.sheet-body'));
-    if (!body) return;
+    var name = sheetAbout ? sheetAbout.querySelector('.about-name') : null, word = $('about-word');
+    if (!name) return;
     var mine = pageVersion();
     var line = versionButton();
     line.id = 'version-line';
     line.textContent = 'Version ' + mine;
     line.setAttribute('data-state', 'asking');
-    // (the last line of the tab but for the way to the About sheet, which stands under it)
-    body.insertBefore(line, aboutOpen && aboutOpen.parentNode === body ? aboutOpen : null);
+    name.parentNode.insertBefore(line, name.nextSibling);
     var sw = null, asked = 0;
     try { sw = navigator.serviceWorker || null; } catch (e) { /* (a browser that forbids it here) */ }
     /** [major, minor, patch] of '1.10.0', or null. */
@@ -6164,6 +6208,8 @@
       else { state = 'other'; text += ' · offline copy ' + theirs; }
       line.textContent = text;
       line.setAttribute('data-state', state);
+      // (into the span: the button holds its haptic label too)
+      if (word) word.textContent = state === 'update' ? 'About · update ' + theirs + ' ready' : 'About';
     }
     function ask() {
       // The store app: the release and the app's own build, and no worker is asked (its files are
@@ -6182,9 +6228,9 @@
     }
     ask();
     // a worker that takes over meanwhile (the first install, or an update) is asked again, and so
-    // is the worker each time Tune is opened
+    // is the worker each time Tune is opened, the sand's name is tapped or the About sheet is opened
     if (sw && sw.addEventListener) sw.addEventListener('controllerchange', ask);
-    if (btnSettings) btnSettings.addEventListener('click', ask);
+    [btnSettings, btnTheme, aboutOpen].forEach(function (b) { if (b) b.addEventListener('click', ask); });
   }
 
   /* ======================================================================
@@ -6207,8 +6253,8 @@
    *  first time it opens; those that say something of the engine are filled
    *  each time it opens, and again when the state changes while it is open
    *  (engineTold: after "Try again" it says how the new start went). Closed,
-   *  it gives way to Tune again, where it was left (closeSheet), as the
-   *  About sheet does.
+   *  it gives way to the About sheet again, where it was left (closeSheet), as
+   *  that sheet does to Tune.
    * ==================================================================== */
   // a state in the view's words: which sand runs, and what happens next
   var ENGINE_SAYS = {
@@ -6332,7 +6378,7 @@
     } }
   ];
   var engineBody = sheetEngine ? sheetEngine.querySelector('.engine-body') : null, engineOpen = null;
-  // back: how far Tune was scrolled when the version line was tapped; key: what the view said last (engineKey)
+  // back: how far the About sheet was scrolled when the version line was tapped; key: what the view said last (engineKey)
   var engine = { built: false, back: 0, key: '', boxes: {}, again: false };
   function buildEngine() {
     engine.built = true;
@@ -6379,9 +6425,9 @@
     if (window.MutationObserver) new MutationObserver(worded).observe(b, { childList: true, characterData: true, subtree: true });
     b.addEventListener('click', function () {
       buzz(8);
-      engine.back = tuneBody ? tuneBody.scrollTop : 0;
+      engine.back = aboutBody ? aboutBody.scrollTop : 0;
       engineShow();
-      openSheet(sheetEngine, null);                    // (Tune closes behind it, and comes back when it closes: closeSheet)
+      openSheet(sheetEngine, null);                    // (the About sheet closes behind it, and comes back when it closes: closeSheet)
       engineBody.scrollTop = 0;
     });
     engineOpen = b;
@@ -6410,11 +6456,12 @@
   function workerInControl() {
     try { return !!(navigator.serviceWorker && navigator.serviceWorker.controller); } catch (e) { return false; }
   }
-  /** After "Try again"'s reload: the view open again at once, with no slide. Closed, it gives way to the Sand tab at its foot, where the version line is. */
+  /** After "Try again"'s reload: the view open again at once, with no slide. Closed, it gives way to the About sheet, and that one to the Settings tab at its foot, as if it had been opened from there. */
   function engineReopen() {
     if (!sheetEngine || !engineBody) return;
-    showTab('sand');
-    engine.back = 1e6;
+    showTab('time');
+    if (aboutBody && !about.built) buildAbout();
+    about.back = 1e6; engine.back = 0;
     engineShow();
     sheetEngine.style.transition = 'none'; scrim.style.transition = 'none';
     // (the focus on the sheet itself, which a screen reader reads as the dialog, and no ring)
@@ -6426,12 +6473,15 @@
   /* ======================================================================
    *  About and licences
    *
-   *  A sheet (#sheet-about) opened by the quiet link under the version
-   *  line, at the foot of Tune's Sand tab: the app and its release, its
+   *  A sheet (#sheet-about) opened by the quiet link "About" at the foot of
+   *  Tune's Settings tab: the app and its release (the version line, which
+   *  opens the sand engine's view), the count of the grains, its
    *  licence in one sentence, where its source is, and the notices that
    *  the licences of the work the sand engine's solver and shaders are
-   *  derived from ask to go with every copy. The sheet is a list of blocks
-   *  (ABOUT), built the first time it opens: one more thing to say is one
+   *  derived from ask to go with every copy. The first block is
+   *  in the page from the start (index.html): the count of the grains is
+   *  written to it long before the sheet opens. After it comes a list of blocks
+   *  (ABOUT), built the first time the sheet opens: one more thing to say is one
    *  more block. Closed, it gives way to Tune again, where it was left.
    *
    *  The notices are typed here, word for word as realsand/LICENSES.md
@@ -6470,12 +6520,8 @@
     var v = pageVersion();
     return v === 'unknown' ? '' : 'v' + v;
   }
-  // the blocks, in the sheet's order: each its name (data-block) and what it puts into its box
+  // the blocks after the page's own, in the sheet's order: each its name (data-block) and what it puts into its box
   var ABOUT = [
-    { id: 'app', build: function (box) {
-      box.appendChild(patEl('p', 'about-name', 'Hourglass'));
-      box.appendChild(patEl('p', 'about-version', 'Version ' + pageVersion()));
-    } },
     { id: 'licence', build: function (box) {
       box.appendChild(patEl('p', '', 'Hourglass is free software under the GNU General Public License, version 3 or later, and comes without any warranty.'));
     } },
@@ -6524,7 +6570,7 @@
    *  How it works
    *
    *  A sheet (#sheet-how) of the About sheet's family, opened by the quiet
-   *  link under the way to that sheet, at the foot of Tune's Sand tab: what
+   *  link above the way to that sheet, at the foot of Tune's Settings tab: what
    *  the glass is for and everything it answers to (a tap, a drag, a flick,
    *  a catch, two fingers and the Zen button, a tap on the time), Patterns,
    *  Breathing pace and Real motion, in a user's words. The words are the
@@ -6689,14 +6735,10 @@
   var restored = restoreSession();                     // pick up where the glass was left
   audio.setCracked(crackState());                      // a cracked glass rings dull from the start
   app.classList.toggle('zen-full', settings.zenFull);
-  $('opt-chime').checked = settings.chime;
-  $('opt-awake').checked = settings.keepAwake;
   $('opt-ends').checked = settings.endsAt;
-  $('opt-frame').checked = settings.frame;
   $('opt-layers').checked = settings.layers;
   $('opt-zen').checked = settings.zenFull;
   $('opt-haptics').checked = settings.haptics;
-  syncGrains();
   showVolume();
   showAmbience();
   showSandLevel();
@@ -6704,6 +6746,7 @@
   showSilent();
   showSpatial();
   showRestSound();
+  showRestRow();
   showBreath();
   showTab(settings.tuneTab);                           // Tune will open on the tab last used
   light.on = lightOn(); light.k = light.on ? lightKey() : '';
@@ -6716,6 +6759,8 @@
   showLook(true);                                     // the background (index.html has put it on the page already): never faded
   renderer._prepareLooks();                           // (both looks' glass made now, so that a change of look compiles nothing)
   renderer.prepareSun();                              // (the sunlit sand's tables made now, not in the first frames)
+  frameAsked = frameShown();                          // (a theme has a frame whatever is saved: known once the session has said which)
+  if (renderer.frame !== frameAsked) renderer.setFrame(frameAsked);
   zoom.style.transition = 'none';                     // arrive in place, not shrinking from the Zen size
   layout();
   void zoom.offsetWidth;
@@ -6723,7 +6768,7 @@
   // (a glass restored running has started: its sound comes in gently once it is heard, as at a Start)
   if (restored && T.state === 'running') soundBegins(false);
   setState(restored ? T.state : 'idle');
-  // Back from "Use this shape" (its 'hourglass.openNow' names the tab): Tune is open again on the
+  // Back from a shape used (its 'hourglass.openNow' names the tab): Tune is open again on the
   // Glass tab at once, with no slide.
   if (reopen === 'glass') {
     showTab('glass');
@@ -6746,7 +6791,7 @@
    * The dark opening (settings design 5.3, a decision of the design): while Real sand starts, the veil
    * waits up to 1 s more for the engine's first frame, so that most launches open on Real sand;
    * then, or at once if the engine is slower (the classic sand shows meanwhile), it fades up as
-   * ever. A reload that should open at once (a later "Use this shape") sets sessionStorage
+   * ever. A reload that should open at once (another shape used) sets sessionStorage
    * 'hourglass.openNow' before it reloads, and is not held.
    */
   function holdVeil(t0) {
@@ -6759,6 +6804,8 @@
     veil.classList.add('lift'); veil.style.opacity = '';
     setTimeout(function () { zoom.style.transition = ''; veil.classList.remove('lift'); }, 1500);
     tipsBegin();                                       // (a new install: its tips, once the glass is in sight)
+    veilGone = true;
+    sayMatch();                                        // (Daytime became Match phone: said once)
   }
 
   // Synthesise the sound beds while idle so the first touch is instant.
@@ -6774,6 +6821,7 @@
     });
   }
   versionLine();
+  if (bundled() && $('how-screen')) $('how-screen').textContent = 'a notification can tell you when time is up';   // (How it works: a locked phone does not leave the store app unheard)
 
   /*
    * What the store app's shell calls (docs/design/bridge.md, "Shell to page"), as
@@ -6784,12 +6832,12 @@
   function wentAway() { comeOrGo(true); return true; }
   /**
    * The app is on the screen again: what the page does when it is shown again, done here too
-   * because the browser's own event may come late or not at all: the clock caught up, Daytime's
-   * look and This month's theme looked at again, and the sound brought back.
+   * because the browser's own event may come late or not at all: the clock caught up, Match
+   * phone's look and This month's theme looked at again, and the sound brought back.
    */
   function cameBack() {
     comeOrGo(false);
-    if (settings.background === 'hours') showLook();
+    if (settings.background === 'system') showLook();
     awareStep(false);                                  // (This month: the day may have changed)
     audio._recover();
     return true;

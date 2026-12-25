@@ -382,7 +382,14 @@ function page(tags) { return '<!doctype html><html><head><meta charset="utf-8"><
     var unbounded = hs.replace(BOUNDED, 'eval: function (fn, arg) { return page.evaluate(fn, arg); }');
     check(unbounded !== hs && !bare(unbounded), '... and a harness whose t.eval asks the page as before (no end, any answer) is found out (control)');
     /* ---- the suites that count Tune's rows, named in the steps for a new setting ---- */
-    var counting = tests.filter(function (f) { return /\.rows === \d+/.test(fs.readFileSync(path.join(__dirname, f), 'utf8')); }).map(function (f) { return f.replace('.test.js', ''); });
+    // (each compares with the one number, ROWS of lib/tune.js, and is found by that name)
+    var BY_ROWS = /\.rows === \w+\.ROWS\b/, BY_NUMBER = /\.rows === \d+/;
+    var textOf = function (f) { return fs.readFileSync(path.join(__dirname, f), 'utf8'); }, bareName = function (f) { return f.replace('.test.js', ''); };
+    var counting = tests.filter(function (f) { return BY_ROWS.test(textOf(f)); }).map(bareName);
+    var typed = tests.filter(function (f) { return BY_NUMBER.test(textOf(f)); }).map(bareName);
+    var TUNE = require('./lib/tune.js'), asBefore = textOf('app-regression.test.js').replace(BY_ROWS, '.rows === ' + TUNE.ROWS);
+    check(TUNE.ROWS > 0 && typed.length === 0, 'no suite types how many rows Tune has: the number is lib/tune.js\'s ROWS (' + TUNE.ROWS + ')', typed.join(', '));
+    check(BY_NUMBER.test(asBefore) && !BY_ROWS.test(asBefore), '... and a suite that types the number is found out (control)');
     var engines = fs.readFileSync(path.join(paths.ROOT, 'docs', 'engines.md'), 'utf8');
     var step = (/\n7\. The row count:([\s\S]*?)\n\n/.exec(engines) || [])[1] || '';
     var unnamed = function (text) { return counting.filter(function (n) { return text.indexOf('`' + n + '`') < 0; }); };

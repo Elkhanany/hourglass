@@ -24,7 +24,7 @@ in the sections named here:
 
 | build | release | what changed | sections |
 |---|---|---|---|
-| 9 | 1.21.0 | one light on the sand: Tune's Light, Sunlit or Soft | 6.2, 6.4, 9.2 |
+| 9 | 1.21.0 | one light on the sand: sunlit (to 1.27.0 a choice of Tune's, Light: Sunlit or Soft) | 6.2, 6.4, 9.2 |
 | 10 | 1.21.1 | the surface the light falls on is where the bed lies, evened across the columns, and trusted less where the sand is thrown about | 6.2 |
 | 11 | 1.22.0 | a falling grain is drawn as a comet, no longer than one frame at 60 a second; the surface is found from the end gravity holds the sand to | 6.2 |
 | 12 | 1.23.1 | a lost device is noticed at once, whatever its reason, and a new one waits for the session's rule; a bound in time on a frame's work | 7.9, 9.2, 10.1 |
@@ -39,13 +39,14 @@ the Sand tab that took over the row's words while the classic sand stood in
 (1.22.1). What this document says the row says or has (sections 2.4, 7, 11
 and 13) held until then; where a section says "the switch" with no more, it
 is that row's switch until 1.22.0 and the hidden setting `realSand` since.
-From then to 1.25.0 nothing on the page said why the classic sand stands
-in: the state and the reason were kept for the report (`?debug=sand`).
-From 1.26.0 the sand engine's view, a sheet that the version line opens,
-says them, copies the report, and after a failed start offers "Try again"
-([Architecture](../architecture.md)). In Tune itself which sand runs
-shows only in the Sand tab's colophon, "on the graphics chip" while Real
-sand runs, and in a takeover's toast.
+From then to 1.25.0 nothing on the page said why the classic sand stands in:
+the state and the reason were kept for the report (`?debug=sand`). From 1.26.0
+the sand engine's view, a sheet that the version line opens, says them, copies
+the report, and after a failed start offers "Try again"
+([Architecture](../architecture.md)). Beside it, which sand runs shows only in
+the colophon, the sentence in the About sheet that counts the grains (at the
+foot of the Sand tab to 1.27.0): "on the graphics chip" while Real sand runs;
+and in a takeover's toast.
 
 ---
 
@@ -267,11 +268,11 @@ The app counts whole grains; the GPU counts material points. Grains are the
 authority; points follow.
 
 - `s = 0.702 / q` solver cells per app cell (0.65 on a phone, at scale 1.08),
-  so the solver's grid is 137 by 302 cells at every scale and every Grain
-  setting, and so are the GPU's cost and memory.
+  so the solver's grid is 137 by 302 cells at every scale and every grain of
+  the classic sand, and so are the GPU's cost and memory.
 - `ppg = 4 s²` points per app grain (two by two points to a solver cell):
   1.69 on a phone with the classic grain, 1.17 on a tablet, 0.85 and 0.42 on
-  a phone with Fine and Finest.
+  a phone with the finer grains the app offered to 1.27.0.
 - `pointsFor(g) = ceil(g ppg)`, 0 only for 0 grains.
 - **The epoch's base.** Each fill, transfer, swap and settled count records
   an exact pair: `G0` grains are `P0` points above the line. A grain target
@@ -494,7 +495,8 @@ a 2-D canvas, since a headless browser's WebGPU canvas cannot be read back.
   inside the glass the app draws.
 - **The light.** Grains are lit from the room's upper left. The canvas turns
   with the glass, so the light is turned back by the glass's angle on screen.
-  Since Tune has Light (Sunlit, Soft), Sunlit lights the bed as the classic
+  The app always asks for the sunlit sand (`setLight`; from 1.21.0 to 1.27.0
+  Tune had a choice, Sunlit or Soft), which lights the bed as the classic
   sand's is lit, by the same key, constants and colour table: each grain's
   light is worked out in the vertex stage (the bore's normal for the body
   against the glass, the beds' relief for the free surface, a bead in
@@ -504,9 +506,10 @@ a 2-D canvas, since a headless browser's WebGPU canvas cannot be read back.
   columns beside it, and it is trusted less where sand is above the bed or
   the bed's top moves, so that sand thrown about keeps the body's light.
   From build 11 the bed is found from the end the field holds the sand to,
-  so a glass held turned over is lit on its free face. Soft is this
-  section's picture, unchanged. How it works is in
-  `docs/engines.md`, "Real sand under the same light".
+  so a glass held turned over is lit on its free face. The even light, Soft,
+  is this section's picture, unchanged: the engine still has it, and the tests
+  ask for it. How it works is in `docs/engines.md`, "Real sand under the same
+  light".
 - **Blur.** A grain in flight is drawn as the streak it makes in one display
   frame, and from build 11 no longer than the way of one frame at 60 a
   second, as a comet: the grain whole where it is, its way fading and
@@ -1122,27 +1125,26 @@ and new files.
 
 ## 11. Tune
 
-The row (until 1.22.0; there is none now, and the report holds its state
-and why): **Real sand**, in the Material group after Grain, with a note under
-it that said how it was doing, and the bare state in its `data-state`: *On:
-every grain simulated on the graphics chip*, *Starting…*, *Off: the classic
-sand*, *Needs WebGPU (iOS 26 or later). Tap to try again* (the switch shown
-off, never disabled), *Could not start this time: (why). It will try again
-next launch*, *Did not start 3 times: (why). Turn it off and on to try
-again*, *Real sand is updating; it will be back at the next launch*, *Real
-sand paused: the graphics chip was reset* (or *stopped answering*, the
-watchdog of settings design 5.4), and the final pauses (7.9). The
-[guide](../guide.md#real-sand) has them all with what each means. Grain,
-and the crack sentence of Real motion, are the classic sand's: they are
-hidden while the GPU sand runs or is about to (on, starting, lost), since
-the GPU's grid is the same at every grain (3.3) and its glass does not
-crack (12). With the switch on, the row had **Copy a report** (until
-1.22.0, and the line at the foot of the Sand tab after a failure until
-1.22.1; from then to 1.25.0 only `?debug=sand` copied a report, and from
-1.26.0 the sand engine's view does too), which copied
-the engine's figures and its log, also from a home-screen app, where
-`?debug=sand` cannot reach. The setting is on by default from 1.10.0
-(settings design 5); it was off until then.
+The row (until 1.22.0; there is none now, and the report holds its state and
+why): **Real sand**, in the Material group after Grain, with a note under it
+that said how it was doing, and the bare state in its `data-state`: *On: every
+grain simulated on the graphics chip*, *Starting…*, *Off: the classic sand*,
+*Needs WebGPU (iOS 26 or later). Tap to try again* (the switch shown off,
+never disabled), *Could not start this time: (why). It will try again next
+launch*, *Did not start 3 times: (why). Turn it off and on to try again*,
+*Real sand is updating; it will be back at the next launch*, *Real sand
+paused: the graphics chip was reset* (or *stopped answering*, the watchdog of
+settings design 5.4), and the final pauses (7.9). The
+[guide](../guide.md#real-sand) has them all with what each means. Grain (a row
+to 1.27.0) and the crack sentence of Real motion are the classic sand's: they
+are hidden while the GPU sand runs or is about to (on, starting, lost), since
+the GPU's grid is the same at every grain (3.3) and its glass does not crack
+(12). With the switch on, the row had **Copy a report** (until 1.22.0, and the
+line at the foot of the Sand tab after a failure until 1.22.1; from then to
+1.25.0 only `?debug=sand` copied a report, and from 1.26.0 the sand engine's
+view does too), which copied the engine's figures and its log, also from a
+home-screen app, where `?debug=sand` cannot reach. The setting is on by
+default from 1.10.0 (settings design 5); it was off until then.
 
 ---
 
@@ -1155,7 +1157,7 @@ the engine's figures and its log, also from a home-screen app, where
 | The beds sliding on when a carried glass stops (`setCarry`) | none |
 | Tilt out of the page's plane | ignored: the sand is 2-D |
 | Bloom, rim light, depth shading, gloss | not drawn; the lab's lit grains under Soft, the classic sand's key light under Sunlit (6.2) |
-| Fine and Finest | no effect on the GPU sand; they set the CPU sand's grain |
+| The classic sand's finer grains (Fine and Finest, a choice of Tune's to 1.27.0) | no effect on the GPU sand; they set the CPU sand's grain |
 | The lab's known faults | a turned bed slides round the glass as a block before it breaks up, a bed at rest creeps, heaps stand steep (an unfinished answer to the first, the surface push, is on the parked branch `wip/eng8-tilt-wip`: [Parked branches](../architecture.md#parked-branches)) |
 | Glass shapes other than the classic | the GPU's glass is built from the app's own geometry; every shape Tune offers is filled and run out on time by `realsand-gpu`'s SHAPES case |
 

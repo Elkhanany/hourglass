@@ -1,19 +1,36 @@
 #!/usr/bin/env node
 /*
- * Tune's Sound tab, in the app (settings design 3.3, round 1, step 5): the Sand level, the Bowl
- * level, how often the bowl rings, the ambience's fade before the end, and Sound in silent mode.
+ * Tune's Sound tab, in the app: the Volume, the ambience's fade before the end, When time is up
+ * (the bowl: Silent, Once, 3 times, Until a tap), the three levels under Balance, and Sound in
+ * silent mode.
  *
  *   LAYOUT    at 393 × 852, 375 × 667 and 320 × 568, with every row shown (an ambience chosen,
- *             its fade on, the bowl on): the tab's rows in the design's order, each slider with
- *             its word and its value ("Sand 100", "Bowl 50"), nothing wider than the sheet, no
- *             sideways scroll, no word cut off, a finger's 44 px for every new control, and
- *             each named for a screen reader as the rows before them are (a radio group with a
- *             name and its radios, switches, labelled sliders); the bowl's rows go while the
- *             bowl is off, the fade's with no ambience, its three lengths while it is off
+ *             its fade on, a glass with a rest, Surround on, an audio session, Balance unfolded): the tab's rows in the design's order,
+ *             each slider with its word and its value ("Volume 80", "Sand 100", "Bowl 50"), the
+ *             first named "Volume" aloud too, nothing wider than the sheet, no sideways scroll,
+ *             no word cut off, each row of choices as wide as its group, a finger's 44 px for
+ *             every control, and each named for a screen reader (a radio group with a name and
+ *             its radios, switches, labelled sliders); with Silent the bowl's level goes and its
+ *             note comes, the fade goes with no ambience
+ *   END       When time is up shows what is saved, and saves what is chosen: each ring, and
+ *             Silent for a bowl that is off or at level 0 (which the launch does not rewrite).
+ *             Silent saves the bowl off alone; a ring turns it on, and gives a bowl at 0 its
+ *             level back; one save a tap, none for the choice already shown; the bowl heard once
+ *             as it comes back from Silent, and not from one ring to another. The Bowl slider
+ *             drawn to 0 shows Silent at once and stays until the focus has left it, a choice is
+ *             made, another tab is shown or Tune opens again; and the press that takes the focus
+ *             away, short or held, lands where it was aimed. The slider keeps its place on the screen
+ *             as the note comes and goes above it. Silent's note, in a browser and in the store app,
+ *             tied to Silent alone; and each choice's spoken name begins with its words
+ *   BALANCE   the fold of the three levels: closed as it comes, its sliders out of the Tab order,
+ *             opened by a tap and by Enter, its last row clear of the sheet's lower fade at 320 ×
+ *             568; "Balance: sand off" with the sand at 0; the ambience's level there with Birds
+ *             and no ambience only while the glass has a rest (a plain glass, 25/5 from Patterns,
+ *             a quick duration)
  *   LEVELS    the Sand and Bowl sliders: saved as v/100 and v/50, told to the sound engine (its
  *             gain for the sand, (v/100)^1.5), shown again after a reload; Bowl rung once let go
  *   RINGS     on a clock moved by the test (Date.now() shifted, as app-sequence does): "Once"
- *             rings no more; "Three times" again 8.5 s and 17 s after the first; "Until a tap"
+ *             rings no more; "3 times" again 8.5 s and 17 s after the first; "Until a tap"
  *             every 8.5 s, the last no later than 10 minutes after the first; and the first ring
  *             is the bowl as it always was, 0.75 s after the last grain
  *   TAP       while the bowl is still to ring, the first tap on the glass, the first button (the
@@ -23,40 +40,47 @@
  *             not eaten with it: only the rest of the first gesture is
  *   TWO       two fingers landing together on the glass while the bowl is to ring again (the
  *             phone picked up, a pinch begun) only stop it: the second finger is of the stopping
- *             gesture, eaten with it, and the glass does not turn; with Rings once, two fingers
+ *             gesture, eaten with it, and the glass does not turn; with Once, two fingers
  *             do nothing, as always
- *   QUIET     muted, Sound at 0 or Bowl at 0, the rings do not begin and the first tap after the
+ *   QUIET     muted, Volume at 0 or Bowl at 0, the rings do not begin and the first tap after the
  *             end works as always; muted, or a slider brought to 0, while they are due, they stop
  *   AWAY      nothing rings while the page is hidden (a locked phone, another app): back on
  *             screen, the rings whose time has passed are dropped, not played late, the next
  *             comes on its time, and after 10 minutes away there is none
- *   ROUNDS    a work and rest sequence (two rounds, "Three times"): between the phases the soft
+ *   ROUNDS    a work and rest sequence (two rounds, "3 times"): between the phases the soft
  *             bowl rings once and the next phase is not held up (from 1.25.0 one turn, after the
  *             first rest: a work's rest begins at once); the last end rings three times
  *   AWAKE     the rings keep the screen awake (the wake lock held past the 12 s the end has
- *             always had) only with Keep screen awake on; it is let go once they end
+ *             always had), whatever a save from before 1.28.0 says of the switch it had; it is let go
+ *             once they end. A device that refuses the lock is told of once (1.28.0): after a Start or
+ *             a resume by hand, when a request made in a touch that counts was refused too; never over
+ *             a glass found running at the launch, on a hidden page, or with a lock given
  *   ASLEEP    a glass that ran out while the phone slept: the bowl as it comes back, the rings
  *             counted from it (never crowded on it), none past 10 minutes after the real end;
  *             and (owed) one that ran out while its sound engine's context was stopped (the lock
  *             screen: the page hidden, the context suspended), its bowl unheard then: that bowl
  *             rings once the context runs again, once (from 1.22.1; until then it never rang);
- *             with Three times and Until a tap, back 0.3 s before a ring was due on the end's
+ *             with 3 times and Until a tap, back 0.3 s before a ring was due on the end's
  *             count, the rings are counted from that bowl (the next 8.5 s after it), Until a
  *             tap's last no later than 10 minutes after the end, the screen kept on for them;
  *             and with the context stopped until a touch (as on an iPhone where it runs again
  *             only at one), the tap that stops the bowl rings nothing
  *   BACK      the clock set back an hour after the end: the rings end (with the screen's lock and
- *             the tap they would take); with Rings once, the end's 12 s of screen let go
- *   FADE      the ambience's share as the glass runs out, for each length, at given times left:
+ *             the tap they would take); with Once, the end's 12 s of screen let go
+ *   FADE      the ambience's share as the glass runs out, for each length saved (1 and 10 minutes
+ *             come from before 1.28.0: kept until the switch is turned off, on again 5; the row's
+ *             note names the length in force), at given times left:
  *             (left / stretch)^1.5 inside the stretch, whole before it; a glass shorter than twice
  *             the stretch fades over its last half; 0 once ended; paused it holds; sand added or the
  *             glass turned brings it back up, and the sound engine glides to it (no step from one
  *             frame to the next); in a sequence only the last phase fades; with the switch off the
  *             share is 1 throughout and after the end, as before
+ *   REST      the row "During a rest" is there only for a glass with a rest: from the launch, gone
+ *             with a quick duration, back with the next rest; the choice stays saved
  *   SILENT    with navigator.audioSession stubbed: the type is 'playback' (on, as before) or
  *             'ambient' (off), from the launch (off: before any tap; on: as before, at the first
- *             tap) and at once when switched; without one the row says the browser decides by
- *             itself, and switching it throws nothing; a session whose type cannot be set throws
+ *             tap) and at once when switched; without one there is no row, and the
+ *             value saved is kept; a session whose type cannot be set throws
  *             nothing either
  *   RESTORED  a running glass (2 minutes, with an ambience) found running at a launch (the page
  *             reloaded): once a key unlocks the sound, the sand and the ambience come in gently as
@@ -99,7 +123,7 @@
  * fail it. The copy is handed to the page in place of the file it stands for; the tree served is
  * the app as it ships.
  *
- *   node tools/test/app-sound.test.js [--port <n>] [--root <dir>] [--only layout,levels,rings,tap,twice,two,quiet,away,rounds,awake,asleep,back,fade,silent,restored,return,rendered,owed]
+ *   node tools/test/app-sound.test.js [--port <n>] [--root <dir>] [--only layout,end,balance,levels,rings,tap,twice,two,quiet,away,rounds,awake,asleep,back,fade,rest,silent,restored,return,rendered,owed]
  */
 'use strict';
 var fs = require('fs'), path = require('path');
@@ -142,13 +166,32 @@ function soundInit(arg) {
   window.__hide = function (on) { window.__hidden = !!on; document.dispatchEvent(new Event('visibilitychange')); };
   var W = window.__wake = { held: 0, requests: 0, releases: 0 };
   try {
-    Object.defineProperty(navigator, 'wakeLock', { configurable: true, value: { request: function () {
-      W.requests++; W.held++;
+    // (arg.wake: 'refused', every request; 'touch', all but one within a second of a finger lifted, a click or a key; 'none', no lock at all)
+    if (arg && arg.wake === 'touch') ['pointerup', 'touchend', 'click', 'keydown'].forEach(function (n) { window.addEventListener(n, function () { W.touched = performance.now(); }, true); });
+    if (arg && arg.wake === 'none') { delete Navigator.prototype.wakeLock; delete navigator.wakeLock; }
+    else Object.defineProperty(navigator, 'wakeLock', { configurable: true, value: { request: function () {
+      W.requests++;
+      if (arg && (arg.wake === 'refused' || (arg.wake === 'touch' && !(performance.now() - W.touched < 1000)))) return Promise.reject(new DOMException('refused', 'NotAllowedError'));
+      W.held++;
       var lock = new EventTarget(), gone = false;
       lock.release = function () { if (!gone) { gone = true; W.held--; W.releases++; } return Promise.resolve(); };
       return Promise.resolve(lock);
     } } });
   } catch (e) {}
+  // how often the note that the device lets the screen go dark was shown on this page
+  if (arg && arg.notes) {
+    window.__said = 0;
+    // (before the app's own script, which may show one as it starts)
+    document.addEventListener('readystatechange', function () {
+      if (document.readyState !== 'interactive') return;
+      var el = document.getElementById('toast'), on = false;
+      new MutationObserver(function () {
+        var now = el.classList.contains('show') && el.textContent === arg.notes;
+        if (now && !on) window.__said++;
+        on = now;
+      }).observe(el, { attributes: true, childList: true, characterData: true, subtree: true });
+    });
+  }
   if (arg && arg.session) {
     var S = window.__session = { type: 'auto', sets: [] };
     var obj = {};
@@ -164,7 +207,6 @@ function watch(t) {
   return t.eval(function () {
     var A = window.Hourglass.audio, w = window.__bowl = { chimes: [], stops: 0, fades: [] };
     var chime = A.chime, stop = A.stopChime, update = A.update;
-    window.__setFade = function (L) { document.querySelector('#ambfades [data-fade="' + L + '"]').click(); };   // (Tune's choice, as a tap makes it)
     A.chime = function (delay, soft) { w.chimes.push({ t: Date.now(), delay: delay || 0, soft: !!soft, hidden: document.hidden, state: window.Hourglass.timer.state, ctx: A.ctx ? A.ctx.state : 'none' }); return chime.apply(A, arguments); };
     A.stopChime = function () { w.stops++; return stop.apply(A, arguments); };
     A.update = function (st) {
@@ -190,7 +232,7 @@ async function until(t, fn, arg, ms) {
 
 /** A 10 s glass with the rings asked for, run to its end (the clock moved on to 0.4 s before it). → { t, t0, first } */
 async function toEnd(env, o) {
-  var settings = Object.assign({ durationMs: 10000, bowlRings: 'three', chime: true, keepAwake: true }, o.settings || {});
+  var settings = Object.assign({ durationMs: 10000, bowlRings: 'three', chime: true }, o.settings || {});
   var store = {}; store[KEY] = settings;
   var t = await env.open({ storage: store, init: soundInit, initArg: o.initArg || {}, routes: o.routes || [], viewport: o.viewport });
   await sleep(700);
@@ -217,63 +259,76 @@ async function at(t, t0, ms) {
 function since(list, n) { return list.slice(n); }
 
 /* ---- LAYOUT ------------------------------------------------------------------------------- */
-var ORDER = ['#volume', '#ambiences', '#amb-level', '#opt-ambfade', '#ambfades', '#characters', '#sand-level', '#opt-chime', '#rings', '#bowl-level', '#opt-silent'];
-async function layout(env, routes) {
+var ORDER = ['#volume', '#ambiences', '#opt-ambfade', '#characters', '#rings', '#balance-open', '#amb-level', '#sand-level', '#bowl-level', '#rest-sound', '#opt-spatial', '#opt-silent'];
+var SURROUND_NOTE = 'Sound all around you, with both sides in', AIRPODS = 'With AirPods, set Spatial Audio to Off for this app in Control Centre.', SILENT_NOTE = 'Off: quiet when the phone is, and your own music plays on.';
+var NOTE_WEB = 'Also silences the bowl between work and rest.', NOTE_APP = 'Also silences the bowl between work and rest, and the notification.';
+async function layout(env, routes, sizes) {
   var out = [];
-  for (var i = 0; i < SIZES.length; i++) {
-    var st = {}; st[KEY] = { ambience: 'brook', ambFade: 300000, chime: true, tuneTab: 'sound' };
-    var t = await env.open({ storage: st, viewport: { width: SIZES[i][0], height: SIZES[i][1] }, routes: routes || [] });
+  for (var i = 0; i < (sizes || SIZES.length); i++) {
+    // (every row shown: an ambience, a glass with a rest, Surround on for its line about AirPods, and a phone that gives a page its audio session)
+    var st = {}; st[KEY] = { ambience: 'brook', ambFade: 300000, chime: true, tuneTab: 'sound', durationMs: 1500000, restMs: 300000, rounds: 4, spatial: true };
+    var t = await env.open({ storage: st, init: soundInit, initArg: { session: 'stub' }, viewport: { width: SIZES[i][0], height: SIZES[i][1] }, routes: routes || [] });
     try {
       await sleep(600);
+      await tune.show(t, '#sand-level');               // (Balance unfolded)
       await tune.show(t, '#opt-silent');
       var m = await t.eval(function (order) {
         var panel = document.getElementById('panel-sound'), body = panel.closest('.sheet-body') || panel, br = body.getBoundingClientRect();
         var els = order.map(function (q) { return document.querySelector(q); });
         var inOrder = els.every(function (el, k) { return el && (k === 0 || (els[k - 1].compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING)); });
         var wide = [], small = [], cut = [], seen = [];
-        var check = ['#sand-level', '#bowl-level', '#opt-ambfade', '#opt-silent'].map(function (q) { var e = document.querySelector(q); return e.closest('label') || e; })
-          .concat(Array.prototype.slice.call(document.querySelectorAll('#rings button, #ambfades button')))
-          .concat([document.getElementById('sand-level'), document.getElementById('bowl-level')]);
+        var check = ['#amb-level', '#balance-open', '#sand-level', '#bowl-level', '#opt-ambfade', '#opt-spatial', '#opt-silent'].map(function (q) { var e = document.querySelector(q); return e.closest('label') || e; })
+          .concat(Array.prototype.slice.call(document.querySelectorAll('#rings button, #rest-sound button')))
+          .concat(['amb-level', 'sand-level', 'bowl-level'].map(function (id) { return document.getElementById(id); }));
         check.forEach(function (el) {
-          var r = el.getBoundingClientRect(), name = el.id || (el.dataset.rings ? 'rings ' + el.dataset.rings : el.dataset.fade ? 'fade ' + el.dataset.fade : el.className);
+          var r = el.getBoundingClientRect(), name = el.id || (el.dataset.rings ? 'rings ' + el.dataset.rings : el.dataset.restSound ? 'rest ' + el.dataset.restSound : el.className);
           seen.push(name);
           if (r.left < br.left - 0.5 || r.right > br.right + 0.5) wide.push(name + ' ' + Math.round(r.left) + '..' + Math.round(r.right) + ' in ' + Math.round(br.left) + '..' + Math.round(br.right));
           if (r.height < 44 - 0.01) small.push(name + ' ' + r.height.toFixed(1) + ' px high');
           if (el.tagName === 'BUTTON' && el.scrollWidth > el.clientWidth + 1) cut.push(name + ' ' + el.scrollWidth + ' > ' + el.clientWidth);
         });
+        // a row of choices ends where its group does (its padding 3 px): as many columns as choices
+        ['rings', 'rest-sound'].forEach(function (id) {
+          var g = document.getElementById(id), gr = g.getBoundingClientRect(), lr = g.lastElementChild.getBoundingClientRect();
+          if (Math.abs(gr.right - lr.right - 3) > 1.5 || lr.top - gr.top > 5) cut.push('#' + id + ' leaves ' + Math.round(gr.right - lr.right) + ' px beside its last choice, or it stands on a second line');
+        });
         var sib = function (id) { var o = document.getElementById(id), lab = o.closest('label').querySelector('.lab'); return (lab.textContent || '').trim() + ' ' + o.textContent; };
         var aria = [];
-        [['#rings', 'Rings'], ['#ambfades', 'Fade out over']].forEach(function (g) {
+        [['#rings', 'When time is up', 4], ['#rest-sound', 'During a rest', 2]].forEach(function (g) {
           var el = document.querySelector(g[0]), named = el.getAttribute('aria-label') || (document.getElementById(el.getAttribute('aria-labelledby') || '') || {}).textContent;
           if (el.getAttribute('role') !== 'radiogroup' || named !== g[1]) aria.push(g[0] + ' is ' + el.getAttribute('role') + ' named ' + JSON.stringify(named));
           var radios = el.querySelectorAll('button[role="radio"]'), on = el.querySelectorAll('button[aria-checked="true"]');
-          if (radios.length !== 3 || on.length !== 1) aria.push(g[0] + ': ' + radios.length + ' radios, ' + on.length + ' checked');
+          if (radios.length !== g[2] || on.length !== 1) aria.push(g[0] + ': ' + radios.length + ' radios, ' + on.length + ' checked');
         });
-        ['#opt-ambfade', '#opt-silent'].forEach(function (q) {
+        ['#opt-ambfade', '#opt-spatial', '#opt-silent'].forEach(function (q) {
           var el = document.querySelector(q);
           if (el.getAttribute('role') !== 'switch' || el.type !== 'checkbox' || !el.closest('label.row') || !el.closest('label.row').querySelector('b')) aria.push(q + ' is no named switch');
         });
-        ['#sand-level', '#bowl-level'].forEach(function (q) { if (!document.querySelector(q).getAttribute('aria-label')) aria.push(q + ' has no name'); });
+        ['#volume', '#amb-level', '#sand-level', '#bowl-level'].forEach(function (q) { if (!document.querySelector(q).getAttribute('aria-label')) aria.push(q + ' has no name'); });
         return {
           inOrder: inOrder, wide: wide, small: small, cut: cut, aria: aria, n: seen.length,
           sideways: [document.documentElement.scrollWidth - window.innerWidth, body.scrollWidth - body.clientWidth, panel.scrollWidth - panel.clientWidth],
-          words: { sand: sib('sand-level-out'), bowl: sib('bowl-level-out') },
-          names: Array.prototype.map.call(document.querySelectorAll('#rings button, #ambfades button'), function (b) { return b.textContent.trim(); }),
-          rows: [(document.querySelector('label[for="opt-ambfade"] b') || {}).textContent, (document.querySelector('label[for="opt-silent"] b') || {}).textContent]
+          words: { sand: sib('sand-level-out'), bowl: sib('bowl-level-out'), amb: sib('amb-out'), volume: sib('volume-out') },
+          volume: document.getElementById('volume').getAttribute('aria-label'),
+          names: Array.prototype.map.call(document.querySelectorAll('#rings button, #rest-sound button'), function (b) { return b.textContent.trim(); }),
+          // (each row's name, and its notes as they are drawn)
+          rows: Array.prototype.map.call(panel.querySelectorAll('.row'), function (r) {
+            return [r.querySelector('b').textContent].concat(Array.prototype.filter.call(r.querySelectorAll('small'), function (x) { return x.getClientRects().length > 0; }).map(function (x) { return x.textContent; })).join(': ');
+          })
         };
       }, ORDER);
-      // what comes and goes: the bowl off, no ambience, the fade off
+      // what comes and goes: the bowl off, no ambience
       m.hiding = await t.eval(function () {
         var shown = function (id) { var e = document.getElementById(id); return !!e && e.getClientRects().length > 0; }, out = {};
-        out.before = [shown('bowl-sub'), shown('ambfade-rows'), shown('ambfade-sub')];
-        document.getElementById('opt-chime').click();
-        document.getElementById('opt-ambfade').click();
-        out.off = [shown('bowl-sub'), shown('ambfade-sub')];
+        var end = function (v) { document.querySelector('#rings [data-rings="' + v + '"]').click(); };
+        out.before = [shown('bowl-level-row'), shown('rings-note'), shown('ambfade-rows')];
+        end('silent');
+        out.off = [shown('bowl-level-row'), shown('rings-note')];
         document.querySelector('#ambiences [data-ambience="none"]').click();
         out.none = shown('ambfade-rows');
-        document.getElementById('opt-chime').click();
+        end('once');
         document.querySelector('#ambiences [data-ambience="rain"]').click();
-        out.back = [shown('bowl-sub'), shown('ambfade-rows'), shown('ambfade-sub')];
+        out.back = [shown('bowl-level-row'), shown('rings-note'), shown('ambfade-rows')];
         return out;
       });
       m.size = SIZES[i].join(' x ');
@@ -283,20 +338,328 @@ async function layout(env, routes) {
   }
   return out;
 }
+var LAYOUT_ROWS = ['Fade out before the end: Over the last 5 minutes at most, so the glass ends in quiet', 'During a rest', 'Surround for headphones: ' + SURROUND_NOTE + ': ' + AIRPODS, 'Play in silent mode: ' + SILENT_NOTE].join('|');
 function layoutOk(list) {
   var ok = {}, all = function (f) { return list.every(f); }, say = function (f) { return list.map(function (m) { return m.size + ': ' + f(m); }).join('; '); };
-  ok.order = { ok: all(function (m) { return m.inOrder && m.rows.join('|') === 'Fade out before the end|Sound in silent mode' &&
-                                       m.names.join('|') === 'Last minute|Last 5 min|Last 10 min|Once|Three times|Until a tap' &&
-                                       m.words.sand === 'Sand 100' && m.words.bowl === 'Bowl 50'; }),
-               detail: say(function (m) { return (m.inOrder ? 'in order' : 'OUT OF ORDER') + ', ' + m.words.sand + ', ' + m.words.bowl + ', ' + m.names.join('/'); }) };
+  ok.order = { ok: all(function (m) { return m.inOrder && m.rows.join('|') === LAYOUT_ROWS &&
+                                       m.names.join('|') === 'Silent|Once|3 times|Until a tap|Softer|Birds' &&
+                                       m.words.sand === 'Sand 100' && m.words.bowl === 'Bowl 50' && m.words.amb === 'Ambience 50'; }),
+               detail: say(function (m) { return (m.inOrder ? 'in order' : 'OUT OF ORDER') + ', ' + m.words.sand + ', ' + m.words.bowl + ', ' + m.names.join('/') + ', ' + (m.rows.join('|') === LAYOUT_ROWS ? 'each row its words' : m.rows.join(' | ')); }) };
+  ok.volume = { ok: all(function (m) { return m.words.volume === 'Volume 80' && m.volume === 'Volume'; }), detail: say(function (m) { return m.words.volume + ', named ' + JSON.stringify(m.volume); }) };
   ok.fit = { ok: all(function (m) { return m.wide.length === 0 && m.cut.length === 0 && m.sideways.every(function (x) { return x <= 0; }); }),
              detail: say(function (m) { return 'sideways ' + m.sideways.join('/') + (m.wide.length ? '; wider than the sheet: ' + m.wide.join(', ') : '') + (m.cut.length ? '; cut: ' + m.cut.join(', ') : ''); }) };
-  ok.hit = { ok: all(function (m) { return m.small.length === 0 && m.n >= 12; }), detail: say(function (m) { return m.n + ' controls' + (m.small.length ? ', under 44 px: ' + m.small.join(', ') : ', each 44 px or more'); }) };
+  ok.hit = { ok: all(function (m) { return m.small.length === 0 && m.n >= 16; }), detail: say(function (m) { return m.n + ' controls' + (m.small.length ? ', under 44 px: ' + m.small.join(', ') : ', each 44 px or more'); }) };
   ok.aria = { ok: all(function (m) { return m.aria.length === 0; }), detail: say(function (m) { return m.aria.join(', ') || 'named'; }) };
-  ok.hiding = { ok: all(function (m) { var h = m.hiding; return h.before.join() === 'true,true,true' && h.off.join() === 'false,false' && h.none === false && h.back.join() === 'true,true,false'; }),
+  ok.hiding = { ok: all(function (m) { var h = m.hiding; return h.before.join() === 'true,false,true' && h.off.join() === 'false,true' && h.none === false && h.back.join() === 'true,false,true'; }),
                 detail: say(function (m) { return JSON.stringify(m.hiding); }) };
   ok.errors = { ok: all(function (m) { return m.errors.length === 0; }), detail: say(function (m) { return m.errors.slice(0, 2).join(' | ') || 'none'; }) };
   return ok;
+}
+
+/* ---- END: When time is up ------------------------------------------------------------------ */
+/** Every save of the settings counted, and what the sound engine is told of the bowl. */
+function endInit(arg) {
+  var L = window.__end = { saves: 0, calls: [] }, set = Storage.prototype.setItem;
+  Storage.prototype.setItem = function (k) { if (k === 'hourglass.settings.v1') L.saves++; return set.apply(this, arguments); };
+  if (arg && arg.native) window.HourglassNative = arg.native;
+  if (arg && arg.session) Object.defineProperty(navigator, 'audioSession', { configurable: true, value: { type: 'auto' } });
+}
+function endListen(t) {
+  return t.eval(function () {
+    var A = window.Hourglass.audio, L = window.__end;
+    ['setChimeEnabled', 'setBowlLevel', 'chime'].forEach(function (n) {
+      var was = A[n];
+      A[n] = function (x) { L.calls.push(n + ' ' + x); return was.apply(A, arguments); };
+    });
+    L.saves = 0;
+  });
+}
+/** What When time is up shows, what is saved, and what was done since the last look. */
+function endState(t) {
+  return t.eval(function (key) {
+    var L = window.__end, s = JSON.parse(localStorage.getItem(key) || '{}'), A = window.Hourglass.audio, note = document.getElementById('rings-note'), row = document.getElementById('bowl-level-row');
+    var on = [].filter.call(document.querySelectorAll('#rings [role="radio"]'), function (b) { return b.getAttribute('aria-checked') === 'true'; });
+    var r = { shown: on.map(function (b) { return b.dataset.rings; }).join(), note: note.hidden ? null : note.textContent, row: !row.hidden, drawn: row.getClientRects().length > 0,
+              saved: [s.chime, s.bowlRings, s.bowlLevel].join(), engine: [A.chimeEnabled, A.bowlLevel].join(), level: document.getElementById('bowl-level').value,
+              saves: L.saves, calls: L.calls.splice(0).join('; '), focus: (document.activeElement || {}).id || '' };
+    L.saves = 0;
+    return r;
+  }, KEY);
+}
+// each saved state, what it is shown as, and whether the bowl's level has its row
+var END_SAVES = [
+  ['a new install', {}, 'once', 'true,once,1'],
+  ['3 times saved', { bowlRings: 'three' }, 'three', 'true,three,1'],
+  ['Until a tap saved', { bowlRings: 'tap', bowlLevel: 1.6 }, 'tap', 'true,tap,1.6'],
+  ['the bowl off, Until a tap kept', { chime: false, bowlRings: 'tap' }, 'silent', 'false,tap,1'],
+  ['the bowl on at level 0', { bowlLevel: 0, bowlRings: 'three' }, 'silent', 'true,three,0']
+];
+async function endPart(env, routes, only) {
+  var m = { errors: [] }, wants = function (k) { return !only || only.indexOf(k) >= 0; };
+  async function page(save, o) {
+    var st = {}; st[KEY] = Object.assign({ tuneTab: 'sound' }, save);
+    var t = await env.open({ storage: st, init: endInit, initArg: { native: (o || {}).native || null, session: !!(o || {}).session }, routes: routes || [] });
+    await sleep(700);
+    return t;
+  }
+  async function shut(t) { m.errors = m.errors.concat(t.errors); await t.close(); }
+  var t, i;
+  if (wants('states')) {
+    m.states = [];
+    for (i = 0; i < END_SAVES.length; i++) {
+      t = await page(END_SAVES[i][1]);
+      try { m.states.push(await endState(t)); } finally { await shut(t); }
+    }
+  }
+  // taps, from the bowl off: Until a tap (its own ring kept), 3 times, Silent, Silent again
+  if (wants('taps')) {
+    t = await page({ chime: false, bowlRings: 'tap', bowlLevel: 1.6 });
+    try {
+      await endListen(t);
+      m.taps = [];
+      for (var c of ['tap', 'three', 'silent', 'silent', 'once']) {
+        await tune.tap(t, '#rings [data-rings="' + c + '"]');
+        await sleep(200);
+        m.taps.push(await endState(t));
+      }
+      await t.reload();
+      await sleep(600);
+      m.again = await endState(t);
+    } finally { await shut(t); }
+  }
+  // a bowl at level 0, and a ring chosen
+  if (wants('zero')) {
+    t = await page({ bowlLevel: 0, bowlRings: 'three' });
+    try {
+      await endListen(t);
+      await tune.tap(t, '#rings [data-rings="three"]');
+      await sleep(200);
+      m.zero = await endState(t);
+    } finally { await shut(t); }
+  }
+  // the slider, by its keys: to 0, up again, to 0 again, and the focus on to the next control
+  if (wants('slider')) {
+    t = await page({ bowlRings: 'three' });
+    try {
+      await tune.show(t, '#bowl-level');
+      await endListen(t);
+      var kb = t.page.keyboard;
+      await t.eval(function () { document.getElementById('bowl-level').focus(); });
+      await kb.press('Home'); await sleep(500);
+      m.s0 = await endState(t);
+      await kb.press('ArrowRight'); await sleep(200);
+      m.s1 = await endState(t);
+      await kb.press('Home'); await sleep(200);
+      await kb.press('Shift+Tab'); await sleep(600);
+      m.left = await endState(t);
+    } finally { await shut(t); }
+  }
+  // where the slider stands as a finger draws it to 0 and back, in the sheet's length and at its very top (Balance open there)
+  if (wants('place')) {
+    t = await page({ bowlRings: 'three' });
+    try {
+      await tune.show(t, '#bowl-level');
+      m.place = [];
+      for (var from of ['middle', 'top']) {
+        m.place.push(await t.eval(async function (from) {
+          var b = document.getElementById('bowl-level'), body = window.__tune.scroller('#bowl-level'), out = [];
+          if (from === 'top') body.scrollTop = 0;
+          for (var v of [50, 0, 1, 0, 50]) {
+            b.value = v; b.dispatchEvent(new Event('input', { bubbles: true }));
+            await new Promise(function (r) { requestAnimationFrame(function () { requestAnimationFrame(r); }); });
+            out.push([v, Math.round(b.getBoundingClientRect().top * 10) / 10, !document.getElementById('rings-note').hidden]);
+          }
+          return out;
+        }, from));
+      }
+    } finally { await shut(t); }
+  }
+  // the ways the row goes with no focus in it (a finger on an iPhone gives a slider none)
+  if (wants('ways')) {
+    t = await page({ bowlRings: 'three' });
+    try {
+      var zero = async function () {
+        await tune.show(t, '#bowl-level');
+        await t.eval(function () { var b = document.getElementById('bowl-level'); b.value = 0; b.dispatchEvent(new Event('input', { bubbles: true })); });
+        return (await endState(t)).drawn;
+      };
+      var once = function () { return t.eval(function () { document.querySelector('#rings [data-rings="once"]').click(); }); };
+      m.ways = { before: [] };
+      m.ways.before.push(await zero());
+      await t.eval(function () { document.querySelector('#rings [data-rings="silent"]').click(); });
+      m.ways.choice = (await endState(t)).row;
+      await once(); m.ways.before.push(await zero());
+      await t.eval(function () { document.querySelector('#tune-tabs [data-tab="glass"]').click(); });
+      m.ways.tab = (await endState(t)).row;
+      await t.eval(function () { document.querySelector('#tune-tabs [data-tab="sound"]').click(); });
+      await once(); m.ways.before.push(await zero());
+      await tune.close(t); await tune.open(t);
+      m.ways.opened = (await endState(t)).row;
+    } finally { await shut(t); }
+  }
+  // a press on the switch under the levels, the slider at 0 and holding the focus: a short one, and one held
+  for (var held of [['press', 110], ['held', 600]]) if (wants(held[0])) {
+    t = await page({ bowlRings: 'three' }, { session: true });
+    try {
+      await tune.show(t, '#bowl-level');
+      // (near the foot of the sheet, 30 px up: room for Silent's note above it, and the last row still below it, so that the rows can close up)
+      await tune.show(t, '#opt-spatial', { block: 'end' });
+      await t.eval(function () { window.__tune.scroller('#opt-spatial').scrollTop += 30; });
+      await t.eval(function () { document.getElementById('bowl-level').focus({ preventScroll: true }); });
+      await t.page.keyboard.press('Home'); await sleep(200);
+      var p = await t.eval(function () { var r = document.querySelector('label[for="opt-spatial"]').getBoundingClientRect(); return { x: r.left + 20, y: r.bottom - 8, on: document.getElementById('opt-spatial').checked }; });
+      await t.page.mouse.move(p.x, p.y); await t.page.mouse.down(); await sleep(held[1]); await t.page.mouse.up();
+      await sleep(900);
+      m[held[0]] = { before: p.on, after: await t.eval(function () { return document.getElementById('opt-spatial').checked; }), row: (await endState(t)).row };
+    } finally { await shut(t); }
+  }
+  // Silent's note, its words in a browser and in the store app, and what it is tied to; and the choices' spoken names
+  if (wants('words')) {
+    m.notes = [];
+    for (i = 0; i < 2; i++) {
+      t = await page({ chime: false }, { native: i ? { contract: 1, platform: 'ios', version: '1.0.0', build: '42', osBuild: '23B85' } : null });
+      try {
+        m.notes.push(await t.eval(function () {
+          var g = document.getElementById('rings');
+          return { text: document.getElementById('rings-note').textContent, tied: [].map.call(document.querySelectorAll('[aria-describedby="rings-note"]'), function (e) { return e.dataset.rings || e.id; }).join(),
+                   names: [].map.call(g.querySelectorAll('button'), function (b) { return [b.textContent.trim(), b.getAttribute('aria-label') || b.textContent.trim()]; }) };
+        }));
+      } finally { await shut(t); }
+    }
+  }
+  return m;
+}
+function endOk(m) {
+  var j = JSON.stringify, out = {};
+  if (m.states) {
+    var bad = END_SAVES.map(function (c, i) { var x = m.states[i]; return x.shown === c[2] && x.row === (c[2] !== 'silent') && x.note === (c[2] === 'silent' ? NOTE_WEB : null) ? '' : c[0] + ' ' + j(x); }).filter(Boolean);
+    out.shown = { ok: !bad.length, detail: bad.join('; ') || END_SAVES.map(function (c, i) { return c[0] + ': ' + m.states[i].shown; }).join('; ') };
+    var wrote = END_SAVES.map(function (c, i) { var x = m.states[i], e = c[3].split(','); return x.saved === c[3] && x.engine === e[0] + ',' + e[2] ? '' : c[0] + ' saved ' + x.saved + ', the engine ' + x.engine; }).filter(Boolean);
+    out.kept = { ok: !wrote.length, detail: wrote.join('; ') || m.states.map(function (x) { return x.saved; }).join('; ') };
+  }
+  if (m.taps) {
+    var a = m.taps;
+    var told = function (x) { return x.shown + ' [' + x.saved + '] ' + x.saves + ' save' + (x.saves === 1 ? '' : 's') + ', ' + (x.calls || 'the engine told nothing'); };
+    out.saves = { ok: a.map(function (x) { return x.saves; }).join() === '1,1,1,0,1', detail: a.map(told).join('; ') };
+    out.heard = { ok: a.map(function (x) { return x.calls; }).join('|') === 'setChimeEnabled true; chime 0||setChimeEnabled false||setChimeEnabled true; chime 0', detail: a.map(told).join('; ') };
+    out.back = { ok: a.map(function (x) { return x.shown + ' ' + x.saved; }).join('|') === 'tap true,tap,1.6|three true,three,1.6|silent false,three,1.6|silent false,three,1.6|once true,once,1.6' &&
+                     a[2].note === NOTE_WEB && a[2].row === false && a[4].note === null && a[4].row === true && m.again.shown === 'once' && m.again.saved === 'true,once,1.6',
+                 detail: a.map(told).join('; ') + '; after a reload ' + m.again.shown };
+  }
+  if (m.zero) out.zero = { ok: m.zero.shown === 'three' && m.zero.saved === 'true,three,1' && m.zero.saves === 1 && m.zero.calls === 'setBowlLevel 1; chime 0' && m.zero.row && m.zero.level === '50', detail: j(m.zero) };
+  if (m.s0) {
+    out.slider = { ok: m.s0.shown === 'silent' && m.s0.saved === 'true,three,0' && m.s0.note === NOTE_WEB && m.s0.drawn && m.s0.focus === 'bowl-level' && m.s0.calls === 'setBowlLevel 0' &&
+                       m.s1.shown === 'three' && m.s1.saved === 'true,three,0.02' && m.s1.note === null && m.s1.drawn && m.s1.calls === 'setBowlLevel 0.02; chime 0', detail: j([m.s0, m.s1]) };
+    out.leaves = { ok: m.left.shown === 'silent' && !m.left.row && m.left.focus !== 'bowl-level' && m.left.focus !== '', detail: j(m.left) };
+  }
+  if (m.ways) {
+    var b = m.ways.before.join() === 'true,true,true';
+    out.choice = { ok: b && m.ways.choice === false, detail: j(m.ways) };
+    out.tab = { ok: b && m.ways.tab === false, detail: j(m.ways) };
+    out.opened = { ok: b && m.ways.opened === false, detail: j(m.ways) };
+  }
+  if (m.place) {
+    out.place = { ok: m.place.every(function (w) { return w.every(function (x) { return Math.abs(x[1] - w[0][1]) <= 1 && x[2] === (x[0] === 0); }); }),
+                  detail: m.place.map(function (w) { return w.map(function (x) { return x[0] + ' at ' + x[1] + ' px' + (x[2] ? ', the note shown' : ''); }).join('; '); }).join(' | ') };
+  }
+  ['press', 'held'].forEach(function (k) { if (m[k]) out[k] = { ok: m[k].before === false && m[k].after === true && m[k].row === false, detail: j(m[k]) }; });
+  if (m.notes) {
+    out.note = { ok: m.notes[0].text === NOTE_WEB && m.notes[1].text === NOTE_APP && m.notes.every(function (n) { return n.tied === 'silent'; }), detail: m.notes.map(function (n) { return n.text + ' (tied to ' + n.tied + ')'; }).join(' | ') };
+    var off = m.notes[0].names.filter(function (n) { return n[1].indexOf(n[0]) !== 0; });
+    out.names = { ok: !off.length && m.notes[0].names.map(function (n) { return n[1]; }).join('|') === 'Silent|Once|3 times, about 8 seconds apart|Until a tap, for 10 minutes at most', detail: j(m.notes[0].names) };
+  }
+  out.errors = { ok: m.errors.length === 0, detail: m.errors.slice(0, 2).join(' | ') || 'none' };
+  return out;
+}
+
+/* ---- BALANCE: the fold of the three levels -------------------------------------------------- */
+function balState(t) {
+  return t.eval(function () {
+    var row = document.getElementById('balance-open'), box = document.getElementById('balance'), a = document.activeElement;
+    var drawn = function (id) { return document.getElementById(id).getClientRects().length > 0; };
+    var last = [].filter.call(box.querySelectorAll('.slider-row'), function (r) { return r.getClientRects().length > 0; }).pop();
+    return { expanded: row.getAttribute('aria-expanded'), name: row.textContent.trim(), group: [box.getAttribute('role'), box.getAttribute('aria-labelledby')].join(), rows: [drawn('amb-row'), drawn('sand-level-row'), drawn('bowl-level-row')].join(),
+             focus: a ? a.id : '', inside: !!a && box.contains(a),
+             last: last ? last.id : null, clear: last ? Math.round(document.querySelector('#sheet-settings .edge-more').getBoundingClientRect().top - last.getBoundingClientRect().bottom) : null };
+  });
+}
+async function balance(env, routes, only) {
+  var m = { errors: [] }, wants = function (k) { return !only || only.indexOf(k) >= 0; }, st, t;
+  if (wants('fold')) {
+    st = {}; st[KEY] = { ambience: 'rain', tuneTab: 'sound' };
+    t = await env.open({ storage: st, viewport: { width: 320, height: 568 }, routes: routes || [] });
+    try {
+      await sleep(600);
+      await tune.show(t, '#rings');
+      m.closed = await balState(t);
+      await t.eval(function () { document.getElementById('balance-open').focus(); });
+      await t.page.keyboard.press('Tab');
+      m.tabbed = await balState(t);
+      // (the row at the sheet's lower edge, where what it opens is out of sight)
+      await t.eval(function () { document.getElementById('balance-open').scrollIntoView({ block: 'end' }); });
+      await tune.rest(t);
+      await t.page.tap('#balance-open');
+      await sleep(400); await tune.rest(t);
+      m.open = await balState(t);
+      await t.page.tap('#balance-open'); await sleep(200);
+      m.shut = await balState(t);
+      await t.eval(function () { document.getElementById('balance-open').focus(); });
+      await t.page.keyboard.press('Enter'); await sleep(200);
+      m.enter = await balState(t);
+      await t.page.keyboard.press('Tab');
+      m.next = await balState(t);
+      m.errors = m.errors.concat(t.errors);
+    } finally { await t.close(); }
+  }
+  if (wants('name')) {
+    st = {}; st[KEY] = { sandLevel: 0, tuneTab: 'sound' };
+    t = await env.open({ storage: st, routes: routes || [] });
+    try {
+      await sleep(600);
+      await tune.show(t, '#rings');
+      m.off = await balState(t);
+      var to = function (v) { return t.eval(function (x) { var e = document.getElementById('sand-level'); e.value = x; e.dispatchEvent(new Event('input', { bubbles: true })); }, v); };
+      await to(40); m.some = await balState(t);
+      await to(0); m.none = await balState(t);
+      m.errors = m.errors.concat(t.errors);
+    } finally { await t.close(); }
+  }
+  // Birds and no ambience: a plain glass, a glass with a rest (25/5 from Patterns), a quick duration
+  if (wants('rest')) {
+    st = {}; st[KEY] = { ambience: 'none', restSound: 'birds', chime: false, tuneTab: 'sound' };
+    t = await env.open({ storage: st, routes: routes || [] });
+    try {
+      await sleep(600);
+      var look = async function () {
+        await tune.show(t, '#sand-level');
+        var r = await balState(t), rest = await t.eval(function () { return window.Hourglass.seq.rest; });
+        await tune.close(t);
+        await sleep(700);
+        return { rows: r.rows, rest: rest };
+      };
+      m.plain = await look();
+      await t.page.tap('#pill-patterns'); await sleep(900);
+      await t.eval(function () { document.querySelector('.pat-pick[data-pattern="pomodoro"]').click(); });
+      await sleep(1500);
+      m.rest = await look();
+      await t.page.tap('#durations .pill[data-min="10"]'); await sleep(1500);
+      m.quick = await look();
+      m.errors = m.errors.concat(t.errors);
+    } finally { await t.close(); }
+  }
+  return m;
+}
+function balanceOk(m) {
+  var j = JSON.stringify, out = {};
+  if (m.closed) {
+    out.closed = { ok: m.closed.expanded === 'false' && m.closed.rows === 'false,false,false' && m.closed.name === 'Balance' && m.closed.group === 'group,balance-open' && !m.tabbed.inside && m.tabbed.focus !== '' && m.tabbed.focus !== 'balance-open', detail: j([m.closed, m.tabbed]) };
+    out.opens = { ok: m.open.expanded === 'true' && m.open.rows === 'true,true,true' && m.shut.expanded === 'false' && m.shut.rows === 'false,false,false' && m.enter.expanded === 'true' && m.enter.rows === 'true,true,true' && m.next.focus === 'amb-level', detail: j([m.open, m.shut, m.enter, m.next]) };
+    out.clear = { ok: m.open.last === 'bowl-level-row' && m.open.clear >= 0, detail: 'the last row (' + m.open.last + ') ends ' + m.open.clear + ' px above the fade' };
+  }
+  if (m.off) out.name = { ok: [m.off, m.some, m.none].map(function (x) { return x.expanded + ' ' + x.name; }).join('|') === 'false Balance: sand off|false Balance|false Balance: sand off', detail: [m.off, m.some, m.none].map(function (x) { return x.name; }).join(' | ') };
+  if (m.plain) out.rest = { ok: m.plain.rest === 0 && m.plain.rows === 'false,true,false' && m.rest.rest === 300000 && m.rest.rows === 'true,true,false' && m.quick.rest === 0 && m.quick.rows === 'false,true,false', detail: 'the rows of the ambience, the sand and the bowl: a plain glass ' + j(m.plain) + ', 25/5 ' + j(m.rest) + ', a quick duration ' + j(m.quick) };
+  out.errors = { ok: m.errors.length === 0, detail: m.errors.slice(0, 2).join(' | ') || 'none' };
+  return out;
 }
 
 /* ---- LEVELS ------------------------------------------------------------------------------- */
@@ -347,7 +710,7 @@ async function rings(env, routes) {
     await at(r.t, r.t0, GAP + 100); await at(r.t, r.t0, 2 * GAP + 100); await at(r.t, r.t0, 60000);
     out.once = { done: r.done, first: r.first, rings: s0.rings, more: (await bowl(r.t)).chimes.length - n0 };
   } finally { await r.t.close(); }
-  // Three times
+  // 3 times
   r = await toEnd(env, { settings: { bowlRings: 'three' }, routes: routes });
   try {
     var t = r.t, b0 = (await bowl(t)).chimes.length, s1 = await snap(r.t), times = [];
@@ -385,7 +748,7 @@ function ringsOk(m) {
              detail: 'the first bowl asked for with delay ' + (th.first && th.first.delay) + ' s at the end; the rings counted from ' + (th.t0 - (th.first ? th.first.t : 0)) + ' ms after it' },
     once: { ok: o.done && o.rings === null && o.more === 0, detail: 'Once: rings ' + JSON.stringify(o.rings) + ', ' + o.more + ' more bowls in the next minute' },
     three: { ok: th.done && th.rings0 && th.rings0.n === 2 && th.before1 === 0 && th.before2 === 1 && th.times.length === 2 && near(th.times[0], GAP) && near(th.times[1], 2 * GAP) && th.after === null && !th.soft,
-             detail: 'Three times: rings at ' + th.times.join(', ') + ' ms after the first (8500, 17000 asked), none before their time (' + th.before1 + ', ' + th.before2 + '), none after; then ' + JSON.stringify(th.after) },
+             detail: '3 times: rings at ' + th.times.join(', ') + ' ms after the first (8500, 17000 asked), none before their time (' + th.before1 + ', ' + th.before2 + '), none after; then ' + JSON.stringify(th.after) },
     tap: { ok: tp.rings0 && tp.rings0.n === 70 && tp.three === 3 && tp.at70 === 4 && tp.live === null && tp.total === 4 && near(tp.last, 70 * GAP) && tp.after === null,
            detail: 'Until a tap: ' + tp.three + ' rings in the first 26 s, then (the clock moved to 595.3 s) the 70th at ' + tp.last + ' ms, ' + tp.total + ' in all; past 10 minutes none, and then ' + JSON.stringify(tp.after) +
                    ' (times ' + tp.times.join(', ') + ')' }
@@ -530,8 +893,8 @@ function quietOk(m) {
   var stop = function (x, what) {
     return { ok: !!x.due && x.after.rings === null && !x.errors.length, detail: what + ' while the rings are due: rings ' + JSON.stringify(x.due) + ' -> ' + JSON.stringify(x.after.rings) + (x.errors.length ? '; ' + x.errors.join(' | ') : '') };
   };
-  return { muted: arm(m.muted, 'muted'), sound0: arm(m.sound0, 'Sound at 0'), bowl0: arm(m.bowl0, 'Bowl at 0'),
-           toMute: stop(m.toMute, 'muted'), toSound0: stop(m.toSound0, 'Sound brought to 0'), toBowl0: stop(m.toBowl0, 'Bowl brought to 0') };
+  return { muted: arm(m.muted, 'muted'), sound0: arm(m.sound0, 'Volume at 0'), bowl0: arm(m.bowl0, 'Bowl at 0'),
+           toMute: stop(m.toMute, 'muted'), toSound0: stop(m.toSound0, 'Volume brought to 0'), toBowl0: stop(m.toBowl0, 'Bowl brought to 0') };
 }
 
 /* ---- AWAY: hidden, nothing rings; back, nothing late --------------------------------------- */
@@ -609,11 +972,11 @@ function roundsOk(m) {
   };
 }
 
-/* ---- AWAKE: the rings keep the screen on only with Keep screen awake ------------------------- */
+/* ---- AWAKE: the rings keep the screen on, whatever a save of 1.27.0 says of its switch --------- */
 async function awake(env, routes) {
   var out = {};
   for (var on = 1; on >= 0; on--) {
-    var r = await toEnd(env, { settings: { bowlRings: 'three', keepAwake: !!on }, routes: routes }), t = r.t;
+    var r = await toEnd(env, { settings: { bowlRings: 'three', keepAwake: !!on }, routes: routes }), t = r.t, ran = (await snap(t)).wake;
     try {
       await at(t, r.t0, 13000);                                   // past the 12 s an end has always kept the screen on
       await t.eval(function () { window.__hide(false); });        // (anything that asks again whether to keep it: here a visibilitychange)
@@ -621,17 +984,77 @@ async function awake(env, routes) {
       var mid = await snap(t);
       await at(t, r.t0, 2 * GAP + 60); await sleep(400);          // the last ring
       var after = await snap(t);
-      out[on ? 'on' : 'off'] = { mid: mid.wake, rings: mid.rings, after: after.wake, ringsAfter: after.rings };
+      out[on ? 'on' : 'off'] = { ran: ran.requests, mid: mid.wake, rings: mid.rings, after: after.wake, ringsAfter: after.rings };
     } finally { await t.close(); }
   }
   return out;
 }
 function awakeOk(m) {
-  return {
-    on: { ok: !!m.on.rings && m.on.mid.held === 1 && m.on.ringsAfter === null && m.on.after.held === 0,
-          detail: 'Keep screen awake on: 13 s after the end, with rings to come, the lock held ' + m.on.mid.held + '; after the last ring held ' + m.on.after.held },
-    off: { ok: !!m.off.rings && m.off.mid.requests === 0 && m.off.after.requests === 0, detail: 'Keep screen awake off: ' + m.off.mid.requests + ' requests for the lock with rings to come' }
-  };
+  function one(r, saved) {
+    return { ok: r.ran > 0 && !!r.rings && r.mid.held === 1 && r.ringsAfter === null && r.after.held === 0,
+             detail: 'saved ' + saved + ': asked for ' + r.ran + ' times by the end; 13 s after it, with rings to come, the lock held ' + r.mid.held + '; after the last ring held ' + r.after.held };
+  }
+  return { on: one(m.on, 'as it comes'), off: one(m.off, 'with 1.27.0\'s switch off') };
+}
+
+var AWAKE_SAY = 'This device lets the screen go dark while the sand runs';
+/** One page for a wake lock of a kind (soundInit's arg.wake; undefined: given), a 10 minute glass, and what its case asks of it. */
+async function refused(env, routes, parts) {
+  var out = {}, all = ['refused', 'given', 'hidden', 'touch', 'none'];
+  parts = parts || all;
+  for (var i = 0; i < all.length; i++) {
+    var p = all[i], st = {};
+    if (parts.indexOf(p) < 0) continue;
+    st[KEY] = { durationMs: 600000 };
+    var t = await env.open({ storage: st, init: soundInit, initArg: { wake: p === 'given' ? undefined : p === 'hidden' ? 'none' : p, notes: AWAKE_SAY }, routes: routes || [] }), m = out[p] = { seen: [] };
+    var now = function () {
+      return t.eval(function (k) { var s = JSON.parse(localStorage.getItem(k)); return { said: window.__said, kept: s.hintAwake, state: window.Hourglass.timer.state, wake: window.Hourglass.wakeState(), held: window.__wake.held }; }, KEY);
+    };
+    var tap = async function (what) {
+      if (what === 'glass') { var g = await t.glass(); await t.page.touchscreen.tap(g.cx, g.cy); } else await t.page.touchscreen.tap(12, 420);   // (the desk beside the glass)
+      await sleep(700); m.seen.push(await now());
+    };
+    try {
+      await sleep(1200);
+      if (p === 'refused' || p === 'given') {
+        await tap('glass'); await tap('glass');                         // a Start, and a pause
+        await sleep(4200);                                              // (the note has gone)
+        await tap('glass');                                             // a resume
+        await t.reload(); await sleep(1500);
+        m.seen.push(await now());                                       // found running
+        await tap('glass'); await tap('glass');                         // paused, and resumed
+      } else if (p === 'hidden') {
+        await t.eval(function () { window.__hide(true); window.Hourglass.start(); });
+        await sleep(400);
+        await t.eval(function () { window.__hide(false); });
+        await sleep(400); m.seen.push(await now());
+      } else {
+        await t.eval(function () { window.Hourglass.start(); });        // (by the test, in no touch)
+        await sleep(300);
+        // the settings as they were: what this Start may have said is not this launch's
+        await t.eval(function (k) { var s = JSON.parse(localStorage.getItem(k)); s.hintAwake = false; localStorage.setItem(k, JSON.stringify(s)); }, KEY);
+        await t.reload(); await sleep(2000);
+        m.seen.push(await now());                                       // found running
+        if (p === 'touch') await tap('desk');
+        else { await tap('glass'); await tap('glass'); }                // paused, and resumed
+      }
+      m.errors = t.errors.slice();
+    } finally { await t.close(); }
+  }
+  return out;
+}
+function refusedOk(m) {
+  function said(r) { return r.seen.map(function (x) { return x.said; }).join(); }
+  function tell(r) { return r.seen.map(function (x) { return x.state + ' (' + x.wake + ', held ' + x.held + '): said ' + x.said + ', kept ' + x.kept; }).join('; ') + ' ' + r.errors.join(' | '); }
+  function calm(r) { return r.errors.length === 0; }
+  var out = {}, a = m.refused, b = m.given, h = m.hidden, t = m.touch, n = m.none;
+  // (the first page's three taps, then the next launch: found running, a pause, a resume)
+  if (a) out.refused = { ok: said(a) === '1,1,1,0,0,0' && a.seen.every(function (x) { return x.kept === true; }) && a.seen[0].state === 'running' && a.seen[2].state === 'running' && a.seen[3].state === 'running' && a.seen[5].state === 'running' && calm(a), detail: tell(a) };
+  if (b) out.given = { ok: said(b) === '0,0,0,0,0,0' && b.seen.every(function (x) { return x.kept === false; }) && b.seen[0].held === 1 && b.seen[5].held === 1 && calm(b), detail: tell(b) };
+  if (h) out.hidden = { ok: said(h) === '0' && h.seen[0].kept === false && h.seen[0].state === 'running' && calm(h), detail: tell(h) };
+  if (t) out.touch = { ok: said(t) === '0,0' && t.seen[0].state === 'running' && t.seen[0].wake === 'failed' && t.seen[1].state === 'running' && t.seen[1].held === 1 && t.seen[1].kept === false && calm(t), detail: tell(t) };
+  if (n) out.none = { ok: said(n) === '0,0,1' && n.seen[0].state === 'running' && n.seen[0].kept === false && n.seen[2].state === 'running' && n.seen[2].kept === true && calm(n), detail: tell(n) };
+  return out;
 }
 
 /* ---- BACK: the clock set back an hour after the end ------------------------------------------- */
@@ -639,7 +1062,7 @@ async function back(env, routes) {
   var out = {};
   var cases = [['tap', 'tap'], ['once', 'once']];
   for (var i = 0; i < cases.length; i++) {
-    var r = await toEnd(env, { settings: { bowlRings: cases[i][1], keepAwake: true }, routes: routes }), t = r.t;
+    var r = await toEnd(env, { settings: { bowlRings: cases[i][1] }, routes: routes }), t = r.t;
     try {
       await sleep(600);
       var before = await snap(t);
@@ -692,46 +1115,64 @@ function asleepOk(m) {
   for (var i = 1; i < th.bowls.length; i++) after.push(th.bowls[i] - th.bowls[0]);   // (the test's clock moves a quarter second at a time)
   return {
     three: { ok: th.state === 'done' && th.bowls.length === 3 && after.every(function (g, k) { return g >= (k + 1) * GAP && g <= (k + 1) * GAP + 400; }) && !th.errors.length,
-             detail: 'Three times, the end found 8 s late: ' + th.bowls.length + ' bowls, the rings ' + after.join(' and ') + ' ms after the first (' + GAP + ' and ' + 2 * GAP + ' asked)' },
+             detail: '3 times, the end found 8 s late: ' + th.bowls.length + ' bowls, the rings ' + after.join(' and ') + ' ms after the first (' + GAP + ' and ' + 2 * GAP + ' asked)' },
     long: { ok: lg.state === 'done' && lg.bowls.length === 1 && lg.rings === null && !lg.errors.length,
             detail: 'Until a tap, the end found 11 minutes late: ' + lg.bowls.length + ' bowl (the end\'s, late), then rings ' + JSON.stringify(lg.rings) }
   };
 }
 
 /* ---- FADE --------------------------------------------------------------------------------- */
-// the share for each length, at given times left, on a 30-minute glass; and on glasses shorter than twice the length
+// The switch gives the last 5 minutes; 1 and 10 minutes were chosen before 1.28.0 and go on. One page a saved
+// length: the share at given times left on a 30-minute glass, and on one shorter than twice the length; what Tune
+// shows of it, and after the switch off and on. `parts`: 'saved', 'run', 'off', 'seq' (all, or for a control some).
 var FADE_AT = [[2, 1], [1, 1], [0.5, Math.pow(0.5, 1.5)], [0.25, 0.125], [0.01, Math.pow(0.01, 1.5)]];
-async function fade(env, routes) {
-  var m = { table: [], short: [] };
-  var st = {}; st[KEY] = { ambience: 'brook', ambFade: 300000, durationMs: 1800000 };
-  var t = await env.open({ storage: st, init: soundInit, routes: routes || [] });
+var FADE_LENGTHS = [[60000, 60000], [300000, 240000], [600000, 900000]];      // (the length saved, and the short glass)
+var FADE_NOTES = { 60000: 'Over the last minute at most, so the glass ends in quiet', 300000: 'Over the last 5 minutes at most, so the glass ends in quiet', 600000: 'Over the last 10 minutes at most, so the glass ends in quiet' };
+async function fade(env, routes, parts) {
+  var m = { errors: [] }, st, t, wants = function (k) { return !parts || parts.indexOf(k) >= 0; };
+  async function tuneSays(t) {
+    return t.eval(function (k) {
+      return { on: document.getElementById('opt-ambfade').checked, note: document.getElementById('ambfade-note').textContent, saved: JSON.parse(localStorage.getItem(k)).ambFade };
+    }, KEY);
+  }
+  if (wants('saved')) {
+    m.table = []; m.short = []; m.kept = [];
+    for (var L of FADE_LENGTHS) {
+      st = {}; st[KEY] = { ambience: 'brook', ambFade: L[0], durationMs: 1800000 };
+      t = await env.open({ storage: st, routes: routes || [] });
+      try {
+        await sleep(700);
+        var r = await t.eval(function (a) {
+          var Hg = window.Hourglass, T = Hg.timer, was = [T.state, T.rem, T.durationMs], L = a.L[0], out = { table: [], short: [] };
+          T.state = 'running';
+          a.at.forEach(function (p) { T.rem = p[0] * L; out.table.push({ L: L, x: p[0], got: Hg.debug.ambFadeShare(), want: p[1] }); });
+          T.state = 'done'; T.rem = 0; out.table.push({ L: L, x: 'ended', got: Hg.debug.ambFadeShare(), want: 0 });
+          // a glass shorter than twice the length: the fade takes its last half
+          T.durationMs = a.L[1]; T.state = 'running';
+          var half = Math.min(L, a.L[1] / 2);
+          [[a.L[1], 1], [half * 1.01, 1], [half / 2, Math.pow(0.5, 1.5)], [half / 4, 0.125]].forEach(function (p) { T.rem = p[0]; out.short.push({ len: a.L[1], L: L, rem: p[0], got: Hg.debug.ambFadeShare(), want: p[1] }); });
+          T.state = was[0]; T.rem = was[1]; T.durationMs = was[2];
+          return out;
+        }, { at: FADE_AT, L: L });
+        m.table = m.table.concat(r.table); m.short = m.short.concat(r.short);
+        var k = { L: L[0], up: await tuneSays(t) };
+        await tune.tap(t, '#opt-ambfade'); await sleep(150);
+        k.off = await tuneSays(t);
+        await tune.tap(t, '#opt-ambfade'); await sleep(150);
+        k.on = await tuneSays(t);
+        m.kept.push(k);
+        m.errors = m.errors.concat(t.errors);
+      } finally { await t.close(); }
+    }
+  }
+  if (wants('run')) {
+  st = {}; st[KEY] = { ambience: 'brook', ambFade: 600000, durationMs: 1800000 };
+  t = await env.open({ storage: st, init: soundInit, routes: routes || [] });
   try {
     await sleep(700);
     await watch(t);
-    m.table = await t.eval(function (a) {
-      var Hg = window.Hourglass, T = Hg.timer, out = [], was = [T.state, T.rem, T.durationMs];
-      [60000, 300000, 600000].forEach(function (L) {
-        window.__setFade(L);
-        T.state = 'running';
-        a.forEach(function (p) { T.rem = p[0] * L; out.push({ L: L, x: p[0], got: Hg.debug.ambFadeShare(), want: p[1] }); });
-      });
-      T.state = 'done'; T.rem = 0; out.push({ L: 'ended', got: Hg.debug.ambFadeShare(), want: 0 });
-      T.state = was[0]; T.rem = was[1];
-      return out;
-    }, FADE_AT);
-    // a glass shorter than twice the length: the fade takes its last half
-    m.short = await t.eval(function () {
-      var Hg = window.Hourglass, T = Hg.timer, out = [], was = [T.state, T.rem, T.durationMs];
-      [[240000, 300000], [60000, 60000], [900000, 600000]].forEach(function (c) {
-        window.__setFade(c[1]); T.durationMs = c[0]; T.state = 'running';
-        var half = Math.min(c[1], c[0] / 2);
-        [[c[0], 1], [half * 1.01, 1], [half / 2, Math.pow(0.5, 1.5)], [half / 4, 0.125]].forEach(function (p) { T.rem = p[0]; out.push({ len: c[0], L: c[1], rem: p[0], got: Hg.debug.ambFadeShare(), want: p[1] }); });
-      });
-      T.state = was[0]; T.rem = was[1]; T.durationMs = was[2];
-      return out;
-    });
     // a running glass in its last stretch: paused it holds; turned over it comes back up, and the engine glides there
-    await t.eval(function () { window.__setFade(600000); window.Hourglass.audio.unlock(); window.Hourglass.start(); });
+    await t.eval(function () { window.Hourglass.audio.unlock(); window.Hourglass.start(); });
     await sleep(300);
     await t.eval(function () { var T = window.Hourglass.timer; window.__jump(T.rem - 120000); });   // 2 minutes left of the last 10
     await sleep(800);
@@ -761,9 +1202,11 @@ async function fade(env, routes) {
     await sleep(4500);
     m.turned = await glide(n0);
     m.turned.rem = (await snap(t)).rem;
-    m.errors = t.errors.slice();
+    m.errors = m.errors.concat(t.errors);
   } finally { await t.close(); }
+  }
   // the switch off: the share is 1 to the end and after it, as before
+  if (wants('off')) {
   st = {}; st[KEY] = { ambience: 'brook', ambFade: 0, durationMs: 10000, bowlRings: 'once' };
   var r = await toEnd(env, { settings: st[KEY], routes: routes });
   try {
@@ -772,7 +1215,9 @@ async function fade(env, routes) {
     m.off = { n: all.length, shares: all.filter(function (x) { return x.share !== 1; }).length, gains: all.filter(function (x) { return x.gain != null && x.gain !== 1; }).length, done: r.done,
               ended: all.filter(function (x) { return x.state === 'done'; }).length };
   } finally { await r.t.close(); }
+  }
   // a sequence: only its last phase fades
+  if (wants('seq')) {
   st = {}; st[KEY] = { ambience: 'brook', ambFade: 600000, durationMs: 1200000, restMs: 600000, rounds: 2 };
   var q = await env.open({ storage: st, init: soundInit, routes: routes || [] });
   try {
@@ -786,35 +1231,89 @@ async function fade(env, routes) {
       return out;
     });
   } finally { await q.close(); }
+  }
   return m;
 }
+/** The verdict on what was measured (a control may measure a part alone). */
 function fadeOk(m) {
-  var close = function (a, b) { return Math.abs(a - b) <= 1e-9; };
-  var bad = m.table.filter(function (r) { return !close(r.got, r.want); }), sbad = m.short.filter(function (r) { return !close(r.got, r.want); });
-  var p = m.paused, tu = m.turned;
-  var seqOk = m.seq.slice(0, 3).every(function (r) { return r.got === 1; }) && m.seq[3].got < 1 && close(m.seq[4].got, m.seq[4].want);
-  return {
-    table: { ok: bad.length === 0 && m.table.length === 16, detail: m.table.length + ' shares, ' + (bad.length ? 'wrong: ' + JSON.stringify(bad.slice(0, 3)) : 'each (left / stretch)^1.5 inside the stretch, 1 before it, 0 once ended') },
-    short: { ok: sbad.length === 0, detail: sbad.length ? 'wrong: ' + JSON.stringify(sbad.slice(0, 3)) : 'a 4-minute glass on "5 min" fades over its last 2 minutes, a 1-minute one on "1 min" over its last 30 s, a 15-minute one on "10 min" over its last 7.5' },
-    paused: { ok: p.later.state === 'paused' && p.at.share < 1 && p.at.share > 0 && p.later.share === p.at.share && p.later.rem === p.at.rem,
-              detail: 'paused at ' + Math.round(p.at.rem) + ' ms left: share ' + p.at.share.toFixed(3) + ', 1.2 s later ' + p.later.share.toFixed(3) },
-    turned: { ok: tu.frames > 30 && tu.share0 < 0.6 && tu.share1 === 1 && tu.lo < 0.6 && tu.hi > 0.97 && tu.step <= 0.06,
+  var close = function (a, b) { return Math.abs(a - b) <= 1e-9; }, ok = {};
+  if (m.table) {
+    var bad = m.table.filter(function (r) { return !close(r.got, r.want); }), sbad = m.short.filter(function (r) { return !close(r.got, r.want); });
+    ok.table = { ok: bad.length === 0 && m.table.length === 18, detail: m.table.length + ' shares, ' + (bad.length ? 'wrong: ' + JSON.stringify(bad.slice(0, 3)) : 'each (left / stretch)^1.5 inside the stretch, 1 before it, 0 once ended') };
+    ok.short = { ok: sbad.length === 0 && m.short.length === 12, detail: sbad.length ? 'wrong: ' + JSON.stringify(sbad.slice(0, 3)) : 'a 4-minute glass with 5 minutes fades over its last 2 minutes, a 1-minute one with 1 over its last 30 s, a 15-minute one with 10 over its last 7.5' };
+    ok.kept = { ok: m.kept.length === 3 && m.kept.every(function (k) { return k.up.on === true && k.up.saved === k.L && k.off.on === false && k.off.saved === 0 && k.on.on === true && k.on.saved === 300000; }),
+                detail: m.kept.map(function (k) { return k.L / 60000 + ' min: ' + [k.up, k.off, k.on].map(function (x) { return (x.on ? 'on ' : 'off ') + x.saved; }).join(', '); }).join('; ') };
+    ok.note = { ok: m.kept.length === 3 && m.kept.every(function (k) { return k.up.note === FADE_NOTES[k.L] && k.off.note === FADE_NOTES[300000] && k.on.note === FADE_NOTES[300000]; }),
+                detail: m.kept.map(function (k) { return k.L / 60000 + ' min: ' + [k.up, k.off, k.on].map(function (x) { return JSON.stringify(x.note); }).join(', '); }).join('; ') };
+  }
+  if (m.paused) {
+    var p = m.paused, tu = m.turned;
+    ok.paused = { ok: p.later.state === 'paused' && p.at.share < 1 && p.at.share > 0 && p.later.share === p.at.share && p.later.rem === p.at.rem,
+              detail: 'paused at ' + Math.round(p.at.rem) + ' ms left: share ' + p.at.share.toFixed(3) + ', 1.2 s later ' + p.later.share.toFixed(3) };
+    ok.turned = { ok: tu.frames > 30 && tu.share0 < 0.6 && tu.share1 === 1 && tu.lo < 0.6 && tu.hi > 0.97 && tu.step <= 0.06,
               detail: 'turned over with ' + Math.round(tu.rem) + ' ms then left: the share ' + (tu.share0 == null ? '?' : tu.share0.toFixed(3)) + ' → ' + tu.share1 + '; the engine\'s gain ' + tu.lo.toFixed(3) + ' → ' + tu.hi.toFixed(3) +
-                      ' over ' + tu.frames + ' frames, at most ' + tu.step.toFixed(3) + ' from one 1/60 s to the next (a glide; 0.06 allowed)' },
-    added: { ok: m.added.frames > 30 && m.added.share1 > m.added.share0 + 0.02 && m.added.share1 < 1 && m.added.step <= 0.06,
+                      ' over ' + tu.frames + ' frames, at most ' + tu.step.toFixed(3) + ' from one 1/60 s to the next (a glide; 0.06 allowed)' };
+    ok.added = { ok: m.added.frames > 30 && m.added.share1 > m.added.share0 + 0.02 && m.added.share1 < 1 && m.added.step <= 0.06,
              detail: 'sand added in the last stretch: the share ' + (m.added.share0 == null ? '?' : m.added.share0.toFixed(3)) + ' → ' + (m.added.share1 == null ? '?' : m.added.share1.toFixed(3)) +
-                     ' (' + Math.round(m.added.rem) + ' ms then left); the engine\'s gain at most ' + m.added.step.toFixed(3) + ' from one 1/60 s to the next' },
-    off: { ok: m.off.done && m.off.n > 100 && m.off.shares === 0 && m.off.gains === 0 && m.off.ended > 20, detail: 'switch off: ' + m.off.n + ' frames, ' + m.off.ended + ' after the end; ' + m.off.shares + ' shares and ' + m.off.gains + ' gains other than 1' },
-    seq: { ok: seqOk, detail: m.seq.map(function (r) { return 'phase ' + r.phase + ' ' + r.rem / 1000 + ' s left: ' + r.got.toFixed(3); }).join('; ') },
-    errors: { ok: m.errors.length === 0, detail: m.errors.slice(0, 2).join(' | ') }
-  };
+                     ' (' + Math.round(m.added.rem) + ' ms then left); the engine\'s gain at most ' + m.added.step.toFixed(3) + ' from one 1/60 s to the next' };
+  }
+  if (m.off) ok.off = { ok: m.off.done && m.off.n > 100 && m.off.shares === 0 && m.off.gains === 0 && m.off.ended > 20, detail: 'switch off: ' + m.off.n + ' frames, ' + m.off.ended + ' after the end; ' + m.off.shares + ' shares and ' + m.off.gains + ' gains other than 1' };
+  if (m.seq) ok.seq = { ok: m.seq.slice(0, 3).every(function (r) { return r.got === 1; }) && m.seq[3].got < 1 && close(m.seq[4].got, m.seq[4].want),
+                        detail: m.seq.map(function (r) { return 'phase ' + r.phase + ' ' + r.rem / 1000 + ' s left: ' + r.got.toFixed(3); }).join('; ') };
+  ok.errors = { ok: m.errors.length === 0, detail: m.errors.slice(0, 2).join(' | ') };
+  return ok;
+}
+
+/* ---- REST: the row "During a rest" ------------------------------------------------------------ */
+// There only for a glass with a rest: none on a plain one; with 25/5 saved, there from the launch; a quick duration
+// tapped, gone, with Birds still saved; 25/5 set again, there with Birds chosen.
+async function restRow(env, routes, only) {
+  var m = { errors: [] }, wants = function (k) { return !only || only.indexOf(k) >= 0; };
+  async function look(t) {
+    await tune.show(t, '#opt-spatial');                  // (its neighbour: the tab open)
+    return t.eval(function (k) {
+      var r = document.getElementById('rest-sound-rows'), on = document.querySelector('#rest-sound [aria-checked="true"]');
+      return { shown: r.getClientRects().length > 0, name: document.getElementById('rest-sound-name').textContent, on: on && on.dataset.restSound, saved: JSON.parse(localStorage.getItem(k) || '{}').restSound, rest: window.Hourglass.seq.rest };
+    }, KEY);
+  }
+  var st, t;
+  if (wants('plain')) {
+    st = {}; st[KEY] = { restSound: 'birds' };
+    t = await env.open({ storage: st, routes: routes || [] });
+    try { await sleep(600); m.plain = await look(t); m.errors = m.errors.concat(t.errors); } finally { await t.close(); }
+  }
+  if (wants('rest')) {
+    st = {}; st[KEY] = { restSound: 'birds', durationMs: 1500000, restMs: 300000, rounds: 4 };
+    t = await env.open({ storage: st, routes: routes || [] });
+    try {
+      await sleep(600);
+      m.launch = await look(t);
+      await tune.close(t); await sleep(500);
+      await t.page.tap('#durations [data-quick="1"]'); await sleep(400);
+      m.quick = await look(t);
+      await t.eval(function () { window.Hourglass.setDuration(1500000, 300000, 4); }); await sleep(200);   // (as Custom's Set and the Patterns do)
+      m.again = await look(t);
+      m.errors = m.errors.concat(t.errors);
+    } finally { await t.close(); }
+  }
+  return m;
+}
+function restRowOk(m) {
+  var ok = {}, j = JSON.stringify;
+  if (m.plain) ok.plain = { ok: !m.plain.shown && m.plain.rest === 0 && m.plain.saved === 'birds', detail: j(m.plain) };
+  if (m.launch) {
+    ok.launch = { ok: m.launch.shown && m.launch.name === 'During a rest' && m.launch.on === 'birds' && m.launch.rest === 300000, detail: j(m.launch) };
+    ok.quick = { ok: !m.quick.shown && m.quick.rest === 0 && m.quick.saved === 'birds' && m.again.shown && m.again.on === 'birds' && m.again.rest === 300000, detail: j(m.quick) + ', then 25/5 again ' + j(m.again) };
+  }
+  ok.errors = { ok: m.errors.length === 0, detail: m.errors.slice(0, 2).join(' | ') || 'none' };
+  return ok;
 }
 
 /* ---- SILENT: the audio session --------------------------------------------------------------- */
 async function silent(env, routes) {
   var out = {};
   for (var c = 0; c < 4; c++) {
-    var on = c !== 1, session = c === 2 ? null : c === 3 ? 'throws' : 'stub';
+    var on = c === 0 || c === 3, session = c === 2 ? null : c === 3 ? 'throws' : 'stub';
     var st = {}; st[KEY] = { silentRing: on };
     var t = await env.open({ storage: st, init: soundInit, initArg: { session: session }, routes: routes || [] });
     try {
@@ -824,12 +1323,24 @@ async function silent(env, routes) {
       await t.page.touchscreen.tap(g.cx, g.cy);                       // a first tap (on the glass): the sound is unlocked
       await sleep(300);
       r.tapped = await t.eval(function () { return window.__session ? window.__session.sets.slice() : null; });
+      if (!session) {
+        // no choice: no row; and the saved value is what it was after something else is saved
+        await tune.show(t, '#volume');
+        await t.eval(function () { var v = document.getElementById('volume'); v.value = 60; v.dispatchEvent(new Event('input', { bubbles: true })); });
+        await sleep(200);
+        out.none = await t.eval(function (k) {
+          var o = JSON.parse(localStorage.getItem(k)), box = function (q) { return document.querySelector(q).getClientRects().length > 0; };
+          return { offers: 'audioSession' in navigator, row: box('#silent-row'), above: box('label[for="opt-spatial"]'), saved: o.silentRing, volume: o.volume };
+        }, KEY);
+        out.none.errors = t.errors.slice();
+        continue;
+      }
       await tune.tap(t, '#opt-silent');
       await sleep(200);
       r.switched = await t.eval(function (k) { return { sets: window.__session ? window.__session.sets.slice() : null, saved: JSON.parse(localStorage.getItem(k)).silentRing, checked: document.getElementById('opt-silent').checked, engine: window.Hourglass.audio.silentRing }; }, KEY);
       await tune.tap(t, '#opt-silent');
       await sleep(200);
-      r.back = await t.eval(function () { return { sets: window.__session ? window.__session.sets.slice() : null, note: document.getElementById('silent-note').textContent, shown: document.getElementById('opt-silent').getClientRects().length > 0 }; });
+      r.back = await t.eval(function () { return { sets: window.__session ? window.__session.sets.slice() : null, note: document.getElementById('silent-note').textContent, last: (function () { var r = document.querySelectorAll('#panel-sound .row'); return r[r.length - 1].id === 'silent-row' && r[r.length - 1].getClientRects().length > 0; })() }; });
       r.errors = t.errors.slice();
       out[['on', 'off', 'none', 'throws'][c]] = r;
     } finally { await t.close(); }
@@ -840,13 +1351,15 @@ function silentOk(m) {
   var j = function (a) { return JSON.stringify(a); };
   return {
     on: { ok: j(m.on.launch) === '[]' && j(m.on.tapped) === '["playback"]' && j(m.on.switched.sets) === '["playback","ambient"]' && m.on.switched.saved === false && m.on.switched.engine === false &&
-              j(m.on.back.sets) === '["playback","ambient","playback"]' && /^On: plays in silent mode\. Off: silent when the phone is/.test(m.on.back.note),
+              j(m.on.back.sets) === '["playback","ambient","playback"]' && m.on.back.note === SILENT_NOTE && m.on.back.last,
           detail: 'on (as before): at the launch ' + j(m.on.launch) + ', after the first tap ' + j(m.on.tapped) + ', switched off ' + j(m.on.switched.sets) + ' (saved ' + m.on.switched.saved + '), on again ' + j(m.on.back.sets) },
     off: { ok: j(m.off.launch) === '["ambient"]' && m.off.tapped[m.off.tapped.length - 1] === 'ambient' && m.off.tapped.indexOf('playback') < 0 && m.off.switched.sets[m.off.switched.sets.length - 1] === 'playback' && m.off.switched.saved === true &&
                m.off.back.sets[m.off.back.sets.length - 1] === 'ambient',
            detail: 'off: at the launch, before any tap, ' + j(m.off.launch) + ', after the first tap ' + j(m.off.tapped) + ', switched on ' + j(m.off.switched.sets) + ', off again ' + j(m.off.back.sets) },
-    none: { ok: m.none.back.shown && m.none.back.note === 'This device decides by itself' && m.none.switched.saved === false && m.none.errors.length === 0 && m.throws.errors.length === 0 && m.throws.switched.saved === false,
-            detail: 'no audioSession: the row says "' + m.none.back.note + '", switched and saved (' + m.none.switched.saved + '), errors: ' + (m.none.errors.concat(m.throws.errors).join(' | ') || 'none') + ' (also with a session whose type throws)' }
+    none: { ok: m.none.offers === false && m.none.row === false && m.none.above === true && m.none.saved === false && m.none.volume === 0.6 && m.none.errors.length === 0,
+            detail: 'no audioSession: ' + j(m.none) },
+    throws: { ok: m.throws.back.last && m.throws.switched.saved === false && m.throws.errors.length === 0,
+              detail: 'a session whose type throws: the row ' + (m.throws.back.last ? 'there' : 'NOT there') + ', saved ' + m.throws.switched.saved + ', errors: ' + (m.throws.errors.join(' | ') || 'none') }
   };
 }
 
@@ -1079,7 +1592,7 @@ function returnedOk(m) {
  *             one keydown, the page busy 60 ms after it: the output set to the volume and the mute
  *             only while the context runs (_applyMaster; until 1.22.1 it glided to them from the
  *             time the context had stopped)
- *   volume    the volume set (Sound 50) while the context is stopped, as the Sound slider or Restore
+ *   volume    the volume set (Volume 50) while the context is stopped, as the Volume slider or Restore
  *             defaults set it; shown with the context left stopped, then run again from outside the
  *             engine (as iOS ending an interruption), the page busy 60 ms after it: the same
  *   outside   the same, the volume not set: _onState's hush as the context stops
@@ -1221,16 +1734,16 @@ function owedOk(m) {
 }
 /**
  * ... with the rings: a 10 s glass that runs out while the page is hidden and the context stopped (the end
- * found by the hidden page's clock), then back. `three` (Three times): back 0.3 s before the first ring
- * after the bowl was due; `tap` (Until a tap, Keep screen awake on): back 0.3 s before the second, past the
- * 12 s the end keeps the screen on; `tapped` (Three times): back with the context left stopped until a
+ * found by the hidden page's clock), then back. `three` (3 times): back 0.3 s before the first ring
+ * after the bowl was due; `tap` (Until a tap): back 0.3 s before the second, past the
+ * 12 s the end keeps the screen on; `tapped` (3 times): back with the context left stopped until a
  * touch, as on an iPhone where it runs again only at one, then a tap on the glass.
  */
 async function owedRings(env, routes, parts) {
   var out = {}, ring = { three: ['three', 1], tap: ['tap', 2], tapped: ['three', 0] };
   parts = parts || ['three', 'tap', 'tapped'];
   for (var i = 0; i < parts.length; i++) {
-    var p = parts[i], st = {}; st[KEY] = { durationMs: 10000, chime: true, bowlRings: ring[p][0], keepAwake: p === 'tap' };
+    var p = parts[i], st = {}; st[KEY] = { durationMs: 10000, chime: true, bowlRings: ring[p][0] };
     var t = await env.open({ storage: st, init: soundInit, routes: routes || [] }), m = out[p] = {};
     try {
       await sleep(700);
@@ -1318,15 +1831,76 @@ function owedRingsOk(m) {
   try {
     if (wanted('layout')) {
       var lo = layoutOk(await layout(env));
-      s.check('LAYOUT: at 393 x 852, 375 x 667 and 320 x 568 the Sound tab\'s rows are in the design\'s order (Sound, Ambience and its level, Fade out before the end and its three lengths, Sand sound, Sand, Completion bowl, Rings, Bowl, Sound in silent mode) and words, each slider with its word and value', lo.order.ok, lo.order.detail);
-      s.check('LAYOUT: ... nothing wider than the sheet, no sideways scroll, no word cut off', lo.fit.ok, lo.fit.detail);
-      s.check('LAYOUT: ... every new control takes a finger\'s 44 px', lo.hit.ok, lo.hit.detail);
-      s.check('LAYOUT: ... and is named for a screen reader as the rows before it are (two radio groups of three, two switches, two labelled sliders)', lo.aria.ok, lo.aria.detail);
-      s.check('LAYOUT: the bowl\'s Rings and level go while the bowl is off, the fade\'s row with no ambience, its three lengths while it is off', lo.hiding.ok, lo.hiding.detail);
+      s.check('LAYOUT: at 393 x 852, 375 x 667 and 320 x 568 the Sound tab\'s rows are in the design\'s order (Volume, Ambience, Fade out before the end, Sand sound, When time is up, Balance with the levels of the ambience, the sand and the bowl, During a rest, Surround for headphones, Play in silent mode) and words, each slider with its word and value', lo.order.ok, lo.order.detail);
+      s.check('LAYOUT: ... the first is the "Volume", seen and spoken', lo.volume.ok, lo.volume.detail);
+      s.check('LAYOUT: ... nothing wider than the sheet, no sideways scroll, no word cut off, the four choices of When time is up and the two of the rest each on one line as wide as their group', lo.fit.ok, lo.fit.detail);
+      s.check('LAYOUT: ... every control below the Volume takes a finger\'s 44 px', lo.hit.ok, lo.hit.detail);
+      s.check('LAYOUT: ... and is named for a screen reader as the rows before it are (a radio group of four and one of two, three switches, four labelled sliders)', lo.aria.ok, lo.aria.detail);
+      s.check('LAYOUT: with Silent the bowl\'s level goes and the note under the choices comes, and a ring turns that round; the fade\'s row goes with no ambience', lo.hiding.ok, lo.hiding.detail);
       s.check('LAYOUT: no page or console errors', lo.errors.ok, lo.errors.detail);
-      await control('LAYOUT: a copy whose Rings will not wrap (each choice 120 px)', 'fit', function () { return layout(env, [broken(env, 'styles.css', add('#rings button { white-space: nowrap; min-width: 120px; }'))]); }, layoutOk);
-      await control('LAYOUT: a copy whose new sliders are 30 px high', 'hit', function () { return layout(env, [broken(env, 'styles.css', add('.slider-row.tall input[type="range"] { height: 30px; }'))]); }, layoutOk);
-      await control('LAYOUT: a copy that leaves the bowl\'s rows shown with the bowl off', 'hiding', function () { return layout(env, copyOf('app.js', /if \(bowlSub\) bowlSub\.hidden = !settings\.chime;/, '')); }, layoutOk);
+      await control('LAYOUT: a copy whose choices under When time is up will not wrap (each choice 120 px)', 'fit', function () { return layout(env, [broken(env, 'styles.css', add('#rings button { white-space: nowrap; min-width: 120px; }'))]); }, layoutOk);
+      await control('LAYOUT: a copy whose three levels are 30 px high', 'hit', function () { return layout(env, [broken(env, 'styles.css', add('.slider-row.tall input[type="range"] { height: 30px; }'))]); }, layoutOk);
+      await control('LAYOUT: a copy whose Softer and Birds take two thirds of their row (a grid of three)', 'fit', function () { return layout(env, [broken(env, 'styles.css', swap(/\.segmented\.two \{[^}]*\}\n/, ''))], 1); }, layoutOk);
+      await control('LAYOUT: a copy whose last row still says "Sound in silent mode"', 'order', function () { return layout(env, [broken(env, 'index.html', swap(/<b>Play in silent mode<\/b>/, '<b>Sound in silent mode</b>'))], 1); }, layoutOk);
+      await control('LAYOUT: a copy that still says "Sound" on the first slider', 'volume', function () { return layout(env, [broken(env, 'index.html', swap(/<\/svg>Volume<\/span>/, '</svg>Sound</span>'))], 1); }, layoutOk);
+      await control('LAYOUT: a copy that still speaks it "Sound volume"', 'volume', function () { return layout(env, [broken(env, 'index.html', swap(/aria-label="Volume"/, 'aria-label="Sound volume"'))], 1); }, layoutOk);
+      await control('LAYOUT: a copy that leaves the bowl\'s level shown with Silent', 'hiding', function () { return layout(env, copyOf('app.js', /if \(bowlRow\) bowlRow\.hidden = silent && !keep;/, ''), 1); }, layoutOk);
+    }
+    if (wanted('end')) {
+      var en = endOk(await endPart(env));
+      s.check('END: When time is up shows what is saved: Once as the app comes, 3 times, Until a tap; Silent for a bowl that is off (its Until a tap kept) and for one at level 0, with the note, and without the bowl\'s level', en.shown.ok, en.shown.detail);
+      s.check('END: ... and the launch rewrites none of it: the bowl at level 0 stays on, at 0, its rings kept', en.kept.ok, en.kept.detail);
+      s.check('END: from Silent to Until a tap, 3 times, Silent, Silent, Once: the bowl\'s switch, its rings and its level saved as chosen (Silent turns the bowl off alone), shown, and there after a reload', en.back.ok, en.back.detail);
+      s.check('END: ... one save a tap, and none for the choice already shown', en.saves.ok, en.saves.detail);
+      s.check('END: ... the bowl heard once as it comes back from Silent, and not from one ring to another', en.heard.ok, en.heard.detail);
+      s.check('END: a ring chosen with the bowl at level 0 gives the bowl its level back (1, shown 50) in the same save, told to the sound engine', en.zero.ok, en.zero.detail);
+      s.check('END: the Bowl slider brought to 0 by its keys shows Silent and the note at once, rings nothing, and stays with its focus; one step up and the rings are back, heard', en.slider.ok, en.slider.detail);
+      s.check('END: ... its row goes once the focus has left it', en.leaves.ok, en.leaves.detail);
+      s.check('END: ... or, with no focus in it, once a choice is made', en.choice.ok, en.choice.detail);
+      s.check('END: ... or another tab is shown', en.tab.ok, en.tab.detail);
+      s.check('END: ... or Tune is opened again', en.opened.ok, en.opened.detail);
+      s.check('END: ... and the press that takes the focus away, on the switch below, still turns that switch', en.press.ok, en.press.detail);
+      s.check('END: ... a press held for 0.6 s too, and the row goes after it', en.held.ok, en.held.detail);
+      s.check('END: the slider stays where it is, to a pixel, as it is drawn to 0 and off it and Silent\'s note comes and goes above it', en.place.ok, en.place.detail);
+      s.check('END: Silent\'s note names the notification in the store app and not in a browser, and is tied to Silent alone', en.note.ok, en.note.detail);
+      s.check('END: each of the four spoken names begins with the words on its button', en.names.ok, en.names.detail);
+      s.check('END: no page or console errors', en.errors.ok, en.errors.detail);
+      var endCopy = function (label, part, run, re, to, file) { return control('END: ' + label, part, function () { return endPart(env, copyOf(file || 'app.js', re, to), [run]); }, endOk); };
+      await endCopy('a copy that shows a bowl at level 0 as ringing', 'shown', 'states', /return settings\.chime && settings\.bowlLevel > 0 \? settings\.bowlRings/, 'return settings.chime ? settings.bowlRings');
+      await endCopy('a copy that turns such a bowl off at the launch', 'kept', 'states', /\n  showBowl\(\);\n  showSilent\(\);/, '\n  if (!(settings.bowlLevel > 0)) settings.chime = false;\n  showBowl();\n  showSilent();');
+      await endCopy('a copy whose Silent forgets the rings', 'back', 'taps', /if \(to === 'silent'\) settings\.chime = false; /, "if (to === 'silent') { settings.chime = false; settings.bowlRings = 'once'; } ");
+      await endCopy('a copy that saves for the choice already shown', 'saves', 'taps', /    if \(to !== was\) \{\n/, '    if (true) {\n');
+      await endCopy('a copy whose bowl is not heard as it comes back', 'heard', 'taps', /      if \(was === 'silent'\) audio\.chime\(0\);[^\n]*\n/, '');
+      await endCopy('a copy that rings from one ring to another', 'heard', 'taps', /if \(was === 'silent'\) audio\.chime\(0\);/, "if (to !== 'silent') audio.chime(0);");
+      await endCopy('a copy that leaves the bowl at level 0 under a ring', 'zero', 'zero', /        if \(!\(settings\.bowlLevel > 0\)\) settings\.bowlLevel = settingDefault\('bowlLevel'\);[^\n]*\n/, '');
+      await endCopy('a copy whose slider goes from under the finger at 0', 'slider', 'slider', /      showBowl\(true\);\n/, '      showBowl();\n');
+      await endCopy('a copy whose slider rings a bowl brought to 0', 'slider', 'slider', /if \(endChoice\(\) !== 'silent'\) audio\.chime\(0\); \}/, 'if (settings.chime) audio.chime(0); }');
+      await endCopy('a copy whose slider stays when the focus has gone', 'leaves', 'slider', /if \(document\.activeElement !== bowlLevel\) showBowl\(\);/, '');
+      await endCopy('a copy whose slider stays when Silent is tapped', 'choice', 'ways', /    showBowl\(\);\n    buzz\(8\);\n/, '    if (to !== was) showBowl();\n    buzz(8);\n');
+      await endCopy('a copy whose slider stays when another tab is shown', 'tab', 'ways', /    showBowl\(\); +\/\/ \(as in tuneOpening\)\n/, '');
+      await endCopy('a copy whose slider stays when Tune opens again', 'opened', 'ways', /    showBowl\(\); +\/\/ \(a level drawn to 0[^\n]*\n/, '');
+      await endCopy('a copy whose rows close up under a press', 'press', 'press', /function \(\) \{ setTimeout\(bowlRowGo, BOWL_ROW_MS\); \}/, 'function () { setTimeout(showBowl, 0); }');
+      await endCopy('a copy whose rows close up under a press that is held', 'held', 'held', /      if \(performance\.now\(\) - pressAt < BOWL_ROW_MS\)[^\n]*\n/, '');
+      await endCopy('a copy whose note pushes the slider down', 'place', 'place', /      body\.scrollTop \+= bowlLevel[^\n]*\n/, '');
+      await endCopy('a copy that names the notification in a browser too', 'note', 'words', /if \(ringsNote && bundled\(\)\)/, 'if (ringsNote)');
+      await endCopy('a page that ties the note to the whole group', 'note', 'words', /(<div id="rings" [^>]*)>/, '$1 aria-describedby="rings-note">', 'index.html');
+      await endCopy('a page that still speaks "Three times, ..."', 'names', 'words', /aria-label="3 times, about/, 'aria-label="Three times, about', 'index.html');
+    }
+    if (wanted('balance')) {
+      var ba = balanceOk(await balance(env));
+      s.check('BALANCE: the three levels come folded under one row, "Balance": none is drawn, and Tab goes past them', ba.closed.ok, ba.closed.detail);
+      s.check('BALANCE: a tap opens the row and folds it again, Enter opens it, and Tab then goes to the first level', ba.opens.ok, ba.opens.detail);
+      s.check('BALANCE: at 320 x 568, opened at the sheet\'s lower edge, the last level\'s row is brought clear of the lower fade', ba.clear.ok, ba.clear.detail);
+      s.check('BALANCE: with the sand at 0 the row says "Balance: sand off", from the launch and as the slider moves', ba.name.ok, ba.name.detail);
+      s.check('BALANCE: Birds and no ambience: the ambience\'s level is not there on a plain glass, is there once 25/5 is chosen in Patterns, and goes with a quick duration (the bowl\'s is not there: Silent)', ba.rest.ok, ba.rest.detail);
+      s.check('BALANCE: no page or console errors', ba.errors.ok, ba.errors.detail);
+      var balCopy = function (label, part, run, re, to, file) { return control('BALANCE: ' + label, part, function () { return balance(env, copyOf(file || 'app.js', re, to), [run]); }, balanceOk); };
+      await balCopy('a page that comes with it open', 'closed', 'fold', /(<div id="balance" [^>]*) hidden>/, '$1>', 'index.html');
+      await balCopy('a page whose row opens nothing', 'opens', 'fold', /id="balance-open" class="fold"/, 'id="balance-open" class="fold-not"', 'index.html');
+      await balCopy('a style sheet without the margin that brings it clear of the fade', 'clear', 'fold', /#aware-sands, #aware-frames, #balance \{/, '#aware-sands, #aware-frames {', 'styles.css');
+      await balCopy('a copy whose row never says the sand is off', 'name', 'name', /    if \(balanceName\) balanceName\.textContent[^\n]*\n/, '');
+      await balCopy('a copy that does not look at the rest when another glass is set', 'rest', 'rest', /    showAmbRow\(\); +\/\/ \(\.\.\. and their level[^\n]*\n/, '');
+      await balCopy('a copy that shows the level with Birds, rest or none', 'rest', 'rest', /!\(settings\.restSound === 'birds' && seq\.rest > 0\)/, "settings.restSound !== 'birds'");
     }
     if (wanted('levels')) {
       var lv = levelsOk(await levels(env));
@@ -1338,7 +1912,7 @@ function owedRingsOk(m) {
       var rg = ringsOk(await rings(env));
       s.check('RINGS: the first ring is the bowl as it always was, 0.75 s after the last grain, and the rings are counted from it', rg.first.ok, rg.first.detail);
       s.check('RINGS: "Once" rings no more', rg.once.ok, rg.once.detail);
-      s.check('RINGS: "Three times" rings again 8.5 s and 17 s after the first, not before, and then no more', rg.three.ok, rg.three.detail);
+      s.check('RINGS: "3 times" rings again 8.5 s and 17 s after the first, not before, and then no more', rg.three.ok, rg.three.detail);
       s.check('RINGS: "Until a tap" rings every 8.5 s, the last no later than 10 minutes after the first', rg.tap.ok, rg.tap.detail);
       await control('RINGS: a copy whose rings go on past 10 minutes (20)', 'tap', function () { return rings(env, copyOf('app.js', /RING_MAX = 600000/, 'RING_MAX = 1200000')); }, ringsOk);
       await control('RINGS: a copy that rings three times 6 s apart', 'three', function () { return rings(env, copyOf('app.js', /RING_GAP = 8500/, 'RING_GAP = 6000')); }, ringsOk);
@@ -1378,7 +1952,7 @@ function owedRingsOk(m) {
       var tf = twoOk(await two(env));
       s.check('TWO: while the bowl is to ring again (Until a tap), two fingers landing together near the top of the glass only stop it: the glass does not turn', tf.top.ok, tf.top.detail);
       s.check('TWO: ... and the same two fingers across its middle', tf.middle.ok, tf.middle.detail);
-      s.check('TWO: with Rings once (nothing due) two fingers together do nothing, as always', tf.onceTop.ok && tf.onceMiddle.ok, tf.onceTop.detail + ' | ' + tf.onceMiddle.detail);
+      s.check('TWO: with Once (nothing due) two fingers together do nothing, as always', tf.onceTop.ok && tf.onceMiddle.ok, tf.onceTop.detail + ' | ' + tf.onceMiddle.detail);
       await control('TWO: a copy that takes a finger landing while the stopping one is down for a new gesture (as up to 1.21.1)', 'top', function () {
         return two(env, copyOf('app.js', /    if \(ringEat && ringEat\.ids && !ringEat\.up\) \{[^\n]*\n[^\n]*\n      ringEaten\(e\);\n      return;\n    \}\n/, ''));
       }, twoOk);
@@ -1386,16 +1960,16 @@ function owedRingsOk(m) {
     if (wanted('quiet')) {
       var qu = quietOk(await quiet(env));
       s.check('QUIET: with the app muted, the rings do not begin, and the first tap on the glass after the end turns it', qu.muted.ok, qu.muted.detail);
-      s.check('QUIET: ... the same with Sound at 0', qu.sound0.ok, qu.sound0.detail);
+      s.check('QUIET: ... the same with Volume at 0', qu.sound0.ok, qu.sound0.detail);
       s.check('QUIET: ... and with Bowl at 0', qu.bowl0.ok, qu.bowl0.detail);
       s.check('QUIET: muted while the rings are due, they stop', qu.toMute.ok, qu.toMute.detail);
-      s.check('QUIET: ... and so with Sound brought to 0', qu.toSound0.ok, qu.toSound0.detail);
+      s.check('QUIET: ... and so with Volume brought to 0', qu.toSound0.ok, qu.toSound0.detail);
       s.check('QUIET: ... or Bowl', qu.toBowl0.ok, qu.toBowl0.detail);
       var armsAll = copyOf('app.js', /    var n = ringsHeard\(\) \? ringsLast/, '    var n = settings.chime ? ringsLast');
       await control('QUIET: a copy whose rings begin whenever the bowl is on (as up to 1.19.0): muted', 'muted', function () { return quiet(env, armsAll); }, quietOk);
-      await control('QUIET: ... Sound at 0', 'sound0', function () { return quiet(env, armsAll); }, quietOk);
+      await control('QUIET: ... Volume at 0', 'sound0', function () { return quiet(env, armsAll); }, quietOk);
       await control('QUIET: ... Bowl at 0', 'bowl0', function () { return quiet(env, armsAll); }, quietOk);
-      await control('QUIET: a copy whose rings go on when Sound is brought to 0', 'toSound0', function () { return quiet(env, copyOf('app.js', /    showVolume\(\); save\(\);\n    ringsUnheard\(\);\n/, '    showVolume(); save();\n')); }, quietOk);
+      await control('QUIET: a copy whose rings go on when Volume is brought to 0', 'toSound0', function () { return quiet(env, copyOf('app.js', /    showVolume\(\); save\(\);\n    ringsUnheard\(\);\n/, '    showVolume(); save();\n')); }, quietOk);
       await control('QUIET: a copy whose rings go on when Bowl is brought to 0', 'toBowl0', function () { return quiet(env, copyOf('app.js', /      audio\.setBowlLevel\(settings\.bowlLevel\);\n      ringsUnheard\(\);\n/, '      audio.setBowlLevel(settings.bowlLevel);\n')); }, quietOk);
       await control('QUIET: a copy whose rings go on when the app is muted', 'toMute', function () { return quiet(env, copyOf('app.js', /    audio\.setMuted\(m\);\n    ringsUnheard\(\);\n/, '    audio.setMuted(m);\n')); }, quietOk);
     }
@@ -1410,7 +1984,7 @@ function owedRingsOk(m) {
     if (wanted('rounds')) {
       var ro = roundsOk(await rounds(env));
       s.check('ROUNDS: between the phases of a sequence the soft bowl rings once each time and the next phase is not held up (the rings never due in a phase)', ro.between.ok, ro.between.detail);
-      s.check('ROUNDS: the last end rings as Rings says (three times)', ro.last.ok, ro.last.detail);
+      s.check('ROUNDS: the last end rings as When time is up says (3 times)', ro.last.ok, ro.last.detail);
       // (from 1.25.0 phaseEnd has the soft bowl twice, at a work's end and at a rest's: the copy rings again at the work's)
       await control('ROUNDS: a copy that rings again between phases too', 'between', function () {
         return rounds(env, [broken(env, 'app.js', function (src) {
@@ -1420,13 +1994,25 @@ function owedRingsOk(m) {
     }
     if (wanted('awake')) {
       var ak = awakeOk(await awake(env));
-      s.check('AWAKE: with Keep screen awake on, the rings keep the screen on past the end\'s 12 s, and let it go after the last', ak.on.ok, ak.on.detail);
-      s.check('AWAKE: with it off, the rings never ask for the screen', ak.off.ok, ak.off.detail);
+      s.check('AWAKE: the screen is kept on while the sand runs, by the rings past the end\'s 12 s, and let go after the last', ak.on.ok, ak.on.detail);
+      s.check('AWAKE: a save of 1.27.0 with Keep screen awake off, a switch that is gone, keeps it on just the same', ak.off.ok, ak.off.detail);
       await control('AWAKE: a copy whose rings do not keep the screen on', 'on', function () { return awake(env, copyOf('app.js', / \|\| ringsDue\(\)\)\)\);/, ')));')); }, awakeOk);
+      await control('AWAKE: a copy that still heeds the saved switch', 'off', function () { return awake(env, copyOf('app.js', /    return !document\.hidden &&\n/, '    return settings.keepAwake && !document.hidden &&\n')); }, awakeOk);
+      var rf = refusedOk(await refused(env));
+      s.check('AWAKE: a device that refuses the lock is told of once, at the first Start by a tap ("' + AWAKE_SAY + '"): not at the resume, not over the glass found running at the next launch, nor at its resume', rf.refused.ok, rf.refused.detail);
+      s.check('AWAKE: ... with the lock given, nothing is said and the lock is held', rf.given.ok, rf.given.detail);
+      s.check('AWAKE: ... a Start while the page is hidden says nothing, and the note stays due', rf.hidden.ok, rf.hidden.detail);
+      s.check('AWAKE: a lock that is given only in a touch, over a glass found running at the launch: refused then, and nothing said; held after the first touch, and the note not used up', rf.touch.ok, rf.touch.detail);
+      s.check('AWAKE: ... with no lock at all: nothing said at that launch, and the note at the first resume by hand', rf.none.ok, rf.none.detail);
+      await control('AWAKE: a copy that never remembers that it said so', 'refused', function () { return refused(env, copyOf('app.js', /    settings\.hintAwake = true;\n/, ''), ['refused']); }, refusedOk);
+      await control('AWAKE: a copy that says it on a hidden page', 'hidden', function () { return refused(env, copyOf('app.js', /T\.state !== 'running' \|\| document\.hidden \|\| performance/, 'T.state !== \'running\' || performance'), ['hidden']); }, refusedOk);
+      var first = function (src) { return swap(/if \(inHand\) sayAwake\(\);/, 'sayAwake();')(swap(/if \(awakeAsk && T\.state === 'running'\) sayAwake\(\);/, "if (T.state === 'running') sayAwake();")(src)); };
+      await control('AWAKE: a copy that speaks from the first refusal', 'touch', function () { return refused(env, [broken(env, 'app.js', first)], ['touch']); }, refusedOk);
+      await control('AWAKE: ... and the same without a lock at all', 'none', function () { return refused(env, [broken(env, 'app.js', first)], ['none']); }, refusedOk);
     }
     if (wanted('asleep')) {
       var sl = asleepOk(await asleep(env));
-      s.check('ASLEEP: a glass that ran out while the phone slept (found 8 s late, Three times): the bowl as it comes back, then the rings 8.5 s apart from it, never crowded on it', sl.three.ok, sl.three.detail);
+      s.check('ASLEEP: a glass that ran out while the phone slept (found 8 s late, 3 times): the bowl as it comes back, then the rings 8.5 s apart from it, never crowded on it', sl.three.ok, sl.three.detail);
       s.check('ASLEEP: ... found 11 minutes late (Until a tap): the end\'s bowl, and no rings past the 10 minutes after the end', sl.long.ok, sl.long.detail);
       await control('ASLEEP: a copy that counts the rings from the real end (as up to 1.19.0)', 'three', function () {
         return asleep(env, copyOf('app.js', /    ringsBegin\(endWall \+ BOWL_AT, bowlEnd\);/, '    ringsBegin(bowlEnd);'));
@@ -1438,35 +2024,49 @@ function owedRingsOk(m) {
     if (wanted('back')) {
       var bk = backOk(await back(env));
       s.check('BACK: the clock set back an hour while the bowl is to ring again: the rings end, the screen is let go, and the next tap works', bk.rings.ok, bk.rings.detail);
-      s.check('BACK: ... and set back within the 12 s an end keeps the screen on (Rings once): the screen is let go', bk.once.ok, bk.once.detail);
+      s.check('BACK: ... and set back within the 12 s an end keeps the screen on (Once): the screen is let go', bk.once.ok, bk.once.detail);
       await control('BACK: a copy whose rings wait for the clock to come back', 'rings', function () { return back(env, copyOf('app.js', /    if \(now < endWall - 1000\) \{ ringsStop\(\); return; \}[^\n]*\n/, '')); }, backOk);
       await control('BACK: a copy whose end keeps the screen on while the clock is behind it', 'once', function () { return back(env, copyOf('app.js', /return ago >= -1000 && ago < END_AWAKE;/, 'return ago < END_AWAKE;')); }, backOk);
     }
     if (wanted('fade')) {
       var fd = fadeOk(await fade(env));
-      s.check('FADE: the ambience\'s share for the last minute, 5 and 10 minutes, at 2, 1, 1/2, 1/4 and 1/100 of the stretch left: (left / stretch)^1.5 inside it, whole before it, 0 once ended', fd.table.ok, fd.table.detail);
+      s.check('FADE: the ambience\'s share for a saved 1, 5 and 10 minutes, at 2, 1, 1/2, 1/4 and 1/100 of the stretch left: (left / stretch)^1.5 inside it, whole before it, 0 once ended', fd.table.ok, fd.table.detail);
       s.check('FADE: a glass shorter than twice the stretch fades over its last half', fd.short.ok, fd.short.detail);
+      s.check('FADE: a stretch of 1 or 10 minutes chosen before comes up on and is kept; off saves 0, and on again 5 minutes', fd.kept.ok, fd.kept.detail);
+      s.check('FADE: ... and the row\'s note names the stretch in force: 1, 5 or 10 minutes, and 5 while it is off and once it is on again', fd.note.ok, fd.note.detail);
       s.check('FADE: paused, it holds', fd.paused.ok, fd.paused.detail);
       s.check('FADE: sand added in its last stretch, it rises with the time left, gliding', fd.added.ok, fd.added.detail);
       s.check('FADE: turned over in its last stretch, it comes back up whole, and the sound engine glides there (no step)', fd.turned.ok, fd.turned.detail);
       s.check('FADE: with the switch off, the share is 1 to the end and after it, and the engine\'s gain never leaves 1 (as before)', fd.off.ok, fd.off.detail);
       s.check('FADE: in a work and rest sequence only the last phase fades, over its own length', fd.seq.ok, fd.seq.detail);
       s.check('FADE: no page or console errors', fd.errors.ok, fd.errors.detail);
-      await control('FADE: a copy without the half-glass rule', 'short', function () { return fade(env, copyOf('app.js', /    stretch = Math\.min\(stretch, len \/ 2\);\n/, '')); }, fadeOk);
-      await control('FADE: a copy that fades by the wall clock while paused', 'paused', function () { return fade(env, copyOf('app.js', /    rem = T\.rem;\n/, '    rem = T.rem - (T.state === \'paused\' ? Date.now() - T.lastTick : 0);\n')); }, fadeOk);
-      await control('FADE: a copy whose sound engine steps to the share', 'turned', function () { return fade(env, copyOf(paths.script('audio.js', env.root), /this\._set\('ambEnd', this\.ambEnd\.gain, fe, 0\.35\);/, 'this.ambEnd.gain.value = fe;')); }, fadeOk);
-      await control('FADE: a copy that ends in quiet with the switch off too', 'off', function () {
-        return fade(env, copyOf('app.js', /    if \(!stretch \|\| settings\.ambience === 'none'\) return 1;\n/, "    if (T.state === 'done') return 0;\n    if (!stretch || settings.ambience === 'none') return 1;\n"));
-      }, fadeOk);
-      await control('FADE: a copy that fades every phase of a sequence', 'seq', function () { return fade(env, copyOf('app.js', /    if \(seq\.rest && seq\.phase < last\) return 1;[^\n]*\n/, '')); }, fadeOk);
+      var fadeCopy = function (label, part, run, re, to, file) { return control('FADE: ' + label, part, function () { return fade(env, copyOf(file || 'app.js', re, to), [run]); }, fadeOk); };
+      await fadeCopy('a copy without the half-glass rule', 'short', 'saved', /    stretch = Math\.min\(stretch, len \/ 2\);\n/, '');
+      await fadeCopy('a store that takes 5 minutes alone', 'kept', 'saved', /return v === 60000 \|\| v === 300000 \|\| v === 600000;/, 'return v === 300000;', 'app/settings.js');
+      await fadeCopy('a copy whose note always says 5 minutes', 'note', 'saved', /var mins = \(settings\.ambFade \|\| 300000\) \/ 60000;/, 'var mins = 5;');
+      await fadeCopy('a copy that fades by the wall clock while paused', 'paused', 'run', /    rem = T\.rem;\n/, '    rem = T.rem - (T.state === \'paused\' ? Date.now() - T.lastTick : 0);\n');
+      await fadeCopy('a copy whose sound engine steps to the share', 'turned', 'run', /this\._set\('ambEnd', this\.ambEnd\.gain, fe, 0\.35\);/, 'this.ambEnd.gain.value = fe;', paths.script('audio.js', env.root));
+      await fadeCopy('a copy that ends in quiet with the switch off too', 'off', 'off', /    if \(!stretch \|\| settings\.ambience === 'none'\) return 1;\n/, "    if (T.state === 'done') return 0;\n    if (!stretch || settings.ambience === 'none') return 1;\n");
+      await fadeCopy('a copy that fades every phase of a sequence', 'seq', 'seq', /    if \(seq\.rest && seq\.phase < last\) return 1;[^\n]*\n/, '');
+    }
+    if (wanted('rest')) {
+      var rw = restRowOk(await restRow(env));
+      s.check('REST: a glass without a rest has no row "During a rest" (a saved Birds is kept)', rw.plain.ok, rw.plain.detail);
+      s.check('REST: with 25/5 saved the row is there from the launch, with the choice saved', rw.launch.ok, rw.launch.detail);
+      s.check('REST: ... it goes with a quick duration, Birds still saved, and is back with the next rest', rw.quick.ok, rw.quick.detail);
+      s.check('REST: no page or console errors', rw.errors.ok, rw.errors.detail);
+      await control('REST: a copy that never hides the row', 'plain', function () { return restRow(env, copyOf('app.js', /restRows\.hidden = !\(seq\.rest > 0\);/, 'restRows.hidden = false;'), ['plain']); }, restRowOk);
+      await control('REST: a copy whose new duration does not tell the row', 'quick', function () { return restRow(env, copyOf('app.js', /    showRestRow\(\); +\/\/ [^\n]*\n/, ''), ['rest']); }, restRowOk);
     }
     if (wanted('silent')) {
       var si = silentOk(await silent(env));
-      s.check('SILENT: on (the default): the page\'s audio session is \'playback\' from the first tap, as before; switched off it is \'ambient\' at once, and \'playback\' again when switched on', si.on.ok, si.on.detail);
+      s.check('SILENT: on (the default): the page\'s audio session is \'playback\' from the first tap, as before; switched off it is \'ambient\' at once, and \'playback\' again when switched on; its row is the tab\'s last, with its note', si.on.ok, si.on.detail);
       s.check('SILENT: off: \'ambient\' from the launch (before any tap) and after the first tap, \'playback\' at once when switched on', si.off.ok, si.off.detail);
-      s.check('SILENT: a browser without an audio session: the row says it decides by itself, the switch still saves, and nothing throws (nor with a session whose type cannot be set)', si.none.ok, si.none.detail);
+      s.check('SILENT: a browser without an audio session: no row, the saved value kept, and nothing throws', si.none.ok, si.none.detail);
+      s.check('SILENT: with a session whose type cannot be set the row is there, saves, and nothing throws', si.throws.ok, si.throws.detail);
       await control('SILENT: a copy of audio.js that always asks for \'playback\'', 'off', function () { return silent(env, copyOf(paths.script('audio.js', env.root), /if \(s\) s\.type = this\.silentRing === false \? 'ambient' : 'playback';/, "if (s) s.type = 'playback';")); }, silentOk);
       await control('SILENT: a copy of app.js that leaves the session alone at the launch', 'off', function () { return silent(env, copyOf('app.js', /  if \(!settings\.silentRing\) audio\.setSilentRing\(false\);[^\n]*\n/, '')); }, silentOk);
+      await control('SILENT: a copy that leaves the row shown where there is no choice', 'none', function () { return silent(env, copyOf('app.js', /    if \(silentRow\) silentRow\.hidden = !choice;\n/, '')); }, silentOk);
     }
     if (wanted('restored')) {
       var rr = restoredOk(await restored(env));
@@ -1503,7 +2103,7 @@ function owedRingsOk(m) {
       var AUDIO = paths.script('audio.js', env.root);
       var rd = renderedOk(await rendered(env, [], WAYS));
       s.check('RETURN: as rendered, back by other ways, each the page busy 60 ms as the context runs again, every block after the lock under -40 dB until the rise begins: muted before the lock, the context stopped until a gesture, and the first gesture back M: the sound unlocked and unmuted in one keydown (the output set to the volume and the mute only while the context runs; until 1.22.1 the sound from before the lock came back first)', rd.unmute.ok, rd.unmute.detail);
-      s.check('RETURN: ... the volume set (Sound 50) while the context is stopped (as the Sound slider or Restore defaults set it), then the context run again from outside the engine (as iOS ending an interruption, the engine not asking; until 1.22.1 this too brought the sound from before the lock back first)', rd.volume.ok, rd.volume.detail);
+      s.check('RETURN: ... the volume set (Volume 50) while the context is stopped (as the Volume slider or the reset link sets it), then the context run again from outside the engine (as iOS ending an interruption, the engine not asking; until 1.22.1 this too brought the sound from before the lock back first)', rd.volume.ok, rd.volume.detail);
       s.check('RETURN: ... the same, the volume not set: the context run again from outside the engine', rd.outside.ok, rd.outside.detail);
       s.check('RETURN: ... the stop told to the engine only once the context runs again (as iOS can tell it late), and the context resumed by the engine as the page is shown', rd.lateShow.ok, rd.lateShow.detail);
       s.check('RETURN: ... the stop not told, the page in view throughout (a call), and the context running again at the first gesture, a key that does nothing else', rd.lateKey.ok, rd.lateKey.detail);
@@ -1530,7 +2130,7 @@ function owedRingsOk(m) {
         return owed(env, copyOf('app.js', /      if \(bowlOwed && T\.state === 'done'\) \{\n        audio\.chime\(BOWL_AT \/ 1000\);\n/, '      if (false) {\n'));
       }, owedOk);
       var orr = owedRingsOk(await owedRings(env));
-      s.check('ASLEEP: ... with Three times, back 0.3 s before the first ring after the bowl was due: the bowl as the context runs, the next ring 8.5 s after it, never crowded on it (the rings counted from that bowl, as from one found late)', orr.three.ok, orr.three.detail);
+      s.check('ASLEEP: ... with 3 times, back 0.3 s before the first ring after the bowl was due: the bowl as the context runs, the next ring 8.5 s after it, never crowded on it (the rings counted from that bowl, as from one found late)', orr.three.ok, orr.three.detail);
       s.check('ASLEEP: ... with Until a tap, back 0.3 s before the second ring, past the 12 s the end keeps the screen on: the same, the last ring still no later than 10 minutes after the end, and the screen kept on for the rings', orr.tap.ok, orr.tap.detail);
       s.check('ASLEEP: ... and back with the context stopped until a touch (as on an iPhone where it runs again only at one): the tap that stops the bowl rings nothing, the bowl still to ring stopped with it', orr.tapped.ok, orr.tapped.detail);
       await control('ASLEEP: a copy of app.js whose late bowl leaves the rings counted from the end (a ring 0.45 s from it)', 'three', function () {

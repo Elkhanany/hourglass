@@ -107,7 +107,7 @@ two sound files lie at the app's root, where the system looks for them.
   the haptics and the quick actions need no reason.
 - **The bowl is also two sound files** (#70). A notification can only play a
   file that is in the app, so `tools/render-bowl.js` renders the bowl from the
-  app's own engine in headless Chromium: the default character, Headphones off,
+  app's own engine in headless Chromium: the default character, Surround off,
   an uncracked glass, the bowl at its own level. `bowl.wav` lasts 8.9 s and
   `bowl-soft.wav` 7.2 s, as long as the bowl rings and the room after it. Both
   are 48 kHz stereo, 16-bit PCM, faded to zero over the last second; together
@@ -370,22 +370,24 @@ no background mode and no silent audio.
 
 **No sound where the bowl would not be heard.** The notification is then
 shown without a sound, at the end and at a phase end alike. The rule is the
-page's own, `ringsHeard()` in `app.js`: **Completion bowl** is on, the app is
-not muted, and **Sound** and **Bowl** are above 0. `BowlSettings` reads the
-four from the settings' text the page last told, with the page's defaults: a
-setting that is missing or of another type has its default, and with no text
-at all the bowl is heard, as when the app is new. `check-ios` holds the names,
-the defaults and the rule to the page's. The settings that count are those of
-the moment the app goes away. The page may hold a change back for up to a
-second, but it tells the last one as it goes away, before it answers
-`wentAway()`, and the shell waits for that answer. So a mute in the last
-second before leaving counts. If settings come later all the same, the
-notifications that still wait are made again. If the page does not run and
-cannot answer, the last settings it told count, and so they do if its storage
-refuses a save, for the page tells only what it has saved. A notification that
-is kept on the way back stays as it was made, and one that comes with the app
-on the screen has a sound only if it was made with one. How loud the
-notification is does not follow **Sound** or **Bowl**: the phone decides that.
+page's own, `ringsHeard()` in `app.js`: the bowl is not **Silent** under **When
+time is up**, the app is not muted, and **Volume** and **Bowl** are above 0.
+(**Silent** is what Tune shows for a bowl switched off, `chime` false, and for
+one at level 0.) `BowlSettings` reads the four from the settings' text the
+page last told, with the page's defaults: a setting that is missing or of
+another type has its default, and with no text at all the bowl is heard, as
+when the app is new. `check-ios` holds the names, the defaults and the rule to
+the page's. The settings that count are those of the moment the app goes away.
+The page may hold a change back for up to a second, but it tells the last one
+as it goes away, before it answers `wentAway()`, and the shell waits for that
+answer. So a mute in the last second before leaving counts. If settings come
+later all the same, the notifications that still wait are made again. If the
+page does not run and cannot answer, the last settings it told count, and so
+they do if its storage refuses a save, for the page tells only what it has
+saved. A notification that is kept on the way back stays as it was made, and
+one that comes with the app on the screen has a sound only if it was made with
+one. How loud the notification is does not follow **Volume** or **Bowl**: the
+phone decides that.
 
 **Permission.** The app asks to send notifications when a glass is started,
 never at the launch: also not when a glass already runs as the app is opened,

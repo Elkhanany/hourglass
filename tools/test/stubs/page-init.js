@@ -24,28 +24,43 @@
  *                                                          → window.__mon
  *  - Recorders: window.__rec.start(fn) calls fn(H) after every physics step
  *    (or every frame with {frame: true}) and keeps what it returns.
- *  - The foot of Tune's Sand tab: window.__sandFoot() lists whatever follows
- *    its colophon there other than the version line and the two ways out of
- *    the tab, to the About sheet and to "How it works" (the buttons
- *    #about-open and #how-open, each with its own words and no other: with
- *    any others it is listed too), each element, hidden or not, with its id
- *    and words, and any words between them, so a check sees a line there
- *    whatever it is called or says. From 1.22.1 nothing.
+ *  - What might say which sand runs: window.__sandFoot() lists whatever stands in the first block
+ *    of the About sheet beside its four own lines (the app's name, the version line, what that
+ *    opens, and the colophon that counts the grains), and whatever follows Layered sand's rows in
+ *    Tune's Sand tab, which end it: each element, hidden or not, with its id and words, and any
+ *    words between them, so a check sees a line there whatever it is called or says. Nothing, in
+ *    any state. window.__sandWords() is all the words of both places, for a check that looks for
+ *    a sentence of old. (To 1.27.0 the colophon, the version line and the two links stood at the
+ *    foot of the Sand tab.)
  */
 (function () {
   'use strict';
 
-  /* ---- the foot of Tune's Sand tab ----------------------------------- */
+  /* ---- the Sand tab's end, and the About sheet's first block ----------- */
   window.__sandFoot = function () {
-    var c = document.querySelector('#panel-sand > p.colophon'), out = [], n;
-    if (!c) return ['(no colophon)'];
-    for (n = c.nextSibling; n; n = n.nextSibling) {
-      if (n.nodeType === 1 && n.id === 'about-open' && n.tagName === 'BUTTON' && n.textContent.trim() === 'About and licences') continue;
-      if (n.nodeType === 1 && n.id === 'how-open' && n.tagName === 'BUTTON' && n.textContent.trim() === 'How it works') continue;
-      if (n.nodeType === 1 && n.id !== 'version-line') out.push((n.id ? '#' + n.id : n.tagName.toLowerCase()) + (n.hidden ? ' (hidden)' : '') + ': ' + n.textContent.trim().slice(0, 80));
+    var out = [], box = document.querySelector('#sheet-about .about-body > [data-block="app"]'), rows = document.querySelector('#panel-sand > #rows-sand'), n, own = 0;
+    function list(n) {
+      if (n.nodeType === 1) out.push((n.id ? '#' + n.id : n.tagName.toLowerCase()) + (n.hidden ? ' (hidden)' : '') + ': ' + n.textContent.trim().slice(0, 80));
       else if (n.nodeType === 3 && n.textContent.trim()) out.push('"' + n.textContent.trim().slice(0, 80) + '"');
     }
+    function isOwn(n) {
+      if (n.nodeType !== 1) return false;
+      if (n.tagName === 'P' && n.className === 'about-name' && n.textContent === 'Hourglass') return true;
+      if (n.id === 'version-line') return true;
+      if (n.tagName === 'P' && n.className === 'about-opens' && n.textContent === 'Opens Sand engine: which sand runs, and why.') return true;
+      return n.tagName === 'P' && n.className === 'colophon' && !!n.querySelector('#grain-count');
+    }
+    if (!box) out.push('(no first block in the About sheet)');
+    else {
+      for (n = box.firstChild; n; n = n.nextSibling) { if (isOwn(n)) own++; else list(n); }
+      if (own !== 4) out.push('(' + own + ' of the first block\'s four lines)');
+    }
+    if (!rows) out.push('(no rows of Layered sand in the Sand tab)');
+    else for (n = rows.nextSibling; n; n = n.nextSibling) list(n);
     return out;
+  };
+  window.__sandWords = function () {
+    return ['panel-sand', 'sheet-about'].map(function (id) { var e = document.getElementById(id); return e ? e.textContent : '(no #' + id + ')'; }).join(' ');
   };
 
   /* ---- permission stubs ---------------------------------------------- */

@@ -43,21 +43,54 @@ async function fresh(env, o) {
   var t = await env.open(o);
   if (!o.idle) { await t.page.tap('#btn-play'); await sleep(1200); }
   if (o.zen) { await t.page.tap('#btn-zen'); await sleep(2200); }      // (Zen comes by the Zen button or a pinch, never by itself)
+  if (o.weakAt !== undefined) await t.eval(function (q) { window.Hourglass.sim.segS[q] = 0.5; }, o.weakAt);   // this glass's flaw
   if (o.sandBelow) {
-    // two minutes into its run and paused: sand in the lower bulb, and the controls stay up
-    await t.eval(function () { window.Hourglass.timer.rem -= 120000; });
+    // that many ms into its run and paused: sand in the lower bulb, and the controls stay up
+    await t.eval(function (ms) { window.Hourglass.timer.rem -= ms; }, o.sandBelow);
     await sleep(1500);
     await t.page.tap('#btn-play');
     await sleep(700);
   }
   return t;
 }
+/**
+ * How long a glass of five minutes has run before it is broken through on the desk. A landing
+ * upright breaks the weakest of the last four stretches of wall on either side of the lower dome
+ * (sim.impact, impBins), and which one that is comes from the glass's own flaws, drawn anew for
+ * every page. After four minutes the sand lies over all of them. After two its edge lay below the
+ * highest, where about one glass in six breaks: a hole above the sand, which rightly spills none.
+ */
+var COVERED = 240000, UNCOVERED = 120000;
+var HIGHEST = 156;                         // the highest of those stretches, on the right (sim.segOf: 3 x 40 + 36)
+
+/** Broken through, and sand out on the desk: a landing shakes 9 or 10 grains through a breach one cell wide with sand over it. */
+function spilt(st) { return st.cracks.length === 1 && st.cracks[0].w >= 1 && st.lost >= 8 && st.spill > 0; }
+function spiltText(log, st) {
+  var c = st.cracks[0] || { w: 0, L: 0, u: 0, mouth: 0, sand: 0 };
+  return hitsText(log) + '; breach ' + c.w + ' cells wide at u = ' + c.u.toFixed(2) + ', crack ' + c.L.toFixed(0) + ' cells, sand at ' + c.sand + ' of the ' + c.mouth +
+    ' cells inside it, ' + st.lost + ' grains out, ' + st.spill + ' on the desk';
+}
+/** A glass with its flaw in the highest stretch, cracked by one drop and broken through by the next. */
+async function breakHighest(env, o) {
+  var t = await fresh(env, { sandBelow: o.below, weakAt: HIGHEST, fault: o.fault });
+  await drop(t, 280, 1500);
+  var one = await state(t), log = await drop(t, 280, 1500);
+  await sleep(3500);
+  var st = await state(t);
+  await t.close();
+  // broken as it was meant to be: cracked by the first drop, through by the second, in that stretch
+  st.asMeant = one.cracks.length === 1 && one.cracks[0].w === 0 && one.lost === 0 &&
+    st.cracks.length === 1 && st.cracks[0].seg === HIGHEST && st.cracks[0].w === 1;
+  st.text = spiltText(log, st);
+  return st;
+}
 async function state(t) {
   return t.eval(function () {
     var H = window.Hourglass, s = H.sim, b = H.body, d = H.renderer._dmg;
     return { py: b.py, px: b.px, mode: b.mode, dMax: s.dMax, state: H.timer.state, lost: s.lost, spill: H.spill.count, mark: d ? d.markQ : 0,
              zen: document.getElementById('app').classList.contains('zen'),
-             cracks: s.cracks.map(function (c) { return { L: c.L, w: c.w, sealed: c.sealed, bulb: c.bulb, u: c.u }; }) };
+             cracks: s.cracks.map(function (c) { return { L: c.L, w: c.w, sealed: c.sealed, bulb: c.bulb, u: c.u, seg: c.seg, mouth: c.nm,
+               sand: Array.prototype.filter.call(c.mouth.subarray(0, c.nm), function (i) { return s.cell[i] >= 2; }).length }; }) };
   });
 }
 /** Take it by the waist and lift it h px (the finger's travel) over ms, then hold still. */
@@ -325,7 +358,7 @@ async function more(s, env) {
   var t, g, log, st, k;
 
   // a drop from about 90 px creaks
-  t = await fresh(env, { sandBelow: true });
+  t = await fresh(env, { sandBelow: COVERED });
   log = await drop(t, 106, 700);
   st = await state(t);
   var land = log.hits.filter(function (h) { return h.ny > 0; })[0] || { v: 0, grade: -1 };
@@ -356,8 +389,7 @@ async function more(s, env) {
   await sleep(3500);
   st = await state(t);
   s.check('a cracking blow on a cracked glass breaks it through, and sand spills onto the desk',
-    st.cracks.length === 1 && st.cracks[0].w >= 1 && st.lost > 0 && st.spill > 0,
-    hitsText(log) + '; breach ' + (st.cracks[0] ? st.cracks[0].w : 0) + ' cells wide, crack ' + (st.cracks[0] ? st.cracks[0].L.toFixed(0) : 0) + ' cells, ' + st.lost + ' grains out, ' + st.spill + ' on the desk');
+    spilt(st), spiltText(log, st));
   // the mend: a still finger
   g = await t.glass();
   await t.finger.down(g.cx + 30, g.cy - 60);
@@ -377,6 +409,15 @@ async function more(s, env) {
   st = await state(t);
   s.check('Reset gives a new glass', st.cracks.length === 0 && st.dMax === 0 && st.lost === 0 && st.spill === 0, st.cracks.length + ' cracks, ' + st.spill + ' grains on the desk');
   await t.close();
+
+  // where the breach lands is the glass's own affair, so the highest place it can land is asked for too
+  st = await breakHighest(env, { below: COVERED });
+  s.check('... and so does a glass whose flaw is in the highest stretch the desk can break', st.asMeant && spilt(st), st.text);
+  st = await breakHighest(env, { below: COVERED, fault: { file: 'sand/sim.js', from: 'leakT: 12, ', to: 'leakT: 3, ' } });
+  s.check('... a control: a sand that shaking frees at a quarter of its rate is found out', st.asMeant && st.cracks[0].sand > 0 && st.lost > 0 && !spilt(st), st.text);
+  st = await breakHighest(env, { below: UNCOVERED });
+  s.check('... a control: with two minutes of sand below, that breach is above the sand and the same check fails',
+    st.asMeant && st.cracks[0].sand === 0 && !spilt(st), st.text);
 
   // the note about mending: the first three cracks, not the fourth
   t = await fresh(env, { idle: true });

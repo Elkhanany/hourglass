@@ -2,7 +2,7 @@
  * Breathing pace: the glow behind the glass swells through the in-breath,
  * holds, and fades through the out-breath, while the sand is running.
  *
- *   tune    the Tune row (the Time tab: the first under "While it runs",
+ *   tune    the Tune row (the Settings tab: the first under "While it runs",
  *           before Full Zen; off by default), its note, the
  *           three-way choice under it (hidden while off; Calm 4·6, Box
  *           4·4·4·4, Deep 4·7·8), one toast on switching on, both saved,
@@ -273,10 +273,10 @@ async function tune(s, env) {
       on: window.Hourglass.breath.on
     };
   });
-  s.check('TUNE: the main screen has the same buttons (5 top, one of them hidden; 13 bottom, with Patterns); Tune has its row (17 in all, with Layered sand, Grain, the custom sand\'s colour, Fade out before the end, Sound in silent mode, Headphones, Show when it ends and Background)',
-          ui.top === 5 && ui.bottom === 13 && ui.rows === 17, JSON.stringify({ top: ui.top, bottom: ui.bottom, rows: ui.rows }));
-  s.check('TUNE: "Breathing pace" is the first row of the Time tab\'s "While it runs", its choice sits directly under it, then Full Zen',
-          ui.tab === 'Time' && ui.group === 'While it runs' && ui.before === '(first)' && ui.then === 'breath-row' && ui.after === 'Full Zen' && ui.name === 'Breathing pace',
+  s.check('TUNE: the main screen has the same buttons (5 top, one of them hidden; 13 bottom, with Patterns); Tune has its row (' + tuneSheet.ROWS + ' in all: lib/tune.js)',
+          ui.top === 5 && ui.bottom === 13 && ui.rows === tuneSheet.ROWS, JSON.stringify({ top: ui.top, bottom: ui.bottom, rows: ui.rows }));
+  s.check('TUNE: "Breathing pace" is the first row of the Settings tab\'s "While it runs", its choice sits directly under it, then Full Zen',
+          ui.tab === 'Settings' && ui.group === 'While it runs' && ui.before === '(first)' && ui.then === 'breath-row' && ui.after === 'Full Zen' && ui.name === 'Breathing pace',
           ui.tab + ' / ' + ui.group + ': ' + ui.before + ' / ' + ui.name + ' / #' + ui.then + ' / ' + ui.after);
   s.check('TUNE: its note', ui.note === NOTE, '"' + ui.note + '"');
   s.check('TUNE: a labelled switch like the others, off by default',
@@ -286,8 +286,8 @@ async function tune(s, env) {
           'choice hidden ' + ui.choiceHidden + ', layer ' + ui.layerShown + ' in #' + ui.layerIn);
 
   // switch it on, with the row low in what the sheet shows, so that the choice opens below the fold.
-  // (Since Tune has tabs the row is in the Time tab; since the quick durations and "The clock" came
-  // above it, it stands below the fold when the tab opens at its top on a phone of 375 x 667: the tab
+  // (Since Tune has tabs the row is in the last of them, Settings; under Real motion, Show when it ends and Haptics
+  // it stands below the fold when the tab opens at its top on a phone of 375 x 667: the tab
   // is scrolled, as a finger would, until the row stands whole just over the sheet's lower edge, with
   // the choice's place cut off by that edge.)
   await t.page.setViewportSize({ width: 375, height: 667 });

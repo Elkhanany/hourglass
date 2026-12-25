@@ -26,6 +26,9 @@
  *
  *   var base = require('./lib/base.js');
  *   base.BASE                    the commit the kept section is from (and the traces first were)
+ *   base.REV_127                 release 1.27.0 as merged: the last release with Daytime, Grain and
+ *                              the other switches that 1.28.0 took out. Every test that wants its
+ *                              files takes them from this commit
  *   base.asked()                 the commit named by --base or HOURGLASS_BASE, else null
  *   base.writing()               whether --write was given
  *   base.here(root)              what a trace written from the tree just run says it is from
@@ -40,6 +43,7 @@ var fs = require('fs'), os = require('os'), path = require('path'), cp = require
 var paths = require('./paths.js');
 
 var BASE = '8a546eea183a61a95970c1b62a77f42360180575';
+var REV_127 = '422c49cc46a60bf0445e6b02318444bcd6f3630d';
 var DIR = path.join(paths.ROOT, 'tools', 'test', 'base');
 
 function git(args) {
@@ -96,7 +100,7 @@ process.on('exit', function () {
 });
 
 module.exports = {
-  BASE: BASE, DIR: DIR,
+  BASE: BASE, REV_127: REV_127, DIR: DIR,
   SECTION: path.join(DIR, 'app-settings-section.txt'),
   BOOT: path.join(DIR, 'boot-trace.json'),
   TUNE: path.join(DIR, 'tune-trace.json'),

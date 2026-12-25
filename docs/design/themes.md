@@ -79,8 +79,8 @@ On the cards, the name above and the small line under it:
   month "Pink, October, this month".
 
 Over the line the heading "Awareness themes". At the top of the main screen
-the theme's name, which a screen reader hears as "Change theme, Breast
-cancer". The two groups the themes' sands and frames are folded in are
+the theme's name, which a screen reader hears as "Breast cancer, change the
+theme". The two groups the themes' sands and frames are folded in are
 "Awareness colours" (Sand tab) and "Awareness frames" (Glass tab); a frame is
 heard as "Pink, inlaid in walnut". The guide has the table of section 1 and
 how the cards work.
@@ -92,6 +92,12 @@ Any further line, and any link, waits for the owner's own wording.
 By hand, in any month: it stays until another card is chosen, or until the
 sand or the frame is changed by hand, which ends the theme and keeps what is
 in the glass as the person's own. There is no switch.
+
+A theme always shows its frame, also for a person whose own choice is none
+(from release 1.28.0). That choice is kept underneath: the card None, a month
+without a theme, or a sand chosen by hand gives the bare glass back. A frame
+chosen by hand under a theme turns the frame on for good, and the frame None
+ends the theme too and leaves its sand in a bare glass.
 
 **This month** is a card like the others, not chosen as the app comes. It
 follows the device's own calendar and uses no network:
@@ -107,8 +113,9 @@ follows the device's own calendar and uses no network:
   has the person's own sand and frame. A sand or a frame changed by hand then
   changes the person's own look and ends nothing.
 
-While a theme is on, a tap on the name at the top chooses the next theme by
-hand and so ends This month, which is chosen again by its card.
+While a theme is on, a tap on the name at the top opens Tune at the line of
+cards and chooses nothing (to 1.27.0 it chose the next theme by hand, and so
+ended This month).
 
 The day is looked at when the app starts, every ten seconds while it is open,
 and when it comes back to the front. The look of a glass whose sand is on its
@@ -122,6 +129,6 @@ written as Tune opens, and again when the app comes back to the front with
 Tune open; a chosen theme's card that a new month moves along the line stays
 in view.
 
-A theme does not touch Dark or Light, layered sand, the sand's light, or
-whether the frame is shown. What is saved is one word, the card chosen
+A theme does not touch Dark or Light, or layered sand. What is saved is one
+word, the card chosen; `sand`, `finish` and `frame` stay the person's
 ([Settings, 3.1](settings.md)).

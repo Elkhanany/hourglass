@@ -15,17 +15,20 @@
  *             quick pills, Patterns and Custom, the action row; the top bar with the tilt
  *             button shown; and the bars at 390 x 600, where a pill is drawn 34 px high
  *   TUNE      every control of Tune's four tabs, each brought to the middle of its tab: the tabs
- *             and Close, the swatches (the awareness sands and frames unfolded), the choices, the switches' rows, the sliders, the quick
+ *             and Close, the swatches (the awareness sands and frames, and the three levels, unfolded), the choices, the switches' rows, the sliders, the quick
  *             durations, the version line (a button), the reset link (the breathing pace on, an
- *             ambience chosen and fading out: their rows show)
+ *             ambience chosen and fading out: their rows show). They are held to a written list
+ *             of names, TUNE_NAMES, both ways: a control that is missing fails, and so does one
+ *             that is not on the list. A control added to Tune or taken away on purpose changes
+ *             the list, in the commit that does it
  *   DIAL      the Custom sheet: Close, the dial's four arrows, Set (its three steppers of rest,
  *             rounds and the long break are left to the Custom sheet's own checks)
  *   PATTERNS  the Patterns sheet: Close, every row's name and "?"
  *   ENGINE    the sand engine's view, which the version line opens: Close, "Try again" and "Copy
  *             the report" (three failed starts saved, so that "Try again" shows)
- *   HOW       the two quiet links under the version line at the foot of Tune's Sand tab, "About
- *             and licences" and "How it works", each measured where it stands in Tune, and the
- *             sheet of words each opens: its Close, the one control it has
+ *   HOW       the two quiet links at the foot of Tune's Settings tab, "How it works" and "About",
+ *             each measured where it stands in Tune, and the sheet of words each opens: its Close,
+ *             and in About the version line
  *   SHARED    no area is another control's as well, but the 2 px between two of the top bar's
  *             buttons, which stand 42 px apart
  *   LABEL     in a browser of an iPhone's shape (a touch screen, no navigator.vibrate) every
@@ -45,11 +48,12 @@
  *             no box shows), each fail it;
  *             without "Touch targets" (the style sheet as it was to 1.25.0) the pills, the chip,
  *             the top buttons, each Close, the dial's arrows, the version line, the reset link
- *             and the two short sliders are under 44 px again, and the two clicks beside the
+ *             and the volume's slider are under 44 px again, and the two clicks beside the
  *             pills choose nothing; ENGINE and HOW: without it each sheet's Close is under 44 px
  *             again, and only it;
- *             TUNE: with the awareness sands and frames left folded too few controls are found, and
- *             those sands drawn 40 px high are under 44 px, and only they
+ *             TUNE: with Balance left folded the list names its three sliders, with the awareness
+ *             sands and frames left folded those twenty, and with a switch more in the page that
+ *             one; and the awareness sands drawn 40 px high are under 44 px, and only they
  *
  * No height is under 44 px, and no width but the six quick pills': six of 44 do not fit a 390 px
  * row with Custom beside them (the Patterns pill has a line of its own there).
@@ -207,27 +211,68 @@ function noVibrate() {
   if (navigator.vibrate) { try { Object.defineProperty(navigator, 'vibrate', { value: undefined, configurable: true }); } catch (e2) {} }
 }
 
+/** A phone that lets a page choose how it sounds in silent mode: Tune has a row for it. */
+function audioSession() { Object.defineProperty(navigator, 'audioSession', { configurable: true, value: { type: 'auto' } }); }
+
 /** A page of the app at 390 x 844 (or o.viewport), Tune showing all it can, with the page's side of the measure. */
 async function opn(env, o) {
   o = Object.assign({ viewport: { width: 390, height: 844 } }, o || {});
   var st = {}; st[KEY] = Object.assign({}, SHOWN, o.storage || {}); o.storage = st;
+  if (!o.init) o.init = audioSession;
   var t = await env.open(o);
   await t.page.evaluate(pageSide, { controls: CONTROLS, leftOut: LEFT_OUT });
   return t;
 }
 function all(t, scope) { return t.eval(function (scope) { return window.__targets.all(scope); }, scope); }
 
-var TABS = ['sand', 'glass', 'sound', 'time'], TUNE_LEAST = 120;   // (125 are met; the 20 awareness sands and frames missed, 105)
+var TABS = ['sand', 'glass', 'sound', 'time'];
+/** `ids` as the page's side names a control of the group `host` with data-<key>. */
+function each(host, key, ids) { return ids.split(' ').map(function (v) { return '#' + host + ' [' + key + '=' + v + ']'; }); }
+var AWARE = 'pink gold teal lightblue limegreen darkblue white purple grey black';
+/** Every control Tune shows in this state (SHOWN, its folds open), by name: the whole of it, tab by tab. */
+var TUNE_NAMES = ['#sheet-settings .icon-btn.sheet-close', '#tab-sand', '#tab-glass', '#tab-sound', '#tab-time'].concat(
+  // Sand
+  each('themes', 'aware', 'none month breast childhood ovarian prostate lymphoma colorectal lung pancreatic brain melanoma'),
+  each('sands', 'sand', 'sahara volcanic moonstone lapis rosequartz seaglass garnet olivine amethyst custom'),
+  ['#aware-open'], each('aware-sands', 'sand', AWARE),
+  ['label[for=opt-layers]'],
+  // Glass
+  each('shapes', 'shape', 'classic lozenge ampoule trumpet florence onion bell gourd delta'),
+  ['#shape-use'], each('finishes', 'finish', 'none walnut brass silver gold copper driftwood'),
+  ['#aware-frames-open'], each('aware-frames', 'finish', AWARE.split(' ').map(function (c) { return c + 'band'; }).join(' ')),
+  each('looks', 'look', 'dark light system'),
+  // Sound
+  ['#volume'], each('ambiences', 'ambience', 'none brook rain ocean waterfall drips'),
+  ['label[for=opt-ambfade]'],
+  each('characters', 'character', 'asmr warm pure chime bamboo dune'),
+  each('rings', 'rings', 'silent once three tap'),
+  ['#balance-open', '#amb-level', '#sand-level', '#bowl-level'], each('rest-sound', 'restSound', 'soft birds'),
+  ['label[for=opt-spatial]', '#silent-row'],
+  // Settings
+  ['label[for=opt-tilt]', 'label[for=opt-ends]', 'label[for=opt-haptics]', 'label[for=opt-breath]'], each('breaths', 'breath', 'calm box deep'),
+  ['label[for=opt-zen]'], each('quick', 'quick', '0 1 2 3 4 5'),
+  ['#how-open', '#about-open', '#tune-reset']);
+/** The controls met that are not on the list, and those of the list not met. */
+function offList(list) {
+  var met = list.map(function (x) { return x.name; });
+  return { missing: TUNE_NAMES.filter(function (n) { return met.indexOf(n) < 0; }), more: met.filter(function (n) { return TUNE_NAMES.indexOf(n) < 0; }) };
+}
+function listSays(o) { return 'missing: ' + (o.missing.join(', ') || 'none') + '; not on the list: ' + (o.more.join(', ') || 'none'); }
 
 /* ---- the four places ---------------------------------------------------------------------- */
-/** Tune's awareness sands and awareness frames, each group unfolded by its row (they come folded away, and what is not drawn is not measured). */
-async function unfold(t) {
-  for (var row of ['#aware-open', '#aware-frames-open']) {
+/** Tune's folds, the awareness sands, the awareness frames and the three levels, each unfolded by its row (they come folded away, and what is not drawn is not measured). */
+var FOLDS = ['#aware-open', '#aware-frames-open', '#balance-open'];
+async function unfold(t, rows) {
+  for (var row of rows || FOLDS) {
     await tune.tap(t, row);
     await tune.rest(t);
     if (!await t.eval(function (q) { return document.querySelector(q).getAttribute('aria-expanded') === 'true'; }, row)) throw new Error(row + ' did not unfold its group');
   }
 }
+/** A shape looked at: Tune's Glass tab shows the button that uses it. */
+function withShape(t) { return tune.tap(t, '#shapes [data-shape="delta"]').then(function () { return sleep(300); }); }
+/** A glass with a rest set: Tune's During a rest is shown. */
+function withRest(t) { return t.eval(function () { window.Hourglass.setDuration(1500000, 300000, 4); }); }
 /** The controls of the named tabs of Tune, each once, with the tab it is met in first. */
 async function tuneAreas(t, tabs) {
   var list = [], seen = {};
@@ -248,7 +293,9 @@ async function measured(env, o) {
     await t.eval(function () { document.getElementById('btn-motion').hidden = false; });
     m.tilt = (await all(t, '#hud-top')).filter(function (x) { return x.name !== '#readout'; });
     await t.eval(function () { document.getElementById('btn-motion').hidden = true; });
+    await withRest(t);
     await unfold(t);
+    await withShape(t);
     m.tune = await tuneAreas(t, TABS);
     await tune.close(t);
     await sleep(700);
@@ -300,18 +347,32 @@ async function areas(s, env, want) {
   }
   if (want('TUNE')) {
     var twenty = function (list) { return list.filter(function (x) { return /^#aware-(sands|frames) \[/.test(x.name); }); };
-    judge(s, 'TUNE: every control of Tune\'s four tabs likewise, each brought to the middle of its tab, the ' + twenty(m.tune).length + ' awareness sands and frames unfolded among them', m.tune, TUNE_LEAST,
+    judge(s, 'TUNE: every control of Tune\'s four tabs likewise, each brought to the middle of its tab, the ' + twenty(m.tune).length + ' awareness sands and frames and the three levels unfolded among them', m.tune, TUNE_NAMES.length,
       '; the awareness sands and frames ' + least(twenty(m.tune), 'w') + ' x ' + least(twenty(m.tune), 'h') + ' at the least');
-    // the controls: left folded, the twenty are missed and the count says so; and an awareness sand drawn 40 px high is found
-    var fc = await opn(env, { routes: [routed(env, 'styles.css', function (src) { return src + '\n#aware-sands button { height: 40px; min-height: 0; overflow: hidden; }\n'; })] }), folded, small;
+    var off = offList(m.tune);
+    s.check('TUNE: they are the ' + TUNE_NAMES.length + ' controls written down here (TUNE_NAMES), by name, no fewer and no more', !off.missing.length && !off.more.length, listSays(off));
+    // the controls: a fold left folded is named by what is in it; a switch more is named; and an awareness sand drawn 40 px high is found
+    var fc = await opn(env, { routes: [routed(env, 'styles.css', function (src) { return src + '\n#aware-sands button { height: 40px; min-height: 0; overflow: hidden; }\n'; })] }), folded, noBalance, small, extra;
     try {
       await sleep(900);
-      folded = await tuneAreas(fc, TABS);
-      await unfold(fc);
+      await withRest(fc);
+      await unfold(fc, ['#balance-open']);
+      await withShape(fc);
+      folded = offList(await tuneAreas(fc, TABS));
+      await tune.tap(fc, '#balance-open');                                    // (folded again)
+      await unfold(fc, ['#aware-open', '#aware-frames-open']);
+      noBalance = offList(await tuneAreas(fc, TABS));
       small = await tuneAreas(fc, ['sand', 'glass']);
+      await fc.eval(function () {
+        var row = document.querySelector('label[for="opt-ends"]').cloneNode(true);
+        row.setAttribute('for', 'opt-extra'); row.querySelector('input').id = 'opt-extra';
+        document.getElementById('panel-time').appendChild(row);
+      });
+      extra = offList(await tuneAreas(fc, ['time']));
     } finally { await fc.close(); }
-    s.check('... and with the two groups left folded the count falls short (control: ' + folded.length + ' controls, none of them an awareness sand or frame; ' + TUNE_LEAST + ' asked for)',
-      twenty(folded).length === 0 && twenty(m.tune).length === 20 && folded.length < TUNE_LEAST && wrong(folded).length === 0, 'missed: ' + twenty(m.tune).map(function (x) { return x.name; }).join(', '));
+    s.check('... and with Balance left folded the list names its three sliders, and only them (control)', noBalance.missing.join() === '#amb-level,#sand-level,#bowl-level' && !noBalance.more.length, listSays(noBalance));
+    s.check('... with the two awareness groups left folded, those twenty (control)', folded.missing.length === 20 && folded.missing.every(function (n) { return /^#aware-(sands|frames) \[/.test(n); }) && !folded.more.length, listSays(folded));
+    s.check('... and a switch more in the page is one that is not on the list (control)', extra.more.join() === 'label[for=opt-extra]', 'not on the list: ' + extra.more.join(', '));
     var low = wrong(small);
     s.check('... and a style sheet that draws the awareness sands 40 px high is found out by those ten, and only they (control: ' + low.slice(0, 2).map(says).join(', ') + ', ...)',
       low.length === 10 && low.every(function (x) { return /^#aware-sands \[sand=/.test(x.name) && x.h < MIN; }), low.map(says).join('; '));
@@ -335,7 +396,7 @@ async function areas(s, env, want) {
   var c = await measured(env, { routes: [untargeted(env)] });
   var under = wrong(c.bars.concat(c.tune, c.dial, c.patterns)).map(function (x) { return x.name; });
   var must = ['#btn-theme', '#btn-look', '#btn-zen', '#btn-mute', '#pill-patterns', '#pill-custom', '#sheet-settings .icon-btn.sheet-close', '#sheet-custom .icon-btn.sheet-close',
-    '#sheet-patterns .icon-btn.sheet-close', '#sheet-custom [step=min:+1]', '#sheet-custom [step=min:-1]', '#sheet-custom [step=sec:+5]', '#sheet-custom [step=sec:-5]', '#version-line', '#tune-reset', '#volume', '#amb-level']
+    '#sheet-patterns .icon-btn.sheet-close', '#sheet-custom [step=min:+1]', '#sheet-custom [step=min:-1]', '#sheet-custom [step=sec:+5]', '#sheet-custom [step=sec:-5]', '#tune-reset', '#volume']
     .concat([0, 1, 2, 3, 4, 5].map(function (k) { return '#durations [quick=' + k + ']'; }));
   var missed = must.filter(function (n) { return under.indexOf(n) < 0; }), more = under.filter(function (n) { return must.indexOf(n) < 0; });
   s.check('... and without the style sheet\'s "Touch targets" (as to 1.25.0) the ' + must.length + ' controls drawn smaller are under 44 px again, and only they (control: ' +
@@ -364,7 +425,7 @@ async function engineCase(s, env) {
     under.join() === '#sheet-engine .icon-btn.sheet-close', 'under: ' + under.join(', '));
 }
 
-/* ---- HOW: the two quiet links at the Sand tab's foot, and the sheets of words they open ----- */
+/* ---- HOW: the two quiet links at the Settings tab's foot, and the sheets of words they open ----- */
 var WORDS = [['about', '#about-open', '#sheet-about'], ['how', '#how-open', '#sheet-how']];
 /** Each link measured where it stands in Tune; then its sheet opened by it, that sheet's controls measured, and the sheet closed again. */
 async function linkAreas(env, routes) {
@@ -388,12 +449,12 @@ async function linkAreas(env, routes) {
 }
 async function howCase(s, env) {
   var m = await linkAreas(env), list = m.links.concat(m.about, m.how), got = list.map(function (x) { return x.name; }).sort().join(', ');
-  judge(s, 'HOW: the two quiet links at the foot of Tune\'s Sand tab, "About and licences" and "How it works", and the Close of the sheet each opens, each take a tap over 44 px or more of height and of width', list, 4);
-  s.check('HOW: those four are what there is to measure (' + got + '): a sheet of words has no control but its Close; and no page errors while they were measured',
-    got === '#about-open, #how-open, #sheet-about .icon-btn.sheet-close, #sheet-how .icon-btn.sheet-close' && m.errors.length === 0, got + ' ' + m.errors.slice(0, 2).join(' | '));
+  judge(s, 'HOW: the two quiet links at the foot of Tune\'s Settings tab, "How it works" and "About", the Close of the sheet each opens, and the version line in About, each take a tap over 44 px or more of height and of width', list, 5);
+  s.check('HOW: those five are what there is to measure (' + got + '): "How it works" has no control but its Close, and About the version line beside it; and no page errors while they were measured',
+    got === '#about-open, #how-open, #sheet-about .icon-btn.sheet-close, #sheet-how .icon-btn.sheet-close, #version-line' && m.errors.length === 0, got + ' ' + m.errors.slice(0, 2).join(' | '));
   var c = await linkAreas(env, [untargeted(env)]), bad = wrong(c.links.concat(c.about, c.how)), under = bad.map(function (x) { return x.name; }).sort();
-  s.check('... and without "Touch targets" the two sheets\' Close buttons are under 44 px again, and only they: the links are drawn 44 px tall (control: ' + bad.map(says).join('; ') + ')',
-    under.join() === '#sheet-about .icon-btn.sheet-close,#sheet-how .icon-btn.sheet-close', 'under: ' + under.join(', '));
+  s.check('... and without "Touch targets" the two sheets\' Close buttons and the version line are under 44 px again, and only they: the links are drawn 44 px tall (control: ' + bad.map(says).join('; ') + ')',
+    under.join() === '#sheet-about .icon-btn.sheet-close,#sheet-how .icon-btn.sheet-close,#version-line', 'under: ' + under.join(', '));
 }
 
 /* ---- LABEL: an iPhone's finger lands on the control's label -------------------------------- */
@@ -428,7 +489,7 @@ async function labelled(env, routes) {
 }
 async function labelCase(s, env) {
   var m = await labelled(env), list = m.bars.concat(m.tune), bare = list.filter(function (x) { return !x.label && !/^#(volume|amb-level|sand-level|bowl-level|sand-color)$/.test(x.name); });
-  s.check('LABEL: no navigator.vibrate here, as on an iPhone, and every button, switch row and the readout wears its label (' + list.length + ' controls of the bars and Tune\'s Time tab)',
+  s.check('LABEL: no navigator.vibrate here, as on an iPhone, and every button, switch row and the readout wears its label (' + list.length + ' controls of the bars and Tune\'s Settings tab)',
     m.vibrate === 'undefined' && list.length >= 30 && bare.length === 0, m.vibrate + '; without a label: ' + bare.map(function (x) { return x.name; }).join(', '));
   judge(s, 'LABEL: under the labels the areas are 44 px or more as well', list, 30);
   var plain = await plainly(env), was = {};
@@ -487,9 +548,9 @@ async function sameCase(s, env) {
   var once = await pictured(env, 'dark', [390, 844], null, false), twice = await pictured(env, 'dark', [390, 844], null, false);
   s.check('SAME: two launches of the page as it is give the same picture to the px (the bars at 390 x 844: what the next check finds is the style sheet\'s doing)',
     once[0].still && twice[0].still && once[0].png.equals(twice[0].png), JSON.stringify(png.differ(once[0].png, twice[0].png)));
-  // (a short slider's own box is the one thing that differs: 44 px high in the 30 px of room it had. Of those two: where
-  // each begins and ends from side to side, and the height of its middle, where its line is drawn)
-  function unsized(b) { var v = b.split(' '); return /^#(volume|amb-level) /.test(b) ? [v[0], v[1], v[3], +v[2] + v[4] / 2].join(' ') : b; }
+  // (the volume's own box is the one thing that differs: 44 px high in the 30 px of room it had. Of it: where
+  // it begins and ends from side to side, and the height of its middle, where its line is drawn)
+  function unsized(b) { var v = b.split(' '); return /^#volume /.test(b) ? [v[0], v[1], v[3], +v[2] + v[4] / 2].join(' ') : b; }
   for (var q of [['dark', [390, 844], true], ['light', [390, 844], true], ['dark', [390, 600], false], ['dark', [320, 568], false]]) {
     var now = await pictured(env, q[0], q[1], null, q[2]), was = await pictured(env, q[0], q[1], [plain], q[2]);
     now.forEach(function (p, k) {

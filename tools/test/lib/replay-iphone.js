@@ -25,6 +25,7 @@
  * input came out wrong, never one whose result did.
  */
 'use strict';
+var fs = require('fs');
 var path = require('path');
 var playwright = require('playwright');
 var staticServer = require('./static-server.js');
@@ -158,6 +159,8 @@ async function launch() {
  *   permission      what DeviceMotionEvent.requestPermission resolves to
  *                   ('granted' | 'denied'); null: no such API (Android, desktop)
  *   storage         localStorage to seed, {key: value} (Real sand off unless it says realSand: true)
+ *   fault           {file, from, to}: a control's copy of the app, with `from` replaced by `to` in
+ *                   that one file (it must stand there exactly once, or open() throws)
  */
 async function open(env, o) {
   var dev = playwright.devices['iPhone 12'];
@@ -175,12 +178,21 @@ async function open(env, o) {
   await context.addInitScript({ path: PROBE });
   // { v: 3, realSand: false } under what the caller seeds (lib/seed.js: Real sand is the app's default)
   await context.addInitScript(seed.seedOnce, seed.storageFor(o));
+  if (o.fault) {
+    var text = fs.readFileSync(path.join(env.root, o.fault.file), 'utf8').split(o.fault.from), served = 0;
+    if (text.length !== 2) throw new Error('fault: "' + o.fault.from + '" stands ' + (text.length - 1) + ' times in ' + o.fault.file);
+    await context.route(function (url) { return url.pathname === '/' + o.fault.file; }, function (route) {
+      served++;
+      return route.fulfill({ contentType: 'text/javascript', body: text.join(o.fault.to) });
+    });
+  }
   var page = await context.newPage();
   var errors = [];
   page.on('pageerror', function (e) { errors.push('pageerror: ' + (e && e.message)); });
   page.on('console', function (m) { if (m.type() === 'error') errors.push('console: ' + m.text()); });
   await page.goto(env.base + (o.query || ''));
   await page.waitForFunction(function () { return window.Hourglass && window.__probe && window.__probe.hooked; }, null, { timeout: 20000 });
+  if (o.fault && !served) throw new Error('fault: the page never asked for ' + o.fault.file);
   await sleep(1700);                                   // the app fades up from dark
   var cdp = await context.newCDPSession(page), evaluate = page.evaluate.bind(page);
   var t = {

@@ -110,9 +110,10 @@ so the stills' baselines must be drawn again with it, and `sand.json` written an
 - a session saved paused at 45 % elapsed, so the app's own `restoreSession` fast-forwards the classic
   sand before Real sand adopts it; then 0.5 s of sand time (30 frames), and the frame drawn then;
 - the variants are the same points drawn again with one thing changed (the dark look's tables, the Soft
-  row, the key held at angle + base by a harness-only patch of `_litLook`), from the frame's own relief
-  state: sahara light, dark and soft; lean 30 degrees with the app's key (angle + tilt) and the held one
-  (angle + base); mid-Flip at 90 degrees; moonstone and rose quartz (with layers), light and dark;
+  row of Tune (gone with 1.28.0: tell the renderer and the engine the light), the key held at angle +
+  base by a harness-only patch of `_litLook`), from the frame's own relief state: sahara light, dark and
+  soft; lean 30 degrees with the app's key (angle + tilt) and the held one (angle + base); mid-Flip at
+  90 degrees; moonstone and rose quartz (with layers), light and dark;
 - each read from the GPU texture in the frame it was drawn (premultiplied), not from the 2-D canvas.
 
 **Drawing the stills** (each browser run under the machine's exclusive lock; `<sand>` the layers'

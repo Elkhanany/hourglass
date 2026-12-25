@@ -57,7 +57,7 @@ function makeClock(d, N, fine2) {
   return c;
 }
 
-/** Points per app grain and the glass's capacity for a lattice scale q and a Grain setting. */
+/** Points per app grain and the glass's capacity for a lattice scale q and a grain setting (0; 1 and 2 were Fine and Finest to 1.27.0). */
 function glassFor(q, fine2) {
   var s = 0.702 / q;
   return { ppg: 4 * s * s, capacity: Math.round(28099 * fine2 * Math.pow(q / 1.08 / Math.sqrt(fine2), 2)) };

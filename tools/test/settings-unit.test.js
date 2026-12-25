@@ -17,17 +17,19 @@
  *     first records, in their order; a record added since comes after them, and is left out of
  *     this comparison (out of the values, and out of the saved JSON where a save was written),
  *     so a new setting needs no change here.
- *     Three differences from the old section are made on purpose (deliberate() and
- *     versionThree() below), and the store is held to them: a saved theme that is one of the names every object has (each own
+ *     Four differences from the old section are made on purpose (deliberate(), versionNow() and
+ *     classicGrain() below), and the store is held to them: a saved theme that is one of the names every object has (each own
  *     name of Object.prototype: 'toString', '__proto__', 'valueOf' ...) passed the old check,
  *     and was kept and saved (in 1.13.0 it stopped the app at every launch): the store gives the default material ('sahara');
  *     and where the storage could not be read (getItem threw), the old section saved the
  *     defaults over whatever was there: the store reads again before it writes, and while
  *     that throws too, it writes nothing (the save is left as it was); and from 1.22.0 (no
- *     switch for Real sand) the version is 3, and a save of an older version with Real sand
- *     off comes up with it on.
+ *     switch for Real sand) a save of a version before 3 with Real sand off comes up with it
+ *     on, and the version is today's (4), not 2; and from 1.28.0 (no choice of grain) a saved
+ *     grain of 1 or 2 comes up, and is saved, 0.
  *  3. The migrations: the version steps (Real sand on, once, for a save from before version 2,
- *     and again for one from before version 3),
+ *     and again for one from before version 3; Daytime and the hidden half of Surround, for one
+ *     from before version 4: sections 4e, 4h and 4o),
  *     and a record's `from` (the value for a save without the key), on a made-up store; every
  *     record of the app with a `from` has its example in FROM below.
  *  4. The names: every settings.<name> in app.js is a record, every key it binds with
@@ -159,26 +161,40 @@ function deliberate(out) {
   return changed;
 }
 /*
- * The third difference made on purpose (1.22.0): the store's version is 3, and its step turns Real
+ * The third difference made on purpose (1.22.0): the store's version is a later one (4 now), and a step turns Real
  * sand on for a save whose version is not a number of 3 or more (the old section kept a false of
  * version 2). Made on the old launch, in its values and in the JSON it wrote; the number of
  * launches whose Real sand it turned on.
  */
-function versionThree(out) {
+function versionNow(out) {
   var n = 0, saved = null, o;
   try { saved = JSON.parse(out.before); } catch (e) { saved = null; }
   var keep = !!saved && typeof saved.v === 'number' && saved.v >= 3;
   out.values.forEach(function (e) {
-    if (e[0] === 'v' && e[1] === 2) e[1] = 3;
+    if (e[0] === 'v' && e[1] === 2) e[1] = 4;
     if (e[0] === 'realSand' && e[1] === false && !keep) { e[1] = true; n++; }
   });
   if (out.json !== null && out.wrote) {
     o = JSON.parse(out.json);
-    if (o.v === 2) o.v = 3;
+    if (o.v === 2) o.v = 4;
     if (n && o.realSand === false) o.realSand = true;
     out.json = JSON.stringify(o);
   }
   return n;
+}
+/*
+ * The fourth (1.28.0): there is one grain, the classic one. The old section kept a saved 1 (fine) and 2 (finest);
+ * the store gives 0. Made on the old launch, in its values and in the JSON it wrote; true when it changed something.
+ */
+function classicGrain(out) {
+  var changed = false, o;
+  out.values.forEach(function (e) { if (e[0] === 'grain' && (e[1] === 1 || e[1] === 2)) { e[1] = 0; changed = true; } });
+  if (changed && out.json !== null && out.wrote) {
+    o = JSON.parse(out.json);
+    o.grain = 0;
+    out.json = JSON.stringify(o);
+  }
+  return changed;
 }
 // The keys the app had before the store (31): the old section's, which the store's first records
 // must be, in that order. A record added since comes after them.
@@ -264,12 +280,12 @@ function differ(a, b) {
  */
 function compare(run, c, handed) {
   var a = runRef(c.text, c.search, c.mode), b = run(c.text, c.search, c.mode);
-  deliberate(a); versionThree(a);
+  deliberate(a); versionNow(a); classicGrain(a);
   if (handed) b.reached = a.reached;
   var out = differ(a, b);
   if (!out.length && a.json !== null) {
     var a2 = runRef(a.json, '', 'ok'), b2 = run(b.full, '', 'ok');
-    deliberate(a2); versionThree(a2);
+    deliberate(a2); versionNow(a2); classicGrain(a2);
     if (handed) b2.reached = a2.reached;
     out = differ(a2, b2).map(function (d) { return 'second launch: ' + d; });
   }
@@ -300,11 +316,11 @@ check(S.KEY === KEY && table.length === 0 && S.KEYS.join() === ids.join() && S.R
 var bad = tableProblems([{ id: 'a', default: 1 }, { id: 'a', default: null }, { id: 'b', default: 'x', valid: 1, to: 2 }, { default: 2 }, { id: 'c', default: 1 / 0 }]);
 check(bad.length === 6, '... and a table with an id twice, a default of null, a valid that is no function, an unknown field, no id and a default that is not finite fails that (control)', bad.join('; '));
 function firstRecords(records) { return records.slice(0, OLD).map(function (r) { return r.id + '=' + show(r.default); }).join(' '); }
-// (the version's default is the store's version: 2 then, 3 from 1.22.0)
+// (the version's default is the store's version: 2 then, 3 from 1.22.0, 4 from 1.28.0)
 var was = fresh.values.map(function (e) { return e[0] + '=' + show(e[0] === 'v' ? S.VERSION : e[1]); }).join(' '), now = firstRecords(S.RECORDS);
 check(was === now && OLD === 31, 'the first ' + OLD + ' records are the old settings\', ids and defaults, in the same order (theme to v, whose default is the version)' +
   (S.RECORDS.length > OLD ? '; ' + (S.RECORDS.length - OLD) + ' added since come after them: ' + S.KEYS.slice(OLD).join(', ') : ''), was === now ? '' : now + '  for  ' + was);
-check(S.VERSION === 3 && S.STEPS.length === 2 && S.STEPS[0].v === 2 && S.STEPS[1].v === 3, 'the settings\' version is 3, with two version steps (2 and 3)');
+check(S.VERSION === 4 && S.STEPS.map(function (s) { return s.v; }).join() === '2,3,4', 'the settings\' version is 4, with three version steps (2, 3 and 4)');
 
 /* ---- 2. the loader, differential ------------------------------------------------------- */
 /** mulberry32: the same cases at every run. */
@@ -422,14 +438,16 @@ function first(list) { return list.slice(0, 3).map(function (d) { return '#' + d
 var dFn = differing(storeRun(S, 'function')), dObj = differing(storeRun(S, 'object'), true);
 var nDeliberate = CASES.filter(function (c) { var r = runRef(c.text, c.search, c.mode); return c.mode !== 'noget' && deliberate(r); }).length;
 var nUnread = CASES.filter(function (c) { var r = runRef(c.text, c.search, c.mode); return c.mode === 'noget' && deliberate(r); }).length;
-var nThree = CASES.filter(function (c) { var r = runRef(c.text, c.search, c.mode); deliberate(r); return versionThree(r) > 0; }).length;
+var nThree = CASES.filter(function (c) { var r = runRef(c.text, c.search, c.mode); deliberate(r); return versionNow(r) > 0; }).length;
+var nGrain = CASES.filter(function (c) { return classicGrain(runRef(c.text, c.search, c.mode)); }).length;
 var namesCovered = INHERITED.filter(function (n) { return CASES.some(function (c) { return c.text === '{"theme":' + JSON.stringify(n) + '}'; }); });
-check(dFn.length === 0 && namesCovered.length === INHERITED.length && nDeliberate >= INHERITED.length && nUnread >= 4 && nThree >= 4,
+check(dFn.length === 0 && namesCovered.length === INHERITED.length && nDeliberate >= INHERITED.length && nUnread >= 4 && nThree >= 4 && nGrain >= 100,
   'the loader: on all 500, the store gives what the old section gave: the same settings in the same order, the same saved JSON byte for byte, ' +
-  'the same calls on storage, the same answer to "?t=", and the same again on a second launch; but for the three differences made on purpose: on the ' + nDeliberate +
+  'the same calls on storage, the same answer to "?t=", and the same again on a second launch; but for the four differences made on purpose: on the ' + nDeliberate +
   ' whose theme is a name every object has (each of the ' + INHERITED.length + ' own names of Object.prototype among them), which the old section kept, the store gives the default material, \'sahara\'; ' +
   'on the ' + nUnread + ' whose storage cannot be read (getItem throws), where the old section saved the defaults over the save, the store reads again, and writes nothing; ' +
-  'on every one, the version 3 for 2, and on the ' + nThree + ' of version 2 (or between 2 and 3) with Real sand off, which the old section kept off, the store turns it on',
+  'on every one, the version 4 for 2, and on the ' + nThree + ' of version 2 (or between 2 and 3) with Real sand off, which the old section kept off, the store turns it on; ' +
+  'and on the ' + nGrain + ' with the grain 1 or 2, which the old section kept, the store gives 0, the classic one',
   first(dFn) + (namesCovered.length === INHERITED.length ? '' : ' (not every name is a case: ' + namesCovered.join() + ')'));
 check(dObj.length === 0, '... and the same with the Storage handed over itself instead of the function that reaches it', first(dObj));
 
@@ -479,7 +497,8 @@ var CONTROLS = [
   ['a theme checked as the old section checked it (!!reg.themes[v]: a name every object has passes)', function (o) { o.records[0].valid = function (v, reg) { return !!reg.themes[v]; }; }, INHERITED.length],
   ['a volume held between 0 and 1', function (o) { o.records[2].valid = function (v) { return v >= 0 && v <= 1; }; }, 5],
   ['a motionSign that keeps the zero it was given (-0)', function (o) { o.records[18].valid = function (v) { return v === 0 || v === 1 || v === -1; }; }, 1],
-  ['a grain of 3 kept', function (o) { o.records[22].valid = function (v) { return v >= 1 && v <= 3; }; }, 1],
+  ['a grain of 1 and of 2 kept, as to 1.27.0', function (o) { o.records[22].valid = function (v) { return v === 1 || v === 2; }; }, 100],
+  ['a grain of 3 kept', function (o) { o.records[22].valid = function (v) { return v === 3; }; }, 1],
   ['no check of the rest and the rounds', function (o) { o.repair = function (values, search) { var p = S.preset(search); if (p) { values.durationMs = p.durationMs; values.restMs = 0; } values.durationMs = Math.max(10000, Math.min(5999000, values.durationMs)); }; }, 20],
   ['"?t=" not read', function (o) { o.repair = function (values, search, reg) { S.repair(values, '', reg); }; }, 50]
 ];
@@ -499,7 +518,7 @@ var dEnd = differing(storeRun(atEnd, 'function')), dEndApp = differing(sectionRu
 var endSt = Storage('{"v":2,"frame":false}', 'ok'), endValues = atEnd.load(endSt.reach, '', REG);
 atEnd.save(endValues);
 check(dEnd.length === 0 && dEndApp.length === 0 && atEnd.KEYS.length === S.KEYS.length + 1 && firstRecords(atEnd.RECORDS) === was &&
-      endValues['x-added'] === false && /,"x-added":false\}$/.test(endSt.data[KEY]) && endSt.data[KEY].indexOf('"v":3') > 0,
+      endValues['x-added'] === false && /,"x-added":false\}$/.test(endSt.data[KEY]) && endSt.data[KEY].indexOf('"v":4') > 0,
   'a store with a record added after the old ones (a switch made from an older key) gives the same on all 500, by itself and under ' + APP_FILE +
   '\'s section: its key is left out of the comparison, and is loaded, migrated and saved last', first(dEnd.concat(dEndApp)) + ' ' + endSt.data[KEY]);
 check(dAmong.length === 500 && firstRecords(among.RECORDS) !== was, '... and the same record put among the old ones is found out, by the 500 and by the records\' order (control)',
@@ -517,17 +536,17 @@ function loadOf(store, saved, search) {
 var V = [
   [null, true, 'nothing saved'], [{ realSand: false }, true, 'a save without a version'], [{ v: 1, realSand: false }, true, 'version 1'],
   [{ v: 2, realSand: false }, true, 'version 2, off (a save of 1.21.1)'], [{ v: 2, realSand: true }, true, 'version 2, on'],
-  [{ v: 3, realSand: false }, false, 'version 3, off'], [{ v: 4, realSand: false }, false, 'a later version, off'],
+  [{ v: 3, realSand: false }, false, 'version 3, off'], [{ v: 4, realSand: false }, false, 'version 4, off'], [{ v: 5, realSand: false }, false, 'a later version, off'],
   [{ v: '2', realSand: false }, true, 'a version that is no number']
 ];
-var vBad = V.filter(function (c) { var r = loadOf(S, c[0]); return r.values.realSand !== c[1] || r.values.v !== 3 || JSON.parse(r.json).v !== 3; }).map(function (c) { return c[2]; });
+var vBad = V.filter(function (c) { var r = loadOf(S, c[0]); return r.values.realSand !== c[1] || r.values.v !== 4 || JSON.parse(r.json).v !== 4; }).map(function (c) { return c[2]; });
 var keptOff = [{ v: 1, realSand: false }, { v: 2, realSand: false }].map(function (first) {
   var again = loadOf(S, loadOf(S, first).json);
   again.values.realSand = false; S.save(again.values);
   return loadOf(S, again.st.data[KEY]).values.realSand;
 });
 check(vBad.length === 0 && keptOff.every(function (on) { return on === false; }),
-  'the version steps: Real sand comes up on for a save of no version, of version 1 or of version 2 (a save of 1.21.1 with the switch off), once; the save then says version 3, and set off after that it stays off', vBad.join(', ') + (keptOff.join() === 'false,false' ? '' : ' kept: ' + keptOff.join()));
+  'the version steps: Real sand comes up on for a save of no version, of version 1 or of version 2 (a save of 1.21.1 with the switch off), once; the save then says version 4, and set off after that it stays off', vBad.join(', ') + (keptOff.join() === 'false,false' ? '' : ' kept: ' + keptOff.join()));
 // a made-up store: a record made from an older one, and one whose `from` throws
 var calls = [];
 var M = S.make([
@@ -646,10 +665,12 @@ function boundKeys(src) {
   }
   return out;
 }
+// records app.js no longer names, and that stay for an older release that opens the save again
+var KEPT_FOR_OLDER = ['keepAwake'];
 /**
  * What is wrong between the settings a controller names and a store's records: [] when every
  * settings.<name> in its code (strings and comments are not code) is a record, every key it
- * binds with bindSwitch is a switch of the store, every record but the version is named or
+ * binds with bindSwitch is a switch of the store, every record but the version and those kept for an older release is named or
  * bound there, and no setting is read by a computed name.
  */
 function nameProblems(src, records) {
@@ -659,21 +680,21 @@ function nameProblems(src, records) {
   bound.forEach(function (k) {
     if (keys.indexOf(k) < 0 || typeof records[keys.indexOf(k)].default !== 'boolean') out.push('bindSwitch binds ' + k + ', which is no switch of the store');
   });
-  keys.forEach(function (k) { if (k !== 'v' && used.indexOf(k) < 0 && bound.indexOf(k) < 0) out.push('the record ' + k + ' is named nowhere'); });
+  keys.forEach(function (k) { if (k !== 'v' && KEPT_FOR_OLDER.indexOf(k) < 0 && used.indexOf(k) < 0 && bound.indexOf(k) < 0) out.push('the record ' + k + ' is named nowhere'); });
   if (/(?<![.\w$])settings\s*\[/.test(scan.blank(src).code)) out.push('a setting is read as settings[…], which this check cannot follow');
   return out;
 }
 var usedNames = scan.members(APP_SRC, 'settings'), np = nameProblems(APP_SRC, S.RECORDS);
 check(np.length === 0 && usedNames.length >= 30, 'every settings.<name> in ' + APP_FILE + ' is a record of the store (' + usedNames.length + ' names; ' + boundKeys(APP_SRC).length +
-  ' bound with bindSwitch, each a switch), and every record but the version is named there', np.join('; '));
-var typo = APP_SRC.replace('settings.chime = e.target.checked;', 'settings.chmie = e.target.checked;');
+  ' bound with bindSwitch, each a switch), and every record but the version and those kept for an older release (' + KEPT_FOR_OLDER.join(', ') + ') is named there', np.join('; '));
+var typo = APP_SRC.replace('settings.endsAt = e.target.checked;', 'settings.endsta = e.target.checked;');
 var MORE = S.RECORDS.concat([{ id: 'zzNeverNamed', default: 0 }, { id: 'zzBound', default: true }]);          // (names no record of the app has)
 var n1 = nameProblems(typo, S.RECORDS), n2 = nameProblems(APP_SRC + '\nStore.bindSwitch($("opt-b"), "zzBound", f);', MORE), n3 = nameProblems(APP_SRC + '\nvar k = settings[name];', S.RECORDS);
 var n4 = nameProblems(APP_SRC + '\n// settings.inAComment and Store.bindSwitch(el, "inAComment")\nvar t = "settings.inAString";', S.RECORDS);
 var n5 = nameProblems(APP_SRC + '\nStore.bindSwitch($("opt-a"), \'chmie\', f);\nStore.bindSwitch(el, "volume");\nStore.bindSwitch(el, key);', S.RECORDS);
-check(typo !== APP_SRC && n1.join() === 'settings.chmie is no record of the store' && n2.join() === 'the record zzNeverNamed is named nowhere' && n3.length === 1 && /settings\[/.test(n3[0]) && n4.length === 0 &&
+check(typo !== APP_SRC && n1.join() === 'settings.endsta is no record of the store' && n2.join() === 'the record zzNeverNamed is named nowhere' && n3.length === 1 && /settings\[/.test(n3[0]) && n4.length === 0 &&
       n5.join() === 'bindSwitch binds chmie, which is no switch of the store,bindSwitch binds volume, which is no switch of the store,bindSwitch binds (a key that is no string), which is no switch of the store',
-  '... and a copy of ' + APP_FILE + ' that writes settings.chmie, a record it never names (one it only binds is named), a setting read by a computed name, and a bindSwitch on a misspelt key, on a slider and on a key that is no string ' +
+  '... and a copy of ' + APP_FILE + ' that writes settings.endsta, a record it never names (one it only binds is named), a setting read by a computed name, and a bindSwitch on a misspelt key, on a slider and on a key that is no string ' +
   'are each found; a name in a comment or a string is not one (control)', [n1.join('; '), n2.join('; '), n3.join('; '), n4.join('; '), n5.join('; ')].join(' | '));
 
 /* ---- 4b. the glass's shape (release 1.15.0) ---------------------------------------------- */
@@ -704,8 +725,8 @@ function shapeProblems(store) {
     store.KEYS.forEach(function (k) {
       if (k === 'shape') return;
       if (!Object.is(old[k], withShape[k])) out.push(c[1] + ': ' + k + ' ' + show(old[k]) + ' without a shape, ' + show(withShape[k]) + ' with one');
-      // (both saves are of version 2: from version 3 Real sand comes up on)
-      var want = k === 'realSand' ? true : c[0][k];
+      // (both saves are of version 2: from version 3 Real sand comes up on; and the grain is the classic one from 1.28.0)
+      var want = k === 'realSand' ? true : k === 'grain' ? 0 : c[0][k];
       if (Object.prototype.hasOwnProperty.call(c[0], k) && k !== 'v' && !Object.is(old[k], want) && !(k === 'durationMs' || k === 'rounds')) out.push(c[1] + ': ' + k + ' ' + show(old[k]) + ' for ' + show(want) + ' (saved ' + show(c[0][k]) + ')');
     });
   });
@@ -720,7 +741,7 @@ function shapeProblems(store) {
   return out;
 }
 var offeredIds = Object.keys(SHAPES).filter(function (id) { return SHAPES[id].offered; }), heldIds = Object.keys(SHAPES).filter(function (id) { return !SHAPES[id].offered; });
-// (until the Sound and Time tabs' keys this asked for the shape to be the last record; it is the 36th, after the finish, and the keys added since come after it)
+// (until the Sound and Settings tabs' keys this asked for the shape to be the last record; it is the 36th, after the finish, and the keys added since come after it)
 var sp = shapeProblems(S), shapeRec = S.RECORDS[35];
 check(sp.length === 0 && shapeRec.id === 'shape' && shapeRec.default === 'classic' && S.RECORDS[34].id === 'finish',
   'the shape: the 36th record, after the finish, \'classic\' by default; a save of 1.13.0 and one of 1.10.0 come up as the classic glass, every other setting as they give it; each offered shape (' + offeredIds.join(', ') +
@@ -859,7 +880,7 @@ var LOOSE = [
 check(LOOSE.every(function (t) { return !/too few/.test(t); }),
   '... and a store that checks the theme, the sand or the finish the loose way (the table\'s entry, inherited or not) is found out, each on every one of the names (control)', LOOSE.join('; '));
 
-/* ---- 4d. the Time tab: the quick durations and "Show when it ends" -------------------------- */
+/* ---- 4d. the Settings tab: the quick durations and "Show when it ends" ---------------------- */
 // Two records after the shape and the Sound tab's five (so the last two), in this order: `quick`, the six pills under the glass as six whole
 // minute counts of 1 to 99 joined by commas ("1,5,10,15,30,60" by default, today's six), and
 // `endsAt`, the switch that shows when the running glass ends (off by default). A save from before
@@ -878,9 +899,9 @@ function timeProblems(store) {
   var out = [], keys = store.KEYS, dflt = {};
   store.RECORDS.forEach(function (r) { dflt[r.id] = r.default; });
   var at = keys.indexOf('quick');
-  // (they were the last two until the background came after them, in 1.19.0: section 4e; then the sand's light, section 4f; Headphones' two records after it, sections 4g and 4h; the long break, the sound at rest and the pattern, sections 4i to 4k; the first launch's tips, section 4l; and the awareness theme's card, section 4m)
-  if (at < 0 || keys[at + 1] !== 'endsAt' || at !== keys.indexOf('silentRing') + 1 || keys.indexOf('silentRing') !== keys.indexOf('shape') + 5 || keys[at + 2] !== 'background' || keys[at + 3] !== 'sandLight' || keys[at + 4] !== 'spatial' || keys[at + 5] !== 'spatialDrift' || keys[at + 6] !== 'longMs' || keys[at + 7] !== 'restSound' || keys[at + 8] !== 'pattern' || keys[at + 9] !== 'hintTips' || keys[at + 10] !== 'aware' || at + 11 !== keys.length)
-    out.push('the two records are not quick then endsAt, right after the shape and the Sound tab\'s five (silentRing), and then only the background, the sand\'s light, Headphones\' two (spatial, spatialDrift), the long break, the sound at rest, the pattern, the first launch\'s tips and the awareness theme\'s card: ' + keys.slice(-13).join(', '));
+  // (they were the last two until the background came after them, in 1.19.0: section 4e; then the sand's light, section 4f; Surround's two records after it, sections 4g and 4h; the long break, the sound at rest and the pattern, sections 4i to 4k; the first launch's tips, section 4l; the awareness theme's card, section 4m; and the two notes said once, section 4n)
+  if (at < 0 || keys[at + 1] !== 'endsAt' || at !== keys.indexOf('silentRing') + 1 || keys.indexOf('silentRing') !== keys.indexOf('shape') + 5 || keys[at + 2] !== 'background' || keys[at + 3] !== 'sandLight' || keys[at + 4] !== 'spatial' || keys[at + 5] !== 'spatialDrift' || keys[at + 6] !== 'longMs' || keys[at + 7] !== 'restSound' || keys[at + 8] !== 'pattern' || keys[at + 9] !== 'hintTips' || keys[at + 10] !== 'aware' || keys[at + 11] !== 'hintMatch' || keys[at + 12] !== 'hintAwake' || at + 13 !== keys.length)
+    out.push('the two records are not quick then endsAt, right after the shape and the Sound tab\'s five (silentRing), and then only the background, the sand\'s light, Surround\'s two (spatial, spatialDrift), the long break, the sound at rest, the pattern, the first launch\'s tips, the awareness theme\'s card and the two notes said once: ' + keys.slice(-15).join(', '));
   if (dflt.quick !== QUICK_DEFAULT) out.push('quick\'s default is ' + show(dflt.quick));
   if (dflt.endsAt !== false) out.push('endsAt\'s default is ' + show(dflt.endsAt));
   // a save from before them: both defaults, every other setting as it gives it
@@ -911,7 +932,7 @@ function timeProblems(store) {
 }
 var tp = timeProblems(S);
 check(tp.length === 0 && S.quickOf(QUICK_DEFAULT).join() === '1,5,10,15,30,60',
-  'the Time tab: quick then endsAt, the 42nd and 43rd records, right after the shape and the Sound tab\'s five (\'' + QUICK_DEFAULT + '\' and false by default); a save of 1.13.0, 1.10.0 and 1.15.0 comes up with both defaults and every other setting as it gives it; ' +
+  'the Settings tab: quick then endsAt, the 42nd and 43rd records, right after the shape and the Sound tab\'s five (\'' + QUICK_DEFAULT + '\' and false by default); a save of 1.13.0, 1.10.0 and 1.15.0 comes up with both defaults and every other setting as it gives it; ' +
   QUICK_GOOD.length + ' good sets of six (two the same, all 99, in any order) kept as they are; ' + QUICK_BAD.length + ' bad ones (five, seven, a nought, 100, a fraction, 1e1, "01", letters, spaces, not a string ...) are the default six as a whole, and saved so',
   tp.slice(0, 4).join('; ') + (tp.length > 4 ? ' (' + tp.length + ' in all)' : ''));
 // controls: a store that keeps any string, one that keeps the good pills of a bad set (a deliberate difference from the rule: all or none), and one with the two the other way round
@@ -927,15 +948,15 @@ check(tpAny.length >= QUICK_BAD.length - 8 && tpPart.length >= 3 && tpOrder.leng
   '... and a store that keeps any quick string, one that keeps a set of six with some bad counts in it, one with endsAt before quick, one whose endsAt is on by default, and one with the two before the Sound tab\'s five are each found out (control)',
   [tpAny.length, tpPart.length, tpOrder.length, tpOff.length, tpBefore.length].join(', ') + ' problems');
 
-/* ---- 4g. Headphones: the stage on (spatial) ----------------------------------------------- */
-// The 46th record, after the sand's light (only Headphones' Drift, section 4h, then the long break, the sound at rest and the pattern, sections 4i to 4k,
+/* ---- 4g. Surround for headphones: the stage on (spatial) ----------------------------------------------- */
+// The 46th record, after the sand's light (only Surround's moving water, section 4h, then the long break, the sound at rest and the pattern, sections 4i to 4k,
 // after it): `spatial`, false by default (the sound as it always was; the app never turns it on). A save from before it comes up false, every other setting as it gives it;
 // true and false are kept; anything else (a word, a number, null) is false, and saved so.
 var SPL_BAD = [['true', 'a word'], ['on', 'another word'], [1, 'a number'], [0, 'a nought'], [null, 'null'], [[true], 'an array'], [{ on: true }, 'an object']];
 function spatialProblems(store) {
   var out = [], keys = store.KEYS, dflt = {};
   store.RECORDS.forEach(function (r) { dflt[r.id] = r.default; });
-  if (keys.indexOf('spatial') !== 45 || keys[keys.indexOf('spatial') - 1] !== 'sandLight' || keys[keys.indexOf('spatial') + 1] !== 'spatialDrift' || keys[47] !== 'longMs' || keys[48] !== 'restSound' || keys[49] !== 'pattern' || keys[50] !== 'hintTips' || keys[51] !== 'aware' || keys.length !== 52)
+  if (keys.indexOf('spatial') !== 45 || keys[keys.indexOf('spatial') - 1] !== 'sandLight' || keys[keys.indexOf('spatial') + 1] !== 'spatialDrift' || keys[47] !== 'longMs' || keys[48] !== 'restSound' || keys[49] !== 'pattern' || keys[50] !== 'hintTips' || keys[51] !== 'aware' || keys.length !== 54)
     out.push('spatial is not the 46th record, right after the sand\'s light and before only spatialDrift, the long break, the sound at rest, the pattern and the first launch\'s tips: ' + keys.length + ' records, ' + keys.slice(-7).join(', '));
   if (dflt.spatial !== false) out.push('its default is ' + show(dflt.spatial));
   [[SAVE_1_13, 'a save of 1.13.0'], [SAVE_1_10, 'a save of 1.10.0'], [Object.assign({}, SAVE_1_13, { shape: 'delta', sand: 'garnet', quick: '25,5,50,10,90,3', endsAt: true, background: 'light', silentRing: false }), 'a save of 1.20.0'],
@@ -958,7 +979,7 @@ function spatialProblems(store) {
 }
 var splp = spatialProblems(S);
 check(splp.length === 0,
-  'Headphones, the stage on (spatial): the 46th record, after the sand\'s light and before only spatialDrift, the long break, the sound at rest and the pattern, off by default; a save of 1.13.0, 1.10.0, 1.20.0 and 1.22.1 comes up with it off, every other setting as it gives it; on and off are kept; ' +
+  'Surround for headphones, the stage on (spatial): the 46th record, after the sand\'s light and before only spatialDrift, the long break, the sound at rest and the pattern, off by default; a save of 1.13.0, 1.10.0, 1.20.0 and 1.22.1 comes up with it off, every other setting as it gives it; on and off are kept; ' +
   SPL_BAD.length + ' other values (a word, a number, null, an array, an object) are off, and saved so',
   splp.slice(0, 4).join('; ') + (splp.length > 4 ? ' (' + splp.length + ' in all)' : ''));
 var splOn = spatialProblems(variant(function (o) { o.records[recAt(o, 'spatial')].default = true; }));
@@ -969,25 +990,29 @@ check(splOn.length >= 3 && splFirst.length >= 1 && splBeforeLight.length >= 1 &&
   '... and a store with it on by default, one with it before the background, one with it before the sand\'s light, and one without the record are each found out (control)',
   [splOn.length, splFirst.length, splBeforeLight.length, splNone.length].join(', ') + ' problems');
 
-/* ---- 4h. Headphones: Drift (spatialDrift) ------------------------------------------------- */
+/* ---- 4h. Surround for headphones: whether its water moves (spatialDrift) ------------------------------------------------- */
 // The 47th record, right after `spatial` (only the long break, the sound at rest and the pattern after it, sections 4i to 4k): `spatialDrift`, true by default (with the stage on, the water moves
-// slowly; the row "Headphones" shows Off, Around or Drift from the two). A save from before it comes up true, every other
-// setting as it gives it, so a save of 1.23.0 with the stage on shows Drift; true and false are kept, with the stage on
-// or off (Off leaves it as it was); anything else (a word, a number, null) is true, and saved so. No version step.
+// slowly; to 1.27.0 the row "Headphones" showed Off, Around or Drift from the two). A save from before it comes up true, every other
+// setting as it gives it, so a save of 1.23.0 with the stage on shows Drift; true and false are kept, with the stage
+// on, or in a save of version 4; anything else (a word, a number, null) is true, and saved so. From 1.28.0 one switch
+// (Surround) stands for the two, and on means the moving water: a save of an older version with the stage off may hide
+// an Around once tried, and version 4's step makes that true (section 4o has the four pairs, to 1.27.0 and back).
 var SPD_BAD = [['false', 'a word'], ['off', 'another word'], [0, 'a nought'], [1, 'a number'], [null, 'null'], [[false], 'an array'], [{ on: false }, 'an object']];
 function driftProblems(store) {
   var out = [], keys = store.KEYS, dflt = {};
   store.RECORDS.forEach(function (r) { dflt[r.id] = r.default; });
-  if (keys.length !== 52 || keys[46] !== 'spatialDrift' || keys[45] !== 'spatial' || keys[47] !== 'longMs' || keys[48] !== 'restSound' || keys[49] !== 'pattern' || keys[50] !== 'hintTips' || keys[51] !== 'aware') out.push('spatialDrift is not the 47th record, right after spatial and before only the long break, the sound at rest, the pattern and the first launch\'s tips: ' + keys.length + ' records, ' + keys.slice(-6).join(', '));
+  if (keys.length !== 54 || keys[46] !== 'spatialDrift' || keys[45] !== 'spatial' || keys[47] !== 'longMs' || keys[48] !== 'restSound' || keys[49] !== 'pattern' || keys[50] !== 'hintTips' || keys[51] !== 'aware') out.push('spatialDrift is not the 47th record, right after spatial and before only the long break, the sound at rest, the pattern and the first launch\'s tips: ' + keys.length + ' records, ' + keys.slice(-6).join(', '));
   if (dflt.spatialDrift !== true) out.push('its default is ' + show(dflt.spatialDrift));
   if (store.VERSION !== S.VERSION) out.push('the settings version is ' + show(store.VERSION) + ', not ' + show(S.VERSION));
   [[SAVE_1_13, 'a save of 1.13.0'], [SAVE_1_10, 'a save of 1.10.0'],
     [Object.assign({}, SAVE_1_13, { v: 3, shape: 'delta', sand: 'garnet', quick: '25,5,50,10,90,3', endsAt: true, background: 'light', silentRing: false, sandLight: 'soft' }), 'a save of 1.22.1'],
     [Object.assign({}, SAVE_1_13, { v: 3, shape: 'delta', sand: 'garnet', quick: '25,5,50,10,90,3', endsAt: true, background: 'light', silentRing: false, sandLight: 'soft', spatial: true }), 'a save of 1.23.0 with the stage on'],
-    [Object.assign({}, SAVE_1_13, { v: 3, sandLight: 'soft', spatial: false }), 'a save of 1.23.0 with the stage off']].forEach(function (c) {
+    [Object.assign({}, SAVE_1_13, { v: 3, sandLight: 'soft', spatial: false }), 'a save of 1.23.0 with the stage off'],
+    [Object.assign({}, SAVE_1_13, { v: 4, spatial: false }), 'a save of 1.28.0 with the stage off']].forEach(function (c) {
     var old = quickLoad(store, c[0]), off = quickLoad(store, Object.assign({}, c[0], { spatialDrift: false })), on = quickLoad(store, Object.assign({}, c[0], { spatialDrift: true }));
     if (old.spatialDrift !== true) out.push(c[1] + ' came up with spatialDrift ' + show(old.spatialDrift));
-    if (off.spatialDrift !== false) out.push(c[1] + ' with it off came up with ' + show(off.spatialDrift));
+    var kept = c[0].spatial === true || c[0].v >= 4;       // (else version 4's step makes it true)
+    if (off.spatialDrift !== !kept) out.push(c[1] + ' with it off came up with ' + show(off.spatialDrift));
     if (on.spatialDrift !== true) out.push(c[1] + ' with it on came up with ' + show(on.spatialDrift));
     if (old.spatial !== (c[0].spatial === true)) out.push(c[1] + ' came up with spatial ' + show(old.spatial));
     keys.forEach(function (k) {
@@ -1004,45 +1029,61 @@ function driftProblems(store) {
 }
 var spdp = driftProblems(S);
 check(spdp.length === 0,
-  'Headphones, Drift (spatialDrift): the 47th record, right after spatial (only the long break, the sound at rest and the pattern after it), on by default, no version step; a save of 1.13.0, 1.10.0, 1.22.1 and 1.23.0 (the stage on, and off) comes up with it on, every other setting as it gives it ' +
-  '(so 1.23.0\'s stage on shows Drift); on and off are kept; ' + SPD_BAD.length + ' other values (a word, a number, null, an array, an object) are on, and saved so',
+  'Surround\'s moving water (spatialDrift): the 47th record, right after spatial (only the long break, the sound at rest and the pattern after it), on by default; a save of 1.13.0, 1.10.0, 1.22.1 and 1.23.0 (the stage on, and off) comes up with it on, every other setting as it gives it ' +
+  '(so 1.23.0\'s stage on shows Drift); on is kept, and off is kept with the stage on or in a save of version 4 (an older one with the stage off comes up on); ' + SPD_BAD.length + ' other values (a word, a number, null, an array, an object) are on, and saved so',
   spdp.slice(0, 4).join('; ') + (spdp.length > 4 ? ' (' + spdp.length + ' in all)' : ''));
 var spdOff = driftProblems(variant(function (o) { o.records[recAt(o, 'spatialDrift')].default = false; }));
 var spdBefore = driftProblems(variant(function (o) { var r = o.records.splice(recAt(o, 'spatialDrift'), 1); o.records.splice.apply(o.records, [recAt(o, 'spatial'), 0].concat(r)); }));
 var spdNone = driftProblems(variant(function (o) { o.records.splice(recAt(o, 'spatialDrift'), 1); }));
 var spdWord = driftProblems(variant(function (o) { o.records[recAt(o, 'spatialDrift')].default = 'on'; }));
-check(spdOff.length >= 3 && spdBefore.length >= 1 && spdNone.length >= 3 && spdWord.length >= 3,
-  '... and a store with it off by default, one with it before spatial, one without the record, and one whose record is not a boolean (\'on\' by default, so a word is kept) are each found out (control)',
-  [spdOff.length, spdBefore.length, spdNone.length, spdWord.length].join(', ') + ' problems');
+var spdNoLine = driftProblems(variant(function (o) { o.steps[2] = { v: 4, run: function (values) { if (values.background === 'hours') { values.background = 'system'; values.hintMatch = false; } } }; }));
+var spdAll = driftProblems(variant(function (o) { o.steps[2] = { v: 4, run: function (values, saved, reg) { S.STEPS[2].run(values, saved, reg); values.spatialDrift = true; } }; }));
+check(spdOff.length >= 3 && spdBefore.length >= 1 && spdNone.length >= 3 && spdWord.length >= 3 && spdNoLine.length >= 3 && spdAll.length >= 1,
+  '... and a store with it off by default, one with it before spatial, one without the record, and one whose record is not a boolean (\'on\' by default, so a word is kept), one whose step leaves an old Around under Off, and one whose step does not ask for Off (a person\'s Around would move) are each found out (control)',
+  [spdOff.length, spdBefore.length, spdNone.length, spdWord.length, spdNoLine.length, spdAll.length].join(', ') + ' problems');
 
 /* ---- 4e. the background ------------------------------------------------------------------ */
-// One record after the Time tab's two, the last (the 44th): `background`, 'dark' by default (every
-// install looks as it always has), else 'light', 'system' (the device's own light or dark setting)
-// or 'hours' (light from 7:00 to 19:00). A save from before it comes up dark, every other setting as
+// One record after the Settings tab's two, the last (the 44th): `background`, 'dark' by default (every
+// install looks as it always has), else 'light' or 'system' (Match phone: the device's own light or
+// dark setting). 'hours' (Daytime, to 1.27.0) in a save of a version before 4, or of none, comes up as 'system' with its
+// note due (`hintMatch` false); in a save of version 4 it is no value any more. A save from before it comes up dark, every other setting as
 // it gives it; any other value (another word, another case, not a string, a name every object has)
 // is dark, and saved so.
-var BG_GOOD = ['dark', 'light', 'system', 'hours'];
+var BG_GOOD = ['dark', 'light', 'system'];
 var BG_BAD = [['Light', 'another case'], ['auto', 'another word'], ['night', 'another word'], ['', 'an empty string'], [' light', 'a space before it'],
   ['toString', 'a name every object has'], ['__proto__', 'a name every object has'], [true, 'a boolean'], [1, 'a number'], [null, 'null'], [['light'], 'an array'], [{ light: 1 }, 'an object']];
 function bgProblems(store) {
   var out = [], keys = store.KEYS, dflt = {};
   store.RECORDS.forEach(function (r) { dflt[r.id] = r.default; });
-  // (it was the last until the sand's light came after it: section 4f; Headphones' two records after that, sections 4g and 4h; and the long break, the sound at rest and the pattern, sections 4i to 4k)
-  if (keys.length !== 52 || keys[43] !== 'background' || keys[42] !== 'endsAt' || keys[44] !== 'sandLight' || keys[45] !== 'spatial' || keys[46] !== 'spatialDrift' || keys[47] !== 'longMs' || keys[48] !== 'restSound' || keys[49] !== 'pattern' || keys[50] !== 'hintTips' || keys[51] !== 'aware')
-    out.push('the background is not the 44th record, right after endsAt and before only the sand\'s light, Headphones\' two (spatial, spatialDrift), the long break, the sound at rest, the pattern and the first launch\'s tips: ' + keys.length + ' records, ' + keys.slice(-8).join(', '));
+  // (it was the last until the sand's light came after it: section 4f; Surround's two records after that, sections 4g and 4h; and the long break, the sound at rest and the pattern, sections 4i to 4k)
+  if (keys.length !== 54 || keys[43] !== 'background' || keys[42] !== 'endsAt' || keys[44] !== 'sandLight' || keys[45] !== 'spatial' || keys[46] !== 'spatialDrift' || keys[47] !== 'longMs' || keys[48] !== 'restSound' || keys[49] !== 'pattern' || keys[50] !== 'hintTips' || keys[51] !== 'aware')
+    out.push('the background is not the 44th record, right after endsAt and before only the sand\'s light, Surround\'s two (spatial, spatialDrift), the long break, the sound at rest, the pattern and the first launch\'s tips: ' + keys.length + ' records, ' + keys.slice(-8).join(', '));
   if (dflt.background !== 'dark') out.push('the background\'s default is ' + show(dflt.background));
   [[SAVE_1_13, 'a save of 1.13.0'], [SAVE_1_10, 'a save of 1.10.0'], [Object.assign({}, SAVE_1_13, { shape: 'delta', sand: 'garnet', finish: 'copper', quick: '25,5,50,10,90,3', endsAt: true }), 'a save of 1.18.0']].forEach(function (c) {
-    var old = quickLoad(store, c[0]), withBg = quickLoad(store, Object.assign({}, c[0], { background: 'hours' }));
+    var old = quickLoad(store, c[0]), withBg = quickLoad(store, Object.assign({}, c[0], { background: 'system' }));
     if (old.background !== 'dark') out.push(c[1] + ' came up with the background ' + show(old.background));
-    if (withBg.background !== 'hours') out.push(c[1] + ' with the background hours came up with ' + show(withBg.background));
+    if (withBg.background !== 'system') out.push(c[1] + ' with the background system came up with ' + show(withBg.background));
     keys.forEach(function (k) {
       if (k !== 'background' && !Object.is(old[k], withBg[k])) out.push(c[1] + ': ' + k + ' ' + show(old[k]) + ' without the background, ' + show(withBg[k]) + ' with it');
     });
   });
   BG_GOOD.forEach(function (g) {
     var v = quickLoad(store, { v: 2, background: g });
-    if (v.background !== g) out.push(show(g) + ' came up as ' + show(v.background));
+    if (v.background !== g || v.hintMatch !== true) out.push(show(g) + ' came up as ' + show(v.background) + ' (the note ' + (v.hintMatch ? 'not due)' : 'due)'));
   });
+  // Daytime: Match phone, and the note due, both saved so; the launch after that finds the same
+  [[undefined, 'no version'], [2, 'version 2'], [3, 'version 3'], ['3', 'a version that is no number']].forEach(function (c) {
+    var saved = { background: 'hours', volume: 0.3 }, st, v, twice;
+    if (c[0] !== undefined) saved.v = c[0];
+    st = Storage(JSON.stringify(saved), 'ok'); v = store.load(st.reach, '', REG_ALL);
+    store.save(v);
+    twice = store.load(st.reach, '', REG_ALL);
+    if (v.background !== 'system' || v.hintMatch !== false) out.push('hours of ' + c[1] + ' came up as ' + show(v.background) + ', the note ' + (v.hintMatch ? 'not due' : 'due'));
+    if (twice.background !== 'system' || twice.hintMatch !== false) out.push('hours of ' + c[1] + ' was saved as ' + show(twice.background) + ', the note ' + (twice.hintMatch ? 'not due' : 'due'));
+    if (v.volume !== 0.3) out.push('hours of ' + c[1] + ': the other settings of that save were not kept');
+  });
+  var four = quickLoad(store, { v: 4, background: 'hours' });
+  if (four.background !== 'dark' || four.hintMatch !== true) out.push('hours of version 4 came up as ' + show(four.background) + ', the note ' + (four.hintMatch ? 'not due' : 'due'));
   BG_BAD.forEach(function (c) {
     var st = Storage(JSON.stringify({ v: 2, background: c[0], volume: 0.3 }), 'ok'), v = store.load(st.reach, '', REG_ALL);
     store.save(v);
@@ -1053,22 +1094,25 @@ function bgProblems(store) {
 }
 var bgp = bgProblems(S);
 check(bgp.length === 0,
-  'the background: the 44th record, after endsAt (only the sand\'s light, Headphones\' two records, the long break, the sound at rest and the pattern after it), \'dark\' by default; a save of 1.13.0, 1.10.0 and 1.18.0 comes up dark, every other setting as it gives it; ' + BG_GOOD.join(', ') +
-  ' kept as they are; ' + BG_BAD.length + ' other values (another case or word, empty, a name every object has, not a string) are dark, and saved so',
+  'the background: the 44th record, after endsAt (only the sand\'s light, Surround\'s two records, the long break, the sound at rest and the pattern after it), \'dark\' by default; a save of 1.13.0, 1.10.0 and 1.18.0 comes up dark, every other setting as it gives it; ' + BG_GOOD.join(', ') +
+  ' kept as they are, with no note due; hours (Daytime) of an older version or of none comes up and is saved as system with its note due, and of version 4 is dark; ' + BG_BAD.length + ' other values (another case or word, empty, a name every object has, not a string) are dark, and saved so',
   bgp.slice(0, 4).join('; ') + (bgp.length > 4 ? ' (' + bgp.length + ' in all)' : ''));
 var bgAny = bgProblems(withValid('background', undefined));
 var bgLight = bgProblems(variant(function (o) { o.records[recAt(o, 'background')].default = 'light'; }));
 var bgFirst = bgProblems(variant(function (o) { var r = o.records.splice(recAt(o, 'background'), 1); o.records.splice.apply(o.records, [recAt(o, 'endsAt'), 0].concat(r)); }));
 var bgLoose = bgProblems(variant(function (o) { o.records[recAt(o, 'background')].valid = function (v) { return typeof v === 'string' && v.length > 0; }; }));
-check(bgAny.length >= 5 && bgLight.length >= 3 && bgFirst.length >= 1 && bgLoose.length >= 4,
-  '... and a store that keeps any background, one that is light by default, one with the background before endsAt, and one that keeps any word are each found out (control)',
-  [bgAny.length, bgLight.length, bgFirst.length, bgLoose.length].join(', ') + ' problems');
+var bgNoStep = bgProblems(variant(function (o) { o.steps[2] = { v: 4, run: function () {} }; }));
+var bgNoNote = bgProblems(variant(function (o) { o.steps[2] = { v: 4, run: function (values, saved, reg) { S.STEPS[2].run(values, saved, reg); values.hintMatch = true; } }; }));
+var bgSaid = bgNoStep.join();
+check(/hours of version 3 came up as "dark"/.test(bgSaid) && bgNoNote.length === 8 && bgAny.length >= 5 && bgLight.length >= 3 && bgFirst.length >= 1 && bgLoose.length >= 4,
+  '... and a store that keeps any background, one that is light by default, one with the background before endsAt, one that keeps any word, one without version 4\'s step (Daytime comes up dark), and one whose step forgets the note are each found out (control)',
+  [bgAny.length, bgLight.length, bgFirst.length, bgLoose.length, bgNoStep.length, bgNoNote.length].join(', ') + ' problems');
 
 /* ---- 4f. the sand's light ------------------------------------------------------------------ */
-// The 45th record, right after the background (only Headphones' two records, sections 4g and 4h, and the long break, the sound at rest and the pattern, sections 4i to 4k, after it): `sandLight`, 'sunlit' by default (the sand lit by
-// one key light, as the app comes from 1.21.0), else 'soft' (the even light of before). A save from
-// before it comes up sunlit, every other setting as it gives it; any other value is sunlit, and saved so.
-var SL_BAD = [['Soft', 'another case'], ['sun', 'another word'], ['', 'an empty string'], ['toString', 'a name every object has'],
+// The 45th record, right after the background (only Surround's two records, sections 4g and 4h, and the long break, the sound at rest and the pattern, sections 4i to 4k, after it): `sandLight`, 'sunlit' by default (the sand lit by
+// one key light, as the app comes from 1.21.0), and nothing else from 1.28.0: 'soft', the even light of before,
+// was a choice to 1.27.0. A save from before it comes up sunlit, every other setting as it gives it; any other value, soft among them, is sunlit, and saved so.
+var SL_BAD = [['soft', 'soft'], ['Soft', 'another case'], ['sun', 'another word'], ['', 'an empty string'], ['toString', 'a name every object has'],
   [true, 'a boolean'], [0, 'a number'], [null, 'null'], [['soft'], 'an array']];
 function slProblems(store) {
   var out = [], keys = store.KEYS, dflt = {};
@@ -1078,7 +1122,7 @@ function slProblems(store) {
   [[SAVE_1_13, 'a save of 1.13.0'], [SAVE_1_10, 'a save of 1.10.0'], [Object.assign({}, SAVE_1_13, { shape: 'delta', sand: 'garnet', quick: '25,5,50,10,90,3', endsAt: true, background: 'light' }), 'a save of 1.20.0']].forEach(function (c) {
     var old = quickLoad(store, c[0]), withSl = quickLoad(store, Object.assign({}, c[0], { sandLight: 'soft' }));
     if (old.sandLight !== 'sunlit') out.push(c[1] + ' came up with the sand\'s light ' + show(old.sandLight));
-    if (withSl.sandLight !== 'soft') out.push(c[1] + ' with the light soft came up with ' + show(withSl.sandLight));
+    if (withSl.sandLight !== 'sunlit') out.push(c[1] + ' with the light soft came up with ' + show(withSl.sandLight));
     keys.forEach(function (k) {
       if (k !== 'sandLight' && !Object.is(old[k], withSl[k])) out.push(c[1] + ': ' + k + ' ' + show(old[k]) + ' without the sand\'s light, ' + show(withSl[k]) + ' with it');
     });
@@ -1093,18 +1137,19 @@ function slProblems(store) {
 }
 var slp = slProblems(S);
 check(slp.length === 0,
-  'the sand\'s light: the 45th record, after the background, \'sunlit\' by default; a save of 1.13.0, 1.10.0 and 1.20.0 comes up sunlit, every other setting as it gives it; soft kept as it is; ' +
-  SL_BAD.length + ' other values (another case or word, empty, a name every object has, not a string) are sunlit, and saved so',
+  'the sand\'s light: the 45th record, after the background, \'sunlit\' by default; a save of 1.13.0, 1.10.0 and 1.20.0 comes up sunlit, every other setting as it gives it, and so with the light soft; ' +
+  SL_BAD.length + ' other values (soft, another case or word, empty, a name every object has, not a string) are sunlit, and saved so',
   slp.slice(0, 4).join('; ') + (slp.length > 4 ? ' (' + slp.length + ' in all)' : ''));
 var slAny = slProblems(withValid('sandLight', undefined));
+var slTakes = slProblems(withValid('sandLight', function (v) { return v === 'soft'; }));
 var slSoft = slProblems(variant(function (o) { o.records[recAt(o, 'sandLight')].default = 'soft'; }));
 var slFirst = slProblems(variant(function (o) { var r = o.records.splice(recAt(o, 'sandLight'), 1); o.records.splice.apply(o.records, [recAt(o, 'background'), 0].concat(r)); }));
-check(slAny.length >= 3 && slSoft.length >= 3 && slFirst.length >= 1,
-  '... and a store that keeps any value, one that is soft by default, and one with the sand\'s light before the background are each found out (control)',
-  [slAny.length, slSoft.length, slFirst.length].join(', ') + ' problems');
+check(slTakes.length === 4 && slTakes.every(function (p) { return /soft/.test(p); }) && slAny.length >= 3 && slSoft.length >= 3 && slFirst.length >= 1,
+  '... and a store that takes soft (as to 1.27.0), one that keeps any value, one that is soft by default, and one with the sand\'s light before the background are each found out (control)',
+  [slTakes.length, slAny.length, slSoft.length, slFirst.length].join(', ') + ' problems');
 
 /* ---- 4i. the long break ------------------------------------------------------------------- */
-// The 48th record (from 1.25.0), after Headphones' Drift (only the sound at rest and the pattern after it, sections 4j and 4k): `longMs`, Custom's "Long break", 0 (off) by
+// The 48th record (from 1.25.0), after Surround's moving water (only the sound at rest and the pattern after it, sections 4j and 4k): `longMs`, Custom's "Long break", 0 (off) by
 // default, else whole minutes from 1 to 60 in ms. It takes a sequence's last rest's place, so it is kept only
 // with a rest and two rounds or more (the repair), and a preset (?t=) ends the sequence and it with it. A save
 // from before it comes up off, every other setting as it gives it; anything else is off, and saved so.
@@ -1115,7 +1160,7 @@ var LB_SEQ = { restMs: 300000, rounds: 4 };
 function lbProblems(store) {
   var out = [], keys = store.KEYS, dflt = {};
   store.RECORDS.forEach(function (r) { dflt[r.id] = r.default; });
-  if (keys.length !== 52 || keys[47] !== 'longMs' || keys[46] !== 'spatialDrift' || keys[48] !== 'restSound' || keys[49] !== 'pattern' || keys[50] !== 'hintTips' || keys[51] !== 'aware') out.push('the long break is not the 48th record, right after Headphones\' Drift and before only the sound at rest, the pattern and the first launch\'s tips: ' + keys.length + ' records, ' + keys.slice(-4).join(', '));
+  if (keys.length !== 54 || keys[47] !== 'longMs' || keys[46] !== 'spatialDrift' || keys[48] !== 'restSound' || keys[49] !== 'pattern' || keys[50] !== 'hintTips' || keys[51] !== 'aware') out.push('the long break is not the 48th record, right after Surround\'s moving water and before only the sound at rest, the pattern and the first launch\'s tips: ' + keys.length + ' records, ' + keys.slice(-4).join(', '));
   if (dflt.longMs !== 0) out.push('its default is ' + show(dflt.longMs));
   [[SAVE_1_13, 'a save of 1.13.0'], [SAVE_1_10, 'a save of 1.10.0'],
     [Object.assign({}, SAVE_1_13, { v: 3, shape: 'delta', sand: 'garnet', quick: '25,5,50,10,90,3', endsAt: true, background: 'light', silentRing: false, sandLight: 'soft', spatial: true }), 'a save of 1.23.0']].forEach(function (c) {
@@ -1149,7 +1194,7 @@ function lbProblems(store) {
 }
 var lbp = lbProblems(S);
 check(lbp.length === 0,
-  'the long break: the 48th record, after Headphones\' Drift (only the sound at rest and the pattern after it), 0 (off) by default; a save of 1.13.0, 1.10.0 and 1.23.0 comes up off, every other setting as it gives it; ' + LB_GOOD.length +
+  'the long break: the 48th record, after Surround\'s moving water (only the sound at rest and the pattern after it), 0 (off) by default; a save of 1.13.0, 1.10.0 and 1.23.0 comes up off, every other setting as it gives it; ' + LB_GOOD.length +
   ' whole-minute values from 1 to 60 kept; ' + LB_BAD.length + ' other values (not whole minutes, over 60, below nought, not a number) are off, and saved so; off with no rest, one round or a rest too short, and after a preset; kept with a rest and two rounds',
   lbp.slice(0, 4).join('; ') + (lbp.length > 4 ? ' (' + lbp.length + ' in all)' : ''));
 var lbAny = lbProblems(withValid('longMs', undefined));
@@ -1157,18 +1202,18 @@ var lbOn = lbProblems(variant(function (o) { o.records[recAt(o, 'longMs')].defau
 var lbFirst = lbProblems(variant(function (o) { var r = o.records.splice(recAt(o, 'longMs'), 1); o.records.splice.apply(o.records, [recAt(o, 'spatial'), 0].concat(r)); }));
 var lbNoRepair = lbProblems(variant(function (o) { var rp = o.repair; o.repair = function (values, search, reg) { var keep = values.longMs; rp(values, search, reg); values.longMs = keep; }; }));
 check(lbAny.length >= 4 && lbOn.length >= 3 && lbFirst.length >= 1 && lbNoRepair.length >= 3,
-  '... and a store that keeps any long break (the four numbers that are not whole minutes from 1 to 60), one with a long break by default, one with it before Headphones\' two records, and one whose repair leaves it alone are each found out (control)',
+  '... and a store that keeps any long break (the four numbers that are not whole minutes from 1 to 60), one with a long break by default, one with it before Surround\'s two records, and one whose repair leaves it alone are each found out (control)',
   [lbAny.length, lbOn.length, lbFirst.length, lbNoRepair.length].join(', ') + ' problems');
 
 /* ---- 4j. the sound at rest ---------------------------------------------------------------- */
-// The 49th record (from 1.25.0), after the long break (only the pattern and the first launch's tips after it, sections 4k and 4l): `restSound`, Tune's "At rest", 'soft' by default
+// The 49th record (from 1.25.0), after the long break (only the pattern and the first launch's tips after it, sections 4k and 4l): `restSound`, Tune's "During a rest", 'soft' by default
 // (the ambience muffled and lower while the glass stands for a rest), or 'birds'. A save from before it comes up
 // 'soft', every other setting as it gives it; 'birds' is kept; anything else is 'soft', and saved so.
 var RS_BAD = [['Birds', 'another case'], ['bird', 'another word'], ['', 'empty'], ['constructor', 'a name every object has'], [1, 'a number'], [true, 'a boolean'], [null, 'null'], [['birds'], 'an array']];
 function rsProblems(store) {
   var out = [], keys = store.KEYS, dflt = {};
   store.RECORDS.forEach(function (r) { dflt[r.id] = r.default; });
-  if (keys.length !== 52 || keys[48] !== 'restSound' || keys[47] !== 'longMs' || keys[49] !== 'pattern' || keys[50] !== 'hintTips' || keys[51] !== 'aware') out.push('the sound at rest is not the 49th record, right after the long break and before only the pattern and the first launch\'s tips: ' + keys.length + ' records, ' + keys.slice(-4).join(', '));
+  if (keys.length !== 54 || keys[48] !== 'restSound' || keys[47] !== 'longMs' || keys[49] !== 'pattern' || keys[50] !== 'hintTips' || keys[51] !== 'aware') out.push('the sound at rest is not the 49th record, right after the long break and before only the pattern and the first launch\'s tips: ' + keys.length + ' records, ' + keys.slice(-4).join(', '));
   if (dflt.restSound !== 'soft') out.push('its default is ' + show(dflt.restSound));
   [[SAVE_1_13, 'a save of 1.13.0'], [SAVE_1_10, 'a save of 1.10.0'],
     [Object.assign({}, SAVE_1_13, { v: 3, shape: 'delta', sand: 'garnet', quick: '25,5,50,10,90,3', endsAt: true, background: 'light', silentRing: false, sandLight: 'soft', spatial: true }), 'a save of 1.23.0']].forEach(function (c) {
@@ -1210,7 +1255,7 @@ var PAT_BAD = [['Pomodoro', 'another case'], ['25/5', 'the row\'s name'], ['calm
 function patProblems(store) {
   var out = [], keys = store.KEYS, dflt = {};
   store.RECORDS.forEach(function (r) { dflt[r.id] = r.default; });
-  if (keys.length !== 52 || keys[49] !== 'pattern' || keys[48] !== 'restSound' || keys[50] !== 'hintTips' || keys[51] !== 'aware') out.push('the pattern is not the 50th record, right after the sound at rest and before only the first launch\'s tips: ' + keys.length + ' records, ' + keys.slice(-3).join(', '));
+  if (keys.length !== 54 || keys[49] !== 'pattern' || keys[48] !== 'restSound' || keys[50] !== 'hintTips' || keys[51] !== 'aware') out.push('the pattern is not the 50th record, right after the sound at rest and before only the first launch\'s tips: ' + keys.length + ' records, ' + keys.slice(-3).join(', '));
   if (dflt.pattern !== '') out.push('its default is ' + show(dflt.pattern));
   [[SAVE_1_13, 'a save of 1.13.0'], [SAVE_1_10, 'a save of 1.10.0'],
     [Object.assign({}, SAVE_1_13, { v: 3, shape: 'delta', sand: 'garnet', quick: '25,5,50,10,90,3', endsAt: true, background: 'light', silentRing: false, sandLight: 'soft', spatial: true }), 'a save of 1.23.0']].forEach(function (c) {
@@ -1258,7 +1303,7 @@ var TIPS_BAD = [['true', 'a string'], [1, 'a number'], [0, 'nought'], [null, 'nu
 function tipsProblems(store) {
   var out = [], keys = store.KEYS, dflt = {};
   store.RECORDS.forEach(function (r) { dflt[r.id] = r.default; });
-  if (keys.length !== 52 || keys[50] !== 'hintTips' || keys[51] !== 'aware' || keys[49] !== 'pattern') out.push('the first launch\'s tips are not the 51st record, right after the pattern and before only the awareness theme\'s card: ' + keys.length + ' records, ' + keys.slice(-3).join(', '));
+  if (keys.length !== 54 || keys[50] !== 'hintTips' || keys[51] !== 'aware' || keys[49] !== 'pattern') out.push('the first launch\'s tips are not the 51st record, right after the pattern and before only the awareness theme\'s card: ' + keys.length + ' records, ' + keys.slice(-3).join(', '));
   if (dflt.hintTips !== false) out.push('its default is ' + show(dflt.hintTips));
   // nothing saved: the tips are due, and the first save says so
   var st0 = Storage(null, 'ok'), fresh0 = store.load(st0.reach, '', REG_ALL);
@@ -1302,7 +1347,7 @@ check(tipsNoFrom.length >= 5 && tipsShown.length >= 2 && tipsFirst.length >= 1 &
   [tipsNoFrom.length, tipsShown.length, tipsFirst.length, tipsByVersion.length].join(', ') + ' problems');
 
 /* ---- 4m. the awareness theme's card -------------------------------------------------------- */
-// The 52nd and last record (from 1.27.0), after the first launch's tips: `aware`, the card chosen in Tune's line
+// The 52nd record (from 1.27.0), after the first launch's tips (only the two notes said once after it, section 4n): `aware`, the card chosen in Tune's line
 // of awareness themes: 'none' by default, 'month' (This month), or one of the ten ids of P.AWARENESS. It is the
 // themes' only record: `sand` and `finish` stay the person's own while a theme is on, so a save with a theme says
 // both, and nothing else has to be kept to give them back. A save from before it comes up with none, every other
@@ -1313,7 +1358,7 @@ var AWARE_BAD = [['Month', 'another case'], ['pink', 'a sand, not a theme'], ['p
 function awareProblems(store) {
   var out = [], keys = store.KEYS, dflt = {};
   store.RECORDS.forEach(function (r) { dflt[r.id] = r.default; });
-  if (keys.length !== 52 || keys[51] !== 'aware' || keys[50] !== 'hintTips') out.push('the card is not the 52nd and last record, right after the first launch\'s tips: ' + keys.length + ' records, ' + keys.slice(-3).join(', '));
+  if (keys.length !== 54 || keys[51] !== 'aware' || keys[50] !== 'hintTips') out.push('the card is not the 52nd record, right after the first launch\'s tips: ' + keys.length + ' records, ' + keys.slice(-3).join(', '));
   if (dflt.aware !== 'none') out.push('its default is ' + show(dflt.aware));
   [[SAVE_1_13, 'a save of 1.13.0'], [SAVE_1_10, 'a save of 1.10.0'],
     [Object.assign({}, SAVE_1_13, { v: 3, shape: 'delta', sand: 'custom', sandColor: '185,0.5,0.5', finish: 'copper', background: 'hours', pattern: 'box', hintTips: true }), 'a save of 1.26.1']].forEach(function (c) {
@@ -1343,7 +1388,7 @@ function awareProblems(store) {
 }
 var awp = awareProblems(S);
 check(awp.length === 0,
-  'the awareness theme\'s card: the 52nd and last record, after the first launch\'s tips, \'none\' by default; a save of 1.13.0, 1.10.0 and 1.26.1 comes up with none, every other setting as it gives it (the person\'s own sand and finish among them, with a theme or without); none, month and the ten ids kept; ' +
+  'the awareness theme\'s card: the 52nd record, after the first launch\'s tips (only the two notes said once after it), \'none\' by default; a save of 1.13.0, 1.10.0 and 1.26.1 comes up with none, every other setting as it gives it (the person\'s own sand and finish among them, with a theme or without); none, month and the ten ids kept; ' +
   AWARE_BAD.length + ' other values (a sand, a finish, a name, another case, not a string) are none, and saved so; without the table of themes, none',
   awp.slice(0, 4).join('; ') + (awp.length > 4 ? ' (' + awp.length + ' in all)' : ''));
 var awAny = awareProblems(withValid('aware', undefined));
@@ -1353,6 +1398,126 @@ var awOver = awareProblems(variant(function (o) { var rp = o.repair; o.repair = 
 check(awAny.length >= 4 && awOn.length >= 3 && awFirst.length >= 1 && awOver.length >= 1,
   '... and a store that keeps any value, one with This month by default, one with the card before the tips, and one that writes a theme over the person\'s own sand and finish are each found out (control)',
   [awAny.length, awOn.length, awFirst.length, awOver.length].join(', ') + ' problems');
+
+/* ---- 4n. the two notes said once ----------------------------------------------------------- */
+// The 53rd and 54th records, the last (from 1.28.0): `hintMatch`, true by default (the note that the background now
+// matches the phone has been said, or was never due; only version 4's step makes it false: section 4e), and
+// `hintAwake`, false by default (the note that the device lets the screen go dark has not been said).
+function notesProblems(store) {
+  var out = [], keys = store.KEYS, dflt = {};
+  store.RECORDS.forEach(function (r) { dflt[r.id] = r.default; });
+  if (keys.length !== 54 || keys[52] !== 'hintMatch' || keys[53] !== 'hintAwake' || keys[51] !== 'aware') out.push('the last two of 54 records are not hintMatch then hintAwake, right after the awareness theme\'s card: ' + keys.length + ' records, ' + keys.slice(-3).join(', '));
+  if (dflt.hintMatch !== true || dflt.hintAwake !== false) out.push('their defaults are ' + show(dflt.hintMatch) + ' and ' + show(dflt.hintAwake));
+  [[SAVE_1_13, 'a save of 1.13.0'], [{ v: 3, background: 'system' }, 'a save of 1.27.0 with Device']].forEach(function (c) {
+    var v = quickLoad(store, c[0]);
+    if (v.hintMatch !== true || v.hintAwake !== false) out.push(c[1] + ' came up with ' + show(v.hintMatch) + ' and ' + show(v.hintAwake));
+  });
+  [[true, true], [true, false], [false, true], [false, false]].forEach(function (p) {
+    var v = quickLoad(store, { v: 4, background: 'system', hintMatch: p[0], hintAwake: p[1] });
+    if (v.hintMatch !== p[0] || v.hintAwake !== p[1]) out.push(p.join() + ' came up as ' + show(v.hintMatch) + ' and ' + show(v.hintAwake));
+  });
+  return out;
+}
+var ntp = notesProblems(S);
+check(ntp.length === 0, 'the two notes said once: hintMatch then hintAwake, the 53rd and 54th records, the last; the first said and the second not, by default and for a save from before them; each kept as it was saved', ntp.join('; '));
+var ntSwap = notesProblems(variant(function (o) { var a = o.records[52]; o.records[52] = o.records[53]; o.records[53] = a; }));
+var ntDue = notesProblems(variant(function (o) { o.records[52].default = false; }));
+check(ntSwap.length === 1 && ntDue.length >= 3, '... and a store with the two swapped, and one in which the note on Match phone is due by default, are found out (control)', ntSwap.concat(ntDue).join('; '));
+
+/* ---- 4o. to 1.28.0, back to 1.27.0, and up again -------------------------------------------- */
+// The store of 1.27.0, from git, and today's, over one storage.
+var OLD_STORE = (function () {
+  var box = {};
+  vm.createContext(box);
+  vm.runInContext(base.show(base.REV_127, 'app/settings.js'), box, { filename: 'settings.js of 1.27.0' });
+  return box.HourglassSettings;
+})();
+/** One launch of a store over the text saved before it: load, save; what is saved then. */
+function launchOn(store, text) {
+  var st = Storage(text, 'ok');
+  store.save(store.load(st.reach, '', REG_ALL));
+  return st.data[KEY];
+}
+// Going back must lose nothing a person can see in 1.27.0, but for these, named one by one: Daytime (it is Device
+// there), the sand's light (Soft is Sunlit) and its grain (Fine and Finest are Classic); each can be chosen again there.
+var CHANGED_FOR_GOOD = { background: 'system', sandLight: 'sunlit', grain: 0 };
+var NOT_OF_1_27 = ['hintMatch', 'hintAwake'];
+/** What 1.27.0's row "Headphones" shows for a save. */
+function headphones(o) { return !o.spatial ? 'Off' : o.spatialDrift ? 'Drift' : 'Around'; }
+function backProblems(store) {
+  var out = [];
+  var full = JSON.parse(launchOn(OLD_STORE, null));
+  var MINE = { theme: 'lapis', character: 'bamboo', volume: 0.35, muted: true, chime: false, bowlRings: 'tap', bowlLevel: 0, tilt: true, zenFull: true, haptics: false, keepAwake: false,
+    frame: false, finish: 'brass', layers: true, ambience: 'rain', ambienceLevel: 0.7, sandLevel: 0.4, ambFade: 600000, spatial: true, spatialDrift: false, restSound: 'birds', silentRing: false,
+    breath: true, breathPattern: 'box', durationMs: 1500000, restMs: 300000, rounds: 4, longMs: 900000, grain: 2, sandLight: 'soft', background: 'hours', tuneTab: 'time', sand: 'custom',
+    sandColor: '185,0.5,0.5', shape: 'delta', quick: '25,5,50,10,90,3', endsAt: true, aware: 'breast', realSand: false, hintTips: true, hintCrack: true, hintZen: 3, hintMotion: 3, mendNotes: 2 };
+  Object.keys(MINE).forEach(function (k) {
+    if (!(k in full)) out.push('1.27.0 has no ' + k);
+    full[k] = MINE[k];
+  });
+  var at127 = launchOn(OLD_STORE, JSON.stringify(full)), first = launchOn(store, at127), again = launchOn(store, first), back = launchOn(OLD_STORE, again), last = launchOn(store, back);
+  var o127 = JSON.parse(at127), o1 = JSON.parse(first), oBack = JSON.parse(back), o2 = JSON.parse(last);
+  Object.keys(MINE).forEach(function (k) { if (o127[k] !== MINE[k]) out.push('1.27.0 itself does not keep ' + k); });
+  if (first !== again) out.push('a second launch of this release changed the save');
+  // this release: every key as 1.27.0 left it, but those three, and the version
+  Object.keys(o127).forEach(function (k) {
+    var want = k === 'v' ? 4 : k in CHANGED_FOR_GOOD ? CHANGED_FOR_GOOD[k] : o127[k];
+    if (o1[k] !== want) out.push('up: ' + k + ' ' + show(o1[k]) + ' for ' + show(want));
+  });
+  if (o1.hintMatch !== false || o1.hintAwake !== false) out.push('up: the notes ' + show(o1.hintMatch) + ' and ' + show(o1.hintAwake));
+  // back on 1.27.0: everything it can show as it was
+  Object.keys(o127).forEach(function (k) {
+    var want = k in CHANGED_FOR_GOOD ? CHANGED_FOR_GOOD[k] : o127[k];
+    if (k !== 'spatialDrift' && oBack[k] !== want) out.push('back: ' + k + ' ' + show(oBack[k]) + ' for ' + show(want));
+  });
+  if (headphones(oBack) !== 'Around') out.push('back: Headphones shows ' + headphones(oBack));
+  NOT_OF_1_27.forEach(function (k) { if (k in oBack) out.push('back: 1.27.0 saved ' + k); });
+  // and up once more: the same, with no note due, for the background was Device
+  Object.keys(o1).forEach(function (k) {
+    var want = k === 'hintMatch' ? true : o1[k];
+    if (o2[k] !== want) out.push('up again: ' + k + ' ' + show(o2[k]) + ' for ' + show(want));
+  });
+  // Daytime chosen again there is changed, and said, again
+  var day = JSON.parse(back); day.background = 'hours';
+  var d2 = JSON.parse(launchOn(store, JSON.stringify(day)));
+  if (d2.background !== 'system' || d2.hintMatch !== false) out.push('Daytime chosen again on 1.27.0 came up as ' + show(d2.background) + ', the note ' + (d2.hintMatch ? 'not due' : 'due'));
+  return out;
+}
+var bfp = backProblems(S);
+check(bfp.length === 0, 'BACK AND FORTH: a save of 1.27.0 with everything changed, opened by this store, again, by 1.27.0\'s own store and by this one: everything is as it was at each (the screen left to go dark, the frame off with its finish, a 10-minute fade, Around, no bowl with its rings, a bowl at nought, Birds and the tab "time" among them) but Daytime, which is Match phone here and Device there, Soft, which is Sunlit, and Finest, which is Classic; ' +
+  'the note is due at the first opening and not after the return', bfp.join('; '));
+var bfAwake = backProblems(variant(function (o) { o.steps[2] = { v: 4, run: function (values, saved, reg) { S.STEPS[2].run(values, saved, reg); values.keepAwake = true; } }; }));
+var bfTakes = backProblems(variant(function (o) { o.records[recAt(o, 'sandLight')].valid = function (v) { return v === 'soft'; }; o.records[recAt(o, 'grain')].valid = function (v) { return v === 1 || v === 2; }; }));
+var bfDrop = backProblems(variant(function (o) { o.records.splice(recAt(o, 'spatialDrift'), 1); }));
+check(bfAwake.some(function (p) { return p === 'back: keepAwake true for false'; }) && bfDrop.some(function (p) { return p === 'back: Headphones shows Drift'; }) &&
+      bfTakes.length === 4 && bfTakes.every(function (p) { return /^(up|back): (sandLight "soft"|grain 2) for /.test(p); }),
+  '... and a store that writes keepAwake true, one that drops spatialDrift (Around would come back as Drift), and one that takes Soft and Finest, are found out (control)', bfAwake.concat(bfDrop, bfTakes).slice(0, 6).join('; '));
+
+// OFF WITH AN OLD AROUND: Surround's switch is `spatial` alone, and on means the moving water but for whoever has
+// Around on. The four pairs a save of 1.27.0 can hold: opened, opened again, switched off and on (the switch writes
+// spatial and nothing else), back on 1.27.0, and up again.
+function aroundProblems(store) {
+  var out = [];
+  [[false, false, 'Off, with an Around once tried', true, 'Off'], [false, true, 'Off', true, 'Off'], [true, false, 'Around', false, 'Around'], [true, true, 'Drift', true, 'Drift']].forEach(function (c) {
+    var o = JSON.parse(launchOn(OLD_STORE, null)), up, back, flip, k;
+    o.spatial = c[0]; o.spatialDrift = c[1];
+    up = launchOn(store, JSON.stringify(o));
+    [['opened', up], ['opened again', launchOn(store, up)], ['up again after 1.27.0', launchOn(store, launchOn(OLD_STORE, up))]].forEach(function (s) {
+      var v = JSON.parse(s[1]);
+      if (v.spatial !== c[0] || v.spatialDrift !== c[3]) out.push(c[2] + ', ' + s[0] + ': spatial ' + v.spatial + ', spatialDrift ' + v.spatialDrift);
+    });
+    back = JSON.parse(launchOn(OLD_STORE, up));
+    if (headphones(back) !== c[4]) out.push(c[2] + ', back on 1.27.0: ' + headphones(back));
+    flip = JSON.parse(up);
+    for (k = 0; k < 2; k++) { flip.spatial = !flip.spatial; flip = JSON.parse(launchOn(store, JSON.stringify(flip))); }
+    if (flip.spatial !== c[0] || flip.spatialDrift !== c[3]) out.push(c[2] + ', switched twice: spatial ' + flip.spatial + ', spatialDrift ' + flip.spatialDrift);
+  });
+  return out;
+}
+var oaa = aroundProblems(S);
+check(oaa.length === 0, 'OFF WITH AN OLD AROUND: whoever has Around on keeps the still water, through off and on, a relaunch and a visit to 1.27.0; whoever has Off, though Around was tried once, gets the moving water when it is switched on; Drift is Drift; 1.27.0 shows the step it had', oaa.join('; '));
+var oaNo = aroundProblems(variant(function (o) { o.steps[2] = { v: 4, run: function (values) { if (values.background === 'hours') { values.background = 'system'; values.hintMatch = false; } } }; }));
+check(oaNo.length >= 3 && oaNo.every(function (p) { return /^Off, with an Around once tried/.test(p); }), '... and a store without the step\'s second line leaves that Off still: found out, on that pair alone (control)', oaNo.join('; '));
 
 /* ---- 5. save, a blocked storage, bindSwitch, loading ------------------------------------ */
 var st1 = Storage('{"v":2,"realSand":false,"theme":"lapis"}', 'ok'), v1 = S.load(st1.reach, '', REG);
@@ -1375,7 +1540,7 @@ function unreadProblems(store) {
   v.volume = 0.2; store.save(); store.save(v);
   if (st.data[KEY] !== SAVED_TEXT) out.push('... and after two more saves of that launch ' + st.data[KEY]);
   again = store.load(st.reach, '', REG);
-  if (again.theme !== 'lapis' || again.durationMs !== 1500000 || again.rounds !== 4 || again.grain !== 2 || again.tuneTab !== 'time') out.push('the next launch read ' + JSON.stringify(again).slice(0, 120));
+  if (again.theme !== 'lapis' || again.durationMs !== 1500000 || again.rounds !== 4 || again.grain !== 0 || again.tuneTab !== 'time') out.push('the next launch read ' + JSON.stringify(again).slice(0, 120));
   st = Storage(SAVED_TEXT, 'noget'); v = store.load(st.reach, '', REG); store.save(v);
   if (st.data[KEY] !== SAVED_TEXT || st.ops.join() !== 'get ' + KEY + ',get ' + KEY) out.push('a storage whose reads all throw: ' + st.ops.join() + ' and ' + st.data[KEY]);
   [[null, 'nothing saved'], ['{"v":2,', 'a save that is not JSON'], ['[1]', 'a save that is no object']].forEach(function (c) {

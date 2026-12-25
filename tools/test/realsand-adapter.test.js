@@ -1669,7 +1669,7 @@ var tick = function () { return new Promise(function (r) { setImmediate(r); }); 
   check(rXA.glass.geo.shape !== XA.cpu.geo.shape, '... and a delta glass given the classic glass\'s field is found out (control)');
   check(shapeOk, 'every shape: a 10 s and a 5-minute glass run to their end, the last point out within a frame or two of 00:00.0, none early: ' + shapeRuns.join('; '));
   /* ------------------------------------------------------------------------------------ *
-   *  The sand's light (Tune's Light: Sunlit, Soft): setLight(light, m)
+   *  The sand's light (the app asks for sunlit alone from 1.28.0; soft stays in the engine): setLight(light, m)
    * ------------------------------------------------------------------------------------ */
   /** The app Renderer's sand tables without its canvases: a sand's colour table and, from it, its sunlit tables (sunTables). */
   function sandRenderer(id) {

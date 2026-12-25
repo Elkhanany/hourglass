@@ -76,12 +76,13 @@
  *  HIDDEN    hidden a second before a work's end (no frames): the softening is scheduled for that
  *            end and the return for the rest's end (no settle); the interval's calls add nothing;
  *            shown again and paused in the rest, the sound stays at the rest's level.
- *  BIRDS     Tune's "At rest": Softer | Birds, saved and told; the birds are never made at a launch,
+ *  BIRDS     Tune's "During a rest": Softer | Birds, saved and told; the birds are never made at a launch,
  *            made at the Start of a sequence with Birds chosen, and let go with Softer. A running
  *            sequence found at a launch: no birds before a touch, and after one they play in its rest
  *            (heard above 1.5 kHz). Birds pressed in Tune is heard for about 8 s, the water as it was,
- *            then let go with a plain glass; Softer ends it. With no water the Ambience level row is
- *            there while Birds is chosen.
+ *            then kept silent for the glass's rest, and let go with it (a quick duration); Softer ends
+ *            it. With no water the Ambience level row is there while Birds is chosen and the glass has
+ *            a rest.
  *
  * The fix round's timing (against 84f5fe1's app.js, 1.25.0 before it, where that shows the fault, and
  * against one change that undoes the fix):
@@ -100,6 +101,8 @@
  *            the pattern: <name>" under it; one press ends the pattern and asks for the other; the
  *            line takes no room otherwise, and is the description's colour in both looks.
  *  IDS       the nine pattern ids of the app are the settings store's, and no other.
+ *  OLD APP   the controls' old scripts (lib/oldapp.js) start on a page that has lost elements they take.
+ *            (And each case asks that the app starts under every one of its controls.)
  *
  * Every check has a control, run in the suite and reported as "control failed as expected": 9426982's
  * app.js served in place of app.js (the app before the standing rest), 84f5fe1's own files (the
@@ -107,12 +110,13 @@
  * file with one change that undoes the part checked (a fault), under which the same check must fail.
  *
  *   (--record-paces prints PACE_FIXTURE again from 9426982's app.js.)
- *   node tools/test/app-patterns.test.js [--root <dir>] [--port <n>] [--only fit|pill|menu|q|hover|esc|scroll|choose|keep|untouched|light|sigh|paces|begin|half|stand|pour|fliprest|side|long|customh|away|legacy|toasts|rm|soft|end|hidden|birds|turnrest|wish|instep|lastrest|halfon|switch|ids] [--nocontrol]
+ *   node tools/test/app-patterns.test.js [--root <dir>] [--port <n>] [--only fit|pill|menu|q|hover|esc|scroll|choose|keep|untouched|light|sigh|paces|begin|half|stand|pour|fliprest|side|long|customh|away|legacy|toasts|rm|soft|end|hidden|birds|turnrest|wish|instep|lastrest|halfon|switch|ids|oldapp] [--nocontrol]
  */
 'use strict';
 var fs = require('fs'), path = require('path');
 var H = require('./stubs/harness.js');
 var base = require('./lib/base.js');
+var OLDAPP = require('./lib/oldapp.js');
 var tune = require('./lib/tune.js');
 var sleep = H.sleep;
 
@@ -157,9 +161,8 @@ function serve(env, file, body) {
     route.fulfill({ status: 200, contentType: 'text/javascript', body: body });
   } };
 }
-/** 9426982's app.js in place of app.js: the app before the standing rest. */
-var oldSrc = null;
-function oldApp(env) { if (oldSrc === null) oldSrc = base.show(OLD, 'app.js'); return serve(env, 'app.js', oldSrc); }
+/** 9426982's app.js in place of app.js: the app before the standing rest (lib/oldapp.js: with what today's page has lost of its own). */
+function oldApp(env) { return OLDAPP.serveOld(env, OLD); }
 /** app.js with each [from, to] changed once (each `from` must be there exactly once). */
 function fault(pairs) {
   return function (env) {
@@ -173,8 +176,12 @@ function fault(pairs) {
 }
 var OLD_APP = { name: '9426982\'s app.js', route: oldApp };
 /** 84f5fe1's app.js in place of app.js: 1.25.0 before its fix round's timing fixes (TURN-REST to IDS). */
-var PRE = '84f5fe1', preSrc = null;
-function preApp(env) { if (preSrc === null) preSrc = base.show(PRE, 'app.js'); return serve(env, 'app.js', preSrc); }
+var PRE = '84f5fe1';
+function preApp(env) { return OLDAPP.serveOld(env, PRE); }
+/** 84f5fe1's sound engine in place of today's, with an empty setDrift, which today's app.js calls at the launch and that engine had not (the app would not start, and no check would be asked). */
+function preAudio(env) {
+  return serveType(env, 'sound/audio.js', base.show(PRE, 'sound/audio.js') + '\nif (!HourglassAudio.prototype.setDrift) HourglassAudio.prototype.setDrift = function () {};\n');
+}
 var PRE_APP = { name: PRE + '\'s app.js', route: preApp };
 
 /* ---- page helpers -------------------------------------------------------------------------- */
@@ -217,13 +224,26 @@ function jumpTo(t, before) { return t.eval(function (b) { window.__jump(window.H
  * A case: run(env, routes) → [{ k, label, ok, detail }]. Run on the tree; then under each control,
  * whose listed checks must fail. A control run that throws fails every check it lists.
  */
+/** env for one control: every page it opens is watched, and `dead` gets each that did not start, or threw as it did. */
+function watched(env, name, dead) {
+  var e = Object.create(env);
+  e.open = async function (o) {
+    var t;
+    try { t = await env.open(o); } catch (x) { dead.push(name + ': ' + String(x && x.message || x).split('\n')[0]); throw x; }
+    var threw = t.errors.filter(function (q) { return /^pageerror/.test(q); });
+    if (threw.length) dead.push(name + ': ' + threw[0]);
+    return t;
+  };
+  return e;
+}
 async function runCase(s, env, name, run, controls) {
   var res = await run(env, []);
   res.forEach(function (r) { s.check(name + ': ' + r.label, r.ok, r.detail); });
   if (env.args.nocontrol) return;
+  var dead = [];
   for (var i = 0; i < controls.length; i++) {
     var c = controls[i], rc = null, err = '';
-    try { rc = await run(env, [].concat(c.route(env))); } catch (e) { err = String(e && e.message || e).split('\n')[0]; }
+    try { rc = await run(watched(env, c.name, dead), [].concat(c.route(env))); } catch (e) { err = String(e && e.message || e).split('\n')[0]; }
     // (a control that names no checks undoes the whole case: every check of it but "no errors" must fail)
     (c.checks || res.filter(function (q) { return q.k !== 'errors'; }).map(function (q) { return q.k; })).forEach(function (k) {
       var r = rc && rc.filter(function (q) { return q.k === k; })[0];
@@ -232,6 +252,8 @@ async function runCase(s, env, name, run, controls) {
               r ? (r.ok ? 'passed under the control: ' : 'failed: ') + r.detail : 'the run did not finish: ' + err);
     });
   }
+  // (a control whose app never started fails every check, and says nothing of any)
+  s.check(name + ': the app starts under each of its controls (' + controls.length + '), with no error as it does', dead.length === 0, dead.join('; '));
 }
 function result(k, label, ok, detail) { return { k: k, label: label, ok: !!ok, detail: detail }; }
 
@@ -934,7 +956,7 @@ async function birdsApp(env, routes) {
     await tune.tap(t, '[data-rest-sound="soft"]');
     await sleep(300);
     var r2 = await row();
-    out.push(result('row', 'Tune\'s "At rest": Softer | Birds, Softer as the app comes; Birds checked alone, saved, told, and with a rest set made; Softer again saved, told, and the birds let go',
+    out.push(result('row', 'Tune\'s "During a rest": Softer | Birds, Softer as the app comes; Birds checked alone, saved, told, and with a rest set made; Softer again saved, told, and the birds let go',
       r0.words === 'Softer|Birds' && r0.on === 'soft' && r0.mode === 'soft' && !r0.birds && r1.on === 'birds' && r1.saved === 'birds' && r1.mode === 'birds' && made &&
       r2.on === 'soft' && r2.saved === 'soft' && r2.mode === 'soft' && !r2.birds,
       JSON.stringify({ before: r0, birds: r1, soft: r2 })));
@@ -955,7 +977,7 @@ function birdState(t) {
 /**
  * BIRDS, more (the sound round's fixes): a running sequence found at a launch with Birds makes nothing
  * before a touch, and its birds play in its rest after one (heard above 1.5 kHz); Birds pressed in Tune
- * is heard for about 8 s and let go after it with a plain glass; Softer ends that; the Ambience level
+ * is heard for about 8 s, then kept silent for the glass's rest and let go with the rest; Softer ends that; the Ambience level
  * row is there with Birds and no water.
  */
 async function birdsMore(env, routes) {
@@ -993,8 +1015,10 @@ async function birdsMore(env, routes) {
       R.phase === 1 && R.birds === 'playing' && R.kb > 0 && Math.abs(R.bird - R.kb) <= 0.02 * R.kb && R.course > 0.99 && rest.length >= 100 && top >= med + 12 && over >= 3 && top > -90,
       JSON.stringify({ rest: R, above1k5: { readings: rest.length, median: +med.toFixed(1), loudest: +top.toFixed(1), over12: over } })));
   } finally { errs = errs.concat(t.errors); await t.close(); }
-  // Birds pressed in Tune, a plain glass (a brook running): heard for about 8 s, the water as it was, then let go
-  t = await env.open({ init: pageInit, routes: routes, storage: store({ ambience: 'brook' }) });
+  // Birds pressed in Tune, on a glass with a rest that waits (a plain one has no row for it), a brook running: heard for
+  // about 8 s, the water as it was, then silent and kept for the rest; a glass without a rest, and they are let go
+  var REST_GLASS = { ambience: 'brook', durationMs: 1500000, restMs: 300000, rounds: 4 };
+  t = await env.open({ init: pageInit, routes: routes, storage: store(REST_GLASS) });
   try {
     await sleep(1200);
     await tune.tap(t, '[data-rest-sound="birds"]');
@@ -1002,12 +1026,17 @@ async function birdsMore(env, routes) {
     for (var i = 0; i < 28; i++) { await sleep(500); A.push(await birdState(t)); }
     var open = A.filter(function (q) { return q.kb > 0 && q.bird >= 0.95 * q.kb && q.course > 0.99; }).length;
     var dry = A.every(function (q) { return q.duck === 0 && q.soft === 0; }), last = A[A.length - 1];
-    out.push(result('audition', 'Birds pressed in Tune with a plain glass: their gain opens to their level (95 %) with their course, the water not softened (restDuck and restSoft exactly 0); 14 s on the gain is exactly 0 and the birds let go',
-      open >= 4 && dry && last.bird === 0 && last.birds === 'none',
+    out.push(result('audition', 'Birds pressed in Tune with a glass that has a rest, waiting: their gain opens to their level (95 %) with their course, the water not softened (restDuck and restSoft exactly 0); 14 s on the gain is exactly 0, and the birds are kept for the rest',
+      open >= 4 && dry && last.bird === 0 && last.birds === 'playing',
       JSON.stringify({ open: open + ' of ' + A.length + ' readings', level: A[0].kb, water: dry ? 'as it was' : 'softened', each: A.filter(function (q, k) { return k % 4 === 3; }).map(function (q) { return [q.birds, +(q.bird || 0).toFixed(4), +(q.course || 0).toFixed(3)]; }), last: last })));
+    await tune.close(t); await sleep(400);
+    await t.page.tap('#durations [data-quick="1"]');
+    await until(t, function () { return !window.Hourglass.audio._birds; }, 6000);
+    var gone = await birdState(t);
+    out.push(result('let-go', '... and a quick duration, which has no rest, lets them go', gone.birds === 'none' && last.birds === 'playing', JSON.stringify(gone)));
   } finally { errs = errs.concat(t.errors); await t.close(); }
   // Birds pressed, then Softer 3 s on: the audition ends, the birds let go
-  t = await env.open({ init: pageInit, routes: routes, storage: store({ ambience: 'brook' }) });
+  t = await env.open({ init: pageInit, routes: routes, storage: store(REST_GLASS) });
   try {
     await sleep(1200);
     await tune.tap(t, '[data-rest-sound="birds"]');
@@ -1019,20 +1048,24 @@ async function birdsMore(env, routes) {
     out.push(result('softer', 'Softer pressed during that audition: it ends (their gain exactly 0 within 5 s) and the birds are let go',
       s0.kb > 0 && s0.bird >= 0.9 * s0.kb && s1.bird === 0 && s1.birds === 'none', JSON.stringify({ birds: s0, softer: s1 })));
   } finally { errs = errs.concat(t.errors); await t.close(); }
-  // the Ambience level row: with no water, there while Birds is chosen
-  t = await env.open({ init: pageInit, routes: routes, storage: store({ ambience: 'none', restSound: 'birds' }) });
+  // the Ambience level row (in Balance, unfolded): with no water, there while Birds is chosen and the glass has a rest
+  t = await env.open({ init: pageInit, routes: routes, storage: store({ ambience: 'none', restSound: 'birds', durationMs: 1500000, restMs: 300000, rounds: 4 }) });
   try {
     await sleep(1200);
     var shown = function () { return t.eval(function () { var r = document.getElementById('amb-row'); return !r.hidden && r.getClientRects().length > 0 ? 'shown' : (r.hidden ? 'hidden' : 'no box'); }); };
-    var w0 = await t.eval(function () { return document.getElementById('amb-row').hidden ? 'hidden' : 'shown'; });
+    await tune.show(t, '#sand-level');                    // (the fold open: a row in it has a box, or is hidden)
+    var w0 = await shown();
     await tune.tap(t, '[data-rest-sound="soft"]');
     await sleep(300);
     var w1 = await shown();
     await tune.tap(t, '[data-rest-sound="birds"]');
     await sleep(300);
     var w2 = await shown();
-    out.push(result('level-row', 'no water chosen: the Ambience level row is there with Birds (at a launch, and Birds pressed again) and not with Softer',
-      w0 === 'shown' && w1 === 'hidden' && w2 === 'shown', JSON.stringify({ launch: w0, softer: w1, birds: w2 })));
+    await t.eval(function () { window.Hourglass.setDuration(300000); });      // (as a quick duration does)
+    await sleep(300);
+    var w3 = await shown();
+    out.push(result('level-row', 'no water chosen, a glass with a rest: the Ambience level row is there with Birds (at a launch, and Birds pressed again) and not with Softer; and it goes with the rest',
+      w0 === 'shown' && w1 === 'hidden' && w2 === 'shown' && w3 === 'hidden', JSON.stringify({ launch: w0, softer: w1, birds: w2, noRest: w3 })));
   } finally { errs = errs.concat(t.errors); await t.close(); }
   out.push(result('errors', 'no page or console errors', errs.length === 0, errs.slice(0, 3).join(' | ')));
   return out;
@@ -1142,19 +1175,20 @@ function faultIn(file, pairs) {
 }
 function serveType(env, file, body) {
   var origin = env.url.replace(/\/$/, '');
-  var type = /\.css$/.test(file) ? 'text/css' : 'text/javascript';
-  return { url: function (u) { return u.origin === origin && u.pathname === '/' + file; }, handler: function (route) {
+  var html = file === 'index.html', type = html ? 'text/html; charset=utf-8' : /\.css$/.test(file) ? 'text/css' : 'text/javascript';
+  return { url: function (u) { return u.origin === origin && (u.pathname === '/' + file || (html && u.pathname === '/')); }, handler: function (route) {
     route.fulfill({ status: 200, contentType: type, body: body });
   } };
 }
 var oldCss = null;
 var OLD_CSS = { name: '9426982\'s styles.css', route: function (env) { if (oldCss === null) oldCss = base.show(OLD, 'styles.css'); return serveType(env, 'styles.css', oldCss); } };
-/** 84f5fe1's own files in place of the tree's: the Patterns pill and its sheet as the review found them (before the hover, hit-area, label, glyph, words and contrast fixes). */
+/** 84f5fe1's own files in place of the tree's: the Patterns pill and its sheet as the review found them (before the hover, hit-area, label, glyph, words and contrast fixes). Its app.js over today's page finds there what that page has lost (lib/oldapp.js). */
 var PAT = '84f5fe1', patSrc = {};
 function patOld(files) {
   return { name: PAT + '\'s ' + files.join(' and '), route: function (env) {
     var origin = env.url.replace(/\/$/, '');
     return files.map(function (file) {
+      if (file === 'app.js' && files.indexOf('index.html') < 0) return OLDAPP.serveOld(env, PAT);
       if (!patSrc[file]) patSrc[file] = base.show(PAT, file);
       var html = file === 'index.html', type = html ? 'text/html' : /\.css$/.test(file) ? 'text/css' : 'text/javascript';
       return { url: function (u) { return u.origin === origin && (u.pathname === '/' + file || (html && u.pathname === '/')); }, handler: function (route) {
@@ -1162,6 +1196,18 @@ function patOld(files) {
       } };
     });
   } };
+}
+/**
+ * 84f5fe1's glyph alone, in today's page and style sheet: its drawing, and its one rule. (Its whole
+ * index.html is no control any more: today's app.js does not start on that page, and the check failed
+ * for that and not for the glyph.)
+ */
+function patGlyph(env) {
+  function one(text, re, what) { var m = text.match(re); if (!m) throw new Error('control: no ' + what); return m[0]; }
+  var DRAWN = /id="pill-patterns"[^>]*>\s*<svg[\s\S]*?<\/svg>/, RULE = /#duration-row \.pill-patterns \.ic \{[^}]*\}/;
+  var now = function (file) { return fs.readFileSync(path.join(env.root, file), 'utf8'); };
+  return [faultIn('index.html', [[one(now('index.html'), DRAWN, 'glyph in index.html'), one(base.show(PAT, 'index.html'), DRAWN, 'glyph in index.html at ' + PAT)]])(env),
+          faultIn('styles.css', [[one(now('styles.css'), RULE, 'rule for the glyph'), one(base.show(PAT, 'styles.css'), RULE, 'rule for the glyph at ' + PAT)]])(env)];
 }
 function settingsOf(t) { return t.eval(function (k) { return JSON.parse(localStorage.getItem(k) || '{}'); }, KEY); }
 function store(o) { var st = {}; st[KEY] = o; return st; }
@@ -2428,6 +2474,48 @@ async function idsCase(env, routes) {
   return out;
 }
 
+/* ---------------------------------------------------------------------- */
+/* OLD APP: what the controls above stand on. An old app.js over a page that has lost what it takes. */
+var GONE = ['opt-chime', 'opt-awake', 'opt-frame', 'grains'];
+/** Today's page with the ids of `gone` taken out, and an old script over it: whether the app starts, what it throws, and what is in the helper's box. */
+async function oldOver(env, rev, gone, bare) {
+  var origin = env.url.replace(/\/$/, ''), html = fs.readFileSync(path.join(env.root, 'index.html'), 'utf8');
+  gone.forEach(function (id) { html = html.replace(' id="' + id + '"', ''); });
+  var context = await env.browser.newContext({ serviceWorkers: 'block' });
+  try {
+    await context.route(function (u) { return u.origin === origin && (u.pathname === '/' || u.pathname === '/index.html'); }, function (route) {
+      route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: html });
+    });
+    var r = bare ? serve(env, 'app.js', OLDAPP.source(rev, null, true)) : OLDAPP.serveOld(env, rev);
+    await context.route(r.url, r.handler);
+    var page = await context.newPage(), threw = [];
+    page.on('pageerror', function (e) { threw.push(String(e && e.message)); });
+    await page.goto(env.url);
+    await sleep(700);
+    return await page.evaluate(function (a) {
+      var box = document.querySelector(a.sel);
+      return { started: !!(window.Hourglass && window.Hourglass.timer), threw: a.threw, hidden: !box || box.getClientRects().length === 0,
+               added: box ? Array.prototype.map.call(box.querySelectorAll('[id]'), function (el) { return el.id + ' ' + el.tagName.toLowerCase() + (el.getAttribute('type') ? ' ' + el.getAttribute('type') : ''); }) : [] };
+    }, { sel: OLDAPP.BOX, threw: threw });
+  } finally { await context.close(); }
+}
+async function oldAppCase(s, env) {
+  var revs = [OLD, PRE], want = ['opt-chime input checkbox', 'opt-awake input checkbox', 'opt-frame input checkbox', 'grains div'];
+  for (var i = 0; i < revs.length; i++) {
+    var a = await oldOver(env, revs[i], GONE), one = await oldOver(env, revs[i], ['opt-chime']);
+    s.check('OLD APP: ' + revs[i] + '\'s app.js starts, with no error, on a page without ' + GONE.join(', ') + ': an empty element of the same tag and type stands in for each, in a box nobody sees',
+            a.started && a.threw.length === 0 && a.hidden && want.every(function (w) { return a.added.indexOf(w) >= 0; }) && one.started && one.threw.length === 0, JSON.stringify(a));
+    if (env.args.nocontrol) continue;
+    var b = await oldOver(env, revs[i], ['opt-chime'], true);
+    s.check('OLD APP: ... control: without the lines in front the same script throws on a page that has lost #opt-chime alone, and the app never starts',
+            !b.started && b.threw.length > 0 && /null/.test(b.threw[0]) && b.added.length === 0, JSON.stringify(b));
+  }
+  if (env.args.nocontrol) return;
+  var dead = [], page = patOld(['index.html']);
+  try { await (await watched(env, page.name, dead).open({ routes: page.route(env) })).close(); } catch (e) {}
+  s.check('OLD APP: ... control: a page on which the app does not start (' + page.name + ') is named by the watch each case keeps on its controls', dead.length === 1 && dead[0].indexOf(page.name) === 0, dead.join('; ') || 'NOT NOTICED');
+}
+
 (async function main() {
   var s = new H.Suite('app-patterns');
   var env = await H.start();
@@ -2448,7 +2536,7 @@ async function idsCase(env, routes) {
       { name: OLD_CSS.name, route: OLD_CSS.route, checks: ['word', 'cur-dark', 'cur-light'] },
       { name: 'a fault: the pill on its own line on every bar', route: F_CSS('@container (max-width: 619px) {\n  #duration-row .pill-patterns { flex: 1 0 100%;', '@container (max-width: 4000px) {\n  #duration-row .pill-patterns { flex: 1 0 100%;'), checks: ['wide'] },
       { name: 'a fault: the word hidden on a phone\'s bar', route: F_CSS('#duration-row .pill-patterns .ic { width: 20px;', '@container (max-width: 619px) { #duration-row .pill-patterns .pat-word { display: none; } }\n#duration-row .pill-patterns .ic { width: 20px;'), checks: ['word'] },
-      { name: patOld(['index.html', 'styles.css']).name, route: patOld(['index.html', 'styles.css']).route, checks: ['glyph'] }]],
+      { name: PAT + '\'s glyph', route: patGlyph, checks: ['glyph'] }]],
     ['menu', 'MENU', menuCase, [
       { name: OLD_APP.name, route: OLD_APP.route, checks: ['menu', 'bare', 'cards', 'folded'] },
       { name: 'a fault: one evidence label not as checked', route: F_APP("ev: 'Tested in one small trial'", "ev: 'Tested in a small trial'"), checks: ['cards'] },
@@ -2546,11 +2634,13 @@ async function idsCase(env, routes) {
       { name: 'a fault: nothing made at a Start', route: fault([['    if (seq.rest) audio.prepareRest(true);\n', '']]), checks: ['start'] },
       { name: OLD_APP.name, route: OLD_APP.route, checks: ['row'] }]],
     ['birds', 'BIRDS', birdsMore, [
-      { name: PRE + '\'s sound/audio.js', route: function (env) { return serveType(env, 'sound/audio.js', base.show(PRE, 'sound/audio.js')); }, checks: ['launch', 'restored', 'audition', 'softer'] },
+      { name: PRE + '\'s sound/audio.js', route: preAudio, checks: ['launch', 'restored', 'audition', 'softer'] },
       { name: 'a fault: birds asked for before the engine was ready never made once it is (sound/audio.js)', route: faultIn('sound/audio.js', [['    else if (this._restSet) this.prepareRest(true);\n', '']]), checks: ['restored'] },
       { name: PRE_APP.name, route: PRE_APP.route, checks: ['audition', 'softer', 'level-row'] },
-      { name: 'a fault: the audition\'s birds never let go (sound/audio.js)', route: faultIn('sound/audio.js', [['      if (self._birdPreview === pv && !self._restSet) self._birdsRelease();', '']]), checks: ['audition'] },
-      { name: 'a fault: the level row with a water only', route: fault([["ambRow.hidden = settings.ambience === 'none' && settings.restSound !== 'birds';", "ambRow.hidden = settings.ambience === 'none';"]]), checks: ['level-row'] }]],
+      { name: 'a fault: the birds let go though the glass has a rest (sound/audio.js)', route: faultIn('sound/audio.js', [['if (self._birdPreview === pv && !self._restSet) self._birdsRelease();', 'if (self._birdPreview === pv) self._birdsRelease();']]), checks: ['audition'] },
+      { name: 'a fault: a new duration does not tell the engine that the rest is gone', route: fault([['    audio.prepareRest(seq.rest > 0);                    // (Birds: made now for a glass with a rest, let go for one without)\n', '']]), checks: ['let-go'] },
+      { name: 'a fault: the level row with a water only', route: fault([["ambRow.hidden = settings.ambience === 'none' && !(settings.restSound === 'birds' && seq.rest > 0);", "ambRow.hidden = settings.ambience === 'none';"]]), checks: ['level-row'] },
+      { name: 'a fault: the level row with Birds, rest or none (as up to 1.27.0)', route: fault([["!(settings.restSound === 'birds' && seq.rest > 0);", "settings.restSound !== 'birds';"]]), checks: ['level-row'] }]],
     // the fix round's timing (84f5fe1: 1.25.0 before it)
     ['turnrest', 'TURN-REST', turnRest, [PRE_APP,
       { name: 'a fault: a turn out of a rest always back to work running', route: F_APP("return paused ? 'paused' : 'running'; }", "return 'running'; }"), checks: ['pause'] }]],
@@ -2589,6 +2679,9 @@ async function idsCase(env, routes) {
     } catch (e) {
       s.check(c[1] + ': no exception', false, e && e.stack ? e.stack.split('\n').slice(0, 4).join(' | ') : String(e));
     }
+  }
+  if (!only || only === 'oldapp') {
+    try { await oldAppCase(s, env); } catch (e) { s.check('OLD APP: no exception', false, e && e.stack ? e.stack.split('\n').slice(0, 4).join(' | ') : String(e)); }
   }
   await env.close();
   s.done();

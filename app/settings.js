@@ -71,9 +71,10 @@
    * The version step. The settings carry the version they were saved by
    * (`v`). A save of an older version than a step's, or of none, has that
    * step applied, once: load() leaves the newest version in the values, and
-   * the next save() writes it. It is used for Real sand alone, whose
-   * saved value means another thing from each version on; every other
-   * migration is a record's `from` (settings design 5.1).
+   * the next save() writes it. It is used only where a value already saved
+   * under a key must change: Real sand (versions 2 and 3), Daytime and the
+   * hidden half of Surround (version 4). A migration into a new key is a
+   * record's `from` (settings design 5.1).
    */
   var STEPS = [
     // Version 2: Real sand on, once. Every launch before 1.10.0 saved realSand: false, so such a
@@ -84,7 +85,13 @@
     // is only the fallback where it cannot run), so a false saved with the switch of 1.10.0 to
     // 1.21.1 would keep the classic sand for good; from version 3 on, a saved false is made only
     // by the tests or by an edit of the storage.
-    { v: 3, run: function (values) { values.realSand = true; } }
+    { v: 3, run: function (values) { values.realSand = true; } },
+    // Version 4 (1.28.0). Daytime is gone from Background: a save that has it follows the phone, and is told so once.
+    { v: 4, run: function (values) {
+      if (values.background === 'hours') { values.background = 'system'; values.hintMatch = false; }
+      // Surround's switch: on means the moving water, but for whoever has Around on now. Off may hide an Around once tried.
+      if (values.spatial === false) values.spatialDrift = true;
+    } }
   ];
 
   /* The records, in the order their keys are saved. */
@@ -94,11 +101,11 @@
     { id: 'character', default: 'asmr' },        // the sound's character (app.js checks the name against the sound engine's)
     { id: 'volume', default: 0.8 },
     { id: 'muted', default: false },
-    { id: 'chime', default: true },              // the completion bowl
+    { id: 'chime', default: true },              // the bowl when time is up (off: Tune's "When time is up" shows Silent; the iPhone app reads it, and bowlLevel, by name)
     { id: 'tilt', default: false },              // Real motion
     { id: 'zenFull', default: false },           // Full Zen: the controls hidden completely
     { id: 'haptics', default: true },
-    { id: 'keepAwake', default: true },
+    { id: 'keepAwake', default: true },          // no control from 1.28.0 and not heeded; kept so that 1.27.0 finds it
     { id: 'frame', default: true },              // the caps and posts around the glass
     { id: 'layers', default: false },            // layered sand: two tones that settle into strata
     { id: 'ambience', default: 'none' },         // (app.js checks the name against the sound engine's)
@@ -113,8 +120,8 @@
     { id: 'mendNotes', default: 0 },             // how often the "hold it still to mend" note was shown (the first three cracks)
     { id: 'hintCrack', default: false },         // the one-time "the glass can crack" note was shown
     { id: 'hintZen', default: 0 },               // how often the way back out of Zen has been said (three times at most)
-    { id: 'grain', default: 0,                   // the sand's grain: 0 classic, 1 fine (twice the grains), 2 finest (four times)
-      valid: function (v) { return v === 1 || v === 2; } },
+    { id: 'grain', default: 0,                   // the sand's grain: 0, the classic one, always from 1.28.0 (to 1.27.0 also 1, fine, and 2, finest: a save with them comes up 0)
+      valid: function () { return false; } },
     { id: 'hintMotion', default: 0 },            // how often the tilt icon has been pointed out (three times at most)
     { id: 'realSand', default: true },           // Real sand: the sand simulated on the graphics chip; off (no switch from 1.22.0: the tests, or an edit) the classic sand
     { id: 'realSandFails', default: 0 },         // launches in a row at which Real sand did not start (it stops trying at 3)
@@ -122,7 +129,7 @@
     { id: 'realSandNa', default: '' },           // the user agent of a browser that could not have it: while it is this one, "Needs WebGPU", nothing loaded
     { id: 'realSandNaAt', default: 0 },          // ... and when that was found (ms since 1970): after seven days it is tried again all the same
     { id: 'realSandBuild', default: '' },        // the engine build those three were found with: another build clears them, and it tries again
-    { id: 'v', default: 3 },                     // the settings' version (see STEPS)
+    { id: 'v', default: 4 },                     // the settings' version (see STEPS)
     { id: 'tuneTab', default: 'sand',            // the tab of Tune last shown: Tune opens on it
       valid: function (v) { return v === 'glass' || v === 'sound' || v === 'time'; } },
     // From 1.14.0 the sand and the frame's finish are chosen apart. A save from before has only
@@ -140,38 +147,38 @@
     // The Sound tab's own (settings design 3.3). Every default is the sound as it was before them.
     { id: 'sandLevel', default: 1,               // the sand's own sounds, 0..1 (Tune's "Sand" 0..100); heard as level^1.5
       valid: function (v) { return v >= 0 && v <= 1; } },
-    { id: 'bowlLevel', default: 1,               // the completion bowl, 0..2 (Tune's "Bowl" 0..100, 50 the bowl as it was)
+    { id: 'bowlLevel', default: 1,               // the bowl's level, 0..2 (Tune's "Bowl" 0..100, 50 the bowl as it was; 0 shows as Silent)
       valid: function (v) { return v >= 0 && v <= 2; } },
-    { id: 'bowlRings', default: 'once',          // how often the bowl rings at the end: once, three times, or until a tap
+    { id: 'bowlRings', default: 'once',          // how often the bowl rings at the end: once, three times, or until a tap (kept while it is silent)
       valid: function (v) { return v === 'three' || v === 'tap'; } },
-    { id: 'ambFade', default: 0,                 // the ambience fades out over the glass's last stretch (ms): 0 off, or 1, 5 or 10 minutes
+    { id: 'ambFade', default: 0,                 // the ambience fades out over the glass's last stretch (ms): 0 off, or 5 minutes (1 and 10: chosen to 1.27.0, kept until it is switched off)
       valid: function (v) { return v === 60000 || v === 300000 || v === 600000; } },
     { id: 'silentRing', default: true },         // sound with the ringer switched off (the page's audio session 'playback'); off: 'ambient'
-    // The Time tab: the six durations under the glass, set in the Time tab, and when the running glass ends.
+    // The Settings tab: the six durations under the glass, set in the Settings tab, and when the running glass ends.
     { id: 'quick', default: '1,5,10,15,30,60',   // the six quick durations, in whole minutes, in the order they were set (one bad: all six the default)
       valid: function (v) { return !!quickOf(v); } },
     { id: 'endsAt', default: false },            // the state line says when the running glass ends: "Flowing · ends 14:35"
     // The background (Tune's Glass tab, and the moon button): 'dark' as the app has always been,
-    // 'light' on paper white, 'system' as the device's own light or dark setting, 'hours' light
-    // from 7:00 to 19:00 by the device's clock and dark at night. A save from before it is dark.
+    // 'light' on paper white, 'system' (Match phone) as the device's own light or dark
+    // setting. A save from before it is dark. ('hours', Daytime, to 1.27.0: version 4's step makes it 'system'.)
     { id: 'background', default: 'dark',
-      valid: function (v) { return v === 'light' || v === 'system' || v === 'hours'; } },
-    // How the sand is lit (Tune's Sand tab, "Light"): 'sunlit', one key light from the upper left, as the
-    // app comes from 1.21.0 (a save from before it has none, and is sunlit too); 'soft', the even light of before.
+      valid: function (v) { return v === 'light' || v === 'system'; } },
+    // How the sand is lit: 'sunlit', one key light from the upper left, always from 1.28.0 (a save from
+    // before 1.21.0 has none; to 1.27.0 also 'soft', the even light of before: a save with it comes up 'sunlit').
     { id: 'sandLight', default: 'sunlit',
-      valid: function (v) { return v === 'soft'; } },
-    // Headphones: Spatial (Tune's Sound tab): the sound engine's stage, the glass heard in front of the
+      valid: function () { return false; } },
+    // Surround for headphones (Tune's Sound tab; Headphones to 1.27.0): the sound engine's stage, the glass heard in front of the
     // listener on headphones. Off as the app comes and for a save from before it; the app never turns it on.
     { id: 'spatial', default: false },
-    // Headphones' Drift (the same row's third step): with the stage on, the water moves slowly around the
-    // listener. On by default, so a save with the stage on and without it (1.23.0's) shows Drift; kept
-    // as it was when the row is set Off.
+    // Whether Surround's water moves slowly around the listener. On by default, so a save with the stage on
+    // and without it (1.23.0's) moves. False is the Around of 1.24.0 to 1.27.0, which stands still: the
+    // switch leaves it alone (no control writes it from 1.28.0), and the reset link puts the movement back.
     { id: 'spatialDrift', default: true },
     // The long break (Custom's "Long break"; from 1.25.0): ms, 0 off, else whole minutes from 1 to 60. It takes
     // the last rest's place, so it is kept only with a rest and two rounds or more (repair).
     { id: 'longMs', default: 0,
       valid: function (v) { return v % 60000 === 0 && v >= 60000 && v <= 3600000; } },
-    // The sound while the glass stands for a rest (Tune's Sound tab, "At rest"; from 1.25.0): 'soft', the
+    // The sound while the glass stands for a rest (Tune's Sound tab, "During a rest"; from 1.25.0): 'soft', the
     // ambience muffled and lower, as the app comes and for a save from before it; 'birds', two birds far off.
     { id: 'restSound', default: 'soft',
       valid: function (v) { return v === 'birds'; } },
@@ -188,7 +195,12 @@
     // `sand` and `finish` stay the person's own while one is on, so that None, and a month without a theme, give
     // them back, and a page from before the themes opens this save with them. A save from before it has none.
     { id: 'aware', default: 'none',
-      valid: function (v, reg) { return v === 'month' || (!!reg && !!reg.awareness && has.call(reg.awareness, v)); } }
+      valid: function (v, reg) { return v === 'month' || (!!reg && !!reg.awareness && has.call(reg.awareness, v)); } },
+    // Two notes said once (from 1.28.0). hintMatch: "The background now matches your phone" has been said, or was
+    // never due; false only where version 4's step changed Daytime. hintAwake: that this device refuses to keep
+    // the screen on has been said.
+    { id: 'hintMatch', default: true },
+    { id: 'hintAwake', default: false }
   ];
   var PATTERN_IDS = ['pomodoro', '52-17', '50-10', '90-20', 'coherent', 'box', '478', 'sigh', 'sit'];
 

@@ -26,11 +26,11 @@
  *              snapshot named; an end signalled by the stub, before the page finds it (no bowl
  *              asked, no rings, no buzz) and after (the bowl still to ring stays silent on return);
  *              another end than the one named rings as ever, and a bad time is refused. Found in
- *              view with the sound running and Rings as it comes (Once), then signalled: the
+ *              view with the sound running and When time is up as it comes (Once), then signalled: the
  *              bowl that rings is stopped. And a page that still runs at the end, hidden: the
  *              stub's word in the last 2 s before it is taken, and the page is silent
  *   calls      each call from the shell: wentAway (a turn set down, the session saved and told at
- *              once), cameBack with the browser's own event left out (the clock's return, Daytime's
+ *              once), cameBack with the browser's own event left out (the clock's return, Match phone's
  *              look, the sound running again), interruptionEnded (the sound), quickAction (a new
  *              plain glass, waiting, whatever the glass was doing; a bad length refused)
  *   told       the look, the settings and the haptics: one look at the launch and one at each
@@ -39,7 +39,7 @@
  *              Haptics off, at most one in 50 ms, never the page's own vibration, and on an
  *              iPhone's shape no switch laid over the controls; every message of the contract's
  *              form
- *   reload     the page's own reload (another Grain, tapped within a second of another save): the
+ *   reload     the page's own reload (another shape used, within a second of another save): the
  *              settings held back are told in the tap's turn, before the page hides, and once; the
  *              text is the one the new page reads and tells first
  *   tips       a new install in the shell (nothing saved), where the first launch's four tips
@@ -593,7 +593,7 @@ async function endAfter(env, routes) {
   return out;
 }
 
-/** The end found in view, the sound running and Rings as it comes (Once): the bowl rings; then the shell's word. */
+/** The end found in view, the sound running and When time is up as it comes (Once): the bowl rings; then the shell's word. */
 async function endFound(env, routes) {
   var t = await tenSeconds(env, routes, true), out = {};
   function now() { return t.eval(function () { var A = window.Hourglass.audio; return { state: window.Hourglass.timer.state, ctx: A.ctx.state, asked: window.__bowl.length, ringing: A._bowls.length, rings: window.Hourglass.debug.rings }; }); }
@@ -603,7 +603,7 @@ async function endFound(env, routes) {
     await until(t, function () { return window.Hourglass.timer.state === 'done'; }, null, 5000);
     await sleep(1200);                 // (the bowl sounds 0.75 s after the end)
     var a = await now(), took = await t.eval(function (e) { return window.Hourglass.shell.endSignalled(e); }, E), b = await now();
-    out.found = res('END: an end found in view with the sound running and Rings as it comes (Once) rings its bowl; signalled by the shell then, no bowl is left ringing',
+    out.found = res('END: an end found in view with the sound running and When time is up as it comes (Once) rings its bowl; signalled by the shell then, no bowl is left ringing',
       a.state === 'done' && a.ctx === 'running' && a.asked === 1 && a.ringing === 1 && a.rings === null && took === true && b.ringing === 0 && b.state === 'done' && t.errors.length === 0,
       j(a) + ', the call gave ' + took + ', then ' + j(b) + ' ' + t.errors.join(' | '));
   } finally { await t.close(); }
@@ -629,9 +629,19 @@ async function endAhead(env, routes) {
 
 /* ---------------------------------------------------------------------------------------------- */
 /* CALLS: what the shell calls */
+/** The browser's light or dark setting as the test sets it (window.__light), and no event when it turns: a phone's may not reach a sleeping page. */
+function silentScheme(a) {
+  (window.__shellInit = SHELL_INIT)(a);
+  var real = window.matchMedia.bind(window);
+  window.__light = false;
+  window.matchMedia = function (q) {
+    if (q !== '(prefers-color-scheme: light)') return real(q);
+    return { get matches() { return window.__light; }, addEventListener: function () {}, addListener: function () {} };
+  };
+}
 async function callsCase(env, routes, c) {
-  var st = {}; st[KEY] = { background: 'hours' };
-  var t = await env.open(opts({ routes: routes }, { storage: st })), out = {};
+  var st = {}; st[KEY] = { background: 'system' };
+  var t = await env.open(opts({ routes: routes }, { storage: st, init: new Function('a', silentScheme.toString().replace('SHELL_INIT', '(' + shellInit + ')') + '\nsilentScheme(a);') })), out = {};
   try {
     await sleep(600);
     await t.eval(function () {
@@ -665,16 +675,16 @@ async function callsCase(env, routes, c) {
     await sleep(500);
     var b0 = await t.eval(function () { return { ctx: window.Hourglass.audio.ctx.state, reset: window.__calls.reset }; });
     var b = await turn(t, function () {
-      // (Daytime: the hour is moved to the other look's, as if it had passed while the app was away)
+      // (Match phone: the phone's setting turned while the app was away, and no event said so)
       var was = document.documentElement.getAttribute('data-look') === 'light';
-      Date.prototype.getHours = function () { return was ? 23 : 12; };
+      window.__light = !was;
       var r = window.Hourglass.shell.cameBack();
       return { r: r, reset: window.__calls.reset, was: was, light: document.documentElement.getAttribute('data-look') === 'light' };
     });
     var ran = await until(t, function () { return window.Hourglass.audio.ctx.state === 'running'; }, null, 3000);
     out.back = res('CALLS: cameBack() does what the page does when it is shown again, where the browser\'s own event did not come: the clock\'s return (the sensors\' history dropped, once)',
       b.got.r === true && b.got.reset === b0.reset + 1, 'motion.reset ' + b0.reset + ' -> ' + b.got.reset);
-    out.look = res('CALLS: ... Daytime\'s look looked at again in that turn (the hour had passed: the other look, and the shell told it)',
+    out.look = res('CALLS: ... Match phone\'s look looked at again in that turn (the phone\'s setting had turned, with no event: the other look, and the shell told it once)',
       b.got.light === !b.got.was && of(b.told, 'look').length === 1 && of(b.told, 'look')[0].m.look === (b.got.was ? 'dark' : 'light'),
       'light ' + b.got.was + ' -> ' + b.got.light + ', told ' + j(of(b.told, 'look').map(function (x) { return x.m.look; })));
     out.sound = res('CALLS: ... and the sound brought back: its context, stopped while the page was away and still stopped in view, runs again',
@@ -836,7 +846,8 @@ async function reloadCase(env, routes) {
     var a = await t.eval(function (key) {
       document.getElementById('opt-ends').click();                                        // told at once
       var first = localStorage.getItem(key), n0 = JSON.parse(sessionStorage.getItem('__kept')).length;
-      document.querySelector('#grains [data-grain="1"]').click();                         // saved within the second, and the page loads itself again
+      document.querySelector('#shapes [data-shape="delta"]').click();                     // (only looked at: nothing saved)
+      document.getElementById('shape-use').click();                                       // saved within the second, and the page loads itself again
       return { first: first, second: localStorage.getItem(key), n0: n0, n1: JSON.parse(sessionStorage.getItem('__kept')).length };
     }, KEY);
     var came = await until(t, function () { return sessionStorage.getItem('__loads') === '2' && !!window.Hourglass; }, null, 8000);
@@ -845,9 +856,9 @@ async function reloadCase(env, routes) {
     var old = kept.filter(function (k) { return k[0] === 1; }).map(function (k) { return k[1]; }), hid = old.indexOf('pagehide'), next = kept.filter(function (k) { return k[0] === 2; });
     var told = old.map(function (x, i) { return x === a.second ? i : -1; }).filter(function (i) { return i >= 0; });
     var says = 'loaded again ' + came + '; in the tap\'s turn ' + (a.n1 - a.n0) + '; told at ' + j(told) + ' of ' + old.length + ', pagehide at ' + hid + '; the new page told ' + next.length;
-    out.held = res('RELOAD: a setting saved within a second of another, by the tap that makes the page load itself again (another Grain): the text held back is told in that turn, before the page hides, and exactly once; and it is the text the new page starts from',
-      came && a.first !== a.second && JSON.parse(a.second).grain === 1 && old[a.n0 - 1] === a.first && a.n1 === a.n0 + 1 && hid > 0 && told.length === 1 && told[0] < hid &&
-      next.length > 0 && next[0][1] !== 'pagehide' && JSON.parse(next[0][1]).grain === 1 && t.errors.length === 0,
+    out.held = res('RELOAD: a setting saved within a second of another, by the tap that makes the page load itself again (another shape used): the text held back is told in that turn, before the page hides, and exactly once; and it is the text the new page starts from',
+      came && a.first !== a.second && JSON.parse(a.first).shape !== 'delta' && JSON.parse(a.second).shape === 'delta' && old[a.n0 - 1] === a.first && a.n1 === a.n0 + 1 && hid > 0 && told.length === 1 && told[0] < hid &&
+      next.length > 0 && next[0][1] !== 'pagehide' && JSON.parse(next[0][1]).shape === 'delta' && t.errors.length === 0,
       says + ' ' + t.errors.join(' | '));
   } finally { await t.close(); }
   return out;
@@ -1000,7 +1011,7 @@ var CONTROLS = {
     { name: 'whose calls do less (wentAway nothing, cameBack neither the return, the look nor the sound, interruptionEnded nothing, quickAction a glass that runs on and takes any number)',
       checks: ['away', 'back', 'look', 'sound', 'interruption', 'quick', 'refused'], route: fault('app.js', [
         ['  function wentAway() { comeOrGo(true); return true; }\n', '  function wentAway() { return true; }\n'],
-        ['    comeOrGo(false);\n    if (settings.background === \'hours\') showLook();\n    awareStep(false);                                  // (This month: the day may have changed)\n    audio._recover();\n    return true;\n', '    return true;\n'],
+        ['    comeOrGo(false);\n    if (settings.background === \'system\') showLook();\n    awareStep(false);                                  // (This month: the day may have changed)\n    audio._recover();\n    return true;\n', '    return true;\n'],
         ['  function interruptionEnded() { audio._recover(); return true; }\n', '  function interruptionEnded() { return true; }\n'],
         ['    if (typeof ms !== \'number\' || !(ms >= 10000 && ms <= 5999000)) return false;\n', '    if (typeof ms !== \'number\') return false;\n'],
         ['    setDuration(ms, 0, 1, false);\n', '    setDuration(ms, 0, 1);\n']]) },

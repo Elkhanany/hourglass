@@ -82,8 +82,11 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   fail); it needs `origin/main` (`HOURGLASS_MAIN=<ref>` names another). `check-harness`: the test guards
   themselves: `tools/test/lib/paths.js` reads the page's scripts from
   `index.html`, a suite that still reads one `physics.js` fails at once, the
-  browser harness refuses a tree that lacks a script the page loads, naming
-  it, `run-all.js` fails when its filter matches no suite, with `--log` it
+  browser harness refuses a tree that lacks a script the page loads, naming it,
+  no suite types how many rows Tune has (the number is `ROWS` of `lib/tune.js`,
+  and the suites that compare with it are named in the steps for a new setting,
+  [Engines](engines.md#adding-a-sand-a-glass-shape-a-sound-or-a-setting)),
+  `run-all.js` fails when its filter matches no suite, with `--log` it
   writes the run down (on a made-up folder of suites that is a git checkout
   of its own: the command, the commit and that the tree is clean, its own
   log aside, also where the log is in a folder new to the checkout, and a
@@ -263,7 +266,11 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
     SpringBoard, answers it with Allow, and says in a `HOURGLASS-PROBE` line
     what it found. In the job the question must come, and not before the tap:
     the job says that its simulator is new ([The iOS app](ios.md)). Anywhere
-    else the test passes without the question too.
+    else the test passes without the question too. At its end it opens Tune,
+    its Settings tab and About, and says in a line of the same kind which sand
+    the colophon there names ("Real sand" or "the classic sand"; "not told" is
+    a way in that no longer finds the sentence). That line fails nothing: it
+    is to be read in the job's log.
 - `node tools/render-bowl.js` renders the bowl's sound files for the store
   app, and with `--check` compares a new rendering with the files there. It
   needs Chromium, and writes nothing with `--check`.
@@ -342,16 +349,18 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   come up with them and every other value as saved; each value of their
   range kept, 28 out of it or of the wrong type and a name every object has
   as the rings the default; seven stores with one thing wrong in them found
-  out); the version steps (Real sand on, once, for a save from before version 2,
-  and once more for one from before version 3: a save of 1.21.1 with the old
+  out); the version steps (Real sand on, once, for a save from before version
+  2, and once more for one from before version 3: a save of 1.21.1 with the old
   switch off opens on Real sand; set off after that, it stays off; a store
-  without version 3's step is found out, and the 500 launches hold it as a
-  third difference made on purpose, the version 3 for 2); a
+  without version 3's step is found out, and the 500 launches hold the version
+  as a third difference made on purpose, today's 4 for 2, and as a fourth, from
+  1.28.0, a grain of 1 or 2 that comes up and is saved 0; version 4's step,
+  1.28.0: the background's and Surround's below); a
   record's `from` and the steps' order, on a made-up store, and an example
   for every `from` the app has, which must come up with something other
-  than the default; the Time tab's two records (`quick` then `endsAt`,
+  than the default; the Settings tab's two records (`quick` then `endsAt`,
   right after the Sound tab's five, "1,5,10,15,30,60" and
-  false by default, followed only by the background, the sand's light, Headphones' two records and 1.25.0's three): saves of
+  false by default, right before the background): saves of
   1.13.0, 1.10.0 and 1.15.0 come up with both defaults and every other
   setting as they give them, good sets of six (two the same, all 99) are
   kept, and eighteen bad ones (five or seven counts, a nought, 100, a
@@ -359,25 +368,31 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   whole, and are saved so (a store that keeps any string, one that keeps a
   set with bad counts in it, one with the two the other way round, one
   whose switch is on by default and one with the two before the Sound tab's
-  five must fail); the sand's light (`sandLight`, the 45th record, right
-  after the background, 'sunlit' by default: saves of 1.13.0, 1.10.0 and
-  1.20.0 come up sunlit with every other setting as they give them, 'soft'
-  is kept, eight other values are sunlit and saved so; a store that keeps
-  any value, one that is soft by default and one with it before the
-  background must fail); `spatial` (Headphones on: Around or Drift), the
-  46th record, right after the sand's light and before only `spatialDrift`
-  and 1.25.0's three: off by default and for saves of 1.13.0, 1.10.0, 1.20.0
-  and 1.22.1, on and off kept, anything else off and saved so (a store with
-  it on by default, one with it before the background, one with it before
-  the sand's light and one without it must fail); `spatialDrift` (Drift
-  rather than Around), the 47th record, right after `spatial` and before
-  only 1.25.0's three: on by default, with no version step, so saves of
-  1.13.0, 1.10.0, 1.22.1 and 1.23.0 (the stage on, and off) come up with it
-  on and every other setting as they give them (a save of 1.23.0 with the
-  stage on shows Drift), on and off kept, seven other values (a word, a
-  number, null, an array, an object) on and saved so (a store with it off by
-  default, one with it before `spatial`, one without it and one whose record
-  is not a boolean must fail); the three records of 1.25.0 after it, in
+  five must fail); the background (the 44th record: dark, light and system
+  kept; 'hours', Daytime to 1.27.0, is 'system' with its note due in a save of
+  version 2, of version 3 and of none, and in a version-4 save, which no
+  release writes, dark; a store without the step, where Daytime comes up dark
+  in silence, and one whose step forgets the note must fail); the sand's light
+  (`sandLight`, the 45th record, right after the background, 'sunlit' by
+  default: saves of 1.13.0, 1.10.0 and 1.20.0 come up sunlit with every other
+  setting as they give them, and from 1.28.0 'soft' comes up and is saved
+  sunlit too, as eight other values are; a store that still takes soft, one
+  that keeps any value, one that is soft by default and one with it before the
+  background must fail); `spatial` (Surround for headphones on), the 46th
+  record, right after the sand's light: off by default and for saves of 1.13.0,
+  1.10.0, 1.20.0 and 1.22.1, on and off kept, anything else off and saved so (a
+  store with it on by default, one with it before the background, one with it
+  before the sand's light and one without it must fail); `spatialDrift` (the
+  water moves), the 47th record, right after `spatial`: on by default, so saves
+  of 1.13.0, 1.10.0, 1.22.1 and 1.23.0 (the stage on, and off) come up with it
+  on and every other setting as they give them, on and off kept with the stage
+  on or in a version-4 save, seven other values (a word, a number, null, an
+  array, an object) on and saved so; from 1.28.0 there is a step for it, so
+  that a save from before version 4 with the stage off comes up with it on (a
+  store with it off by default, one with it before `spatial`, one without it,
+  one whose record is not a boolean, one without the step's line and one whose
+  step does not ask whether the stage is off must fail); the three records of
+  1.25.0 after it, in
   their order, each with stores that have one thing wrong and must fail:
   `longMs` (the long break, the 48th: 0 by default and for a save from
   before it, whole minutes from 1 to 60 kept, anything else 0, and none
@@ -385,8 +400,8 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   rest, the 49th: 'soft' by default and for a save from before it, 'birds'
   kept, anything else 'soft' and saved so) and `pattern` (the 50th:
   nothing by default, each of the nine ids kept, anything else nothing,
-  among them a name in another case, the row's own name and a name every
-  object has; a `?t=` ends it); `hintTips` (the first launch's tips were
+  among them a name in another case, the row's own name and a name every object
+  has; a `?t=` ends it); `hintTips` (the first launch's tips were
   shown, the 51st: false with nothing saved, and still false at
   the launch after that first save; true, and saved so, for a save of
   1.13.0, 1.10.0 and 1.25.0, an empty one and one of the version alone,
@@ -394,13 +409,27 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   no boolean false; a store whose record has no `from`, one with the tips
   shown by default, one with the record before the pattern and one that
   takes only a save with a version for someone who knows the app must
-  fail); `aware` (the awareness theme's card, the 52nd and last: 'none' by
+  fail); `aware` (the awareness theme's card, the 52nd: 'none' by
   default and for a save from before it, 'month' and the ten ids kept, the
   person's own sand and finish as saved under each, anything else 'none'; a
-  store that writes a theme over them must fail);
+  store that writes a theme over them must fail); the two notes said once
+  (1.28.0: `hintMatch` then `hintAwake`, the 53rd and 54th and last; the first
+  said and the second not, by default and for a save from before them, each
+  kept as saved; the two swapped must fail); BACK AND FORTH, the way back to an
+  older release: a save of 1.27.0 with everything changed is opened by this
+  store, again, by 1.27.0's own store (read from git, `base.REV_127`) and by
+  this one, over one storage, and everything 1.27.0 can show is as it was (the
+  screen left to go dark, no frame with its finish kept, a 10-minute fade,
+  Around, no bowl with its rings, a bowl at 0, Birds, the Time tab) but Soft,
+  the finer grain and Daytime, named one by one with what each comes back as (a
+  store that writes the screen's switch on, and one that drops `spatialDrift`,
+  must fail); OFF WITH AN OLD AROUND, the four pairs of `spatial` and
+  `spatialDrift` through off, on, a relaunch and a visit to 1.27.0 (a store
+  without the step's line leaves one pair still, and only that one);
   the names (every `settings.…` in `app.js` is a record,
-  every record but the version is named there, none is read by a computed
-  name); `bindSwitch` (the loaded value shown as it binds; then set, save
+  every record but the version is named there, or is on a short list of those
+  kept for an older release, `keepAwake`; none is read by a computed name);
+  `bindSwitch` (the loaded value shown as it binds; then set, save
   and the callback inside the event); `onsave` (null until it is set; then
   told once of each save that was written, with the text written, and of
   none that wrote nothing: a storage that refused, one that cannot be
@@ -421,17 +450,18 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   glass shapes among them; the suite's check "the controls driven are the
   kept trace's" says how many)
   saves, calls and buzzes in its own tap, and what follows it (what the cross-fade sets, the answer to
-  the motion question, the boot after the reload a grain makes); a copy of
-  `app.js` whose completion bowl saves after it has told the sound engine,
+  the motion question, the boot after the reload a used shape makes); a copy of
+  `app.js` whose When time is up saves after it has told the sound engine,
   and whose Haptics switch has lost its buzz, must fail at those. Every
   switch, choice and slider of Tune's sheet must be one the trace drives
-  (`DRIVE` in `tools/test/lib/trace.js`), so a control added to Tune and not
-  to the driver fails instead of going untraced; a copy of the page with one
-  switch more must be found out. A button of Tune that sets nothing is one
-  of them: the version line, which opens the sand engine's view, and the two
-  links under it at the foot of the Sand tab, to the About sheet and to "How
-  it works", each have two lines, the tap and the close button of the sheet
-  it opens. Each control is tapped on a page at rest:
+  (`DRIVE` in `tools/test/lib/trace.js`), so a control added to Tune and not to
+  the driver fails instead of going untraced; a copy of the page with one
+  switch more must be found out. A button of Tune that sets nothing is one of
+  them: the row that unfolds Balance, and the ways to How it works, to the
+  About sheet and, from there, to the sand engine's view, each with the tap and
+  the close button of the sheet it opens. Once in the walk Tune is closed and
+  opened again by a control, which the suite asks for. Each control is tapped
+  on a page at rest:
   no fade of the glass, no sweep, swap or new grain, and no change of look
   still fading (`html.look-fade`). A tap that finds the look before's fade
   not yet drawn a frame (a frame very late, under load) is a change back
@@ -581,10 +611,30 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   changed. Both were made again for release 1.27.0, the awareness themes: the
   key `aware`, 'none', at the end of every full save; and in the Tune trace 34
   new entries, the twelve cards, the ten awareness sands, the ten awareness
-  frames and the two rows that unfold those. No other entry changed. A
-  traced page is at
-  noon (the recorder sets the hour of `new Date()`, and the day, 5 October), so Daytime traces the
-  same at any hour of the run.
+  frames and the two rows that unfold those. No other entry changed. Both were
+  made again for release 1.28.0, fewer switches, stage by stage, each time from
+  the tree of that stage. First the settings' version 4 and Match phone: in
+  every save `v` 4 for 3 and the keys `hintMatch` (true) and `hintAwake`
+  (false) at the end; in the Tune trace "background: device" is "background:
+  match phone" with the same events, and Daytime and the two lines of Keep
+  screen awake are gone. Then the sand's one light and one grain: in the boot
+  trace the two boots whose saves hold a finer grain no longer call
+  `Sim.setPace`, build the Sim at scale 1.08 (1.53 and 2.16 before), fill it
+  with the classic glass's count and save `grain` 0; in the Tune trace the
+  three grains and the two lights are gone, and "Tune closed", which sets
+  nothing, stands after the shapes. Then the end of the glass: the completion
+  bowl's two lines and the three Rings gave way to six (Balance unfolded,
+  Silent, Once after it, Until a tap, the bowl's level at 0, and 3 times, which
+  gives the level back). Then the fade's three lengths went and Headphones'
+  three steps became Surround on and off: on saves the switch alone, then tells
+  the engine `setDrift` and `setSpatial` with the arrival. Then the frame: off
+  and on became None, and Walnut from None. Then the Settings tab: How it
+  works, About, the sand engine's view opened from About and About given back.
+  Last the name at the top, which opens Tune at the sands where it stepped to
+  the next one, and a sand chosen before the reset link, so that its save still
+  has a sand to put back. Every other entry is as it was. A traced page is on 5
+  October (the recorder sets the day of `new Date()`), so that the awareness
+  themes trace the same on any day; to 1.27.0 it was at noon too, for Daytime.
   The two traces use three ports: the suite's own and the next two.
 - `sim-*`: the simulation, in Node. `sim-identity` runs it side by side with
   the version before motion (f446085, read from git) and checks that, with
@@ -632,7 +682,7 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   Node; cracks, their glint, kintsugi and the spill in the real app; and,
   with no cracks, the picture against f446085, pixel for pixel (a Renderer
   as it comes draws the sand Soft, so that comparison is Soft's).
-  `render-unit` also holds the sunlit sand (Tune's Light), in Node (and its
+  `render-unit` also holds the sunlit sand, in Node (and its
   frame of a swap: in the app's own order, the sand drawn before the glass,
   the lit flank stays on the screen's left in the frame the lattice is
   turned end for end, when `drawSand` is given the glass's angle of that
@@ -751,7 +801,7 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   engine of d16fdcd (`HOURGLASS_SOUND_BASE` names another), at 50 the law
   (50/100)^1.5 with the compressor and the clipper made plain, at 0 the sand
   silent while the bowl and an ambience play as they do with no sand; the
-  Bowl level at 50 is the bowl as it was, at 100 with Sound at 100 its peak
+  Bowl level at 50 is the bowl as it was, at 100 with Volume at 100 its peak
   printed and nothing into the clipper's end, at 0 silent; each with its
   control (a gain of 0.99, a level heard as its plain value, the base engine,
   a bowl or an ambience routed through the sand's gain, a bowl 30 dB over the top, a
@@ -831,7 +881,9 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   one that never tells the engine, one that tells it whenever the glass is
   set running, one that takes every start from paused for a resume.
 - `audio-spatial`: the stage (`setSpatial` and `setDrift`, Tune's
-  *Headphones: Off, Around or Drift*; Off as the app comes), offline renders
+  *Surround for headphones*, off as the app comes; its two steps, Around, which
+  stands still, and Drift, whose water moves, are the engine's own, and the app
+  picks one), offline renders
   as `audio-levels` makes them, fed frame by frame as `app.js` feeds the
   engine. A scene is on Drift unless it is given `drift: false` (Around);
   the sand is the same on both, the bowl's checks are made on Around, the
@@ -927,7 +979,7 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   drift, soak, switch, hidden, fail, start, cost); `HOURGLASS_SPATIAL_AUDIO=<file>` holds
   another copy of `sound/audio.js` to the suite (a merge being tried).
 - `audio-rest`: the sound of a rest (`setRest`, `setRestSound`,
-  `prepareRest`; Tune's *At rest*), offline renders at 48 kHz fed every
+  `prepareRest`; Tune's *During a rest*), offline renders at 48 kHz fed every
   50 ms as `app.js` feeds the engine. SOFT: outside a rest the ambience is
   9426982's (no rest: the same samples; after one, within 80 dB once 8τ
   have passed), in a rest the dry water glides to -10 dB and a copy
@@ -937,22 +989,21 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   ahead (a hidden page) at its time, ten calls what one makes, and the same
   end said again from a clock a few milliseconds off (the page's against the
   context's) sets nothing again wherever it falls. BIRDS: under
-  8 MB, never on the stage with Headphones on (Around or Drift), fades τ 1.0 s in and
-  0.5 s out then exactly 0, Pause closes their course, the Ambience slider
-  moves them, eleven phrases all different, the first and last 0.1 s of
-  every slot silent (both seams of the loop among them), none made before
-  the engine is ready and any made set playing once it is (84f5fe1's engine
-  as its control). BIRD-GATE: in 450 s never two phrases at once, each where
-  the plan puts it in its slot (within 0.1 s) and the heard slots 2, 3 or 4
-  apart, the gaps from start to start over five minutes no cycle (more than
-  four values, no period of 1 to 8 gaps; its control has every phrase 0.3 s
-  in, as before), the whole order the same again only at 429 s, two renders
-  the same samples. BIRD-LVL: the birds' 50 ms peak 12 ±
-  2 dB under the waters' median long-term level, centroid 1.5 to 6 kHz,
-  nothing above 7 kHz within 30 dB of the peak, the phrases made at
-  22.05 kHz and at 44.1 kHz alike within 1 dB below 7 kHz (nothing folded).
-  Every check has a control, a copy of the engine with one change that must
-  fail (`--measure` prints the levels only).
+  8 MB, never on the stage with Surround on (Around or Drift), fades τ 1.0 s
+  in and 0.5 s out then exactly 0, Pause closes their course, the Ambience
+  slider moves them, eleven phrases all different, the first and last 0.1 s of
+  every slot silent (both seams of the loop among them), none made before the
+  engine is ready and any made set playing once it is (84f5fe1's engine as its
+  control). BIRD-GATE: in 450 s never two phrases at once, each where the plan
+  puts it in its slot (within 0.1 s) and the heard slots 2, 3 or 4 apart, the
+  gaps from start to start over five minutes no cycle (more than four values,
+  no period of 1 to 8 gaps; its control has every phrase 0.3 s in, as before),
+  the whole order the same again only at 429 s, two renders the same samples.
+  BIRD-LVL: the birds' 50 ms peak 12 ± 2 dB under the waters' median long-term
+  level, centroid 1.5 to 6 kHz, nothing above 7 kHz within 30 dB of the peak,
+  the phrases made at 22.05 kHz and at 44.1 kHz alike within 1 dB below 7 kHz
+  (nothing folded). Every check has a control, a copy of the engine with one
+  change that must fail (`--measure` prints the levels only).
 - `app-*`: the app's own acceptance tests (permission, gestures, motion,
   re-timing, session, the existing flow), on the app as it ships
   (`app-motion` also has the classic sand heard before the start: nothing at
@@ -1028,22 +1079,36 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   in a save of the version whose step leaves it alone) merged under what
   the suite seeds itself (`lib/seed.js`, in the harness and in the suites
   that open the app on their own: `render-app`, `audio-api` and
-  `lib/replay-iphone.js`): the suites measure the classic sand, as before. A
-  page seeds `realSand: true` to have Real sand, or `rawStorage` for exactly
+  `lib/replay-iphone.js`): the suites measure the classic sand, as before.
+  (Version 3 on purpose, though the store is at 4: each page then runs the last
+  step once, as an upgraded person's does.) A page seeds `realSand: true` to
+  have Real sand, or `rawStorage` for exactly
   what it gives (`{}`: a first launch). A page with a save, which is every
   page but those, is shown no tip of the first launch: a save without
   `hintTips` has had them (the record's `from`). A first launch is, as on a
   phone: its tips come 1.2 s after the app has opened, take no tap, put
   their words into `#toast` without showing it, and save `hintTips` once
-  (`app-firstrun` holds all that; a suite that opens a first launch and
-  watches the toast's words, or the save, sees them). `app-upgrade` seeds nothing: it runs
+  (`app-firstrun` holds all that; a suite that opens a first launch and watches
+  the toast's words, or the save, sees them). This Chromium also refuses every
+  screen wake lock, at the launch and within a touch alike, so the harness
+  gives each page one that is granted as a phone grants it (refused while the
+  page is hidden, let go when it is), and a page opened with `wakeLock:
+  'refused'` is refused every time; `app-regression` holds both (LOCK). A page
+  a suite opens without the harness keeps the browser's refusal. A control that
+  needs an older `app.js` gets it over today's page through `lib/oldapp.js`
+  (`serveOld(env, rev, change)`), which puts a few lines in front of the old
+  script: for every id that commit's page had and today's has not, an empty
+  hidden element of the same tag and type. Without them the old script would
+  throw at an element that is gone, and the control would fail for a wrong
+  reason. Today's `app.js` is never served over an old `index.html` in a
+  control: it would not start. `app-upgrade` seeds nothing: it runs
   the app as an iPhone would after the update, Real sand on. `app-session`
   ends with the app's shortcut: `./?t=300` over a saved session of a running
   5-minute glass is a new glass, after a plain launch has picked that glass
-  up (the control); then, launched at `./?t=300`, a running glass is kept
-  with its time through the browser's reload and the app's own for "Use this
-  shape" and Grain, and so is a duration picked after the launch (the
-  control: a copy of `app.js` that leaves `?t=` in the address loses all
+  up (the control); then, launched at `./?t=300`, a running glass is kept with
+  its time through the browser's reload and the app's own for a shape used,
+  looked at first or among others, and so is a duration picked after the launch
+  (the control: a copy of `app.js` that leaves `?t=` in the address loses all
   four; Real sand's switch, whose reload was a fifth, went in 1.22.0). The
   crack's pixels are compared in the page, the patch before a reload kept
   in its `sessionStorage`. `app-breath` covers breathing pace: the Tune row and what is
@@ -1136,19 +1201,27 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   sequence's last rest: the dry water never comes back above where it was
   at the end, Softer and Birds, shown and hidden, a long break, and past the
   moment the rest's sound ends; the next Start or a reset puts the rest's
-  gains back at exactly 0) and BIRDS (Tune's *At rest*, nothing made at a
+  gains back at exactly 0) and BIRDS (Tune's *During a rest*, nothing made at a
   launch, made at a Start, let go with Softer; a running sequence found at a
   launch makes no birds before a touch and plays them in its rest after one,
-  heard above 1.5 kHz; Birds pressed in Tune heard for about 8 s, the water
-  as it was, then let go with a plain glass, and Softer ends it; with no
-  water the Ambience level row is there with Birds). SOFT's checks in a
+  heard above 1.5 kHz; Birds pressed in Tune, on a glass with a rest, heard for
+  about 8 s, the water as it was, then silent and kept for the rest, let go by
+  a quick duration, which takes the rest away, and Softer ends it; with no
+  water the Ambience level is there with Birds on a glass with a rest, and gone
+  after a duration without one). SOFT's checks in a
   work and in the next one have controls of their own (the frame saying a
   rest all through, the gains left on their asymptote); the next one is read
   at 8.5τ by the context's clock, since past 10τ Chromium puts a setTarget on
   its target by itself and that control could not fail.
-  Every check there has a control that must fail: 9426982's `app.js`
-  served in place of the tree's, or a fault put into it (`--nocontrol`
-  skips them). The same suite holds the Patterns pill, each case with its
+  Every check there has a control that must fail: 9426982's `app.js` served in
+  place of the tree's (through `lib/oldapp.js`), or a fault put into it
+  (`--nocontrol` skips them); each case watches the pages its controls open and
+  asks that the app started in all of them, for a control whose app never
+  starts fails everything and proves nothing. OLD APP (`--only oldapp`) holds
+  that watch and `lib/oldapp.js`: on a page without four elements the old
+  scripts take, each starts, and on one without the bowl's old switch alone it
+  throws where the lines in front are left out. The same suite holds the
+  Patterns pill, each case with its
   controls: FIT (the bar of six pills, Patterns and Custom whole, with no
   scroll, from 320 to 1280 px in both looks), PILL (its place after the
   quick pills and Custom, outside their group; its name, and its ring and
@@ -1220,12 +1293,12 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   adapter, reading its state and the reason given with it from the report
   (`Hourglass.realSandReport()`, what `?debug=sand` copies), since nothing
   in Tune says them (the sand engine's view does, and VIEW, below, reads
-  it): in every case nothing follows the Sand tab's
-  colophon but the version line, whatever it might be called or say
-  (`stubs/page-init.js` lists what is there, `__sandFoot`; the two ways out
-  of the tab, the buttons "About and licences" and "How it works" under the
-  version line, say nothing of which sand runs and are passed by while each
-  is that button with those words and no other), and the old
+  it): in every case nothing stands beside the colophon but the version line,
+  whatever it might be called or say
+  (`stubs/page-init.js` lists what is there, `__sandFoot`; from 1.28.0 the
+  colophon and the version line are the first block of the About sheet, and the
+  Sand tab ends with Layered sand's row: both places are looked at), and the
+  old
   line's ids and words are nowhere in the tab (until 1.22.1 the line
   `#fallback-line` said the sand was drawn without the graphics chip while
   the classic sand stood in, with "Copy a report" after a failure; the
@@ -1235,10 +1308,10 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   1.22.0, whose page has the line; a copy that adds a quiet line of other
   words after the version line fails OFF's two, as the checks that looked
   only for the old ids and words did not):
-  Tune offers no choice of sand (no row, switch or note for it, 17 rows,
-  the colophon followed by the version line); the hidden switch off, nothing
-  under `realsand/` is requested, nothing is said, and Grain and Real
-  motion's crack sentence are shown; on with the real engine, it finds no
+  Tune offers no choice of sand (no row, switch or note for it, `ROWS` rows and
+  no more); the hidden switch off, nothing
+  under `realsand/` is requested, nothing is said, and Real motion's crack
+  sentence is shown; on with the real engine, it finds no
   adapter ("na", "Needs WebGPU (iOS 26 or later)"), the setting stays on and
   the browser's user agent is kept; with nothing saved (a first launch), the
   engine is loaded once, the next launch loads nothing, and another user
@@ -1246,7 +1319,9 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   hidden meanwhile keeps nothing; a failure to start says why in the report
   alone, and while Real sand runs nothing shows either; a save without a
   version or of version 1 comes up on, once, so does a save of 1.21.1
-  (version 2) with Real sand off, and a version-3 save that is off stays off; a new engine build forgets three
+  (version 2) with Real sand off, and a version-3 save that is off stays off
+  (and a save with Soft and Fine comes up sunlit and in the classic grain); a
+  new engine build forgets three
   failed starts and a kept user agent; the dark opening waits for the GPU
   sand's first frame (not on a reload marked `hourglass.openNow`); the
   watchdog: the GPU stopping while the glass runs in view gives the CPU sand
@@ -1265,7 +1340,7 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   stream's flow from the grains released, landings after their fall, events
   in range, poured sand landing in the top bulb, and of the bed, in a glass
   that is not moved, nothing: no thumps, slams or slides, no landing buzz;
-  and the sound's stage, Headphones (Around or Drift), fed from the GPU sand as from
+  and the sound's stage, Surround for headphones, fed from the GPU sand as from
   the classic every frame: the turn, the upper bulb's share, the slide's
   bulb, `flat`, the rush and the leak in the glass, and each landing in the
   glass's own frame, the place heard turned back; 1.22.1's tree, run with
@@ -1307,11 +1382,11 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   toast, rebuilt after 30 s, the session's rule from 1.23.1), and a second time within 10 minutes (the CPU
   sand for the session, nothing counted), lost just after the engine adopted
   the sand or just after a rebuild handed it back (never handed to the lost
-  engine), and a rebuild that finds no device; the Sand tab's colophon with
-  Tune left open as the sand changes hands (`colophon`, 1.22.1: through a
+  engine), and a rebuild that finds no device; the colophon with About left
+  open as the sand changes hands (`colophon`, 1.22.1: through a
   slow start's takeover, a loss and the rebuild it gives the count of the
-  sand that runs, and "on the graphics chip" only while Real sand runs; a
-  copy whose handover does not write it keeps what it said as Tune opened);
+  sand that runs, and "on the graphics chip" only while Real sand runs; a copy
+  whose handover does not write it keeps what it said as the sheet opened);
   the phone's motion never
   starting a glass (`waits`: on the mock chip with the motion stub, after
   Reset the phone turned over and back three times: the glass waits each
@@ -1324,8 +1399,8 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   `stateAfterSwap()` as it was, where the same turns end the glass and then
   run it); points stuck above after a
   sequence ended while hidden (moved by the residue rule); the GPU sand
-  asleep drawn again after a theme, a turn of the screen and the Frame
-  switch; the handover held until a Flip is over; and a glass that does not
+  asleep drawn again after a theme, a turn of the screen and the frame None;
+  the handover held until a Flip is over; and a glass that does not
   crack: the drop that cracks the CPU sand's glass (its control) only thumps
   and clacks, quick knocks crack
   nothing, a crack from before stays, leaks nothing and mends, Reset makes
@@ -1336,11 +1411,10 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   `?debug=sand`: its report is the one the sand engine's view copies). Its
   VIEW case (`--only view`) holds the sand engine's view, the sheet that the
   version line opens: the line is a button, underlined, its words unchanged,
-  named for a screen reader by them and "Sand engine", and still the only
-  thing after the colophon but the ways to the About sheet and to "How it
-  works"; the view takes
-  Tune's place and gives it back on the Sand tab where it was, the focus on
-  the version line. It says which sand runs and why in eight states: on (the
+  named for a screen reader by them and "Sand engine"; the view takes the About
+  sheet's place and gives it back scrolled where it was, the focus on the
+  version line, and About then gives Tune back. It says which sand runs and why
+  in eight states: on (the
   mock engine taken over), na (the real engine, which finds no adapter
   here), failed (the mock engine's self-test), gaveup (three failed
   starts saved with this engine build, nothing asked for), starting (an
@@ -1366,24 +1440,26 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   (a shell that serves `.mjs` files under the wrong content type) for three
   launches, "failed", "failed", "gaveup"; the fourth asks for nothing and
   the view says so; once the module is served, "Try again" brings Real sand
-  back, and Tune's colophon says "on the graphics chip". The controls are
+  back, and the colophon says "on the graphics chip". The controls are
   copies of `app.js` with one thing undone: the version line left a plain
   line; a view that says of every state what it says of "off"; one that
   never offers "Try again" and one that always does; one whose figures,
   telling, copying and sound are left out; one that lets the focus fall,
   one that looks for no connection and one that keeps no session; and a "Try
   again" that forgets nothing, under which the page loads again, three failed
-  starts are still counted and Real sand never comes back. Its LIGHT case
-  holds that Tune's Light and the look reach Real sand, with the real adapter
-  and the app's own Renderer on the mock chip: at the handover the engine is
-  told the saved light and the look shown, and its frames are drawn with that
-  look's constants and the room's key; a change of look is told on the
-  frames of the fade, with shares between the looks that never go back, and
-  ends on exactly the light look's; the row's Soft takes the light out of
-  the engine's frames and the classic sand's, Sunlit puts it back; with a
-  slow start, the look and the row changed while the engine is not ready
-  break nothing, and the engine takes over with what they are by then. Its
-  control is an app that never tells the engine, which stays soft.
+  starts are still counted and Real sand never comes back. Its LIGHT case holds
+  that the sand's light and the look reach Real sand, with the real adapter and
+  the app's own Renderer on the mock chip: at the handover the engine is told
+  the sunlit light and the look shown, and its frames are drawn with that
+  look's constants and the room's key; a change of look is told on the frames
+  of the fade, with shares between the looks that never go back, and ends on
+  exactly the light look's; the engine told Soft (by the test, for no row asks
+  for it from 1.28.0) takes the light out of its frames and the classic sand's,
+  and Sunlit puts it back; with a slow start over a save with Soft, the look
+  changed while the engine is not ready breaks nothing, and the engine takes
+  over sunlit and in the look of then (control: an app that hands over the dark
+  look's light). Its other control is an app that never tells the engine, which
+  stays soft.
   Its GONE case (1.23.1) holds a lost graphics device and the session's rule
   for new ones. The device lost with reason `destroyed` and no message (what
   a browser tells when its graphics process was ended) while the glass
@@ -1419,7 +1495,7 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   Chromium with the service worker on, the app served from a scratch copy
   swapped under the same address, and offline meaning the server stopped:
   `origin/main` installed, then this tree, two launches with a connection
-  and one offline (no error, no 504, one cache, and Tune's version line
+  and one offline (no error, no 504, one cache, and the version line
   "Version X.Y.Z" with nothing after it), then a newer release installed
   while the page is open (the line says the update is ready); a deploy
   that lands while an install is downloading (no copy of two releases is
@@ -1436,8 +1512,12 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   connection", and the next launch runs this tree; its control is this tree
   with the online words taken out); the same for 1.18.0 (f7671de), whose
   page loads the settings store but whose renderer has none of the light
-  look's parts (`missingParts()` names them: the same words, nothing built,
-  no error; its control, this tree without that look, throws); a lab
+  look's parts (`missingParts()` names them: the same words, nothing built, no
+  error; its control, this tree without that look, throws); and for 1.27.0
+  (`base.REV_127` of `lib/base.js`, the release before Tune lost its switches),
+  whose page and store have not what this script takes (`missingParts()` asks
+  for a store of version 4 or later; its control, a copy that does not ask,
+  throws nothing: it builds over the old page and says nothing); a lab
   page that meets another build (the app's cache stays whole); and an update
   that never finishes over a copy installed before the snapshot worker
   (13a9772's worker fetches each file it answers into its copy, so offline
@@ -1458,50 +1538,82 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   page's accent the sand's own (the same as before but for Volcanic Black's
   and Lapis Lazuli's, new in 1.20.1), saved
   as that sand over its own finish, and every other setting as it was,
-  online and offline (what the app keeps of its Real sand engine aside); a
-  copy without the finish's migration is found out. It needs
-  `origin/main`, d6482bd (release 1.13.0), 5911e24 (release 1.10.0),
+  online and offline (what the app keeps of its Real sand engine aside); a copy
+  without the finish's migration is found out. And SAVES 1.27 (`--only "saves
+  1.27"`): 1.27.0, installed, writes a save with what 1.28.0 changed or took
+  out of sight (Daytime, Soft, Finest, the screen left to go dark, no frame,
+  Around, no bowl, a 10-minute fade); then this tree over it: the first frame
+  is in the browser's look, the note on the background is said once, the sand
+  is sunlit and classic, and every other thing is as it was; then 1.27.0 served
+  and installed again: it opens with no error and shows what it can. Its
+  controls are this tree without the version step, which comes up dark and says
+  nothing, and one whose store still takes Soft. It needs `origin/main`,
+  422c49c (release 1.27.0), d6482bd (release 1.13.0), 5911e24 (release 1.10.0),
   f7671de (release 1.18.0) and 13a9772 from git (`HOURGLASS_MAIN=<ref>` names another first release;
   the old saves are always made by those two releases).
-  `app-tune` (`--only spatial`) also covers the Sound tab's last row,
-  Headphones: it stands right after Sound in silent mode, a radiogroup of
-  three built like the Rings (Off, Around, Drift, with its help line), Off
-  as the app comes; a choice saves `spatial` and `spatialDrift` (Off keeps
-  `spatialDrift` as it was) and tells the sound engine `setDrift` then
-  `setSpatial` (the glass's arrival asked for only from Off), whose stage
-  then comes in by itself in the browser's own audio; the arrow keys and
-  Home move along it; a reload comes up on the step saved, and a save of
-  1.23.0 with the stage on shows Drift (the controls: the old switch in the
-  row's place, a row that does not save `spatialDrift`, one that does not
-  tell the engine `setDrift`, one that asks for the arrival on every
-  choice).
-  `app-tune` covers Tune's four tabs: one panel shown and remembered, the
-  Sand tab's Light row (after Grain, Sunlit checked and lit as the app comes,
-  a tap or an arrow key saves it and lights or softens the sand at once, a
-  reload as saved; control: a copy that shows the choice and does not save
-  it; and through a Flip every frame of the classic sand is drawn with the
+  `app-tune` (`--only spatial`) also covers Surround for headphones, the switch
+  above Play in silent mode (rewritten for 1.28.0; to 1.27.0 a row of three,
+  Off, Around and Drift): off as the app comes; it saves `spatial` alone and
+  tells the sound engine `setDrift` then `setSpatial`, the glass's arrival
+  asked for as it goes on, whose stage then comes in and is taken down by
+  itself in the browser's own audio; the line about AirPods is shown, and tied
+  to the switch for a screen reader, only while it is on; a reload comes up as
+  saved; a save of 1.23.0 with the stage on moves, a saved Around stands still,
+  through off and on too, and one left behind an Off moves once it is on; with
+  Reduce Motion the water is told to stand still at the launch, by the switch
+  and as the setting changes, each way, and nothing of it is saved (the
+  controls: the engine not told, an arrival asked for going off, the line left
+  tied, a switch that writes `spatialDrift`, a store without its step and one
+  with another default, a copy that does not ask for Reduce Motion and one that
+  does not follow it). `app-tune` covers Tune's four tabs: one panel shown and
+  remembered, the sand's one light (LIGHT, `--only light`: a save with Soft
+  opens sunlit and is saved so, and the Sand tab has no row for the light or
+  the grain; controls: a store that still takes Soft, a page with the row put
+  back; and through a Flip every frame of the classic sand is drawn with the
   glass's angle of that frame, the swap's too, where a copy that draws it
   without is half a turn off: the control), the
   tab row in one place on every tab, and within a finger's reach on each
   (a tab whose button has left the screen is counted against it, not left
   unmeasured), the sheet's top 44 px under the neck,
   the tabs as a screen reader meets them, the haptic labels on every button
-  at boot, the reset link (what it puts back, the sand and its finish among it,
-  the Sand and Bowl levels, the Rings, the fade before the end and
-  Headphones (Off, with Drift on), each with
-  a control that leaves it as it was, and what it keeps, the custom sand's
-  colour, Sound in silent mode, the six quick durations and Show when it ends
-  among it, with a control that puts silent mode back on and one that puts
-  the quick durations and Show when it ends back; its first tap's
-  question said to a screen reader through a status drawn nowhere), each
+  at boot, the reset link (what it puts back, the sand, the frame and its
+  finish among it, the Sand and Bowl levels, When time is up, the fade before
+  the end, Surround (off, its water moving) and During a rest, seventeen things
+  in all, with controls that leave one as it was, and what it keeps, the
+  custom sand's colour, Play in silent mode, the six quick durations and Show
+  when it ends among it, with a control that puts silent mode back on and one
+  that puts the quick durations and Show when it ends back; its first tap's
+  question said to a screen reader through a status drawn nowhere, still
+  standing after 5 s and given up by another tab, by the Settings tab's own
+  button, by closing Tune and by opening About; a double tap one tap, as the
+  question and as the answer, after which the link asks nothing new, also
+  where the answer holds the page for 0.5 s and the second of two real touches
+  220 ms apart is handled late, by the haptic label of an iPhone too; an
+  answer made 0.4 s or more after the question was drawn and after the last
+  tap refused: two real touches 550 ms apart on a page held up for 0.9 s,
+  before the first is handled or in the frame after it, only ask, and so do
+  three touches 260 ms apart and Enter held down for 0.65 s with its repeats,
+  and the next tap or press answers each; Enter twice, or Space, 0.6 s apart
+  asks and answers; a copy that does not disarm as a tab is shown must
+  fail, one that leaves the tab already shown alone, one that asks again at
+  the second half of an answer, one that takes the time a tap is handled for
+  the time it was made, one that does not ask how long its question has been
+  on the screen, one that counts from when the question was put in the page
+  and one from the frame before it is drawn, one in which a refused tap does
+  not start the 0.4 s again, one that leaves a held key its repeats, one that
+  takes no key, and one that takes a double tap for its answer), each
   tab taking a tap 3 px above and below what is drawn of it (`--only
   target`, at 393 x 852 and 320 x 568, its reach clear of the close button,
   the next tab and the rows), the focus kept in an open sheet by Tab and
   Shift+Tab (`--only focus`, Tune and the custom-duration sheet), every
   radio group one Tab stop with the arrows, Home and End choosing in it and
-  saving what a tap saves (`--only radios`, with a control for each), and the
+  saving what a tap saves, and the groups themselves held to a list of names,
+  eleven of them (`--only radios`, with a control for each), `lib/tune.js`'s
+  own way to what stands in the About sheet, and back to Tune's own controls
+  from there (`--only reach`), and the
   "more below" hint (`--only hint`): at 393 x 852 a tab that can scroll
-  shows it at its top and in its middle and not at its end (every tab can, at that size); a
+  shows it at its top and in its middle and not at its end (every tab can, at
+  that size); a
   scrolled tab fades its rows under the tab row; a finger on the hint
   reaches the row under it (the lowest point of the hint over a control
   that does not load the page again: on the Sand tab at its top, or, where
@@ -1515,22 +1627,24 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   sand is 96 px lower, at 626; all of it 25 px
   higher than to 1.25.0, with the glass, since the bar under it is a line
   taller for the Patterns pill, and the sheet's top, 44 px under the neck,
-  430, 341 and 477 px down at the three sizes of `--only top`); Grain appearing
-  or going with Real sand (a start that fails, the next launch and its
-  failure) keeps it right (re-pinned in 1.22.1: no line at the Sand tab's
-  foot comes or goes with it now, where one came with Grain; measured as a
-  browser that does not anchor its scroll shows it, the tab's body given
-  `overflow-anchor: none` for this case: Grain's rows then push what is in
-  view down and no scroll comes of it, so the hint can only follow the rows
-  themselves, where this Chromium would scroll to keep the view where it
-  is, now that the way to the About sheet has made the tab long enough for
-  those rows to appear above what is in view at its end); and Reduce Motion shows it without a fade. The
-  suites reach a control of Tune through `lib/tune.js`, which opens the
-  sheet and taps the tab whose panel holds it, read from the page.
-  `app-tune` (`--only ABOUT`) also covers About and licences: under the
-  version line the Sand tab has a button of that name, 44 px tall, after it
-  only the way to "How it works", and
-  until it is first tapped the page holds no link at all; one tap opens the
+  430, 341 and 477 px down at the three sizes of `--only top`); a row that
+  comes or goes by no tap keeps it right ("Your colour", as the custom sand is
+  given to the app from outside Tune, taken away, and found again at the next
+  launch, with Real sand failing to load meanwhile and no line at the tab's
+  foot; to 1.27.0 it was Grain that came and went; measured as a browser that
+  does not anchor its scroll shows it, the tab's body given `overflow-anchor:
+  none` for this case; a page without a `ResizeObserver` misses the row and
+  must fail); and Reduce Motion shows it without a fade. The suites reach a
+  control of Tune through `lib/tune.js`, which opens the sheet and taps the tab
+  whose panel holds it, read from the page; what stands in the About sheet it
+  reaches by the link there, and it closes About when a control of Tune is
+  asked for. The number of Tune's rows is written there, once (`ROWS`).
+  `app-tune` (`--only ABOUT`) also covers the About sheet: at the foot of the
+  Settings tab, between "How it works" and the reset link, there is a button of
+  that name, 44 px tall, which says so when an update is ready ("About · update
+  1.28.1 ready") and is "About" otherwise, and until it is first tapped the
+  page holds no link at all; the sheet's first block, the name, the version
+  line and the colophon, is in the page before that; one tap opens the
   sheet in Tune's place, a dialog with its close button and the focus on
   it; it says the app's name and the page's own version, the licence
   sentence, where the source is and the tag "v" and that version; it shows
@@ -1539,7 +1653,7 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   keys (one `Tab` from the close button is on them, `End` and `Home`), a
   selection of the sheet holds them, and a long press on them is left to
   the browser, as nowhere else on the page; Tab and Shift+Tab stay in the
-  sheet; Escape and the close button each bring Tune back on the Sand tab
+  sheet; Escape and the close button each bring Tune back on the Settings tab
   at its foot with the focus on the link, also in a browser that forgets
   how far a hidden sheet was scrolled (the suite makes this Chromium
   forget), and the sheet is built once; with Tune closed too the sheet is
@@ -1557,9 +1671,10 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   over the page, black or white, none under 12 px. On an iPhone's shape a
   finger on the link ticks. Each has its control: a copy of the page, of
   `app.js` or of the style sheet with that one thing undone.
-  `app-time` covers the Time tab's own rows (settings design 3.4, rows 1
-  and 2): its order (Quick durations, then The clock: Show when it ends,
-  Keep screen awake, then the rows that were there); the six quick
+  `app-time` covers the Settings tab's own rows (settings design 3.4): its
+  order (Real motion, Show when it ends and Haptics; While it runs: Breathing
+  pace and Full Zen; Quick durations; then How it works, About and the reset
+  link); the six quick
   durations, each set in turn with the custom duration's dial in its
   minutes-only mode, the pill under the glass changed at once, saved, Tune
   back with the focus on that button, and the six as set after a reload;
@@ -1568,7 +1683,9 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   none the same lights Custom); the dial closed three ways without Set
   (nothing changes); the keyboard and the names a screen reader meets
   ("Quick duration 3: 10 minutes, change", "Set quick duration 3 to 12
-  minutes"); the tab at 393 x 852, 375 x 667 and 320 x 568 (no sideways
+  minutes"); at 320 x 568, in a browser that forgets how far a hidden sheet
+  was scrolled, Tune back from the dial where it was, the button in view (a
+  copy that does not put the place back must fail); the tab at 393 x 852, 375 x 667 and 320 x 568 (no sideways
   scroll, nothing outside the sheet or cut, buttons of 44 px at least) and
   six "99" pills under the glass at 320 px; and Show when it ends with a
   clock the test sets and a fixed locale and time zone (en-GB in
@@ -1582,21 +1699,27 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   the new zone within 10 s). Every check
   has a control (`--only order|quick|lit|cancel|keys|fit|ends`).
   `app-mode` covers light and dark, the Zen button and the double-click
-  (release 1.19.0): each of the four backgrounds saved comes up in its look
+  (release 1.19.0): each of the three backgrounds saved comes up in its look
   (the page's `data-look`, its theme-color, color-scheme and status-bar
   metas, the renderer's shading, the moon button's state and the Tune row's
-  choice); the four choices in Tune's Glass tab change the look with
+  choice); the three choices in Tune's Glass tab change the look with
   nothing built again (a look is read once its fade is over); the moon button turns to the other look and back, kept
-  over a reload, and turns Device or Daytime into a choice of its own; a save
+  over a reload, and turns Match phone into a choice of its own; a save
   of 1.18.0 comes up dark; the reset link puts it back to dark; the first
-  frame painted is in the right look for every choice (an init script reads
-  the page at its first animation frame; a copy of the page without its early
-  script must fail); Device with the browser's colour scheme emulated light and
-  dark and changed while open; Daytime with the clock (`new Date()` set by an
-  init script, in UTC) on both sides of 7:00 and 19:00, carried across each
-  while open and across a return from the background (copies of `app.js`
-  without the timer, without the return and without the scheme's listener must
-  fail); a running glass keeps its time within 40 ms over four changes of
+  frame painted is in the right look for every choice (an init script reads the
+  page at its first animation frame; a copy of the page without its early
+  script must fail), and so is the first frame of a save of 1.27.0 with
+  Daytime, in a light and in a dark browser (a copy whose early script no
+  longer knows the word must fail); Match phone with the browser's colour
+  scheme emulated light and dark, changed while open, and changed with no event
+  while the page was away, on each of the three ways back (copies of `app.js`
+  without the scheme's listener and without the look on return must fail);
+  UPGRADE, the save with Daytime: Match phone chosen and saved, and the note
+  that says so once, not at the next launch, not on a hidden page but as it is
+  shown, never once the moon button or the reset link has settled the
+  background, and only after a rest's own note has been read (a copy without
+  each of these must fail); a running glass keeps its time within 40 ms over
+  four changes of
   look; the contrast of every text of the bars, the state line, all four tabs
   to their last row, the dial sheet and the Patterns sheet against its
   ground, from computed styles, with the breathing pace on (its pattern's
@@ -1693,8 +1816,8 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   screen. The control is the stylesheet of 2aba504 (release 1.21.0, whose
   home-screen rule, from 1.20.2, made the box as tall as the larger of the
   window, 100vh and 100lvh) played the same way: its box and bar run past
-  the window, and the bar's foot is lost. MEASURES: a tap
-  on Tune's version line opens the sand engine's view, and the last thing in
+  the window, and the bar's foot is lost. MEASURES: a tap on the version line,
+  in the About sheet, opens the sand engine's view, and the last thing in
   it is one small line of the page's measures, exactly what the page reads,
   in words that can be selected; nothing appears at the Sand tab's foot
   (to 1.25.0 the line came there for 8 s), the view opened again in a
@@ -1728,17 +1851,33 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   `app-look` covers the sand and the frame's finish chosen apart (release
   1.14.0): with nothing saved the glass and the page exactly as they were,
   the renderer's own bundle; each of the nineteen sands tapped in Tune over the
-  caps the frame had, and each of the six finishes and the ten awareness
-  frames under one sand (hidden while the frame is off); the second groups of
+  caps the frame had, and None, each of the six finishes and the ten awareness
+  frames under one sand (None is the frame off with the finish kept, and a
+  finish turns it on); FRAME AND THEMES (release 1.28.0), the person's None
+  under a theme: from None a theme puts its frame on with the glass's None
+  still saved, and the card None, a month without a theme and a reload give the
+  bare glass back; None chosen under a theme ends it, a sand chosen under it
+  ends it and the glass is bare again, a finish chosen under it turns the frame
+  on for good, and the reset link puts it back (controls: a frame shown without
+  asking for the theme, a sand by hand that saves the frame on, a None that
+  leaves the theme's card chosen); the second groups of
   the sands and the frames folded under one row each, out of the Tab order,
   opened by a key or a tap and held open while one of them is in use (FOLD,
   release 1.27.0); one of the six over its own caps the bundle,
   picture for picture; Custom with no colour made (a sea green, the well
   shown), a colour let go in the well kept as asked and used clamped, the
   well showing the colour used; a colour dragged (the table once a frame,
-  nothing drawn or saved until it is let go); the chip, with and without a
-  custom sand, and through the awareness sands alone with one of them in the
-  glass; the two groups of sands under their headings, one stop for `Tab` and
+  nothing drawn or saved until it is let go); the name at the top (CHIP,
+  rewritten for 1.28.0; to 1.27.0 a tap on it stepped to the next sand), which
+  opens Tune at the sands from any tab, changes, saves and fades nothing,
+  leaves a running glass running and the page itself unscrolled, has the focus
+  on the sand in the glass, a custom one too, brought into view where it is one
+  of the folded ten, also at 320 x 568, or, under a theme, on its card, and
+  gets the focus back as Tune closes (`--only chip`; controls: a copy that gives the
+  focus to Close, one that opens Tune where it was or at the tab's top, one
+  that leaves a sand below the edge, one that steps to another sand, one that
+  scrolls by `scrollIntoView` and so moves the page, one that starts the glass
+  anew); the two groups of sands under their headings, one stop for `Tab` and
   one run for the arrow keys (GROUPS); the awareness themes (release
   1.27.0): the line of cards and its words, each theme in one tap, one save
   and one cross-fade, None, a sand or a frame changed by hand, a
@@ -1779,13 +1918,15 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   `color-mix`, given as a style sheet with the function misspelt, Play and the
   chosen duration keep their shading and have the ring in its plain colour,
   where a sheet with the mix alone loses the whole shadow and must fail; and
-  Set in the Custom sheet, "Use this shape" and the sand engine's "Try again"
+  Set in the Custom sheet, a shape's button and the sand engine's "Try again"
   have the ring too, an edge of 1.6 : 1 or more on their sheets, clear in the
   dark look and absent with Moonstone, where a sheet with the ring on the bar
   only must fail); and a save with a theme
-  opened by release 1.26.1 and back, and by way of the store app's shell
-  (SAVES); `Hourglass.setTheme` as the material of old; reloads; and at
-  320 px four sands and three finishes a row in both their groups; ACCENT (release 1.20.1): each
+  opened by release 1.26.1 and back, and by way of the store app's shell, and
+  one with None under a theme opened by 1.27.0 (SAVES); `Hourglass.setTheme` as
+  the material of old; reloads; and at 320 px four sands and four frames a row,
+  and the ten awareness frames in rows of the same; ACCENT (release 1.20.1):
+  each
   of the nineteen and a custom sand chosen in Tune, in both looks, puts its own
   accent on the selected pill and the Start button, no two of the twenty within
   10 (CIEDE2000; a style sheet with 1.20.0's gold for the black sand must
@@ -1797,31 +1938,55 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   Each check has a control.
   `app-layers` covers layered sand: the Tune switch, its saving, a new glass,
   pour, flip, a restored session and Reduce Motion. `app-sound` covers the
-  Sound tab's own rows (`--only layout,levels,rings,tap,twice,two,quiet,away,rounds,awake,asleep,back,fade,silent,restored,return`):
-  at 393 x 852, 375 x 667 and 320 x 568 the rows in the design's order and
-  words, nothing wider than the sheet, no sideways scroll, no word cut off,
-  44 px for every new control, each named for a screen reader, the bowl's
-  rows gone with the bowl off and the fade's with no ambience; the Sand and
+  Sound tab's own rows (`--only
+  layout,end,balance,levels,rings,tap,twice,two,quiet,away,rounds,awake,asleep,back,fade,rest,silent,restored,return,rendered,owed`):
+  LAYOUT, at 393 x 852, 375 x 667 and 320 x 568 with every row there (an
+  ambience, a rest, Surround on, an audio session, Balance unfolded), the rows
+  in the design's order and words, silent mode last, nothing wider than the
+  sheet, no sideways scroll, no word cut off, each row of choices as wide as
+  its group, 44 px for every control, each named for a screen reader, the
+  bowl's level gone with Silent and its note there, the fade gone with no
+  ambience; END (1.28.0), When time is up: each saved state shown and none
+  rewritten at the launch, Silent for a bowl that is off and for one at 0, what
+  a tap saves and tells, one save a tap, a bowl at 0 given its level back by a
+  ring, the bowl heard once as it comes back from Silent and not from one ring
+  to another, the slider drawn to 0 that shows Silent at once and keeps its row
+  until it is left, and the press that takes the focus away landing where it
+  was aimed (the row goes 300 ms later), both notes, the browser's and the
+  store app's, and the spoken names, each of which begins with the words on its
+  button; BALANCE (1.28.0), the fold of the three levels: closed as it comes
+  and out of the Tab order, opened by a tap and by Enter, its last row clear of
+  the sheet's lower fade at 320 x 568, "Balance: sand off" with the sand at 0,
+  the ambience's level there with Birds only while the glass has a rest; the
+  Sand and
   Bowl sliders saved, told to the sound engine and shown again after a
-  reload; on a clock the test moves (Date.now() shifted): the rings of Once,
-  Three times (8.5 and 17 s after the first) and Until a tap (every 8.5 s,
+  reload; on a clock the test moves (Date.now() shifted): the rings of Once, 3
+  times (8.5 and 17 s after the first) and Until a tap (every 8.5 s,
   the last within 10 minutes), the first tap on the glass, the first button
   (Tune) and the first key (F) used up by stopping the bowl and the next one
   working, Start tapped twice 0.25 s apart (by a finger, by a mouse) where
   only the first is used up, two fingers landing together on the glass while
   the bowl is due (near its top, across its middle) only stopping it, the
-  glass not turned (a copy that takes the second finger for a new gesture
-  must fail; with Rings once two fingers do nothing), no rings and no tap taken when the bowl cannot
-  be heard (muted, Sound at 0, Bowl at 0) and the rings stopped when it
+  glass not turned (a copy that takes the second finger for a new gesture must
+  fail; with Once two fingers do nothing), no rings and no tap taken when the
+  bowl cannot
+  be heard (muted, Volume at 0, Bowl at 0) and the rings stopped when it
   becomes so, nothing rung while the page is hidden and nothing late when it is
   back (and nothing after 10 minutes away), a sequence's soft bowl once
-  between phases with the next phase not held and the last end ringing as
-  Rings says, the wake lock held for the rings only with Keep screen awake,
+  between phases with the next phase not held and the last end ringing as often
+  as chosen, the wake lock held for the rings, whatever a save from before
+  1.28.0 says of the switch there was (a copy that still heeds it must fail);
+  and a device that refuses the lock told of once (1.28.0), at the first Start
+  by a tap and never again, nothing said with a lock given, on a hidden page or
+  over a glass found running at the launch, where a lock that waits for a touch
+  is held after the first one and uses no note up, and a device without any
+  lock is told of at the first resume by hand (copies that speak from the first
+  refusal, that never remember and that speak on a hidden page must fail);
   a glass found run out 8 s late ringing its rings 8.5 s apart from the late
   bowl and one found 11 minutes late ringing no rings, one that ran out while
   the engine's context was stopped (the lock screen) ringing its bowl once
-  when the context runs again (1.22.1; fe2447a rings none), with Three times
-  and Until a tap the rings counted from that bowl, the next 8.5 s after it
+  when the context runs again (1.22.1; fe2447a rings none), with 3 times and
+  Until a tap the rings counted from that bowl, the next 8.5 s after it
   (back 0.3 s before a ring was due on the end's count: f78d015 rings it
   0.45 s from the bowl), Until a tap's last no later than 10 minutes after
   the end and the wake lock held for them, and with the context stopped until
@@ -1829,12 +1994,19 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   after it; copies without the count, the bound, the wake lock or the tap's
   forgetting each fail theirs), the clock set back an
   hour after the end ending the rings and letting the screen go;
-  the fade's share at given times left for each length, a glass shorter
-  than twice the stretch, pause, sand added and a turn (the engine's gain
+  the fade's share at given times left for each length saved (1 and 10 minutes
+  come from before 1.28.0: on, kept, and 5 once switched off and on; the row's
+  note names the length in force; a store that takes 5 alone and a note that
+  always says 5 must fail), a glass shorter than twice the stretch, pause, sand
+  added and a turn (the engine's gain
   gliding, no step), the switch off as before and only a sequence's last
-  phase; and with `navigator.audioSession` stubbed, 'playback' or 'ambient'
-  at the launch, after the first tap and at once on the switch, and without
-  one a row that says the browser decides and nothing thrown; a glass found
+  phase; REST (1.28.0), the row During a rest there only for a glass with a
+  rest, gone with a quick duration and back with the next rest, Birds kept
+  meanwhile (controls: never hidden, a new duration that does not tell it); and
+  with `navigator.audioSession` stubbed, 'playback' or 'ambient' at the launch,
+  after the first tap and at once on the switch, and without one no row, the
+  saved value kept and nothing thrown (control: the row left shown); a glass
+  found
   running at a launch coming in as at a Start (RESTORED: the start's rise
   set, and the launch's begin the only one, counted from the launch: the
   context's first run is no return; from 1.22.1 a return's rise is a
@@ -1909,21 +2081,27 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   (`elementsFromPoint`, which takes whole px): from a control's middle
   outward along the two lines through it, px by px, for as long as the tap
   is the control's, each control of a sheet brought to the middle of its
-  tab first. The bars, also with the tilt button shown; Tune's four tabs
-  with the breathing pattern's row, the ambience's level and its fade
-  shown, and the awareness sands and frames unfolded (the version line, a
-  button, among them; from release 1.27.0 a run that misses those twenty, or a
-  style sheet that draws an awareness sand 40 px high, must fail); the Custom sheet's
+  tab first. The bars, also with the tilt button shown; Tune's four tabs with
+  every control there: the breathing pattern's row, an ambience and its fade, a
+  rest, an audio session (a stand-in every page of the suite is given),
+  Surround on, a shape looked at so that its button is there, and Balance and
+  the awareness sands and frames unfolded. What is found is held to a list of
+  names, `TUNE_NAMES`, both ways (from 1.28.0, in place of a least number): a
+  control that is missing fails, and so does one that is not on the list, so a
+  control added to Tune is added there too (a run that leaves Balance folded
+  must name its three sliders, one that leaves the awareness groups folded
+  those twenty, and a switch more in the page must be named; a style sheet that
+  draws an awareness sand 40 px high must fail); the Custom sheet's
   Close, arrows and Set (its three steppers are
   left to the Custom sheet's own checks); the Patterns sheet. ENGINE: the
   sand engine's view, opened by the version line with three failed starts
   saved: its Close, "Try again" and "Copy the report" (without "Touch
   targets" its Close is under 44 px again, and only it). HOW: the two quiet
-  links under the version line, "About and licences" and "How it works",
-  each where it stands in Tune, and the Close of the sheet each opens, the
-  one control a sheet of words has (without "Touch targets" the two Close
-  buttons are under 44 px again, and only they: the links are drawn 44 px
-  tall). SHARED: a
+  links at the foot of the Settings tab, "How it works" and "About", each where
+  it stands in Tune, the Close of the sheet each opens, and the version line in
+  About: those five and no other (without "Touch targets" the two Close
+  buttons and the version line are under 44 px again, and only they: the links
+  are drawn 44 px tall). SHARED: a
   point that is under another control's undrawn reach as well counts for
   both, and is found only in the 2 px between two of the top bar's buttons,
   which stand 42 px apart. LABEL, in a browser of an iPhone's shape: every
@@ -1940,15 +2118,15 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   fine edge of a round button or a letter falls a part of a device px
   elsewhere. `lib/png.js` reads the two screenshots (Node's zlib, no
   dependency) and counts the px that differ by 16 levels or more in a
-  channel: a picture may hold 100 of them (the most met is 14, of 2.9
+  channel: a picture may hold 100 of them (the most met is 25, of 2.9
   million px). A style sheet that makes the chip itself 44 px high must
   fail it (some 32,000 such px, and the chip's box), and so must one that
   draws the chip's swatch 1 px to the right, every box where it was (some
   370). A change of under 16 levels everywhere is not found by this
-  measure; the check says how many px differ at all (5,880 at most). The control of the
-  rest is the style sheet without that part, as it was to 1.25.0: the 23
+  measure; the check says how many px differ at all (some 16,600 at most). The control of the
+  rest is the style sheet without that part, as it was to 1.25.0: the 21
   controls drawn smaller (eight pills, the chip, three top buttons, three
-  Close buttons, four arrows, the version line, the reset link, two sliders)
+  Close buttons, four arrows, the reset link, the volume's slider)
   are under 44 px again, and only they, and the two clicks beside the pills
   choose nothing.
   About 3 minutes.
@@ -1983,18 +2161,18 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   the setting shows no tip in 3.5 s, and is then saved with the tips shown
   and its own volume, tab and duration. REDUCE: with Reduce Motion the
   tip's box is at one place in every frame it is in the page, and it is
-  whole or clear in each, never between. HOW: the link (a button, the last
-  thing in the Sand tab, after the way to the About sheet: the tab's foot
-  is, in this order, the colophon, the version line, which is a button, the
-  way to the About sheet and this link, and nothing more), the sheet (a
+  whole or clear in each, never between. HOW: the link (a button at the foot of
+  the Settings tab, before the way to the About sheet and the reset link), the
+  sheet (a
   dialog in Tune's place, the focus on its close button, no link in it),
-  its words (each of ten things in the paragraph that is about it, by the
+  its words (each of eleven things in the paragraph that is about it, by the
   words a reader looks for: what the glass is for, the tap, the drag, the
-  flick, the catch, the time, Patterns, Breathing pace, Real motion, Zen;
+  flick, the catch, the time, Patterns, the screen that stays on, Breathing
+  pace, Real motion, Zen;
   and none of the classic sand's own: a crack, mending, gold, a knock,
   shaking, spilled sand, grains, layers), the keys (`Tab` to the words,
   `End` to their foot), the two ways back (Escape and the close button:
-  Tune on the Sand tab, scrolled as it was, the focus on the link), a tap's
+  Tune on the Settings tab, scrolled as it was, the focus on the link), a tap's
   reach over the link and the close button (44 px or more both ways, by
   the page's hit test), and every word's ink against the sheet (4.5 to 1 or
   more over the page and over black or white behind the blur, none under
@@ -2013,8 +2191,9 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   apart; and Zen's note is 45 px or more under the neck. LINES: each tip's
   words as they fall in `#tip` on three phones on their side and at 320 px:
   no line is one word. TWICE: Escape twice in one turn of the page, from
-  each of the three sheets at the Sand tab's foot and from a quick
-  duration's dial: every sheet closed, the focus on the Tune button. Each
+  How it works, from About and from a quick duration's dial, and three times
+  from the sand engine's view, which About stands behind: every sheet closed,
+  the focus on the Tune button. Each
   check has a control, the same walk on a
   copy with one thing undone: the tip stood over the bar, never going by
   itself, two tips the other way round, the setting not kept, a tip that
@@ -2041,7 +2220,8 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   in their order, three a row, drawn at one scale, the one in use drawn
   large, and a shape held back not shown (Trumpet, held on the test's page
   alone, since Tune offers every shape); a tap that only shows a shape (nothing saved, nothing loaded
-  again, the glass behind unchanged); "Use this shape" at 40 % of a
+  again, the glass behind unchanged); the button that builds it ("Use Lozenge",
+  by the shape's name; none for the shape in use) at 40 % of a
   5-minute glass (the page built again in the shape and Tune open again on
   the Glass tab, the time left kept within a frame, the sand the same share
   of the new full glass, the glass out at 00:00.0 on time); every offered
@@ -2054,11 +2234,18 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   1.13.0 and 1.10.0, and ones naming a held-back shape (held on its page)
   or an unknown one, as the classic glass, every other setting as it was.
   Each check has a control. About 7 minutes.
-  `app-grain` covers the Grain choice: the three choices, Finest chosen
-  while a glass runs (twice the scale, four times the grains, the time kept),
-  the clock kept to the last grain, Sand adding time as fast, Classic again
-  while paused, and a cracked glass coming back whole in another grain.
-  `app-reset` covers a new glass: Reset taking about a second, the old sand
+  `app-grain` holds that the sand has one grain, the classic, from 1.28.0:
+  MIGRATE, a save with Fine and one with Finest open at the classic scale and
+  pace, saved 0, with no choice of grain on the page; SESSION, a glass kept
+  running in Finest goes on in the classic sand, its time within 0.3 s and its
+  share of sand as it was, and one kept with a crack comes back whole (the
+  control of both is a copy of the store that still takes 1 and 2); and SAME,
+  run on that copy, since what reads the setting stays in `app.js`: the finest
+  sand is four times the grains at twice the scale and pace, keeps the clock
+  and runs out with it, and Sand adds time as fast (a pour not scaled to the
+  grain, a pace never set and a clock that keeps too much sand above the neck
+  must fail). `app-reset` covers a new glass: Reset taking about a second, the
+  old sand
   leaving the picture (the upper bed first), the glass made new once, in
   between, the new sand rising to the full bed, no time passing and no sand
   moving through the neck meanwhile; another duration while the glass runs,
@@ -2091,18 +2278,21 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   (done, and the end's buzz with its time); an end signalled by the stub
   before the page finds it (no bowl, no rings, no buzz) and after (the bowl
   still to ring stays silent on return; and, found in view with the sound
-  running and Rings as it comes, the bowl that rings is stopped); a page
+  running and When time is up as it comes, the bowl that rings is stopped); a
+  page
   that still runs at the end, hidden, told in the last 2 s before it;
   another end rings as ever.
-  `calls`: `wentAway`, `cameBack` with the browser's own event left out,
+  `calls`: `wentAway`, `cameBack` with the browser's own event left out (the
+  clock's return, and the look, told once, where the phone's own changed
+  meanwhile under Match phone),
   `interruptionEnded` and `quickAction`, and what each refuses. `told`: the
   look, the settings (as the store wrote them, at most one a second, none
   for a save that was not written, the last told as the page goes) and the
   haptics (a tap's pattern, at most one in 50 ms, none with Haptics off,
   never the page's own vibration, no switch over the controls on an
   iPhone's shape), every message of the contract's form. `reload`: the
-  page's own reload, by another Grain tapped within a second of another
-  save: the settings held back are told in the tap's turn, before the page
+  page's own reload, by a shape used within a second of another save: the
+  settings held back are told in the tap's turn, before the page
   hides, and once (the messages are kept in `sessionStorage`, over the
   reload; the control tells them only after `pagehide`). `tips`: a new
   install in the shell (`rawStorage` `{}`: every other page of the suite
@@ -2127,13 +2317,14 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   app's (`bundled()`: the native mode object there and sound), with the
   object stubbed before the page's scripts, and that nothing changes
   without it (`--only version,note,words,worker,engine,settings`). `version`: with
-  the stub Tune's version line is the release and the app's build and nothing
+  the stub the version line is the release and the app's build and nothing
   more ("Version 1.26.0 · build 42"), and a stand-in worker in control, which
   counts what it is asked, is never asked: not at the launch, not when Tune
   is opened, not when a worker takes over; the line is still the button
   that opens the sand engine's view, named for a screen reader by its words
-  and "Sand engine": a tap opens that sheet in Tune's place, and its close
-  button gives Tune back, the focus on the line and its words as they were;
+  and "Sand engine": a tap opens that sheet in the About sheet's place, and its
+  close button gives About back, the focus on the line and its words as they
+  were;
   without the stub, and with an
   object whose build is a number, the line asks the worker as ever (an
   update ready, the same release, no offline copy yet). `note`: a page
@@ -2142,11 +2333,14 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   of `index.html` do). With the stub it says "Hourglass could not start.
   Close it and open it again.", with a connection and without one; without
   the stub, and with the damaged object, that it is updating, in the
-  words for a connection and for none. `words`: the rows of Tune that
-  spoke of a browser or of a ringer switch, in both editions: Keep screen
-  awake on a phone without a wake lock, Sound in silent mode with and
-  without an audio session, the latter in the words of `index.html`'s own
-  markup; and with the stub nothing the page holds, shown or hidden, text
+  words for a connection and for none. `words`: the rows of Tune that spoke of
+  a browser or of a ringer switch, in both editions: no row for silent mode
+  without an audio session (a copy that leaves it there must fail) and Play in
+  silent mode with one, in the words of `index.html`'s own markup; Silent's
+  note, which names the notification in the store app alone, is held by
+  `app-sound` (END); the paragraph on the screen in "How it works" with its two
+  endings, the bowl that rings only when you come back, or a notification that
+  can tell you; and with the stub nothing the page holds, shown or hidden, text
   or a control's name, speaks of a browser or of a ringer: the sand
   engine's view among it, which is made when it first opens and so is
   opened first, and "How it works", whose words are the page's own. Nor
@@ -2163,8 +2357,10 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   that refuses that reload, after which the glass is shown again, a note
   says what to do and the button answers again. `settings`: nothing saved
   and settings the shell kept: they stand where the page's own would be
-  before any script file has run, the first frame is in their look, and the
-  app comes up with them. A save of the page's own, sound, damaged or
+  before any script file has run, the first frame is in their look, and the app
+  comes up with them; what a shell kept of 1.27.0 with Daytime opens light in a
+  light browser, with Match phone chosen. A save of the page's own, sound,
+  damaged or
   empty, is left as it is; a kept text that is not one object's JSON, or too
   long, puts nothing back, and neither does any damaged object of
   `lib/native-table.js` with sound settings in it, or no object; and where
@@ -2376,7 +2572,9 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   the device is destroyed from outside the engine and tells the loss itself,
   with the reason `destroyed`, where the case told it by hand before, and
   the rebuild comes 30 s of the page's time on). LIT is
-  the sunlit sand (Tune's Light), measured on the engine's own canvas:
+  the sunlit sand, measured on the engine's own canvas (the test tells the
+  engine and the classic sand the light, for Tune has no row for it from
+  1.28.0):
   under Sunlit the sand's side toward the screen's left is the brighter by
   at least 1.2 to 1 in relative luminance, upright and at rest, in both
   looks; and the control, on the very same grains:
@@ -2493,7 +2691,8 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   the Reset, the minute and face down (it runs 0 s there); 1.22.0's tree
   the 13° tip to a side; a copy whose flat phone always stands the glass
   upright the one laid turned; a pitch-only flat rule the one on its side.
-  And the sound's stage (Headphones, 1.23.0; Around or Drift, 1.24.0) is told the same:
+  And the sound's stage (Surround for headphones; from 1.23.0) is told the
+  same:
   `audio.update`'s `flat` is `motion.js`'s, held at 50°, laid on the table
   and lifted to 40° from flat (false, true, false); the control, a copy of
   `app.js` that does not tell it, fails.
@@ -2506,8 +2705,12 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   `app.js` and run as it is, so the replay cannot drift from the app).
   `replay-finger` drives the app on an emulated iPhone with real touch
   events: drops, slams, throws, knocks with a finger's scatter, flicks, and
-  the handling that must never mark the glass. Both state what must crack
-  and what must never.
+  the handling that must never mark the glass. Both state what must crack and
+  what must never. The breach that must spill is asked for four minutes into a
+  five-minute glass, with the sand over every stretch of wall a landing can
+  break, and once more with the flaw put in the highest of them (controls: a
+  leak that stops too soon, and the same glass after two minutes, whose breach
+  lies above the sand and rightly spills nothing).
 
 Each prints one line per check and exits non-zero on a failure. The browser
 tests serve the app themselves: `app-*` and `e2e-*` take `--port <n>` (default

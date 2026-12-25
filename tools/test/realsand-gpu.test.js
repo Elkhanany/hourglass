@@ -59,7 +59,7 @@
  *          took that for its own destroy() and the case told it by hand): the CPU sand takes over in the same
  *          frame with the ledger's counts, the clock untouched, its canvas shown; Real sand is
  *          rebuilt and takes the sand back;
- *  LIT     the sunlit sand (Tune's Light), on the engine's own canvas. Sunlit: the sand's side toward
+ *  LIT     the sunlit sand, on the engine's own canvas (told soft by the test itself: from 1.28.0 Tune has no Light). Sunlit: the sand's side toward
  *          the screen's left is the brighter by a set margin, in both looks; the control, on the
  *          same grains: the sides' ratio over the base's canvas's (the same frame, the same pixels,
  *          no light of the engine's: the bed's shape cancels) is 1 under Soft and at least the
@@ -172,6 +172,33 @@ if (onlyArg !== null) {
     process.exit(2);
   }
   ONLY = CASES.filter(function (c) { return ONLY.indexOf(c) >= 0; });
+}
+/**
+ * The engine and the classic sand told a light, in the look shown, and held in it (Tune's row Light did both
+ * until 1.27.0, through the saved setting). The app tells the light again by itself, with the look's mix: at
+ * every frame of a look's fade and at its end, and as the engine takes over. Until 1.27.0 it told the saved
+ * light then; from 1.28.0 it tells Sunlit, which would take a Soft told here away again, and every time: the
+ * page's animation frames are this test's own (virtualClock), so none of a fade's steps runs while setLit
+ * waits, and its last one runs in the first frame after this call. So what the app tells from here on is
+ * told in this light, as the saved setting had it told.
+ */
+function tellLight(page, light) {
+  return page.evaluate(function (a) {
+    var Hg = window.Hourglass, rs = Hg.realSand, r = Hg.renderer;
+    if (!rs.__heldLight) {
+      var s0 = rs.setLight;
+      rs.__heldLight = true;
+      rs.setLight = function (l, m) { return s0.call(rs, window.__lightHeld || l, m); };
+    }
+    if (!r.__heldLight) {
+      var r0 = r.setSandLight;
+      r.__heldLight = true;
+      r.setSandLight = function (l) { return r0.call(r, window.__lightHeld || l); };
+    }
+    window.__lightHeld = a;
+    r.setSandLight(a);
+    rs.setLight(a, document.documentElement.getAttribute('data-look') === 'light' ? 1 : 0);
+  }, light);
 }
 function doCase(c) { return !ONLY || ONLY.indexOf(c) >= 0; }
 // --shapes: the shapes SHAPES runs in (default: every shape Tune offers); one held back is offered for the test
@@ -763,7 +790,7 @@ async function installRelief(a) {
           } catch (e) { px = -2; }
         }
         return { live: !!rs && H.sim === rs, rstate: JSON.parse(H.realSandReport()).state, state: H.timer.state,
-          line: !!(document.getElementById('fallback-line') || document.getElementById('realsand-report')) || /without the graphics chip/.test(document.getElementById('panel-sand').textContent),
+          line: !!(document.getElementById('fallback-line') || document.getElementById('realsand-report')) || /without the graphics chip/.test(document.getElementById('panel-sand').textContent + document.getElementById('sheet-about').textContent),
           rem: H.timer.rem, nTop: H.sim.nTop, total: H.sim.total, want: H.grainsFor(H.timer.durationMs),
           pts: rs ? rs.valve.Pts(H.sim.total) : 0, points: rs ? rs.points : 0, gpuCount: rs && rs.solver ? rs.solver.count : 0,
           tally: st && st.tally, audit: a, px: px, times: st && st.times, n: st && st.n, mode: st && st.mode,
@@ -1294,14 +1321,13 @@ async function installRelief(a) {
     await newGlass();
     await frames(30);
     await page.evaluate(installLit, { mjs: baseMjs, wgsl: baseWgsl });
-    /** Tune's Light row and the look, by their own controls; then a frame both canvases hold. */
+    /** The sand's light, told to the engine and the classic sand (Tune's row did until 1.27.0), and the look, by its own control; then a frame both canvases hold. */
     async function setLit(light, look) {
-      await page.evaluate(function (a) {
-        var b = document.querySelector('#lights [data-light="' + a.light + '"]');
-        if (b.getAttribute('aria-checked') !== 'true') b.click();
-        if (a.look) { var l = document.querySelector('[data-look="' + a.look + '"]'); if (l.getAttribute('aria-checked') !== 'true') l.click(); }
-      }, { light: light, look: look || null });
-      if (look) await page.waitForTimeout(450);          // (the looks' fade runs on the page's own animation clock)
+      if (look) {
+        await page.evaluate(function (a) { var l = document.querySelector('[data-look="' + a + '"]'); if (l.getAttribute('aria-checked') !== 'true') l.click(); }, look);
+        await page.waitForTimeout(450);                  // (the fade's animation runs on the real clock and is over by then; its steps wait for this test's frames, see tellLight)
+      }
+      await tellLight(page, light);
       await frames(3);
     }
     /** One frame both canvases hold: the two compared, the engine's flanks, the frame's key on the screen. */
@@ -1433,11 +1459,10 @@ async function installRelief(a) {
     var EDGE = 0.2, rShots = [];
     async function rLit(look) {
       await page.evaluate(function (a) {
-        var b = document.querySelector('#lights [data-light="sunlit"]');
-        if (b.getAttribute('aria-checked') !== 'true') b.click();
         var l = document.querySelector('[data-look="' + a + '"]'); if (l.getAttribute('aria-checked') !== 'true') l.click();
       }, look);
       await page.waitForTimeout(450);
+      await tellLight(page, 'sunlit');
       await frames(3);
     }
     /** One frame all three canvases hold: the engine's light and the base's, each against the soft picture. */
@@ -1564,7 +1589,7 @@ async function installRelief(a) {
     catch (et) { /* (checked below) */ }
     check(!!tOld.relief, 'TURNED: the grain renderer and relief of ' + TURN_BASE + ' are had from git', tOld.relief ? '' : 'git show failed: the commit is not in this clone');
     if (tOld.relief) {
-    await page.evaluate(function () { var b = document.querySelector('#lights [data-light="sunlit"]'); if (b.getAttribute('aria-checked') !== 'true') b.click(); });
+    await tellLight(page, 'sunlit');
     await frames(12);
     var tr = await page.evaluate(turnedRelief, tOld);
     check(!tr.error, 'TURNED: the beds were drawn', tr.error || JSON.stringify(tr.grid));

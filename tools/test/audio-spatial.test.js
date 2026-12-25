@@ -76,14 +76,14 @@
  *         62 s; a slow sweep of the balance; no crossfade; rendered from its start, not going
  *         round; water sent round its bus; for the fade, the engine as at 2c9b67a
  *         (HOURGLASS_SPATIAL_AUDIO, HOURGLASS_SPATIAL_ONLY=water).
- *   BOWL  within 1 dB of the bowl without the stage at Bowl 50 and 100 and rung again (Rings);
+ *   BOWL  within 1 dB of the bowl without the stage at Bowl 50 and 100 and rung again (3 times, Until a tap);
  *         to the right and steady, second by second and by the quarter second; its place in
  *         the mix only while it rings; stopped by a tap; the switch thrown while it rings
  *         leaves it where it began. Controls: its two channels each to a speaker of its own; a
  *         place that never leaves the mix; a bowl left to ring.
  *   SWITCH on and off under a steady tone, and thrown about, no step louder than -40 dBFS; ten
  *         times thrown, nothing left connected; the Sound volume, the Sand level, a change of
- *         character and Sound in silent mode as without the stage. Controls: no crossfade; a
+ *         character and Play in silent mode as without the stage. Controls: no crossfade; a
  *         stage taken down without letting go of its nodes; a Sand level that moves only the
  *         old gain; a correction that stays the first character's; a session left alone.
  *   HIDDEN hold() and no update() for seven seconds keeps the glass sounding with the stage on,
@@ -175,7 +175,7 @@ function harness() {
    * ambience (an id: made at once, seed 1, and chosen), bowlLevel, sandLevel, each(a, t, f) after
    * every frame's update (it may return a promise: the render waits for it), skip(t) (true: no
    * update this frame, as on a hidden page), track (what is connected to what is kept: __edges),
-   * drift (false: Headphones on Around; else Drift, as the engine comes) }
+   * drift (false: Surround standing still, Around; else moving, Drift, as the engine comes) }
    * Resolves to { L, R, a (the engine), ms (the render alone), panners (made on its context) }.
    */
   window.__scene = function (o) {
@@ -197,7 +197,7 @@ function harness() {
     if (o.flat) { a.comp.threshold.value = 0; a.comp.knee.value = 0; a.comp.ratio.value = 1; a.clip.curve = null; }
     a._cushion = 1;
     var room = Promise.resolve(false);
-    // (Headphones' step with the stage on: Drift unless o.drift is false, Around; told before the stage, as the app does)
+    // (what the water does with the stage on: Drift unless o.drift is false, Around; told before the stage, as the app does)
     if (a.setDrift) a.setDrift(o.drift !== false);
     if (o.spatial) {
       room = a.setSpatial(true);
@@ -1429,7 +1429,7 @@ async function main() {
       return { off: [L(o0, 0.6, 8.4), L(o0, 8.6, 17.5)], on: [L(o1, 0.6, 8.4), L(o1, 8.6, 17.5)], s0: s0, s1: s1, s2: s2, stop: [await stop(false, true), await stop(true, true), await stop(true, false)] };
     });
     var rd = [0, 1].map(function (i) { return Math.round((rings.on[i] - rings.off[i]) * 100) / 100; });
-    report(Math.abs(rd[0]) <= 1 && Math.abs(rd[1]) <= 1, 'BOWL with Rings: rung again 8 s later, each ring is within 1 dB of the same ring without the stage', rd.join(' and ') + ' dB');
+    report(Math.abs(rd[0]) <= 1 && Math.abs(rd[1]) <= 1, 'BOWL that rings again: rung again 8 s later, each ring is within 1 dB of the same ring without the stage', rd.join(' and ') + ' dB');
     var joined = function (s) { return s.map(function (r) { return r[0] + ' s: ' + r[1] + ' into the bus, ' + r[2] + ' into the output chain' + (r[3] ? ', joined' : ''); }).join('; '); };
     var partOk = function (s) { return s[0][1] === s[3][1] && s[0][2] === s[3][2] && s[1][1] === s[0][1] && s[1][2] === s[0][2] + 2 && s[2][2] === s[1][2] && !s[0][3] && s[1][3] && s[2][3] && !s[3][3]; };
     report(partOk(rings.s1), 'BOWL: its place joins the mix when a bowl rings, stays through the second ring, and has left it a second after the last has rung out', joined(rings.s1));
@@ -1541,7 +1541,7 @@ async function main() {
       A.prototype._stageTone = tone;
       var far = function (x) { return { level: r(x.rms - warm.rms), octaves: x.bands.map(function (b, i) { return r(b - warm.bands[i]); }) }; };
       out.chr = far(chg); out.stale = far(stale);
-      // Sound in silent mode: the page's audio session, stubbed
+      // Play in silent mode: the page's audio session, stubbed
       var types = [];
       Object.defineProperty(navigator, 'audioSession', { configurable: true, value: { set type(x) { types.push(x); }, get type() { return types[types.length - 1]; } } });
       var ring = function (a, t) { if (window.__at(t, 2)) a.setSilentRing(false); if (window.__at(t, 3)) a.setSilentRing(true); };
@@ -1565,7 +1565,7 @@ async function main() {
            'level ' + lev.chr.level + ' dB, octaves ' + lev.chr.octaves.join(' '));
     report(!chrOk(lev.stale), 'CONTROL: a stage whose correction stays the first character\'s does not', 'level ' + lev.stale.level + ' dB, octaves ' + lev.stale.octaves.join(' '));
     report(lev.silent.types.join(',') === 'ambient,playback' && Math.abs(lev.silent.level) <= 0.1,
-           'SWITCH: Sound in silent mode with the stage on: the page\'s audio session is \'ambient\' when it is switched off and \'playback\' when on, and the sound is not touched',
+           'SWITCH: Play in silent mode with the stage on: the page\'s audio session is \'ambient\' when it is switched off and \'playback\' when on, and the sound is not touched',
            'the session: ' + lev.silent.types.join(', ') + '; the level ' + lev.silent.level + ' dB');
     report(lev.silentControl.length === 0, 'CONTROL: an engine that leaves the session alone is found out', 'the session: ' + (lev.silentControl.join(', ') || 'never set'));
 
@@ -2220,7 +2220,7 @@ async function main() {
       out.bowl = { drift: await bw(true), around: await bw(false), moved: await bw(true, moved) };
       return out;
     }, null, 1800000);
-    report(dcl.tone.sw <= -40, 'CLICK: Headphones stepped Off -> Around -> Drift -> Around -> Drift -> Off under two steady tones in the water (a layer that sways on Drift) makes no step above 4 kHz louder than -40 dBFS',
+    report(dcl.tone.sw <= -40, 'CLICK: the stage stepped Off -> Around -> Drift -> Around -> Drift -> Off under two steady tones in the water (a layer that sways on Drift) makes no step above 4 kHz louder than -40 dBFS',
            'peak above 4 kHz ' + dcl.tone.sw + ' dBFS (the tones ' + dcl.tone.lvl + ' dBFS, untouched ' + dcl.tone.ref + ' dBFS)');
     report(dcl.tone.hard > -40, 'CONTROL: crossed between the steps without a crossfade, it clicks', 'peak above 4 kHz ' + dcl.tone.hard + ' dBFS');
     report(dcl.bowl.drift <= dcl.bowl.around + 1, 'CLICK: the bowl\'s glide on Drift adds nothing above 8 kHz: its loudest 20 ms there no more than on Around + 1 dB',

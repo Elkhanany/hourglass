@@ -307,7 +307,7 @@ button:focus-visible, input:focus-visible, .wheel:focus-visible {
 }
 #assembly { transition: opacity 0.65s var(--ease); }
 #assembly.fade { opacity: 0; transition-duration: 0.36s; }
-#app.regrain #assembly { opacity: 0; transition-duration: 0.3s; }   /* another grain: the glass is made anew (app.js) */
+#app.regrain #assembly { opacity: 0; transition-duration: 0.3s; }   /* another shape: the glass is made anew (app.js) */
 #assembly canvas {
   position: absolute; left: 0; top: 0;
   display: block;
@@ -656,7 +656,7 @@ html[data-look="light"] #duration-row .pill-patterns.cur { color: var(--accent-t
   margin: 0 auto; max-width: 520px;
   max-height: calc(100dvh - var(--sat) - 28px);
   display: flex; flex-direction: column;
-  padding: 8px calc(var(--sar) + 16px) calc(var(--sab) + 16px) calc(var(--sal) + 16px);
+  padding: 20px calc(var(--sar) + 16px) calc(var(--sab) + 16px) calc(var(--sal) + 16px);
   border-radius: 30px 30px 0 0;
   background: rgba(var(--sheet-rgb), var(--sheet-a));
   -webkit-backdrop-filter: blur(34px) saturate(170%);
@@ -666,7 +666,6 @@ html[data-look="light"] #duration-row .pill-patterns.cur { color: var(--accent-t
   transition: transform 0.55s var(--ease);
 }
 .sheet.open { transform: none; }
-.grab { width: 38px; height: 4px; border-radius: 4px; background: rgba(255, 255, 255, 0.18); margin: 2px auto 6px; }
 .sheet-head { display: flex; align-items: center; justify-content: space-between; }
 .sheet h2 { margin: 0 0 0 4px; font-size: 21px; font-weight: 500; letter-spacing: 0.01em; }
 .sheet h3 {
@@ -674,9 +673,9 @@ html[data-look="light"] #duration-row .pill-patterns.cur { color: var(--accent-t
   font-size: 11.5px; font-weight: 500; letter-spacing: 0.18em; text-transform: uppercase;
   color: var(--ink-3);
 }
-/* A fold (app.js, "The folds"): one plain row that opens the second group under it, the awareness sands
-   or frames. 44 px tall, its chevron turned over while it is open; no chevron while one of the group is in
-   use, which keeps it open. */
+/* A fold (app.js, "The folds"): one plain row that opens the group under it, the awareness sands or
+   frames, or the Sound tab's three levels (Balance). 44 px tall, its chevron turned over while it is open; no
+   chevron while one of an awareness group is in use, which keeps it open. */
 .fold {
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
   width: 100%; min-height: 44px; margin: 0 0 2px; padding: 0 6px; border-radius: 12px;
@@ -687,13 +686,13 @@ html[data-look="light"] #duration-row .pill-patterns.cur { color: var(--accent-t
 .fold[aria-expanded="true"] .ic { transform: rotate(180deg); }
 .fold[aria-disabled="true"] { cursor: default; }
 .fold[aria-disabled="true"] .ic { visibility: hidden; }
-#aware-sands, #aware-frames { scroll-margin-bottom: 44px; }   /* (opened, brought clear of the sheet's lower fade) */
+#aware-sands, #aware-frames, #balance { scroll-margin-bottom: 44px; }   /* (opened, brought clear of the sheet's lower fade) */
 .sheet-body { overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; scrollbar-width: none; padding-bottom: 2px; }
 .sheet-body::-webkit-scrollbar { display: none; }
 
 /* The Patterns sheet: two groups of rows, a name to choose and a "?" that folds a short card open under it */
 .pat-body { overflow-anchor: none; }   /* (a card opening never scrolls the rows above it away from under the pointer) */
-#sheet-patterns > .grab, #sheet-patterns > .sheet-head { flex-shrink: 0; }   /* (only the rows give way to a card: the grab never thins, the head never moves) */
+#sheet-patterns > .sheet-head { flex-shrink: 0; }   /* (only the rows give way to a card: the head never moves) */
 .pat-head { display: flex; align-items: center; justify-content: space-between; min-height: 44px; }   /* (as tall as a row: its "?" has the whole 44 px target, none shared) */
 .pat-head h3 { margin-right: 0; }
 .pat-row { display: flex; align-items: center; gap: 4px; }
@@ -734,13 +733,13 @@ html[data-look="light"] .pat-card .pat-src { color: var(--ink-3); }
   background: rgb(var(--sheet-rgb)); box-shadow: inset 0 0 0 1px var(--hair); border-radius: 0 12px 12px 0;
 }
 
-/* About and licences (app.js, "About and licences"): words to read. The sheet is as tall as it needs,
+/* About (app.js, "About and licences"): words to read. The sheet is as tall as it needs,
    up to the screen's height, and its body scrolls (with the keys too: it takes the focus). The words
    can be selected, as the page's others cannot (but those of the sand engine's view and of "How it
    works", whose bodies are this one too). */
-#sheet-about > .grab, #sheet-about > .sheet-head, #sheet-engine > .grab, #sheet-engine > .sheet-head { flex-shrink: 0; }
+#sheet-about > .sheet-head, #sheet-engine > .sheet-head { flex-shrink: 0; }
 /* "How it works" (app.js; the words are index.html's) is the same kind of sheet and wears the same rules */
-#sheet-how > .grab, #sheet-how > .sheet-head { flex-shrink: 0; }
+#sheet-how > .sheet-head { flex-shrink: 0; }
 .about-body {
   margin-top: 8px; padding: 0 4px 2px; border-radius: 8px;
   font-size: 14.5px; line-height: 1.5; color: var(--ink);
@@ -750,7 +749,11 @@ html[data-look="light"] .pat-card .pat-src { color: var(--ink-3); }
 .about-body:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .about-body p { margin: 0 0 10px; }
 .about-body .about-name { margin-bottom: 0; font-size: 20px; }
-.about-body .about-version { color: var(--ink-2); font-variant-numeric: tabular-nums; }
+/* under the name: the version line (.version-link, below), what it opens, and the count of the grains, on the
+   words' own left edge */
+.about-body .version-link { margin-left: 0; margin-right: 0; padding: 0; font-size: 13px; color: var(--ink-2); text-align: left; }
+.about-body .about-opens { margin: 2px 0 12px; font-size: 12.5px; line-height: 1.45; color: var(--ink-2); }
+.about-body .colophon { margin: 0 0 14px; color: var(--ink-2); text-align: left; }
 .about-body h3 { margin-left: 0; margin-right: 0; font-size: 12px; color: var(--ink-2); }
 .about-notice h4 { margin: 16px 0 6px; font-size: 14.5px; font-weight: 600; }
 .about-notice p { margin-bottom: 8px; font-size: 12.5px; line-height: 1.45; color: var(--ink-2); }
@@ -794,7 +797,7 @@ html[data-look="light"] .about-body:focus-visible, html[data-look="light"] .abou
    never moves. (A phone on its side keeps the old limit, below.) */
 .sheet.tune { top: var(--tune-top, 46%); max-height: none; }
 .sheet.tune .sheet-body { flex: 1 1 auto; min-height: 0; }
-.sheet.tune .grab, .sheet.tune .sheet-head { flex: none; }   /* (a long tab squeezes neither: the tab row stays where it is) */
+.sheet.tune .sheet-head { flex: none; }   /* (a long tab does not squeeze it: the tab row stays where it is) */
 .sheet.tune .sheet-head { gap: 8px; margin: 0 0 6px; }
 /* in the page for a screen reader, not on screen (Tune's title: the tabs take its place in the head) */
 .sheet .vh { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -805,6 +808,8 @@ html[data-look="light"] .about-body:focus-visible, html[data-look="light"] .abou
   background: var(--raise);
   box-shadow: inset 0 0 0 1px var(--hair);
 }
+/* (320 px wide, "Settings" in an iPhone's own letters is a pixel or two wider than a quarter of the row) */
+@media (max-width: 340px) { .tabs { grid-template-columns: repeat(3, 1fr) 1.25fr; } }
 .tabs button {
   min-width: 0; min-height: 36px; border-radius: 12px;
   font-size: 14.5px; font-weight: 500; letter-spacing: 0.01em;
@@ -912,16 +917,16 @@ html[data-look="light"] .about-body:focus-visible, html[data-look="light"] .abou
 .well::-webkit-color-swatch-wrapper { padding: 0; }
 .well::-webkit-color-swatch { border: 0; border-radius: 50%; }
 .well::-moz-color-swatch { border: 0; border-radius: 50%; }
-/* The finishes: six caps, six a row (three on the narrowest phones), and the ten awareness frames, five a row */
-.sub-head { margin: 2px 2px 8px; font-size: 12.5px; color: var(--ink-3); }
-.finishes { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; }
-@media (max-width: 339px) { .finishes { grid-template-columns: repeat(3, 1fr); } }
+/* Frame: None and six caps, four a row, and the ten awareness frames, five a row (four on the narrowest phones) */
+.finishes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
 @media (min-width: 340px) { .finishes.five { grid-template-columns: repeat(5, 1fr); } }
 .finishes button { padding: 10px 0 8px; gap: 7px; }
 .cap {
   width: 34px; height: 13px; border-radius: 4px;
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12), 0 3px 8px rgba(0, 0, 0, 0.45);
 }
+/* None: an empty outline */
+.cap-none { box-shadow: inset 0 0 0 1px var(--ink-3); }
 /* each the caps' own three tones (sand/sands.js THEMES[...].cap: hi, mid, lo) */
 .cap-walnut { background: linear-gradient(180deg, rgb(112, 70, 42), rgb(70, 41, 23) 55%, rgb(30, 17, 9)); }
 .cap-brass { background: linear-gradient(180deg, rgb(196, 170, 108), rgb(136, 110, 58) 55%, rgb(58, 44, 18)); }
@@ -1037,9 +1042,10 @@ html[data-look="light"] .about-body:focus-visible, html[data-look="light"] .abou
 }
 
 /* Shape (the Glass tab): the shape looked at, large, beside the shapes Tune offers, three a row,
-   each drawn at one scale; a tap only looks, "Use this shape" keeps it (app.js: showShapes) */
+   each drawn at one scale; a tap only looks, the button under it keeps it (app.js: showShapes) */
 .shape-pick { display: grid; grid-template-columns: 31% 1fr; gap: 8px; align-items: start; }
 .shape-preview {
+  align-self: stretch;                       /* (as tall as the shapes beside it, whether its button is there or not) */
   display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 4px;
   padding: 10px 4px 10px; border-radius: 20px;
   background: var(--raise); box-shadow: inset 0 0 0 1px var(--hair);
@@ -1053,8 +1059,6 @@ html[data-look="light"] .about-body:focus-visible, html[data-look="light"] .abou
   transition: background 0.2s, color 0.2s, transform 0.12s;
 }
 .shape-use:active { transform: scale(0.97); }
-.shape-use[data-state="in-use"] { background: transparent; color: var(--ink-3); box-shadow: inset 0 0 0 1px var(--hair); cursor: default; }
-.shape-use[data-state="in-use"]:active { transform: none; }
 .shapes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; align-content: start; }
 .shapes button {
   display: flex; flex-direction: column; align-items: center; gap: 2px;
@@ -1096,10 +1100,10 @@ html[data-look="light"] .about-body:focus-visible, html[data-look="light"] .abou
   display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 5px;
   min-height: 78px; padding: 10px 4px 8px; font-size: 12px; font-weight: 400; text-align: center;
 }
-/* four short choices in a row (the background: Dark, Light, Device, Daytime), and the plain line under them */
+/* four short choices in a row (When time is up: Silent, Once, 3 times, Until a tap), and two (During a rest: Softer, Birds) */
 .segmented.four { grid-template-columns: repeat(4, 1fr); }
-/* two (the sand's Light: Sunlit, Soft) */
 .segmented.two { grid-template-columns: repeat(2, 1fr); }
+/* a plain line under a row's choices (what Silent silences too) */
 .sub-note { margin: 9px 4px 0; font-size: 12.5px; line-height: 1.35; color: var(--ink-3); }
 .segmented.chars .ic { width: 34px; height: 34px; stroke-width: 1.2; opacity: 0.8; flex: none; transition: color 0.22s var(--ease), opacity 0.22s var(--ease); }
 .segmented.chars button[aria-checked="true"] .ic { opacity: 1; color: var(--accent); }
@@ -1109,17 +1113,15 @@ html[data-look="light"] .about-body:focus-visible, html[data-look="light"] .abou
   margin: 14px 4px 4px; color: var(--ink-2);
 }
 .slider-row output { font-size: 13px; text-align: right; font-variant-numeric: tabular-nums; color: var(--ink-3); }
-/* a slider that carries its word: "Sound 80", "Ambience 50" (the icon and the word share the first column) */
+/* a slider that carries its word: "Volume 80", "Ambience 50" (the icon and the word share the first column) */
 .slider-row.worded { grid-template-columns: 98px 1fr 30px; gap: 10px; }
 .slider-row .lab { white-space: nowrap; font-size: 13.5px; color: var(--ink-2); }
 .slider-row .lab .ic { width: 17px; height: 17px; vertical-align: -3px; margin-right: 6px; color: var(--ink-3); }
-#amb-row { margin-top: 10px; }        /* the ambience's level, close under its cards */
-/* the Sound tab's own sliders (the sand's level, the bowl's): a finger's height to take a tap */
+/* the three levels under Balance: a finger's height to take a tap, one close under the other */
 .slider-row.tall input[type="range"] { height: 44px; }
-#sand-level-row { margin-top: 8px; }  /* the sand's level, close under its cards */
+#balance .slider-row { margin: 0 4px; }
+#balance-open { margin-top: 10px; }
 #ambfade-rows { margin-top: 10px; }
-.rows .sub .sub-head { margin-top: 0; }
-.rows #bowl-level-row { margin: 6px 2px 0; }
 input[type="range"] {
   -webkit-appearance: none; appearance: none;
   width: 100%; height: 30px; margin: 0; background: transparent; touch-action: pan-y;
@@ -1141,8 +1143,9 @@ input[type="range"]::-moz-range-thumb {
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
 }
 
-/* Time: the six quick durations, as they stand under the glass; a touch sets one with the custom
-   duration's dial. Six across, each at least 44 px wide and tall; under 360 px, two rows of three. */
+/* Settings (the tab whose key is 'time', below Real motion and the other switches): the six quick
+   durations, as they stand under the glass; a touch sets one with the custom duration's dial. Six
+   across, each at least 44 px wide and tall; under 360 px, two rows of three. */
 .quick-pick { padding: 10px; border-radius: 20px; background: var(--raise); box-shadow: inset 0 0 0 1px var(--hair); }
 #quick { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
 #quick button {
@@ -1173,11 +1176,10 @@ input[type="range"]::-moz-range-thumb {
 .row span { display: grid; gap: 2px; }
 .row b { font-size: 15.5px; font-weight: 500; }
 .row small { font-size: 12.5px; color: var(--ink-3); line-height: 1.3; }
-/* a row whose choice is three steps (Headphones: Off, Around, Drift): the words above, the steps the row's width under them, as the Rings */
-#spatial-row { flex-direction: column; align-items: stretch; gap: 10px; padding-bottom: 12px; }
 #tilt-crack { display: inline; }      /* Real motion's crack sentence: the classic sand's alone (app.js showReal) */
 /* a choice that belongs to the switch above it (the breathing pattern) */
 .rows .sub { padding: 0 12px 12px; }
+#frame-sub { padding-top: 12px; }       /* (the first thing on its card) */
 .rows .sub + .row { box-shadow: inset 0 1px 0 var(--hair); }
 .rows .sub i { font-style: normal; font-size: 0.92em; font-variant-numeric: tabular-nums; color: var(--ink-3); margin-left: 2px; }
 /* ... in the chosen button, whose ground is the lightest in the dark look, four fifths of the button's own ink (the third ink is under 4.5 to 1 there) */
@@ -1201,20 +1203,19 @@ input[type="range"]::-moz-range-thumb {
 /* the version line (app.js makes it): the release, and that of the offline copy when it differs (a plain
    line only on a page without the sand engine's view) */
 .colophon.version { margin-top: 4px; font-size: 11.5px; font-style: normal; font-variant-numeric: tabular-nums; }
-/* the way back, at the very end of the Time tab: a quiet link that asks for a second tap (app.js, resetLook) */
+/* the way back, at the very end of the Settings tab: a quiet link that asks for a second tap (app.js, resetLook) */
 .quiet-link {
   display: block; margin: 6px auto 0; padding: 12px 12px 10px;
   font-size: 13px; color: var(--ink-3); text-align: center;
   text-decoration: underline; text-underline-offset: 2px;
   transition: color 0.2s;
 }
+#tune-reset { margin-top: 8px; }   /* (the 2 px a finger's reach takes under the link over it, and the reset's own up to it) */
 .quiet-link[data-state="armed"] { color: var(--accent); }
-/* the version line as it is made now: a button, the way to the sand engine's view. A quiet link, underlined
-   as the others at the tab's foot are, its words where and as small as the line's always were (the colophon
-   4 px above it, the way to the About sheet 2 px below); its reach to a finger is under "Touch targets" */
+/* the version line as it is made now: a button in the About sheet, the way to the sand engine's view. A quiet
+   link, underlined as those at the foot of Tune's Settings tab are; its reach to a finger is under "Touch targets" */
 .version-link { margin: 4px auto 2px; padding: 0 12px; font-size: 11.5px; line-height: 1.45; font-variant-numeric: tabular-nums; }
-/* the way to the About sheet, under the version line at the foot of the Sand tab, and under it the way to
-   "How it works": each 44 px tall, its small words in the second ink (4.5 to 1 or more in both looks), and
+/* the ways to "How it works" and to the About sheet, at the foot of the Settings tab: each 44 px tall, its small words in the second ink (4.5 to 1 or more in both looks), and
    room under it for its focus ring */
 .about-link { margin-top: 0; margin-bottom: 6px; min-height: 44px; color: var(--ink-2); }
 html[data-look="light"] .about-link { color: var(--ink-3); }
@@ -1437,16 +1438,16 @@ html[data-look="light"] .about-link { color: var(--ink-3); }
 .step > .haptic { top: -8px !important; bottom: -2px !important; }
 .wheel + .step::before { top: -2px; bottom: -8px; }
 .wheel + .step > .haptic { top: -2px !important; bottom: -8px !important; }
-/* Tune's reset link, and the ways to the About sheet and to "How it works" at the foot of the Sand tab (6 px apart): 2 px below, the room the sheet leaves
-   under its last row (more, and the tab would scroll further), and above as far as makes 44, however tall its words stand. The version line likewise: the
-   2 px between it and the way to the About sheet, and above it some 25 px, over the colophon's last line, which takes no tap of its own */
+/* Tune's reset link, and above it the ways to "How it works" and to the About sheet, at the foot of the Settings tab (6 px apart): 2 px below, the room the sheet leaves
+   under its last row (more, and the tab would scroll further), and above as far as makes 44, however tall its words stand. The version line likewise: 2 px
+   below it, and above it some 23 px, over the app's name in the About sheet, which takes no tap of its own */
 .quiet-link::before { top: min(0px, 100% - 42px); bottom: -2px; }
 .quiet-link > .haptic { top: min(0px, 100% - 42px) !important; bottom: -2px !important; }
-/* the volume and the ambience's level, 30 px high: the slider itself is 44 px high in the room it had, so its line
-   and its knob stay where they were (a keyboard's focus ring round it is as tall as the Sound tab's other sliders') */
+/* the volume, 30 px high: the slider itself is 44 px high in the room it had, so its line
+   and its knob stay where they were (a keyboard's focus ring round it is as tall as the levels' under Balance) */
 .slider-row:not(.tall) input[type="range"] { height: 44px; margin-top: -7px; margin-bottom: -7px; }
-/* (a keyboard's ring close round the taller box: 3 px out, as round the other controls, it crossed the cards above
-   the ambience's level and the row below it by 2 px) */
+/* (a keyboard's ring close round the taller box: 3 px out, as round the other controls, it crossed what stands
+   above and below it by 2 px) */
 .slider-row:not(.tall) input[type="range"]:focus-visible { outline-offset: 0; }
 /* (the touch targets end here) */
 
@@ -1506,14 +1507,13 @@ html[data-theme="white"] .act.primary {
 html[data-theme="white"] .pill[aria-checked="true"], html[data-theme="white"] .pill[aria-pressed="true"] {
   box-shadow: inset 0 0 0 1px var(--edge-ring), inset 0 1px 0 rgba(255, 255, 255, 0.4), inset 0 -6px 10px rgba(0, 0, 0, 0.10);
 }
-/* ... and the sheets' buttons filled with the accent: the dial's Set (its own list after the ring), Use this shape, Try again */
+/* ... and the sheets' buttons filled with the accent: the dial's Set (its own list after the ring), the shape's, Try again */
 html[data-theme="white"] .cta { box-shadow: inset 0 0 0 1px var(--edge-ring), inset 0 1px 0 rgba(255, 255, 255, 0.4), inset 0 -8px 16px rgba(0, 0, 0, 0.10); }
-html[data-theme="white"] .shape-use:not([data-state="in-use"]), html[data-theme="white"] .engine-act.primary { box-shadow: inset 0 0 0 1px var(--edge-ring); }
+html[data-theme="white"] .shape-use, html[data-theme="white"] .engine-act.primary { box-shadow: inset 0 0 0 1px var(--edge-ring); }
 html[data-look="light"] .chip .swatch { box-shadow: 0 0 0 1px rgba(40, 32, 20, 0.18); }
 html[data-look="light"] #scrim { background: rgba(40, 34, 26, 0.28); }
 html[data-look="light"] #scrim.light { background: rgba(40, 34, 26, 0.08); }
 html[data-look="light"] .sheet { box-shadow: inset 0 0 0 1px var(--hair), inset 0 1px 0 rgba(255, 255, 255, 0.8), 0 -18px 50px rgba(60, 46, 28, 0.16); }
-html[data-look="light"] .grab { background: rgba(40, 32, 20, 0.20); }
 html[data-look="light"] .tabs button[aria-selected="true"],
 html[data-look="light"] .segmented button[aria-checked="true"] {
   background: #fffefb;
@@ -1524,6 +1524,7 @@ html[data-look="light"] .sands [aria-checked="true"], html[data-look="light"] .f
 }
 html[data-look="light"] .orb { box-shadow: inset 0 -6px 10px rgba(0, 0, 0, 0.30), inset 0 0 0 1px rgba(40, 32, 20, 0.16), 0 3px 8px rgba(60, 46, 28, 0.22); }
 html[data-look="light"] .cap { box-shadow: inset 0 0 0 1px rgba(40, 32, 20, 0.14), 0 2px 6px rgba(60, 46, 28, 0.22); }
+html[data-look="light"] .cap-none { box-shadow: inset 0 0 0 1px var(--ink-3); }
 html[data-look="light"] .themes [aria-checked="true"], html[data-look="light"] .shapes button[aria-checked="true"] { box-shadow: inset 0 0 0 1.5px var(--accent-text); }
 html[data-look="light"] .shapes button.in-use b::after { background: var(--accent-text); }
 html[data-look="light"] .shape-art .bore { fill: rgba(31, 29, 26, 0.04); stroke: rgba(31, 29, 26, 0.62); }
@@ -1610,7 +1611,6 @@ html.look-fade .sheet {
   box-shadow: inset 0 0 0 1px var(--hair), inset 0 1px 0 rgba(255, 255, 255, calc(0.08 + 0.72 * var(--lk))),
     0 calc(-24px + 6px * var(--lk)) calc(70px - 20px * var(--lk)) color-mix(in srgb, rgba(0, 0, 0, 0.6), rgba(60, 46, 28, 0.16) var(--lp));
 }
-html.look-fade .grab { background: color-mix(in srgb, rgba(255, 255, 255, 0.18), rgba(40, 32, 20, 0.20) var(--lp)); }
 html.look-fade .tabs button[aria-selected="true"],
 html.look-fade .segmented button[aria-checked="true"] {
   background: color-mix(in srgb, rgba(255, 255, 255, 0.13), #fffefb var(--lp));
@@ -1628,6 +1628,7 @@ html.look-fade .cap {
   box-shadow: inset 0 0 0 1px color-mix(in srgb, rgba(255, 255, 255, 0.12), rgba(40, 32, 20, 0.14) var(--lp)),
     0 calc(3px - 1px * var(--lk)) calc(8px - 2px * var(--lk)) color-mix(in srgb, rgba(0, 0, 0, 0.45), rgba(60, 46, 28, 0.22) var(--lp));
 }
+html.look-fade .cap-none { box-shadow: inset 0 0 0 1px var(--ink-3); }
 html.look-fade .themes [aria-checked="true"], html.look-fade .shapes button[aria-checked="true"], html.look-fade #quick button.lit { box-shadow: inset 0 0 0 1.5px var(--accent-text); }
 html.look-fade .shapes button.in-use b::after { background: var(--accent-text); }
 html.look-fade .shape-art .bore { fill: color-mix(in srgb, rgba(236, 231, 223, 0.05), rgba(31, 29, 26, 0.04) var(--lp)); stroke: color-mix(in srgb, rgba(236, 231, 223, 0.62), rgba(31, 29, 26, 0.62) var(--lp)); }

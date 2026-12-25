@@ -16,9 +16,11 @@
  *            colour really used); 'custom' brings the last colour back; the page wears it
  *   DRAG     a colour dragged in the well: the colour table at most once a frame, the glass and
  *            frame not drawn again, nothing saved, until it is let go
- *   CHIP     the chip steps through the nine, then the custom sand once there is one; the
- *            finish stays
- *            with an awareness sand in the glass it steps through the ten of those, and round again (#79)
+ *   CHIP     the sand's name at the top opens Tune at the sands, from whichever tab was shown last: the
+ *            heading Colour just under the tabs, the sand in the glass checked, in view and given the
+ *            focus, one of the folded awareness sands too; while a theme is on at the themes, on the card
+ *            chosen. Nothing of the look is saved, drawn or faded, the page itself does not scroll, a glass
+ *            that runs runs on, and closing gives the focus back to the name
  *   GROUPS   the sands of Tune are one radio group in two, each under a heading that is seen and that
  *            names it (the nine and Custom; the ten awareness sands): one stop for Tab, and the arrow
  *            keys, Home and End go through both; Custom's colour row stands between them (#79)
@@ -31,8 +33,8 @@
  *            name, its colour and its month in words. One tap: sand, frame and glow, one save, one
  *            cross-fade, the theme's name on the chip; None gives the person's own sand and frame back,
  *            a custom one too; a sand or a frame changed by hand, a colour dragged in the well and
- *            Hourglass.setTheme end the theme, what is in the glass is kept, and None is brought into view; the chip
- *            steps through the themes; a reload keeps it, and nothing else is seen first; the reset link ends it; the arrow keys,
+ *            Hourglass.setTheme end the theme, what is in the glass is kept, and None is brought into view;
+ *            a reload keeps it, and nothing else is seen first; the reset link ends it; the arrow keys,
  *            Home and End go through the cards, each brought whole into view, none under 44 px
  *   MONTH    This month under a set date: the theme of the day, a month's several in turn; the person's own
  *            look in a month without one, which a sand changed by hand is part of; the cards right on the
@@ -45,11 +47,15 @@
  *            again, keep the theme they began in; another duration brings the day's; and a glass that waits
  *            has the day's as the app comes back: by the store app's shell, by visibilitychange, by pageshow
  *            (--only back; with --only running too)
+ *   FRAME    a frame of one's own or none, and the themes: a theme shows its frame over a None, which stays
+ *            saved, and the card None, a month without a theme, a sand changed by hand and a reload give the bare
+ *            glass back; None tapped under a theme ends it; a finish tapped turns the frame on for good; the reset link too
  *   SAVES    a save with a theme on opened by release 1.26.1 is the person's own sand and frame, and back
- *            again; the store app's shell is told the card chosen, and it comes back from what it kept
+ *            again; the store app's shell is told the card chosen, and it comes back from what it kept; None, alone and
+ *            under a theme, to release 1.27.0 and back
  *   SHIM     Hourglass.setTheme(id) is still the material of old: that sand over its own caps
  *   RELOAD   a sand, a finish and a custom colour come back after a reload
- *   NARROW   at 320 px: four sands a row in both groups, three finishes a row in both groups, every name whole, the well 44 px
+ *   NARROW   at 320 px: four sands a row in both groups, four frames a row in both groups, every name whole, the well 44 px
  *   PILL     each of the ten themes' names at the top, on a phone on its side and on narrow ones upright (with
  *            the real-motion button and without): whole in its pill, at most two lines, clear of the button
  *            beside it, the pill 44 px wide at least, and the buttons on the screen and no further along than a
@@ -58,7 +64,7 @@
  *            stands as high as its cards (#81); and the keyboard's ring round a fold's row is whole (#80)
  *   EDGE     White's pale accent in the light look: a thin ring gives Play and the chosen pills their edge, on
  *            the bar 1.6 to 2.2 : 1, with their shading as it was, and through the fade; no other sand has it; the
- *            shading and the ring are there without color-mix too; and Set, Use this shape and Try again
+ *            shading and the ring are there without color-mix too; and Set, the shape's button and Try again
  *            on the sheets have the ring (#79)
  *   ACCENT   each of the nineteen and a custom sand chosen in Tune, in both looks: the selected pill and
  *            the Start button wear that sand's own accent, and no two of the twenty are alike (at least
@@ -137,7 +143,7 @@ function pageInit() {
       var st = JSON.parse(localStorage.getItem('hourglass.settings.v1') || '{}'), capOf = null, k;
       for (k in P.THEMES) if (P.THEMES[k].cap === R.theme.cap) capOf = k;
       var on = function (q) { return Array.prototype.map.call(document.querySelectorAll(q + ' [aria-checked="true"]'), function (b) { return b.dataset.sand || b.dataset.finish; }).join(); };
-      var well = document.getElementById('sand-color'), rows = document.getElementById('sandcolor-rows'), fin = document.getElementById('finish-sub');
+      var well = document.getElementById('sand-color'), rows = document.getElementById('sandcolor-rows');
       return {
         look: R.look, sandOf: (function () { for (var s in P.SANDS) if (P.SANDS[s].sand === R.theme.sand) return s; return R.theme.id; })(),
         capOf: capOf, inlaid: !!R.look.finish && R.theme.cap === P.FINISHES[R.look.finish].cap && Array.isArray(R.theme.cap.band), bundle: R.theme === P.THEMES[R.theme.id],
@@ -146,8 +152,8 @@ function pageInit() {
         sands: on('#sands'), finishes: on('#finishes'),
         well: { shown: !!rows && !rows.hidden, value: well ? well.value : null },
         orb: document.getElementById('orb-custom').style.background,
-        finishShown: !!fin && !fin.hidden,
-        saved: { sand: st.sand, sandColor: st.sandColor, finish: st.finish, theme: st.theme },
+        frame: R.frame,
+        saved: { sand: st.sand, sandColor: st.sandColor, finish: st.finish, theme: st.theme, frame: st.frame },
         fading: document.getElementById('assembly').classList.contains('fade')
       };
     }
@@ -187,7 +193,7 @@ function defaultsOk(m) {
   var a = m.a;
   return {
     ok: js(a.look) === js({ sand: 'sahara', material: 'sahara' }) && a.bundle && a.capOf === 'sahara' && a.data === 'sahara' && a.chip === 'Sahara Quartz' &&
-        a.chipLabel === 'Change sand' && a.inline === '' && a.accent === '#e9b872' && a.sands === 'sahara' && a.finishes === 'walnut' && !a.well.shown && a.finishShown &&
+        a.chipLabel === 'Sahara Quartz, change the sand' && a.inline === '' && a.accent === '#e9b872' && a.sands === 'sahara' && a.finishes === 'walnut' && !a.well.shown && a.frame === true && a.saved.frame === true &&
         a.saved.sand === 'sahara' && a.saved.finish === 'walnut' && a.saved.sandColor === '' && a.saved.theme === 'sahara' && m.pic.now === m.pic.bundle && m.errors.length === 0,
     detail: js(a) + ' picture ' + m.pic.now + (m.pic.now === m.pic.bundle ? ' = ' : ' FOR ') + m.pic.bundle + ' ' + m.errors.slice(0, 2).join(' | ')
   };
@@ -223,23 +229,13 @@ async function walk(env, o) {
     await tune.tap(t, '#finishes [data-finish="gold"]'); await settle(t);
     m.lapisGold = await state(t);
     m.lapisPic = await t.eval(function () { var R = window.Hourglass.renderer, L = window.__look, a = L.picture(); R.setTheme('lapis'); return [a, L.picture()]; });
-    // the frame off: no finish to choose
-    await tune.tap(t, '#opt-frame'); await settle(t);
+    // None: the bare glass, the finish kept; and that finish again
+    await tune.tap(t, '#finishes [data-finish="none"]'); await settle(t);
     m.frameOff = await state(t);
-    await tune.tap(t, '#opt-frame'); await settle(t);
+    await tune.tap(t, '#finishes [data-finish="gold"]'); await settle(t);
     m.frameOn = await state(t);
-    // the chip: through the nine (no custom sand yet), the finish kept
-    await tune.close(t);
-    await t.eval(function () { window.Hourglass.setSand('amethyst'); });
-    await settle(t);
-    m.chip = [];
-    for (i = 0; i < 2; i++) { await t.page.tap('#btn-theme'); await settle(t); m.chip.push(await state(t)); }
-    // ... and through the ten awareness sands, from the last but one round to the first
-    await t.eval(function () { window.Hourglass.setSand('grey'); });
-    await settle(t);
-    m.chipAware = [];
-    for (i = 0; i < 2; i++) { await t.page.tap('#btn-theme'); await settle(t); m.chipAware.push(await state(t)); }
     // the shim: the material of old
+    await tune.close(t);
     await t.eval(function () { window.Hourglass.setTheme('moonstone'); });
     await settle(t);
     m.shim = await state(t);
@@ -254,6 +250,8 @@ async function walk(env, o) {
     return m;
   } finally { await t.close(); }
 }
+/** The choice of Tune's Frame, whether the glass has one, and what is saved of it. */
+function frameSays(a) { return (a.finishes || 'NOTHING') + ', ' + (a.frame ? 'framed' : 'bare') + ', saved ' + a.saved.frame + ' ' + a.saved.finish; }
 function walkOk(m) {
   var sBad = [], fBad = [];
   var finishWas = 'walnut';
@@ -274,17 +272,14 @@ function walkOk(m) {
     if (!a || !a.inlaid || a.look.finish !== f || a.look.material !== BANDS[f] || a.sandOf !== 'garnet' || a.finishes !== f || a.saved.finish !== f || a.saved.sand !== 'garnet' || a.bundle)
       bBad.push(f + ' ' + js(a));
   });
-  var lg = m.lapisGold, c0 = m.chip[0], c1 = m.chip[1];
+  var lg = m.lapisGold;
   return {
     sands: { ok: sBad.length === 0, detail: sBad.length ? sBad.slice(0, 2).join(' | ') : 'the nineteen, each over walnut, Sahara Quartz alone the bundle' },
-    finish: { ok: fBad.length === 0 && !m.frameOff.finishShown && m.frameOn.finishShown,
-              detail: (fBad.slice(0, 2).join(' | ') || 'the six caps under Red Garnet') + '; frame off: finish row ' + (m.frameOff.finishShown ? 'SHOWN' : 'hidden') + ', on: ' + (m.frameOn.finishShown ? 'shown' : 'HIDDEN') },
+    finish: { ok: fBad.length === 0, detail: fBad.slice(0, 2).join(' | ') || 'the six caps under Red Garnet' },
+    none: { ok: frameSays(m.frameOff) === 'none, bare, saved false gold' && frameSays(m.frameOn) === 'gold, framed, saved true gold' && m.frameOff.sandOf === 'lapis' && m.frameOn.sandOf === 'lapis',
+            detail: 'None: ' + frameSays(m.frameOff) + '; Gold: ' + frameSays(m.frameOn) },
     bands: { ok: bBad.length === 0, detail: bBad.slice(0, 2).join(' | ') || 'the ten, each in its own wood or metal' },
     bundle: { ok: lg.bundle && lg.sandOf === 'lapis' && lg.capOf === 'lapis' && m.lapisPic[0] === m.lapisPic[1], detail: js(lg.look) + ' bundle ' + lg.bundle + ' picture ' + m.lapisPic.join(' / ') },
-    chip: { ok: c0.sandOf === 'sahara' && c0.saved.sand === 'sahara' && c1.sandOf === 'volcanic' && c0.capOf === 'lapis' && c1.capOf === 'lapis' && c1.chip === 'Volcanic Black' && c1.saved.finish === 'gold',
-            detail: 'amethyst → ' + c0.sandOf + ' → ' + c1.sandOf + ', caps ' + c0.capOf + ', ' + c1.capOf },
-    chipAware: { ok: m.chipAware[0].sandOf === 'black' && m.chipAware[0].chip === 'Black' && m.chipAware[1].sandOf === 'pink' && m.chipAware[1].chip === 'Pink' && m.chipAware[1].saved.sand === 'pink' && m.chipAware[1].capOf === 'lapis',
-                 detail: 'grey → ' + m.chipAware[0].sandOf + ' → ' + m.chipAware[1].sandOf + ', caps ' + m.chipAware[1].capOf },
     shim: { ok: m.shim.bundle && m.shim.sandOf === 'moonstone' && m.shim.capOf === 'moonstone' && m.shim.saved.finish === 'silver' && m.shim.saved.theme === 'moonstone' && m.shim.finishes === 'silver',
             detail: js(m.shim) },
     reload: { ok: m.reload.sandOf === 'olivine' && m.reload.capOf === 'rosequartz' && m.reload.sands === 'olivine' && m.reload.finishes === 'copper' && m.reload.chip === 'Olivine', detail: js(m.reload) },
@@ -335,14 +330,8 @@ async function custom(env, o) {
     m.away = await state(t);
     await tune.tap(t, '#sands [data-sand="custom"]'); await settle(t);
     m.back = await state(t);
-    // the chip with a custom sand made: amethyst, then custom, then sahara
-    await tune.close(t);
-    await t.eval(function () { window.Hourglass.setSand('amethyst'); }); await settle(t);
-    await t.page.tap('#btn-theme'); await settle(t);
-    m.chip1 = await state(t);
-    await t.page.tap('#btn-theme'); await settle(t);
-    m.chip2 = await state(t);
     // a reload: the custom sand chosen, its colour
+    await tune.close(t);
     await t.eval(function () { window.Hourglass.setSand('custom'); }); await settle(t);
     await t.page.reload();
     await t.page.waitForFunction(function () { return window.Hourglass && window.__look; }, null, { timeout: 20000 });
@@ -371,7 +360,6 @@ function customOk(m) {
             detail: js(d) },
     again: { ok: m.away.sandOf === 'seaglass' && m.away.orb !== '' && m.back.saved.sand === 'custom' && m.back.saved.sandColor === m.drag.end.saved && m.back.well.shown,
              detail: js(m.away.saved) + ' → ' + js(m.back.saved) },
-    chip: { ok: m.chip1.saved.sand === 'custom' && m.chip1.chip === 'Custom' && m.chip2.saved.sand === 'sahara', detail: m.chip1.saved.sand + ' → ' + m.chip2.saved.sand },
     reload: { ok: m.reload.saved.sand === 'custom' && m.reload.look.sand && typeof m.reload.look.sand === 'object' && m.reload.well.shown && m.reload.inline !== '' && m.reload.chip === 'Custom', detail: js(m.reload) },
     errors: { ok: m.errors.length === 0, detail: m.errors.slice(0, 2).join(' | ') }
   };
@@ -591,12 +579,12 @@ function themeState(t) {
 /** What is wrong with a state for a theme on (`id`), under the card `card`, with the person's own look `own`. */
 function wears(a, id, card, own) {
   var x = THEME[id];
-  return a.sand === x.sand && a.finish === x.finish && a.worn === x.sand && a.sands === x.sand && a.finishes === x.finish && a.chip === x.name && a.label === 'Change theme, ' + x.name &&
+  return a.sand === x.sand && a.finish === x.finish && a.worn === x.sand && a.sands === x.sand && a.finishes === x.finish && a.chip === x.name && a.label === x.name + ', change the theme' &&
          a.own === own && a.aware === card && a.card === card && a.folds === 'open,open';
 }
 /** ... and for none: the sand and the finish in the glass are the person's own. */
 function wearsOwn(a, card, sand, finish, material) {
-  return a.sand === sand && a.finish === material && a.worn === sand && a.sands === sand && a.finishes === finish && a.chip === NAMES[sand] && a.label === 'Change sand' && a.own === sand + ',' + finish && a.aware === card && a.card === card;
+  return a.sand === sand && a.finish === material && a.worn === sand && a.sands === sand && a.finishes === finish && a.chip === NAMES[sand] && a.label === NAMES[sand] + ', change the sand' && a.own === sand + ',' + finish && a.aware === card && a.card === card;
 }
 function card(id) { return '#themes [data-aware="' + id + '"]'; }
 
@@ -658,14 +646,9 @@ async function themes(env, o) {
     await tune.tap(t, card('colorectal')); await settle(t); m.inLine.push(await inLine(t)); await themeState(t);
     await t.eval(function () { window.Hourglass.setTheme('lapis'); }); await settle(t);
     m.inLine.push(await inLine(t)); m.setTheme = await themeState(t);
-    // the chip steps through the themes, name, sand and frame
+    // a theme chosen by hand and a reload: the theme, its card, and no other sand on the page or in the glass from the first frame that is seen
     await t.eval(function () { window.Hourglass.setSand('garnet'); window.Hourglass.setFinish('copper'); }); await settle(t);
-    await tune.tap(t, card('melanoma')); await settle(t);
-    await tune.close(t);
-    await themeState(t);
-    await t.page.tap('#btn-theme'); await settle(t);
-    m.chip = await themeState(t);
-    // a reload: the theme, its card, and no other sand on the page or in the glass from the first frame that is seen
+    await tune.tap(t, card('breast')); await settle(t);
     await t.page.reload();
     await t.page.waitForFunction(function () { return window.Hourglass && window.__look; }, null, { timeout: 20000 });
     await sleep(1800);
@@ -673,7 +656,7 @@ async function themes(env, o) {
     m.seen = await t.eval(function () { var w = window.__worn.filter(function (x) { return x[0] < 0.999; }); return { frames: w.length, sands: w.map(function (x) { return x[1] + '/' + x[2]; }).filter(function (x, i, a) { return a.indexOf(x) === i; }).join() }; });
     // the reset link ends it
     await tune.show(t, '#tune-reset'); await themeState(t);
-    await tune.tap(t, '#tune-reset'); await sleep(500); await t.page.tap('#tune-reset'); await settle(t);
+    await tune.tap(t, '#tune-reset'); await sleep(700); await t.page.tap('#tune-reset'); await settle(t);
     m.reset = await themeState(t);
     m.errors = t.errors.slice();
     return m;
@@ -704,17 +687,142 @@ function themesOk(m) {
                   m.sandNone.sand === 'olivine' && m.sandNone.own === 'olivine,pinkband' && m.frameBy.sand === 'teal' && m.frameBy.finish === 'sahara' && m.frameBy.own === 'teal,walnut' && m.frameBy.card === 'none' && m.frameBy.chip === 'Teal',
               detail: js(m.sandBy) + ' ' + js(m.frameBy) },
     inView: { ok: m.inLine.join('; ') === 'lung in, None out; none in; pancreatic in, None out; none in; colorectal in, None out; none in', detail: m.inLine.join('; ') },
-    dragged: { ok: m.dragged.card === 'none' && m.dragged.chip === 'Custom' && m.dragged.label === 'Change sand' && m.dragged.worn === null && m.dragged.sands === 'custom' && m.dragged.finishes === 'purpleband' && typeof m.dragged.sand === 'object' && /^0,/.test(m.dragged.n) &&
+    dragged: { ok: m.dragged.card === 'none' && m.dragged.chip === 'Custom' && m.dragged.label === 'Custom, change the sand' && m.dragged.worn === null && m.dragged.sands === 'custom' && m.dragged.finishes === 'purpleband' && typeof m.dragged.sand === 'object' && /^0,/.test(m.dragged.n) &&
                    m.dropped.card === 'none' && m.dropped.aware === 'none' && m.dropped.own === 'custom,purpleband' && m.dropped.chip === 'Custom' && m.dropped.finish === 'purpleband' && /^1,/.test(m.dropped.n), detail: js(m.dragged) + ' let go: ' + js(m.dropped) },
     setTheme: { ok: wearsOwn(m.setTheme, 'none', 'lapis', 'gold', 'lapis') && /^1,/.test(m.setTheme.n), detail: js(m.setTheme) },
     custom: { ok: m.customOn.sand === 'white' && m.customOn.own === 'custom,walnut' && m.customCard && js(m.customOff.look) === js({ h: 185, s: 0.5, l: 0.5 }) && m.customOff.chip === 'Custom' && m.customOff.well && m.customOff.saved === '185,0.5,0.5',
               detail: js(m.customOff) },
     keys: { ok: m.keys.join() === 'month,breast,melanoma,none,melanoma,none', detail: m.keys.join() },
-    chip: { ok: wears(m.chip, 'breast', 'breast', 'garnet,copper') && m.chip.n === '1,1,1', detail: js(m.chip) },
     reload: { ok: wears(m.reload, 'breast', 'breast', 'garnet,copper') && m.seen.frames > 5 && m.seen.sands === 'pink/pink', detail: js(m.reload) + ' seen ' + js(m.seen) },
     reset: { ok: wearsOwn(m.reset, 'none', 'sahara', 'walnut', 'sahara') && m.reset.n === '1,1,1', detail: js(m.reset) },
     errors: { ok: m.errors.length === 0, detail: m.errors.slice(0, 2).join(' | ') }
   };
+}
+
+/* ---- CHIP ------------------------------------------------------------------------------------- */
+/**
+ * The sand's name tapped, by a finger, and Tune at rest: the tab, where the heading Colour and the choice in use
+ * stand in the rows' box, what has the focus, what was saved, drawn or faded, and every element outside the
+ * rows that was scrolled meanwhile; then Tune closed, and what has the focus.
+ */
+async function named(t) {
+  await themeState(t);
+  var before = await t.eval(function () {
+    var moved = window.__moved = [];
+    if (!window.__movedOn) {
+      window.__movedOn = true;
+      (function look() {
+        [document.scrollingElement, document.body, document.getElementById('app'), document.getElementById('sheet-settings')].forEach(function (e) {
+          var what = (e.id || e.tagName) + ' ' + e.scrollTop + ',' + e.scrollLeft;
+          if ((e.scrollTop || e.scrollLeft) && window.__moved.indexOf(what) < 0) window.__moved.push(what);
+        });
+        requestAnimationFrame(look);
+      })();
+    }
+    var st = JSON.parse(localStorage.getItem('hourglass.settings.v1')); delete st.tuneTab;
+    return JSON.stringify(st);
+  });
+  await t.page.tap('#btn-theme');
+  await tune.rest(t); await sleep(120);
+  var m = await t.eval(function (was) {
+    var body = document.querySelector('#sheet-settings .sheet-body'), b = body.getBoundingClientRect(), f = document.activeElement, r = f.getBoundingClientRect();
+    var st = JSON.parse(localStorage.getItem('hourglass.settings.v1')), tab = st.tuneTab; delete st.tuneTab;
+    var line = f.closest('#themes'), l = line && line.getBoundingClientRect();
+    return { open: window.__tune.isOpen(), tab: document.querySelector('#tune-tabs [aria-selected="true"]').dataset.tab + '/' + tab, head: Math.round((document.getElementById('sands-head').getBoundingClientRect().top - b.top) * 10) / 10,
+             top: body.scrollTop, focus: f.dataset.sand || f.dataset.aware || f.id || f.className || f.tagName, checked: f.getAttribute('aria-checked') === 'true',
+             clear: r.height > 0 && r.top >= b.top + (body.scrollTop > 2 ? 16 : 0) - 0.5 && r.bottom <= b.bottom - (sheetMore() ? 44 : 0) + 0.5 && (!l || (r.left >= l.left - 0.5 && r.right <= l.right + 0.5)),
+             same: JSON.stringify(st) === was, moved: window.__moved.join('; ') };
+    function sheetMore() { return document.getElementById('sheet-settings').classList.contains('more-below'); }
+  }, before);
+  m.is = await themeState(t);
+  await t.page.tap('#sheet-settings .sheet-close'); await sleep(700);
+  m.back = await t.eval(function () { return document.activeElement.id; });
+  m.after = await themeState(t);
+  return m;
+}
+async function chip(env, o) {
+  var m = { tabs: {} }, t, i, tabs = ['sand', 'glass', 'sound', 'time'];
+  t = await themePage(env, o, { sand: 'garnet', finish: 'copper', durationMs: 600000 });
+  try {
+    for (i = 0; i < tabs.length; i++) {
+      await tune.open(t); await t.page.tap('#tune-tabs [data-tab="' + tabs[i] + '"]'); await tune.close(t); await sleep(600);
+      m.tabs[tabs[i]] = await named(t);
+    }
+    await t.eval(function () { window.Hourglass.setSand('black'); }); await settle(t);
+    m.black = await named(t);
+    await t.eval(function () { window.Hourglass.setSand({ h: 185, s: 0.5, l: 0.5 }); }); await settle(t);
+    m.custom = await named(t);
+    // under a theme, its card far along the line; Tune left on another tab
+    await tune.tap(t, card('lung')); await settle(t); await t.page.tap('#tab-sound'); await tune.close(t); await sleep(600);
+    m.lung = await named(t);
+    await tune.tap(t, card('month')); await settle(t); await t.page.tap('#tab-glass'); await tune.close(t); await sleep(600);
+    m.month = await named(t);
+    // a glass that runs
+    await tune.tap(t, card('none')); await settle(t); await tune.close(t); await sleep(600);
+    await t.eval(function () { window.Hourglass.setSand('garnet'); }); await settle(t);
+    await t.page.tap('#btn-play'); await sleep(900);
+    m.ran = await t.eval(function () { var W = window.Hourglass; return { state: W.timer.state, bottom: W.sim.nBottom, sand: W.renderer.look.sand }; });
+    m.running = await named(t);
+    m.runs = await t.eval(function () { var W = window.Hourglass; return { state: W.timer.state, bottom: W.sim.nBottom, sand: W.renderer.look.sand }; });
+    m.errors = t.errors.slice();
+  } finally { await t.close(); }
+  t = await themePage(env, Object.assign({ viewport: { width: 320, height: 568 } }, o || {}), { sand: 'sahara', finish: 'copper', tuneTab: 'time' });
+  try {
+    m.small = await named(t);
+    await t.eval(function () { window.Hourglass.setSand('garnet'); }); await settle(t);
+    m.smallGarnet = await named(t);
+    await t.eval(function () { window.Hourglass.setSand('black'); }); await settle(t);
+    m.smallBlack = await named(t);
+    m.errors = m.errors.concat(t.errors);
+  } finally { await t.close(); }
+  return m;
+}
+function chipOk(m) {
+  function at(a, sand) { return a.open && a.tab === 'sand/sand' && a.focus === sand && a.checked && a.clear && a.back === 'btn-theme'; }
+  function under(a, sand) { return at(a, sand) && Math.abs(a.head - 16) <= 1; }
+  // (the last sands need the rows further up: the heading may then stand above the edge)
+  function down(a, sand) { return at(a, sand) && a.head <= 17 && a.top > 20; }
+  function still(a) { return a.same && /^[01],0,0$/.test(a.is.n) && a.after.n === '0,0,0' && a.is.chip === a.after.chip; }
+  function says(a) { return a.tab + ' ' + a.focus + (a.checked ? '' : ' (not the choice in use)') + (a.clear ? '' : ' OUT OF VIEW') + ', the heading at ' + a.head + ', then ' + a.back; }
+  var tabs = Object.keys(m.tabs).map(function (k) { return m.tabs[k]; }), all = tabs.concat([m.black, m.custom, m.lung, m.month, m.running, m.small, m.smallGarnet, m.smallBlack]);
+  return {
+    opens: { ok: tabs.length === 4 && tabs.every(function (a) { return under(a, 'garnet'); }), detail: tabs.map(says).join('; ') },
+    others: { ok: down(m.black, 'black') && down(m.custom, 'custom'), detail: says(m.black) + '; ' + says(m.custom) },
+    still: { ok: all.every(still) && tabs[0].is.n === '0,0,0' && tabs[1].is.n === '1,0,0' && tabs[1].is.chip === 'Red Garnet', detail: all.map(function (a) { return a.is.chip + ' ' + a.is.n + (a.same ? '' : ' SAVED'); }).join('; ') },
+    themes: { ok: at(m.lung, 'lung') && m.lung.top === 0 && m.lung.is.chip === 'Lung cancer' && at(m.month, 'month') && m.month.top === 0 && m.month.is.chip === 'Breast cancer', detail: says(m.lung) + ', scrolled ' + m.lung.top + '; ' + says(m.month) + ', scrolled ' + m.month.top },
+    page: { ok: all.every(function (a) { return a.moved === ''; }), detail: all.map(function (a) { return a.moved; }).filter(Boolean).slice(0, 3).join(' | ') || 'nothing but the rows' },
+    runs: { ok: m.ran.state === 'running' && m.runs.state === 'running' && m.runs.bottom > m.ran.bottom && m.runs.sand === 'garnet' && under(m.running, 'garnet'), detail: js(m.ran) + ' then ' + js(m.runs) },
+    small: { ok: under(m.small, 'sahara') && down(m.smallGarnet, 'garnet') && down(m.smallBlack, 'black'), detail: says(m.small) + '; ' + says(m.smallGarnet) + '; ' + says(m.smallBlack) },
+    errors: { ok: m.errors.length === 0, detail: m.errors.slice(0, 2).join(' | ') }
+  };
+}
+
+/** Tune opened by the name and by its button; a sheet opened from it and closed, which brings Tune back; Tune closed: what has the focus. */
+async function chipBack(env, o) {
+  var t = await themePage(env, o, { sand: 'garnet', finish: 'copper' }), m = { errors: [] };
+  try {
+    for (var by of ['btn-theme', 'btn-settings']) {
+      for (var from of [['about', '#about-open', '#sheet-about'], ['how', '#how-open', '#sheet-how'], ['quick', '#quick button', '#sheet-custom']]) {
+        await t.page.tap('#' + by); await tune.rest(t); await sleep(120);
+        await tune.tap(t, from[1]); await sleep(700);
+        var there = await open(from[2]);
+        await t.page.tap(from[2] + ' .sheet-close'); await sleep(700); await tune.rest(t);
+        there = there && !(await open(from[2])) && (await open('#sheet-settings'));
+        await t.page.tap('#sheet-settings .sheet-close'); await sleep(700);
+        m[by + ' ' + from[0]] = (there ? '' : 'NOT THERE AND BACK, ') + (await t.eval(function () { return document.activeElement.id || document.activeElement.tagName; }));
+      }
+    }
+    m.errors = t.errors.slice();
+  } finally { await t.close(); }
+  return m;
+  function open(sel) { return t.eval(function (q) { return document.querySelector(q).classList.contains('open'); }, sel); }
+}
+function chipBackOk(m) {
+  function one(by, from) { var is = m[by + ' ' + from]; return { ok: is === by, detail: by + ', ' + from + ', closed: ' + is }; }
+  var b = ['about', 'how', 'quick'].map(function (f) { return one('btn-settings', f); });
+  return { about: one('btn-theme', 'about'), how: one('btn-theme', 'how'), quick: one('btn-theme', 'quick'),
+           button: { ok: b.every(function (x) { return x.ok; }), detail: b.map(function (x) { return x.detail; }).join('; ') },
+           errors: { ok: m.errors.length === 0, detail: m.errors.slice(0, 2).join(' | ') || 'none' } };
 }
 
 /** The day set, and the page told as a phone tells it (it comes to the front). */
@@ -791,7 +899,7 @@ async function month(env, o) {
     await t.eval(function () { window.Hourglass.setTheme('sahara'); }); await settle(t);
     await dayIs(t, 2027, 12, 1);
     await tune.tap(t, card('month')); await settle(t); await themeState(t);
-    await tune.tap(t, '#tune-reset'); await sleep(500); await t.page.tap('#tune-reset'); await settle(t);
+    await tune.tap(t, '#tune-reset'); await sleep(700); await t.page.tap('#tune-reset'); await settle(t);
     m.reset = await themeState(t);
     m.errors = t.errors.slice();
     return m;
@@ -946,6 +1054,37 @@ function comesBackOk(m) {
   };
 }
 
+/** None, alone and under a theme: saved here, opened by release 1.27.0, and here again. */
+async function saves27(env, o) {
+  var older = await H.start({ root: base.tree(base.REV_127), port: +env.url.split(':')[2].replace(/\D/g, '') + 1 }), m = [], t, text;
+  function raw(x) { var r = {}; r[KEY] = x; return r; }
+  function kept(t) { return t.eval(function (k) { return localStorage.getItem(k); }, KEY); }
+  try {
+    for (var aware of ['none', 'breast']) {
+      var x = { errors: [] };
+      t = await themePage(env, o, { sand: 'garnet', finish: 'copper', aware: aware });
+      try { await tune.tap(t, aware === 'none' ? '#finishes [data-finish="none"]' : '#sands [data-sand="garnet"]'); await settle(t);
+        if (aware !== 'none') { await tune.tap(t, '#finishes [data-finish="copper"]'); await settle(t); await tune.tap(t, '#finishes [data-finish="none"]'); await settle(t); await tune.tap(t, card(aware)); await settle(t); }
+        x.mine = await frameNow(t); text = await kept(t); x.errors = x.errors.concat(t.errors);
+      } finally { await t.close(); }
+      t = await older.open({ init: new Function(themeInits()), rawStorage: raw(text) });
+      try {
+        await sleep(900);
+        x.old = await t.eval(function (k) { var s = JSON.parse(localStorage.getItem(k)); return [document.getElementById('opt-frame').checked ? 'the switch on' : 'the switch off', window.Hourglass.renderer.frame ? 'framed' : 'bare', s.sand, s.finish, s.frame, s.aware].join(); }, KEY);
+        text = await kept(t); x.errors = x.errors.concat(t.errors);
+      } finally { await t.close(); }
+      t = await env.open(Object.assign({ init: new Function(themeInits()), rawStorage: raw(text) }, o || {}));
+      try { await sleep(900); x.back = await frameNow(t); x.errors = x.errors.concat(t.errors); } finally { await t.close(); }
+      m.push(x);
+    }
+  } finally { await older.close(); }
+  return m;
+}
+function saves27Ok(m) {
+  var bare = 'none (Red Garnet): none, bare; own garnet,copper false; ', pink = 'breast (Breast cancer): pinkband, framed; own garnet,copper false; ';
+  function one(x, here, there) { return x.mine.indexOf(here) === 0 && x.old === there && x.back.indexOf(here) === 0 && x.errors.length === 0; }
+  return { ok: one(m[0], bare, 'the switch off,bare,garnet,copper,false,none') && one(m[1], pink, 'the switch off,bare,garnet,copper,false,breast'), detail: js(m) };
+}
 /** Saves between this release and 1.26.1 (its tree served beside this one), and the store app's shell. */
 async function saves(env, o) {
   var older = await H.start({ root: base.tree('673871e'), port: +env.url.split(':')[2].replace(/\D/g, '') + 1 }), m = {}, t, text;
@@ -959,7 +1098,8 @@ async function saves(env, o) {
       m.old = await t.eval(function (k) { var R = window.Hourglass.renderer, s = localStorage.getItem(k); return { look: R.look, chip: document.getElementById('theme-name').textContent, text: s }; }, KEY);
       m.oldErrors = t.errors.slice();
     } finally { await t.close(); }
-    m.lost = Object.keys(JSON.parse(text)).filter(function (k) { return k !== 'aware' && js(JSON.parse(text)[k]) !== js(JSON.parse(m.old.text)[k]); });
+    // (that release has no card and neither of the two notes said once, and drops them; the version is each release's own: 4 here, 3 there)
+    m.lost = Object.keys(JSON.parse(text)).filter(function (k) { return ['aware', 'hintMatch', 'hintAwake', 'v'].indexOf(k) < 0 && js(JSON.parse(text)[k]) !== js(JSON.parse(m.old.text)[k]); });
     t = await env.open(Object.assign({ init: new Function(themeInits()), rawStorage: raw(m.old.text) }, o || {}));
     try { await sleep(900); m.back = await themeState(t); m.backErrors = t.errors.slice(); } finally { await t.close(); }
   } finally { await older.close(); }
@@ -986,6 +1126,69 @@ function savesOk(m) {
   };
 }
 
+/* ---- FRAME ----------------------------------------------------------------------------------- */
+/** The card and the chip, the frame's choice, what is in the glass and what is saved, and the saves, looks and fades since the last time. */
+async function frameNow(t) {
+  var a = await themeState(t), b = await t.eval(function () { return { frame: window.Hourglass.renderer.frame, saved: JSON.parse(localStorage.getItem('hourglass.settings.v1')).frame }; });
+  return a.card + ' (' + a.chip + '): ' + (a.finishes || 'NOTHING') + ', ' + (b.frame ? 'framed' : 'bare') + '; own ' + a.own + ' ' + b.saved + '; ' + a.n;
+}
+async function frames(env, o, only) {
+  var t = await themePage(env, o, { sand: 'garnet', finish: 'copper', frame: false }), m = {}, none = '#finishes [data-finish="none"]';
+  async function tap(sel) { await tune.show(t, sel); await frameNow(t); await tune.tap(t, sel);   // (another tab shown is saved too: read away first)
+    await settle(t); return frameNow(t); }
+  async function theme(id) { await t.eval(function (x) { window.Hourglass.setAware(x, false); }, id); await settle(t); await frameNow(t); }
+  try {
+    m.came = await frameNow(t);
+    m.on = await tap(card('breast'));
+    await reloaded(t); m.reload = await frameNow(t);
+    m.off = await tap(card('none'));
+    await theme('breast'); m.sandBy = await tap('#sands [data-sand="olivine"]');
+    m.fold = await t.eval(function () { return document.getElementById('aware-frames-open').getAttribute('aria-disabled'); });
+    await theme('breast'); m.noneBy = await tap(none);
+    m.twice = await tap(none);
+    await theme('breast'); m.finishBy = await tap('#finishes [data-finish="walnut"]');
+    await theme('ovarian'); m.kept = await tap(card('none'));
+    await theme('breast'); m.sandOn = await tap('#sands [data-sand="olivine"]');
+    await tap(none);
+    await tune.tap(t, '#tune-reset'); await sleep(700); await t.page.tap('#tune-reset'); await settle(t);
+    m.reset = await frameNow(t);
+    // the same with a theme's frame over the None
+    await tap(none); m.over = await tap(card('breast'));
+    await tune.tap(t, '#tune-reset'); await sleep(700); await t.page.tap('#tune-reset'); await settle(t);
+    m.overReset = await frameNow(t);
+    await reloaded(t); m.overAgain = await frameNow(t);
+    // This month, from None: a day in a month with a theme, one without, and back, the app closed over it too
+    await tap(none); await tap(card('month'));
+    await dayIs(t, 2026, 12, 24); m.december = await frameNow(t);
+    await reloaded(t); m.decemberAgain = await frameNow(t);
+    await dayIs(t, 2027, 3, 1); m.march = await frameNow(t);
+    m.errors = t.errors.slice();
+    return m;
+  } finally { await t.close(); }
+}
+var FRAME_WANT = {
+  came: 'none (Red Garnet): none, bare; own garnet,copper false; ', on: 'breast (Breast cancer): pinkband, framed; own garnet,copper false; 1,1,1',
+  reload: 'breast (Breast cancer): pinkband, framed; own garnet,copper false; ', off: 'none (Red Garnet): none, bare; own garnet,copper false; 1,1,1',
+  sandBy: 'none (Olivine): none, bare; own olivine,pinkband false; 1,1,1', noneBy: 'none (Pink): none, bare; own pink,pinkband false; 1,0,1',
+  twice: 'none (Pink): none, bare; own pink,pinkband false; 0,0,0', finishBy: 'none (Pink): walnut, framed; own pink,walnut true; 1,1,1',
+  kept: 'none (Pink): walnut, framed; own pink,walnut true; 1,1,1', sandOn: 'none (Olivine): pinkband, framed; own olivine,pinkband true; 1,1,1',
+  reset: 'none (Sahara Quartz): walnut, framed; own sahara,walnut true; ',
+  over: 'breast (Breast cancer): pinkband, framed; own sahara,walnut false; 1,1,1',
+  overReset: 'none (Sahara Quartz): walnut, framed; own sahara,walnut true; ', overAgain: 'none (Sahara Quartz): walnut, framed; own sahara,walnut true; ',
+  december: 'month (Sahara Quartz): none, bare; own sahara,walnut false; 0,1,1', decemberAgain: 'month (Sahara Quartz): none, bare; own sahara,walnut false; ',
+  march: 'month (Colorectal cancer): darkblueband, framed; own sahara,walnut false; 0,1,1'
+};
+function framesOk(m) {
+  function v(keys, more) {
+    var bad = keys.filter(function (k) { return m[k].indexOf(FRAME_WANT[k]) !== 0; });
+    return { ok: !bad.length && more !== false, detail: bad.length ? bad.map(function (k) { return k + ' ' + m[k] + ' WANTED ' + FRAME_WANT[k]; }).join(' | ') : keys.map(function (k) { return m[k]; }).join(' | ') };
+  }
+  return {
+    on: v(['came', 'on', 'reload', 'off']), sandBy: v(['sandBy'], m.fold === null), noneBy: v(['noneBy', 'twice']), finishBy: v(['finishBy', 'kept', 'sandOn']),
+    month: v(['december', 'decemberAgain', 'march']), reset: v(['reset']), over: v(['over', 'overReset', 'overAgain']), errors: { ok: m.errors.length === 0, detail: m.errors.slice(0, 2).join(' | ') || 'none' }
+  };
+}
+
 /* ---- NARROW ---------------------------------------------------------------------------------- */
 async function narrow(env, o) {
   var t = await env.open(Object.assign({ viewport: { width: 320, height: 568 }, init: pageInit }, o || {})), m = {};
@@ -1005,14 +1208,14 @@ async function narrow(env, o) {
       var rows = function (q) { var ys = []; Array.prototype.forEach.call(document.querySelectorAll(q), function (b) { var y = Math.round(b.getBoundingClientRect().top); if (ys.indexOf(y) < 0) ys.push(y); }); return ys.length; };
       var cut = Array.prototype.filter.call(document.querySelectorAll('#finishes .nm'), function (e) { return e.scrollWidth > e.clientWidth + 1; }).map(function (e) { return e.textContent; });
       var b = document.querySelector('#finishes [data-finish="walnut"]').getBoundingClientRect(), a = document.querySelector('#finishes [data-finish="pinkband"]').getBoundingClientRect();
-      return { finishRows: rows('#finishes [data-finish]:not([data-finish$="band"])'), bandRows: rows('#aware-frames [data-finish]'), cut: cut, button: [Math.round(b.width), Math.round(b.height)], band: [Math.round(a.width), Math.round(a.height)] };
+      return { finishRows: rows('#finishes [data-finish]:not([data-finish$="band"])'), first: rows('#finishes [data-finish="none"], #finishes [data-finish="walnut"], #finishes [data-finish="brass"], #finishes [data-finish="silver"]'), bandRows: rows('#aware-frames [data-finish]'), cut: cut, button: [Math.round(b.width), Math.round(b.height)], band: [Math.round(a.width), Math.round(a.height)] };
     });
     m.errors = t.errors.slice();
     return m;
   } finally { await t.close(); }
 }
 function narrowOk(m) {
-  return { ok: m.sand.sandRows === 6 && m.glass.finishRows === 2 && m.glass.bandRows === 4 && m.glass.cut.length === 0 && m.glass.band[0] >= 44 && m.glass.band[1] >= 44 && m.sand.cut.length === 0 && m.sand.well[0] >= 44 && m.sand.well[1] >= 44 && m.sand.button[0] >= 44 && m.sand.button[1] >= 44 &&
+  return { ok: m.sand.sandRows === 6 && m.glass.finishRows === 2 && m.glass.first === 1 && m.glass.bandRows === 3 && m.glass.cut.length === 0 && m.glass.band[0] >= 44 && m.glass.band[1] >= 44 && m.sand.cut.length === 0 && m.sand.well[0] >= 44 && m.sand.well[1] >= 44 && m.sand.button[0] >= 44 && m.sand.button[1] >= 44 &&
                m.glass.button[0] >= 44 && m.sand.docW <= 320 && m.errors.length === 0,
            detail: js(m) };
 }
@@ -1224,7 +1427,7 @@ function edgeOldOk(m) {
   return { ok: c.look === 'light white' && !bad.length && !m.errors.length, detail: (bad.join('; ') || 'Play ' + c.white[0]) + ' (' + c.look + ') ' + m.errors.slice(0, 2).join(' | ') };
 }
 
-/** The sheets' buttons filled with the accent, each brought on screen as a person does: Set (the Custom sheet), Use this shape (Tune's Glass tab, Delta looked at), Try again (the sand engine's view after three failed starts). */
+/** The sheets' buttons filled with the accent, each brought on screen as a person does: Set (the Custom sheet), Use Delta (Tune's Glass tab, Delta looked at), Try again (the sand engine's view after three failed starts). */
 var ENGINE_BUILD = (/export const BUILD = '([^']+)'/.exec(fs.readFileSync(path.join(__dirname, '..', '..', 'realsand', 'build.mjs'), 'utf8')) || [])[1];
 async function edgeSheets(env, o) {
   var t = await themePage(env, o, { sand: 'white', background: 'light', realSand: true, realSandFails: 3, realSandWhy: 'its self-test failed', realSandBuild: ENGINE_BUILD }), m = {};
@@ -1250,8 +1453,6 @@ async function edgeSheets(env, o) {
     await t.page.tap('#pill-custom');
     m.set = await one('#custom-set');
     await t.page.tap('#sheet-custom .sheet-close'); await sleep(700);
-    await tune.show(t, '#shape-use');
-    m.inUse = await shadows('#shape-use'); m.inUse.state = await t.eval(function () { return document.getElementById('shape-use').dataset.state; }); await settle(t);
     await tune.tap(t, '#shapes [data-shape="delta"]'); await tune.show(t, '#shape-use');
     m.use = await one('#shape-use');
     await tune.tap(t, '#version-line'); await sleep(700);
@@ -1261,7 +1462,7 @@ async function edgeSheets(env, o) {
   } finally { await t.close(); }
 }
 function edgeSheetsOk(m) {
-  var bad = [], names = { set: 'Set', use: 'Use this shape', again: 'Try again' };
+  var bad = [], names = { set: 'Set', use: 'Use Delta', again: 'Try again' };
   Object.keys(names).forEach(function (k) {
     var c = m[k].css, a = ringed(c.light), d = ringed(c.dark), rest = c.other === 'none' ? '' : c.other, n = names[k];
     if (c.worn !== 'light white') bad.push(n + ': read in ' + c.worn);
@@ -1271,8 +1472,7 @@ function edgeSheetsOk(m) {
     if (ringed(c.other)) bad.push(n + ': Moonstone\'s has a ring too: ' + c.other);
     if (!(m[k].px >= 1.6)) bad.push(n + ': its edge ' + m[k].px.toFixed(2) + ' : 1 on the sheet');
   });
-  if (m.inUse.state !== 'in-use' || m.inUse.light !== m.inUse.other || m.inUse.light === 'none') bad.push('"In use" is not as with another sand: ' + m.inUse.light + ' for ' + m.inUse.other);
-  return { ok: !bad.length && !m.errors.length, detail: (bad.length ? bad.slice(0, 4).join('; ') + '; ' : '') + 'edges on the sheets: Set ' + m.set.px.toFixed(2) + ', Use this shape ' + m.use.px.toFixed(2) + ', Try again ' + m.again.px.toFixed(2) + ' : 1 ' + m.errors.slice(0, 2).join(' | ') };
+  return { ok: !bad.length && !m.errors.length, detail: (bad.length ? bad.slice(0, 4).join('; ') + '; ' : '') + 'edges on the sheets: Set ' + m.set.px.toFixed(2) + ', Use Delta ' + m.use.px.toFixed(2) + ', Try again ' + m.again.px.toFixed(2) + ' : 1 ' + m.errors.slice(0, 2).join(' | ') };
 }
 
 /* ---- ACCENT (1.20.1) ------------------------------------------------------------------------ */
@@ -1369,7 +1569,7 @@ function fadeSandOk(m) {
   try {
     if (wanted('default')) {
       var d = defaultsOk(await defaults(env));
-      s.check('DEFAULT: nothing saved: Sahara Quartz over walnut, drawn by the renderer\'s own bundle (the colour table and every static layer exactly what setTheme(\'sahara\') draws), the style sheet\'s colours, the chip ("Change sand"), the sand and the finish shown, saved so', d.ok, d.detail);
+      s.check('DEFAULT: nothing saved: Sahara Quartz over walnut, drawn by the renderer\'s own bundle (the colour table and every static layer exactly what setTheme(\'sahara\') draws), the style sheet\'s colours, the chip ("Sahara Quartz, change the sand" to a screen reader), the sand and the finish shown, saved so', d.ok, d.detail);
       await control('DEFAULT: a copy that always puts the look together by setLook (never the bundle)', null, function () {
         return defaults(env, app(swap('    if (look.sand === fin.theme && !look.finish) renderer.setTheme(fin.theme);\n', '    if (false) renderer.setTheme(fin.theme);\n')));
       }, defaultsOk);
@@ -1377,28 +1577,21 @@ function fadeSandOk(m) {
     if (wanted('walk')) {
       var w = walkOk(await walk(env));
       s.check('SANDS: each of the nineteen tapped in Tune is the sand in the glass, over the caps the frame had (walnut); its name on the chip, its colours on the page, its radio alone checked, saved (the material follows the six only); Sahara Quartz over walnut alone the bundle', w.sands.ok, w.sands.detail);
-      s.check('FINISH: each of the six finishes tapped puts its caps on the frame and leaves the sand (Red Garnet); the finish is hidden while the frame is off', w.finish.ok, w.finish.detail);
+      s.check('FINISH: each of the six finishes tapped puts its caps on the frame and leaves the sand (Red Garnet)', w.finish.ok, w.finish.detail);
+      s.check('FINISH: None, the first choice of Frame, takes the frame off, alone chosen, and keeps the finish (gold) saved; a finish tapped puts the frame on again', w.none.ok, w.none.detail);
       s.check('FINISH: each of the ten awareness frames tapped puts its band on the frame, in its own wood or metal, leaves the sand (Red Garnet), and is saved', w.bands.ok, w.bands.detail);
       s.check('BUNDLE: Lapis Lazuli chosen with the gold finish is the renderer\'s own lapis, picture for picture', w.bundle.ok, w.bundle.detail);
-      s.check('CHIP: the chip steps from Amethyst to Sahara Quartz and Volcanic Black (no custom sand yet), and the finish stays', w.chip.ok, w.chip.detail);
-      s.check('CHIP: with an awareness sand in the glass the chip steps through those alone, Grey to Black and round to Pink, and the finish stays', w.chipAware.ok, w.chipAware.detail);
       s.check('SHIM: Hourglass.setTheme(\'moonstone\') is the material of old: Moonstone over silver caps, the renderer\'s own bundle, saved so', w.shim.ok, w.shim.detail);
       s.check('RELOAD: Olivine over copper comes back after a reload', w.reload.ok, w.reload.detail);
       s.check('no page or console errors', w.errors.ok, w.errors.detail);
       await control('SANDS: a copy whose sand takes the caps of its own material (as the material of old)', 'sands', function () {
         return walk(env, app(swap("      if (own(P.THEMES, v)) settings.theme = v;\n", "      if (own(P.THEMES, v)) { settings.theme = v; settings.finish = P.finishOf(v); }\n")));
       }, walkOk);
-      await control('FINISH: a copy that leaves the finish row shown while the frame is off', 'finish', function () {
-        return walk(env, app(swap("  function showFinishRow() { if ($('finish-sub')) $('finish-sub').hidden = !settings.frame; }", "  function showFinishRow() {}")));
+      await control('FINISH: a copy that shows the finish chosen while the frame is off', 'none', function () {
+        return walk(env, app(swap("return frameShown() ? finishId() : 'none';", 'return finishId();')));
       }, walkOk);
       await control('FINISH: a copy that tells the renderer the wood or metal and not the band', 'bands', function () {
         return walk(env, app(swap('    if (fin.cap.band) look.finish = fin.id;', '')));
-      }, walkOk);
-      await control('CHIP: a copy whose chip steps the six materials, caps and all', 'chip', function () {
-        return walk(env, app(swap("    else setSand(order[(order.indexOf(settings.sand) + 1) % order.length], true);", "    var six = ['sahara', 'volcanic', 'moonstone', 'lapis', 'rosequartz', 'seaglass']; setTheme(six[(six.indexOf(settings.theme) + 1) % six.length], true);")));
-      }, walkOk);
-      await control('CHIP: a copy whose chip steps through all the sands as one row', 'chipAware', function () {
-        return walk(env, app(swap('    var order = chipOrder(), ids', '    var order = P.SAND_ORDER, ids')));
       }, walkOk);
     }
     if (wanted('custom')) {
@@ -1407,7 +1600,6 @@ function fadeSandOk(m) {
       s.check('CUSTOM: white let go in the well is kept as asked ("0,0,1") and used clamped: the sand is customSand.clamp\'s, the well shows that colour, the page its accent', c.white.ok, c.white.detail);
       s.check('DRAG: thirty colours in one frame from the well: the colour table once a frame, the glass and frame not drawn, nothing saved; let go, the look is drawn and saved once', c.drag.ok, c.drag.detail);
       s.check('CUSTOM: another sand, then Custom again: the colour comes back (and its swatch keeps it meanwhile)', c.again.ok, c.again.detail);
-      s.check('CHIP: with a custom sand made, the chip goes Amethyst, Custom, Sahara Quartz', c.chip.ok, c.chip.detail);
       s.check('RELOAD: the custom sand and its colour come back after a reload', c.reload.ok, c.reload.detail);
       s.check('CUSTOM: no page or console errors', c.errors.ok, c.errors.detail);
       await control('CUSTOM: a copy whose well shows the colour asked, not the one used', 'white', function () {
@@ -1420,6 +1612,34 @@ function fadeSandOk(m) {
       await control('CUSTOM: a copy whose Custom does nothing until a colour is made', 'first', function () {
         return custom(env, app(swap("    if (id === 'custom' && !Store.colorOf(settings.sandColor)) setSand(CUSTOM_FIRST, true);", "    if (id === 'custom' && !Store.colorOf(settings.sandColor)) return;")));
       }, customOk);
+    }
+    if (wanted('chip')) {
+      var ch = chipOk(await chip(env));
+      s.check('CHIP: the sand\'s name at the top opens Tune at the sands from each of the four tabs: the heading Colour just under the tabs, clear of the fade there, the sand in the glass in view and given the focus; closed, the focus is on the name', ch.opens.ok, ch.opens.detail);
+      s.check('CHIP: ... with the custom sand and one of the folded awareness sands in the glass too (Black, the last)', ch.others.ok, ch.others.detail);
+      s.check('CHIP: ... and nothing of the look is changed: none saved (the tab alone), none given to the renderer, no cross-fade, the same name', ch.still.ok, ch.still.detail);
+      s.check('CHIP: while a theme is on it opens the awareness themes, at the top of the tab, the focus on the card chosen, in view: a theme of its own card, and This month', ch.themes.ok, ch.themes.detail);
+      s.check('CHIP: neither the page nor the sheet itself is scrolled by it, at any moment', ch.page.ok, ch.page.detail);
+      s.check('CHIP: a glass that runs runs on, in the look it has', ch.runs.ok, ch.runs.detail);
+      s.check('CHIP: all of it the same at 320 x 568, where a sand of the second row or further down brings the heading up as far as it needs to stand in view', ch.small.ok, ch.small.detail);
+      s.check('CHIP: no page or console errors', ch.errors.ok, ch.errors.detail);
+      await control('CHIP: a copy that gives the focus to nothing in particular (Close has it)', 'opens', function () { return chip(env, app(swap('openSheet(sheetSettings, opener, chosen);', 'openSheet(sheetSettings, opener);'))); }, chipOk);
+      await control('CHIP: a copy that opens the Sand tab from its top', 'opens', function () { return chip(env, app(swap('    if (tuneBody && head) tuneTo(head, chosen);', '    if (false) tuneTo(head, chosen);'))); }, chipOk);
+      await control('CHIP: a copy that leaves a sand far down below the edge', 'others', function () { return chip(env, app(swap('    if (below > 0) tuneBody.scrollTop += Math.ceil(below);\n', ''))); }, chipOk);
+      await control('CHIP: a copy that steps to another sand as it opens', 'still', function () { return chip(env, app(swap("    chooseTab('sand');\n    openTune(btnTheme", "    setSand('olivine', true);\n    chooseTab('sand');\n    openTune(btnTheme"))); }, chipOk);
+      await control('CHIP: a copy that opens Tune where it was', 'themes', function () { return chip(env, app(swap("    chooseTab('sand');\n    openTune(btnTheme", '    openTune(btnTheme'))); }, chipOk);
+      await control('CHIP: a copy that scrolls by scrollIntoView', 'page', function () { return chip(env, app(swap('tuneTo(head, chosen);        // (measured', 'head.scrollIntoView();        // (measured'))); }, chipOk);
+      await control('CHIP: a copy whose name starts the glass anew', 'runs', function () { return chip(env, app(swap("    chooseTab('sand');\n    openTune(btnTheme", "    if (T.state === 'running') $('btn-reset').click();\n    chooseTab('sand');\n    openTune(btnTheme"))); }, chipOk);
+      var cb = chipBackOk(await chipBack(env));
+      s.check('CHIP: Tune opened by the name, About opened from it and closed, Tune closed: the focus is on the name', cb.about.ok, cb.about.detail);
+      s.check('CHIP: ... How it works in place of About: the same', cb.how.ok, cb.how.detail);
+      s.check('CHIP: ... a quick duration\'s dial in place of About: the same', cb.quick.ok, cb.quick.detail);
+      s.check('CHIP: ... and Tune opened by its own button: the focus is on that button, after each of the three', cb.button.ok, cb.button.detail);
+      s.check('CHIP: no page or console errors, there and back', cb.errors.ok, cb.errors.detail);
+      await control('CHIP: a copy that comes back from About as if its button had opened Tune', 'about', function () { return chipBack(env, app(swap('openSheet(sheetSettings, tuneOpener, aboutOpen);', 'openSheet(sheetSettings, btnSettings, aboutOpen);'))); }, chipBackOk);
+      await control('CHIP: a copy that comes back so from How it works', 'how', function () { return chipBack(env, app(swap('openSheet(sheetSettings, tuneOpener, howOpen);', 'openSheet(sheetSettings, btnSettings, howOpen);'))); }, chipBackOk);
+      await control('CHIP: a copy that comes back so from a quick duration\'s dial', 'quick', function () { return chipBack(env, app(swap('openSheet(sheetSettings, tuneOpener, back);', 'openSheet(sheetSettings, btnSettings, back);'))); }, chipBackOk);
+      await control('CHIP: a copy that takes the name for Tune\'s opener every time', 'button', function () { return chipBack(env, app(swap('    tuneOpener = opener;\n', '    tuneOpener = btnTheme;\n'))); }, chipBackOk);
     }
     if (wanted('names')) {
       var nm = namesOk(await names(env));
@@ -1474,7 +1694,7 @@ function fadeSandOk(m) {
         return folds(env, { routes: [broken(env, 'styles.css', add('#aware-frames[hidden] { display: grid !important; opacity: 0; }'))] });
       }, foldsOk);
       await control('FOLD: a copy that does not open the group of the frame in use', 'framesHeld', function () {
-        return folds(env, app(swap("    holdFold('aware-frames-open', P.AWARE_FINISHES.indexOf(finishId()) >= 0);\n", '')));
+        return folds(env, app(swap("    holdFold('aware-frames-open', frameShown() && P.AWARE_FINISHES.indexOf(finishId()) >= 0);\n", '')));
       }, foldsOk);
     }
     if (wanted('themes')) {
@@ -1488,7 +1708,6 @@ function fadeSandOk(m) {
       s.check('THEMES: Hourglass.setTheme ends it too: None, Lapis Lazuli in gold, in one save', th.setTheme.ok, th.setTheme.detail);
       s.check('THEMES: a custom sand of one\'s own waits under a theme, its colour on the card None, and comes back with it', th.custom.ok, th.custom.detail);
       s.check('THEMES: the arrow keys, End and Home go along the cards and round, choose as a tap does, and bring each card whole into view', th.keys.ok, th.keys.detail);
-      s.check('THEMES: the chip steps to the next theme, sand, frame and name, with one save', th.chip.ok, th.chip.detail);
       s.check('THEMES: a reload keeps the theme, and no frame that is seen wears another sand', th.reload.ok, th.reload.detail);
       s.check('THEMES: the reset link ends it: None, Sahara Quartz and walnut, one save, one cross-fade', th.reset.ok, th.reset.detail);
       s.check('THEMES: no page or console errors', th.errors.ok, th.errors.detail);
@@ -1562,6 +1781,26 @@ function fadeSandOk(m) {
         return comesBack(env, app(function (src) { return swap("  document.addEventListener('visibilitychange', function () { if (!document.hidden) awareStep(false); });\n", '')(swap("  window.addEventListener('pageshow', function () { awareStep(false); });\n", '')(src)); }));
       }, comesBackOk);
     }
+    if (wanted('frame')) {
+      var fr = framesOk(await frames(env));
+      s.check('FRAME: from None (the finish copper kept) a theme puts its frame on, in one save, one look and one cross-fade, with None still saved; a reload keeps the frame, and the card None gives the bare glass back', fr.on.ok, fr.on.detail);
+      s.check('FRAME: a sand changed by hand under a theme ends it, and the glass is bare again, None still saved; the awareness frames are not held open for a finish that is not in the glass', fr.sandBy.ok, fr.sandBy.detail);
+      s.check('FRAME: None tapped under a theme ends it, the theme\'s sand and finish one\'s own, the frame gone; tapped again it changes and saves nothing', fr.noneBy.ok, fr.noneBy.detail);
+      s.check('FRAME: a finish tapped under a theme turns the frame on for good: after another theme and the card None it is there; and a sand by hand then leaves the glass in the theme\'s finish', fr.finishBy.ok, fr.finishBy.detail);
+      s.check('FRAME: This month over None: bare in a month without a theme, after a reload too, and framed in the next one that has one, with nothing saved', fr.month.ok, fr.month.detail);
+      s.check('FRAME: the reset link puts the frame on, in walnut', fr.reset.ok, fr.reset.detail);
+      s.check('FRAME: ... and under a theme with None saved beneath it: the frame stays on and is saved on, and a reload has it', fr.over.ok, fr.over.detail);
+      s.check('FRAME: no page or console errors', fr.errors.ok, fr.errors.detail);
+      var frameCopy = function (label, part, from, to) { return control('FRAME: ' + label, part, function () { return frames(env, app(swap(from, to))); }, framesOk); };
+      await frameCopy('a copy whose theme leaves the glass bare', 'on', 'return !!awareShown || settings.frame;', 'return settings.frame;');
+      await frameCopy('a copy that saves the theme\'s frame over a None', 'sandBy', '    settings.sand = sandId(); settings.finish = finishId();\n', '    settings.sand = sandId(); settings.finish = finishId(); settings.frame = true;\n');
+      await frameCopy('a copy whose None leaves the theme\'s card chosen', 'noneBy', '      ownLook();\n      settings.frame = false; save();', '      settings.frame = false; save();');
+      await frameCopy('a copy whose finish leaves the frame off', 'finishBy', '    settings.frame = true; settings.finish = id;', '    settings.finish = id;');
+      await frameCopy('a copy whose frame does not follow the month', 'month', '    showFrame();                                       // (behind the fade even', '                                                       // (behind the fade even');
+      await frameCopy('a copy that starts a theme over None with the glass bare', 'on', '  if (renderer.frame !== frameAsked) renderer.setFrame(frameAsked);\n', '');
+      await frameCopy('a copy whose reset link leaves the frame off', 'reset', '    if (was.frame !== settings.frame) showSand();\n    showFrame();\n', '    if (was.frame !== settings.frame) showSand();\n');
+      await frameCopy('a copy whose reset link leaves the None saved beneath a theme', 'over', "    settings.frame = settingDefault('frame'); settings.layers", '    settings.layers');
+    }
     if (wanted('saves')) {
       var sv = savesOk(await saves(env));
       s.check('SAVES: a save with the breast cancer theme on, opened by release 1.26.1: the person\'s own Red Garnet over copper, every setting that release has as it was, no errors', sv.older.ok, sv.older.detail);
@@ -1571,11 +1810,21 @@ function fadeSandOk(m) {
         return saves(env, app(swap('  function save() { return Store.save(settings); }', "  function save() { var c = JSON.parse(JSON.stringify(settings)); if (awareShown) { c.sand = sandId(); c.finish = finishId(); } return Store.save(c); }")));
       }, savesOk);
     }
+    if (wanted('saves')) {
+      var s7 = saves27Ok(await saves27(env));
+      s.check('SAVES: None, alone and under the breast cancer theme, opened by release 1.27.0 is its frame\'s switch off, the finish copper kept, the theme too; and back here it is None, and None under the theme\'s frame, with no errors', s7.ok, s7.detail);
+      await control('SAVES: a copy that saves the frame a theme shows', null, function () {
+        return saves27(env, app(swap('  function save() { return Store.save(settings); }', "  function save() { var c = JSON.parse(JSON.stringify(settings)); c.frame = frameShown(); return Store.save(c); }")));
+      }, saves27Ok);
+    }
     if (wanted('narrow')) {
       var n = narrowOk(await narrow(env));
-      s.check('NARROW: at 320 x 568, four sands a row (three rows in each of the two groups), three finishes a row in both groups, every name whole, the well and every sand at least 44 px, nothing wider than the screen', n.ok, n.detail);
+      s.check('NARROW: at 320 x 568, four sands a row (three rows in each of the two groups), four frames a row in both groups (None, Walnut, Brass, Silver first), every name whole, the well and every sand at least 44 px, nothing wider than the screen', n.ok, n.detail);
       await control('NARROW: a style sheet that keeps five sands a row on the narrowest phones', null, function () {
         return narrow(env, { routes: [broken(env, 'styles.css', swap('@media (max-width: 339px) { .sands { grid-template-columns: repeat(4, 1fr); } }', ''))] });
+      }, narrowOk);
+      await control('NARROW: a style sheet with the three frames a row of 1.27.0', null, function () {
+        return narrow(env, { routes: [broken(env, 'styles.css', add('@media (max-width: 339px) { .finishes { grid-template-columns: repeat(3, 1fr); } }'))] });
       }, narrowOk);
     }
     if (wanted('pill')) {
@@ -1620,10 +1869,10 @@ function fadeSandOk(m) {
         })] });
       }, edgeOldOk);
       var es = edgeSheetsOk(await edgeSheets(env));
-      s.check('EDGE: ... and White\'s filled buttons on the sheets, Set, Use this shape and the sand engine\'s Try again, have the ring and an edge of 1.6 : 1 or more on paper, clear in the dark look and coming with the fade; "In use" is as it was, and Moonstone\'s have none', es.ok, es.detail);
+      s.check('EDGE: ... and White\'s filled buttons on the sheets, Set, Use Delta and the sand engine\'s Try again, have the ring and an edge of 1.6 : 1 or more on paper, clear in the dark look and coming with the fade; and Moonstone\'s have none', es.ok, es.detail);
       await control('EDGE: a style sheet that gives the ring to the bar\'s buttons only', null, function () {
         return edgeSheets(env, { routes: [broken(env, 'styles.css', function (c) {
-          return c.replace(/html\[data-theme="white"\] \.cta \{.*\n/, '').replace(/html\[data-theme="white"\] \.shape-use:not.*\n/, '');
+          return c.replace(/html\[data-theme="white"\] \.cta \{.*\n/, '').replace(/html\[data-theme="white"\] \.shape-use, .*\n/, '');
         })] });
       }, edgeSheetsOk);
     }
