@@ -100,6 +100,7 @@
  *            the pattern: <name>" under it; one press ends the pattern and asks for the other; the
  *            line takes no room otherwise, and is the description's colour in both looks.
  *  IDS       the nine pattern ids of the app are the settings store's, and no other.
+ *  OLD APP   the controls' old scripts (lib/oldapp.js) start on a page that has lost elements they take.
  *
  * Every check has a control, run in the suite and reported as "control failed as expected": 9426982's
  * app.js served in place of app.js (the app before the standing rest), 84f5fe1's own files (the
@@ -107,12 +108,13 @@
  * file with one change that undoes the part checked (a fault), under which the same check must fail.
  *
  *   (--record-paces prints PACE_FIXTURE again from 9426982's app.js.)
- *   node tools/test/app-patterns.test.js [--root <dir>] [--port <n>] [--only fit|pill|menu|q|hover|esc|scroll|choose|keep|untouched|light|sigh|paces|begin|half|stand|pour|fliprest|side|long|customh|away|legacy|toasts|rm|soft|end|hidden|birds|turnrest|wish|instep|lastrest|halfon|switch|ids] [--nocontrol]
+ *   node tools/test/app-patterns.test.js [--root <dir>] [--port <n>] [--only fit|pill|menu|q|hover|esc|scroll|choose|keep|untouched|light|sigh|paces|begin|half|stand|pour|fliprest|side|long|customh|away|legacy|toasts|rm|soft|end|hidden|birds|turnrest|wish|instep|lastrest|halfon|switch|ids|oldapp] [--nocontrol]
  */
 'use strict';
 var fs = require('fs'), path = require('path');
 var H = require('./stubs/harness.js');
 var base = require('./lib/base.js');
+var OLDAPP = require('./lib/oldapp.js');
 var tune = require('./lib/tune.js');
 var sleep = H.sleep;
 
@@ -157,9 +159,8 @@ function serve(env, file, body) {
     route.fulfill({ status: 200, contentType: 'text/javascript', body: body });
   } };
 }
-/** 9426982's app.js in place of app.js: the app before the standing rest. */
-var oldSrc = null;
-function oldApp(env) { if (oldSrc === null) oldSrc = base.show(OLD, 'app.js'); return serve(env, 'app.js', oldSrc); }
+/** 9426982's app.js in place of app.js: the app before the standing rest (lib/oldapp.js: with what today's page has lost of its own). */
+function oldApp(env) { return OLDAPP.serveOld(env, OLD); }
 /** app.js with each [from, to] changed once (each `from` must be there exactly once). */
 function fault(pairs) {
   return function (env) {
@@ -173,8 +174,8 @@ function fault(pairs) {
 }
 var OLD_APP = { name: '9426982\'s app.js', route: oldApp };
 /** 84f5fe1's app.js in place of app.js: 1.25.0 before its fix round's timing fixes (TURN-REST to IDS). */
-var PRE = '84f5fe1', preSrc = null;
-function preApp(env) { if (preSrc === null) preSrc = base.show(PRE, 'app.js'); return serve(env, 'app.js', preSrc); }
+var PRE = '84f5fe1';
+function preApp(env) { return OLDAPP.serveOld(env, PRE); }
 var PRE_APP = { name: PRE + '\'s app.js', route: preApp };
 
 /* ---- page helpers -------------------------------------------------------------------------- */
@@ -1149,12 +1150,13 @@ function serveType(env, file, body) {
 }
 var oldCss = null;
 var OLD_CSS = { name: '9426982\'s styles.css', route: function (env) { if (oldCss === null) oldCss = base.show(OLD, 'styles.css'); return serveType(env, 'styles.css', oldCss); } };
-/** 84f5fe1's own files in place of the tree's: the Patterns pill and its sheet as the review found them (before the hover, hit-area, label, glyph, words and contrast fixes). */
+/** 84f5fe1's own files in place of the tree's: the Patterns pill and its sheet as the review found them (before the hover, hit-area, label, glyph, words and contrast fixes). Its app.js over today's page finds there what that page has lost (lib/oldapp.js). */
 var PAT = '84f5fe1', patSrc = {};
 function patOld(files) {
   return { name: PAT + '\'s ' + files.join(' and '), route: function (env) {
     var origin = env.url.replace(/\/$/, '');
     return files.map(function (file) {
+      if (file === 'app.js' && files.indexOf('index.html') < 0) return OLDAPP.serveOld(env, PAT);
       if (!patSrc[file]) patSrc[file] = base.show(PAT, file);
       var html = file === 'index.html', type = html ? 'text/html' : /\.css$/.test(file) ? 'text/css' : 'text/javascript';
       return { url: function (u) { return u.origin === origin && (u.pathname === '/' + file || (html && u.pathname === '/')); }, handler: function (route) {
@@ -2428,6 +2430,44 @@ async function idsCase(env, routes) {
   return out;
 }
 
+/* ---------------------------------------------------------------------- */
+/* OLD APP: what the controls above stand on. An old app.js over a page that has lost what it takes. */
+var GONE = ['opt-chime', 'opt-awake', 'opt-frame', 'grains'];
+/** Today's page with the ids of `gone` taken out, and an old script over it: whether the app starts, what it throws, and what is in the helper's box. */
+async function oldOver(env, rev, gone, bare) {
+  var origin = env.url.replace(/\/$/, ''), html = fs.readFileSync(path.join(env.root, 'index.html'), 'utf8');
+  gone.forEach(function (id) { html = html.replace(' id="' + id + '"', ''); });
+  var context = await env.browser.newContext({ serviceWorkers: 'block' });
+  try {
+    await context.route(function (u) { return u.origin === origin && (u.pathname === '/' || u.pathname === '/index.html'); }, function (route) {
+      route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: html });
+    });
+    var r = bare ? serve(env, 'app.js', OLDAPP.source(rev, null, true)) : OLDAPP.serveOld(env, rev);
+    await context.route(r.url, r.handler);
+    var page = await context.newPage(), threw = [];
+    page.on('pageerror', function (e) { threw.push(String(e && e.message)); });
+    await page.goto(env.url);
+    await sleep(700);
+    return await page.evaluate(function (a) {
+      var box = document.querySelector(a.sel);
+      return { started: !!(window.Hourglass && window.Hourglass.timer), threw: a.threw, hidden: !box || box.getClientRects().length === 0,
+               added: box ? Array.prototype.map.call(box.querySelectorAll('[id]'), function (el) { return el.id + ' ' + el.tagName.toLowerCase() + (el.getAttribute('type') ? ' ' + el.getAttribute('type') : ''); }) : [] };
+    }, { sel: OLDAPP.BOX, threw: threw });
+  } finally { await context.close(); }
+}
+async function oldAppCase(s, env) {
+  var revs = [OLD, PRE], want = ['opt-chime input checkbox', 'opt-awake input checkbox', 'opt-frame input checkbox', 'grains div'];
+  for (var i = 0; i < revs.length; i++) {
+    var a = await oldOver(env, revs[i], GONE), one = await oldOver(env, revs[i], ['opt-chime']);
+    s.check('OLD APP: ' + revs[i] + '\'s app.js starts, with no error, on a page without ' + GONE.join(', ') + ': an empty element of the same tag and type stands in for each, in a box nobody sees',
+            a.started && a.threw.length === 0 && a.hidden && want.every(function (w) { return a.added.indexOf(w) >= 0; }) && one.started && one.threw.length === 0, JSON.stringify(a));
+    if (env.args.nocontrol) continue;
+    var b = await oldOver(env, revs[i], ['opt-chime'], true);
+    s.check('OLD APP: ... control: without the lines in front the same script throws on a page that has lost #opt-chime alone, and the app never starts',
+            !b.started && b.threw.length > 0 && /null/.test(b.threw[0]) && b.added.length === 0, JSON.stringify(b));
+  }
+}
+
 (async function main() {
   var s = new H.Suite('app-patterns');
   var env = await H.start();
@@ -2589,6 +2629,9 @@ async function idsCase(env, routes) {
     } catch (e) {
       s.check(c[1] + ': no exception', false, e && e.stack ? e.stack.split('\n').slice(0, 4).join(' | ') : String(e));
     }
+  }
+  if (!only || only === 'oldapp') {
+    try { await oldAppCase(s, env); } catch (e) { s.check('OLD APP: no exception', false, e && e.stack ? e.stack.split('\n').slice(0, 4).join(' | ') : String(e)); }
   }
   await env.close();
   s.done();

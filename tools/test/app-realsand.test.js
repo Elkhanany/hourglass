@@ -1306,7 +1306,7 @@ async function testRealRest(s, env) {
   s.check('REAL-REST (control): a view that hides the work\'s end from the start of the rest fails the second check', hid.found && !c.view.ok, c.view.detail);
   // (the mock's valve lets the last grains through all the same, so the first check is shown failing on
   // 9426982's app.js, whose glass turns itself over at the work's end and runs its rest with sand above)
-  var file = require('./lib/paths.js').script('app.js', env.root), old = require('./lib/base.js').show('9426982', 'app.js');
+  var file = require('./lib/paths.js').script('app.js', env.root), old = require('./lib/base.js').show('9426982', 'app.js'), OLDAPP = require('./lib/oldapp.js');
   // 9426982 (1.23.0) was written for the engine's build 11. An app.js that names another build than the
   // engine served never takes the engine up (no Real sand, nothing to judge: the run timed out waiting for it
   // from 1.23.1's build 12 on), so the old file is given the stamp of the app.js under test: the one line
@@ -1318,8 +1318,8 @@ async function testRealRest(s, env) {
     s.check(CTL, false, 'no stamp line (var REALSAND_BUILD = \'...\';) in ' + (!curStamp ? 'the app.js under test' : '9426982\'s app.js') + ': the control was not run');
     return;
   }
-  old = old.replace(stampRe, function () { return curStamp; });
-  var d = judge(await run([{ url: '**/' + file, handler: function (route) { route.fulfill({ status: 200, contentType: 'text/javascript; charset=utf-8', body: old }); } }]));
+  // (served with what today's page has lost of that script's own page: lib/oldapp.js)
+  var d = judge(await run([OLDAPP.serveOld(env, '9426982', function (src) { return src.replace(stampRe, function () { return curStamp; }); })]));
   s.check(CTL, !d.drain.ok && d.drain.rest > 100 && d.drain.above > 0,
           d.drain.detail + '; ' + d.drain.rest + ' frames of rest' + (d.drain.errors ? '; ' + d.drain.errors + ' page errors' : '; no page errors'));
 }
