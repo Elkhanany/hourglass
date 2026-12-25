@@ -1210,6 +1210,7 @@ input[type="range"]::-moz-range-thumb {
   text-decoration: underline; text-underline-offset: 2px;
   transition: color 0.2s;
 }
+#tune-reset { margin-top: 8px; }   /* (the 2 px a finger's reach takes under the link over it, and the reset's own up to it) */
 .quiet-link[data-state="armed"] { color: var(--accent); }
 /* the version line as it is made now: a button in the About sheet, the way to the sand engine's view. A quiet
    link, underlined as those at the foot of Tune's Settings tab are; its reach to a finger is under "Touch targets" */
