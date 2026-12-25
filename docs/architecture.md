@@ -170,7 +170,7 @@ leaves under its last row: more, and the tab would scroll further) and above as
 far as makes 44, which its own margin of 8 px keeps clear of the reach of
 the link over it; the two links before it, How it works and About, are drawn 44
 px tall and reach the same 2 px below; the version line in the About sheet, a
-button drawn as small as the line always was (17 px), 2 px below and some 25 px
+button drawn as small as the line always was (19 px), 2 px below and some 23 px
 above, over the app's name, which takes no tap of its own; and the volume's slider
 is 44 px high itself in the 30 px of room it had, by a negative margin, its
 line where it was (the three levels under Balance are drawn as tall as they
@@ -180,7 +180,7 @@ the part every control's drawn box stands where it did and the page's picture
 shows no difference that is seen. (The two pictures are not the same to the
 last px: a positioned control is laid out in the browser's layers otherwise,
 and the fine edge of a round button then falls a part of a device px
-elsewhere. Of a picture's 2.9 million px at most some 5,900 differ, 14 of them
+elsewhere. Of a picture's 2.9 million px at most some 16,600 differ, 25 of them
 by 16 levels or more.) Two things are left: not all of the six quick pills are
 44 px wide, as six of 44 do not fit a phone's row beside Custom; and the top
 bar's buttons stand 42 px apart, so the 2 px between two lies in the reach of

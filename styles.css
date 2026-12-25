@@ -1439,7 +1439,7 @@ html[data-look="light"] .about-link { color: var(--ink-3); }
 .wheel + .step > .haptic { top: -2px !important; bottom: -8px !important; }
 /* Tune's reset link, and above it the ways to "How it works" and to the About sheet, at the foot of the Settings tab (6 px apart): 2 px below, the room the sheet leaves
    under its last row (more, and the tab would scroll further), and above as far as makes 44, however tall its words stand. The version line likewise: 2 px
-   below it, and above it some 25 px, over the app's name in the About sheet, which takes no tap of its own */
+   below it, and above it some 23 px, over the app's name in the About sheet, which takes no tap of its own */
 .quiet-link::before { top: min(0px, 100% - 42px); bottom: -2px; }
 .quiet-link > .haptic { top: min(0px, 100% - 42px) !important; bottom: -2px !important; }
 /* the volume, 30 px high: the slider itself is 44 px high in the room it had, so its line

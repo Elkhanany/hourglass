@@ -1519,7 +1519,7 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   (`base.REV_127` of `lib/base.js`, the release before Tune lost its switches),
   whose page and store have not what this script takes (`missingParts()` asks
   for a store of version 4 or later; its control, a copy that does not ask,
-  throws); a lab
+  throws nothing: it builds over the old page and says nothing); a lab
   page that meets another build (the app's cache stays whole); and an update
   that never finishes over a copy installed before the snapshot worker
   (13a9772's worker fetches each file it answers into its copy, so offline
@@ -2087,10 +2087,10 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   saved: its Close, "Try again" and "Copy the report" (without "Touch
   targets" its Close is under 44 px again, and only it). HOW: the two quiet
   links at the foot of the Settings tab, "How it works" and "About", each where
-  it stands in Tune, and the Close of the sheet each opens, the
-  one control a sheet of words has (without "Touch targets" the two Close
-  buttons are under 44 px again, and only they: the links are drawn 44 px
-  tall). SHARED: a
+  it stands in Tune, the Close of the sheet each opens, and the version line in
+  About: those five and no other (without "Touch targets" the two Close
+  buttons and the version line are under 44 px again, and only they: the links
+  are drawn 44 px tall). SHARED: a
   point that is under another control's undrawn reach as well counts for
   both, and is found only in the 2 px between two of the top bar's buttons,
   which stand 42 px apart. LABEL, in a browser of an iPhone's shape: every
@@ -2107,16 +2107,15 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   fine edge of a round button or a letter falls a part of a device px
   elsewhere. `lib/png.js` reads the two screenshots (Node's zlib, no
   dependency) and counts the px that differ by 16 levels or more in a
-  channel: a picture may hold 100 of them (the most met is 14, of 2.9
+  channel: a picture may hold 100 of them (the most met is 25, of 2.9
   million px). A style sheet that makes the chip itself 44 px high must
   fail it (some 32,000 such px, and the chip's box), and so must one that
   draws the chip's swatch 1 px to the right, every box where it was (some
   370). A change of under 16 levels everywhere is not found by this
-  measure; the check says how many px differ at all (5,880 at most). The control of the
-  rest is the style sheet without that part, as it was to 1.25.0: the controls
-  drawn smaller (eight pills, the chip, three top buttons, three
-  Close buttons, four arrows, the version line, the reset link, the volume's
-  slider)
+  measure; the check says how many px differ at all (some 16,600 at most). The control of the
+  rest is the style sheet without that part, as it was to 1.25.0: the 21
+  controls drawn smaller (eight pills, the chip, three top buttons, three
+  Close buttons, four arrows, the reset link, the volume's slider)
   are under 44 px again, and only they, and the two clicks beside the pills
   choose nothing.
   About 3 minutes.
