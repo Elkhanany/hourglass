@@ -4475,11 +4475,12 @@
     var done = function () { if (sheetOpen !== el) el.hidden = true; if (!sheetOpen) scrim.hidden = true; };
     if (instant) done(); else setTimeout(done, 560);
     if (sheetOpener && !instant) { try { sheetOpener.focus({ preventScroll: true }); } catch (e) {} }
-    // a quick duration's dial closed (set or not): back to Tune, the focus on that pill's button
+    // a quick duration's dial closed (set or not): back to Tune, scrolled as it was, the focus on that pill's button
     if (el === sheetCustom && quickEdit !== null && !instant) {
       var back = quickBtns[quickEdit];
       tuneOpening();
       openSheet(sheetSettings, btnSettings, back);
+      if (tuneBody) tuneBody.scrollTop = quickBack;
       tuneEdges();
     }
     // the About sheet closed: back to Tune as it was left (the Settings tab, scrolled as it was), the focus on the link
@@ -5218,6 +5219,7 @@
   // The same sheet sets a quick duration (Tune's Settings tab): its minutes only, 1 to 99, no rest.
   // quickEdit is the pill being set (0 to 5), or null for the glass's own custom duration.
   var quickEdit = null, customTitle = $('custom-title');
+  var quickBack = 0;                                 // how far Tune was scrolled when a quick duration's dial opened
   function quickMin() { return Math.max(1, wheelValue(wheelMin)); }
   function customMode(i) {
     quickEdit = i;
@@ -5351,6 +5353,7 @@
    */
   function openQuick(i) {
     customMode(i);
+    quickBack = tuneBody ? tuneBody.scrollTop : 0;
     openSheet(sheetCustom, null);
     setWheel(wheelMin, quickMins()[i], false);
     setWheel(wheelSec, 0, false);

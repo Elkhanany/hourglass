@@ -21,7 +21,9 @@
  *   KEYS     with a keyboard: a button of the Settings tab opened by Enter, the dial turned by the
  *            arrow keys, Set by Enter: the pill set, the focus back on the button; what a screen
  *            reader meets (a group named "Quick durations", buttons that open a dialog, "Set
- *            quick duration 3 to 12 minutes"); each button at least 44 px each way
+ *            quick duration 3 to 12 minutes"); each button at least 44 px each way; and at 320 x 568,
+ *            in a browser that forgets how far a hidden sheet was scrolled, the fifth's dial closed
+ *            gives Tune back where it was, that button in view with the focus on it
  *   FIT      at 393 x 852, 375 x 667 and 320 x 568 the Settings tab has no sideways scroll, every row
  *            and button within the sheet, the six buttons at least 44 px; with "99" in all six,
  *            the pills under the glass and Custom fit a 320 px screen with no sideways scroll
@@ -287,6 +289,44 @@ function keysOk(m) {
     size: { ok: small.length === 0 && d.btns.length === 6, detail: d.btns.map(function (b) { return Math.round(b.w) + 'x' + Math.round(b.h); }).join(' ') },
     errors: { ok: m.errors.length === 0, detail: m.errors.slice(0, 2).join(' | ') }
   };
+}
+
+/**
+ * In a browser that forgets how far a sheet was scrolled once it is put away (app-tune ABOUT has the
+ * same for the About sheet), at 320 x 568, where the six stand under the fold: Tune at the fifth
+ * button, its dial opened and closed, and where Tune is then.
+ */
+async function forgets(env, o) {
+  o = o || {};
+  var t = await env.open(Object.assign({ viewport: { width: 320, height: 568 } }, o.open || {})), m = {};
+  function at() {
+    return t.eval(function () {
+      var b = document.querySelector('#sheet-settings .sheet-body'), q = document.querySelector('#quick [data-quick="4"]'), r = q.getBoundingClientRect(), br = b.getBoundingClientRect();
+      return { top: Math.round(b.scrollTop), inView: r.height > 0 && r.top >= br.top - 0.5 && r.bottom <= br.bottom + 0.5, focus: document.activeElement === q };
+    });
+  }
+  try {
+    await sleep(800);
+    await t.eval(function () {
+      var s = document.getElementById('sheet-settings'), b = s.querySelector('.sheet-body'), d = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'hidden');
+      Object.defineProperty(s, 'hidden', { configurable: true, get: function () { return d.get.call(this); }, set: function (v) { d.set.call(this, v); if (!v) b.scrollTop = 0; } });
+    });
+    await tune.show(t, '#quick [data-quick="4"]');
+    await settle(t);
+    m.before = await at();
+    await openPill(t, 4);
+    m.opened = (await quickState(t)).sheet.custom;
+    await t.page.keyboard.press('Escape');
+    await sleep(750);
+    await settle(t);
+    m.after = await at();
+    m.errors = t.errors.slice();
+  } finally { await t.close(); }
+  return m;
+}
+function forgetsOk(m) {
+  return { it: { ok: m.opened && m.before.top > 100 && m.before.inView && Math.abs(m.after.top - m.before.top) <= 1 && m.after.inView && m.after.focus && m.errors.length === 0,
+                 detail: 'Tune was at ' + m.before.top + ' px; back from the dial it is at ' + m.after.top + ' px, the button ' + (m.after.inView ? 'in view' : 'OUT OF VIEW') + ', the focus ' + (m.after.focus ? 'on it' : 'ELSEWHERE') + ' ' + m.errors.slice(0, 2).join(' | ') } };
 }
 
 /* ---- ORDER and FIT ----------------------------------------------------------------------- */
@@ -565,6 +605,11 @@ function failing(v) { return Object.keys(v).filter(function (k) { return !v[k].o
       await control('KEYS: a copy that leaves the focus on the page when the dial closes', 'keys', function () {
         return keys(env, { open: copy('app.js', swap('      openSheet(sheetSettings, btnSettings, back);', '      openSheet(sheetSettings, btnSettings, sheetSettings);')) });
       }, keysOk);
+      var fg = forgetsOk(await forgets(env)).it;
+      s.check('KEYS: at 320 x 568, in a browser that forgets how far a hidden sheet was scrolled, the fifth button\'s dial closed gives Tune back where it was, the button in view with the focus on it', fg.ok, fg.detail);
+      await control('KEYS: a copy that does not put Tune\'s scroll back comes back at the tab\'s top there', null, function () {
+        return forgets(env, { open: copy('app.js', swap('      if (tuneBody) tuneBody.scrollTop = quickBack;\n', '')) });
+      }, forgetsOk);
     }
 
     if (wanted('ends')) {
