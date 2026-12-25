@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 /*
- * Tune's Time tab: the six quick durations, set by the person, and "Show when it ends" (settings
+ * Tune's Settings tab (its key is 'time', its name to 1.27.0): the six quick durations, set by the person, and "Show when it ends" (settings
  * design 3.4, rows 1 and 2).
  *
- *   ORDER    the Time tab, top to bottom: "Quick durations" (its six buttons and their note), "The
- *            clock" (Show when it ends), then the rows that were there
- *            (While it runs, Touch, the reset link)
- *   QUICK    with nothing saved, the six pills under the glass and the six buttons of the Time
+ *   ORDER    the Settings tab, top to bottom: Real motion, Show when it ends and Haptics, with no
+ *            heading over them; "While it runs" (Breathing pace, Full Zen); "Quick durations" (its
+ *            six buttons and their note); then "How it works", "About" and the reset link
+ *   QUICK    with nothing saved, the six pills under the glass and the six buttons of the Settings
  *            tab say 1, 5, 10, 15, 30 and 60 minutes, named as before ("5 minutes"), and "Quick
  *            duration 3: 10 minutes, change"; a touch on each button opens the custom duration's
  *            own sheet with its minutes only ("Quick duration 3", no seconds, no rest), a turn of
@@ -18,11 +18,11 @@
  *            its time goes on) and the light follows the number; none the same, Custom is lit
  *   CANCEL   the dial closed by its close button, by Escape, or by a tap on the scrim leaves the
  *            pill and the setting as they were, and Tune comes back
- *   KEYS     with a keyboard: a button of the Time tab opened by Enter, the dial turned by the
+ *   KEYS     with a keyboard: a button of the Settings tab opened by Enter, the dial turned by the
  *            arrow keys, Set by Enter: the pill set, the focus back on the button; what a screen
  *            reader meets (a group named "Quick durations", buttons that open a dialog, "Set
  *            quick duration 3 to 12 minutes"); each button at least 44 px each way
- *   FIT      at 393 x 852, 375 x 667 and 320 x 568 the Time tab has no sideways scroll, every row
+ *   FIT      at 393 x 852, 375 x 667 and 320 x 568 the Settings tab has no sideways scroll, every row
  *            and button within the sheet, the six buttons at least 44 px; with "99" in all six,
  *            the pills under the glass and Custom fit a 320 px screen with no sideways scroll
  *   ENDS     with a clock the test sets (Date.now from a fixed moment, moved on at will) and a
@@ -295,11 +295,11 @@ function timeTab(t) {
   return t.eval(function () {
     var p = document.getElementById('panel-time'), b = document.querySelector('#sheet-settings .sheet-body'), br = b.getBoundingClientRect();
     var parts = Array.prototype.map.call(p.children, function (c) {
-      return c.tagName === 'H3' ? 'h3 ' + c.textContent : c.id === 'tune-reset' ? 'the reset link' : c.className === 'quick-pick' ? 'the six' :
+      return c.tagName === 'H3' ? 'h3 ' + c.textContent : c.tagName === 'BUTTON' ? 'link: ' + c.textContent.trim() : c.className === 'quick-pick' ? 'the six' :
         'rows: ' + Array.prototype.map.call(c.querySelectorAll('.row b'), function (x) { return x.textContent; }).join(', ');
     });
     var out = [];
-    p.querySelectorAll('h3, .row, .quick-pick, #quick button, .quick-pick small, .row b, .row small, .switch, #tune-reset, .segmented button').forEach(function (el) {
+    p.querySelectorAll('h3, .row, .quick-pick, #quick button, .quick-pick small, .row b, .row small, .switch, .quiet-link, .segmented button').forEach(function (el) {
       var r = el.getBoundingClientRect();
       if (!r.width) return;
       if (r.left < br.left - 0.5 || r.right > br.right + 0.5 || el.scrollWidth > el.clientWidth + 1) out.push((el.id || el.className || el.tagName) + ' [' + Math.round(r.left) + ', ' + Math.round(r.right) + '] in [' + Math.round(br.left) + ', ' + Math.round(br.right) + ']' + (el.scrollWidth > el.clientWidth + 1 ? ' cut: ' + el.scrollWidth + '/' + el.clientWidth : ''));
@@ -333,7 +333,7 @@ async function fit(env, o) {
   }
   return m;
 }
-var ORDER = ['h3 Quick durations', 'the six', 'h3 The clock', 'rows: Show when it ends', 'h3 While it runs', 'rows: Breathing pace, Full Zen', 'h3 Touch', 'rows: Haptics', 'the reset link'];
+var ORDER = ['rows: Real motion, Show when it ends, Haptics', 'h3 While it runs', 'rows: Breathing pace, Full Zen', 'h3 Quick durations', 'the six', 'link: How it works', 'link: About', 'link: Reset look and sound'];
 function fitOk(m) {
   var first = m.tabs['393 x 852'];
   var bad = Object.keys(m.tabs).filter(function (k) { var x = m.tabs[k]; return x.out.length || x.small || x.sideways > 0 || x.page > 0; });
@@ -496,11 +496,11 @@ function failing(v) { return Object.keys(v).filter(function (k) { return !v[k].o
   try {
     if (wanted('order') || wanted('fit')) {
       var f = fitOk(await fit(env));
-      s.check('ORDER: the Time tab is Quick durations (the six), The clock (Show when it ends), then the rows that were there (While it runs, Touch, the reset link)', f.order.ok, f.order.detail);
-      s.check('FIT: at 393 x 852, 375 x 667 and 320 x 568 (with "99" in all six) the Time tab has no sideways scroll, every row, heading and button within the sheet and none cut, the six buttons at least 44 x 44 px', f.tab.ok, f.tab.detail);
+      s.check('ORDER: the Settings tab is Real motion, Show when it ends and Haptics with no heading, While it runs (Breathing pace, Full Zen), Quick durations (the six), then How it works, About and the reset link', f.order.ok, f.order.detail);
+      s.check('FIT: at 393 x 852, 375 x 667 and 320 x 568 (with "99" in all six) the Settings tab has no sideways scroll, every row, heading and button within the sheet and none cut, the six buttons at least 44 x 44 px', f.tab.ok, f.tab.detail);
       s.check('FIT: with "99" in all six, the pills under the glass and Custom fit a 320 px screen with no sideways scroll', f.pills.ok, f.pills.detail);
       s.check('FIT: no page or console errors', f.errors.ok, f.errors.detail);
-      await control('ORDER: a page with Haptics where Show when it ends stands, and that one under Touch', 'order', function () {
+      await control('ORDER: a page with Haptics where Show when it ends stands, and that one after it', 'order', function () {
         return fit(env, { open: copy('index.html', function (src) {
           var a = src.indexOf('<label class="row" for="opt-ends">'), ae = src.indexOf('</label>', a) + 8, b = src.indexOf('<label class="row" for="opt-haptics">'), e = src.indexOf('</label>', b) + 8;
           if (a < 0 || b < ae) throw new Error('control: the two rows are not in index.html in that order');
@@ -517,7 +517,7 @@ function failing(v) { return Object.keys(v).filter(function (k) { return !v[k].o
 
     if (wanted('quick')) {
       var q = quickOk(await quick(env));
-      s.check('QUICK: with nothing saved, the six pills under the glass and the Time tab\'s six buttons say 1, 5, 10, 15, 30 and 60 minutes ("Quick duration 3: 10 minutes, change"); 5 lit', q.boot.ok, q.boot.detail);
+      s.check('QUICK: with nothing saved, the six pills under the glass and the Settings tab\'s six buttons say 1, 5, 10, 15, 30 and 60 minutes ("Quick duration 3: 10 minutes, change"); 5 lit', q.boot.ok, q.boot.detail);
       s.check('QUICK: each of the six set in turn with the dial in its quick mode (its minutes only): the pill under the glass changes at once, the setting is saved, Tune comes back with the focus on that button', q.set.ok, q.set.detail);
       s.check('QUICK: after a reload the six are as they were set', q.reload.ok, q.reload.detail);
       s.check('QUICK: no page or console errors', q.errors.ok, q.errors.detail);

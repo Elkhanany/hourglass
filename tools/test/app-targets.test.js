@@ -26,9 +26,9 @@
  *   PATTERNS  the Patterns sheet: Close, every row's name and "?"
  *   ENGINE    the sand engine's view, which the version line opens: Close, "Try again" and "Copy
  *             the report" (three failed starts saved, so that "Try again" shows)
- *   HOW       the two quiet links under the version line at the foot of Tune's Sand tab, "About
- *             and licences" and "How it works", each measured where it stands in Tune, and the
- *             sheet of words each opens: its Close, the one control it has
+ *   HOW       the two quiet links at the foot of Tune's Settings tab, "How it works" and "About",
+ *             each measured where it stands in Tune, and the sheet of words each opens: its Close,
+ *             and in About the version line
  *   SHARED    no area is another control's as well, but the 2 px between two of the top bar's
  *             buttons, which stand 42 px apart
  *   LABEL     in a browser of an iPhone's shape (a touch screen, no navigator.vibrate) every
@@ -235,7 +235,7 @@ var TUNE_NAMES = ['#sheet-settings .icon-btn.sheet-close', '#tab-sand', '#tab-gl
   each('themes', 'aware', 'none month breast childhood ovarian prostate lymphoma colorectal lung pancreatic brain melanoma'),
   each('sands', 'sand', 'sahara volcanic moonstone lapis rosequartz seaglass garnet olivine amethyst custom'),
   ['#aware-open'], each('aware-sands', 'sand', AWARE),
-  ['label[for=opt-tilt]', 'label[for=opt-layers]', '#version-line', '#about-open', '#how-open'],
+  ['label[for=opt-layers]'],
   // Glass
   each('shapes', 'shape', 'classic lozenge ampoule trumpet florence onion bell gourd delta'),
   ['#shape-use'], each('finishes', 'finish', 'none walnut brass silver gold copper driftwood'),
@@ -248,10 +248,10 @@ var TUNE_NAMES = ['#sheet-settings .icon-btn.sheet-close', '#tab-sand', '#tab-gl
   each('rings', 'rings', 'silent once three tap'),
   ['#balance-open', '#amb-level', '#sand-level', '#bowl-level'], each('rest-sound', 'restSound', 'soft birds'),
   ['label[for=opt-spatial]', '#silent-row'],
-  // Time
-  each('quick', 'quick', '0 1 2 3 4 5'),
-  ['label[for=opt-ends]', 'label[for=opt-breath]'], each('breaths', 'breath', 'calm box deep'),
-  ['label[for=opt-zen]', 'label[for=opt-haptics]', '#tune-reset']);
+  // Settings
+  ['label[for=opt-tilt]', 'label[for=opt-ends]', 'label[for=opt-haptics]', 'label[for=opt-breath]'], each('breaths', 'breath', 'calm box deep'),
+  ['label[for=opt-zen]'], each('quick', 'quick', '0 1 2 3 4 5'),
+  ['#how-open', '#about-open', '#tune-reset']);
 /** The controls met that are not on the list, and those of the list not met. */
 function offList(list) {
   var met = list.map(function (x) { return x.name; });
@@ -396,7 +396,7 @@ async function areas(s, env, want) {
   var c = await measured(env, { routes: [untargeted(env)] });
   var under = wrong(c.bars.concat(c.tune, c.dial, c.patterns)).map(function (x) { return x.name; });
   var must = ['#btn-theme', '#btn-look', '#btn-zen', '#btn-mute', '#pill-patterns', '#pill-custom', '#sheet-settings .icon-btn.sheet-close', '#sheet-custom .icon-btn.sheet-close',
-    '#sheet-patterns .icon-btn.sheet-close', '#sheet-custom [step=min:+1]', '#sheet-custom [step=min:-1]', '#sheet-custom [step=sec:+5]', '#sheet-custom [step=sec:-5]', '#version-line', '#tune-reset', '#volume']
+    '#sheet-patterns .icon-btn.sheet-close', '#sheet-custom [step=min:+1]', '#sheet-custom [step=min:-1]', '#sheet-custom [step=sec:+5]', '#sheet-custom [step=sec:-5]', '#tune-reset', '#volume']
     .concat([0, 1, 2, 3, 4, 5].map(function (k) { return '#durations [quick=' + k + ']'; }));
   var missed = must.filter(function (n) { return under.indexOf(n) < 0; }), more = under.filter(function (n) { return must.indexOf(n) < 0; });
   s.check('... and without the style sheet\'s "Touch targets" (as to 1.25.0) the ' + must.length + ' controls drawn smaller are under 44 px again, and only they (control: ' +
@@ -425,7 +425,7 @@ async function engineCase(s, env) {
     under.join() === '#sheet-engine .icon-btn.sheet-close', 'under: ' + under.join(', '));
 }
 
-/* ---- HOW: the two quiet links at the Sand tab's foot, and the sheets of words they open ----- */
+/* ---- HOW: the two quiet links at the Settings tab's foot, and the sheets of words they open ----- */
 var WORDS = [['about', '#about-open', '#sheet-about'], ['how', '#how-open', '#sheet-how']];
 /** Each link measured where it stands in Tune; then its sheet opened by it, that sheet's controls measured, and the sheet closed again. */
 async function linkAreas(env, routes) {
@@ -449,12 +449,12 @@ async function linkAreas(env, routes) {
 }
 async function howCase(s, env) {
   var m = await linkAreas(env), list = m.links.concat(m.about, m.how), got = list.map(function (x) { return x.name; }).sort().join(', ');
-  judge(s, 'HOW: the two quiet links at the foot of Tune\'s Sand tab, "About and licences" and "How it works", and the Close of the sheet each opens, each take a tap over 44 px or more of height and of width', list, 4);
-  s.check('HOW: those four are what there is to measure (' + got + '): a sheet of words has no control but its Close; and no page errors while they were measured',
-    got === '#about-open, #how-open, #sheet-about .icon-btn.sheet-close, #sheet-how .icon-btn.sheet-close' && m.errors.length === 0, got + ' ' + m.errors.slice(0, 2).join(' | '));
+  judge(s, 'HOW: the two quiet links at the foot of Tune\'s Settings tab, "How it works" and "About", the Close of the sheet each opens, and the version line in About, each take a tap over 44 px or more of height and of width', list, 5);
+  s.check('HOW: those five are what there is to measure (' + got + '): "How it works" has no control but its Close, and About the version line beside it; and no page errors while they were measured',
+    got === '#about-open, #how-open, #sheet-about .icon-btn.sheet-close, #sheet-how .icon-btn.sheet-close, #version-line' && m.errors.length === 0, got + ' ' + m.errors.slice(0, 2).join(' | '));
   var c = await linkAreas(env, [untargeted(env)]), bad = wrong(c.links.concat(c.about, c.how)), under = bad.map(function (x) { return x.name; }).sort();
-  s.check('... and without "Touch targets" the two sheets\' Close buttons are under 44 px again, and only they: the links are drawn 44 px tall (control: ' + bad.map(says).join('; ') + ')',
-    under.join() === '#sheet-about .icon-btn.sheet-close,#sheet-how .icon-btn.sheet-close', 'under: ' + under.join(', '));
+  s.check('... and without "Touch targets" the two sheets\' Close buttons and the version line are under 44 px again, and only they: the links are drawn 44 px tall (control: ' + bad.map(says).join('; ') + ')',
+    under.join() === '#sheet-about .icon-btn.sheet-close,#sheet-how .icon-btn.sheet-close,#version-line', 'under: ' + under.join(', '));
 }
 
 /* ---- LABEL: an iPhone's finger lands on the control's label -------------------------------- */
@@ -489,7 +489,7 @@ async function labelled(env, routes) {
 }
 async function labelCase(s, env) {
   var m = await labelled(env), list = m.bars.concat(m.tune), bare = list.filter(function (x) { return !x.label && !/^#(volume|amb-level|sand-level|bowl-level|sand-color)$/.test(x.name); });
-  s.check('LABEL: no navigator.vibrate here, as on an iPhone, and every button, switch row and the readout wears its label (' + list.length + ' controls of the bars and Tune\'s Time tab)',
+  s.check('LABEL: no navigator.vibrate here, as on an iPhone, and every button, switch row and the readout wears its label (' + list.length + ' controls of the bars and Tune\'s Settings tab)',
     m.vibrate === 'undefined' && list.length >= 30 && bare.length === 0, m.vibrate + '; without a label: ' + bare.map(function (x) { return x.name; }).join(', '));
   judge(s, 'LABEL: under the labels the areas are 44 px or more as well', list, 30);
   var plain = await plainly(env), was = {};
