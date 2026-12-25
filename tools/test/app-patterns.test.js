@@ -101,6 +101,7 @@
  *            line takes no room otherwise, and is the description's colour in both looks.
  *  IDS       the nine pattern ids of the app are the settings store's, and no other.
  *  OLD APP   the controls' old scripts (lib/oldapp.js) start on a page that has lost elements they take.
+ *            (And each case asks that the app starts under every one of its controls.)
  *
  * Every check has a control, run in the suite and reported as "control failed as expected": 9426982's
  * app.js served in place of app.js (the app before the standing rest), 84f5fe1's own files (the
@@ -222,13 +223,26 @@ function jumpTo(t, before) { return t.eval(function (b) { window.__jump(window.H
  * A case: run(env, routes) → [{ k, label, ok, detail }]. Run on the tree; then under each control,
  * whose listed checks must fail. A control run that throws fails every check it lists.
  */
+/** env for one control: every page it opens is watched, and `dead` gets each that did not start, or threw as it did. */
+function watched(env, name, dead) {
+  var e = Object.create(env);
+  e.open = async function (o) {
+    var t;
+    try { t = await env.open(o); } catch (x) { dead.push(name + ': ' + String(x && x.message || x).split('\n')[0]); throw x; }
+    var threw = t.errors.filter(function (q) { return /^pageerror/.test(q); });
+    if (threw.length) dead.push(name + ': ' + threw[0]);
+    return t;
+  };
+  return e;
+}
 async function runCase(s, env, name, run, controls) {
   var res = await run(env, []);
   res.forEach(function (r) { s.check(name + ': ' + r.label, r.ok, r.detail); });
   if (env.args.nocontrol) return;
+  var dead = [];
   for (var i = 0; i < controls.length; i++) {
     var c = controls[i], rc = null, err = '';
-    try { rc = await run(env, [].concat(c.route(env))); } catch (e) { err = String(e && e.message || e).split('\n')[0]; }
+    try { rc = await run(watched(env, c.name, dead), [].concat(c.route(env))); } catch (e) { err = String(e && e.message || e).split('\n')[0]; }
     // (a control that names no checks undoes the whole case: every check of it but "no errors" must fail)
     (c.checks || res.filter(function (q) { return q.k !== 'errors'; }).map(function (q) { return q.k; })).forEach(function (k) {
       var r = rc && rc.filter(function (q) { return q.k === k; })[0];
@@ -237,6 +251,8 @@ async function runCase(s, env, name, run, controls) {
               r ? (r.ok ? 'passed under the control: ' : 'failed: ') + r.detail : 'the run did not finish: ' + err);
     });
   }
+  // (a control whose app never started fails every check, and says nothing of any)
+  s.check(name + ': the app starts under each of its controls (' + controls.length + '), with no error as it does', dead.length === 0, dead.join('; '));
 }
 function result(k, label, ok, detail) { return { k: k, label: label, ok: !!ok, detail: detail }; }
 
@@ -2482,6 +2498,10 @@ async function oldAppCase(s, env) {
     s.check('OLD APP: ... control: without the lines in front the same script throws on a page that has lost #opt-chime alone, and the app never starts',
             !b.started && b.threw.length > 0 && /null/.test(b.threw[0]) && b.added.length === 0, JSON.stringify(b));
   }
+  if (env.args.nocontrol) return;
+  var dead = [], page = patOld(['index.html']);
+  try { await (await watched(env, page.name, dead).open({ routes: page.route(env) })).close(); } catch (e) {}
+  s.check('OLD APP: ... control: a page on which the app does not start (' + page.name + ') is named by the watch each case keeps on its controls', dead.length === 1 && dead[0].indexOf(page.name) === 0, dead.join('; ') || 'NOT NOTICED');
 }
 
 (async function main() {
