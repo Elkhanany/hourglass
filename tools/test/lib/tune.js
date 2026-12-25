@@ -13,7 +13,8 @@
  *
  * What stands in the About sheet, which opens in Tune's place from a link of Tune
  * (#about-open), is reached the same way: Tune opened, the link tapped, the sheet waited for.
- * And a control of Tune asked for while About is open closes About first: Tune comes back.
+ * And a control of Tune asked for while About is open closes About first: Tune comes back. So do
+ * open() and close(): About covers the Tune button, and closed it leaves Tune open.
  *
  * ROWS is how many rows (.row) Tune has: one number for the six suites that count them, so a
  * row added or taken away on purpose changes it here and nowhere else.
@@ -81,6 +82,7 @@ function pageSide(sheetId) {
     if (!el) return { found: false };
     var o = { found: true, inTune: !!s && s.contains(el), open: T.isOpen(), panel: null, tab: null, name: null, shown: true };
     o.aboutOpen = T.aboutIsOpen(); o.inAbout = !!aboutSheet() && aboutSheet().contains(el);
+    if (o.inAbout) o.shown = o.aboutOpen;
     var panel = o.inTune ? panelOf(el) : null, tab;
     // folded away inside its panel: the row that opens it (a button whose aria-controls names the hidden part)
     for (var p = el.parentElement; p && p !== panel && p !== s; p = p.parentElement) {
@@ -179,6 +181,7 @@ async function rest(t, ms) {
 /** Tune opened by its button (a finger), unless it is open: resolves with whether it had to, once the sheet has come up. */
 async function open(t) {
   var page = await ready(t);
+  if (await closeAbout(t)) return true;                // (About was in Tune's place)
   if (await page.evaluate(function () { return window.__tune.isOpen(); })) return false;
   await page.tap('#btn-settings');
   var r = await rest(t);
@@ -186,9 +189,10 @@ async function open(t) {
   return true;
 }
 
-/** Tune closed by its close button, unless it is closed: resolves with whether it had to, once the sheet is gone. */
+/** Tune closed by its close button, unless it is closed (About before it, where that is open): resolves with whether it had to, once the sheet is gone. */
 async function close(t) {
   var page = await ready(t);
+  await closeAbout(t);
   if (!(await page.evaluate(function () { return window.__tune.isOpen(); }))) return false;
   await page.tap('#' + SHEET + ' .sheet-close');
   await page.waitForFunction(function (id) { var s = document.getElementById(id); return !s || s.hidden; }, SHEET, { timeout: 5000 });

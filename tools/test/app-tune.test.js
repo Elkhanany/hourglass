@@ -1438,9 +1438,9 @@ function hintReducedOk(m) {
 }
 
 /* ---- RADIOS ------------------------------------------------------------------------------ */
-// The groups whose arrow keys are tried in Tune (Grain is left out: a choice there builds the page again).
 // Every group of the page, by name, in the order of the alphabet: the durations under the glass and Tune's.
 var RADIO_GROUPS = ['ambfades', 'ambiences', 'breaths', 'characters', 'durations', 'finishes', 'grains', 'lights', 'looks', 'rest-sound', 'rings', 'sands', 'shapes', 'spatial', 'themes'];
+// The groups whose arrow keys are tried in Tune (Grain is left out: a choice there builds the page again).
 var RADIO_TRY = ['sands', 'lights', 'shapes', 'finishes', 'looks', 'ambiences', 'characters', 'rings', 'ambfades', 'breaths'];
 async function radios(env, o) {
   o = o || {};
@@ -1928,13 +1928,20 @@ async function reach(env, o) {
     m.again = await tune.show(t, SEL, { block: 'nearest' });
     m.back = await tune.show(t, 'label.row[for="opt-haptics"]');
     m.tune = await t.eval(function () { var s = document.getElementById('sheet-about'); return { about: !s.hidden, open: window.__tune.isOpen(), shown: window.__tune.where('#opt-haptics').shown }; });
+    // About open again: open() gives Tune back, and close() from there leaves no sheet open
+    var sheets = function () { return t.eval(function () { return window.__tune.aboutIsOpen() + ' ' + window.__tune.isOpen(); }); };
+    await tune.show(t, SEL, { block: 'nearest' });
+    m.over = [await sheets(), (await tune.where(t, SEL)).shown, await tune.open(t), await sheets(), (await tune.where(t, SEL)).shown];
+    await tune.show(t, SEL, { block: 'nearest' });
+    m.shut = [await sheets(), await tune.close(t), await sheets()];
     m.errors = t.errors.slice();
   } finally { await t.close(); }
   return m;
 }
 function reachOk(m) {
   return { ok: m.where.found && m.where.inAbout && !m.where.inTune && !m.where.aboutOpen && m.did.about === true && m.there.hit && m.there.about && !m.there.tune && m.again.about === false &&
-               m.back.aboutClosed === true && !m.tune.about && m.tune.open && m.tune.shown && m.errors.length === 0,
+               m.back.aboutClosed === true && !m.tune.about && m.tune.open && m.tune.shown &&
+               m.over.join() === 'true false,true,true,false true,false' && m.shut.join() === 'true false,true,false false' && m.errors.length === 0,
            detail: JSON.stringify(m) };
 }
 
@@ -2143,7 +2150,7 @@ function failing(v) { return Object.keys(v).filter(function (k) { return !v[k].o
 
     if (wanted('reach')) {
       var rc = reachOk(await reach(env));
-      s.check('REACH: the tests\' way to a control (lib/tune.js) finds what stands in the About sheet: Tune opened, the link tapped, the sheet at rest; again without a tap; and a control of Tune after it closes About first', rc.ok, rc.detail);
+      s.check('REACH: the tests\' way to a control (lib/tune.js) finds what stands in the About sheet: Tune opened, the link tapped, the sheet at rest; again without a tap; and a control of Tune after it closes About first, as opening Tune does; and closing Tune from there leaves no sheet open', rc.ok, rc.detail);
       var dead = null;
       try {
         await reach(env, { routes: [broken(env, 'app.js', swap(/      openSheet\(sheetAbout, null\);[^\n]*\n/, '\n'))] });
