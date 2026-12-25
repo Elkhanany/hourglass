@@ -30,7 +30,7 @@
  *              bowl that rings is stopped. And a page that still runs at the end, hidden: the
  *              stub's word in the last 2 s before it is taken, and the page is silent
  *   calls      each call from the shell: wentAway (a turn set down, the session saved and told at
- *              once), cameBack with the browser's own event left out (the clock's return, Daytime's
+ *              once), cameBack with the browser's own event left out (the clock's return, Match phone's
  *              look, the sound running again), interruptionEnded (the sound), quickAction (a new
  *              plain glass, waiting, whatever the glass was doing; a bad length refused)
  *   told       the look, the settings and the haptics: one look at the launch and one at each
@@ -629,9 +629,19 @@ async function endAhead(env, routes) {
 
 /* ---------------------------------------------------------------------------------------------- */
 /* CALLS: what the shell calls */
+/** The browser's light or dark setting as the test sets it (window.__light), and no event when it turns: a phone's may not reach a sleeping page. */
+function silentScheme(a) {
+  (window.__shellInit = SHELL_INIT)(a);
+  var real = window.matchMedia.bind(window);
+  window.__light = false;
+  window.matchMedia = function (q) {
+    if (q !== '(prefers-color-scheme: light)') return real(q);
+    return { get matches() { return window.__light; }, addEventListener: function () {}, addListener: function () {} };
+  };
+}
 async function callsCase(env, routes, c) {
-  var st = {}; st[KEY] = { background: 'hours' };
-  var t = await env.open(opts({ routes: routes }, { storage: st })), out = {};
+  var st = {}; st[KEY] = { background: 'system' };
+  var t = await env.open(opts({ routes: routes }, { storage: st, init: new Function('a', silentScheme.toString().replace('SHELL_INIT', '(' + shellInit + ')') + '\nsilentScheme(a);') })), out = {};
   try {
     await sleep(600);
     await t.eval(function () {
@@ -665,16 +675,16 @@ async function callsCase(env, routes, c) {
     await sleep(500);
     var b0 = await t.eval(function () { return { ctx: window.Hourglass.audio.ctx.state, reset: window.__calls.reset }; });
     var b = await turn(t, function () {
-      // (Daytime: the hour is moved to the other look's, as if it had passed while the app was away)
+      // (Match phone: the phone's setting turned while the app was away, and no event said so)
       var was = document.documentElement.getAttribute('data-look') === 'light';
-      Date.prototype.getHours = function () { return was ? 23 : 12; };
+      window.__light = !was;
       var r = window.Hourglass.shell.cameBack();
       return { r: r, reset: window.__calls.reset, was: was, light: document.documentElement.getAttribute('data-look') === 'light' };
     });
     var ran = await until(t, function () { return window.Hourglass.audio.ctx.state === 'running'; }, null, 3000);
     out.back = res('CALLS: cameBack() does what the page does when it is shown again, where the browser\'s own event did not come: the clock\'s return (the sensors\' history dropped, once)',
       b.got.r === true && b.got.reset === b0.reset + 1, 'motion.reset ' + b0.reset + ' -> ' + b.got.reset);
-    out.look = res('CALLS: ... Daytime\'s look looked at again in that turn (the hour had passed: the other look, and the shell told it)',
+    out.look = res('CALLS: ... Match phone\'s look looked at again in that turn (the phone\'s setting had turned, with no event: the other look, and the shell told it once)',
       b.got.light === !b.got.was && of(b.told, 'look').length === 1 && of(b.told, 'look')[0].m.look === (b.got.was ? 'dark' : 'light'),
       'light ' + b.got.was + ' -> ' + b.got.light + ', told ' + j(of(b.told, 'look').map(function (x) { return x.m.look; })));
     out.sound = res('CALLS: ... and the sound brought back: its context, stopped while the page was away and still stopped in view, runs again',
@@ -1001,7 +1011,7 @@ var CONTROLS = {
     { name: 'whose calls do less (wentAway nothing, cameBack neither the return, the look nor the sound, interruptionEnded nothing, quickAction a glass that runs on and takes any number)',
       checks: ['away', 'back', 'look', 'sound', 'interruption', 'quick', 'refused'], route: fault('app.js', [
         ['  function wentAway() { comeOrGo(true); return true; }\n', '  function wentAway() { return true; }\n'],
-        ['    comeOrGo(false);\n    if (settings.background === \'hours\') showLook();\n    awareStep(false);                                  // (This month: the day may have changed)\n    audio._recover();\n    return true;\n', '    return true;\n'],
+        ['    comeOrGo(false);\n    if (settings.background === \'system\') showLook();\n    awareStep(false);                                  // (This month: the day may have changed)\n    audio._recover();\n    return true;\n', '    return true;\n'],
         ['  function interruptionEnded() { audio._recover(); return true; }\n', '  function interruptionEnded() { return true; }\n'],
         ['    if (typeof ms !== \'number\' || !(ms >= 10000 && ms <= 5999000)) return false;\n', '    if (typeof ms !== \'number\') return false;\n'],
         ['    setDuration(ms, 0, 1, false);\n', '    setDuration(ms, 0, 1);\n']]) },
