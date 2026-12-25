@@ -46,7 +46,7 @@
  *          ledger releases, landings come after the fall from the neck to the heap, events
  *          within their ranges, poured sand lands in the top bulb, and of the bed, in a glass
  *          that is not moved, nothing: no thumps, slams or slides, no landing buzz; and the
- *          sound's stage (Headphones, 1.23.0) fed from the GPU sand as from the classic:
+ *          sound's stage (Surround for headphones, from 1.23.0) fed from the GPU sand as from the classic:
  *          the turn, the upper bulb's share, the slide's bulb, flat, the rush and leak in the
  *          glass, each landing in the glass's own frame (control: the tree of 1.22.1, --root);
  *        - census every 15 frames through the engine's audit(), no errors.
@@ -546,7 +546,7 @@ async function testMock(s, env) {
         tailMin: 1, fillMax: 0, buzz10: 0, stage: { frames: 0, bad: 0, evG: 0, first: null } };
       A.update = function (st) {
         var now = performance.now(), f = Hg.sim.frame;
-        // the stage's feeds (Headphones, 1.23.0), in the glass's own frame, from the GPU sand as from the classic
+        // the stage's feeds (Surround for headphones, from 1.23.0), in the glass's own frame, from the GPU sand as from the classic
         var G = R.stage, why = '', sm = Hg.sim, k = Math.cos(st.turn);
         G.frames++;
         if (!(typeof st.turn === 'number' && isFinite(st.turn) && Math.abs(st.turn - (sm.angle + sm.tilt)) < 1e-9)) why += ' turn ' + st.turn;
@@ -651,7 +651,7 @@ async function testMock(s, env) {
             snd.ev > 100 && snd.evBad === 0 && snd.tailMin < 0.2 && Math.abs(snd.fillMax - snd.full) < 0.002,
             JSON.stringify({ ev: snd.ev, bad: snd.evBad, tailMin: snd.tailMin, fillMax: snd.fillMax, allBelow: snd.full }));
     s.check('SOUND: poured sand lands in the top bulb (its events marked so)', snd.evTop > 0, snd.evTop + ' events');
-    s.check('SOUND: the sound\'s stage is fed from the GPU sand as from the classic (Headphones, 1.23.0): every frame the glass\'s turn, its upper bulb\'s share, the sliding sand\'s bulb, whether the phone lies flat, the rush and the leak in the glass, and each landing in the glass\'s own frame (the place heard, turned back)',
+    s.check('SOUND: the sound\'s stage is fed from the GPU sand as from the classic (Surround for headphones, from 1.23.0): every frame the glass\'s turn, its upper bulb\'s share, the sliding sand\'s bulb, whether the phone lies flat, the rush and the leak in the glass, and each landing in the glass\'s own frame (the place heard, turned back)',
             snd.stage.frames > 300 && snd.stage.evG > 100 && snd.stage.bad === 0, JSON.stringify(snd.stage));
     s.check('SOUND: a glass that is not moved: nothing for the bed\'s thumps, slams and slides, no landing buzz (SOUNDS has the glass that is)',
             snd.thump === 0 && snd.slam === 0 && snd.slides === 0 && snd.buzz10 === 0, JSON.stringify({ thump: snd.thump, slam: snd.slam, slides: snd.slides, buzz: snd.buzz10 }));

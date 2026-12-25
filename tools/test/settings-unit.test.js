@@ -899,9 +899,9 @@ function timeProblems(store) {
   var out = [], keys = store.KEYS, dflt = {};
   store.RECORDS.forEach(function (r) { dflt[r.id] = r.default; });
   var at = keys.indexOf('quick');
-  // (they were the last two until the background came after them, in 1.19.0: section 4e; then the sand's light, section 4f; Headphones' two records after it, sections 4g and 4h; the long break, the sound at rest and the pattern, sections 4i to 4k; the first launch's tips, section 4l; the awareness theme's card, section 4m; and the two notes said once, section 4n)
+  // (they were the last two until the background came after them, in 1.19.0: section 4e; then the sand's light, section 4f; Surround's two records after it, sections 4g and 4h; the long break, the sound at rest and the pattern, sections 4i to 4k; the first launch's tips, section 4l; the awareness theme's card, section 4m; and the two notes said once, section 4n)
   if (at < 0 || keys[at + 1] !== 'endsAt' || at !== keys.indexOf('silentRing') + 1 || keys.indexOf('silentRing') !== keys.indexOf('shape') + 5 || keys[at + 2] !== 'background' || keys[at + 3] !== 'sandLight' || keys[at + 4] !== 'spatial' || keys[at + 5] !== 'spatialDrift' || keys[at + 6] !== 'longMs' || keys[at + 7] !== 'restSound' || keys[at + 8] !== 'pattern' || keys[at + 9] !== 'hintTips' || keys[at + 10] !== 'aware' || keys[at + 11] !== 'hintMatch' || keys[at + 12] !== 'hintAwake' || at + 13 !== keys.length)
-    out.push('the two records are not quick then endsAt, right after the shape and the Sound tab\'s five (silentRing), and then only the background, the sand\'s light, Headphones\' two (spatial, spatialDrift), the long break, the sound at rest, the pattern, the first launch\'s tips, the awareness theme\'s card and the two notes said once: ' + keys.slice(-15).join(', '));
+    out.push('the two records are not quick then endsAt, right after the shape and the Sound tab\'s five (silentRing), and then only the background, the sand\'s light, Surround\'s two (spatial, spatialDrift), the long break, the sound at rest, the pattern, the first launch\'s tips, the awareness theme\'s card and the two notes said once: ' + keys.slice(-15).join(', '));
   if (dflt.quick !== QUICK_DEFAULT) out.push('quick\'s default is ' + show(dflt.quick));
   if (dflt.endsAt !== false) out.push('endsAt\'s default is ' + show(dflt.endsAt));
   // a save from before them: both defaults, every other setting as it gives it
@@ -948,8 +948,8 @@ check(tpAny.length >= QUICK_BAD.length - 8 && tpPart.length >= 3 && tpOrder.leng
   '... and a store that keeps any quick string, one that keeps a set of six with some bad counts in it, one with endsAt before quick, one whose endsAt is on by default, and one with the two before the Sound tab\'s five are each found out (control)',
   [tpAny.length, tpPart.length, tpOrder.length, tpOff.length, tpBefore.length].join(', ') + ' problems');
 
-/* ---- 4g. Headphones: the stage on (spatial) ----------------------------------------------- */
-// The 46th record, after the sand's light (only Headphones' Drift, section 4h, then the long break, the sound at rest and the pattern, sections 4i to 4k,
+/* ---- 4g. Surround for headphones: the stage on (spatial) ----------------------------------------------- */
+// The 46th record, after the sand's light (only Surround's moving water, section 4h, then the long break, the sound at rest and the pattern, sections 4i to 4k,
 // after it): `spatial`, false by default (the sound as it always was; the app never turns it on). A save from before it comes up false, every other setting as it gives it;
 // true and false are kept; anything else (a word, a number, null) is false, and saved so.
 var SPL_BAD = [['true', 'a word'], ['on', 'another word'], [1, 'a number'], [0, 'a nought'], [null, 'null'], [[true], 'an array'], [{ on: true }, 'an object']];
@@ -979,7 +979,7 @@ function spatialProblems(store) {
 }
 var splp = spatialProblems(S);
 check(splp.length === 0,
-  'Headphones, the stage on (spatial): the 46th record, after the sand\'s light and before only spatialDrift, the long break, the sound at rest and the pattern, off by default; a save of 1.13.0, 1.10.0, 1.20.0 and 1.22.1 comes up with it off, every other setting as it gives it; on and off are kept; ' +
+  'Surround for headphones, the stage on (spatial): the 46th record, after the sand\'s light and before only spatialDrift, the long break, the sound at rest and the pattern, off by default; a save of 1.13.0, 1.10.0, 1.20.0 and 1.22.1 comes up with it off, every other setting as it gives it; on and off are kept; ' +
   SPL_BAD.length + ' other values (a word, a number, null, an array, an object) are off, and saved so',
   splp.slice(0, 4).join('; ') + (splp.length > 4 ? ' (' + splp.length + ' in all)' : ''));
 var splOn = spatialProblems(variant(function (o) { o.records[recAt(o, 'spatial')].default = true; }));
@@ -990,9 +990,9 @@ check(splOn.length >= 3 && splFirst.length >= 1 && splBeforeLight.length >= 1 &&
   '... and a store with it on by default, one with it before the background, one with it before the sand\'s light, and one without the record are each found out (control)',
   [splOn.length, splFirst.length, splBeforeLight.length, splNone.length].join(', ') + ' problems');
 
-/* ---- 4h. Headphones: Drift (spatialDrift) ------------------------------------------------- */
+/* ---- 4h. Surround for headphones: whether its water moves (spatialDrift) ------------------------------------------------- */
 // The 47th record, right after `spatial` (only the long break, the sound at rest and the pattern after it, sections 4i to 4k): `spatialDrift`, true by default (with the stage on, the water moves
-// slowly; the row "Headphones" shows Off, Around or Drift from the two). A save from before it comes up true, every other
+// slowly; to 1.27.0 the row "Headphones" showed Off, Around or Drift from the two). A save from before it comes up true, every other
 // setting as it gives it, so a save of 1.23.0 with the stage on shows Drift; true and false are kept, with the stage
 // on, or in a save of version 4; anything else (a word, a number, null) is true, and saved so. From 1.28.0 one switch
 // (Surround) stands for the two, and on means the moving water: a save of an older version with the stage off may hide
@@ -1029,7 +1029,7 @@ function driftProblems(store) {
 }
 var spdp = driftProblems(S);
 check(spdp.length === 0,
-  'Headphones, Drift (spatialDrift): the 47th record, right after spatial (only the long break, the sound at rest and the pattern after it), on by default; a save of 1.13.0, 1.10.0, 1.22.1 and 1.23.0 (the stage on, and off) comes up with it on, every other setting as it gives it ' +
+  'Surround\'s moving water (spatialDrift): the 47th record, right after spatial (only the long break, the sound at rest and the pattern after it), on by default; a save of 1.13.0, 1.10.0, 1.22.1 and 1.23.0 (the stage on, and off) comes up with it on, every other setting as it gives it ' +
   '(so 1.23.0\'s stage on shows Drift); on is kept, and off is kept with the stage on or in a save of version 4 (an older one with the stage off comes up on); ' + SPD_BAD.length + ' other values (a word, a number, null, an array, an object) are on, and saved so',
   spdp.slice(0, 4).join('; ') + (spdp.length > 4 ? ' (' + spdp.length + ' in all)' : ''));
 var spdOff = driftProblems(variant(function (o) { o.records[recAt(o, 'spatialDrift')].default = false; }));
@@ -1055,9 +1055,9 @@ var BG_BAD = [['Light', 'another case'], ['auto', 'another word'], ['night', 'an
 function bgProblems(store) {
   var out = [], keys = store.KEYS, dflt = {};
   store.RECORDS.forEach(function (r) { dflt[r.id] = r.default; });
-  // (it was the last until the sand's light came after it: section 4f; Headphones' two records after that, sections 4g and 4h; and the long break, the sound at rest and the pattern, sections 4i to 4k)
+  // (it was the last until the sand's light came after it: section 4f; Surround's two records after that, sections 4g and 4h; and the long break, the sound at rest and the pattern, sections 4i to 4k)
   if (keys.length !== 54 || keys[43] !== 'background' || keys[42] !== 'endsAt' || keys[44] !== 'sandLight' || keys[45] !== 'spatial' || keys[46] !== 'spatialDrift' || keys[47] !== 'longMs' || keys[48] !== 'restSound' || keys[49] !== 'pattern' || keys[50] !== 'hintTips' || keys[51] !== 'aware')
-    out.push('the background is not the 44th record, right after endsAt and before only the sand\'s light, Headphones\' two (spatial, spatialDrift), the long break, the sound at rest, the pattern and the first launch\'s tips: ' + keys.length + ' records, ' + keys.slice(-8).join(', '));
+    out.push('the background is not the 44th record, right after endsAt and before only the sand\'s light, Surround\'s two (spatial, spatialDrift), the long break, the sound at rest, the pattern and the first launch\'s tips: ' + keys.length + ' records, ' + keys.slice(-8).join(', '));
   if (dflt.background !== 'dark') out.push('the background\'s default is ' + show(dflt.background));
   [[SAVE_1_13, 'a save of 1.13.0'], [SAVE_1_10, 'a save of 1.10.0'], [Object.assign({}, SAVE_1_13, { shape: 'delta', sand: 'garnet', finish: 'copper', quick: '25,5,50,10,90,3', endsAt: true }), 'a save of 1.18.0']].forEach(function (c) {
     var old = quickLoad(store, c[0]), withBg = quickLoad(store, Object.assign({}, c[0], { background: 'system' }));
@@ -1094,7 +1094,7 @@ function bgProblems(store) {
 }
 var bgp = bgProblems(S);
 check(bgp.length === 0,
-  'the background: the 44th record, after endsAt (only the sand\'s light, Headphones\' two records, the long break, the sound at rest and the pattern after it), \'dark\' by default; a save of 1.13.0, 1.10.0 and 1.18.0 comes up dark, every other setting as it gives it; ' + BG_GOOD.join(', ') +
+  'the background: the 44th record, after endsAt (only the sand\'s light, Surround\'s two records, the long break, the sound at rest and the pattern after it), \'dark\' by default; a save of 1.13.0, 1.10.0 and 1.18.0 comes up dark, every other setting as it gives it; ' + BG_GOOD.join(', ') +
   ' kept as they are, with no note due; hours (Daytime) of an older version or of none comes up and is saved as system with its note due, and of version 4 is dark; ' + BG_BAD.length + ' other values (another case or word, empty, a name every object has, not a string) are dark, and saved so',
   bgp.slice(0, 4).join('; ') + (bgp.length > 4 ? ' (' + bgp.length + ' in all)' : ''));
 var bgAny = bgProblems(withValid('background', undefined));
@@ -1109,7 +1109,7 @@ check(/hours of version 3 came up as "dark"/.test(bgSaid) && bgNoNote.length ===
   [bgAny.length, bgLight.length, bgFirst.length, bgLoose.length, bgNoStep.length, bgNoNote.length].join(', ') + ' problems');
 
 /* ---- 4f. the sand's light ------------------------------------------------------------------ */
-// The 45th record, right after the background (only Headphones' two records, sections 4g and 4h, and the long break, the sound at rest and the pattern, sections 4i to 4k, after it): `sandLight`, 'sunlit' by default (the sand lit by
+// The 45th record, right after the background (only Surround's two records, sections 4g and 4h, and the long break, the sound at rest and the pattern, sections 4i to 4k, after it): `sandLight`, 'sunlit' by default (the sand lit by
 // one key light, as the app comes from 1.21.0), and nothing else from 1.28.0: 'soft', the even light of before,
 // was a choice to 1.27.0. A save from before it comes up sunlit, every other setting as it gives it; any other value, soft among them, is sunlit, and saved so.
 var SL_BAD = [['soft', 'soft'], ['Soft', 'another case'], ['sun', 'another word'], ['', 'an empty string'], ['toString', 'a name every object has'],
@@ -1149,7 +1149,7 @@ check(slTakes.length === 4 && slTakes.every(function (p) { return /soft/.test(p)
   [slTakes.length, slAny.length, slSoft.length, slFirst.length].join(', ') + ' problems');
 
 /* ---- 4i. the long break ------------------------------------------------------------------- */
-// The 48th record (from 1.25.0), after Headphones' Drift (only the sound at rest and the pattern after it, sections 4j and 4k): `longMs`, Custom's "Long break", 0 (off) by
+// The 48th record (from 1.25.0), after Surround's moving water (only the sound at rest and the pattern after it, sections 4j and 4k): `longMs`, Custom's "Long break", 0 (off) by
 // default, else whole minutes from 1 to 60 in ms. It takes a sequence's last rest's place, so it is kept only
 // with a rest and two rounds or more (the repair), and a preset (?t=) ends the sequence and it with it. A save
 // from before it comes up off, every other setting as it gives it; anything else is off, and saved so.
@@ -1160,7 +1160,7 @@ var LB_SEQ = { restMs: 300000, rounds: 4 };
 function lbProblems(store) {
   var out = [], keys = store.KEYS, dflt = {};
   store.RECORDS.forEach(function (r) { dflt[r.id] = r.default; });
-  if (keys.length !== 54 || keys[47] !== 'longMs' || keys[46] !== 'spatialDrift' || keys[48] !== 'restSound' || keys[49] !== 'pattern' || keys[50] !== 'hintTips' || keys[51] !== 'aware') out.push('the long break is not the 48th record, right after Headphones\' Drift and before only the sound at rest, the pattern and the first launch\'s tips: ' + keys.length + ' records, ' + keys.slice(-4).join(', '));
+  if (keys.length !== 54 || keys[47] !== 'longMs' || keys[46] !== 'spatialDrift' || keys[48] !== 'restSound' || keys[49] !== 'pattern' || keys[50] !== 'hintTips' || keys[51] !== 'aware') out.push('the long break is not the 48th record, right after Surround\'s moving water and before only the sound at rest, the pattern and the first launch\'s tips: ' + keys.length + ' records, ' + keys.slice(-4).join(', '));
   if (dflt.longMs !== 0) out.push('its default is ' + show(dflt.longMs));
   [[SAVE_1_13, 'a save of 1.13.0'], [SAVE_1_10, 'a save of 1.10.0'],
     [Object.assign({}, SAVE_1_13, { v: 3, shape: 'delta', sand: 'garnet', quick: '25,5,50,10,90,3', endsAt: true, background: 'light', silentRing: false, sandLight: 'soft', spatial: true }), 'a save of 1.23.0']].forEach(function (c) {
@@ -1194,7 +1194,7 @@ function lbProblems(store) {
 }
 var lbp = lbProblems(S);
 check(lbp.length === 0,
-  'the long break: the 48th record, after Headphones\' Drift (only the sound at rest and the pattern after it), 0 (off) by default; a save of 1.13.0, 1.10.0 and 1.23.0 comes up off, every other setting as it gives it; ' + LB_GOOD.length +
+  'the long break: the 48th record, after Surround\'s moving water (only the sound at rest and the pattern after it), 0 (off) by default; a save of 1.13.0, 1.10.0 and 1.23.0 comes up off, every other setting as it gives it; ' + LB_GOOD.length +
   ' whole-minute values from 1 to 60 kept; ' + LB_BAD.length + ' other values (not whole minutes, over 60, below nought, not a number) are off, and saved so; off with no rest, one round or a rest too short, and after a preset; kept with a rest and two rounds',
   lbp.slice(0, 4).join('; ') + (lbp.length > 4 ? ' (' + lbp.length + ' in all)' : ''));
 var lbAny = lbProblems(withValid('longMs', undefined));
@@ -1202,11 +1202,11 @@ var lbOn = lbProblems(variant(function (o) { o.records[recAt(o, 'longMs')].defau
 var lbFirst = lbProblems(variant(function (o) { var r = o.records.splice(recAt(o, 'longMs'), 1); o.records.splice.apply(o.records, [recAt(o, 'spatial'), 0].concat(r)); }));
 var lbNoRepair = lbProblems(variant(function (o) { var rp = o.repair; o.repair = function (values, search, reg) { var keep = values.longMs; rp(values, search, reg); values.longMs = keep; }; }));
 check(lbAny.length >= 4 && lbOn.length >= 3 && lbFirst.length >= 1 && lbNoRepair.length >= 3,
-  '... and a store that keeps any long break (the four numbers that are not whole minutes from 1 to 60), one with a long break by default, one with it before Headphones\' two records, and one whose repair leaves it alone are each found out (control)',
+  '... and a store that keeps any long break (the four numbers that are not whole minutes from 1 to 60), one with a long break by default, one with it before Surround\'s two records, and one whose repair leaves it alone are each found out (control)',
   [lbAny.length, lbOn.length, lbFirst.length, lbNoRepair.length].join(', ') + ' problems');
 
 /* ---- 4j. the sound at rest ---------------------------------------------------------------- */
-// The 49th record (from 1.25.0), after the long break (only the pattern and the first launch's tips after it, sections 4k and 4l): `restSound`, Tune's "At rest", 'soft' by default
+// The 49th record (from 1.25.0), after the long break (only the pattern and the first launch's tips after it, sections 4k and 4l): `restSound`, Tune's "During a rest", 'soft' by default
 // (the ambience muffled and lower while the glass stands for a rest), or 'birds'. A save from before it comes up
 // 'soft', every other setting as it gives it; 'birds' is kept; anything else is 'soft', and saved so.
 var RS_BAD = [['Birds', 'another case'], ['bird', 'another word'], ['', 'empty'], ['constructor', 'a name every object has'], [1, 'a number'], [true, 'a boolean'], [null, 'null'], [['birds'], 'an array']];

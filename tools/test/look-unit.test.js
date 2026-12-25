@@ -326,7 +326,7 @@ test('customSand over a sweep of 6336 colours: every one a sound sand', function
     ', lit surface ' + rMin.toFixed(2) + '; at most ' + cMax + ' grains clip; ink on accent at least ' + uMin.toFixed(1);
 });
 
-/* the sunlit sand's record of each sand (Tune's Light: Sunlit), and the custom colour's worked out */
+/* the sunlit sand's record of each sand (the one light from 1.28.0), and the custom colour's worked out */
 function sunProblems(sun, tag) {
   var out = [];
   if (!sun) return [tag + ': no sun record'];

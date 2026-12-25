@@ -18,7 +18,7 @@
  * to them.
  *
  * What is rendered: HourglassAudio as the app comes, in headless Chromium on an OfflineAudioContext
- * (as tools/audio-identity.js does): the character asmr, Headphones off, no ambience, an uncracked
+ * (as tools/audio-identity.js does): the character asmr, Surround off, no ambience, an uncracked
  * glass, the bowl at its own level. The glass is silent but for the bowl.
  *
  * The file:

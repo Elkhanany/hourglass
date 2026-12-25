@@ -45,7 +45,7 @@
  *     fe2447a (--root) fails the Reset, the minute and face down (0 s run); a62b75d the tip to a
  *     side; by hand, a copy whose flat phone always stands the glass upright fails the one laid
  *     turned, and a motion.js that judges flat by the pitch alone the one on its side.
- *     The sound's stage is told the same (Headphones, 1.23.0): audio.update's `flat` is
+ *     The sound's stage is told the same (Surround for headphones, from 1.23.0): audio.update's `flat` is
  *     motion.js's flat, held at 50 degrees, laid on the table and lifted to 40 degrees from flat
  *     (false, true, false). Control: a copy of app.js that does not tell it (the stage then
  *     judges by the pose alone, and keeps the glass lying at 40 degrees).
@@ -666,7 +666,7 @@ async function e16turned(s, env) {
     await flatEnd(s, t, 'E16 laid turned');
   } finally { await t.close(); }
 }
-/* the sound's stage is told whether the phone lies flat, as the app has it (Headphones, 1.23.0) */
+/* the sound's stage is told whether the phone lies flat, as the app has it (Surround for headphones, from 1.23.0) */
 async function e16told(env, routes) {
   var t = await flatPage(env, routes), m = {};
   try {
@@ -695,7 +695,7 @@ function e16toldShow(m) {
 }
 async function e16heard(s, env) {
   var m = await e16told(env);
-  s.check('E16: the sound\'s stage (Headphones) is told whether the phone lies flat as the app has it: held at 50 degrees no, laid on the table yes, lifted to 40 degrees from flat no again (audio.update\'s flat is motion.js\'s flat)',
+  s.check('E16: the sound\'s stage (Surround for headphones) is told whether the phone lies flat as the app has it: held at 50 degrees no, laid on the table yes, lifted to 40 degrees from flat no again (audio.update\'s flat is motion.js\'s flat)',
           e16toldOk(m), e16toldShow(m));
   var src = require('fs').readFileSync(require('path').join(env.root, 'app.js'), 'utf8');
   var line = /\n    AU\.flat = [^\n]*\n/, out = src.replace(line, '\n');

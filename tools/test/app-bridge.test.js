@@ -26,7 +26,7 @@
  *              snapshot named; an end signalled by the stub, before the page finds it (no bowl
  *              asked, no rings, no buzz) and after (the bowl still to ring stays silent on return);
  *              another end than the one named rings as ever, and a bad time is refused. Found in
- *              view with the sound running and Rings as it comes (Once), then signalled: the
+ *              view with the sound running and When time is up as it comes (Once), then signalled: the
  *              bowl that rings is stopped. And a page that still runs at the end, hidden: the
  *              stub's word in the last 2 s before it is taken, and the page is silent
  *   calls      each call from the shell: wentAway (a turn set down, the session saved and told at
@@ -593,7 +593,7 @@ async function endAfter(env, routes) {
   return out;
 }
 
-/** The end found in view, the sound running and Rings as it comes (Once): the bowl rings; then the shell's word. */
+/** The end found in view, the sound running and When time is up as it comes (Once): the bowl rings; then the shell's word. */
 async function endFound(env, routes) {
   var t = await tenSeconds(env, routes, true), out = {};
   function now() { return t.eval(function () { var A = window.Hourglass.audio; return { state: window.Hourglass.timer.state, ctx: A.ctx.state, asked: window.__bowl.length, ringing: A._bowls.length, rings: window.Hourglass.debug.rings }; }); }
@@ -603,7 +603,7 @@ async function endFound(env, routes) {
     await until(t, function () { return window.Hourglass.timer.state === 'done'; }, null, 5000);
     await sleep(1200);                 // (the bowl sounds 0.75 s after the end)
     var a = await now(), took = await t.eval(function (e) { return window.Hourglass.shell.endSignalled(e); }, E), b = await now();
-    out.found = res('END: an end found in view with the sound running and Rings as it comes (Once) rings its bowl; signalled by the shell then, no bowl is left ringing',
+    out.found = res('END: an end found in view with the sound running and When time is up as it comes (Once) rings its bowl; signalled by the shell then, no bowl is left ringing',
       a.state === 'done' && a.ctx === 'running' && a.asked === 1 && a.ringing === 1 && a.rings === null && took === true && b.ringing === 0 && b.state === 'done' && t.errors.length === 0,
       j(a) + ', the call gave ' + took + ', then ' + j(b) + ' ' + t.errors.join(' | '));
   } finally { await t.close(); }
