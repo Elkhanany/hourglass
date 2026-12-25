@@ -11,6 +11,10 @@
  * tabs (the app before them: app-tune-trace --base and app-upgrade run such trees) is driven
  * the same way: the sheet opened, the control scrolled to.
  *
+ * What stands in the About sheet, which opens in Tune's place from a link of Tune
+ * (#about-open), is reached the same way: Tune opened, the link tapped, the sheet waited for.
+ * And a control of Tune asked for while About is open closes About first: Tune comes back.
+ *
  * ROWS is how many rows (.row) Tune has: one number for the six suites that count them, so a
  * row added or taken away on purpose changes it here and nowhere else.
  *
@@ -20,6 +24,7 @@
  *   await tune.tap(t, '#opt-tilt')            the same, then a finger on it (Playwright's tap)
  *   await tune.open(t), tune.close(t)         the Tune button, the close button; each waits for the sheet
  *   await tune.where(t, '#opt-tilt')          -> { found, inTune, open, panel, tab, name, shown }: nothing is touched
+ *                                             (inAbout: it is in the About sheet; aboutOpen: that sheet is open)
  *   tune.ROWS                                 the rows Tune has
  *   await tune.tabs(t)                        -> the tabs as the page has them, each with its panel
  *   await tune.rest(t)                        the sheet has come to rest (it slides, and a tab may scroll)
@@ -38,7 +43,7 @@
  */
 'use strict';
 
-var SHEET = 'sheet-settings';
+var SHEET = 'sheet-settings', ABOUT = 'sheet-about', ABOUT_LINK = '#about-open';
 /** The rows (.row) of Tune's four panels (app-regression, e2e-calm, app-breath, app-sequence, app-realsand and app-tune count them). */
 var ROWS = 17;
 
@@ -51,6 +56,7 @@ function pageSide(sheetId) {
   if (window.__tune) return;
   var T = window.__tune = { sheetId: sheetId || 'sheet-settings' };
   function sheet() { return document.getElementById(T.sheetId); }
+  function aboutSheet() { return document.getElementById('sheet-about'); }
   /** An element is drawn: it and everything above it has a box. */
   function drawn(el) { return !!el && el.getClientRects().length > 0; }
   /** A panel is the one shown: not hidden, and not put away by a style either (asked of the panel itself, so a closed sheet does not count against it). */
@@ -68,11 +74,13 @@ function pageSide(sheetId) {
     return by && by.getAttribute('role') === 'tab' ? by : null;
   }
   T.isOpen = function () { var s = sheet(); return !!s && !s.hidden && s.classList.contains('open'); };
+  T.aboutIsOpen = function () { var s = aboutSheet(); return !!s && !s.hidden && s.classList.contains('open'); };
   /** Where a control is: in Tune or not, whether Tune is open, its panel, the tab that shows it (a selector) and whether it shows now. */
   T.where = function (sel) {
     var el = typeof sel === 'string' ? document.querySelector(sel) : sel, s = sheet();
     if (!el) return { found: false };
     var o = { found: true, inTune: !!s && s.contains(el), open: T.isOpen(), panel: null, tab: null, name: null, shown: true };
+    o.aboutOpen = T.aboutIsOpen(); o.inAbout = !!aboutSheet() && aboutSheet().contains(el);
     var panel = o.inTune ? panelOf(el) : null, tab;
     // folded away inside its panel: the row that opens it (a button whose aria-controls names the hidden part)
     for (var p = el.parentElement; p && p !== panel && p !== s; p = p.parentElement) {
@@ -122,21 +130,22 @@ function pageSide(sheetId) {
   /**
    * Resolves once the sheet stands still: its box, the box of the panel shown and how far that
    * panel is scrolled have not changed for 150 ms (the sheet slides up and down, a tab scrolls).
-   * Gives up after `ms` (default 3000) and says so: { still, open }.
+   * Gives up after `ms` (default 3000) and says so: { still, open }. With `about` the same of the
+   * About sheet.
    */
-  T.rest = function (ms) {
+  T.rest = function (ms, about) {
     return new Promise(function (resolve) {
       var t0 = performance.now(), since = t0, last = '';
       (function tick() {
-        var s = sheet(), now = performance.now(), key = 'none', i;
+        var s = about ? aboutSheet() : sheet(), now = performance.now(), key = 'none', i;
         if (s) {
           var r = s.getBoundingClientRect(), ps = s.querySelectorAll('[role="tabpanel"], .sheet-body');
           key = [s.hidden, s.className, r.top, r.height].join(' ');
           for (i = 0; i < ps.length; i++) if (drawn(ps[i])) { var q = ps[i].getBoundingClientRect(); key += ' ' + [q.top, q.height, ps[i].scrollTop].join(' '); }
         }
         if (key !== last) { last = key; since = now; }
-        if (now - since >= 150) return resolve({ still: true, open: T.isOpen() });
-        if (now - t0 > (ms || 3000)) return resolve({ still: false, open: T.isOpen() });
+        if (now - since >= 150) return resolve({ still: true, open: about ? T.aboutIsOpen() : T.isOpen() });
+        if (now - t0 > (ms || 3000)) return resolve({ still: false, open: about ? T.aboutIsOpen() : T.isOpen() });
         setTimeout(tick, 30);
       })();
     });
@@ -187,18 +196,51 @@ async function close(t) {
   return true;
 }
 
+/** The About sheet opened as a person opens it, by its link in Tune, unless it is open. */
+async function openAbout(t) {
+  var page = await ready(t);
+  if (await page.evaluate(function () { return window.__tune.aboutIsOpen(); })) return false;
+  await show(t, ABOUT_LINK, { block: 'end' });
+  await page.tap(ABOUT_LINK);
+  await page.waitForFunction(function () { return window.__tune.aboutIsOpen(); }, null, { timeout: 4000 }).catch(function () {
+    throw new Error('tune: a tap on ' + ABOUT_LINK + ' did not open the About sheet');
+  });
+  await page.evaluate(function () { return window.__tune.rest(0, true); });
+  return true;
+}
+/** The About sheet closed by its close button, unless it is closed: Tune, which it came from, is back and at rest. */
+async function closeAbout(t) {
+  var page = await ready(t);
+  if (!(await page.evaluate(function () { return window.__tune.aboutIsOpen(); }))) return false;
+  await page.tap('#' + ABOUT + ' .sheet-close');
+  await page.waitForFunction(function (id) { return document.getElementById(id).hidden; }, ABOUT, { timeout: 5000 });
+  await rest(t);
+  return true;
+}
+
 /**
  * A control of Tune made reachable, as a person makes it: Tune opened if it is closed, the tab
  * that holds the control tapped if another is showing, the row it is folded under pressed if it
- * is folded away, the control brought into view. For an
- * element that is not in Tune it does nothing. Resolves with what it had to do.
+ * is folded away, the control brought into view. An element of the About sheet: that sheet opened
+ * from Tune by its link, the element brought into view in it (did.about says it had to). For an
+ * element in neither it does nothing. Resolves with what it had to do.
  */
 async function show(t, sel, opts) {
   opts = opts || {};
   var page = await ready(t), did = { opened: false, tab: null };
   var w = await page.evaluate(function (q) { return window.__tune.where(q); }, sel);
   if (!w.found) throw new Error('tune: nothing in the page for ' + sel);
+  if (w.inAbout) {
+    did.about = await openAbout(t);
+    await page.evaluate(function (a) { document.querySelector(a.sel).scrollIntoView({ block: a.block }); }, { sel: sel, block: opts.block || 'center' });
+    await page.evaluate(function () { return window.__tune.rest(0, true); });
+    return did;
+  }
   if (!w.inTune) return did;
+  if (w.aboutOpen) {
+    did.aboutClosed = await closeAbout(t);
+    w = await page.evaluate(function (q) { return window.__tune.where(q); }, sel);
+  }
   if (!w.open) {
     did.opened = await open(t);
     w = await page.evaluate(function (q) { return window.__tune.where(q); }, sel);

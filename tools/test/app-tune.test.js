@@ -28,9 +28,11 @@
  *   KEYS      with the focus on a tab the arrows (round the ends), Home and End show and save
  *             the tab they move to and take the focus there, without a buzz; elsewhere they do
  *             nothing; Escape closes
- *   RADIOS    every radio group is one Tab stop, its checked option; in a group the arrows (round
+ *   RADIOS    the radio groups are the ones on a list, by name; every radio group is one Tab stop, its checked option; in a group the arrows (round
  *             the ends), Home and End move the focus and choose, saving what a tap saves (Tune's
  *             groups, and the durations under the glass)
+ *   REACH     lib/tune.js, which every suite reaches a control through, brings what stands in the
+ *             About sheet within reach too, and Tune's own controls after it
  *   FOCUS     with a keyboard the focus stays in an open sheet: Tab twenty times and Shift+Tab
  *             twenty times from the close button never leave Tune (on the Sand and the Time
  *             tab) nor the custom-duration sheet, and go round from the last control to the
@@ -1908,6 +1910,34 @@ function aboutTickOk(m) {
            detail: 'its hidden switch at the boot: ' + m.boot + '; after a finger on the link: ' + m.after + '; the sheet ' + (m.open ? 'open' : 'NOT OPEN') + ' ' + m.errors.slice(0, 2).join(' | ') };
 }
 
+/* ---- REACH ------------------------------------------------------------------------------- */
+// lib/tune.js brings an element of the About sheet within a finger's reach, and Tune's own after it.
+async function reach(env, o) {
+  var t = await env.open({ routes: (o && o.routes) || [] }), m = {}, SEL = '#sheet-about .about-body';
+  var at = function (sel) {
+    return t.eval(function (q) {
+      var el = document.querySelector(q), r = el.getBoundingClientRect(), hit = document.elementFromPoint((r.left + r.right) / 2, Math.min(r.bottom, innerHeight) - 30), s = document.getElementById('sheet-about');
+      return { hit: !!hit && (el.contains(hit) || !!hit.closest('label[for="' + el.id + '"]') || hit === el), about: !s.hidden && s.classList.contains('open'), tune: window.__tune.isOpen() };
+    }, sel);
+  };
+  try {
+    await sleep(500);
+    m.where = await tune.where(t, SEL);
+    m.did = await tune.show(t, SEL, { block: 'nearest' });
+    m.there = await at(SEL);
+    m.again = await tune.show(t, SEL, { block: 'nearest' });
+    m.back = await tune.show(t, 'label.row[for="opt-haptics"]');
+    m.tune = await t.eval(function () { var s = document.getElementById('sheet-about'); return { about: !s.hidden, open: window.__tune.isOpen(), shown: window.__tune.where('#opt-haptics').shown }; });
+    m.errors = t.errors.slice();
+  } finally { await t.close(); }
+  return m;
+}
+function reachOk(m) {
+  return { ok: m.where.found && m.where.inAbout && !m.where.inTune && !m.where.aboutOpen && m.did.about === true && m.there.hit && m.there.about && !m.there.tune && m.again.about === false &&
+               m.back.aboutClosed === true && !m.tune.about && m.tune.open && m.tune.shown && m.errors.length === 0,
+           detail: JSON.stringify(m) };
+}
+
 /* ---- the run ----------------------------------------------------------------------------- */
 function failing(v) { return Object.keys(v).filter(function (k) { return !v[k].ok; }); }
 (async function () {
@@ -2111,8 +2141,19 @@ function failing(v) { return Object.keys(v).filter(function (k) { return !v[k].o
       }, lightTurnOk);
     }
 
+    if (wanted('reach')) {
+      var rc = reachOk(await reach(env));
+      s.check('REACH: the tests\' way to a control (lib/tune.js) finds what stands in the About sheet: Tune opened, the link tapped, the sheet at rest; again without a tap; and a control of Tune after it closes About first', rc.ok, rc.detail);
+      var dead = null;
+      try {
+        await reach(env, { routes: [broken(env, 'app.js', swap(/      openSheet\(sheetAbout, null\);[^\n]*\n/, '\n'))] });
+      } catch (e) { dead = String(e && e.message || e).split('\n')[0]; }
+      s.check('CONTROL REACH: a copy whose link opens nothing is named as such', !!dead && dead.indexOf('a tap on #about-open did not open the About sheet') >= 0, dead || 'IT PASSED');
+    }
+
     if (wanted('radios')) {
       var rd = radiosOk(await radios(env));
+      s.check('RADIOS: the radio groups are those on the list, by name, no fewer and no more: ' + RADIO_GROUPS.join(', '), rd.names.ok, rd.names.detail);
       s.check('RADIOS: every radio group (the durations under the glass and Tune\'s) is one stop in the Tab order: its checked option', rd.stops.ok, rd.stops.detail);
       s.check('RADIOS: in Tune\'s groups ArrowRight moves the focus to the next option and chooses it (it alone the Tab stop), ArrowLeft back, End to the last; from the last ArrowRight round to the first, ArrowUp round to the last, ArrowDown to the first and the second, Home to the first', rd.keys.ok, rd.keys.detail);
       s.check('RADIOS: ... and a key saves what a tap saves (Rings, Sand), and the durations under the glass take the arrows too', rd.saves.ok, rd.saves.detail);
