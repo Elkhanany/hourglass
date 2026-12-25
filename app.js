@@ -3018,6 +3018,9 @@
   var HAPTIC_TAPS = !shellPort && !navigator.vibrate && ('ontouchstart' in window || navigator.maxTouchPoints > 0);
   var gestureUntil = 0, tickWanted = 0;
   var tapOn = null, tapX = 0, tapY = 0, tapAt = 0;   // the label under the finger of a tap in the making
+  var tapMade = 0;                                   // while a control hears a tap its label hands on: when the finger made it
+  /** When the finger made this tap, on performance.now()'s clock, however late the page came to it. */
+  function tappedAt(e) { return tapMade || e.timeStamp || performance.now(); }
   function buzz(pattern, endAt) {
     if (!settings.haptics) return;
     if (shellPort) { tellBuzz(pattern, endAt); return; }   // the store app: its shell plays it (The bridge; endAt: the end of a glass, its time)
@@ -3090,10 +3093,12 @@
     tapOn = label; tapAt = performance.now();        // while the control hears it, a buzz belongs to this tap
     // the control hears the tap as it always did (the glass has heard it already, as the finger lifted)
     if (host !== stage) {
+      tapMade = e.timeStamp;                         // (the click made here has a time of its own: now)
       host.dispatchEvent(new MouseEvent('click', {
         bubbles: true, cancelable: true, composed: true, view: window, detail: e.detail,
         screenX: e.screenX, screenY: e.screenY, clientX: e.clientX, clientY: e.clientY
       }));
+      tapMade = 0;
     }
     // asked for a tap: the switch is left to flip, and the phone ticks. Not asked: it stays as it is.
     if (tickWanted && performance.now() - tickWanted < 1000) tickWanted = 0; else e.preventDefault();
@@ -5171,8 +5176,9 @@
     if (was.restSound !== settings.restSound) { audio.setRestSound(settings.restSound); showRestSound(); }
   }
   if (tuneReset && resetText) {
-    tuneReset.addEventListener('click', function () {
-      var now = performance.now();
+    tuneReset.addEventListener('click', function (e) {
+      // (when the finger tapped, not when the page came to it: the answer's own work can hold a second tap up for longer than a double tap lasts)
+      var now = tappedAt(e);
       if (tuneReset.getAttribute('data-state') !== 'armed') {
         if (now - resetDoneAt < RESET_DOUBLE_MS) return;  // the second half of a double tap that answered: it asks nothing new
         tuneReset.setAttribute('data-state', 'armed');

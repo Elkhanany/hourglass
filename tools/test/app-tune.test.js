@@ -43,8 +43,9 @@
  *   TOAST     said while Tune is open, a toast sits just above the sheet, 4 px clear of it, and
  *             goes with it
  *   RESET     "Reset look and sound": the first tap only asks (and goes on asking, 5 s later too, until
- *             another tab is shown, Tune is closed or About is opened from it; a double tap is one
- *             tap, as the question and as the answer); the second puts back the seventeen settings it names and no other (the sand
+ *             another tab is shown, the Settings tab's own button is tapped, Tune is closed or About is
+ *             opened from it; a double tap is one tap, as the question and as the answer, also where the
+ *             answer's own work holds the page and the second tap is handled late, by the haptic label too); the second puts back the seventeen settings it names and no other (the sand
  *             and its finish among them, the background, the Sand and Bowl levels, how often the bowl rings, the fade before
  *             the end, Surround (off, its water moving) and During a rest; the custom sand's colour is kept, and so is Play in silent mode), tells the
  *             engines what differed and nothing else, in order, rings no bowl, says so above the
@@ -1079,6 +1080,91 @@ async function reset(env, o) {
     m.errors = t.errors.slice();
   } finally { await t.close(); }
   return m;
+}
+/** The question asked on the Settings tab, and the Settings tab's own button tapped. */
+async function resetSameTab(env, o) {
+  var t = await env.open(Object.assign({ init: trace.recorder, storage: { 'hourglass.settings.v1': CHANGED } }, o || {})), m = {};
+  try {
+    await sleep(900);
+    await tune.show(t, '#tune-reset');
+    await t.page.tap('#tune-reset');
+    await sleep(300);
+    m.asked = await resetState(t);
+    await tapTab(t, 'time');
+    m.after = await resetState(t);
+    m.tab = await t.eval(function () { return document.querySelector('#tune-tabs [aria-selected="true"]').dataset.tab; });
+    m.errors = t.errors.slice();
+  } finally { await t.close(); }
+  return m;
+}
+function resetSameTabOk(m) {
+  var said = function (st) { return st.say ? st.say.text : null; };
+  return { ok: m.asked.link.join('|') === 'armed|' + SURE && said(m.asked) === SURE && m.tab === 'time' && m.after.link.join('|') === 'idle|' + ASK && said(m.after) === '' && m.after.saved === m.asked.saved && m.errors.length === 0,
+           detail: 'asked: the link ' + m.asked.link.join(': ') + '; its own tab tapped (' + m.tab + ' shown): the link ' + m.after.link.join(': ') + ', the status ' + JSON.stringify(said(m.after)) + ' ' + m.errors.slice(0, 2).join(' | ') };
+}
+/**
+ * The question answered by a real double tap (two touches BUSY_GAP ms apart) while the answer's own work
+ * holds the page: the reset's save takes BUSY_MS longer here (localStorage.setItem, once), so the second
+ * tap is handled only after it. The page tells when each click was made and when it was handled. A pair
+ * the machine did not send as a double tap, or a page that was not held up, measures nothing: again, three times at most.
+ */
+var BUSY_GAP = 220, BUSY_MS = 500;
+// `phone`: as on an iPhone, where the finger lands on the control's haptic label and the link hears a click the label hands on.
+async function resetBusy(env, phone, o) {
+  for (var tries = 1; ; tries++) {
+    var m = await resetBusyOnce(env, phone, o), c = m.clicks;
+    if (c.length === 2 && c[1].made - c[0].made > 100 && c[1].made - c[0].made < 400 && c[1].handled - c[0].handled >= BUSY_MS) return m;
+    if (tries === 3) throw new Error('no double tap on a busy page in three goes: ' + JSON.stringify(c));
+  }
+}
+async function resetBusyOnce(env, phone, o) {
+  var routes = (phone ? [broken(env, 'index.html', before(noVibrate))] : []).concat(o && o.routes || []);
+  var t = await env.open({ init: trace.recorder, storage: { 'hourglass.settings.v1': CHANGED }, routes: routes }), m = { phone: !!phone };
+  try {
+    await sleep(900);
+    await tune.show(t, '#tune-reset');
+    await t.page.tap('#tune-reset');
+    await sleep(700);
+    var at = await t.eval(function (busy) {
+      var el = document.getElementById('tune-reset'), b = el.getBoundingClientRect(), set = Storage.prototype.setItem, held = false;
+      window.__clicks = [];
+      document.addEventListener('click', function (e) {
+        // (the finger's own click: not the one a label hands on, nor its switch's)
+        if (e.isTrusted && el.contains(e.target) && e.target.tagName !== 'INPUT') window.__clicks.push({ made: Math.round(e.timeStamp), handled: Math.round(performance.now()) });
+      }, true);
+      Storage.prototype.setItem = function () {
+        var r = set.apply(this, arguments), t0 = performance.now();
+        if (!held && window.__clicks.length) { held = true; while (performance.now() - t0 < busy) { /* (the page is busy) */ } }
+        return r;
+      };
+      return { x: b.left + b.width / 2, y: b.top + b.height / 2, label: !!el._haptic };
+    }, BUSY_MS);
+    m.label = at.label;
+    m.asked = await resetState(t);
+    // (nothing is waited for between the touches: the page answers none of them while it is busy)
+    var sent = [t.touch.down(at.x, at.y), t.touch.up()];
+    await sleep(BUSY_GAP);
+    sent.push(t.touch.down(at.x, at.y), t.touch.up());
+    await Promise.all(sent);
+    await sleep(1200);
+    m.done = await resetState(t);
+    m.clicks = await t.eval(function () { return window.__clicks; });
+    m.errors = t.errors.slice();
+  } finally { await t.close(); }
+  return m;
+}
+/** One answer: `once` (one save and one buzz of it, the look put back), and `idle` (the link and the status ask nothing new). */
+function resetBusyOk(m) {
+  var saves = m.done.events.filter(function (e) { return e[0] === 'save'; }), buzzes = m.done.events.filter(function (e) { return e[0] === 'buzz'; }), c = m.clicks;
+  // (an iPhone's ticks are its labels' own, and in no trace: HAPTIC)
+  var buzzed = JSON.stringify(buzzes), one = m.phone ? '[]' : '[["buzz",12]]';
+  var how = (m.label ? 'by its haptic label, ' : '') + 'the two taps ' + (c[1].made - c[0].made) + ' ms apart, handled ' + (c[1].handled - c[0].handled) + ' ms apart: ';
+  return {
+    once: { ok: m.label === m.phone && m.asked.link[0] === 'armed' && saves.length === 1 && saves[0][1].background === 'dark' && buzzed.indexOf(one.slice(0, -1)) === 0 && m.errors.length === 0,
+            detail: how + saves.length + ' saved, buzzes ' + buzzed + ' ' + m.errors.slice(0, 2).join(' | ') },
+    idle: { ok: m.done.link.join('|') === 'idle|' + ASK && !!m.done.say && m.done.say.text === '' && buzzed === one,
+            detail: how + 'the link ' + m.done.link.join(': ') + ', the status ' + JSON.stringify(m.done.say ? m.done.say.text : null) + ', buzzes ' + buzzed }
+  };
 }
 function names(ev) { return ev.map(function (e) { return e[0]; }); }
 /** A trace as text, each save's keys in one order (what is saved is compared, not the order the recorder lists it in). */
@@ -2280,6 +2366,13 @@ function failing(v) { return Object.keys(v).filter(function (k) { return !v[k].o
       s.check('RESET: with nothing left to put back it saves once, tells no engine, and says so again', v.again.ok, v.again.detail);
       s.check('RESET: the question answered by a double tap puts back once: saved once, one buzz, and the link and the status ask nothing new', v.twice.ok, v.twice.detail);
       s.check('RESET: the first tap\'s "' + SURE + '" is said to a screen reader through a polite status in the sheet that is drawn nowhere (no toast), and it is emptied when another tab is shown, Tune is closed, About is opened or the second tap answers', v.speaks.ok, v.speaks.detail);
+      var st = resetSameTabOk(await resetSameTab(env));
+      s.check('RESET: ... and by a tap on the Settings tab\'s own button, though that tab is the one shown', st.ok, st.detail);
+      var by = resetBusyOk(await resetBusy(env));
+      s.check('RESET: answered by a real double tap (two touches ' + BUSY_GAP + ' ms apart) while its own work holds the page for ' + BUSY_MS + ' ms: one reset, one save', by.once.ok, by.once.detail);
+      s.check('RESET: ... and the second tap, handled that much later, asks nothing new: the link and the status are idle', by.idle.ok, by.idle.detail);
+      var bp = resetBusyOk(await resetBusy(env, true));
+      s.check('RESET: ... the same on an iPhone\'s shape, where the tap reaches the link by way of its haptic label', bp.once.ok && bp.idle.ok, (bp.once.ok ? bp.idle : bp.once).detail);
       // a save where only the material differs, and Haptics is off: one thing told, no buzz, Haptics still off
       var SOME = { theme: 'volcanic', haptics: false, tuneTab: 'time' }, m2 = await reset(env, { save: SOME }), v2 = resetOk(m2, SOME);
       s.check('RESET: from a save of 1.13.0 where only the material differs (Volcanic Black, so brass caps), with Haptics off: only the sand, its finish and the material are saved and set, no engine of the sound is told, nothing buzzes, Haptics stays off',
@@ -2307,12 +2400,25 @@ function failing(v) { return Object.keys(v).filter(function (k) { return !v[k].o
       await control('RESET: a copy whose link asks again at the second half of a double tap that answered', 'twice', function () {
         return reset(env, { open: { routes: [broken(env, 'app.js', swap(/        if \(now - resetDoneAt < RESET_DOUBLE_MS\) return;[^\n]*\n/, ''))] } });
       }, resetOk);
+      await control('RESET: a copy that takes the time a tap is handled for the time it was made', 'idle', function () {
+        return resetBusy(env, false, { routes: [broken(env, 'app.js', swap(/      var now = tappedAt\(e\);\n/, '      var now = performance.now();\n'))] });
+      }, resetBusyOk);
+      await control('RESET: a copy whose haptic label hands the tap on without the time it was made (an iPhone\'s shape)', 'idle', function () {
+        return resetBusy(env, true, { routes: [broken(env, 'app.js', swap(/      tapMade = e\.timeStamp;[^\n]*\n/, ''))] });
+      }, resetBusyOk);
+      await control('RESET: a copy that leaves showTab at once for the tab already shown', null, function () {
+        return resetSameTab(env, { routes: [broken(env, 'app.js', swap(/    if \(!found && tabBtns\.length\) id = tabBtns\[0\]\.dataset\.tab;\n/,
+          "$&    for (i = 0; i < tabBtns.length; i++) if (tabBtns[i].dataset.tab === id && tabBtns[i].getAttribute('aria-selected') === 'true') return id;\n"))] });
+      }, resetSameTabOk);
       await control('RESET: a link that takes a double tap for its answer', 'gives', function () {
         return reset(env, { open: { routes: [broken(env, 'index.html', before(function () {
-          // (the second click of a pair comes 0.5 s later by this page's clock)
-          var now = performance.now.bind(performance), skew = 0;
-          performance.now = function () { return now() + skew; };
-          document.addEventListener('click', function (e) { if (e.target && e.target.closest && e.target.closest('#tune-reset')) skew += 500; }, true);
+          // (the second click of a pair is made 0.5 s later by its own time, which is what the link reads)
+          var skew = 0;
+          document.addEventListener('click', function (e) {
+            if (!(e.target && e.target.closest && e.target.closest('#tune-reset'))) return;
+            skew += 500;
+            Object.defineProperty(e, 'timeStamp', { value: e.timeStamp + skew });
+          }, true);
         }))] } });
       }, resetOk);
       await control('RESET: a copy that puts Full Zen back too', 'kept', copy(function () {

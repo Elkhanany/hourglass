@@ -1587,10 +1587,14 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   that puts
   the quick durations and Show when it ends back; its first tap's question said
   to a screen reader through a status drawn nowhere, still standing after 5 s
-  and given up by another tab, by closing Tune and by opening About; a double
-  tap one tap, as the question and as the answer, after which the link asks
-  nothing new; a copy that does not disarm as a tab is shown must fail, and one
-  that asks again at the second half of an answer), each
+  and given up by another tab, by the Settings tab's own button, by closing
+  Tune and by opening About; a double tap one tap, as the question and as the
+  answer, after which the link asks nothing new, also where the answer holds
+  the page for 0.5 s and the second of two real touches 220 ms apart is
+  handled late, by the haptic label of an iPhone too; a copy that does not
+  disarm as a tab is shown must fail, one that leaves the tab already shown
+  alone, one that asks again at the second half of an answer, and one that
+  takes the time a tap is handled for the time it was made), each
   tab taking a tap 3 px above and below what is drawn of it (`--only
   target`, at 393 x 852 and 320 x 568, its reach clear of the close button,
   the next tab and the rows), the focus kept in an open sheet by Tab and
