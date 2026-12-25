@@ -211,10 +211,14 @@ function noVibrate() {
   if (navigator.vibrate) { try { Object.defineProperty(navigator, 'vibrate', { value: undefined, configurable: true }); } catch (e2) {} }
 }
 
+/** A phone that lets a page choose how it sounds in silent mode: Tune has a row for it. */
+function audioSession() { Object.defineProperty(navigator, 'audioSession', { configurable: true, value: { type: 'auto' } }); }
+
 /** A page of the app at 390 x 844 (or o.viewport), Tune showing all it can, with the page's side of the measure. */
 async function opn(env, o) {
   o = Object.assign({ viewport: { width: 390, height: 844 } }, o || {});
   var st = {}; st[KEY] = Object.assign({}, SHOWN, o.storage || {}); o.storage = st;
+  if (!o.init) o.init = audioSession;
   var t = await env.open(o);
   await t.page.evaluate(pageSide, { controls: CONTROLS, leftOut: LEFT_OUT });
   return t;
@@ -239,11 +243,11 @@ var TUNE_NAMES = ['#sheet-settings .icon-btn.sheet-close', '#tab-sand', '#tab-gl
   each('looks', 'look', 'dark light system'),
   // Sound
   ['#volume'], each('ambiences', 'ambience', 'none brook rain ocean waterfall drips'),
-  ['label[for=opt-ambfade]'], each('ambfades', 'fade', '60000 300000 600000'),
+  ['label[for=opt-ambfade]'],
   each('characters', 'character', 'asmr warm pure chime bamboo dune'),
   each('rings', 'rings', 'silent once three tap'),
-  ['#balance-open', '#amb-level', '#sand-level', '#bowl-level', 'label[for=opt-silent]'],
-  each('spatial', 'spatial', 'off around drift'), each('rest-sound', 'restSound', 'soft birds'),
+  ['#balance-open', '#amb-level', '#sand-level', '#bowl-level'], each('rest-sound', 'restSound', 'soft birds'),
+  ['label[for=opt-spatial]', 'label[for=opt-silent]'],
   // Time
   each('quick', 'quick', '0 1 2 3 4 5'),
   ['label[for=opt-ends]', 'label[for=opt-breath]'], each('breaths', 'breath', 'calm box deep'),
@@ -285,6 +289,7 @@ async function measured(env, o) {
     await t.eval(function () { document.getElementById('btn-motion').hidden = false; });
     m.tilt = (await all(t, '#hud-top')).filter(function (x) { return x.name !== '#readout'; });
     await t.eval(function () { document.getElementById('btn-motion').hidden = true; });
+    await t.eval(function () { window.Hourglass.setDuration(1500000, 300000, 4); });   // (a glass with a rest: Tune's During a rest)
     await unfold(t);
     m.tune = await tuneAreas(t, TABS);
     await tune.close(t);
