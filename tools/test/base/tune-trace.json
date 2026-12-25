@@ -1,5 +1,5 @@
 {
-  "from": "dad63430556665bedeb8be3a86282b15df667003",
+  "from": "65fffd6ddfc631b78bb7fe4c76c49baf977cc3fa",
   "what": "What every control that changes a setting saves, calls on the engines and buzzes, in order: in its own tap (now) and after it (later) (tools/test/lib/trace.js)",
   "controls": [
     {
@@ -29,7 +29,7 @@
       "later": []
     },
     {
-      "name": "tab: time",
+      "name": "tab: settings",
       "now": [
         ["audio.unlock"],
         ["save",{"tuneTab":"time"}],
@@ -1441,36 +1441,6 @@
       "later": []
     },
     {
-      "name": "sand engine: the view opened (the version line)",
-      "now": [
-        ["audio.unlock"],
-        ["buzz",8]
-      ],
-      "later": []
-    },
-    {
-      "name": "sand engine: the view closed, Tune again",
-      "now": [
-        ["audio.unlock"]
-      ],
-      "later": []
-    },
-    {
-      "name": "about and licences: the sheet opened",
-      "now": [
-        ["audio.unlock"],
-        ["buzz",8]
-      ],
-      "later": []
-    },
-    {
-      "name": "about and licences: the sheet closed, Tune again",
-      "now": [
-        ["audio.unlock"]
-      ],
-      "later": []
-    },
-    {
       "name": "how it works: the sheet opened",
       "now": [
         ["audio.unlock"],
@@ -1486,7 +1456,7 @@
       "later": []
     },
     {
-      "name": "the look and sound put back: the first tap",
+      "name": "about: the sheet opened",
       "now": [
         ["audio.unlock"],
         ["buzz",8]
@@ -1494,7 +1464,37 @@
       "later": []
     },
     {
-      "name": "the look and sound put back: the second tap",
+      "name": "sand engine: the view opened (the version line)",
+      "now": [
+        ["audio.unlock"],
+        ["buzz",8]
+      ],
+      "later": []
+    },
+    {
+      "name": "sand engine: the view closed, About again",
+      "now": [
+        ["audio.unlock"]
+      ],
+      "later": []
+    },
+    {
+      "name": "about: the sheet closed, Tune again",
+      "now": [
+        ["audio.unlock"]
+      ],
+      "later": []
+    },
+    {
+      "name": "the look and sound reset: the first tap",
+      "now": [
+        ["audio.unlock"],
+        ["buzz",8]
+      ],
+      "later": []
+    },
+    {
+      "name": "the look and sound reset: the second tap",
       "now": [
         ["audio.unlock"],
         ["save",{"theme":"sahara","volume":0.8,"ambienceLevel":0.5,"sand":"sahara","sandLevel":1,"bowlLevel":1,"bowlRings":"once","ambFade":0,"background":"dark"}],
