@@ -7,16 +7,16 @@
  * Sand level, the completion bowl, its three Rings and the Bowl level, Sound in silent mode,
  * Headphones (Around, Drift, Off),
  * Real
- * motion, Full Zen, Breathing pace and its three patterns, Haptics, the three grains, Real
- * sand, the six quick durations with the custom duration's dial, Show when it ends, and the
+ * motion, Full Zen, Breathing pace and its three patterns, Haptics, the six quick durations with the
+ * custom duration's dial, Show when it ends, Tune's own close button, and the
  * version line (the button that opens the sand engine's view) and the links to the About sheet
  * and to "How it works", each with its sheet's close button, which set nothing), and the
  * mute button, the sand chip and a duration pill, which save too.
  *
  * For each: what its own tap does before it returns (now: the save, the calls on the sound
  * engine, the Sim, the Renderer and the sensors, the buzz), and what follows (later: what the
- * cross-fade sets, the answer to the motion question, the boot after the reload a grain or a
- * shape makes). It must be as the kept trace has it: tools/test/base/tune-trace.json, the
+ * cross-fade sets, the answer to the motion question, the boot after the reload a shape
+ * makes). It must be as the kept trace has it: tools/test/base/tune-trace.json, the
  * reviewed record of the tree named in its "from" (lib/base.js). It was first made from the
  * last release before the settings store, and made again, each time in a commit of its own
  * that says what changed and nothing else, when a setting or a control was added on purpose.
@@ -108,7 +108,7 @@ function first(list, name) { return (list || []).filter(function (e) { return e[
 
     // what the trace sees: the places where the order matters most
     var vol = byName(kept, 'volume: 30'), muted = byName(kept, 'volume: 55, while muted'), hOn = byName(kept, 'haptics: on'), hOff = byName(kept, 'haptics: off');
-    var chime = byName(kept, 'completion bowl: on'), tiltOn = byName(kept, 'real motion: on'), mat = byName(kept, 'sand: lapis'), fin = byName(kept, 'finish: gold'), walnut = byName(kept, 'finish: walnut'), well = byName(kept, 'sand: custom, a colour of its own (the well, let go)'), grain = byName(kept, 'grain: fine');
+    var chime = byName(kept, 'completion bowl: on'), tiltOn = byName(kept, 'real motion: on'), mat = byName(kept, 'sand: lapis'), fin = byName(kept, 'finish: gold'), walnut = byName(kept, 'finish: walnut'), well = byName(kept, 'sand: custom, a colour of its own (the well, let go)'), shaped = byName(kept, 'shape: delta, used');
     var lay = byName(kept, 'layered sand: on');
     s.check('the kept trace sees: the volume told to the sound engine before it is saved, and un-muting inside it',
             names(vol.now).join() === 'audio.setVolume,save' && first(vol.now, 'save')[1].volume === 0.3 &&
@@ -128,10 +128,11 @@ function first(list, name) { return (list || []).filter(function (e) { return e[
             names(lay.later).join() === 'sim.setLayers,renderer.setLayers',
             JSON.stringify(tiltOn) + ' ' + JSON.stringify(mat) + ' ' + JSON.stringify(fin) + ' ' + JSON.stringify(walnut) + ' ' + JSON.stringify(well) + ' ' + JSON.stringify(lay));
     // (and, until 1.22.0, Real sand's switch, the same way; it has no control since)
-    s.check('... a grain: saved, the session put away, and the page loaded again with the setting (Sim.setPace before the Sim); and no control of Tune is Real sand\'s',
-            names(grain.now).join() === 'audio.unlock,save,buzz,remove' && first(grain.later, 'Sim.setPace') && names(grain.later).indexOf('Sim.setPace') < names(grain.later).indexOf('new Sim') &&
+    s.check('... a shape used: saved, the session put away, the tab to open again kept, and the page loaded again with the setting (the Sim built in that shape); and no control of Tune is Real sand\'s',
+            names(shaped.now).join() === 'audio.unlock,save,buzz,remove,set' && shaped.now[1][1].shape === 'delta' && shaped.later[0][0] === '(the page is loaded again)' &&
+            first(shaped.later, 'new Sim') && first(shaped.later, 'new Sim')[1].shape === 'delta' &&
             trace.CONTROLS.every(function (n) { return !/real sand/i.test(n); }),
-            JSON.stringify(grain.now) + ' ' + trace.CONTROLS.filter(function (n) { return /real sand/i.test(n); }).join());
+            JSON.stringify(shaped.now) + ' ' + trace.CONTROLS.filter(function (n) { return /real sand/i.test(n); }).join());
 
     // the reset link, tapped where the sand, the volume, the ambience level, the Sound tab's four (the Sand level, the Bowl level, Rings and the fade) and the background
     // (light, by the moon button: 1.19.0) differ from the defaults: one save of what it put back, the renderer and the sound engine told, the look behind the cross-fade

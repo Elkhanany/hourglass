@@ -221,7 +221,7 @@ var STORAGES = [
   { name: 'a damaged save: wrong types, unknown names, values out of range', save: {
     v: 2, realSand: false, theme: 'granite', character: 'tuba', volume: 'loud', muted: 1, chime: null, frame: 'yes', layers: 0, ambience: 'jungle', ambienceLevel: 2.5,
     breath: 1, breathPattern: 'fast', durationMs: 1, restMs: 5, rounds: 99, motionSign: 7, grain: 5, hintZen: 'x', extra: { a: 1 } } },
-  { name: '"?t=45" over a saved sequence, the finest grain', query: '?t=45', save: {
+  { name: '"?t=45" over a saved sequence, the finest grain saved', query: '?t=45', save: {
     v: 2, realSand: false, realSandBuild: '5', durationMs: 1500000, restMs: 300000, rounds: 4, grain: 2 } },
   { name: 'a version-2 save, the glass in the delta shape', save: {
     v: 2, realSand: false, realSandBuild: '7', tuneTab: 'glass', shape: 'delta' } }
@@ -414,11 +414,7 @@ var DRIVE = [
   ['shape: delta, used', click('#shape-use'), 'reload'],
   ['shape: classic, looked at', click('#shapes [data-shape="classic"]')],
   ['shape: classic, used', click('#shape-use'), 'reload'],
-  ['grain: fine', click('#grains [data-grain="1"]'), 'reload'],
-  ['grain: finest', click('#grains [data-grain="2"]'), 'reload'],
-  ['grain: classic', click('#grains [data-grain="0"]'), 'reload'],
-  ['light: soft', click('#lights [data-light="soft"]')],
-  ['light: sunlit', click('#lights [data-light="sunlit"]')],
+  ['Tune closed', click('#sheet-settings .sheet-close')],
   ['sand engine: the view opened (the version line)', click('#version-line')],
   ['sand engine: the view closed, Tune again', click('#sheet-engine .sheet-close')],
   ['about and licences: the sheet opened', click('#about-open')],
