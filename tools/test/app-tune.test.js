@@ -44,7 +44,7 @@
  *             goes with it
  *   RESET     "Put the look and sound back as they came": the first tap only asks (and gives
  *             up after 3 s, when another tab is shown, when Tune is closed; a double tap is one
- *             tap); the second puts back the eighteen settings it names and no other (the sand
+ *             tap); the second puts back the seventeen settings it names and no other (the sand
  *             and its finish among them, the sand's light, the background, the Sand and Bowl levels, the Rings, the fade before
  *             the end, Headphones (Off, its Drift on) and At rest; the custom sand's colour is kept, and so is Sound in silent mode), tells the
  *             engines what differed and nothing else, in order, rings no bowl, says so above the
@@ -107,10 +107,10 @@ var SIZES = [[390, 844], [375, 667], [430, 932]];
 var TOP_AT = { '390 x 844': 430, '375 x 667': 341, '430 x 932': 477 };
 var ASK = 'Put the look and sound back as they came', SURE = 'Tap again to put them back', DONE = 'Look and sound put back';
 // what the reset puts back: a new install's values
-var BACK = { theme: 'sahara', sand: 'sahara', finish: 'walnut', frame: true, layers: false, background: 'dark', sandLight: 'sunlit', volume: 0.8, character: 'asmr', ambience: 'none', ambienceLevel: 0.5, chime: true,
+var BACK = { theme: 'sahara', sand: 'sahara', finish: 'walnut', frame: true, layers: false, background: 'dark', volume: 0.8, character: 'asmr', ambience: 'none', ambienceLevel: 0.5, chime: true,
              sandLevel: 1, bowlLevel: 1, bowlRings: 'once', ambFade: 0, spatial: false, spatialDrift: true, restSound: 'soft' };
-// (Headphones is one of the eighteen the reset names, held in two records: the stage on, and Drift)
-var BACK_NAMED = 18;
+// (Headphones is one of the seventeen the reset names, held in two records: the stage on, and Drift)
+var BACK_NAMED = 17;
 
 /* ---- a copy with something broken, for a control ---------------------------------------- */
 /** A route that hands the page a file of the tree with `change` made to it (text → text). */
@@ -339,43 +339,27 @@ async function spatialRow(env, o) {
   return m;
 }
 
-/* ---- LIGHT: the sand's light, Sunlit or Soft --------------------------------------------- */
-// The Sand tab's row "Light" (after Grain): two radios, Sunlit checked as the app comes. A tap on
-// Soft saves sandLight 'soft' and the classic sand is drawn soft at once; a key (ArrowLeft) back
-// to Sunlit saves it and lights it; a reload comes up as saved; a save of 1.20.0 (none) is sunlit.
-async function lightRow(env, o) {
+/* ---- LIGHT: a save with Soft opens sunlit ------------------------------------------------ */
+// To 1.27.0 the Sand tab had a row "Light" (Sunlit, Soft). From 1.28.0 the sand is always sunlit: a save with
+// Soft comes up so, and is saved so, and Tune has no row for it. What the engine does with 'soft': render-unit.
+async function lightSaved(env, o) {
   o = o || {};
-  var t = await env.open({ storage: o.storage || {}, routes: o.routes || [] }), m = {};
-  function state() {
-    return t.eval(function () {
-      var g = document.getElementById('lights'), row = document.getElementById('light-row');
-      var rs = g ? Array.prototype.map.call(g.querySelectorAll('[role="radio"]'), function (r) { return [r.dataset.light, r.textContent.trim(), r.getAttribute('aria-checked'), r.tabIndex]; }) : [];
-      var prev = row && row.previousElementSibling;
-      return { radios: rs, label: g && document.getElementById(g.getAttribute('aria-labelledby')) ? document.getElementById(g.getAttribute('aria-labelledby')).textContent : null,
-               panel: row && row.closest('[role="tabpanel"]') ? row.closest('[role="tabpanel"]').id : null,
-               afterGrain: !!prev && !!prev.querySelector('#grains'), sunlit: window.Hourglass.renderer.sunlit,
-               saved: (JSON.parse(localStorage.getItem('hourglass.settings.v1') || '{}')).sandLight };
-    });
-  }
+  var t = await env.open({ storage: { 'hourglass.settings.v1': { sandLight: 'soft', volume: 0.3 } }, routes: o.routes || [] }), m = {};
   try {
-    await sleep(600);
-    await tune.open(t);
-    m.boot = await state();
-    await t.page.click('#lights [data-light="soft"]');
-    await sleep(200);
-    m.soft = await state();
-    await t.page.focus('#lights [data-light="soft"]');
-    await t.page.keyboard.press('ArrowLeft');
-    await sleep(200);
-    m.key = await state();
-    await t.page.click('#lights [data-light="soft"]');
-    await sleep(200);
-    await t.reload();
-    await sleep(600);
-    m.reload = await state();
+    await sleep(700);
+    await tune.show(t, '#opt-layers');
+    m = await t.eval(function () {
+      var o = JSON.parse(localStorage.getItem('hourglass.settings.v1') || '{}');
+      return { saved: o.sandLight, volume: o.volume, sunlit: window.Hourglass.renderer.sunlit, row: document.querySelectorAll('#lights, #light-row, [data-light]').length,
+               words: Array.prototype.filter.call(document.querySelectorAll('#panel-sand .row b'), function (b) { return /^(Light|Grain)$/.test(b.textContent.trim()); }).length };
+    });
     m.errors = t.errors.slice();
   } finally { await t.close(); }
   return m;
+}
+function lightSavedOk(m) {
+  return { saved: { ok: m.saved === 'sunlit' && m.sunlit === true && m.volume === 0.3 && m.errors.length === 0, detail: JSON.stringify(m) },
+           row: { ok: m.row === 0 && m.words === 0, detail: m.row + ' elements of the old row, ' + m.words + ' rows named Light or Grain' } };
 }
 var SPL_HELP = 'Sound all around you, for headphones and earbuds with both in. Around places everything; Drift also lets the water move. With AirPods, set Spatial Audio to Off for this app in Control Centre.';
 var SPL_ARIA = ['Off', 'Around: everything placed, nothing moves by itself', 'Drift: placed, and the water moves slowly'];
@@ -419,18 +403,6 @@ function spatialOldOk(m) {
   var b = m.boot;
   return { old: { ok: splShows(b, 'drift') && b.saved[0] === true && b.want === true && b.drift === true && m.errors.length === 0,
                   detail: b.radios.map(function (r) { return r[0] + '=' + r[3]; }).join(' ') + ' engine ' + JSON.stringify({ want: b.want, drift: b.drift }) + ' ' + m.errors.slice(0, 2).join(' | ') } };
-}
-
-function lightRowOk(m) {
-  var two = function (st, on) { return st.radios.length === 2 && st.radios[0][0] === 'sunlit' && st.radios[0][1] === 'Sunlit' && st.radios[1][0] === 'soft' && st.radios[1][1] === 'Soft' &&
-                                       st.radios[on === 'sunlit' ? 0 : 1][2] === 'true' && st.radios[on === 'sunlit' ? 1 : 0][2] === 'false' && st.radios[on === 'sunlit' ? 0 : 1][3] === 0; };
-  return {
-    row: { ok: m.boot.panel === 'panel-sand' && m.boot.afterGrain && m.boot.label === 'Light' && two(m.boot, 'sunlit') && m.boot.sunlit === true && (m.boot.saved === undefined || m.boot.saved === 'sunlit'),
-           detail: JSON.stringify(m.boot) },
-    saved: { ok: two(m.soft, 'soft') && m.soft.saved === 'soft' && m.soft.sunlit === false && two(m.key, 'sunlit') && m.key.saved === 'sunlit' && m.key.sunlit === true &&
-                 two(m.reload, 'soft') && m.reload.saved === 'soft' && m.reload.sunlit === false && m.errors.length === 0,
-             detail: 'a tap on Soft: ' + JSON.stringify(m.soft) + '; ArrowLeft: ' + JSON.stringify(m.key) + '; Soft again and a reload: ' + JSON.stringify(m.reload) + ' ' + m.errors.slice(0, 2).join(' | ') }
-  };
 }
 
 // Through a Flip the classic sand is drawn with the glass's angle of the same frame (renderer.drawSand(rot)): the
@@ -988,12 +960,12 @@ function focusOk(m) {
 
 /* ---- RESET ------------------------------------------------------------------------------- */
 // A save with everything the reset names changed, and with what it must keep changed too (the
-// mute button, the grain, a sequence, breathing, Full Zen, the screen not kept awake, what the app
+// mute button, a sequence, breathing, Full Zen, the screen not kept awake, what the app
 // has learned and hinted). Real motion is left off: left on, it has a life of its own at the boot.
 var CHANGED = {
-  theme: 'lapis', sand: 'garnet', sandColor: '185,0.5,0.5', finish: 'copper', frame: false, layers: true, background: 'light', sandLight: 'soft', volume: 0.35, character: 'bamboo', ambience: 'rain', ambienceLevel: 0.7, chime: false,
+  theme: 'lapis', sand: 'garnet', sandColor: '185,0.5,0.5', finish: 'copper', frame: false, layers: true, background: 'light', volume: 0.35, character: 'bamboo', ambience: 'rain', ambienceLevel: 0.7, chime: false,
   sandLevel: 0.4, bowlLevel: 1.6, bowlRings: 'tap', ambFade: 600000, silentRing: false, spatial: true, spatialDrift: false, restSound: 'birds',
-  muted: true, grain: 1, zenFull: true, keepAwake: false, breath: true, breathPattern: 'box', durationMs: 600000, restMs: 120000, rounds: 3,
+  muted: true, zenFull: true, keepAwake: false, breath: true, breathPattern: 'box', durationMs: 600000, restMs: 120000, rounds: 3,
   motionSign: -1, mendNotes: 2, hintCrack: true, hintZen: 3, hintMotion: 3, tuneTab: 'time',
   quick: '2,25,3,45,90,99', endsAt: true                // (the Time tab's: kept, as the durations are)
 };
@@ -1138,8 +1110,8 @@ function resetOk(m, save) {
   };
   var kept = {
     ok: lost.length === 0 && Object.keys(was).length >= 32 && m.done.alive && m.later.alive && m.done.state === m.idle.state && m.done.rem === m.idle.rem && m.later.saved === m.done.saved,
-    detail: lost.length ? 'changed besides the eighteen: ' + lost.map(function (k) { return k + ' ' + JSON.stringify(was[k]) + ' → ' + JSON.stringify(now[k]); }).join(', ')
-                        : (Object.keys(was).length - keys.length) + ' other keys as they were (muted ' + now.muted + ', grain ' + now.grain + ', breath ' + now.breath + ' ' + now.breathPattern +
+    detail: lost.length ? 'changed besides the seventeen: ' + lost.map(function (k) { return k + ' ' + JSON.stringify(was[k]) + ' → ' + JSON.stringify(now[k]); }).join(', ')
+                        : (Object.keys(was).length - keys.length) + ' other keys as they were (muted ' + now.muted + ', breath ' + now.breath + ' ' + now.breathPattern +
                           ', zenFull ' + now.zenFull + ', keepAwake ' + now.keepAwake + ', silentRing ' + now.silentRing + ', tuneTab ' + now.tuneTab + '); the page not loaded again: ' + (m.done.alive && m.later.alive) +
                           '; the glass ' + m.done.state
   };
@@ -1439,9 +1411,9 @@ function hintReducedOk(m) {
 
 /* ---- RADIOS ------------------------------------------------------------------------------ */
 // Every group of the page, by name, in the order of the alphabet: the durations under the glass and Tune's.
-var RADIO_GROUPS = ['ambfades', 'ambiences', 'breaths', 'characters', 'durations', 'finishes', 'grains', 'lights', 'looks', 'rest-sound', 'rings', 'sands', 'shapes', 'spatial', 'themes'];
+var RADIO_GROUPS = ['ambfades', 'ambiences', 'breaths', 'characters', 'durations', 'finishes', 'looks', 'rest-sound', 'rings', 'sands', 'shapes', 'spatial', 'themes'];
 // The groups whose arrow keys are tried in Tune (Grain is left out: a choice there builds the page again).
-var RADIO_TRY = ['sands', 'lights', 'shapes', 'finishes', 'looks', 'ambiences', 'characters', 'rings', 'ambfades', 'breaths'];
+var RADIO_TRY = ['sands', 'shapes', 'finishes', 'looks', 'ambiences', 'characters', 'rings', 'ambfades', 'breaths'];
 async function radios(env, o) {
   o = o || {};
   var st = {}; st[KEY] = { ambience: 'brook', ambFade: 300000, chime: true, breath: true };
@@ -2134,13 +2106,15 @@ function failing(v) { return Object.keys(v).filter(function (k) { return !v[k].o
     }
 
     if (wanted('light')) {
-      var lr = lightRowOk(await lightRow(env));
-      s.check('LIGHT: the Sand tab has the row "Light" after Grain, two radios Sunlit and Soft, Sunlit checked (and lit) as the app comes from a save without it', lr.row.ok, lr.row.detail);
-      s.check('LIGHT: a tap on Soft saves it and the sand is drawn soft at once; ArrowLeft back to Sunlit saves and lights it; a reload comes up as saved', lr.saved.ok, lr.saved.detail);
-      await control('LIGHT: a copy whose row shows the choice but does not save it', 'saved', function () {
-        return lightRow(env, { routes: [broken(env, 'app.js', swap(/    settings\.sandLight = b\.dataset\.light === 'soft' \? 'soft' : 'sunlit';\n    save\(\); syncLights\(\);/,
-          "    settings.sandLight = b.dataset.light === 'soft' ? 'soft' : 'sunlit';\n    syncLights();"))] });
-      }, lightRowOk);
+      var ls = lightSavedOk(await lightSaved(env));
+      s.check('LIGHT: a save with Soft opens with the sunlit sand, is saved sunlit, its other settings kept', ls.saved.ok, ls.saved.detail);
+      s.check('LIGHT: ... and the Sand tab has no row "Light" and none for the grain', ls.row.ok, ls.row.detail);
+      await control('LIGHT: a copy whose store still takes Soft', 'saved', function () {
+        return lightSaved(env, { routes: [broken(env, 'app/settings.js', swap(/(\{ id: 'sandLight', default: 'sunlit',\n      valid: )function \(\) \{ return false; \}/, "$1function (v) { return v === 'soft'; }"))] });
+      }, lightSavedOk);
+      await control('LIGHT: a page that has the row again', 'row', function () {
+        return lightSaved(env, { routes: [broken(env, 'index.html', swap(/<h3>In the hand<\/h3>/, '<div class="row" id="light-row"><span><b>Light</b></span></div>$&'))] });
+      }, lightSavedOk);
       var lt = lightTurnOk(await lightTurn(env));
       s.check('LIGHT: through a Flip the classic sand is drawn with the glass\'s angle of the same frame: the sunlit key stays in the room, in the frame of the swap too', lt.turn.ok, lt.turn.detail);
       await control('LIGHT: a copy that draws the sand without the frame\'s angle (the key a frame old: half a turn off in the swap\'s frame)', 'turn', function () {
@@ -2258,7 +2232,7 @@ function failing(v) { return Object.keys(v).filter(function (k) { return !v[k].o
       var v = resetOk(m);
       s.check('RESET: the link is a button at the end of the Time tab, no row; its first tap only asks ("' + SURE + '", one buzz, nothing set or saved) and after 3 s it has given up', v.ask.ok, v.ask.detail);
       s.check('RESET: it gives up at once when another tab is shown and when Tune is closed; a double tap is one tap and still only asks', v.gives.ok, v.gives.detail);
-      s.check('RESET: the second tap puts back the eighteen it names (the sand, the material that follows it, the finish, frame, layered sand, the sand\'s light, the background, volume, sand sound and the Sand level, ambience, its level and its fade before the end, bowl, its Rings and the Bowl level, Headphones, its two records: the stage Off and Drift on, At rest), each to a new install\'s value', v.back.ok, v.back.detail);
+      s.check('RESET: the second tap puts back the seventeen it names (the sand, the material that follows it, the finish, frame, layered sand, the background, volume, sand sound and the Sand level, ambience, its level and its fade before the end, bowl, its Rings and the Bowl level, Headphones, its two records: the stage Off and Drift on, At rest), each to a new install\'s value', v.back.ok, v.back.detail);
       s.check('RESET: ... and keeps every other saved setting byte for byte (the custom sand\'s colour too, for its swatch; Sound in silent mode as it was set, off here; the six quick durations and "Show when it ends" as they were set), loads nothing again and leaves the glass as it is', v.kept.ok, v.kept.detail);
       s.check('RESET: saved once, then the sound engine told its ten in order (Headphones: Drift, then the stage; then At rest, last) and one buzz, inside the tap; the look (one call for sand and finish), the frame and the layers behind one cross-fade; the bowl is not rung', v.engines.ok, v.engines.detail);
       s.check('RESET: the controls and the engines show it (the mute button left as it was)', v.shown.ok, v.shown.detail);
