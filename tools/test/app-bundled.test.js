@@ -79,7 +79,7 @@ var sleep = H.sleep, j = JSON.stringify;
 var NOT_STARTED = 'Hourglass could not start. Close it and open it again.';
 var UPDATING = 'Hourglass is updating. Open it again with a connection.';          // without a connection
 var UPDATING_ONLINE = 'Hourglass is updating. Open it again in a moment.';           // with one
-var SILENT = 'On: plays in silent mode. Off: silent when the phone is, and other music plays on.';
+var SILENT = 'Off: quiet when the phone is, and your own music plays on.';
 var SCREEN = 'The screen stays on while the sand runs, where the device allows it. The side button may turn it off: the time goes on, and ';
 var SCREEN_WEB = 'the bowl rings only when you come back.', SCREEN_APP = 'a notification can tell you when time is up.';
 var NATIVE = { contract: 1, platform: 'ios', version: '1.0.0', build: '42', osBuild: '23B85' };
@@ -317,7 +317,7 @@ function wordsOf(t) {
       ['aria-label', 'title', 'alt', 'placeholder'].forEach(function (n) { v = el.getAttribute(n); if (v) text.push(v); });
     }
     var bad = text.filter(function (s) { return /browser|ringer/i.test(s); });
-    return { screen: document.querySelector('#sheet-how [data-how="screen"]').textContent.replace(/\s+/g, ' ').trim(), silent: document.getElementById('silent-note').textContent, session: !!navigator.audioSession, n: text.length, bad: bad.slice(0, 6), native: !!window.Hourglass.native,
+    return { screen: document.querySelector('#sheet-how [data-how="screen"]').textContent.replace(/\s+/g, ' ').trim(), silent: document.getElementById('silent-note').textContent, silentRow: !document.getElementById('silent-row').hidden, session: !!navigator.audioSession, n: text.length, bad: bad.slice(0, 6), native: !!window.Hourglass.native,
              engine: document.querySelectorAll('#sheet-engine [data-block]').length, how: document.querySelectorAll('#sheet-how [data-how]').length };
   });
 }
@@ -362,9 +362,9 @@ async function wordsCase(env, routes, keys) {
       await sleep(300);
       a = await wordsOf(t); b = await wordsOf(u);
       var own = await markupNote(u);
-      out.rows = res('WORDS: Sound in silent mode says "This device decides by itself" where there is no choice, and "' + SILENT + '" where there is',
-        !a.session && a.silent === 'This device decides by itself' && b.session && b.silent === SILENT && t.errors.length + u.errors.length === 0,
-        j({ silent: a.silent, session: a.session }) + ' / with a choice: ' + j(b.silent) + ' ' + t.errors.concat(u.errors).slice(0, 2).join(' | '));
+      out.rows = res('WORDS: Play in silent mode has no row where there is no choice, and says "' + SILENT + '" where there is',
+        !a.session && !a.silentRow && b.session && b.silentRow && b.silent === SILENT && t.errors.length + u.errors.length === 0,
+        j({ row: a.silentRow, session: a.session }) + ' / with a choice: ' + j({ row: b.silentRow, silent: b.silent }) + ' ' + t.errors.concat(u.errors).slice(0, 2).join(' | '));
       out.markup = res('WORDS: ... the words of the page\'s own markup, which shows them before any script runs', own === SILENT && b.silent === own, 'index.html: ' + j(own) + '; the page: ' + j(b.silent));
     } finally { await t.close(); await u.close(); }
   }
@@ -379,7 +379,7 @@ async function wordsCase(env, routes, keys) {
       await sleep(900);
       a = await wordsOf(t); b = await wordsOf(u);
       out.bundled = res('WORDS: with the native mode object the rows say the same, and nothing the page holds (its text, shown or hidden, and what its controls are called), the sand engine\'s view opened and "How it works" among it, speaks of a browser or of a ringer',
-        a.native && b.native && a.silent === 'This device decides by itself' && b.silent === SILENT &&
+        a.native && b.native && !a.silentRow && b.silentRow && b.silent === SILENT &&
         a.n > 150 && a.engine >= 5 && b.engine >= 5 && a.how >= 10 && a.bad.length === 0 && b.bad.length === 0 && t.errors.length + u.errors.length === 0,
         a.n + ' pieces of text read, the sand engine\'s ' + a.engine + ' boxes and the ' + a.how + ' paragraphs of "How it works" among them; ' +
         (a.bad.concat(b.bad).length ? 'found: ' + j(a.bad.concat(b.bad)) : 'none speaks of either') + ' ' + t.errors.concat(u.errors).slice(0, 2).join(' | '));
@@ -655,10 +655,9 @@ var CONTROLS = {
       fault('app.js', [[ASKS, 'true ? NOT_STARTED :']]), fault('index.html', [[ASKS, 'true ? NOT_STARTED :']])] }
   ],
   words: [
-    { name: 'of app.js with the words as they were ("this browser", "the ringer switch")', checks: ['rows', 'bundled'], routes: [fault('app.js', [
-      ['\'This device decides by itself\'', '\'This browser decides by itself\''],
-      ['\'' + SILENT + '\'', '\'On: plays with the ringer off. Off: follows the ringer switch, and other music plays on.\'']])] },
-    { name: 'of index.html whose markup still speaks of the ringer switch', checks: ['markup'], routes: [fault('index.html', [
+    { name: 'of app.js that leaves the row where there is no choice', checks: ['rows', 'bundled'], routes: [fault('app.js', [
+      ['    if (silentRow) silentRow.hidden = !choice;\n', '']])] },
+    { name: 'of index.html whose markup still speaks of the ringer switch', checks: ['rows', 'bundled', 'markup'], routes: [fault('index.html', [
       ['<small id="silent-note">' + SILENT + '</small>', '<small id="silent-note">On: plays with the ringer off. Off: follows the ringer switch, and other music plays on.</small>']])] },
     { name: 'of app.js that leaves the screen\'s paragraph as the web has it in the store app too', checks: ['screen'], routes: [fault('app.js', [
       ['  if (bundled() && $(\'how-screen\'))', '  if (false && $(\'how-screen\'))']])] },
