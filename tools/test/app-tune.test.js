@@ -62,8 +62,8 @@
  *             from its top fades its rows out under the tab row; neither edge takes a tap (a
  *             finger on the hint reaches the row under it) or is read out, and neither moves the
  *             sheet, the tab row or any row from where they were at 122a7fd; rows that appear or
- *             go (Grain; from 1.22.1 no line at the Sand tab's foot comes with it, in any state)
- *             keep it right; with reduced motion they
+ *             go by themselves ("Your colour"; and no line at the Sand tab's foot, in any state,
+ *             from 1.22.1) keep it right; with reduced motion they
  *             appear and go without a fade
  *   ABOUT     "About and licences": a button under the version line at the foot of the Sand tab (after it only the way to "How it works")
  *             (44 px tall; until its first tap the page holds no link); one tap opens a sheet in
@@ -1243,7 +1243,7 @@ function edges(t) {
       tab: p ? p.getAttribute('data-tab') : null, scrolled: b.scrollTop, left: b.scrollHeight - b.clientHeight - b.scrollTop, length: b.scrollHeight, view: b.clientHeight,
       sheet: R(s), tabs: R(document.getElementById('tune-tabs')), body: R(b), row: row ? R(row) : null, sand: sand ? R(sand) : null,
       top: look(top), more: look(more), mark: mark ? R(mark) : null, markEvents: mark ? getComputedStyle(mark.ownerSVGElement).pointerEvents : null,
-      grain: (function () { var g = document.getElementById('grain-row'); return !!g && !g.hidden && g.getClientRects().length > 0; })(),
+      own: (function () { var g = document.getElementById('sandcolor-rows'); return !!g && !g.hidden && g.getClientRects().length > 0; })(),
       report: (function () { var a = document.getElementById('realsand-report'); return !!a && !a.hidden && a.getClientRects().length > 0; })(),
       line: (function () { var l = document.getElementById('fallback-line'); return !!l && !l.hidden && l.getClientRects().length > 0; })()
     };
@@ -1321,72 +1321,60 @@ async function hint(env, o) {
   return m;
 }
 /**
- * Rows that appear and go on the Sand tab, by the app's own paths: Real sand on, its engine held
- * back ("starting": Grain hidden, and no line at the foot); then the engine failing to load while
- * the tab is scrolled to its end (Grain appears under a scroll that does not move; until 1.22.1 so
- * did a line at the foot that said the sand was drawn without the graphics chip, with "Copy a
- * report", and from 1.22.1 none does); then the next launch (the page loaded again: held back
- * again, Grain gone), whose engine fails in its turn (Grain back). (Before 1.22.0 the third and fourth steps were Real sand's switch
- * turned off and on again.) The engine is held back before it is asked for: the app's script
- * element for realsand/boot.mjs is kept out of the page until release() puts it in, and the
- * network then refuses the file. (A request held open at the network would hold the page's load
- * event too, and the page would never be opened.)
+ * A row that appears and goes by itself on the Sand tab, with no tap and no scroll: "Your colour",
+ * under the sands while the custom sand is in the glass. The app is told the sand from outside
+ * Tune (Hourglass.setSand), with the tab scrolled to its end: the row appears under a scroll that does
+ * not move; it goes with the next sand; the next launch comes up with it (the custom sand is
+ * saved), and there it goes and comes once more. (To 1.27.0 the row was Grain, and what brought it
+ * was Real sand failing to start. Real sand is still on here and still fails to load: until 1.22.1
+ * a line at the tab's foot said so, with "Copy a report", and none may come.)
  */
 async function hintRows(env, o) {
   o = o || {};
   var m = {};
   var refuse = { url: '**/realsand/boot.mjs', handler: function (route) { route.abort('failed').catch(function () {}); } };
-  var holdBoot = function () {
-    var put = Node.prototype.appendChild;
-    window.__bootHeld = [];
-    Node.prototype.appendChild = function (el) {
-      if (el && el.tagName === 'SCRIPT' && /realsand\/boot\.mjs$/.test(el.src || '') && !window.__bootGo) { window.__bootHeld.push([this, el]); return el; }
-      return put.call(this, el);
-    };
-    window.__bootRelease = function () {
-      window.__bootGo = true;
-      var h = window.__bootHeld; window.__bootHeld = [];
-      h.forEach(function (x) { put.call(x[0], x[1]); });
-      return h.length;
-    };
-    // As a browser that does not anchor its scroll: rows that appear above what is in view push it down, and
-    // no scroll comes of it, so the hint can only follow the rows themselves. (This Chromium anchors: it keeps
-    // what is in view where it is by scrolling, and the hint would follow that scroll. With the way to the
-    // About sheet under the version line the tab is long enough for that: at its end, at this size, Grain's
-    // rows appear above what is in view, and the tab was scrolled on by their height, 291 to 408 px.)
+  // As a browser that does not anchor its scroll: a row that appears above what is in view pushes it down,
+  // and no scroll comes of it, so the hint can only follow the row itself. (This Chromium anchors: it keeps
+  // what is in view where it is by scrolling, and the hint would follow that scroll.)
+  var noAnchor = function () {
     document.addEventListener('DOMContentLoaded', function () {
       var st = document.createElement('style');
       st.textContent = '#sheet-settings .sheet-body { overflow-anchor: none; }';
       document.head.appendChild(st);
     });
   };
-  function release() { return t.eval(function () { return window.__bootRelease ? window.__bootRelease() : -1; }); }
-  var t = await env.open({ viewport: { width: HINT_SIZE[0], height: HINT_SIZE[1] }, storage: { 'hourglass.settings.v1': { realSand: true } },
-                           init: holdBoot, routes: [refuse].concat(o.routes || []) });
+  var t = await env.open({ viewport: { width: HINT_SIZE[0], height: HINT_SIZE[1] }, storage: { 'hourglass.settings.v1': { realSand: true, sand: 'sahara' } },
+                           init: noAnchor, routes: [refuse].concat(o.routes || []) });
+  // (Real sand has failed to load, and whatever that shows is shown)
+  async function settled() {
+    await t.page.waitForFunction(function () { return JSON.parse(window.Hourglass.realSandReport()).state === 'failed'; }, null, { timeout: 15000 });
+    await sleep(700);
+  }
   async function sandTab(name) {
     await tune.open(t); await tapTab(t, 'sand'); await sleep(400);
     m[name] = await edges(t);
-    await scrollBody(t, 'end'); await sleep(400);
-    m[name + 'End'] = await edges(t);
+    await end(name);
   }
-  async function relaunch() {
+  async function end(name) { await scrollBody(t, 'end'); await sleep(400); m[name + 'End'] = await edges(t); }
+  async function sand(name, v) {
+    await t.eval(function (v) { window.Hourglass.setSand(v); }, v); await sleep(900);
+    m[name] = await edges(t);
+    await end(name);
+  }
+  var OWN = { h: 185, s: 0.5, l: 0.5 };
+  try {
+    await settled();
+    await sandTab('plain');
+    await sand('own', OWN);
+    await sand('gone', 'sahara');
+    await t.eval(function (v) { window.Hourglass.setSand(v); }, OWN); await sleep(400);
     await t.page.reload({ timeout: 15000 });
     await t.page.waitForFunction(function () { return window.Hourglass && window.__mon && window.__mon.hooked; }, null, { timeout: 15000 });
-    await sleep(700);
-  }
-  try {
-    await sleep(700);
-    await sandTab('held');
-    m.released = await release(); await sleep(900);
-    m.failed = await edges(t);
-    await scrollBody(t, 'end'); await sleep(400);
-    m.failedEnd = await edges(t);
-    await relaunch();                                  // the next launch tries again: held back again
-    await sandTab('next');
-    m.released += await release(); await sleep(900);   // ... and fails again: Grain and the line back
-    m.nextFailed = await edges(t);
-    await scrollBody(t, 'end'); await sleep(400);
-    m.nextFailedEnd = await edges(t);
+    await settled();
+    await sandTab('next');                             // the next launch: the row there from the start
+    await sand('nextGone', 'sahara');
+    await sand('nextOwn', OWN);
+    m.errors = t.errors.filter(function (e) { return !/boot\.mjs|ERR_FAILED|Failed to load resource/.test(e); });
   } finally { await t.close(); }
   return m;
 }
@@ -1425,18 +1413,21 @@ function hintOk(m) {
   };
 }
 function hintRowsOk(m) {
-  var steps = ['held', 'heldEnd', 'failed', 'failedEnd', 'next', 'nextEnd', 'nextFailed', 'nextFailedEnd'];
-  // (said: Grain back after a failure, and from 1.22.1 no line at the foot, nor its link, in any state)
-  var quiet = function (e) { return !e.grain && !e.line && !e.report; }, said = function (e) { return e.grain && !e.line && !e.report; };
+  // (said: the row there; quiet: gone. No line at the foot, nor its link, in any state)
+  var foot = function (e) { return e.line || e.report; };
+  var quiet = function (e) { return !e.own && !foot(e); }, said = function (e) { return e.own && !foot(e); };
+  var atEnd = function (e) { return noHint(e) && e.left <= 2; }, still = function (e, was) { return near(e.scrolled, was.scrolled, 1); };
   var want = {
-    held: function (e) { return quiet(e) && showsHint(e); }, heldEnd: function (e) { return quiet(e) && noHint(e) && e.left <= 2; },
-    failed: function (e) { return said(e) && showsHint(e) && near(e.scrolled, m.heldEnd.scrolled, 1); }, failedEnd: function (e) { return said(e) && noHint(e) && e.left <= 2; },
-    next: function (e) { return quiet(e) && showsHint(e); }, nextEnd: function (e) { return quiet(e) && noHint(e) && e.left <= 2; },
-    nextFailed: function (e) { return m.released === 2 && said(e) && showsHint(e) && near(e.scrolled, m.nextEnd.scrolled, 1); }, nextFailedEnd: function (e) { return said(e) && noHint(e) && e.left <= 2; }
+    plain: function (e) { return quiet(e) && showsHint(e); }, plainEnd: function (e) { return quiet(e) && atEnd(e); },
+    own: function (e) { return said(e) && showsHint(e) && still(e, m.plainEnd); }, ownEnd: function (e) { return said(e) && atEnd(e); },
+    gone: function (e) { return quiet(e) && atEnd(e); }, goneEnd: function (e) { return quiet(e) && atEnd(e); },
+    next: function (e) { return said(e) && showsHint(e); }, nextEnd: function (e) { return said(e) && atEnd(e); },
+    nextGone: function (e) { return quiet(e) && atEnd(e); }, nextGoneEnd: function (e) { return quiet(e) && atEnd(e); },
+    nextOwn: function (e) { return said(e) && showsHint(e) && still(e, m.nextGoneEnd); }, nextOwnEnd: function (e) { return said(e) && atEnd(e); }
   };
-  var bad = steps.filter(function (k) { return !m[k] || !want[k](m[k]); });
-  return { ok: bad.length === 0,
-           detail: (bad.length ? 'WRONG at ' + bad.join(', ') + ': ' : '') + steps.map(function (k) { var e = m[k]; return k + ' (Grain ' + (e && e.grain ? 'shown' : 'hidden') + ', the line ' + (e && e.line ? 'shown' + (e.report ? ' with the link' : '') : 'hidden') + ') ' + edgeSays(e); }).join('; ') + '; engine let go ' + m.released + ' time(s)' };
+  var steps = Object.keys(want), bad = steps.filter(function (k) { return !m[k] || !want[k](m[k]); });
+  return { ok: bad.length === 0 && m.errors.length === 0,
+           detail: (bad.length ? 'WRONG at ' + bad.join(', ') + ': ' : '') + steps.map(function (k) { var e = m[k]; return k + ' (Your colour ' + (e && e.own ? 'shown' : 'hidden') + (e && foot(e) ? ', A LINE AT THE FOOT' : '') + ') ' + edgeSays(e); }).join('; ') + ' ' + m.errors.slice(0, 2).join(' | ') };
 }
 function hintReducedOk(m) {
   var s = m.at.sand || {}, g = m.at.glass || {}, mid = m.middle.sand || {};
@@ -1446,6 +1437,8 @@ function hintReducedOk(m) {
 
 /* ---- RADIOS ------------------------------------------------------------------------------ */
 // The groups whose arrow keys are tried in Tune (Grain is left out: a choice there builds the page again).
+// Every group of the page, by name, in the order of the alphabet: the durations under the glass and Tune's.
+var RADIO_GROUPS = ['ambfades', 'ambiences', 'breaths', 'characters', 'durations', 'finishes', 'grains', 'lights', 'looks', 'rest-sound', 'rings', 'sands', 'shapes', 'spatial', 'themes'];
 var RADIO_TRY = ['sands', 'lights', 'shapes', 'finishes', 'looks', 'ambiences', 'characters', 'rings', 'ambfades', 'breaths'];
 async function radios(env, o) {
   o = o || {};
@@ -1529,10 +1522,14 @@ function radiosOk(m) {
              x.c.focus === x.a.checked && x.c.checked === x.a.checked && x.d.focus === x.a.n - 1 && x.d.checked === x.a.n - 1 &&
              x.more.every(function (y, k) { return y.focus === want[k] && y.checked === want[k] && y.zero.join() === String(want[k]); }));
   });
+  var ids = m.groups.map(function (g) { return g.id || '(no id)'; }).sort();
+  var lost = RADIO_GROUPS.filter(function (id) { return ids.indexOf(id) < 0; }), extra = ids.filter(function (id) { return RADIO_GROUPS.indexOf(id) < 0; });
   var rings = shown.filter(function (x) { return x.id === 'rings'; })[0], sands = shown.filter(function (x) { return x.id === 'sands'; })[0];
   var p = m.pills;
   return {
-    stops: { ok: m.groups.length >= 11 && badStops.length === 0,
+    names: { ok: ids.join() === RADIO_GROUPS.join(),
+             detail: ids.join(', ') + (lost.length ? '; MISSING ' + lost.join(', ') : '') + (extra.length ? '; NOT ON THE LIST ' + extra.join(', ') : '') },
+    stops: { ok: m.groups.length > 0 && badStops.length === 0,
              detail: m.groups.length + ' radio groups; ' + (badStops.length ? 'not one stop, the checked one: ' + badStops.map(function (g) { return g.id + ' (stops ' + g.zero.join(',') + ' of ' + g.n + ', checked ' + g.checked.join(',') + ')'; }).join('; ') : 'each one Tab stop, its checked option') },
     keys: { ok: shown.length >= 8 && badKeys.length === 0 && !m.errors.length,
             detail: shown.map(function (x) { return x.id + ' ' + x.a.checked + '->' + x.b.checked + ' (focus ' + x.b.focus + ')->' + x.c.checked + ', End ' + x.d.checked + '/' + (x.a.n - 1) + ', then ' + x.more.map(function (y) { return y.checked; }).join(','); }).join('; ') +
@@ -2119,6 +2116,9 @@ function failing(v) { return Object.keys(v).filter(function (k) { return !v[k].o
       s.check('RADIOS: every radio group (the durations under the glass and Tune\'s) is one stop in the Tab order: its checked option', rd.stops.ok, rd.stops.detail);
       s.check('RADIOS: in Tune\'s groups ArrowRight moves the focus to the next option and chooses it (it alone the Tab stop), ArrowLeft back, End to the last; from the last ArrowRight round to the first, ArrowUp round to the last, ArrowDown to the first and the second, Home to the first', rd.keys.ok, rd.keys.detail);
       s.check('RADIOS: ... and a key saves what a tap saves (Rings, Sand), and the durations under the glass take the arrows too', rd.saves.ok, rd.saves.detail);
+      await control('RADIOS: a page whose Rings are no radio group any more', 'names', function () {
+        return radios(env, { routes: [broken(env, 'index.html', swap(/(<div id="rings"[^>]*?) role="radiogroup"/, '$1'))] });
+      }, radiosOk);
       await control('RADIOS: a copy with every option its own Tab stop (as up to 1.19.0)', 'stops', function () {
         return radios(env, { routes: [broken(env, 'app.js', swap(/  function rove\(g\) \{\n/, '  function rove(g) { return;\n'))] });
       }, radiosOk);
@@ -2336,7 +2336,7 @@ function failing(v) { return Object.keys(v).filter(function (k) { return !v[k].o
       s.check('HINT: the sheet, the tab row, the rows\' box and every tab\'s first row stand where they stood at 122a7fd (the first sand 96 px lower, under the line of the awareness themes)', hn.place.ok, hn.place.detail);
       s.check('HINT: no page or console errors', hn.errors.ok, hn.errors.detail);
       var hr = hintRowsOk(await hintRows(env));
-      s.check('HINT: rows that appear and go keep it right: Grain appearing under a tab scrolled to its end (Real sand failing to start; no line at the foot comes with it, from 1.22.1) brings the hint back; at the next launch (Grain gone while it starts) and its failure, it is right at the top and at the end', hr.ok, hr.detail);
+      s.check('HINT: a row that appears and goes by itself keeps it right: "Your colour" appearing under a tab scrolled to its end (the custom sand in the glass, with no tap in Tune) brings the hint back, and going takes it away; the same after the next launch, which comes up with the row; right at the top and at the end; and no line at the tab\'s foot in any state, Real sand failing to load all the while', hr.ok, hr.detail);
       var hd = hintReducedOk(await hint(env, { reduced: true, open: { reducedMotion: true } }));
       s.check('HINT: with reduced motion the edges appear and go at once, without a fade', hd.ok, hd.detail);
       var css = function (rule) { return function () { return hint(env, { open: { routes: [broken(env, 'styles.css', add(rule))] } }); }; };
@@ -2354,7 +2354,7 @@ function failing(v) { return Object.keys(v).filter(function (k) { return !v[k].o
             .reduce(function (out, re, i) { return swap(re, ['var edgeWatch = { observe: function () {} };', 'resetDisarm();', 'buzz(8);'][i])(out); }, src);
         })] } });
       }, hintOk);
-      await control('HINT: a page with no ResizeObserver (rows that change are not seen) misses Grain appearing', null, function () {
+      await control('HINT: a page with no ResizeObserver (rows that change are not seen) misses "Your colour" appearing', null, function () {
         return hintRows(env, { routes: [broken(env, 'index.html', before(function () { window.ResizeObserver = undefined; }))] });
       }, hintRowsOk);
       await control('HINT: a style sheet that fades the edges with reduced motion too', null, function () {
