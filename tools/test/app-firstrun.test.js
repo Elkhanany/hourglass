@@ -527,6 +527,7 @@ var NAMES = [
   ['catch', 'a touch catches it', [/\bcatch\b/i, /\bstops\b/i]],
   ['time', 'a tap on the time sets it', [/tap the time/i, /\bset\b/i, /minutes/i]],
   ['patterns', 'Patterns', [/\bPatterns\b/, /work and rest/i, /breathe/i]],
+  ['screen', 'the screen kept on', [/^The screen stays on while the sand runs, where the device allows it\. The side button may turn it off: the time goes on, and the bowl rings only when you come back\.$/]],
   ['breath', 'Breathing pace', [/\bBreathing pace\b/, /\bTune\b/, /breathe in/i, /breathe out/i]],
   ['motion', 'Real motion', [/\bReal motion\b/, /\bTune\b/, /\bphone\b/i]],
   ['zen', 'two fingers and the Zen button', [/two fingers/i, /\bZen button\b/, /\bpinch\b/i, /come back/i]]
@@ -1000,7 +1001,7 @@ function twiceOk(m) {
       var hw = howOk(await how(env));
       s.check('HOW: under the way to the About sheet, the last thing in the Sand tab, the button "' + HOW_NAME + '", in view at the tab\'s foot, which is, in this order, the colophon, the version line (a button), the way to the About sheet and this link, and nothing more; until it is tapped the sheet is put away', hw.link.ok, hw.link.detail);
       s.check('HOW: one tap opens the sheet in Tune\'s place: a dialog named "' + HOW_NAME + '" with its close button, the darker scrim behind it, the focus on the close button, the words at their top, the glass as it was; it holds no link out of the app', hw.opens.ok, hw.opens.detail);
-      s.check('HOW: it names, each in a paragraph of its own: what the glass is for; a tap, a drag by a bulb, a flick and a catch; a tap on the time; Patterns; Breathing pace and Real motion, with where Tune has them; two fingers and the Zen button, and the way back', hw.names.ok, hw.names.detail);
+      s.check('HOW: it names, each in a paragraph of its own: what the glass is for; a tap, a drag by a bulb, a flick and a catch; a tap on the time; Patterns; that the screen stays on, and what the side button does to the bowl; Breathing pace and Real motion, with where Tune has them; two fingers and the Zen button, and the way back', hw.names.ok, hw.names.detail);
       s.check('HOW: it names nothing that only the classic sand does (the app comes with Real sand)', hw.plain.ok, hw.plain.detail);
       s.check('HOW: the words can be read with the keys: they are longer than the sheet, one Tab from the close button is on them (a document, named by the title), and End takes them to their foot', hw.reads.ok, hw.reads.detail);
       s.check('HOW: Escape, and the close button, each bring Tune back as it was left (the Sand tab, at its foot, its light scrim) with the focus on the link; opened again the sheet is at its top', hw.back.ok, hw.back.detail);
@@ -1017,11 +1018,11 @@ function twiceOk(m) {
       await control('HOW: a copy whose Sand tab still ends with a line of the page\'s measures, under the link', 'link', howCopy('app.js',
         swap('    ask();\n    // a worker that takes over meanwhile', '    ask();\n    var ml = document.createElement(\'p\'); ml.id = \'measures-line\'; ml.className = \'colophon\'; ml.hidden = true; body.appendChild(ml);\n    // a worker that takes over meanwhile'), { upTo: 'opened' }), howOk);
       var words = howCopy('index.html', function (src) {
-        return swap('      <p data-how="catch"><b>Catch</b> it: touch the glass while it moves and it stops under your finger.</p>\n', '')(
+        return swap('      <p data-how="catch"><b>Catch</b> it: touch the glass while it moves and it stops under your finger.</p>\n', '')(swap('the bowl rings only when you come back', 'the bowl rings all the same')(
           swap('lean the phone and the sand leans', 'shake the phone and the sand leaps')(
-            swap(' class="sheet-body about-body how-body" role="document" tabindex="0"', ' class="sheet-body about-body how-body" role="document"')(src)));
+            swap(' class="sheet-body about-body how-body" role="document" tabindex="0"', ' class="sheet-body about-body how-body" role="document"')(src))));
       }, { upTo: 'read' });
-      await control('HOW: a page that leaves the catch out', 'names', words, howOk);
+      await control('HOW: a page that leaves the catch out, and has the bowl ring on a locked phone', 'names', words, howOk);
       await control('HOW: ... and tells its reader to shake the phone', 'plain', words, howOk);
       await control('HOW: ... and whose words cannot take the focus (no tabindex on them)', 'reads', words, howOk);
       await control('HOW: a copy that does not bring Tune back when the sheet closes', 'back', howCopy('app.js', swap('    if (el === sheetHow && !instant) {', '    if (false) {')), howOk);

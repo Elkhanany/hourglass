@@ -116,10 +116,10 @@ async function run(s, env) {
     // Haptics off: everything still works, nothing flips
     await tune.show(t, 'label[for="opt-haptics"]');
     var f11 = await tapOn(t, 'label[for="opt-haptics"]', 600), hap = await checked('opt-haptics');
-    await tune.show(t, 'label[for="opt-awake"]');
-    var fr3 = await tapOn(t, 'label[for="opt-awake"]', 600);
+    await tune.show(t, 'label[for="opt-ends"]');
+    var fr3 = await tapOn(t, 'label[for="opt-ends"]', 600);
     s.check('TAP: Haptics switched off: that tap and the next flip nothing', !f11 && hap === false && !fr3, 'haptics ' + hap + ', flipped ' + f11 + ' / ' + fr3);
-    await tapOn(t, 'label[for="opt-awake"]', 600);
+    await tapOn(t, 'label[for="opt-ends"]', 600);
     await tune.show(t, 'label[for="opt-haptics"]');
     var f12 = await tapOn(t, 'label[for="opt-haptics"]', 600);
     s.check('TAP: switched on again, it answers at once', f12 && (await checked('opt-haptics')) === true);

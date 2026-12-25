@@ -21,13 +21,14 @@
  *             Without the stub it says that it is updating, as ever: to open it again in a
  *             moment with a connection, with a connection without one. An object with one
  *             field wrong is no object: the update's words
- *   words     the rows of Tune that spoke of a browser or of a ringer switch, in both editions:
- *             Keep screen awake where the screen cannot be kept awake ("Not available here"),
+ *   words     the row of Tune that spoke of a browser or of a ringer switch, in both editions:
  *             Sound in silent mode where there is a choice (the words of the markup itself)
  *             and where there is none ("This device decides by itself"); and with the stub
  *             nothing the page holds, shown or hidden, speaks of a browser or a ringer: the
  *             sand engine's view among it (it is made when it first opens, so it is opened
- *             first) and "How it works", whose words are the page's own. Nor does anything the
+ *             first) and "How it works", whose words are the page's own but for one ending: what
+ *             becomes of the bowl on a locked phone, which rings only when you come back in a
+ *             browser, and can be a notification in the store app. Nor does anything the
  *             page can come to say and does not hold yet, read from the app.js it was served:
  *             what the sand engine's view says of each state of Real sand, the web's words and
  *             the store app's own, the reasons given with a state, and the first launch's tips,
@@ -57,7 +58,8 @@
  *             damaged or empty, is left as it is. A kept text that is not JSON of one object, or too
  *             long, or no text, and every damaged object of lib/native-table.js, with sound
  *             settings in it: nothing is put back, and the page starts with its defaults; so it
- *             does with no object. Storage that cannot be read, written or reached: the page starts,
+ *             does with no object. A kept copy of 1.27.0 with Daytime, in a light browser: the first
+ *             frame light, and Match phone chosen. Storage that cannot be read, written or reached: the page starts,
  *             and nothing is thrown
  *
  * Each check has its control: a copy of app.js or of index.html with the one thing undone,
@@ -78,6 +80,8 @@ var NOT_STARTED = 'Hourglass could not start. Close it and open it again.';
 var UPDATING = 'Hourglass is updating. Open it again with a connection.';          // without a connection
 var UPDATING_ONLINE = 'Hourglass is updating. Open it again in a moment.';           // with one
 var SILENT = 'On: plays in silent mode. Off: silent when the phone is, and other music plays on.';
+var SCREEN = 'The screen stays on while the sand runs, where the device allows it. The side button may turn it off: the time goes on, and ';
+var SCREEN_WEB = 'the bowl rings only when you come back.', SCREEN_APP = 'a notification can tell you when time is up.';
 var NATIVE = { contract: 1, platform: 'ios', version: '1.0.0', build: '42', osBuild: '23B85' };
 var DAMAGED = { contract: 1, platform: 'ios', version: '1.0.0', build: 42 };         // one field wrong: its build a number
 var NEWER = '99.0.0';                // the release the stand-in worker answers with
@@ -102,8 +106,6 @@ function pageInit(a) {
   }
   // a phone that has WebGPU to ask (the page asks for the sand engine only where navigator.gpu is)
   if (a.gpu && !('gpu' in navigator)) { try { Object.defineProperty(Navigator.prototype, 'gpu', { configurable: true, value: {} }); } catch (e) {} }
-  // a phone whose screen cannot be kept awake by a page
-  if (a.noWakeLock) { try { delete Navigator.prototype.wakeLock; delete navigator.wakeLock; } catch (e) {} }
   // a phone that lets a page choose how it sounds in silent mode
   if (a.session) {
     var s = { type: 'auto' };
@@ -111,7 +113,7 @@ function pageInit(a) {
   }
 }
 function init(o) {
-  return { native: o.native === undefined ? null : o.native, offline: !!o.offline, worker: o.worker || '', noWakeLock: !!o.noWakeLock, session: !!o.session, gpu: !!o.gpu };
+  return { native: o.native === undefined ? null : o.native, offline: !!o.offline, worker: o.worker || '', session: !!o.session, gpu: !!o.gpu };
 }
 
 /* ---- a copy with one thing undone, for a control ---------------------------------------------- */
@@ -304,7 +306,7 @@ async function noteCase(env, routes, keys) {
 
 /* ---------------------------------------------------------------------------------------------- */
 /* WORDS */
-/** The two rows' notes, and every word the page holds: its text, shown or hidden, and what its controls are called. */
+/** The row's note, the paragraph of "How it works" on the screen, and every word the page holds: its text, shown or hidden, and what its controls are called. */
 function wordsOf(t) {
   return t.eval(function () {
     var text = [], all = document.body.querySelectorAll('*'), i, k, el, v;
@@ -315,8 +317,7 @@ function wordsOf(t) {
       ['aria-label', 'title', 'alt', 'placeholder'].forEach(function (n) { v = el.getAttribute(n); if (v) text.push(v); });
     }
     var bad = text.filter(function (s) { return /browser|ringer/i.test(s); });
-    return { awake: document.getElementById('awake-note').textContent, silent: document.getElementById('silent-note').textContent,
-             wake: 'wakeLock' in navigator, session: !!navigator.audioSession, n: text.length, bad: bad.slice(0, 6), native: !!window.Hourglass.native,
+    return { screen: document.querySelector('#sheet-how [data-how="screen"]').textContent.replace(/\s+/g, ' ').trim(), silent: document.getElementById('silent-note').textContent, session: !!navigator.audioSession, n: text.length, bad: bad.slice(0, 6), native: !!window.Hourglass.native,
              engine: document.querySelectorAll('#sheet-engine [data-block]').length, how: document.querySelectorAll('#sheet-how [data-how]').length };
   });
 }
@@ -354,22 +355,22 @@ function markupNote(t) {
 async function wordsCase(env, routes, keys) {
   var out = {}, t, u, a, b;
   if (wants(keys, 'rows') || wants(keys, 'markup')) {
-    // in a browser: a phone that offers neither, and one that offers the choice of the sound
-    t = await env.open({ init: pageInit, initArg: init({ noWakeLock: true }), routes: routes });
+    // in a browser: a phone that offers no choice of the sound, and one that does
+    t = await env.open({ init: pageInit, initArg: init({}), routes: routes });
     u = await env.open({ init: pageInit, initArg: init({ session: true }), routes: routes });
     try {
       await sleep(300);
       a = await wordsOf(t); b = await wordsOf(u);
       var own = await markupNote(u);
-      out.rows = res('WORDS: where the screen cannot be kept awake the row says "Not available here"; Sound in silent mode says "This device decides by itself" where there is no choice, and "' + SILENT + '" where there is',
-        !a.wake && !a.session && a.awake === 'Not available here' && a.silent === 'This device decides by itself' && b.session && b.silent === SILENT && t.errors.length + u.errors.length === 0,
-        j({ awake: a.awake, silent: a.silent, wakeLock: a.wake, session: a.session }) + ' / with a choice: ' + j(b.silent) + ' ' + t.errors.concat(u.errors).slice(0, 2).join(' | '));
+      out.rows = res('WORDS: Sound in silent mode says "This device decides by itself" where there is no choice, and "' + SILENT + '" where there is',
+        !a.session && a.silent === 'This device decides by itself' && b.session && b.silent === SILENT && t.errors.length + u.errors.length === 0,
+        j({ silent: a.silent, session: a.session }) + ' / with a choice: ' + j(b.silent) + ' ' + t.errors.concat(u.errors).slice(0, 2).join(' | '));
       out.markup = res('WORDS: ... the words of the page\'s own markup, which shows them before any script runs', own === SILENT && b.silent === own, 'index.html: ' + j(own) + '; the page: ' + j(b.silent));
     } finally { await t.close(); await u.close(); }
   }
   if (wants(keys, 'bundled')) {
     // in the store app: the same two phones
-    t = await env.open({ init: pageInit, initArg: init({ native: NATIVE, noWakeLock: true }), routes: routes });
+    t = await env.open({ init: pageInit, initArg: init({ native: NATIVE }), routes: routes });
     u = await env.open({ init: pageInit, initArg: init({ native: NATIVE, session: true }), routes: routes });
     try {
       await sleep(300);
@@ -378,10 +379,20 @@ async function wordsCase(env, routes, keys) {
       await sleep(900);
       a = await wordsOf(t); b = await wordsOf(u);
       out.bundled = res('WORDS: with the native mode object the rows say the same, and nothing the page holds (its text, shown or hidden, and what its controls are called), the sand engine\'s view opened and "How it works" among it, speaks of a browser or of a ringer',
-        a.native && b.native && a.awake === 'Not available here' && a.silent === 'This device decides by itself' && b.silent === SILENT &&
+        a.native && b.native && a.silent === 'This device decides by itself' && b.silent === SILENT &&
         a.n > 150 && a.engine >= 5 && b.engine >= 5 && a.how >= 10 && a.bad.length === 0 && b.bad.length === 0 && t.errors.length + u.errors.length === 0,
         a.n + ' pieces of text read, the sand engine\'s ' + a.engine + ' boxes and the ' + a.how + ' paragraphs of "How it works" among them; ' +
         (a.bad.concat(b.bad).length ? 'found: ' + j(a.bad.concat(b.bad)) : 'none speaks of either') + ' ' + t.errors.concat(u.errors).slice(0, 2).join(' | '));
+    } finally { await t.close(); await u.close(); }
+  }
+  if (wants(keys, 'screen')) {
+    t = await env.open({ init: pageInit, initArg: init({}), routes: routes });
+    u = await env.open({ init: pageInit, initArg: init({ native: NATIVE }), routes: routes });
+    try {
+      await sleep(300);
+      a = await wordsOf(t); b = await wordsOf(u);
+      out.screen = res('WORDS: "How it works" says that the screen stays on, and what the side button does: in a browser "' + SCREEN_WEB + '", with the native mode object "' + SCREEN_APP + '"',
+        a.screen === SCREEN + SCREEN_WEB && b.screen === SCREEN + SCREEN_APP && t.errors.length + u.errors.length === 0, j(a.screen) + ' / ' + j(b.screen) + ' ' + t.errors.concat(u.errors).slice(0, 2).join(' | '));
     } finally { await t.close(); await u.close(); }
   }
   if (wants(keys, 'says')) {
@@ -536,7 +547,7 @@ async function restored(env, routes, native, raw, storage) {
   try {
     await sleep(400);
     var r = await t.eval(function () {
-      return { early: window.__early, frame: window.__frame, look: document.documentElement.getAttribute('data-look'), volume: document.getElementById('volume').value, ends: document.getElementById('opt-ends').checked };
+      return { early: window.__early, frame: window.__frame, choice: (document.querySelector('#looks [aria-checked="true"]') || { dataset: {} }).dataset.look, look: document.documentElement.getAttribute('data-look'), volume: document.getElementById('volume').value, ends: document.getElementById('opt-ends').checked };
     });
     r.errors = t.errors.filter(function (e) { return /^pageerror/.test(e); });
     return r;
@@ -573,6 +584,13 @@ async function settingsCase(env, routes, keys) {
     out.kept = res('SETTINGS: nothing saved and the shell kept some (the light look, the volume at 30, "Show when it ends" on): before any script file has run they are where the page\'s own would be, letter for letter, and the page is light, its first frame too; and the app comes up with those settings',
       r.early.saved === KEPT && !r.early.ran && r.early.look === 'light' && r.early.ground === LIGHT_EDGE && r.early.theme === '#f3f0ea' && r.frame.look === 'light' && r.frame.ground === LIGHT_EDGE &&
       r.look === 'light' && r.volume === '30' && r.ends === true && r.errors.length === 0, j(r));
+  }
+  if (wants(keys, 'daytime')) {
+    // (what the shell kept of 1.27.0, with a background that is gone; the harness's browser is a light one)
+    r = await restored(env, routes, withSettings(KEPT.replace('"light"', '"hours"')), null);
+    var chose = r.choice;
+    out.daytime = res('SETTINGS: a kept copy of 1.27.0 with Daytime, in a light browser: the page is light before any script file has run and at its first frame, and the app comes up light with Match phone chosen',
+      !r.early.ran && r.early.look === 'light' && r.early.ground === LIGHT_EDGE && r.frame.look === 'light' && r.frame.ground === LIGHT_EDGE && r.look === 'light' && chose === 'system' && r.volume === '30' && r.errors.length === 0, j(r));
   }
   if (wants(keys, 'own')) {
     list = [['sound', '{"v":3,"realSand":false,"background":"dark"}'], ['not JSON', '{"background":'], ['empty', '']]; bad = [];
@@ -638,10 +656,12 @@ var CONTROLS = {
   ],
   words: [
     { name: 'of app.js with the words as they were ("this browser", "the ringer switch")', checks: ['rows', 'bundled'], routes: [fault('app.js', [
-      ['\'Not available here\'', '\'Not supported by this browser\''], ['\'This device decides by itself\'', '\'This browser decides by itself\''],
+      ['\'This device decides by itself\'', '\'This browser decides by itself\''],
       ['\'' + SILENT + '\'', '\'On: plays with the ringer off. Off: follows the ringer switch, and other music plays on.\'']])] },
     { name: 'of index.html whose markup still speaks of the ringer switch', checks: ['markup'], routes: [fault('index.html', [
       ['<small id="silent-note">' + SILENT + '</small>', '<small id="silent-note">On: plays with the ringer off. Off: follows the ringer switch, and other music plays on.</small>']])] },
+    { name: 'of app.js that leaves the screen\'s paragraph as the web has it in the store app too', checks: ['screen'], routes: [fault('app.js', [
+      ['  if (bundled() && $(\'how-screen\'))', '  if (false && $(\'how-screen\'))']])] },
     { name: 'of app.js whose sand engine\'s view says that its report names the browser', checks: ['bundled'], routes: [fault('app.js', [
       ['the kind of device and the software it runs', 'the kind of device and the browser it runs']])] },
     { name: 'of index.html whose "How it works" has the browser ask for Real motion', checks: ['bundled'], routes: [fault('index.html', [
@@ -676,6 +696,8 @@ var CONTROLS = {
   settings: [
     { name: 'of index.html that puts nothing back', checks: ['kept'], routes: [fault('index.html', [
       [PUT_BACK, '']])] },
+    { name: 'of index.html whose first look no longer knows Daytime', checks: ['daytime'], routes: [fault('index.html', [
+      ['b === \'system\' || b === \'hours\'', 'b === \'system\'']])] },
     { name: 'of index.html that puts them back only after the look is read', checks: ['kept'], routes: [fault('index.html', [
       [PUT_BACK, 'document.addEventListener(\'readystatechange\', function () { if (localStorage.getItem(KEY) === null) localStorage.setItem(KEY, kept); });']])] },
     { name: 'of index.html that puts them over a save of the page\'s own', checks: ['own'], routes: [fault('index.html', [
