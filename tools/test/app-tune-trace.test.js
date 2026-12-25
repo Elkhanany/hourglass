@@ -2,7 +2,7 @@
 /*
  * The Tune trace: what every control that changes a setting does, in order (lib/trace.js).
  * Every control of Tune (the four tabs, the reset link's two taps, the twelve cards of the awareness themes, the twenty sands and the
- * custom sand's colour well, Frame and its sixteen finishes, the two rows that unfold the awareness sands and frames, Layered sand, the six characters, the
+ * custom sand's colour well, Frame (None and its sixteen finishes), the two rows that unfold the awareness sands and frames, Layered sand, the six characters, the
  * volume, the six ambiences and their level, the fade before the end, the
  * row that unfolds the three levels (Balance), the Sand level, When time is up (Silent and its three
  * rings) and the Bowl level, During a rest, Play in silent mode,
