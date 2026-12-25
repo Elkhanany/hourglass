@@ -6,7 +6,7 @@
  * volume, the six ambiences and their level, the fade before the end and its three lengths, the
  * Sand level, the completion bowl, its three Rings and the Bowl level, Sound in silent mode,
  * Headphones (Around, Drift, Off),
- * Keep screen awake, Real
+ * Real
  * motion, Full Zen, Breathing pace and its three patterns, Haptics, the three grains, Real
  * sand, the six quick durations with the custom duration's dial, Show when it ends, and the
  * version line (the button that opens the sand engine's view) and the links to the About sheet
@@ -142,11 +142,11 @@ function first(list, name) { return (list || []).filter(function (e) { return e[
             JSON.stringify(reset));
 
     /* ---- control: a copy that changes the order in two handlers, and has a switch more in Tune ---- */
-    var AWAKE = '<input id="opt-awake" class="switch" type="checkbox" role="switch" checked>';
+    var ENDS = '<input id="opt-ends" class="switch" type="checkbox" role="switch">';
     var dir = trace.patched(env.root, [
       ['    settings.chime = e.target.checked; save();\n    audio.setChimeEnabled(settings.chime);\n', '    settings.chime = e.target.checked;\n    audio.setChimeEnabled(settings.chime); save();\n'],
       ['    settings.haptics = e.target.checked; save();\n    buzz(12);\n', '    settings.haptics = e.target.checked; save();\n'],
-      [AWAKE, AWAKE + '<input id="opt-extra" class="switch" type="checkbox" role="switch">', 'index.html']
+      [ENDS, ENDS + '<input id="opt-extra" class="switch" type="checkbox" role="switch">', 'index.html']
     ]);
     var envC = await H.start({ root: dir, port: env.port + 1 }), c;
     var ONLY = ['open Tune', 'completion bowl: off', 'completion bowl: on', 'haptics: off', 'haptics: on', 'full Zen: on'];

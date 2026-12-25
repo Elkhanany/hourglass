@@ -111,10 +111,7 @@ function recorder() {
     return s === null ? null : s.split(JSON.stringify(navigator.userAgent)).join('"(the user agent)"');
   };
 
-  /* the hour of the day: noon in a traced page, so that the background's Daytime (light from 7:00 to
-     19:00) traces the same at any hour of the run (Date.now and the clock's time are untouched) */
-  Date.prototype.getHours = function () { return 12; };
-  /* ... and the day: 5 October, so that the awareness themes' cards stand in one order and This month is one
+  /* the day: 5 October (Date.now and the clock's time are untouched), so that the awareness themes' cards stand in one order and This month is one
      theme (the breast cancer one) on any day of the run */
   Date.prototype.getMonth = function () { return 9; };
   Date.prototype.getDate = function () { return 5; };
@@ -335,10 +332,9 @@ var DRIVE = [
   ['finish: greyband', click('#finishes [data-finish="greyband"]')],
   ['finish: blackband', click('#finishes [data-finish="blackband"]')],
   ['finish: walnut', click('#finishes [data-finish="walnut"]')],
-  // the background (a traced page is a browser asked for the light colour scheme, at noon: below)
+  // the background (a traced page is a browser asked for the light colour scheme: Match phone is light)
   ['background: light', click('#looks [data-look="light"]')],
-  ['background: device', click('#looks [data-look="system"]')],
-  ['background: daytime', click('#looks [data-look="hours"]')],
+  ['background: match phone', click('#looks [data-look="system"]')],
   ['background: dark', click('#looks [data-look="dark"]')],
   ['the light look, by the moon button (the top bar)', click('#btn-look')],
   ['layered sand: on', click('#opt-layers')],
@@ -394,8 +390,6 @@ var DRIVE = [
   ['quick duration 6: the dial closed, nothing set', click('#sheet-custom .sheet-close')],
   ['show when it ends: on', click('#opt-ends')],
   ['show when it ends: off', click('#opt-ends')],
-  ['keep screen awake: off', click('#opt-awake')],
-  ['keep screen awake: on', click('#opt-awake')],
   ['real motion: on', click('#opt-tilt'), 'motion'],
   ['real motion: off', click('#opt-tilt')],
   ['full Zen: on', click('#opt-zen')],
