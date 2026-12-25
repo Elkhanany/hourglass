@@ -35,10 +35,10 @@ frosted silver, Lapis Lazuli in gold, Rose Quartz in copper and Sea Glass in
 driftwood. Since 1.14.0 the sand and the frame are chosen apart: three more
 sands (Red Garnet, Olivine and Amethyst), a sand made from any colour you
 pick, and the frame's finish (walnut, brass, silver, gold, copper or
-driftwood) in Tune's Glass tab. Tap the name at the top to change the sand,
-or choose in **Tune**. From 1.27.0 there are ten plain colours more, the same
-woods and metals with a band of each colour inlaid, and the awareness themes,
-which put a sand and its frame together in one tap. With
+driftwood, or none at all) in Tune's Glass tab. Tap the name at the top of
+the screen, and **Tune** opens at the sands. From 1.27.0 there are ten plain
+colours more, the same woods and metals with a band of each colour inlaid, and
+the awareness themes, which put a sand and its frame together in one tap. With
 **Layered sand** on, each has a companion tone: Sahara's gold with a deeper
 sienna, Volcanic Black with pumice grey, Moonstone with its blue shadow, Lapis
 Lazuli with seams of old gold, Rose Quartz with a dustier rose, Sea Glass with
@@ -61,7 +61,7 @@ deep-water teal.
   counts; when the rest is over the bowl sounds again and the glass turns
   itself over for the next round. Turn it yourself to go back to work
   sooner. The ambience is softer through a rest, or further away with two
-  distant birds over it (Tune's Sound tab, *At rest*).
+  distant birds over it (Tune's Sound tab, *During a rest*).
 - **Patterns.** One pill opens nine named patterns: four of work and rest,
   and five for calm, four of them with a light to breathe by and one a
   quiet sit. Each is set in one tap, and each has a **?** card that says
@@ -75,39 +75,33 @@ deep-water teal.
   level or leaning, arched, waved or folded. As it runs, the two tones settle
   into strata on the heap below, and every turn of the glass lets the sand
   settle into a new pattern. No two are alike.
-- **Finer sand** (classic sand). Choose the grain in **Tune**: Classic, Fine (twice the
-  grains) or Finest (four times, about 40,000 for a one-minute glass on a
-  phone). The finer sand flows, slumps, sounds and keeps time as the classic
-  sand does; there is simply more of it, each grain smaller, and more work
-  for the phone.
 - **Real sand on the graphics chip**, the only sand from 1.22.0. The sand of
   the sand lab: every grain a point of a continuum simulated on the phone's
   graphics chip, in the same glass, keeping the same exact time. It needs
   WebGPU (iOS 26 or later); where that is missing, or it did not start, the
-  classic sand stands in, with its finer grains and a glass you can break and
-  mend, without a word (only the sentence near the foot of **Tune**'s Sand
-  tab that counts the grains, which says "each one simulated on the graphics
-  chip" only while Real sand runs, and a note when the classic sand takes
-  over in the middle of a glass, tell the two apart); it tries
-  again after an iOS update or a new engine. While Real sand runs the
-  glass does not crack and **Grain** is hidden.
+  classic sand stands in, with a glass you can break and mend, without a word
+  (only the sentence in **About**, at the foot of **Tune**'s Settings tab,
+  that counts the grains, which says "each one simulated on the graphics chip"
+  only while Real sand runs, and a note when the classic sand takes over in
+  the middle of a glass, tell the two apart); it tries again after an iOS
+  update or a new engine. While Real sand runs the glass does not crack.
 - **Real sound.** The soft hush of sand landing, made of thousands of tiny
   grains, the first grains ticking on bare glass, a singing bowl at the end
-  (once, three times, or until a tap), and optional water behind it (a brook,
-  rain, the ocean, a waterfall, or drips in a grotto) that can fade out before
-  the end, each at its own level, all synthesised, nothing recorded. With
-  **Headphones: Off, Around or Drift** (Tune's Sound tab, Off as the app
-  comes) Around places the sand, the bowl and the ambience around you; Drift
-  also lets the water move slowly. Made for headphones and earbuds; turn off
-  the device's own spatial audio for this app.
+  (once, 3 times, until a tap, or silent), and optional water behind it (a
+  brook, rain, the ocean, a waterfall, or drips in a grotto) that can fade out
+  before the end, each at its own level, all synthesised, nothing recorded.
+  With **Surround for headphones** on (Tune's Sound tab, off as the app comes)
+  the sand, the bowl and the ambience are placed all around you, and the water
+  moves slowly, or stands still if your phone is set to reduce motion. Made
+  for headphones and earbuds; turn off the device's own spatial audio for this
+  app.
 - **Zen.** Spread two fingers on the screen, tap the Zen button (four corners),
   or double-click the background with a mouse, and the controls fade while the
   glass grows to fill the window. Pinch, the Zen button again, `Esc` or another
   double-click to come back. Nothing else changes the view: not a tap on the
   glass, not playing with it, not time.
 - **Light and dark.** The moon button turns the app to a light look on paper
-  white and back; Tune can also follow the device's own setting, or be light
-  from 7:00 to 19:00.
+  white and back; in Tune, *Match phone* follows the phone's own setting.
 - **Breathing pace.** If you like, the glow behind the glass swells as you
   breathe in and fades as you breathe out, for as long as the sand runs.
 - **A glass you can hold.** Drag it by the waist, turn it by a bulb, flick it
@@ -125,11 +119,7 @@ deep-water teal.
 <p>
   <img src="docs/images/kintsugi.jpg" width="210" alt="A rose quartz glass mended with a seam of gold along its shoulder">
   &nbsp;
-  <img src="docs/images/tune.jpg" width="210" alt="Tune open on its Sound tab under the running glass: the tabs Sand, Glass, Sound and Time, the volume, the ambience cards with Rain chosen, and its level">
-</p>
-
-<p>
-  <img src="docs/images/grain.jpg" width="430" alt="The same glass at the same moment in Classic and in Finest sand: four times the grains, a smoother crater and heap, a denser thread">
+  <img src="docs/images/tune.jpg" width="210" alt="Tune open on its Sound tab under the running glass: the tabs Sand, Glass, Sound and Settings, the volume, the ambience cards with Rain chosen, and the fade before the end">
 </p>
 
 <p>
@@ -148,15 +138,15 @@ deep-water teal.
 | Reset: the old sand is drawn into the neck, new sand is poured in | **Reset** | `R` |
 | Duration | Six quick pills (`1 5 10 15 30 60` min as it comes, each set in **Tune**), **Patterns**, **Custom**, or tap the time (10 s to 99:59) | arrow keys among the pills |
 | A named pattern | **Patterns**: tap a name to set it, a **?** to read about it | `Esc` folds a card, then closes the sheet |
-| Work and rest | **Custom** (or tap the time): *Then rest* 1 to 60 min, *Rounds* 1 to 12, *Long break* 1 to 60 min. The glass stands through a rest; **Flip** goes back to work. **Tune**, Sound, *At rest*: Softer or Birds | |
+| Work and rest | **Custom** (or tap the time): *Then rest* 1 to 60 min, *Rounds* 1 to 12, *Long break* 1 to 60 min. The glass stands through a rest; **Flip** goes back to work. **Tune**, Sound, *During a rest*: Softer or Birds | |
 | Zen: the glass fills the window | Spread two fingers, the Zen button, or double-click the background (mouse, pen) | |
 | Back from Zen | Pinch two fingers together, the Zen button again (dim where it was; unseen in Full Zen, and still there), or double-click the background | `Esc` |
 | Light or dark | The moon button (a sun in the light look); **Tune**, Glass, *Background* | |
 | Mute | Speaker icon | `M` |
-| Sand, glass, sound and time: sand, shape, frame and its finish, ambience, the bowl, motion, breathing, screen | **Tune** (four tabs) | arrow keys between the tabs and in a set of choices |
-| Which sand runs and why, *Try again* after a start of Real sand that failed, and a report to copy | **Tune**, Sand, the version line at the foot (*Sand engine*) | `Tab` to the words, then the arrow keys; `Esc` goes back to Tune |
-| The version, the licence, where the source is, and the licence notices of the sand engine | **Tune**, Sand, *About and licences* at the foot | `Tab` to the words, then the arrow keys; `Esc` goes back to Tune |
-| What the glass is for and everything it answers to, on one page | **Tune**, Sand, *How it works* at the foot | `Tab` to the words, then the arrow keys; `Esc` goes back to Tune |
+| Sand, glass, sound and settings: sand, shape, frame, ambience, the bowl, the levels, motion, breathing | **Tune** (four tabs) | arrow keys between the tabs and in a set of choices |
+| Which sand runs and why, *Try again* after a start of Real sand that failed, and a report to copy | **Tune**, Settings, *About*, the version line (*Sand engine*) | `Tab` to the words, then the arrow keys; `Esc` goes back to About |
+| The version, the licence, where the source is, and the licence notices of the sand engine | **Tune**, Settings, *About* at the foot | `Tab` to the words, then the arrow keys; `Esc` goes back to Tune |
+| What the glass is for and everything it answers to, on one page | **Tune**, Settings, *How it works* at the foot | `Tab` to the words, then the arrow keys; `Esc` goes back to Tune |
 
 ## Documents
 
@@ -176,7 +166,7 @@ deep-water teal.
 - [Real sand: the design](docs/design/real-sand.md): the GPU sand in the app,
   section by section.
 - [Settings: the design](docs/design/settings.md): the settings' steps as
-  they are built: Tune's four tabs, the Sound and the Time tab's rows, and
+  they are built: Tune's four tabs, the Sound and the Settings tab's rows, and
   Real sand as the default.
 - [Awareness themes](docs/design/themes.md): the ten themes in the colours by
   which cancers are known: the table and its sources, the rule, every word
@@ -194,4 +184,4 @@ GPL-3.0-or-later. See `LICENSE`. Where a file's header says GPL-3.0, it
 means this licence: version 3 or, at your option, any later version. The GPU
 sand's solver keeps the MIT and BSD-3-Clause notices of the work it is
 derived from (`realsand/LICENSES.md`); the app shows them in full in
-**Tune**, under *About and licences*.
+**Tune**, under *About*.
