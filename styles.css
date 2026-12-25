@@ -307,7 +307,7 @@ button:focus-visible, input:focus-visible, .wheel:focus-visible {
 }
 #assembly { transition: opacity 0.65s var(--ease); }
 #assembly.fade { opacity: 0; transition-duration: 0.36s; }
-#app.regrain #assembly { opacity: 0; transition-duration: 0.3s; }   /* another grain: the glass is made anew (app.js) */
+#app.regrain #assembly { opacity: 0; transition-duration: 0.3s; }   /* another shape: the glass is made anew (app.js) */
 #assembly canvas {
   position: absolute; left: 0; top: 0;
   display: block;
@@ -1096,8 +1096,7 @@ html[data-look="light"] .about-body:focus-visible, html[data-look="light"] .abou
   display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 5px;
   min-height: 78px; padding: 10px 4px 8px; font-size: 12px; font-weight: 400; text-align: center;
 }
-/* two (the sand's Light: Sunlit, Soft), and a plain line under a row's choices */
-.segmented.two { grid-template-columns: repeat(2, 1fr); }
+/* a plain line under a row's choices */
 .sub-note { margin: 9px 4px 0; font-size: 12.5px; line-height: 1.35; color: var(--ink-3); }
 .segmented.chars .ic { width: 34px; height: 34px; stroke-width: 1.2; opacity: 0.8; flex: none; transition: color 0.22s var(--ease), opacity 0.22s var(--ease); }
 .segmented.chars button[aria-checked="true"] .ic { opacity: 1; color: var(--accent); }

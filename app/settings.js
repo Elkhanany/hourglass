@@ -120,8 +120,8 @@
     { id: 'mendNotes', default: 0 },             // how often the "hold it still to mend" note was shown (the first three cracks)
     { id: 'hintCrack', default: false },         // the one-time "the glass can crack" note was shown
     { id: 'hintZen', default: 0 },               // how often the way back out of Zen has been said (three times at most)
-    { id: 'grain', default: 0,                   // the sand's grain: 0 classic, 1 fine (twice the grains), 2 finest (four times)
-      valid: function (v) { return v === 1 || v === 2; } },
+    { id: 'grain', default: 0,                   // the sand's grain: 0, the classic one, always from 1.28.0 (to 1.27.0 also 1, fine, and 2, finest: a save with them comes up 0)
+      valid: function () { return false; } },
     { id: 'hintMotion', default: 0 },            // how often the tilt icon has been pointed out (three times at most)
     { id: 'realSand', default: true },           // Real sand: the sand simulated on the graphics chip; off (no switch from 1.22.0: the tests, or an edit) the classic sand
     { id: 'realSandFails', default: 0 },         // launches in a row at which Real sand did not start (it stops trying at 3)
@@ -163,10 +163,10 @@
     // setting. A save from before it is dark. ('hours', Daytime, to 1.27.0: version 4's step makes it 'system'.)
     { id: 'background', default: 'dark',
       valid: function (v) { return v === 'light' || v === 'system'; } },
-    // How the sand is lit (Tune's Sand tab, "Light"): 'sunlit', one key light from the upper left, as the
-    // app comes from 1.21.0 (a save from before it has none, and is sunlit too); 'soft', the even light of before.
+    // How the sand is lit: 'sunlit', one key light from the upper left, always from 1.28.0 (a save from
+    // before 1.21.0 has none; to 1.27.0 also 'soft', the even light of before: a save with it comes up 'sunlit').
     { id: 'sandLight', default: 'sunlit',
-      valid: function (v) { return v === 'soft'; } },
+      valid: function () { return false; } },
     // Headphones: Spatial (Tune's Sound tab): the sound engine's stage, the glass heard in front of the
     // listener on headphones. Off as the app comes and for a save from before it; the app never turns it on.
     { id: 'spatial', default: false },

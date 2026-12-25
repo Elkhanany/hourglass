@@ -353,7 +353,8 @@
   // four times the grains, each smaller. The simulation keeps pace, so the
   // finer sand moves on screen as the classic sand does (Sim.setPace), and
   // what is counted in grains here is scaled by fine2: the pour, what the
-  // ear and the desk are given, the last grains of the tail.
+  // ear and the desk are given, the last grains of the tail. (Nobody chooses a
+  // finer sand from 1.28.0: the setting is always 0, the classic grain.)
   var fine = P.Sim.setPace ? [1, Math.SQRT2, 2][settings.grain] : 1, fine2 = fine * fine;
   if (fine > 1) P.Sim.setPace(fine);
   var sim = new P.Sim(simOptions((roomy ? 1.3 : 1.08) * fine, (Date.now() & 0x7fffffff) | 1));
@@ -378,7 +379,7 @@
     glBack: $('c-glass-back'), glFront: $('c-glass-front')
   });
   renderer.setFrame(settings.frame);
-  renderer.setSandLight(settings.sandLight);   // (Tune's Light: the sunlit sand, or the soft light of before)
+  renderer.setSandLight(settings.sandLight);   // (the sunlit sand: from 1.28.0 there is no other to choose)
   sim.setLayers(settings.layers);    // (before the glass is filled: the fill is laid in bands)
   renderer.setLayers(settings.layers);
   // sand that got out of the glass, on the desk below it
@@ -2659,7 +2660,7 @@
     lookFade.raf = requestAnimationFrame(lookFadeStep);
   }
   /**
-   * The sand's light (Tune's Sand tab, Light): 'sunlit' or 'soft' to the classic sand, and to Real
+   * The sand's light (settings.sandLight, 'sunlit' always from 1.28.0): told to the classic sand, and to Real
    * sand with how much of the light look is shown, m (0 the dark, 1 the light, between while the
    * looks fade), as real.setLight(light, m). The classic sand reads the look from the renderer's own
    * (setPaper, _paperMix). An engine without setLight is left as it is.
@@ -3223,7 +3224,7 @@
       s.scale = sim.geo.q;
       delete s.damage;
     } else if (s.scale !== sim.geo.q) {
-      // The same glass in another grain (Tune), or on a screen that has changed its size class:
+      // The same glass kept in another grain (Tune had finer ones until 1.28.0), or on a screen that has changed its size class:
       // its sand is counted anew. A crack is kept cell by cell, so this glass comes back whole.
       var r2 = sim.geo.q / s.scale;
       r2 *= r2;
@@ -4544,7 +4545,7 @@
    * the sheet); once it is scrolled from its top, its rows fade out under the tab row
    * ('scrolled'). Within EDGE_SLACK px of either end counts as the end. Read again on a scroll, a
    * tab shown and an opening; and, through a ResizeObserver, whenever the scroller changes size
-   * (a resize, a rotation) or a panel does (rows that appear or go: Grain with Real sand, the
+   * (a resize, a rotation) or a panel does (rows that appear or go: "Your colour", the
    * breathing choice), which moves no scroll. A closed sheet has nothing to scroll
    * and shows neither.
    */
@@ -4588,7 +4589,7 @@
   }
 
   /*
-   * Every radio group (the durations under the glass, and Tune's sands, grains, shapes, finishes,
+   * Every radio group (the durations under the glass, and Tune's sands, shapes, finishes,
    * looks, ambiences, fades, sounds, rings and breaths) is one stop in the Tab order, as the tab
    * row is: its checked option (the shape looked at, for the shapes; the first, when none is) has
    * tabindex 0 and the others -1, kept so as aria-checked changes. In a group the arrow keys
@@ -4847,7 +4848,7 @@
     app.classList.toggle('zen-full', settings.zenFull);
   });
   /*
-   * The page loaded again by itself. Three things do it: another grain, "Use this shape", and
+   * The page loaded again by itself. Two things do it: "Use this shape", and
    * the sand engine's "Try again". The session is saved first, so a glass that runs goes on.
    * `open`, when given, is kept in sessionStorage's hourglass.openNow for the new launch (Boot:
    * the tab of Tune, or the sand engine's view, open again at once). The glass fades (the class
@@ -4875,40 +4876,11 @@
     }, RELOAD_FADE + RELOAD_LOST);
   }
   /*
-   * Grain: the same glass in finer sand. Another grain is another lattice,
-   * so the page builds the glass afresh (loadAgain); the running time is kept (the
-   * session is saved, and restored by its time), a crack is not.
-   */
-  function syncGrains() {
-    var bs = $('grains').querySelectorAll('[data-grain]');
-    for (var i = 0; i < bs.length; i++) bs[i].setAttribute('aria-checked', +bs[i].dataset.grain === settings.grain ? 'true' : 'false');
-  }
-  /* Light: the sand lit by one key light (Sunlit, as the app comes) or the even light of before (Soft). */
-  function syncLights() { checkOne('#lights [data-light]', 'light', settings.sandLight); }
-  if ($('lights')) $('lights').addEventListener('click', function (e) {
-    var b = e.target.closest ? e.target.closest('[data-light]') : null;
-    if (!b || b.dataset.light === settings.sandLight) return;
-    settings.sandLight = b.dataset.light === 'soft' ? 'soft' : 'sunlit';
-    save(); syncLights();
-    sandLightTo(lookNow());
-    buzz(8);
-  });
-  syncLights();
-  $('grains').addEventListener('click', function (e) {
-    var b = e.target.closest ? e.target.closest('[data-grain]') : null;
-    if (!b) return;
-    var g = +b.dataset.grain;
-    if (g === settings.grain) return;
-    settings.grain = g; save(); syncGrains();
-    buzz(8);
-    loadAgain('');
-  });
-  /*
    * Shape (the Glass tab): the shapes Tune offers, each drawn small at one scale (a wide glass
    * shows wide, a small one small), and the one looked at drawn large beside them. A tap on a
    * shape only shows it there: nothing is saved and the glass behind stays as it is, so the
    * shapes can be compared one after another. "Use this shape" keeps it: another shape is
-   * another lattice, so, as for another grain, the session is saved (with this glass's shape
+   * another lattice, so the session is saved (with this glass's shape
    * and what it holds when full, so that the time left is kept in the new glass), the glass
    * fades and the page is built afresh; Tune comes back open on this tab.
    */
@@ -5069,9 +5041,9 @@
   /* ---- the look and the sound as they came ---------------------------- */
   // The quiet link at the end of the Time tab (settings design 3.4). A first tap asks for a
   // second one within three seconds; the second puts the look and the sound back as a new
-  // install has them: the awareness theme (None), the sand, the frame and its finish, layered sand, the sand's light (Sunlit), the background (dark), the volume, the sand's sound
+  // install has them: the awareness theme (None), the sand, the frame and its finish, layered sand, the background (dark), the volume, the sand's sound
   // and its level, the ambience, its level and its fade before the end, the bowl, its rings and its
-  // level, and Headphones (Off, its Drift on as it comes). Everything else is kept: the grain, the durations and a sequence,
+  // level, and Headphones (Off, its Drift on as it comes). Everything else is kept: the durations and a sequence,
   // breathing, Zen, haptics, Real motion, sound in silent mode (how the
   // phone treats the app: put back on, it could ring in a quiet room), the mute button, what the
   // app has learned and hinted. Nothing is loaded again, and the running
@@ -5097,7 +5069,7 @@
   function resetLook() {
     var themeWas = awareShown, cardWas = settings.aware;
     var was = {
-      theme: settings.theme, sand: settings.sand, finish: settings.finish, frame: settings.frame, layers: settings.layers, background: settings.background, volume: settings.volume, sandLight: settings.sandLight,
+      theme: settings.theme, sand: settings.sand, finish: settings.finish, frame: settings.frame, layers: settings.layers, background: settings.background, volume: settings.volume,
       character: settings.character, ambience: settings.ambience, ambienceLevel: settings.ambienceLevel, chime: settings.chime,
       sandLevel: settings.sandLevel, bowlLevel: settings.bowlLevel, bowlRings: settings.bowlRings, ambFade: settings.ambFade, spatial: settings.spatial,
       spatialDrift: settings.spatialDrift, restSound: settings.restSound
@@ -5107,7 +5079,6 @@
     settings.aware = settingDefault('aware'); awareShown = '';
     settings.frame = settingDefault('frame'); settings.layers = settingDefault('layers');
     settings.background = settingDefault('background');
-    settings.sandLight = settingDefault('sandLight');
     settings.volume = settingDefault('volume'); settings.character = settingDefault('character');
     settings.ambience = settingDefault('ambience'); settings.ambienceLevel = settingDefault('ambienceLevel');
     settings.chime = settingDefault('chime');
@@ -5125,7 +5096,6 @@
     if (was.frame !== settings.frame) { $('opt-frame').checked = settings.frame; showFinishRow(); swapFrame(); }
     if (was.layers !== settings.layers) { $('opt-layers').checked = settings.layers; swapLayers(); }
     if (was.background !== settings.background) showLook();       // (faded, as any change of look)
-    if (was.sandLight !== settings.sandLight) { syncLights(); sandLightTo(lookNow()); }
     // the sound (nothing is auditioned, and the bowl is not rung)
     if (was.volume !== settings.volume) { audio.setVolume(settings.volume); showVolume(); }
     if (was.character !== settings.character) { audio.setCharacter(settings.character); showCharacter(); }
@@ -5707,7 +5677,7 @@
   var REAL_NA_MS = 7 * 86400000;     // how long "this browser cannot have it" is believed without another try
   var realLogLines = [];
   var realWhy = '';                  // the reason given with the state (showReal), for the report
-  var grainRow = $('grain-row'), grainChoice = $('grains') && $('grains').parentNode, tiltCrack = $('tilt-crack');
+  var tiltCrack = $('tilt-crack');
   var REAL_WHY = {
     nogpu: 'Needs WebGPU (iOS 26 or later)', noadapter: 'Needs WebGPU (iOS 26 or later)',
     fallback: 'Its graphics are too slow',
@@ -5755,15 +5725,13 @@
    * tab did, with a link that copied the report after a failure); there, which sand runs shows only
    * in the Sand tab's colophon, "on the graphics chip" while Real sand runs (#sim-where), and in a
    * takeover's toast (onRealLost, the watchdog).
-   * Grain and the crack sentence of Real motion are the classic sand's:
+   * The crack sentence of Real motion is the classic sand's:
    * shown only while it is the sand that runs, or will run for the session.
    */
   function showReal(state, why) {
     realState = state;
     realWhy = why ? String(why) : (state === 'lost' ? REAL_WHY.lost : '');
     var gpu = settings.realSand && (state === 'on' || state === 'starting' || state === 'lost');
-    if (grainRow) grainRow.hidden = gpu;
-    if (grainChoice) grainChoice.hidden = gpu;
     if (tiltCrack) tiltCrack.hidden = gpu;
     engineTold();                    // (the view, if it is open, says the new state)
   }
@@ -6682,7 +6650,6 @@
   $('opt-layers').checked = settings.layers;
   $('opt-zen').checked = settings.zenFull;
   $('opt-haptics').checked = settings.haptics;
-  syncGrains();
   showVolume();
   showAmbience();
   showSandLevel();

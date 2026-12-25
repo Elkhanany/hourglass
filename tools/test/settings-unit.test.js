@@ -17,15 +17,16 @@
  *     first records, in their order; a record added since comes after them, and is left out of
  *     this comparison (out of the values, and out of the saved JSON where a save was written),
  *     so a new setting needs no change here.
- *     Three differences from the old section are made on purpose (deliberate() and
- *     versionNow() below), and the store is held to them: a saved theme that is one of the names every object has (each own
+ *     Four differences from the old section are made on purpose (deliberate(), versionNow() and
+ *     classicGrain() below), and the store is held to them: a saved theme that is one of the names every object has (each own
  *     name of Object.prototype: 'toString', '__proto__', 'valueOf' ...) passed the old check,
  *     and was kept and saved (in 1.13.0 it stopped the app at every launch): the store gives the default material ('sahara');
  *     and where the storage could not be read (getItem threw), the old section saved the
  *     defaults over whatever was there: the store reads again before it writes, and while
  *     that throws too, it writes nothing (the save is left as it was); and from 1.22.0 (no
  *     switch for Real sand) a save of a version before 3 with Real sand off comes up with it
- *     on, and the version is today's (4), not 2.
+ *     on, and the version is today's (4), not 2; and from 1.28.0 (no choice of grain) a saved
+ *     grain of 1 or 2 comes up, and is saved, 0.
  *  3. The migrations: the version steps (Real sand on, once, for a save from before version 2,
  *     and again for one from before version 3; Daytime and the hidden half of Surround, for one
  *     from before version 4: sections 4e, 4h and 4o),
@@ -181,6 +182,20 @@ function versionNow(out) {
   }
   return n;
 }
+/*
+ * The fourth (1.28.0): there is one grain, the classic one. The old section kept a saved 1 (fine) and 2 (finest);
+ * the store gives 0. Made on the old launch, in its values and in the JSON it wrote; true when it changed something.
+ */
+function classicGrain(out) {
+  var changed = false, o;
+  out.values.forEach(function (e) { if (e[0] === 'grain' && (e[1] === 1 || e[1] === 2)) { e[1] = 0; changed = true; } });
+  if (changed && out.json !== null && out.wrote) {
+    o = JSON.parse(out.json);
+    o.grain = 0;
+    out.json = JSON.stringify(o);
+  }
+  return changed;
+}
 // The keys the app had before the store (31): the old section's, which the store's first records
 // must be, in that order. A record added since comes after them.
 var OLD = runRef(null, '', 'ok').values.length;
@@ -265,12 +280,12 @@ function differ(a, b) {
  */
 function compare(run, c, handed) {
   var a = runRef(c.text, c.search, c.mode), b = run(c.text, c.search, c.mode);
-  deliberate(a); versionNow(a);
+  deliberate(a); versionNow(a); classicGrain(a);
   if (handed) b.reached = a.reached;
   var out = differ(a, b);
   if (!out.length && a.json !== null) {
     var a2 = runRef(a.json, '', 'ok'), b2 = run(b.full, '', 'ok');
-    deliberate(a2); versionNow(a2);
+    deliberate(a2); versionNow(a2); classicGrain(a2);
     if (handed) b2.reached = a2.reached;
     out = differ(a2, b2).map(function (d) { return 'second launch: ' + d; });
   }
@@ -424,13 +439,15 @@ var dFn = differing(storeRun(S, 'function')), dObj = differing(storeRun(S, 'obje
 var nDeliberate = CASES.filter(function (c) { var r = runRef(c.text, c.search, c.mode); return c.mode !== 'noget' && deliberate(r); }).length;
 var nUnread = CASES.filter(function (c) { var r = runRef(c.text, c.search, c.mode); return c.mode === 'noget' && deliberate(r); }).length;
 var nThree = CASES.filter(function (c) { var r = runRef(c.text, c.search, c.mode); deliberate(r); return versionNow(r) > 0; }).length;
+var nGrain = CASES.filter(function (c) { return classicGrain(runRef(c.text, c.search, c.mode)); }).length;
 var namesCovered = INHERITED.filter(function (n) { return CASES.some(function (c) { return c.text === '{"theme":' + JSON.stringify(n) + '}'; }); });
-check(dFn.length === 0 && namesCovered.length === INHERITED.length && nDeliberate >= INHERITED.length && nUnread >= 4 && nThree >= 4,
+check(dFn.length === 0 && namesCovered.length === INHERITED.length && nDeliberate >= INHERITED.length && nUnread >= 4 && nThree >= 4 && nGrain >= 100,
   'the loader: on all 500, the store gives what the old section gave: the same settings in the same order, the same saved JSON byte for byte, ' +
-  'the same calls on storage, the same answer to "?t=", and the same again on a second launch; but for the three differences made on purpose: on the ' + nDeliberate +
+  'the same calls on storage, the same answer to "?t=", and the same again on a second launch; but for the four differences made on purpose: on the ' + nDeliberate +
   ' whose theme is a name every object has (each of the ' + INHERITED.length + ' own names of Object.prototype among them), which the old section kept, the store gives the default material, \'sahara\'; ' +
   'on the ' + nUnread + ' whose storage cannot be read (getItem throws), where the old section saved the defaults over the save, the store reads again, and writes nothing; ' +
-  'on every one, the version 4 for 2, and on the ' + nThree + ' of version 2 (or between 2 and 3) with Real sand off, which the old section kept off, the store turns it on',
+  'on every one, the version 4 for 2, and on the ' + nThree + ' of version 2 (or between 2 and 3) with Real sand off, which the old section kept off, the store turns it on; ' +
+  'and on the ' + nGrain + ' with the grain 1 or 2, which the old section kept, the store gives 0, the classic one',
   first(dFn) + (namesCovered.length === INHERITED.length ? '' : ' (not every name is a case: ' + namesCovered.join() + ')'));
 check(dObj.length === 0, '... and the same with the Storage handed over itself instead of the function that reaches it', first(dObj));
 
@@ -480,7 +497,8 @@ var CONTROLS = [
   ['a theme checked as the old section checked it (!!reg.themes[v]: a name every object has passes)', function (o) { o.records[0].valid = function (v, reg) { return !!reg.themes[v]; }; }, INHERITED.length],
   ['a volume held between 0 and 1', function (o) { o.records[2].valid = function (v) { return v >= 0 && v <= 1; }; }, 5],
   ['a motionSign that keeps the zero it was given (-0)', function (o) { o.records[18].valid = function (v) { return v === 0 || v === 1 || v === -1; }; }, 1],
-  ['a grain of 3 kept', function (o) { o.records[22].valid = function (v) { return v >= 1 && v <= 3; }; }, 1],
+  ['a grain of 1 and of 2 kept, as to 1.27.0', function (o) { o.records[22].valid = function (v) { return v === 1 || v === 2; }; }, 100],
+  ['a grain of 3 kept', function (o) { o.records[22].valid = function (v) { return v === 3; }; }, 1],
   ['no check of the rest and the rounds', function (o) { o.repair = function (values, search) { var p = S.preset(search); if (p) { values.durationMs = p.durationMs; values.restMs = 0; } values.durationMs = Math.max(10000, Math.min(5999000, values.durationMs)); }; }, 20],
   ['"?t=" not read', function (o) { o.repair = function (values, search, reg) { S.repair(values, '', reg); }; }, 50]
 ];
@@ -707,8 +725,8 @@ function shapeProblems(store) {
     store.KEYS.forEach(function (k) {
       if (k === 'shape') return;
       if (!Object.is(old[k], withShape[k])) out.push(c[1] + ': ' + k + ' ' + show(old[k]) + ' without a shape, ' + show(withShape[k]) + ' with one');
-      // (both saves are of version 2: from version 3 Real sand comes up on)
-      var want = k === 'realSand' ? true : c[0][k];
+      // (both saves are of version 2: from version 3 Real sand comes up on; and the grain is the classic one from 1.28.0)
+      var want = k === 'realSand' ? true : k === 'grain' ? 0 : c[0][k];
       if (Object.prototype.hasOwnProperty.call(c[0], k) && k !== 'v' && !Object.is(old[k], want) && !(k === 'durationMs' || k === 'rounds')) out.push(c[1] + ': ' + k + ' ' + show(old[k]) + ' for ' + show(want) + ' (saved ' + show(c[0][k]) + ')');
     });
   });
@@ -1092,9 +1110,9 @@ check(/hours of version 3 came up as "dark"/.test(bgSaid) && bgNoNote.length ===
 
 /* ---- 4f. the sand's light ------------------------------------------------------------------ */
 // The 45th record, right after the background (only Headphones' two records, sections 4g and 4h, and the long break, the sound at rest and the pattern, sections 4i to 4k, after it): `sandLight`, 'sunlit' by default (the sand lit by
-// one key light, as the app comes from 1.21.0), else 'soft' (the even light of before). A save from
-// before it comes up sunlit, every other setting as it gives it; any other value is sunlit, and saved so.
-var SL_BAD = [['Soft', 'another case'], ['sun', 'another word'], ['', 'an empty string'], ['toString', 'a name every object has'],
+// one key light, as the app comes from 1.21.0), and nothing else from 1.28.0: 'soft', the even light of before,
+// was a choice to 1.27.0. A save from before it comes up sunlit, every other setting as it gives it; any other value, soft among them, is sunlit, and saved so.
+var SL_BAD = [['soft', 'soft'], ['Soft', 'another case'], ['sun', 'another word'], ['', 'an empty string'], ['toString', 'a name every object has'],
   [true, 'a boolean'], [0, 'a number'], [null, 'null'], [['soft'], 'an array']];
 function slProblems(store) {
   var out = [], keys = store.KEYS, dflt = {};
@@ -1104,7 +1122,7 @@ function slProblems(store) {
   [[SAVE_1_13, 'a save of 1.13.0'], [SAVE_1_10, 'a save of 1.10.0'], [Object.assign({}, SAVE_1_13, { shape: 'delta', sand: 'garnet', quick: '25,5,50,10,90,3', endsAt: true, background: 'light' }), 'a save of 1.20.0']].forEach(function (c) {
     var old = quickLoad(store, c[0]), withSl = quickLoad(store, Object.assign({}, c[0], { sandLight: 'soft' }));
     if (old.sandLight !== 'sunlit') out.push(c[1] + ' came up with the sand\'s light ' + show(old.sandLight));
-    if (withSl.sandLight !== 'soft') out.push(c[1] + ' with the light soft came up with ' + show(withSl.sandLight));
+    if (withSl.sandLight !== 'sunlit') out.push(c[1] + ' with the light soft came up with ' + show(withSl.sandLight));
     keys.forEach(function (k) {
       if (k !== 'sandLight' && !Object.is(old[k], withSl[k])) out.push(c[1] + ': ' + k + ' ' + show(old[k]) + ' without the sand\'s light, ' + show(withSl[k]) + ' with it');
     });
@@ -1119,15 +1137,16 @@ function slProblems(store) {
 }
 var slp = slProblems(S);
 check(slp.length === 0,
-  'the sand\'s light: the 45th record, after the background, \'sunlit\' by default; a save of 1.13.0, 1.10.0 and 1.20.0 comes up sunlit, every other setting as it gives it; soft kept as it is; ' +
-  SL_BAD.length + ' other values (another case or word, empty, a name every object has, not a string) are sunlit, and saved so',
+  'the sand\'s light: the 45th record, after the background, \'sunlit\' by default; a save of 1.13.0, 1.10.0 and 1.20.0 comes up sunlit, every other setting as it gives it, and so with the light soft; ' +
+  SL_BAD.length + ' other values (soft, another case or word, empty, a name every object has, not a string) are sunlit, and saved so',
   slp.slice(0, 4).join('; ') + (slp.length > 4 ? ' (' + slp.length + ' in all)' : ''));
 var slAny = slProblems(withValid('sandLight', undefined));
+var slTakes = slProblems(withValid('sandLight', function (v) { return v === 'soft'; }));
 var slSoft = slProblems(variant(function (o) { o.records[recAt(o, 'sandLight')].default = 'soft'; }));
 var slFirst = slProblems(variant(function (o) { var r = o.records.splice(recAt(o, 'sandLight'), 1); o.records.splice.apply(o.records, [recAt(o, 'background'), 0].concat(r)); }));
-check(slAny.length >= 3 && slSoft.length >= 3 && slFirst.length >= 1,
-  '... and a store that keeps any value, one that is soft by default, and one with the sand\'s light before the background are each found out (control)',
-  [slAny.length, slSoft.length, slFirst.length].join(', ') + ' problems');
+check(slTakes.length === 4 && slTakes.every(function (p) { return /soft/.test(p); }) && slAny.length >= 3 && slSoft.length >= 3 && slFirst.length >= 1,
+  '... and a store that takes soft (as to 1.27.0), one that keeps any value, one that is soft by default, and one with the sand\'s light before the background are each found out (control)',
+  [slTakes.length, slAny.length, slSoft.length, slFirst.length].join(', ') + ' problems');
 
 /* ---- 4i. the long break ------------------------------------------------------------------- */
 // The 48th record (from 1.25.0), after Headphones' Drift (only the sound at rest and the pattern after it, sections 4j and 4k): `longMs`, Custom's "Long break", 0 (off) by
@@ -1420,10 +1439,8 @@ function launchOn(store, text) {
   return st.data[KEY];
 }
 // Going back must lose nothing a person can see in 1.27.0, but for these, named one by one: Daytime (it is Device
-// there), and, once their records take no other value, the sand's light and its grain.
-var CHANGED_FOR_GOOD = ['background'];
-// (until their rows go: the sand's light and the grain are still kept)
-var REFUSED_FROM_STAGE_2 = ['sandLight', 'grain'];
+// there), the sand's light (Soft is Sunlit) and its grain (Fine and Finest are Classic); each can be chosen again there.
+var CHANGED_FOR_GOOD = { background: 'system', sandLight: 'sunlit', grain: 0 };
 var NOT_OF_1_27 = ['hintMatch', 'hintAwake'];
 /** What 1.27.0's row "Headphones" shows for a save. */
 function headphones(o) { return !o.spatial ? 'Off' : o.spatialDrift ? 'Drift' : 'Around'; }
@@ -1442,19 +1459,18 @@ function backProblems(store) {
   var o127 = JSON.parse(at127), o1 = JSON.parse(first), oBack = JSON.parse(back), o2 = JSON.parse(last);
   Object.keys(MINE).forEach(function (k) { if (o127[k] !== MINE[k]) out.push('1.27.0 itself does not keep ' + k); });
   if (first !== again) out.push('a second launch of this release changed the save');
-  // this release: every key as 1.27.0 left it, but Daytime, and the version
+  // this release: every key as 1.27.0 left it, but those three, and the version
   Object.keys(o127).forEach(function (k) {
-    var want = k === 'v' ? 4 : k === 'background' ? 'system' : o127[k];
+    var want = k === 'v' ? 4 : k in CHANGED_FOR_GOOD ? CHANGED_FOR_GOOD[k] : o127[k];
     if (o1[k] !== want) out.push('up: ' + k + ' ' + show(o1[k]) + ' for ' + show(want));
   });
-  REFUSED_FROM_STAGE_2.forEach(function (k) { if (o1[k] !== MINE[k]) out.push('up: ' + k + ' is no longer kept (' + show(o1[k]) + ')'); });
   if (o1.hintMatch !== false || o1.hintAwake !== false) out.push('up: the notes ' + show(o1.hintMatch) + ' and ' + show(o1.hintAwake));
   // back on 1.27.0: everything it can show as it was
   Object.keys(o127).forEach(function (k) {
-    if (CHANGED_FOR_GOOD.indexOf(k) < 0 && k !== 'spatialDrift' && oBack[k] !== o127[k]) out.push('back: ' + k + ' ' + show(oBack[k]) + ' for ' + show(o127[k]));
+    var want = k in CHANGED_FOR_GOOD ? CHANGED_FOR_GOOD[k] : o127[k];
+    if (k !== 'spatialDrift' && oBack[k] !== want) out.push('back: ' + k + ' ' + show(oBack[k]) + ' for ' + show(want));
   });
   if (headphones(oBack) !== 'Around') out.push('back: Headphones shows ' + headphones(oBack));
-  if (oBack.background !== 'system') out.push('back: the background is ' + show(oBack.background));
   NOT_OF_1_27.forEach(function (k) { if (k in oBack) out.push('back: 1.27.0 saved ' + k); });
   // and up once more: the same, with no note due, for the background was Device
   Object.keys(o1).forEach(function (k) {
@@ -1468,12 +1484,14 @@ function backProblems(store) {
   return out;
 }
 var bfp = backProblems(S);
-check(bfp.length === 0, 'BACK AND FORTH: a save of 1.27.0 with everything changed, opened by this store, again, by 1.27.0\'s own store and by this one: everything is as it was at each (the screen left to go dark, the frame off with its finish, a 10-minute fade, Around, no bowl with its rings, a bowl at nought, Birds and the tab "time" among them) but Daytime, which is Match phone here and Device there; ' +
-  'the note is due at the first opening and not after the return; the sand\'s light and the grain are still kept', bfp.join('; '));
+check(bfp.length === 0, 'BACK AND FORTH: a save of 1.27.0 with everything changed, opened by this store, again, by 1.27.0\'s own store and by this one: everything is as it was at each (the screen left to go dark, the frame off with its finish, a 10-minute fade, Around, no bowl with its rings, a bowl at nought, Birds and the tab "time" among them) but Daytime, which is Match phone here and Device there, Soft, which is Sunlit, and Finest, which is Classic; ' +
+  'the note is due at the first opening and not after the return', bfp.join('; '));
 var bfAwake = backProblems(variant(function (o) { o.steps[2] = { v: 4, run: function (values, saved, reg) { S.STEPS[2].run(values, saved, reg); values.keepAwake = true; } }; }));
+var bfTakes = backProblems(variant(function (o) { o.records[recAt(o, 'sandLight')].valid = function (v) { return v === 'soft'; }; o.records[recAt(o, 'grain')].valid = function (v) { return v === 1 || v === 2; }; }));
 var bfDrop = backProblems(variant(function (o) { o.records.splice(recAt(o, 'spatialDrift'), 1); }));
-check(bfAwake.some(function (p) { return p === 'back: keepAwake true for false'; }) && bfDrop.some(function (p) { return p === 'back: Headphones shows Drift'; }),
-  '... and a store that writes keepAwake true, and one that drops spatialDrift (Around would come back as Drift), are found out (control)', bfAwake.concat(bfDrop).slice(0, 6).join('; '));
+check(bfAwake.some(function (p) { return p === 'back: keepAwake true for false'; }) && bfDrop.some(function (p) { return p === 'back: Headphones shows Drift'; }) &&
+      bfTakes.length === 4 && bfTakes.every(function (p) { return /^(up|back): (sandLight "soft"|grain 2) for /.test(p); }),
+  '... and a store that writes keepAwake true, one that drops spatialDrift (Around would come back as Drift), and one that takes Soft and Finest, are found out (control)', bfAwake.concat(bfDrop, bfTakes).slice(0, 6).join('; '));
 
 // OFF WITH AN OLD AROUND: Surround's switch is `spatial` alone, and on means the moving water but for whoever has
 // Around on. The four pairs a save of 1.27.0 can hold: opened, opened again, switched off and on (the switch writes
@@ -1522,7 +1540,7 @@ function unreadProblems(store) {
   v.volume = 0.2; store.save(); store.save(v);
   if (st.data[KEY] !== SAVED_TEXT) out.push('... and after two more saves of that launch ' + st.data[KEY]);
   again = store.load(st.reach, '', REG);
-  if (again.theme !== 'lapis' || again.durationMs !== 1500000 || again.rounds !== 4 || again.grain !== 2 || again.tuneTab !== 'time') out.push('the next launch read ' + JSON.stringify(again).slice(0, 120));
+  if (again.theme !== 'lapis' || again.durationMs !== 1500000 || again.rounds !== 4 || again.grain !== 0 || again.tuneTab !== 'time') out.push('the next launch read ' + JSON.stringify(again).slice(0, 120));
   st = Storage(SAVED_TEXT, 'noget'); v = store.load(st.reach, '', REG); store.save(v);
   if (st.data[KEY] !== SAVED_TEXT || st.ops.join() !== 'get ' + KEY + ',get ' + KEY) out.push('a storage whose reads all throw: ' + st.ops.join() + ' and ' + st.data[KEY]);
   [[null, 'nothing saved'], ['{"v":2,', 'a save that is not JSON'], ['[1]', 'a save that is no object']].forEach(function (c) {
