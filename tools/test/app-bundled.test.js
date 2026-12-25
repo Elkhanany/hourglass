@@ -163,7 +163,8 @@ async function lineOf(t) {
   for (;;) {
     v = await t.eval(function () {
       var l = document.getElementById('version-line'), W = window.__worker;
-      return { text: l ? l.textContent : null, state: l ? l.getAttribute('data-state') : null, asked: W ? W.asked : -1, listens: !!(W && W.change) };
+      return { text: l ? l.textContent : null, state: l ? l.getAttribute('data-state') : null, asked: W ? W.asked : -1, listens: !!(W && W.change),
+               about: (document.getElementById('about-open') || { textContent: null }).textContent.replace(/\s+/g, ' ').trim() };
     });
     if (v.state !== 'asking' || Date.now() > end) return v;
     await sleep(60);
@@ -204,16 +205,16 @@ async function versionCase(env, routes, keys) {
       b = await lineOf(t);
       var closed = await t.eval(function () {
         var e = document.getElementById('sheet-engine'), tn = document.getElementById('sheet-settings'), f = document.activeElement;
-        return { open: !!e && !e.hidden && e.classList.contains('open'), tune: !tn.hidden && tn.classList.contains('open'), focus: f ? f.id : null };
+        return { open: !!e && !e.hidden && e.classList.contains('open'), about: window.__tune.aboutIsOpen(), tune: !tn.hidden && tn.classList.contains('open'), focus: f ? f.id : null };
       });
-      out.button = res('VERSION: ... and the line is still the button that opens the sand engine\'s view: named "Version ' + rel + ' · build 42. Sand engine" for a screen reader; a tap opens the sheet "Sand engine" in Tune\'s place, which says which sand runs; its close button gives Tune back, the focus on the line and its words as they were; and the worker is asked at none of it',
+      out.button = res('VERSION: ... and the line is still the button that opens the sand engine\'s view: named "Version ' + rel + ' · build 42. Sand engine" for a screen reader; a tap opens the sheet "Sand engine" in the About sheet\'s place, which says which sand runs; its close button gives About back, the focus on the line and its words as they were; and the worker is asked at none of it',
         a.text === 'Version ' + rel + ' · build 42' && el.tag === 'BUTTON' && el.label === a.text + '. Sand engine' && el.popup === 'dialog' &&
         opened.open && !opened.tune && opened.title === 'Sand engine' && /sand is running/.test(opened.now || '') &&
-        !closed.open && closed.tune && closed.focus === 'version-line' && b.text === a.text && b.state === 'bundled' && b.asked === 0 && t.errors.length === 0,
+        !closed.open && closed.about && !closed.tune && closed.focus === 'version-line' && b.text === a.text && b.state === 'bundled' && b.asked === 0 && t.errors.length === 0,
         j(el) + ' opened: ' + j(opened) + ' closed: ' + j(closed) + ' then ' + j(b) + (t.errors.length ? '; ' + t.errors.slice(0, 2).join(' | ') : ''));
     } finally { await t.close(); }
   }
-  if (wants(keys, 'web')) {
+  if (wants(keys, 'web') || wants(keys, 'link') || wants(keys, 'asks')) {
     t = await env.open({ init: pageInit, initArg: init({ worker: NEWER }), routes: routes });
     var u = await env.open({ init: pageInit, initArg: init({ worker: rel }), routes: routes });
     var w = await env.open({ init: pageInit, initArg: init({}), routes: routes });
@@ -225,6 +226,18 @@ async function versionCase(env, routes, keys) {
         same.text === 'Version ' + rel && same.state === 'same' && none.text === 'Version ' + rel + ' · offline copy not installed yet' && none.state === 'none' &&
         t.errors.length + u.errors.length + w.errors.length === 0,
         j(a) + ' then ' + j(b) + '; the same release: ' + j(same) + '; no worker: ' + j(none) + ' ' + t.errors.concat(u.errors, w.errors).slice(0, 2).join(' | '));
+      // the way to the About sheet says it too, so that nobody has to open the sheet to learn of it
+      out.link = res('VERSION: ... and the link at the foot of the Settings tab reads "About · update ' + NEWER + ' ready" where a newer release is installed, and "About" where the same one is, or none',
+        b.about === 'About · update ' + NEWER + ' ready' && same.about === 'About' && none.about === 'About', j([b.about, same.about, none.about]));
+      // asked again too as the sand's name is tapped, and as the About sheet is opened
+      var asks = [];
+      for (var id of ['btn-theme', 'about-open']) {
+        var was = (await lineOf(t)).asked;
+        await t.eval(function (q) { document.getElementById(q).click(); }, id);
+        await sleep(1300);
+        asks.push([id, was, (await lineOf(t)).asked]);
+      }
+      out.asks = res('VERSION: ... and the worker is asked again when the sand\'s name is tapped and when the About sheet is opened', asks.every(function (x) { return x[2] > x[1]; }), j(asks));
     } finally { await t.close(); await u.close(); await w.close(); }
   }
   if (wants(keys, 'damaged')) {
@@ -291,7 +304,7 @@ async function noteCase(env, routes, keys) {
     r = await bares(env, [[css, on]], routes);
     out.css = res('NOTE: ... and with the style sheet withheld, over the app that runs unstyled', said(r[0], NOT_STARTED, true), tell(r));
   }
-  if (wants(keys, 'web')) {
+  if (wants(keys, 'web') || wants(keys, 'link') || wants(keys, 'asks')) {
     r = await bares(env, [[script, {}], [app, {}], [css, {}], [script, { offline: true }], [app, { offline: true }]], routes);
     out.web = res('NOTE: without it the page says that it is updating, as ever: "' + UPDATING_ONLINE + '" with a connection (a script, app.js or the style sheet withheld), "' + UPDATING + '" without one',
       said(r[0], UPDATING_ONLINE) && said(r[1], UPDATING_ONLINE) && said(r[2], UPDATING_ONLINE, true) && said(r[3], UPDATING) && said(r[4], UPDATING), tell(r));
@@ -426,7 +439,7 @@ async function workerCase(env, routes, keys) {
     out.bundled = res('WORKER: with the native mode object the page registers no service worker, though it is served over http',
       a.loaded === 'complete' && a.scheme === 'http:' && a.urls.length === 0 && a.errors.length === 0, j(a));
   }
-  if (wants(keys, 'web')) {
+  if (wants(keys, 'web') || wants(keys, 'link') || wants(keys, 'asks')) {
     a = await registeredBy(env, null, routes); b = await registeredBy(env, DAMAGED, routes);
     out.web = res('WORKER: without it, and with an object that has one field wrong, the page registers ./sw.js once it has loaded, as ever',
       j(a.urls) === '["./sw.js"]' && j(b.urls) === '["./sw.js"]' && a.errors.length + b.errors.length === 0, j(a) + ' / ' + j(b));
@@ -614,7 +627,7 @@ async function settingsCase(env, routes, keys) {
     out.table = res('SETTINGS: each of the ' + r.n + ' damaged native mode objects of the table, with sound settings in it, puts nothing back; and the app started with one of them (its build a number) has its defaults',
       r.n > 40 && r.bad.length === 0 && defaults(d, null), r.bad.slice(0, 4).join(' | ') + ' ' + j(d));
   }
-  if (wants(keys, 'web')) {
+  if (wants(keys, 'web') || wants(keys, 'link') || wants(keys, 'asks')) {
     r = await restored(env, routes, null, null);
     var none = await restored(env, routes, NATIVE, null);
     out.web = res('SETTINGS: with no native mode object, and with one that holds no settings, nothing is put into the page\'s storage, and it starts with its defaults', defaults(r, null) && defaults(none, null), j(r) + ' / ' + j(none));
@@ -644,6 +657,10 @@ var CONTROLS = {
     { name: 'of app.js that writes the store app\'s line and asks the worker all the same', checks: ['bundled'], routes: [fault('app.js', [
       ['      if (bundled()) { line.textContent', '      if (bundled()) { if (sw && sw.controller) sw.controller.postMessage({ type: \'version\' }); line.textContent']])] },
     { name: 'of app.js whose test of the native mode object leaves its build out', checks: ['damaged'], routes: [fault('app.js', [LOOSE_APP])] },
+    { name: 'of app.js whose link to the About sheet says nothing of an update', checks: ['link'], routes: [fault('app.js', [
+      ["      if (word) word.textContent = state === 'update' ? 'About · update ' + theirs + ' ready' : 'About';\n", '']])] },
+    { name: 'of app.js that asks the worker again only at the Tune button', checks: ['asks'], routes: [fault('app.js', [
+      ['[btnSettings, btnTheme, aboutOpen].forEach(', '[btnSettings].forEach(']])] },
     { name: 'of app.js that leaves the version line the plain line it was', checks: ['button'], routes: [fault('app.js', [
       ['    if (!sheetEngine || !engineBody) return patEl(\'p\', \'colophon version\');', '    if (app) return patEl(\'p\', \'colophon version\');']])] }
   ],
