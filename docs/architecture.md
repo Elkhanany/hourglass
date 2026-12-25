@@ -296,7 +296,7 @@ other the layer is drawn by a third rule (`html.look-fade #breath`), each
 strength a straight line between the two looks', so that it is the dark
 look's rule at `--lk` 0 and the paper's at 1. `app-breath` (SWELL) measures
 the two looks' swell and the fade's rule at its two ends on the screen,
-under each of the nine sands. The line under the time of a running glass
+under each of the nineteen sands. The line under the time of a running glass
 stands in that light: it wears the sand's glow with a third of the ink mixed
 in (`color-mix`; the glow alone stood under 4 to 1 at a full breath in under
 Lapis), and `app-breath` (INK) holds it at 4.5 to 1 or more over every px of
@@ -336,18 +336,29 @@ attribute. Behind Tune the scrim is 0.2 dark (0.5 behind the custom
 duration), so the colours above the sheet read true.
 
 The look is two choices, from release 1.14.0: the sand (Tune's Sand tab,
-`#sands`: the nine of `HourglassPhysics.SANDS` and Custom, a sand made from
-one colour by `customSand`, set in the well under the swatches, the colour
-input itself) and the frame's finish (the Glass tab, `#finishes`: the caps of
-the six themes, `FINISHES`, hidden while the frame is off). `app.js` hands
+`#sands`, one group of radios in two: the nine of `HourglassPhysics.SANDS`
+and Custom, a sand made from one colour by `customSand`, set in the well
+under the swatches, the colour input itself; and, from 1.27.0, the ten
+awareness sands, `AWARE_ORDER`) and the frame's finish (the Glass tab, `#finishes`: the caps of
+the six themes and, from 1.27.0, the ten awareness finishes, a band inlaid in
+one of those, `FINISHES`; hidden while the frame is off). The second group of
+each picker comes folded under one row (`.fold`, a button whose
+`aria-controls` names the group, which is `hidden` until it is opened); the
+group that holds the choice in use opens by itself and stays open. Above them
+stands the line of the awareness themes (`#themes`, from 1.27.0; "The awareness
+themes" in `app.js`), a sand and a frame at once: while one is on, `sandId()`
+and `finishId()` are the theme's, and `settings.sand` and `settings.finish` stay
+the person's own ([Awareness themes](design/themes.md)). `app.js` hands
 the renderer one of the six sands over its own caps as the bundle it has
 always drawn (`renderer.setTheme`), so the six looks of before are the same
 pictures, pixel for pixel; any other pair is put together by
-`renderer.setLook({ sand, material })`, and Real sand's palette follows each
+`renderer.setLook({ sand, material })` (with `finish` too for a band), and Real sand's palette follows each
 change, since it is the renderer's colour table. A colour being dragged in
 the well changes the table at most once a frame (`setLook` with `live`) and
 draws the glass and frame once it is let go, then saved. The chip at the top
-steps through the sands. `Hourglass.setTheme(id)` is still the material of
+steps through the group of the sand in the glass (the nine and a custom colour
+once made, or the ten awareness sands), and, while an awareness theme is on,
+through the themes, sand and frame together. `Hourglass.setTheme(id)` is still the material of
 before (that sand over its own caps), for the tests and for the curious.
 
 The last thing in the Time tab is a quiet link, "Put the look and sound
@@ -677,7 +688,7 @@ dimmed bar's top, clear of the grown glass's neck.
 
 What the app keeps from one launch to the next is one JSON object in
 `localStorage`, under `hourglass.settings.v1`. The settings store holds it as
-a table of records, one for every saved key (51 today), in the order the
+a table of records, one for every saved key (52 today), in the order the
 keys are saved:
 
 - `id`, the key;
@@ -733,13 +744,17 @@ is 'soft', and the reset link puts it back to that. The 50th is
 `pattern` (''): the id of the pattern the glass was set from, one of the
 nine of `app.js`'s `PATTERNS` (the store keeps the same nine names,
 `PATTERN_IDS`), or nothing; a name that is none of them is nothing. The
-last, the 51st, came with 1.26.0: `hintTips` (false), the first launch's tips were shown.
+51st came with 1.26.0: `hintTips` (false), the first launch's tips were shown.
 Nothing saved is a new install, on which they are due; `app.js` sets it as
 the first tip shows. Its `from` gives true for any save without the key,
 whatever the save holds, so a save from before the tips, which belongs to
 someone who knows the app, comes up with them shown. It is the app's own
 note and no choice of the person's: no control of Tune sets it, and the
-reset link leaves it alone.
+reset link leaves it alone. The last, the 52nd, came with 1.27.0: `aware`
+('none'), the awareness theme's card: 'none', 'month' or a theme's id;
+anything else is 'none', and the reset link puts it back to that. `sand` and
+`finish` stay the person's own while a theme is on ([settings design
+3.1](design/settings.md)).
 
 `HourglassSettings.load(storage, search, reg)` gives the values: the
 defaults; over them the saved values of the right type; the version step
@@ -1224,7 +1239,10 @@ that cites "(design N)" or "(design N.M)" means that section of
 [Real sand: the design](design/real-sand.md). "(settings design N)" means
 that section of [Settings: the design](design/settings.md), which holds the
 settings design's sections as they are built: so far section 2 with 2.2
-(Tune in four tabs and their one height), sections 3.3 and 3.4 (the Sound
+(Tune in four tabs and their one height), section 3.1 (the awareness themes'
+record), sections 3.3 and 3.4 (the Sound
 tab's and the Time tab's rows) and section 5 (Real sand as the default).
 "(bridge design N)" means that section of [The bridge](design/bridge.md),
 the contract between the page and the store app's native shell.
+[Awareness themes](design/themes.md) holds the table of the themes, its
+sources and its sign-off, the rule for them, and every word they show.

@@ -387,14 +387,17 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   nothing by default, each of the nine ids kept, anything else nothing,
   among them a name in another case, the row's own name and a name every
   object has; a `?t=` ends it); `hintTips` (the first launch's tips were
-  shown, the 51st and last: false with nothing saved, and still false at
+  shown, the 51st: false with nothing saved, and still false at
   the launch after that first save; true, and saved so, for a save of
   1.13.0, 1.10.0 and 1.25.0, an empty one and one of the version alone,
   every other setting as they give it; a saved true or false kept; what is
   no boolean false; a store whose record has no `from`, one with the tips
   shown by default, one with the record before the pattern and one that
   takes only a save with a version for someone who knows the app must
-  fail);
+  fail); `aware` (the awareness theme's card, the 52nd and last: 'none' by
+  default and for a save from before it, 'month' and the ten ids kept, the
+  person's own sand and finish as saved under each, anything else 'none'; a
+  store that writes a theme over them must fail);
   the names (every `settings.…` in `app.js` is a record,
   every record but the version is named there, none is read by a computed
   name); `bindSwitch` (the loaded value shown as it binds; then set, save
@@ -412,9 +415,11 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   save from before version 2 with everything changed; Real motion left on; a
   damaged save; `?t=45` over a saved sequence; a glass in the Delta shape); a copy of `app.js` that gives
   the sound engine `muted` before `volume` must fail. `app-tune-trace`: what
-  each of the controls that change a setting (the ten sands, the custom
-  sand's colour well, the six finishes and the glass shapes among them; the
-  suite's check "the controls driven are the kept trace's" says how many)
+  each of the controls that change a setting (the twenty sands, the custom
+  sand's colour well, the sixteen finishes, the twelve cards of the awareness
+  themes, the two rows that unfold the awareness sands and frames, and the
+  glass shapes among them; the suite's check "the controls driven are the
+  kept trace's" says how many)
   saves, calls and buzzes in its own tap, and what follows it (what the cross-fade sets, the answer to
   the motion question, the boot after the reload a grain makes); a copy of
   `app.js` whose completion bowl saves after it has told the sound engine,
@@ -573,8 +578,12 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   the reset link's first tap ("How it works" opened: one buzz and nothing
   saved or told; closed by its close button, Tune again: nothing); and
   `hintTips` (true) at the end of the settings saved. No other entry
-  changed. A traced page is at
-  noon (the recorder sets the hour of `new Date()`), so Daytime traces the
+  changed. Both were made again for release 1.27.0, the awareness themes: the
+  key `aware`, 'none', at the end of every full save; and in the Tune trace 34
+  new entries, the twelve cards, the ten awareness sands, the ten awareness
+  frames and the two rows that unfold those. No other entry changed. A
+  traced page is at
+  noon (the recorder sets the hour of `new Date()`, and the day, 5 October), so Daytime traces the
   same at any hour of the run.
   The two traces use three ports: the suite's own and the next two.
 - `sim-*`: the simulation, in Node. `sim-identity` runs it side by side with
@@ -650,9 +659,9 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   each against the tree as it was: in the light look the most visible pixel
   of a grain in the air down the middle of the lower bulb, against the page
   seen through clear glass (247, 242, 234), the least of three frames, is at
-  least 2.5 : 1 for Moonstone, Sea Glass and a pale colour (45, 0.2, 0.97)
-  under both lights, and Sahara's not below 19c84db's (control: 19c84db's
-  own grains, 2.0 to 2.2); Sahara's lit flank in the light look has at least
+  least 2.5 : 1 for Moonstone, Sea Glass, a pale colour (45, 0.2, 0.97) and,
+  from 1.27.0, White under both lights, and Sahara's not below 19c84db's (control: 19c84db's
+  own grains, 2.0 to 2.2; it has no White); Sahara's lit flank in the light look has at least
   1.2 times Soft's OKLab chroma and is lighter (control: the sunlit sand as
   first built, d7a050c, 1.13, `HOURGLASS_SUN_FIRST` names another); on a heap
   with a staircase surface and one kind of grain, the column-to-column step
@@ -661,6 +670,10 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   Sunlit is within 10 % of Soft's for Volcanic and Garnet (control: as first
   built, every glint feeding 0.7, 1.22 and 1.48); and a custom colour is lit
   by its own `sun` record (control: a theme without it gets Sahara's).
+  From release 1.27.0 it also holds the lit flank of the pale sands on paper:
+  in the light look, sunlit, White's and Moonstone's stand off the page seen
+  through the glass by at least 1.45 : 1 (measured 1.45 and 1.46; control:
+  White with its key dimmed to 0.80 only, 1.26).
   `render-shape` draws every glass shape as the app would, once with the
   drawn glass and once with the WebGL glass, and reads the layers back: no
   pixel of sand outside the glass, mid-run and through the Reset sweep; the
@@ -682,24 +695,41 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   control is the same glass with the film put back as it was before (the
   alpha lifted to the sheen under the steep exposure, the grey veil over the
   bore), which must fail in every shape.
-- `look-unit`: the sands, in Node: the nine of `SANDS` (the first six the
-  sands of `THEMES`, field for field, their tables the renderer's own) and
+- `render-frames` (release 1.27.0): the back, front and light layers of the
+  six finishes, each over its own sand and Red Garnet, in both looks, pixel
+  for pixel what release 1.26.1 (673871e) draws (a copy whose walnut has a
+  band must differ, in walnut alone); and each of the ten awareness finishes
+  against its own wood or metal: different only along the middle of the two
+  slabs and in the two posts' rings, and the same after a half turn (a copy
+  whose band is a tenth of a slab off the middle must fail).
+- `look-unit`: the sands, in Node: the nine of `SANDS` and the ten
+  awareness sands (the first six the sands of `THEMES`, field for field,
+  their tables the renderer's own) and
   `customSand` over a sweep of 6336 colours against what the colour table,
   layered sand and the eye need; what `customSand.clamp` makes of a colour;
   the theme `setLook` puts together from a sand and a theme's caps; the
-  sunlit sand's `sun` record of each of the nine and of 144 custom colours, in
+  sunlit sand's `sun` record of each of the nineteen and of 144 custom colours, in
   range (the paper key 0.55 to 1.4: a pale sand's dimmed, a dark one's
   raised, a dark custom colour's over 1.2), the custom rule near every
   preset's (a bad record is the control); the
   six finishes (each a theme's caps, named by its material, and the swatch
-  Tune draws in its tones); and the page's colours and swatch of each sand
+  Tune draws in its tones); the ten awareness finishes (release 1.27.0), each
+  one of those with a band, the band its sand's colour and at least 25
+  (CIEDE2000) off its wood or metal (a brown band in walnut and a grey one in
+  silver must fail), put on, kept and taken off by `setLook`; the ten awareness themes, held to the signed table
+  (`docs/design/themes.md`), and the theme of each day of two years (a month's
+  first theme all month must fail); and the page's colours and swatch of each sand
   in `styles.css`; and (release 1.20.1) every sand its own accent: no two
-  of the nine closer than 10 (CIEDE2000, `lib/colour.js`), each a fill with
+  of the nineteen closer than 10 (CIEDE2000, `lib/colour.js`), each a fill with
   its ink (4.5 to 1) and, mixed with the deep brown as the light look writes
   it, a text on the paper and a sheet that keeps the accent's hue; a black,
   a navy, a dark brown and a white custom sand each its own (a black not
   sahara's gold), with 1.20.0's accents and custom rule as the control that
-  must fail. It is in GitHub's list.
+  must fail; and (release 1.27.0) every sand its own grains: the mean colours
+  of two sands' beds at least 3.5 apart, and of the beds or their companion
+  tones at least 10, so that White is told from Moonstone and Black from
+  Volcanic Black by more than the accent (the white and the black
+  `customSand` makes must fail). It is in GitHub's list.
 - `motion-*` and `audio-*`: the sensor pipeline (against a model of a phone
   being shaken, in each browser's sign convention) and its permission (and,
   in `motion-sensors`, `flat` from 1.22.1: pitched back from upright through
@@ -1022,7 +1052,7 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   easing back to rest, Reduce Motion, Full Zen, the landscape halo, a damaged
   saved pattern, and that only a compositor transition of opacity and scale
   ever runs; and SWELL, how strong the light of a full breath in is on the
-  screen. On a standing glass, under each of the nine sands, the layer is
+  screen. On a standing glass, under each of the nineteen sands, the layer is
   held at rest and at `.in` and the screen is read at four places: beside
   the glass's neck, through the upper bulb above the sand, through the empty
   lower bulb, and at the screen's left edge; and once more with the sand's
@@ -1046,8 +1076,8 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   the layer held at rest and at `.in`, the line's
   ink as the browser resolves it is laid over every px of the screen within
   the words' box (the words hidden, the picture read by `lib/png.js`), under
-  each of the nine sands and a deep blue of one's own: no px leaves it under
-  4.5 to 1 (the lowest is 4.9, under the deep blue; 5.4 under the nine). The
+  each of the nineteen sands and a deep blue of one's own: no px leaves it under
+  4.5 to 1 (the lowest is 4.9, under the deep blue; 5.4 under the first nine). The
   control is the line in the sand's glow alone, as it first was: at a full
   breath in it falls under 4.5 in the deep sands (Lapis 3.8, Red Garnet 4.0,
   the deep blue 3.4), and under none at rest.
@@ -1479,8 +1509,10 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   the first of the other tabs that has one there; the row is read again by
   its name after the tap, since a switch may show a row more and scroll its
   tab); the sheet, the tab row and each tab's
-  first row stand where they did before the hint (Sand's first control, a
-  sand since 1.14.0, where the first material card stood; all of it 25 px
+  first row stand where they did before the hint (on the Sand tab the
+  line of theme cards stands there from 1.27.0, its top 530 px down, where the
+  first material card and from 1.14.0 the first sand stood, and the first
+  sand is 96 px lower, at 626; all of it 25 px
   higher than to 1.25.0, with the glass, since the bar under it is a line
   taller for the Patterns pill, and the sheet's top, 44 px under the neck,
   430, 341 and 477 px down at the three sizes of `--only top`); Grain appearing
@@ -1573,7 +1605,7 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   320 x 568 (a paler third ink must fail) and in the dark look, the third
   ink included (the third ink as it was to 1.25.0, 0.38 of the ink, must
   fail, and so must figures left in the third ink in a chosen choice); the
-  state line of a running glass in each of the nine sands and a deep colour
+  state line of a running glass in each of the nineteen sands and a deep colour
   of one's own, in both looks (in four fifths of the glow, as to 1.25.0,
   Lapis, Red Garnet and the deep colour must fail); MORE, with the system
   asking for more contrast (`prefers-contrast: more`, emulated): the second
@@ -1584,8 +1616,8 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   the rule, and one whose fade does not know it, must fail); the glass's outline on white, from the screen's
   pixels along a line through the empty lower bulb, for the drawn glass and
   (software WebGL) the rendered one (without the light shading each must
-  fail); Moonstone and a very pale custom sand against the paper (the same
-  measure on a ground of the sand's own colour must fail); the Background
+  fail); Moonstone, White (from 1.27.0) and a very pale custom sand against the paper,
+  the bed at least 1.3 : 1 (the same measure on a ground of the sand's own colour must fail); the Background
   row and the dial sheet at 393 x 852 and 320 x 568; the Zen button's name
   and icon, not pressed, and in Zen the same button pressed and "Leave Zen"
   (an app that leaves its name alone must fail); and the double-click of a
@@ -1695,17 +1727,67 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   (`--only CHOICES,TUNE,...` for parts).
   `app-look` covers the sand and the frame's finish chosen apart (release
   1.14.0): with nothing saved the glass and the page exactly as they were,
-  the renderer's own bundle; each of the nine sands tapped in Tune over the
-  caps the frame had, and each of the six finishes under one sand (hidden
-  while the frame is off); one of the six over its own caps the bundle,
+  the renderer's own bundle; each of the nineteen sands tapped in Tune over the
+  caps the frame had, and each of the six finishes and the ten awareness
+  frames under one sand (hidden while the frame is off); the second groups of
+  the sands and the frames folded under one row each, out of the Tab order,
+  opened by a key or a tap and held open while one of them is in use (FOLD,
+  release 1.27.0); one of the six over its own caps the bundle,
   picture for picture; Custom with no colour made (a sea green, the well
   shown), a colour let go in the well kept as asked and used clamped, the
   well showing the colour used; a colour dragged (the table once a frame,
   nothing drawn or saved until it is let go); the chip, with and without a
-  custom sand; `Hourglass.setTheme` as the material of old; reloads; and at
-  320 px four sands and three finishes a row; ACCENT (release 1.20.1): each
-  of the nine and a custom sand chosen in Tune, in both looks, puts its own
-  accent on the selected pill and the Start button, no two of the ten within
+  custom sand, and through the awareness sands alone with one of them in the
+  glass; the two groups of sands under their headings, one stop for `Tab` and
+  one run for the arrow keys (GROUPS); the awareness themes (release
+  1.27.0): the line of cards and its words, each theme in one tap, one save
+  and one cross-fade, None, a sand or a frame changed by hand, a
+  colour dragged in the well and `Hourglass.setTheme`, each of which ends the
+  theme and brings None into view on the line (a copy that leaves the line
+  where it was must fail), the keys, a
+  reload whose first frames wear the theme already, the reset link (THEMES);
+  This month under a set date, open and closed over a change of day, in months
+  with one theme, several and none, and the cards' words, marks and order right
+  when Tune was left open under None over a change of day (a copy that looks at
+  the day only under This month must fail), a theme's own card kept in view as
+  another month's order moves it (a copy that leaves the line must fail), and
+  the keyboard's focus still on it (Lung cancer from October to November; a
+  copy that does not give the focus back leaves it on the page's body and must
+  fail) (MONTH); a glass in the middle of
+  its run, through a reload, with Reduce Motion too (RUNNING); a rest between
+  two rounds, a paused glass closed and opened again on another day, another
+  duration, and the app's return by the store app's shell (`shell.cameBack`),
+  `visibilitychange` and `pageshow`, each read in the tick of its call (BACK,
+  `--only back`, and with `--only running` too; a control for each); the
+  ten themes' names at the top at 667 x 375, 844 x 390 with 47 px at each
+  side and 640 x 400, and at 320, 360 and 375 px upright with the real-motion
+  button and without: each whole in its pill on two lines at most, clear of
+  the button beside it, the pill 44 px wide or more, the buttons no further
+  along than the widest sand's name puts them (PILL, `--only pill`; a style
+  sheet that lets the pill shrink under its words must fail, and one without
+  the longest name's own rule); with a mouse the line of cards has a bar of
+  its own that draws it along and chooses nothing, a phone has none and gives
+  it no room, and the keyboard's ring round a row that folds is whole inside
+  the sheet (BAR, `--only bar`, in a browser of its own that shows scroll
+  bars; a control for each); in the light look White's Play button, chosen
+  duration and pressed Custom have an edge of 1.6 to 2.2 : 1 on the bar, a
+  ring over the shading every sand's have, clear in the dark look, that comes
+  in and goes with the fade between the looks, and the other eighteen sands
+  have none (EDGE, `--only edge`; a style sheet without the ring must fail,
+  one whose ring is there at once when the fade begins, and one whose pills
+  come to it in a time of their own; in a browser that does not know
+  `color-mix`, given as a style sheet with the function misspelt, Play and the
+  chosen duration keep their shading and have the ring in its plain colour,
+  where a sheet with the mix alone loses the whole shadow and must fail; and
+  Set in the Custom sheet, "Use this shape" and the sand engine's "Try again"
+  have the ring too, an edge of 1.6 : 1 or more on their sheets, clear in the
+  dark look and absent with Moonstone, where a sheet with the ring on the bar
+  only must fail); and a save with a theme
+  opened by release 1.26.1 and back, and by way of the store app's shell
+  (SAVES); `Hourglass.setTheme` as the material of old; reloads; and at
+  320 px four sands and three finishes a row in both their groups; ACCENT (release 1.20.1): each
+  of the nineteen and a custom sand chosen in Tune, in both looks, puts its own
+  accent on the selected pill and the Start button, no two of the twenty within
   10 (CIEDE2000; a style sheet with 1.20.0's gold for the black sand must
   fail), with pictures of the bottom bar for each under `HOURGLASS_SHOTS`;
   FADESAND: from the dark look to the light, the first frame of the fade
@@ -1829,8 +1911,10 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   is the control's, each control of a sheet brought to the middle of its
   tab first. The bars, also with the tilt button shown; Tune's four tabs
   with the breathing pattern's row, the ambience's level and its fade
-  shown (the version line, a button, among them); the Custom sheet's Close,
-  arrows and Set (its three steppers are
+  shown, and the awareness sands and frames unfolded (the version line, a
+  button, among them; from release 1.27.0 a run that misses those twenty, or a
+  style sheet that draws an awareness sand 40 px high, must fail); the Custom sheet's
+  Close, arrows and Set (its three steppers are
   left to the Custom sheet's own checks); the Patterns sheet. ENGINE: the
   sand engine's view, opened by the version line with three failed starts
   saved: its Close, "Try again" and "Copy the report" (without "Touch

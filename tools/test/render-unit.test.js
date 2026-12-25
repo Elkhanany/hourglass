@@ -901,7 +901,7 @@ function fallContrast(PP, sand, light) {
 test('the light look\'s falling grains stand out of the page: the most visible pixel of a grain in the air at least 2.5 : 1 for the pale sands, Sahara not below 19c84db, in both lights', function () {
   var B = piecesAt(SOFT_BASE), pale = ['moonstone', 'seaglass', { h: 45, s: 0.2, l: 0.97 }], out = [], ctl = [];
   ['soft', 'sunlit'].forEach(function (light) {
-    pale.forEach(function (sd) {
+    pale.concat(['white']).forEach(function (sd) {                       // (White is newer than the control's trees: #79)
       var q = fallContrast(P, sd, light), nm = typeof sd === 'object' ? 'pale 45/0.2/0.97' : sd;
       ok(q >= 2.5, light + ', ' + nm + ': ' + q.toFixed(2) + ' : 1');
       out.push(light + ' ' + nm + ' ' + q.toFixed(2));
@@ -939,6 +939,27 @@ test('the sunlit sand\'s lit side is lit in colour: in the light look Sahara\'s 
   ok(sun.C >= 1.2 * soft.C && sun.L > soft.L, 'lit flank C ' + sun.C.toFixed(3) + ' L ' + sun.L.toFixed(3) + ', Soft C ' + soft.C.toFixed(3) + ' L ' + soft.L.toFixed(3));
   ok(first.C < 1.2 * soft.C, 'control: as first built (' + FIRST_BUILT + ', lit by a roll toward white) the lit flank\'s C ' + first.C.toFixed(3) + ' passed');
   return 'C ' + sun.C.toFixed(3) + ' (Soft ' + soft.C.toFixed(3) + ', x ' + (sun.C / soft.C).toFixed(2) + '), L ' + sun.L.toFixed(3) + ' (' + soft.L.toFixed(3) + '); control: as first built C x ' + (first.C / soft.C).toFixed(2);
+});
+
+/** The lit flank of a sand on the symmetric heap, in the light look under Sunlit, against the page behind it (as in fallContrast). */
+function litOffPage(sand, paper) {
+  var r = realRenderer(P, heapGlass());
+  r.setLook({ sand: sand }); r.setPaper(true); r.setSandLight('sunlit');
+  if (paper !== undefined) { r.theme = Object.assign({}, r.theme, { sun: Object.assign({}, r.theme.sun, { paper: paper }) }); r.setSandLight('soft'); r.setSandLight('sunlit'); }
+  r.drawSand(); r.drawSand();
+  var v = litFlank(r), y = 0.2126 * lin(v[0]) + 0.7152 * lin(v[1]) + 0.0722 * lin(v[2]), bg = 0.2126 * lin(247) + 0.7152 * lin(242) + 0.0722 * lin(234);
+  return (Math.max(y, bg) + 0.05) / (Math.min(y, bg) + 0.05);
+}
+test('the pale sands stand off the page: in the light look under Sunlit the lit flank of White and of Moonstone at least 1.45 : 1 against the page behind the glass', function () {
+  var out = ['white', 'moonstone'].map(function (sd) {
+    var q = litOffPage(sd);
+    ok(q >= 1.45, sd + ': ' + q.toFixed(3) + ' : 1');
+    return sd + ' ' + q.toFixed(3);
+  });
+  var was = litOffPage('white', 0.80), same = litOffPage('white', P.SANDS.white.sun.paper);
+  ok(was < 1.45, 'control: White with its key dimmed to 0.80 only passed: ' + was.toFixed(2));
+  ok(same === litOffPage('white'), 'the control\'s copy of White, given its own number, is not drawn as White');
+  return out.join(', ') + '; control: White\'s key dimmed to 0.80 only ' + was.toFixed(2);
 });
 
 test('the sunlit sand\'s surface is smoothed: under the shaded flank the level does not stripe from column to column', function () {

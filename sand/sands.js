@@ -359,24 +359,358 @@
       glow: [188, 150, 228],
       ui: { accent: '#c9afe6', accentInk: '#140d1e', glow: '188, 150, 228', glowA: 0.17, orb: ['#cdb2ea', '#9670c4', '#4d3273'] },
       sun: { key: 1, paper: 1.05, lift: 0.01, glints: 0.10, mica: 0.955 }
+    },
+    // ---- the awareness sands: ten plain colours, each named by its colour (AWARE_ORDER, below) ----
+    pink: {
+      id: 'pink', name: 'Pink',
+      sand: {
+        h: 333, s: 0.62, l: 0.70, dh: 6, dl: 0.07,
+        dark: { p: 0.05, h: 326, s: 0.56, l: 0.49 },
+        alt: { p: 0.12, h: 342, s: 0.60, l: 0.72 },
+        mica: { p: 0.05, h: 340, s: 0.40, l: 0.94 }
+      },
+      // layered: a deeper pink of the same hue
+      sand2: {
+        h: 330, s: 0.56, l: 0.50, dh: 6, dl: 0.06,
+        dark: { p: 0.05, h: 324, s: 0.50, l: 0.36 },
+        alt: { p: 0.12, h: 336, s: 0.62, l: 0.57 },
+        mica: { p: 0.05, h: 340, s: 0.40, l: 0.89 }
+      },
+      glint: [255, 232, 242],
+      light: {
+        rim: [3, 1], aoMax: 8, gloss: 0.14, glossBoost: 4, hl: 0.9, tint: [255, 250, 252],
+        bloom: 0.5, bloomColor: [255, 182, 216],
+        emit: { mica: 0.10, gloss: 0.02, rim: 0.05, haze: 0.006 }, backlight: 0.045
+      },
+      glass: { tint: [255, 224, 238], smoke: 0.08 },
+      glow: [240, 140, 188],
+      ui: { accent: '#f98fcb', accentInk: '#1d0a14', glow: '240, 140, 188', glowA: 0.17, orb: ['#f8bcd8', '#ea76ae', '#a93f77'] },
+      sun: { key: 1, paper: 1, lift: 0, glints: 0.10, mica: 0.955 }
+    },
+    // Yellower and fuller than Sahara Quartz, with no iron stain in it.
+    gold: {
+      id: 'gold', name: 'Gold',
+      sand: {
+        h: 46, s: 0.78, l: 0.49, dh: 5, dl: 0.07,
+        dark: { p: 0.05, h: 38, s: 0.74, l: 0.35 },
+        alt: { p: 0.12, h: 42, s: 0.84, l: 0.47 },
+        mica: { p: 0.06, h: 52, s: 0.70, l: 0.86 }
+      },
+      // layered: pale champagne
+      sand2: {
+        h: 48, s: 0.46, l: 0.76, dh: 6, dl: 0.06,
+        dark: { p: 0.05, h: 42, s: 0.40, l: 0.61 },
+        alt: { p: 0.12, h: 52, s: 0.52, l: 0.80 },
+        mica: { p: 0.05, h: 54, s: 0.50, l: 0.90 }
+      },
+      glint: [255, 248, 214],
+      light: {
+        rim: [3, 1], aoMax: 8, gloss: 0.16, glossBoost: 5, hl: 0.9, tint: [255, 252, 238],
+        bloom: 0.5, bloomColor: [255, 226, 130],
+        emit: { mica: 0.12, gloss: 0.02, rim: 0.05, haze: 0.006 }, backlight: 0.045
+      },
+      glass: { tint: [255, 246, 216], smoke: 0.08 },
+      glow: [250, 204, 72],
+      ui: { accent: '#f7ce3e', accentInk: '#1b1505', glow: '250, 204, 72', glowA: 0.18, orb: ['#f8dc72', '#dcaa1c', '#8c6610'] },
+      sun: { key: 1, paper: 0.92, lift: 0, glints: 0.10, mica: 0.955 }
+    },
+    // Deeper and stronger than Sea Glass.
+    teal: {
+      id: 'teal', name: 'Teal',
+      sand: {
+        h: 179, s: 0.72, l: 0.36, dh: 6, dl: 0.065,
+        dark: { p: 0.06, h: 188, s: 0.66, l: 0.24 },
+        alt: { p: 0.12, h: 173, s: 0.70, l: 0.43 },
+        mica: { p: 0.05, h: 176, s: 0.50, l: 0.86 }
+      },
+      // layered: the same teal, paler
+      sand2: {
+        h: 174, s: 0.36, l: 0.60, dh: 6, dl: 0.06,
+        dark: { p: 0.06, h: 180, s: 0.34, l: 0.46 },
+        alt: { p: 0.12, h: 168, s: 0.40, l: 0.67 },
+        mica: { p: 0.05, h: 176, s: 0.40, l: 0.90 }
+      },
+      glint: [224, 255, 251],
+      light: {
+        rim: [4, 2], aoMax: 7, gloss: 0.17, glossBoost: 6, hl: 0.95, tint: [244, 255, 253],
+        bloom: 0.55, bloomColor: [150, 240, 232],
+        emit: { mica: 0.14, gloss: 0.025, rim: 0.07, haze: 0.007 }, backlight: 0.05
+      },
+      glass: { tint: [216, 250, 246], smoke: 0.09 },
+      glow: [106, 214, 204],
+      ui: { accent: '#4ae4da', accentInk: '#061a18', glow: '106, 214, 204', glowA: 0.17, orb: ['#4fc9c1', '#15918c', '#0a4a4c'] },
+      sun: { key: 1, paper: 1.03, lift: 0.01, glints: 0.095, mica: 0.958 }
+    },
+    lightblue: {
+      id: 'lightblue', name: 'Light Blue',
+      sand: {
+        h: 203, s: 0.62, l: 0.70, dh: 6, dl: 0.07,
+        dark: { p: 0.05, h: 210, s: 0.52, l: 0.51 },
+        alt: { p: 0.12, h: 196, s: 0.60, l: 0.72 },
+        mica: { p: 0.05, h: 204, s: 0.40, l: 0.95 }
+      },
+      // layered: the sky higher up
+      sand2: {
+        h: 211, s: 0.52, l: 0.53, dh: 6, dl: 0.06,
+        dark: { p: 0.05, h: 216, s: 0.46, l: 0.39 },
+        alt: { p: 0.12, h: 206, s: 0.56, l: 0.60 },
+        mica: { p: 0.05, h: 204, s: 0.36, l: 0.91 }
+      },
+      glint: [232, 246, 255],
+      light: {
+        rim: [3, 1], aoMax: 8, gloss: 0.14, glossBoost: 4, hl: 0.9, tint: [250, 253, 255],
+        bloom: 0.5, bloomColor: [176, 224, 255],
+        emit: { mica: 0.10, gloss: 0.02, rim: 0.05, haze: 0.006 }, backlight: 0.045
+      },
+      glass: { tint: [220, 241, 255], smoke: 0.08 },
+      glow: [124, 200, 244],
+      ui: { accent: '#7ed0f7', accentInk: '#07151d', glow: '124, 200, 244', glowA: 0.17, orb: ['#c4e6f9', '#74bbe6', '#3a7fae'] },
+      sun: { key: 1, paper: 0.86, lift: 0, glints: 0.10, mica: 0.955 }
+    },
+    // Clear and bright where Olivine is dusky.
+    limegreen: {
+      id: 'limegreen', name: 'Lime Green',
+      sand: {
+        h: 87, s: 0.68, l: 0.48, dh: 7, dl: 0.07,
+        dark: { p: 0.05, h: 96, s: 0.58, l: 0.33 },
+        alt: { p: 0.12, h: 78, s: 0.72, l: 0.54 },
+        mica: { p: 0.05, h: 82, s: 0.56, l: 0.87 }
+      },
+      // layered: the pale green inside a lime
+      sand2: {
+        h: 80, s: 0.44, l: 0.74, dh: 7, dl: 0.06,
+        dark: { p: 0.05, h: 86, s: 0.38, l: 0.59 },
+        alt: { p: 0.12, h: 74, s: 0.48, l: 0.79 },
+        mica: { p: 0.05, h: 80, s: 0.46, l: 0.90 }
+      },
+      glint: [244, 255, 224],
+      light: {
+        rim: [3, 1], aoMax: 8, gloss: 0.15, glossBoost: 5, hl: 0.9, tint: [252, 255, 244],
+        bloom: 0.5, bloomColor: [212, 250, 150],
+        emit: { mica: 0.11, gloss: 0.02, rim: 0.05, haze: 0.006 }, backlight: 0.045
+      },
+      glass: { tint: [238, 252, 216], smoke: 0.08 },
+      glow: [166, 226, 84],
+      ui: { accent: '#a4e84c', accentInk: '#101a05', glow: '166, 226, 84', glowA: 0.17, orb: ['#c2ea84', '#82c22c', '#4a7718'] },
+      sun: { key: 1, paper: 0.88, lift: 0, glints: 0.10, mica: 0.955 }
+    },
+    // Blue through and through: Lapis Lazuli leans to violet and carries gold, this one neither.
+    darkblue: {
+      id: 'darkblue', name: 'Dark Blue',
+      sand: {
+        h: 217, s: 0.86, l: 0.265, dh: 6, dl: 0.06,
+        dark: { p: 0.09, h: 220, s: 0.84, l: 0.19 },
+        alt: { p: 0.12, h: 213, s: 0.78, l: 0.34 },
+        mica: { p: 0.05, h: 206, s: 0.70, l: 0.78 }
+      },
+      // layered: the same blue in the light
+      sand2: {
+        h: 211, s: 0.46, l: 0.56, dh: 6, dl: 0.06,
+        dark: { p: 0.08, h: 216, s: 0.44, l: 0.42 },
+        alt: { p: 0.12, h: 206, s: 0.50, l: 0.63 },
+        mica: { p: 0.05, h: 206, s: 0.40, l: 0.90 }
+      },
+      glint: [214, 234, 255],
+      // a dark sand, lit as Lapis Lazuli is
+      light: {
+        rim: [8, 4], aoMax: 6, gloss: 0.18, glossBoost: 8, hl: 1.05, tint: [228, 240, 255],
+        bloom: 0.65, bloomColor: [130, 176, 255],
+        emit: { mica: 0.22, gloss: 0.03, rim: 0.14, haze: 0.008 }, backlight: 0.07
+      },
+      glass: { tint: [216, 232, 255], smoke: 0.16 },
+      glow: [66, 146, 246],
+      ui: { accent: '#36a0ff', accentInk: '#040a14', glow: '66, 146, 246', glowA: 0.16, orb: ['#2f74cc', '#123f86', '#071c42'] },
+      sun: { key: 1, paper: 1.32, lift: 0.10, glints: 0.06, mica: 0.98 }
+    },
+    // A pearl: whiter than Moonstone, and warm where that shimmers blue.
+    white: {
+      id: 'white', name: 'White',
+      sand: {
+        h: 34, s: 0.14, l: 0.875, dh: 8, dl: 0.03,
+        dark: { p: 0.03, h: 28, s: 0.14, l: 0.78 },
+        alt: { p: 0.12, h: 12, s: 0.34, l: 0.87 },       // the blush of a pearl
+        mica: { p: 0.06, h: 40, s: 0.20, l: 0.98 }
+      },
+      // layered: mother of pearl, a warm grey rose
+      sand2: {
+        h: 16, s: 0.13, l: 0.68, dh: 8, dl: 0.05,
+        dark: { p: 0.05, h: 14, s: 0.12, l: 0.54 },
+        alt: { p: 0.12, h: 24, s: 0.20, l: 0.75 },
+        mica: { p: 0.06, h: 36, s: 0.20, l: 0.96 }
+      },
+      glint: [255, 253, 248],
+      light: {
+        rim: [2, 1], aoMax: 8, gloss: 0.14, glossBoost: 3, hl: 0.9, tint: [255, 254, 250],
+        bloom: 0.5, bloomColor: [255, 246, 232],
+        emit: { mica: 0.10, gloss: 0.02, rim: 0.05, haze: 0.006 }, backlight: 0.045
+      },
+      glass: { tint: [250, 244, 236], smoke: 0.06 },
+      glow: [240, 228, 210],
+      ui: { accent: '#e9e2d6', accentInk: '#17140f', glow: '240, 228, 210', glowA: 0.17, orb: ['#ffffff', '#ece6dd', '#b3a99d'] },
+      sun: { key: 1, paper: 0.70, lift: 0, glints: 0.10, mica: 0.955 }
+    },
+    // Deeper and redder than Amethyst.
+    purple: {
+      id: 'purple', name: 'Purple',
+      sand: {
+        h: 277, s: 0.62, l: 0.42, dh: 7, dl: 0.065,
+        dark: { p: 0.07, h: 272, s: 0.56, l: 0.28 },
+        alt: { p: 0.12, h: 288, s: 0.62, l: 0.52 },
+        mica: { p: 0.05, h: 286, s: 0.45, l: 0.88 }
+      },
+      // layered: orchid
+      sand2: {
+        h: 288, s: 0.36, l: 0.66, dh: 7, dl: 0.06,
+        dark: { p: 0.06, h: 282, s: 0.32, l: 0.52 },
+        alt: { p: 0.12, h: 294, s: 0.42, l: 0.73 },
+        mica: { p: 0.05, h: 290, s: 0.34, l: 0.92 }
+      },
+      glint: [250, 232, 255],
+      light: {
+        rim: [5, 2], aoMax: 7, gloss: 0.18, glossBoost: 7, hl: 0.98, tint: [252, 244, 255],
+        bloom: 0.62, bloomColor: [222, 176, 255],
+        emit: { mica: 0.18, gloss: 0.028, rim: 0.09, haze: 0.007 }, backlight: 0.06
+      },
+      glass: { tint: [241, 224, 255], smoke: 0.10 },
+      glow: [184, 118, 240],
+      ui: { accent: '#bd86f7', accentInk: '#0f0618', glow: '184, 118, 240', glowA: 0.17, orb: ['#b46ee0', '#7a2fae', '#3b1459'] },
+      sun: { key: 1, paper: 1.17, lift: 0.05, glints: 0.08, mica: 0.967 }
+    },
+    // Steel: cool and glossy, with dark facets and bright ones, so that it is a sand and not dust.
+    grey: {
+      id: 'grey', name: 'Grey',
+      sand: {
+        h: 205, s: 0.04, l: 0.53, dh: 10, dl: 0.075,
+        dark: { p: 0.10, h: 210, s: 0.06, l: 0.30 },
+        alt: { p: 0.13, h: 200, s: 0.05, l: 0.68 },
+        mica: { p: 0.07, h: 200, s: 0.10, l: 0.97 }
+      },
+      // layered: graphite
+      sand2: {
+        h: 210, s: 0.05, l: 0.32, dh: 10, dl: 0.055,
+        dark: { p: 0.08, h: 214, s: 0.06, l: 0.21 },
+        alt: { p: 0.12, h: 204, s: 0.05, l: 0.42 },
+        mica: { p: 0.06, h: 200, s: 0.10, l: 0.92 }
+      },
+      glint: [246, 251, 255],
+      light: {
+        rim: [5, 2], aoMax: 8, gloss: 0.22, glossBoost: 7, hl: 0.95, tint: [250, 253, 255],
+        bloom: 0.5, bloomColor: [224, 232, 238],
+        emit: { mica: 0.16, gloss: 0.03, rim: 0.07, haze: 0.006 }, backlight: 0.05
+      },
+      glass: { tint: [232, 238, 242], smoke: 0.11 },
+      glow: [182, 192, 198],
+      ui: { accent: '#bcbfba', accentInk: '#111311', glow: '182, 192, 198', glowA: 0.15, orb: ['#b9bdc0', '#7f8488', '#3e4245'] },
+      sun: { key: 1, paper: 1, lift: 0, glints: 0.10, mica: 0.96 }
+    },
+    // Jet: black without Volcanic Black's violet and gold. What shows it in the dark is light, not
+    // colour: a strong rim, white facets, and a pale glow behind the glass.
+    black: {
+      id: 'black', name: 'Black',
+      sand: {
+        h: 220, s: 0.02, l: 0.222, dh: 12, dl: 0.045,
+        dark: { p: 0.12, h: 220, s: 0.03, l: 0.11 },
+        alt: { p: 0.09, h: 214, s: 0.05, l: 0.31 },
+        mica: { p: 0.04, h: 210, s: 0.12, l: 0.86 }
+      },
+      // layered: bands of white quartz
+      sand2: {
+        h: 36, s: 0.05, l: 0.62, dh: 10, dl: 0.06,
+        dark: { p: 0.08, h: 30, s: 0.05, l: 0.46 },
+        alt: { p: 0.12, h: 40, s: 0.07, l: 0.70 },
+        mica: { p: 0.05, h: 210, s: 0.10, l: 0.95 }
+      },
+      glint: [255, 255, 255],
+      light: {
+        rim: [11, 5], aoMax: 5, gloss: 0.20, glossBoost: 11, hl: 1.05, tint: [244, 246, 250],
+        bloom: 0.80, bloomColor: [232, 232, 232],
+        emit: { mica: 0.26, gloss: 0.03, rim: 0.18, haze: 0.008 }, backlight: 0.08
+      },
+      glass: { tint: [226, 226, 226], smoke: 0.26 },
+      glow: [206, 200, 192],
+      ui: { accent: '#a39a90', accentInk: '#0c0b0a', glow: '206, 200, 192', glowA: 0.14, orb: ['#4b4a48', '#191817', '#050505'] },
+      sun: { key: 1, paper: 1.30, lift: 0.09, glints: 0.05, mica: 0.985 }
     }
   };
-  var SAND_ORDER = ['sahara', 'volcanic', 'moonstone', 'lapis', 'rosequartz', 'seaglass', 'garnet', 'olivine', 'amethyst'];
+  // The order Tune shows them in, in two groups: the nine, and the awareness sands (AWARE_ORDER).
+  // The name at the top of the screen steps through the group of the sand in the glass, not
+  // through all of them (app.js, "Custom" being of the nine's group).
+  var AWARE_ORDER = ['pink', 'gold', 'teal', 'lightblue', 'limegreen', 'darkblue', 'white', 'purple', 'grey', 'black'];
+  var SAND_ORDER = ['sahara', 'volcanic', 'moonstone', 'lapis', 'rosequartz', 'seaglass', 'garnet', 'olivine', 'amethyst'].concat(AWARE_ORDER);
 
   /*
-   * The frame's finishes: the caps of the six themes, named by what they are
-   * made of, so the frame can be chosen apart from the sand. `theme` is the
-   * theme whose caps it is (what Renderer.setLook takes as `material`).
+   * The frame's finishes: what the caps and posts are made of, chosen apart
+   * from the sand. `theme` is the theme whose wood or metal it is (what
+   * Renderer.setLook takes as `material`) and `cap` what the frame is drawn
+   * with: for the six the theme's own caps, the same objects.
+   *
+   * The ten awareness finishes (#80) are one of those woods or metals with a
+   * band inlaid in it: the caps' three tones and `band`, one more colour. The
+   * band is the body of its sand's swatch (SANDS[...].ui.orb[1]), so the frame
+   * matches the sand of that name, and the material the one it stands out on:
+   * the light colours and grey in walnut, dark blue and black in silver, purple
+   * in gold, teal in the copper that is its opposite. The name is the colour's.
    */
+  function inlaid(id, name, theme, band) {
+    var c = THEMES[theme].cap;
+    return { id: id, name: name, theme: theme, cap: { kind: c.kind, hi: c.hi, mid: c.mid, lo: c.lo, band: band } };
+  }
   var FINISHES = {
-    walnut: { id: 'walnut', name: 'Walnut', theme: 'sahara' },
-    brass: { id: 'brass', name: 'Brass', theme: 'volcanic' },
-    silver: { id: 'silver', name: 'Silver', theme: 'moonstone' },
-    gold: { id: 'gold', name: 'Gold', theme: 'lapis' },
-    copper: { id: 'copper', name: 'Copper', theme: 'rosequartz' },
-    driftwood: { id: 'driftwood', name: 'Driftwood', theme: 'seaglass' }
+    walnut: { id: 'walnut', name: 'Walnut', theme: 'sahara', cap: THEMES.sahara.cap },
+    brass: { id: 'brass', name: 'Brass', theme: 'volcanic', cap: THEMES.volcanic.cap },
+    silver: { id: 'silver', name: 'Silver', theme: 'moonstone', cap: THEMES.moonstone.cap },
+    gold: { id: 'gold', name: 'Gold', theme: 'lapis', cap: THEMES.lapis.cap },
+    copper: { id: 'copper', name: 'Copper', theme: 'rosequartz', cap: THEMES.rosequartz.cap },
+    driftwood: { id: 'driftwood', name: 'Driftwood', theme: 'seaglass', cap: THEMES.seaglass.cap },
+    pinkband: inlaid('pinkband', 'Pink', 'sahara', [234, 118, 174]),
+    goldband: inlaid('goldband', 'Gold', 'sahara', [220, 170, 28]),
+    tealband: inlaid('tealband', 'Teal', 'rosequartz', [21, 145, 140]),
+    lightblueband: inlaid('lightblueband', 'Light Blue', 'sahara', [116, 187, 230]),
+    limegreenband: inlaid('limegreenband', 'Lime Green', 'sahara', [130, 194, 44]),
+    darkblueband: inlaid('darkblueband', 'Dark Blue', 'moonstone', [18, 63, 134]),
+    whiteband: inlaid('whiteband', 'White', 'sahara', [236, 230, 221]),
+    purpleband: inlaid('purpleband', 'Purple', 'lapis', [122, 47, 174]),
+    greyband: inlaid('greyband', 'Grey', 'sahara', [127, 132, 136]),
+    blackband: inlaid('blackband', 'Black', 'moonstone', [25, 24, 23])
   };
-  var FINISH_ORDER = ['walnut', 'brass', 'silver', 'gold', 'copper', 'driftwood'];
+  // The order Tune shows them in, in two groups: the six, and the awareness finishes in the order
+  // of their sands (AWARE_ORDER). The six come first: finishOf stops at the first of a theme.
+  var AWARE_FINISHES = AWARE_ORDER.map(function (id) { return id + 'band'; });
+  var FINISH_ORDER = ['walnut', 'brass', 'silver', 'gold', 'copper', 'driftwood'].concat(AWARE_FINISHES);
+  /*
+   * The awareness themes (docs/design/themes.md): the colours by which ten cancers are known, each
+   * a sand and the frame of the same colour, with the month it is known by. `name` is the cancer in
+   * plain words; its colour in words is its sand's name, its month MONTHS[month - 1], and the three
+   * are shown together, so that no theme is told by its colour alone. The order is AWARE_ORDER's.
+   */
+  var AWARENESS = {
+    breast: { id: 'breast', name: 'Breast cancer', sand: 'pink', finish: 'pinkband', month: 10 },
+    childhood: { id: 'childhood', name: 'Childhood cancer', sand: 'gold', finish: 'goldband', month: 9 },
+    ovarian: { id: 'ovarian', name: 'Ovarian cancer', sand: 'teal', finish: 'tealband', month: 9 },
+    prostate: { id: 'prostate', name: 'Prostate cancer', sand: 'lightblue', finish: 'lightblueband', month: 9 },
+    lymphoma: { id: 'lymphoma', name: 'Lymphoma', sand: 'limegreen', finish: 'limegreenband', month: 9 },
+    colorectal: { id: 'colorectal', name: 'Colorectal cancer', sand: 'darkblue', finish: 'darkblueband', month: 3 },
+    lung: { id: 'lung', name: 'Lung cancer', sand: 'white', finish: 'whiteband', month: 11 },
+    pancreatic: { id: 'pancreatic', name: 'Pancreatic cancer', sand: 'purple', finish: 'purpleband', month: 11 },
+    brain: { id: 'brain', name: 'Brain cancer', sand: 'grey', finish: 'greyband', month: 5 },
+    melanoma: { id: 'melanoma', name: 'Melanoma and skin cancer', sand: 'black', finish: 'blackband', month: 5 }
+  };
+  var AWARENESS_ORDER = ['breast', 'childhood', 'ovarian', 'prostate', 'lymphoma', 'colorectal', 'lung', 'pancreatic', 'brain', 'melanoma'];
+  var MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  /** The themes of the month of `date`, by the device's own calendar, in the order above: [] in a month without one. */
+  function awarenessIn(date) {
+    var m = date.getMonth() + 1;
+    return AWARENESS_ORDER.filter(function (id) { return AWARENESS[id].month === m; });
+  }
+  /**
+   * The theme of the day ("This month"): the month's one, or, where a month has several, one a day in
+   * turn from the first of the month (in September the 1st is childhood's, the 2nd ovarian's, the 3rd
+   * prostate's, the 4th lymphoma's, the 5th childhood's again). '' in a month without one.
+   */
+  function awarenessOn(date) {
+    var ids = awarenessIn(date);
+    return ids.length ? ids[(date.getDate() - 1) % ids.length] : '';
+  }
   /** The finish a theme's own caps are: finishOf('lapis') is 'gold'. Null for what is no theme. */
   function finishOf(themeId) {
     for (var i = 0; i < FINISH_ORDER.length; i++) if (FINISHES[FINISH_ORDER[i]].theme === themeId) return FINISH_ORDER[i];
@@ -665,7 +999,9 @@
 
 
   _.hash01 = hash01; _.hsl = hsl; _.rgba = rgba; _.mix = mix; P.finishOf = finishOf; P.THEMES = THEMES;
-  P.SANDS = SANDS; P.SAND_ORDER = SAND_ORDER; P.FINISHES = FINISHES; P.FINISH_ORDER = FINISH_ORDER;
+  P.SANDS = SANDS; P.SAND_ORDER = SAND_ORDER; P.AWARE_ORDER = AWARE_ORDER; P.FINISHES = FINISHES; P.FINISH_ORDER = FINISH_ORDER;
+  P.AWARE_FINISHES = AWARE_FINISHES;
+  P.AWARENESS = AWARENESS; P.AWARENESS_ORDER = AWARENESS_ORDER; P.MONTHS = MONTHS; P.awarenessIn = awarenessIn; P.awarenessOn = awarenessOn;
   P.customSand = customSand; P.KEY_LIGHT = KEY_LIGHT; P.SUNLIT = SUNLIT;
   _.loaded = 'sand/sands.js';
 })(typeof window !== 'undefined' ? window : globalThis);

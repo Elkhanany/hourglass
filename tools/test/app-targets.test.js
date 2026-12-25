@@ -15,7 +15,7 @@
  *             quick pills, Patterns and Custom, the action row; the top bar with the tilt
  *             button shown; and the bars at 390 x 600, where a pill is drawn 34 px high
  *   TUNE      every control of Tune's four tabs, each brought to the middle of its tab: the tabs
- *             and Close, the swatches, the choices, the switches' rows, the sliders, the quick
+ *             and Close, the swatches (the awareness sands and frames unfolded), the choices, the switches' rows, the sliders, the quick
  *             durations, the version line (a button), the reset link (the breathing pace on, an
  *             ambience chosen and fading out: their rows show)
  *   DIAL      the Custom sheet: Close, the dial's four arrows, Set (its three steppers of rest,
@@ -47,7 +47,9 @@
  *             the top buttons, each Close, the dial's arrows, the version line, the reset link
  *             and the two short sliders are under 44 px again, and the two clicks beside the
  *             pills choose nothing; ENGINE and HOW: without it each sheet's Close is under 44 px
- *             again, and only it
+ *             again, and only it;
+ *             TUNE: with the awareness sands and frames left folded too few controls are found, and
+ *             those sands drawn 40 px high are under 44 px, and only they
  *
  * No height is under 44 px, and no width but the six quick pills': six of 44 do not fit a 390 px
  * row with Custom beside them (the Patterns pill has a line of its own there).
@@ -101,9 +103,11 @@ function pageSide(a) {
     }
     return null;
   }
-  /** The control at the middle of what scrolls it (as near as its place allows). */
+  /** The control at the middle of what scrolls it (as near as its place allows), sideways first (the line of the awareness themes). */
   function show(el) {
     var sc = scrollerOf(el);
+    var line = el.closest('#themes'), a = line && el.getBoundingClientRect(), b = line && line.getBoundingClientRect();
+    if (line) line.scrollLeft += (a.left + a.width / 2) - (b.left + b.width / 2);
     if (!sc) return;
     var r = el.getBoundingClientRect(), s = sc.getBoundingClientRect();
     sc.scrollTop += (r.top + r.height / 2) - (s.top + s.height / 2);
@@ -213,7 +217,27 @@ async function opn(env, o) {
 }
 function all(t, scope) { return t.eval(function (scope) { return window.__targets.all(scope); }, scope); }
 
+var TABS = ['sand', 'glass', 'sound', 'time'], TUNE_LEAST = 120;   // (125 are met; the 20 awareness sands and frames missed, 105)
+
 /* ---- the four places ---------------------------------------------------------------------- */
+/** Tune's awareness sands and awareness frames, each group unfolded by its row (they come folded away, and what is not drawn is not measured). */
+async function unfold(t) {
+  for (var row of ['#aware-open', '#aware-frames-open']) {
+    await tune.tap(t, row);
+    await tune.rest(t);
+    if (!await t.eval(function (q) { return document.querySelector(q).getAttribute('aria-expanded') === 'true'; }, row)) throw new Error(row + ' did not unfold its group');
+  }
+}
+/** The controls of the named tabs of Tune, each once, with the tab it is met in first. */
+async function tuneAreas(t, tabs) {
+  var list = [], seen = {};
+  for (var tab of tabs) {
+    await tune.tap(t, '#tune-tabs [data-tab="' + tab + '"]');
+    await tune.rest(t);
+    (await all(t, '#sheet-settings')).forEach(function (x) { if (!seen[x.name]) { seen[x.name] = 1; x.tab = tab; list.push(x); } });
+  }
+  return list;
+}
 /** Every control of the app, each measured where it shows: { bars, tilt, tune, dial, patterns, errors }. */
 async function measured(env, o) {
   var t = await opn(env, o), m = {};
@@ -224,13 +248,8 @@ async function measured(env, o) {
     await t.eval(function () { document.getElementById('btn-motion').hidden = false; });
     m.tilt = (await all(t, '#hud-top')).filter(function (x) { return x.name !== '#readout'; });
     await t.eval(function () { document.getElementById('btn-motion').hidden = true; });
-    m.tune = [];
-    var seen = {};
-    for (var tab of ['sand', 'glass', 'sound', 'time']) {
-      await tune.tap(t, '#tune-tabs [data-tab="' + tab + '"]');
-      await tune.rest(t);
-      (await all(t, '#sheet-settings')).forEach(function (x) { if (!seen[x.name]) { seen[x.name] = 1; x.tab = tab; m.tune.push(x); } });
-    }
+    await unfold(t);
+    m.tune = await tuneAreas(t, TABS);
     await tune.close(t);
     await sleep(700);
     await t.page.tap('#pill-custom'); await sleep(1000);
@@ -279,7 +298,24 @@ async function areas(s, env, want) {
     var sc = wrong(await barsAt(env, [390, 600], [untargeted(env)])).filter(function (x) { return /pill|quick/.test(x.name); });
     s.check('... and without "Touch targets" its eight pills are ' + (sc[0] ? sc[0].h : '?') + ' px high to a tap (control)', sc.length === 8 && sp.length === 6 && sp[0].box[1] < 38, sc.map(says).join('; '));
   }
-  if (want('TUNE')) judge(s, 'TUNE: every control of Tune\'s four tabs likewise, each brought to the middle of its tab', m.tune, 70);
+  if (want('TUNE')) {
+    var twenty = function (list) { return list.filter(function (x) { return /^#aware-(sands|frames) \[/.test(x.name); }); };
+    judge(s, 'TUNE: every control of Tune\'s four tabs likewise, each brought to the middle of its tab, the ' + twenty(m.tune).length + ' awareness sands and frames unfolded among them', m.tune, TUNE_LEAST,
+      '; the awareness sands and frames ' + least(twenty(m.tune), 'w') + ' x ' + least(twenty(m.tune), 'h') + ' at the least');
+    // the controls: left folded, the twenty are missed and the count says so; and an awareness sand drawn 40 px high is found
+    var fc = await opn(env, { routes: [routed(env, 'styles.css', function (src) { return src + '\n#aware-sands button { height: 40px; min-height: 0; overflow: hidden; }\n'; })] }), folded, small;
+    try {
+      await sleep(900);
+      folded = await tuneAreas(fc, TABS);
+      await unfold(fc);
+      small = await tuneAreas(fc, ['sand', 'glass']);
+    } finally { await fc.close(); }
+    s.check('... and with the two groups left folded the count falls short (control: ' + folded.length + ' controls, none of them an awareness sand or frame; ' + TUNE_LEAST + ' asked for)',
+      twenty(folded).length === 0 && twenty(m.tune).length === 20 && folded.length < TUNE_LEAST && wrong(folded).length === 0, 'missed: ' + twenty(m.tune).map(function (x) { return x.name; }).join(', '));
+    var low = wrong(small);
+    s.check('... and a style sheet that draws the awareness sands 40 px high is found out by those ten, and only they (control: ' + low.slice(0, 2).map(says).join(', ') + ', ...)',
+      low.length === 10 && low.every(function (x) { return /^#aware-sands \[sand=/.test(x.name) && x.h < MIN; }), low.map(says).join('; '));
+  }
   if (want('DIAL')) judge(s, 'DIAL: the Custom sheet\'s Close, the dial\'s four arrows and Set likewise', m.dial, 6);
   if (want('PATTERNS')) judge(s, 'PATTERNS: the Patterns sheet\'s Close, and every row\'s name and "?", likewise', m.patterns, 15);
   if (want('SHARED')) {

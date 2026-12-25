@@ -11,6 +11,23 @@ commit is tagged `v<version>` ("Releasing" in
 1.25.0 were made before that rule; the table at the end of this file gives
 the commit of each.
 
+## 1.27.0 (2026-12-25)
+
+- **Awareness themes.** Ten themes in the colours by which cancers are
+  known, in one line of cards at the top of Tune's Sand tab. One tap sets
+  the sand, the frame and the glow together, and the theme's name stands at
+  the top of the screen. It stays, in any month, until you choose another
+  card or change the sand or the frame yourself.
+- **This month**, a card in the same line, shows the theme of the present
+  month by your device's date. In a month with several they take turns, one
+  a day; in a month without one you have your own sand and frame. A running
+  glass keeps its look to its end.
+- **None** gives back your own sand and frame, just as you had them.
+- **Ten new sands and ten new frames.** The same colours can be chosen one
+  by one: **Awareness colours** under the sands, and **Awareness frames**
+  under the finishes, a band of the colour inlaid in the wood or metal.
+- As the app comes, and for everything you had set, nothing else changes.
+
 ## 1.26.1 (2026-12-24)
 
 - In a browser nothing changes that you can see.

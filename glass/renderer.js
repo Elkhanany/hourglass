@@ -17,7 +17,7 @@
   var _ = P._ || (P._ = {});        // names the pieces share that are not the app's
   if (_.loaded !== 'glass/gl.js') return;   // a piece before this one is missing: define nothing (app.js says it is updating)
   var hash01 = _.hash01, makeGlass = _.makeGlass, hsl = _.hsl, rgba = _.rgba, mix = _.mix,
-      WALL = P.WALL, REST = P.REST, MOVE = P.MOVE, THEMES = P.THEMES, SANDS = P.SANDS,
+      WALL = P.WALL, REST = P.REST, MOVE = P.MOVE, THEMES = P.THEMES, SANDS = P.SANDS, FINISHES = P.FINISHES,
       customSand = P.customSand, profile = P.profile, KEY_LIGHT = P.KEY_LIGHT, SUNLIT = P.SUNLIT;
 
   /* ======================================================================
@@ -362,9 +362,12 @@
   };
 
   /**
-   * A sand and a frame, chosen apart: look = { sand, material }.
+   * A sand and a frame, chosen apart: look = { sand, material, finish }.
    *   sand      an id in SANDS, or a colour { h, s, l } (customSand)
    *   material  whose caps the frame wears: an id in THEMES
+   *   finish    an id in FINISHES, which names its own material: needed for a
+   *             finish with an inlaid band (one of the six is its material
+   *             alone, and `this.look` then holds no finish)
    * What is left out stays as it was. The theme is put together anew from
    * the two, always as a new object: the spilled sand reads its colours
    * again when the theme is another object. `this.look` keeps what was
@@ -374,7 +377,10 @@
    */
   Renderer.prototype.setLook = function (look, live) {
     var was = this.look, sand = look && look.sand !== undefined ? look.sand : was.sand, rec;
-    var material = look && Object.prototype.hasOwnProperty.call(THEMES, look.material) ? look.material : was.material;
+    var material = look && Object.prototype.hasOwnProperty.call(THEMES, look.material) ? look.material : '';
+    var fin = look && Object.prototype.hasOwnProperty.call(FINISHES, look.finish) ? FINISHES[look.finish] : null;
+    if (!fin && !material && was.finish) fin = FINISHES[was.finish];   // (neither asked for: the frame stays as it was, its band too)
+    material = fin ? fin.theme : material || was.material;
     if (sand && typeof sand === 'object') {
       sand = { h: +sand.h, s: +sand.s, l: +sand.l };
       rec = customSand(sand.h, sand.s, sand.l);
@@ -383,10 +389,11 @@
       sand = rec.id;
     }
     this.look = { sand: sand, material: material };
+    if (fin && fin.cap.band) this.look.finish = fin.id;
     this.theme = {
       id: rec.id, name: rec.name, short: rec.name,
       sand: rec.sand, sand2: rec.sand2, glint: rec.glint, light: rec.light,
-      glass: rec.glass, cap: THEMES[material].cap, glow: rec.glow, sun: rec.sun
+      glass: rec.glass, cap: fin ? fin.cap : THEMES[material].cap, glow: rec.glow, sun: rec.sun
     };
     this._buildLUT();
     if (!live) this.drawStatic();
@@ -1363,6 +1370,25 @@
     return gr;
   }
 
+  /**
+   * A band inlaid in a part of the frame (cap.band, #80), from x0 to x1 and y0 to y1 of a turned part:
+   * the colour, falling into shade toward the part's two sides as its own material does, between
+   * two fine dark lines, the groove it is let into. The same to the left and the right, above and
+   * below, so the layer still turns with the glass.
+   */
+  function inlay(ctx, x0, x1, y0, y1, band, line) {
+    var gr = ctx.createLinearGradient(x0, 0, x1, 0), dark = mix(band, [0, 0, 0], 0.42), lit = mix(band, [255, 255, 255], 0.10);
+    gr.addColorStop(0, rgba(dark, 1));
+    gr.addColorStop(0.18, rgba(band, 1));
+    gr.addColorStop(0.5, rgba(lit, 1));
+    gr.addColorStop(0.82, rgba(band, 1));
+    gr.addColorStop(1, rgba(dark, 1));
+    ctx.fillStyle = 'rgba(0,0,0,0.55)';
+    ctx.fillRect(x0, y0 - line, x1 - x0, y1 - y0 + 2 * line);
+    ctx.fillStyle = gr;
+    ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
+  }
+
   /* -- behind the sand: posts, glass body ----------------------------- */
   Renderer.prototype._drawBack = function () {
     var ctx = this._ctx('back'), g = this.sim.geo, th = this.theme, q = g.q;
@@ -1387,6 +1413,10 @@
       }
       roundRect(ctx, px - swell * 0.9, -2.2 * q, swell * 1.8, 4.4 * q, 2 * q);
       ctx.fill();
+      if (th.cap.band) {                               // an inlaid finish: its band round the ring
+        ctx.clip();
+        inlay(ctx, px - swell * 0.9, px + swell * 0.9, -1.2 * q, 1.2 * q, th.cap.band, 0.35 * q);
+      }
       ctx.restore();
     }
 
@@ -1525,6 +1555,8 @@
           ctx.fillRect(bx, by, sw * 2 * (0.5 + hash01(k * 5) * 0.5), 0.22 * q);
         }
       }
+      // an inlaid finish: its band along the middle of the slab, over the grain and under the bevel
+      if (cap.band) inlay(ctx, -sw, sw, sy + g.slabH * 0.36, sy + g.slabH * 0.64, cap.band, 0.4 * q);
       // symmetric bevel: darker lips top and bottom
       var bev = ctx.createLinearGradient(0, sy, 0, sy + g.slabH);
       bev.addColorStop(0, 'rgba(0,0,0,0.30)');

@@ -188,6 +188,9 @@ one chosen; the arrow keys, `Home` and `End` choose another in it.
 
 **Sand**
 
+- **Awareness themes** (from release 1.27.0): one line of cards at the top of
+  the tab. A theme sets the sand, the frame and the glow together in the
+  colour by which a cancer is known; see "Awareness themes" below.
 - **Colour**: the sand itself, chosen apart from the frame (from release
   1.14.0). Nine sands: Sahara Quartz, Volcanic Black, Moonstone, Lapis Lazuli,
   Rose Quartz, Sea Glass, Red Garnet, Olivine and Amethyst, and **Custom**, a
@@ -197,8 +200,16 @@ one chosen; the arrow keys, `Home` and `End` choose another in it.
   circle shows the colour the sand really uses: a very pale or very dark
   colour is softened so the sand still shows against the dark room. The
   colour is kept when you choose another sand, and Custom brings it back.
+  Under them is one row, **Awareness colours**. Tap it and it unfolds ten more
+  sands (from release 1.27.0), each a plain colour: Pink, Gold, Teal, Light
+  Blue, Lime Green, Dark Blue, White, Purple, Grey and Black. White is a warm pearl, where Moonstone
+  shimmers blue; Black has white glints, where Volcanic Black has gold.
+  Tap the row again to fold them away; while one of them is in the glass they
+  stay in view.
   The name at the top of the screen steps through the nine sands (and your
-  own, once you have made one); the frame keeps its finish.
+  own, once you have made one), or, with one of the awareness sands in the
+  glass, through those ten; the frame keeps its finish. While an awareness
+  theme is on it is the theme's name, and steps through the themes.
   The selection colour follows the sand: the chosen duration, the Start
   button, the lit tab and the switches wear a colour of the sand's own (a
   silver-graphite for Volcanic Black, a blue for Lapis Lazuli, a rose for Red
@@ -325,7 +336,12 @@ one chosen; the arrow keys, `Home` and `End` choose another in it.
   the glass remains, a little larger.
 - **Finish** (under it, while the frame is shown): what the caps and posts
   are made of, whatever the sand: Walnut (the default), Brass, Silver, Gold,
-  Copper or Driftwood.
+  Copper or Driftwood. Under them the row **Awareness frames** unfolds ten more
+  (from release 1.27.0), as Awareness colours does the sands: each one of these
+  woods or metals with a narrow band of a colour inlaid along its caps and
+  round its posts. Pink, Gold, Light Blue, Lime Green, White and Grey are
+  inlaid in walnut, Dark Blue and Black in silver, Purple in gold and Teal in
+  copper. Each band matches the sand of its name, and goes with any sand.
 - **Background**: Dark, Light, Device or Daytime (see "Light and dark"
   above). It changes at once; nothing is built again.
 
@@ -487,7 +503,7 @@ one chosen; the arrow keys, `Home` and `End` choose another in it.
   can vibrate, it also covers the end of a glass, landings and cracks. Turn it off and all of them
   stop (see "Browser notes" below for an iPhone).
 - **Put the look and sound back as they came**: tap it, then tap again
-  within three seconds ("Tap again to put them back"). The sand (Sahara
+  within three seconds ("Tap again to put them back"). An awareness theme ends (None), and the sand (Sahara
   Quartz; a colour of your own is kept for its swatch), the frame and its
   finish (walnut), layered sand, the sand's light (Sunlit), the background (Dark), the volume, the sand sound and the Sand level
   (100), the ambience, its level and its fade before the end (off), the
@@ -512,6 +528,55 @@ with a connection.*, a file of its offline copy went missing; the next
 launch with a connection fills the copy again. With a connection it says
 *Hourglass is updating. Open it again in a moment.*: the new release is
 on its way in. Close the app and open it again a little later.
+
+## Awareness themes
+
+From release 1.27.0. Ten colours by which cancers are known, each with the
+month it is known by in the United States:
+
+| theme | colour | month |
+|---|---|---|
+| Breast cancer | Pink | October |
+| Childhood cancer | Gold | September |
+| Ovarian cancer | Teal | September |
+| Prostate cancer | Light Blue | September |
+| Lymphoma | Lime Green | September |
+| Colorectal cancer | Dark Blue | March |
+| Lung cancer | White | November |
+| Pancreatic cancer | Purple | November |
+| Brain cancer | Grey | May |
+| Melanoma and skin cancer | Black | May |
+
+They are colours to have in the glass, and nothing more: the app says a name,
+a colour and a month.
+
+The cards are in one line at the top of Tune's Sand tab; swipe it sideways to
+see them all, or with a mouse drag the thin bar under it. On a keyboard the
+arrow keys, `Home` and `End` go along it.
+
+- **A theme**: tap its card. The sand, the frame (a band of the colour inlaid
+  in its caps and posts) and the glow change together, and its name stands at
+  the top of the screen. It stays, in any month, until you choose another
+  card. A tap on the name goes to the next theme.
+- **None**: your own sand and frame, exactly as you had them. The app keeps
+  them while a theme is on.
+- **This month**: the theme of the present month, by your device's own date.
+  Where a month has several they take turns, one a day: in September the 1st
+  is childhood cancer, the 2nd ovarian, the 3rd prostate, the 4th lymphoma,
+  the 5th childhood cancer again; in May brain cancer and melanoma take turns, and in
+  November lung and pancreatic cancer. In a month without a theme you have
+  your own sand and frame, and the card stays chosen for the next one. A
+  glass that runs, or is paused, keeps its look to its end: the new day's
+  comes when the glass has run out, or with a new glass (Reset, another
+  duration). The card then says so: "after this glass". While it shows a
+  theme, a tap on the name at the top chooses the next theme and so ends This
+  month; its card chooses it again.
+
+The present month's themes come first in the line and say "this month".
+If you change the sand or the frame yourself while a theme is on, the theme
+ends: None is the chosen card, and what you see is your own look from then
+on. The frame's band shows only while the frame is shown, and a theme never
+changes Dark or Light. *Put the look and sound back as they came* ends it too.
 
 ## Patterns
 
