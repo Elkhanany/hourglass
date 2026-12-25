@@ -101,7 +101,7 @@
     { id: 'character', default: 'asmr' },        // the sound's character (app.js checks the name against the sound engine's)
     { id: 'volume', default: 0.8 },
     { id: 'muted', default: false },
-    { id: 'chime', default: true },              // the completion bowl
+    { id: 'chime', default: true },              // the bowl when time is up (off: Tune's "When time is up" shows Silent; the iPhone app reads it, and bowlLevel, by name)
     { id: 'tilt', default: false },              // Real motion
     { id: 'zenFull', default: false },           // Full Zen: the controls hidden completely
     { id: 'haptics', default: true },
@@ -147,9 +147,9 @@
     // The Sound tab's own (settings design 3.3). Every default is the sound as it was before them.
     { id: 'sandLevel', default: 1,               // the sand's own sounds, 0..1 (Tune's "Sand" 0..100); heard as level^1.5
       valid: function (v) { return v >= 0 && v <= 1; } },
-    { id: 'bowlLevel', default: 1,               // the completion bowl, 0..2 (Tune's "Bowl" 0..100, 50 the bowl as it was)
+    { id: 'bowlLevel', default: 1,               // the bowl's level, 0..2 (Tune's "Bowl" 0..100, 50 the bowl as it was; 0 shows as Silent)
       valid: function (v) { return v >= 0 && v <= 2; } },
-    { id: 'bowlRings', default: 'once',          // how often the bowl rings at the end: once, three times, or until a tap
+    { id: 'bowlRings', default: 'once',          // how often the bowl rings at the end: once, three times, or until a tap (kept while it is silent)
       valid: function (v) { return v === 'three' || v === 'tap'; } },
     { id: 'ambFade', default: 0,                 // the ambience fades out over the glass's last stretch (ms): 0 off, or 1, 5 or 10 minutes
       valid: function (v) { return v === 60000 || v === 300000 || v === 600000; } },

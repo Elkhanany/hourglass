@@ -674,9 +674,9 @@ html[data-look="light"] #duration-row .pill-patterns.cur { color: var(--accent-t
   font-size: 11.5px; font-weight: 500; letter-spacing: 0.18em; text-transform: uppercase;
   color: var(--ink-3);
 }
-/* A fold (app.js, "The folds"): one plain row that opens the second group under it, the awareness sands
-   or frames. 44 px tall, its chevron turned over while it is open; no chevron while one of the group is in
-   use, which keeps it open. */
+/* A fold (app.js, "The folds"): one plain row that opens the group under it, the awareness sands or
+   frames, or the Sound tab's three levels (Balance). 44 px tall, its chevron turned over while it is open; no
+   chevron while one of an awareness group is in use, which keeps it open. */
 .fold {
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
   width: 100%; min-height: 44px; margin: 0 0 2px; padding: 0 6px; border-radius: 12px;
@@ -687,7 +687,7 @@ html[data-look="light"] #duration-row .pill-patterns.cur { color: var(--accent-t
 .fold[aria-expanded="true"] .ic { transform: rotate(180deg); }
 .fold[aria-disabled="true"] { cursor: default; }
 .fold[aria-disabled="true"] .ic { visibility: hidden; }
-#aware-sands, #aware-frames { scroll-margin-bottom: 44px; }   /* (opened, brought clear of the sheet's lower fade) */
+#aware-sands, #aware-frames, #balance { scroll-margin-bottom: 44px; }   /* (opened, brought clear of the sheet's lower fade) */
 .sheet-body { overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; scrollbar-width: none; padding-bottom: 2px; }
 .sheet-body::-webkit-scrollbar { display: none; }
 
@@ -1096,7 +1096,10 @@ html[data-look="light"] .about-body:focus-visible, html[data-look="light"] .abou
   display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 5px;
   min-height: 78px; padding: 10px 4px 8px; font-size: 12px; font-weight: 400; text-align: center;
 }
-/* a plain line under a row's choices */
+/* four short choices in a row (When time is up: Silent, Once, 3 times, Until a tap), and two (During a rest: Softer, Birds) */
+.segmented.four { grid-template-columns: repeat(4, 1fr); }
+.segmented.two { grid-template-columns: repeat(2, 1fr); }
+/* a plain line under a row's choices (what Silent silences too) */
 .sub-note { margin: 9px 4px 0; font-size: 12.5px; line-height: 1.35; color: var(--ink-3); }
 .segmented.chars .ic { width: 34px; height: 34px; stroke-width: 1.2; opacity: 0.8; flex: none; transition: color 0.22s var(--ease), opacity 0.22s var(--ease); }
 .segmented.chars button[aria-checked="true"] .ic { opacity: 1; color: var(--accent); }
@@ -1106,17 +1109,16 @@ html[data-look="light"] .about-body:focus-visible, html[data-look="light"] .abou
   margin: 14px 4px 4px; color: var(--ink-2);
 }
 .slider-row output { font-size: 13px; text-align: right; font-variant-numeric: tabular-nums; color: var(--ink-3); }
-/* a slider that carries its word: "Sound 80", "Ambience 50" (the icon and the word share the first column) */
+/* a slider that carries its word: "Volume 80", "Ambience 50" (the icon and the word share the first column) */
 .slider-row.worded { grid-template-columns: 98px 1fr 30px; gap: 10px; }
 .slider-row .lab { white-space: nowrap; font-size: 13.5px; color: var(--ink-2); }
 .slider-row .lab .ic { width: 17px; height: 17px; vertical-align: -3px; margin-right: 6px; color: var(--ink-3); }
-#amb-row { margin-top: 10px; }        /* the ambience's level, close under its cards */
-/* the Sound tab's own sliders (the sand's level, the bowl's): a finger's height to take a tap */
+/* the three levels under Balance: a finger's height to take a tap, one close under the other */
 .slider-row.tall input[type="range"] { height: 44px; }
-#sand-level-row { margin-top: 8px; }  /* the sand's level, close under its cards */
+#balance .slider-row { margin: 0 4px; }
+#balance-open { margin-top: 10px; }
 #ambfade-rows { margin-top: 10px; }
 .rows .sub .sub-head { margin-top: 0; }
-.rows #bowl-level-row { margin: 6px 2px 0; }
 input[type="range"] {
   -webkit-appearance: none; appearance: none;
   width: 100%; height: 30px; margin: 0; background: transparent; touch-action: pan-y;
@@ -1170,7 +1172,7 @@ input[type="range"]::-moz-range-thumb {
 .row span { display: grid; gap: 2px; }
 .row b { font-size: 15.5px; font-weight: 500; }
 .row small { font-size: 12.5px; color: var(--ink-3); line-height: 1.3; }
-/* a row whose choice is three steps (Headphones: Off, Around, Drift): the words above, the steps the row's width under them, as the Rings */
+/* a row whose choice is three steps (Headphones: Off, Around, Drift): the words above, the steps the row's width under them */
 #spatial-row { flex-direction: column; align-items: stretch; gap: 10px; padding-bottom: 12px; }
 #tilt-crack { display: inline; }      /* Real motion's crack sentence: the classic sand's alone (app.js showReal) */
 /* a choice that belongs to the switch above it (the breathing pattern) */
@@ -1439,11 +1441,11 @@ html[data-look="light"] .about-link { color: var(--ink-3); }
    2 px between it and the way to the About sheet, and above it some 25 px, over the colophon's last line, which takes no tap of its own */
 .quiet-link::before { top: min(0px, 100% - 42px); bottom: -2px; }
 .quiet-link > .haptic { top: min(0px, 100% - 42px) !important; bottom: -2px !important; }
-/* the volume and the ambience's level, 30 px high: the slider itself is 44 px high in the room it had, so its line
-   and its knob stay where they were (a keyboard's focus ring round it is as tall as the Sound tab's other sliders') */
+/* the volume, 30 px high: the slider itself is 44 px high in the room it had, so its line
+   and its knob stay where they were (a keyboard's focus ring round it is as tall as the levels' under Balance) */
 .slider-row:not(.tall) input[type="range"] { height: 44px; margin-top: -7px; margin-bottom: -7px; }
-/* (a keyboard's ring close round the taller box: 3 px out, as round the other controls, it crossed the cards above
-   the ambience's level and the row below it by 2 px) */
+/* (a keyboard's ring close round the taller box: 3 px out, as round the other controls, it crossed what stands
+   above and below it by 2 px) */
 .slider-row:not(.tall) input[type="range"]:focus-visible { outline-offset: 0; }
 /* (the touch targets end here) */
 

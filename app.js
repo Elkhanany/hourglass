@@ -727,8 +727,8 @@
     return Math.pow(Math.max(0, rem) / stretch, 1.5);
   }
 
-  /* ---- the bowl that rings again (Tune: Rings) --------------------------
-   * "Once" is the bowl as it always was. "Three times" rings it again about 8.5 s and 17 s after
+  /* ---- the bowl that rings again (Tune: When time is up) -----------------
+   * "Once" is the bowl as it always was. "3 times" rings it again about 8.5 s and 17 s after
    * the first; "Until a tap" every 8.5 s, for 10 minutes at most. Only the end of a glass (the
    * last of a sequence) rings again: between two phases the soft bowl rings once and the next
    * phase is never held up. The rings keep their times on the wall clock and are rung from the
@@ -755,7 +755,7 @@
     if (n > 0) rings = { t0: t0, k: 1, n: n };
   }
   /**
-   * The bowl can be heard: on, the app not muted, Sound and Bowl above 0. Only then do the rings
+   * The bowl can be heard: on, the app not muted, Volume and Bowl above 0. Only then do the rings
    * begin (and take the first tap); muted or turned down to 0 while they are due, they stop.
    * (The phone's own ringer switch cannot be seen by a page.)
    */
@@ -983,6 +983,7 @@
     checkPattern(false);                                // (a pattern its figures no longer fit is no longer the glass's)
     save();
     audio.prepareRest(seq.rest > 0);                    // (Birds: made now for a glass with a rest, let go for one without)
+    showAmbRow();                                       // (... and their level: the ambience's row comes and goes with the rest)
     syncPills();
     showBreath();                                       // (Tune's breathing switch shows what a Calm pattern does with the light)
     lightApply();
@@ -3764,11 +3765,12 @@
   /** The finish is chosen only while there is a frame to wear it. */
   function showFinishRow() { if ($('finish-sub')) $('finish-sub').hidden = !settings.frame; }
   /*
-   * The folds. Tune's second groups, the awareness sands and the awareness frames, come folded
-   * under one row each (index.html: .fold, whose aria-controls names the group): the group is
-   * `hidden`, so its choices are out of the Tab order and a screen reader passes them by. The row
-   * opens it and folds it again. A group that holds the choice in use opens by itself and stays
-   * open (its row aria-disabled), so what is chosen is never hidden. Nothing of it is saved.
+   * The folds. The awareness sands, the awareness frames and the Sound tab's three levels (Balance)
+   * come folded under one row each (index.html: .fold, whose aria-controls names the group): the
+   * group is `hidden`, so its controls are out of the Tab order and a screen reader passes them by.
+   * The row opens it and folds it again. An awareness group that holds the choice in use opens by
+   * itself and stays open (its row aria-disabled), so what is chosen is never hidden; Balance is
+   * never held. Nothing of it is saved.
    */
   function setFold(row, open) {
     var box = $(row.getAttribute('aria-controls'));
@@ -4491,6 +4493,7 @@
     showThemes();                                      // (the month may have changed since)
     sandColophon();
     lookAtShapeInUse();
+    showBowl();                                        // (a level drawn to 0 and left there: its row goes now)
   }
   /**
    * The Sand tab's colophon: the grains of the sand that runs and, while Real sand runs, that they are
@@ -4533,6 +4536,7 @@
       panel = $(tabBtns[i].getAttribute('aria-controls'));
       if (panel) panel.hidden = !on;
     }
+    showBowl();                                        // (as in tuneOpening)
     if (tuneBody) tuneBody.scrollTop = 0;
     themeChosenInView();
     tuneEdges();
@@ -4642,8 +4646,8 @@
   });
   // ambience: an optional layer behind the sand
   var ambRow = $('amb-row'), ambLevel = $('amb-level'), ambOut = $('amb-out');
-  /** The level row: shown with an ambience chosen, and with Birds at rest (their level follows it: sound/audio.js setRest). */
-  function showAmbRow() { ambRow.hidden = settings.ambience === 'none' && settings.restSound !== 'birds'; }
+  /** The level row: shown with an ambience chosen, and with Birds while the glass has a rest (their level follows it: sound/audio.js setRest). */
+  function showAmbRow() { ambRow.hidden = settings.ambience === 'none' && !(settings.restSound === 'birds' && seq.rest > 0); }
   function showAmbience() {
     var b = document.querySelectorAll('#ambiences button');
     for (var i = 0; i < b.length; i++) b[i].setAttribute('aria-checked', b[i].dataset.ambience === settings.ambience ? 'true' : 'false');
@@ -4703,34 +4707,40 @@
     showVolume(); save();
     ringsUnheard();
   });
-  $('opt-chime').addEventListener('change', function (e) {
-    settings.chime = e.target.checked; save();
-    audio.setChimeEnabled(settings.chime);
-    if (settings.chime) audio.chime(0);                // audition it
-    else ringsStop();
-    showBowl();
-  });
-  // the sand's own level: its sounds (both sands'), not the bowl's nor the ambience's
-  var sandLevel = $('sand-level'), sandLevelOut = $('sand-level-out');
+  // the sand's own level: its sounds (both sands'), not the bowl's nor the ambience's. At 0 the fold it is
+  // in says so: closed, nothing else would tell why the sand is silent
+  var sandLevel = $('sand-level'), sandLevelOut = $('sand-level-out'), balanceName = $('balance-name');
   function showSandLevel() {
     if (!sandLevel) return;
     var v = Math.round(settings.sandLevel * 100);
     sandLevel.value = v; if (sandLevelOut) sandLevelOut.textContent = v;
     sandLevel.style.setProperty('--fill', v + '%');
+    if (balanceName) balanceName.textContent = v === 0 ? 'Balance: sand off' : 'Balance';
   }
   if (sandLevel) sandLevel.addEventListener('input', function () {
     settings.sandLevel = sandLevel.value / 100; save();
     audio.setSandLevel(settings.sandLevel);
     showSandLevel();
   });
-  // the bowl: how often it rings and how loud (shown while it is on)
-  var bowlSub = $('bowl-sub'), ringsEl = $('rings'), bowlLevel = $('bowl-level'), bowlLevelOut = $('bowl-level-out');
-  function showBowl() {
-    if (bowlSub) bowlSub.hidden = !settings.chime;
+  // When time is up: the bowl, silent or how often it rings, and its level (in Balance)
+  var ringsEl = $('rings'), ringsNote = $('rings-note'), bowlRow = $('bowl-level-row'), bowlLevel = $('bowl-level'), bowlLevelOut = $('bowl-level-out');
+  if (ringsNote && bundled()) ringsNote.textContent = 'Also silences the bowl between work and rest, and the notification.';   // (a browser has no notification)
+  var BOWL_ROW_MS = 300;             // ms from the focus leaving the bowl's level at 0 to its row's going
+  /** The choice "When time is up" shows: Silent while the bowl is off or its level is 0, else how often it rings. */
+  function endChoice() { return settings.chime && settings.bowlLevel > 0 ? settings.bowlRings : 'silent'; }
+  /**
+   * The choice, Silent's note, and the bowl's level: no row with Silent. `keep`: the row stays all the same,
+   * for the slider that has just been drawn to 0 must not vanish under the finger or the focus. It goes once
+   * the focus leaves it, a choice is made, another tab is shown or Tune opens again.
+   */
+  function showBowl(keep) {
+    var choice = endChoice(), silent = choice === 'silent';
     if (ringsEl) {
       var b = ringsEl.querySelectorAll('button');
-      for (var i = 0; i < b.length; i++) b[i].setAttribute('aria-checked', b[i].dataset.rings === settings.bowlRings ? 'true' : 'false');
+      for (var i = 0; i < b.length; i++) b[i].setAttribute('aria-checked', b[i].dataset.rings === choice ? 'true' : 'false');
     }
+    if (ringsNote) ringsNote.hidden = !silent;
+    if (bowlRow) bowlRow.hidden = silent && !keep;
     if (bowlLevel) {
       var v = Math.round(settings.bowlLevel * 50);
       bowlLevel.value = v; if (bowlLevelOut) bowlLevelOut.textContent = v;
@@ -4740,8 +4750,19 @@
   if (ringsEl) ringsEl.addEventListener('click', function (e) {
     var b = e.target.closest('button');
     if (!b) return;
-    settings.bowlRings = b.dataset.rings; save();
-    if (settings.bowlRings === 'once') ringsStop();
+    var to = b.dataset.rings, was = endChoice(), chimeWas = settings.chime, levelWas = settings.bowlLevel;
+    if (to !== was) {
+      if (to === 'silent') settings.chime = false;     // (its rings and its level are kept for the next time)
+      else {
+        settings.chime = true; settings.bowlRings = to;
+        if (!(settings.bowlLevel > 0)) settings.bowlLevel = settingDefault('bowlLevel');   // (a bowl at 0 would stay silent)
+      }
+      save();
+      if (settings.chime !== chimeWas) audio.setChimeEnabled(settings.chime);
+      if (settings.bowlLevel !== levelWas) audio.setBowlLevel(settings.bowlLevel);
+      if (to === 'silent' || to === 'once') ringsStop();
+      if (was === 'silent') audio.chime(0);            // heard once, as it comes back
+    }
     showBowl();
     buzz(8);
   });
@@ -4750,9 +4771,13 @@
       settings.bowlLevel = bowlLevel.value / 50; save();
       audio.setBowlLevel(settings.bowlLevel);
       ringsUnheard();
-      showBowl();
+      showBowl(true);
     });
-    bowlLevel.addEventListener('change', function () { if (settings.chime) audio.chime(0); });   // heard at its new level once let go
+    bowlLevel.addEventListener('change', function () { if (endChoice() !== 'silent') audio.chime(0); });   // heard at its new level once let go
+    // (a moment after the focus has gone: the press that took it away lands where it was aimed, before the rows close up)
+    bowlLevel.addEventListener('blur', function () {
+      setTimeout(function () { if (document.activeElement !== bowlLevel) showBowl(); }, BOWL_ROW_MS);
+    });
   }
   // sound in silent mode: the page's audio session (where the browser lets a page choose). The
   // note's words are index.html's own (#silent-note), and name no switch and no browser: a phone
@@ -5101,7 +5126,7 @@
     if (was.character !== settings.character) { audio.setCharacter(settings.character); showCharacter(); }
     if (was.ambience !== settings.ambience) { audio.setAmbience(settings.ambience, false); showAmbience(); }
     if (was.ambienceLevel !== settings.ambienceLevel) { audio.setAmbienceLevel(settings.ambienceLevel, false); showAmbience(); }
-    if (was.chime !== settings.chime) { audio.setChimeEnabled(settings.chime); $('opt-chime').checked = settings.chime; }
+    if (was.chime !== settings.chime) { audio.setChimeEnabled(settings.chime); }
     if (was.sandLevel !== settings.sandLevel) { audio.setSandLevel(settings.sandLevel); showSandLevel(); }
     if (was.bowlLevel !== settings.bowlLevel) audio.setBowlLevel(settings.bowlLevel);
     if (was.bowlRings !== settings.bowlRings) ringsStop();
@@ -6644,7 +6669,6 @@
   var restored = restoreSession();                     // pick up where the glass was left
   audio.setCracked(crackState());                      // a cracked glass rings dull from the start
   app.classList.toggle('zen-full', settings.zenFull);
-  $('opt-chime').checked = settings.chime;
   $('opt-ends').checked = settings.endsAt;
   $('opt-frame').checked = settings.frame;
   $('opt-layers').checked = settings.layers;

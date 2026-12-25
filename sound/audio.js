@@ -172,39 +172,39 @@
   }
 
   defineCharacter({
-    id: 'asmr', name: 'Close-Miked ASMR',
+    id: 'asmr', name: 'Close',
     icon: ICON_GLASS + '<path d="M18.9 9.4a3.6 3.6 0 0 1 0 5.2M20.6 8.3a5.6 5.6 0 0 1 0 7.4"/>',
     whisper: 0.034, beds: 0.016, shake: 0.034, ticks: 0.19, grain: 2.1, body: 0.08, modal: 0.15, room: 0.10,
     low: 0, high: 0, lp: 18000, send: 0, vessel: 0
   });
   defineCharacter({
-    id: 'warm', name: 'Warm Glass',
+    id: 'warm', name: 'Warm',
     icon: ICON_GLASS + '<path d="M18.7 8.4l1.6-.85M19.6 12h1.8M18.7 15.6l1.6.85M5.3 8.4l-1.6-.85M4.4 12H2.6M5.3 15.6l-1.6.85"/>',
     whisper: 0.026, beds: 0.011, ticks: 0.12, grain: 2.4, body: 0.10, modal: 0.20, room: 0.30,
     low: 3, high: -6, lp: 8200, modes: MODES_WARM, send: 0.09, vessel: 1
   });
   defineCharacter({
-    id: 'pure', name: 'Pure Sand Whisper',
+    id: 'pure', name: 'Whisper',
     icon: ICON_GLASS + '<path stroke-width="1.45" d="M19.2 9.7h.01M20 12h.01M19.2 14.3h.01M4.8 9.7h.01M4 12h.01M4.8 14.3h.01"/>',
     whisper: 0.046, beds: 0.012, ticks: 0.03, grain: 2.0, body: 0.03, modal: 0.045, room: 0.12,
     low: -1, high: 0, lp: 15000, send: 0, vessel: 0
   });
   defineCharacter({
-    id: 'chime', name: 'Singing Glass',
+    id: 'chime', name: 'Singing',
     icon: ICON_GLASS + '<path d="M18.9 9.4a3.6 3.6 0 0 1 0 5.2M5.1 9.4a3.6 3.6 0 0 0 0 5.2"/>',
     whisper: 0.022, beds: 0.009, ticks: 0.17, grain: 2.2, body: 0, modal: 0.30, room: 0.36,
     low: 0, high: 0, lp: 11000,
     modes: MODES_CHIME, send: 0.05, vessel: 1, tick: 1.0, bed: 1
   });
   defineCharacter({
-    id: 'bamboo', name: 'Bamboo Rainstick',
+    id: 'bamboo', name: 'Rainstick',
     icon: ICON_GLASS + '<path d="M3.8 4.6v14.8M20.2 4.6v14.8M3 9.5h1.6M3 14.5h1.6M19.4 9.5h1.6M19.4 14.5h1.6"/>',
     whisper: 0.012, beds: 0.011, ticks: 0.20, grain: 2.3, body: 0, modal: 0.38, room: 0.22,
     low: 2, high: -4, lp: 8500,
     modes: MODES_BAMBOO, send: 0.11, vessel: 1, tick: 0.58, bed: 0.8
   });
   defineCharacter({
-    id: 'dune', name: 'Desert Dune',
+    id: 'dune', name: 'Dune',
     icon: ICON_GLASS + '<circle cx="20.3" cy="6.7" r="1.6"/><path d="M1.6 19.4C2.7 18.1 3.9 17.5 5.4 17.8M18.6 17.8C20.1 17.5 21.3 18.1 22.4 19.4"/>',
     whisper: 0.032, beds: 0.012, ticks: 0.07, grain: 2.0, body: 0, modal: 0.53, room: 0.26,
     low: 5, high: -9, lp: 5200,
