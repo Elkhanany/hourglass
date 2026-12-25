@@ -493,8 +493,8 @@ function oldOk(list) {
     if (r.name === '1.14.0' || r.name === '1.13.0' || r.name === '1.10.0') {
       Object.keys(r.save).forEach(function (k) {
         if (/^realSand(Build|Fails|Why|Na|NaAt)$/.test(k)) return;   // (what the app keeps of its engine: it writes its own)
-        // (saves of version 2: from 1.22.0 they come up with Real sand on, and say version 3)
-        var want = k === 'realSand' ? true : k === 'v' ? 3 : r.save[k];
+        // (saves of version 2: from 1.22.0 they come up with Real sand on, and from 1.28.0 say version 4)
+        var want = k === 'realSand' ? true : k === 'v' ? 4 : r.save[k];
         if (JSON.stringify(r.saved[k]) !== JSON.stringify(want)) bad.push(r.name + ': ' + k + ' ' + JSON.stringify(r.saved[k]) + ' for ' + JSON.stringify(want));
       });
     }
@@ -593,7 +593,7 @@ async function main() {
     }
     if (wanted('old')) {
       var od = oldOk(await old(env));
-      s.check('OLD: saves of 1.14.0, 1.13.0 and 1.10.0 come up in the classic glass, every setting as it was (but Real sand, on, and the version, 3, from 1.22.0); a shape held back (trumpet, florence, each held on its page) or unknown is the classic glass, saved so', od.ok, od.detail);
+      s.check('OLD: saves of 1.14.0, 1.13.0 and 1.10.0 come up in the classic glass, every setting as it was (but Real sand, on, from 1.22.0, and the version, 4); a shape held back (trumpet, florence, each held on its page) or unknown is the classic glass, saved so', od.ok, od.detail);
       await control('a copy of the settings that takes any shape name', 'ok', function () {
         return old(env, { open: { routes: [broken(env, 'app/settings.js', swap('return !!s && has.call(s, v) && s[v].offered === true;', 'return true;'))] } });
       }, function (l) { return { ok: oldOk(l) }; });

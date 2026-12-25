@@ -46,7 +46,9 @@
     });
     if (typeof w.HourglassAudio !== 'function') out.push('HourglassAudio');
     if (typeof w.HourglassMotion !== 'function') out.push('HourglassMotion');
-    if (!w.HourglassSettings || typeof w.HourglassSettings.load !== 'function') out.push('HourglassSettings');
+    // (version 4: the store that knows 'hintMatch' and has turned Daytime into Match phone. One from before it comes
+    // with a page from before it, which has not this script's elements)
+    if (!w.HourglassSettings || typeof w.HourglassSettings.load !== 'function' || !(w.HourglassSettings.VERSION >= 4)) out.push('HourglassSettings');
     return out;
   }
   /**
@@ -591,7 +593,7 @@
     }
     return endsWords;
   }
-  /** The device's own short time of day (12 or 24 hour, as its locale has it): the end's, and Daytime's hours in Tune. */
+  /** The device's own short time of day (12 or 24 hour, as its locale has it): the end's on the state line. */
   function shortTime() { return new Intl.DateTimeFormat(undefined, { timeStyle: 'short' }); }
   /** The end on the state line, and in the time's label: written only when it changes. */
   function showEnds() {
@@ -653,6 +655,7 @@
 
   var pendingStart = false;
   function start() {
+    awakeAsk = true;                                    // (set going by hand: a device that will not keep its screen on may say so once)
     ringsStop();                                        // a new start ends a bowl that rings again
     bowlOwed = false;                                   // (and one still to ring: audio.onstate)
     if (resetting) { pendingStart = true; return; }     // mid cross-fade: start as soon as it lands
@@ -737,7 +740,7 @@
    * While the bowl is still to ring again, the first tap (on the glass, a button, anywhere), or
    * the first key, only stops it, and a bowl still to ring with it: it is used up, and does
    * nothing else. Reset, another duration, a turn and a start stop it too. The
-   * screen is kept awake for the rings only when Keep screen awake is on.
+   * screen is kept awake while a ring is due, as it is while the sand runs (wantAwake).
    */
   var BOWL_AT = 750;                 // ms from the last grain to the bowl
   var RING_GAP = 8500, RING_MAX = 600000, RING_LATE = 2000;   // ms: between two rings; the last no later than this after the first; a ring later than this is dropped
@@ -2569,19 +2572,18 @@
    *  Light and dark
    *
    *  The background (settings.background, Tune's Glass tab): 'dark', the app
-   *  as it has always looked; 'light', the same on paper white; 'system', as
-   *  the device's own light or dark setting, followed while the app is open;
-   *  'hours', light from 7:00 to 19:00 by the device's clock and dark at
-   *  night, changed at the hour and looked at again whenever the app comes
-   *  back to the front, and every 10 s while it stays there (a clock set by
-   *  hand, a new time zone after a flight). index.html puts the saved choice on the page before
+   *  as it has always looked; 'light', the same on paper white; 'system'
+   *  ("Match phone"), as the device's own light or dark setting, followed
+   *  while the app is open and looked at again whenever it comes back to the
+   *  front. index.html puts the saved choice on the page before
    *  its first paint, by the same rule (lookIn); from then on this keeps it.
    *  A look is the page's colours (styles.css, html[data-look]), the glass's
    *  own shading (renderer.setPaper) and the page's theme-color and
    *  color-scheme, which a phone's status bar and a PC's title bar follow.
    *  Changing it builds nothing again: a running glass runs on, untouched.
    *  The moon button shows the look in use (a moon in the dark, a sun in the
-   *  light) and turns to the other one, as a choice of its own, kept.
+   *  light) and turns to the other one, as a choice of its own, kept: from
+   *  Match phone it goes to Dark or Light, and the phone is followed no more.
    *
    *  A change while the app is open is one cross-fade of the whole picture,
    *  LOOK_FADE_MS long: the page's colours are the two looks' mixed by one
@@ -2594,10 +2596,9 @@
    *  the look on the first frame), nor is a change with Reduce Motion, nor one
    *  made while the page is hidden: those are at once.
    * ==================================================================== */
-  var DAY = [7, 19];                 // the hours of the light look, by the device's clock: from 7:00 to 19:00
   var LOOK_PAGE = { dark: ['#0b0c0e', 'dark', 'black-translucent'], light: ['#f3f0ea', 'light', 'default'] };   // theme-color, color-scheme, the status bar
   var schemeQ = window.matchMedia ? window.matchMedia('(prefers-color-scheme: light)') : null;
-  var btnLook = $('btn-look'), lookTimer = 0, lookDue = 0, lookClockTimer = 0;
+  var btnLook = $('btn-look');
   var lookShown = document.documentElement.getAttribute('data-look') === 'light' ? 'light' : 'dark';
   var LOOK_FADE_MS = 340;            // the whole way from one look to the other (a part of the way takes its part of this)
   var lookFade = { anim: null, raf: 0, to: 0 };
@@ -2668,11 +2669,10 @@
     if (real && typeof real.setLight === 'function') { try { real.setLight(settings.sandLight, m); } catch (e) { /* (the sand draws on as it was) */ } }
     dirty = true;
   }
-  /** The look a choice gives at `date`: 'light' or 'dark'. */
-  function lookIn(choice, date) {
+  /** The look a choice gives now: 'light' or 'dark'. */
+  function lookIn(choice) {
     if (choice === 'light') return 'light';
     if (choice === 'system') return schemeQ && schemeQ.matches ? 'light' : 'dark';
-    if (choice === 'hours') { var h = date.getHours(); return h >= DAY[0] && h < DAY[1] ? 'light' : 'dark'; }
     return 'dark';
   }
   /**
@@ -2680,7 +2680,7 @@
    * faded (above), but at the launch (`atOnce`), with Reduce Motion and while the page is hidden.
    */
   function showLook(atOnce) {
-    var now = new Date(), look = lookIn(settings.background, now), light = look === 'light', root = document.documentElement;
+    var look = lookIn(settings.background), light = look === 'light', root = document.documentElement;
     if (light) root.setAttribute('data-look', 'light'); else root.removeAttribute('data-look');
     var pg = LOOK_PAGE[look], m;
     if ((m = document.querySelector('meta[name="color-scheme"]'))) m.setAttribute('content', pg[1]);
@@ -2697,33 +2697,12 @@
     if (btnLook) btnLook.setAttribute('aria-pressed', light ? 'true' : 'false');
     checkOne('#looks [data-look]', 'look', settings.background);
     if (shellPort) tellLook(look);                     // the store app: its shell paints what lies around the page (The bridge)
-    // Daytime: again at the next 7:00 or 19:00 (and whenever the app comes back to the front, below),
-    // and every 10 s while it is open: a timer counts the time gone by, not the clock, so a clock set by
-    // hand or a new time zone (after a flight) would leave it hours early or late
-    clearTimeout(lookTimer);
-    if (settings.background === 'hours') {
-      var wait = Math.max(1000, toNextHour(now) + 250);
-      lookDue = performance.now() + wait;
-      lookTimer = setTimeout(showLook, wait);
-      if (!lookClockTimer) lookClockTimer = setInterval(lookClock, 10000);
-    } else if (lookClockTimer) { clearInterval(lookClockTimer); lookClockTimer = 0; }
   }
-  /** How long from `now` to the next 7:00 or 19:00 by the device's clock, in ms. */
-  function toNextHour(now) {
-    var next = new Date(now.getTime()), h = now.getHours();
-    next.setHours(h < DAY[0] ? DAY[0] : (h < DAY[1] ? DAY[1] : DAY[0] + 24), 0, 0, 0);
-    return next.getTime() - now.getTime();
-  }
-  /** Daytime, every 10 s: the look again, and the timer set again, when the clock or the zone has moved. */
-  function lookClock() {
-    if (settings.background !== 'hours') return;
-    var now = new Date();
-    if (lookIn('hours', now) !== lookShown || Math.abs(performance.now() + Math.max(1000, toNextHour(now) + 250) - lookDue) > 2000) showLook();
-  }
-  /** Choose the background: 'dark', 'light', 'system' or 'hours'. Saved, and shown at once. */
+  /** Choose the background: 'dark', 'light' or 'system'. Saved, and shown at once. */
   function setBackground(v) {
-    if (v !== 'dark' && v !== 'light' && v !== 'system' && v !== 'hours') return;
+    if (v !== 'dark' && v !== 'light' && v !== 'system') return;
     settings.background = v;
+    settings.hintMatch = true;                          // (chosen by hand: nothing to be told of Match phone, now or later)
     save();
     showLook();
   }
@@ -2735,21 +2714,26 @@
     var b = e.target.closest('[data-look]');
     if (b) { setBackground(b.dataset.look); buzz(8); }
   });
-  // Daytime's hours under the row, in the device's own 12 or 24 hour clock, as the state line's end says them
-  (function () {
-    var note = $('look-note'), b = document.querySelector('#looks [data-look="hours"]'), f, a, z;
-    try { f = shortTime(); a = f.format(new Date(2000, 0, 1, DAY[0])); z = f.format(new Date(2000, 0, 1, DAY[1])); } catch (e) { return; }
-    if (note) note.textContent = note.textContent.replace('7:00 to 19:00', a + ' to ' + z);
-    if (b) b.setAttribute('aria-label', 'Daytime: light from ' + a + ' to ' + z + ', dark at night');
-  })();
   if (schemeQ) {
     var onScheme = function () { if (settings.background === 'system') showLook(); };
     if (schemeQ.addEventListener) schemeQ.addEventListener('change', onScheme); else if (schemeQ.addListener) schemeQ.addListener(onScheme);
   }
-  // back to the front (a phone's timers sleep in the background): the hour may have passed meanwhile
-  document.addEventListener('visibilitychange', function () { if (!document.hidden && settings.background === 'hours') showLook(); });
-  window.addEventListener('pageshow', function () { if (settings.background === 'hours') showLook(); });
-  window.addEventListener('focus', function () { if (settings.background === 'hours') showLook(); });
+  // back to the front: a phone's change of appearance may reach a sleeping page late, or never
+  document.addEventListener('visibilitychange', function () { if (!document.hidden && settings.background === 'system') showLook(); });
+  window.addEventListener('pageshow', function () { if (settings.background === 'system') showLook(); });
+  window.addEventListener('focus', function () { if (settings.background === 'system') showLook(); });
+
+  /** Once, after the upgrade that turned Daytime into Match phone (settings, version 4), while the background still is that. */
+  function sayMatch() {
+    if (settings.hintMatch !== false || settings.background !== 'system' || document.hidden) return;
+    var wait = toastUntil - performance.now();
+    if (wait > 0) { setTimeout(sayMatch, wait + 50); return; }        // (another note is up: "Resting. Flip to ...")
+    settings.hintMatch = true;
+    if (save()) toast('The background now matches your phone, light or dark', 5200);
+  }
+  // (at the end of the opening, holdVeil at Boot; or, where the page was hidden then, once it is shown)
+  var veilGone = false;
+  document.addEventListener('visibilitychange', function () { if (!document.hidden && veilGone) sayMatch(); });
 
   /* ======================================================================
    *  Breathing pace
@@ -3140,46 +3124,51 @@
     toastTimer = setTimeout(function () { toastEl.classList.remove('show'); }, ms || 2200);
   }
 
-  /* ---- keep the screen awake while the sand is flowing --------------- */
+  /* ---- keep the screen awake while the sand is flowing ---------------
+   * Always, where the device allows it (until 1.27.0 a switch of Tune). A device that refuses is told of
+   * once (sayAwake; settings.hintAwake). One refusal proves nothing: some browsers want a gesture, so it is
+   * asked for again at the next touch (onGesture). The note is due only after a Start or a resume by hand in
+   * this launch, and only when a request made within a touch that counts was refused too. A finger down gives
+   * a page no right to ask; its lifting does. A glass found running at a launch says nothing.
+   */
   var wakeLock = null, wakePending = false, wakeState = 'idle';   // idle | active | failed | unsupported
-  var awakeNote = $('awake-note');
+  var awakeAsk = false;              // a Start or a resume by hand, whose screen note has not been settled
+  var handAt = -1e9;                 // the last event that gives a page the right to ask (a finger lifted, a click, a key)
   function wantAwake() {
-    return settings.keepAwake && !document.hidden &&
+    return !document.hidden &&
       (T.state === 'running' || (T.state === 'done' && (justEnded() || ringsDue())));
   }
-  function showAwake() {
-    awakeNote.textContent =
-      wakeState === 'unsupported' ? 'Not available here' :
-      !settings.keepAwake ? 'Off: the screen may dim and lock' :
-      wakeState === 'active' ? 'On now' :
-      wakeState === 'failed' ? 'Not available right now' :
-      'While the sand is flowing';
+  /** That this device will not keep its screen on: said once, over a running glass in sight with nothing else to read. */
+  function sayAwake() {
+    awakeAsk = false;
+    if (settings.hintAwake || T.state !== 'running' || document.hidden || performance.now() < toastUntil || (tip && tip.on)) return;   // (a later Start asks again)
+    settings.hintAwake = true;
+    save();
+    toast('This device lets the screen go dark while the sand runs', 3600);
   }
   function syncWakeLock() {
-    if (!('wakeLock' in navigator)) { wakeState = 'unsupported'; showAwake(); return; }
+    if (!('wakeLock' in navigator)) { wakeState = 'unsupported'; if (awakeAsk && T.state === 'running') sayAwake(); return; }
     if (wantAwake()) {
       if (wakeLock || wakePending) return;
       wakePending = true;
+      var inHand = awakeAsk && performance.now() - handAt < 1000;
       navigator.wakeLock.request('screen').then(function (wl) {
         wakePending = false;
-        wakeLock = wl; wakeState = 'active';
+        wakeLock = wl; wakeState = 'active'; awakeAsk = false;
         wl.addEventListener('release', function () {
           if (wakeLock === wl) wakeLock = null;
           if (wakeState === 'active') wakeState = 'idle';
-          showAwake();
           // the system let go (tab hidden, power saving): take it back when allowed
           setTimeout(syncWakeLock, 500);
         });
-        showAwake();
         if (!wantAwake()) syncWakeLock();
-      }).catch(function () { wakePending = false; wakeState = 'failed'; showAwake(); });
+      }).catch(function () { wakePending = false; wakeState = 'failed'; if (inHand) sayAwake(); });
     } else {
       if (wakeLock) {
         var wl = wakeLock; wakeLock = null;
         try { wl.release().catch(function () {}); } catch (e) {}
       }
       if (wakeState !== 'unsupported') wakeState = 'idle';
-      showAwake();
     }
   }
 
@@ -3300,7 +3289,8 @@
    * ==================================================================== */
 
   // Every gesture: unlock audio (iOS) and wake the HUD.
-  function onGesture() {
+  function onGesture(e) {
+    if (e && !/^(pointerdown|touchstart)$/.test(e.type)) handAt = performance.now();   // (keep the screen awake)
     audio.unlock();
     if (wakeState === 'failed') syncWakeLock();       // some browsers want a gesture
   }
@@ -4807,10 +4797,6 @@
     settings.endsAt = e.target.checked; save();
     showEnds();
   });
-  $('opt-awake').addEventListener('change', function (e) {
-    settings.keepAwake = e.target.checked; save();
-    syncWakeLock();
-  });
   // At rest (the Sound tab): how the sound changes while the glass stands for a rest, Softer or Birds
   var restSoundEl = $('rest-sound');
   function showRestSound() {
@@ -5086,7 +5072,7 @@
   // install has them: the awareness theme (None), the sand, the frame and its finish, layered sand, the sand's light (Sunlit), the background (dark), the volume, the sand's sound
   // and its level, the ambience, its level and its fade before the end, the bowl, its rings and its
   // level, and Headphones (Off, its Drift on as it comes). Everything else is kept: the grain, the durations and a sequence,
-  // breathing, Zen, the screen kept awake, haptics, Real motion, sound in silent mode (how the
+  // breathing, Zen, haptics, Real motion, sound in silent mode (how the
   // phone treats the app: put back on, it could ring in a quiet room), the mute button, what the
   // app has learned and hinted. Nothing is loaded again, and the running
   // time is not touched.
@@ -5129,6 +5115,7 @@
     settings.bowlRings = settingDefault('bowlRings'); settings.ambFade = settingDefault('ambFade');
     settings.spatial = settingDefault('spatial'); settings.spatialDrift = settingDefault('spatialDrift');
     settings.restSound = settingDefault('restSound');
+    settings.hintMatch = true;                          // (the background is chosen: the note on Match phone has nothing to say)
     // (Sound in silent mode is kept: it is how the phone treats the app, and putting it back on could ring in a quiet room)
     save();
     // the look, behind one cross-fade
@@ -6690,7 +6677,6 @@
   audio.setCracked(crackState());                      // a cracked glass rings dull from the start
   app.classList.toggle('zen-full', settings.zenFull);
   $('opt-chime').checked = settings.chime;
-  $('opt-awake').checked = settings.keepAwake;
   $('opt-ends').checked = settings.endsAt;
   $('opt-frame').checked = settings.frame;
   $('opt-layers').checked = settings.layers;
@@ -6759,6 +6745,8 @@
     veil.classList.add('lift'); veil.style.opacity = '';
     setTimeout(function () { zoom.style.transition = ''; veil.classList.remove('lift'); }, 1500);
     tipsBegin();                                       // (a new install: its tips, once the glass is in sight)
+    veilGone = true;
+    sayMatch();                                        // (Daytime became Match phone: said once)
   }
 
   // Synthesise the sound beds while idle so the first touch is instant.
@@ -6774,6 +6762,7 @@
     });
   }
   versionLine();
+  if (bundled() && $('how-screen')) $('how-screen').textContent = 'a notification can tell you when time is up';   // (How it works: a locked phone does not leave the store app unheard)
 
   /*
    * What the store app's shell calls (docs/design/bridge.md, "Shell to page"), as
@@ -6784,12 +6773,12 @@
   function wentAway() { comeOrGo(true); return true; }
   /**
    * The app is on the screen again: what the page does when it is shown again, done here too
-   * because the browser's own event may come late or not at all: the clock caught up, Daytime's
-   * look and This month's theme looked at again, and the sound brought back.
+   * because the browser's own event may come late or not at all: the clock caught up, Match
+   * phone's look and This month's theme looked at again, and the sound brought back.
    */
   function cameBack() {
     comeOrGo(false);
-    if (settings.background === 'hours') showLook();
+    if (settings.background === 'system') showLook();
     awareStep(false);                                  // (This month: the day may have changed)
     audio._recover();
     return true;

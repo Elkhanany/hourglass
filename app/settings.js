@@ -71,9 +71,10 @@
    * The version step. The settings carry the version they were saved by
    * (`v`). A save of an older version than a step's, or of none, has that
    * step applied, once: load() leaves the newest version in the values, and
-   * the next save() writes it. It is used for Real sand alone, whose
-   * saved value means another thing from each version on; every other
-   * migration is a record's `from` (settings design 5.1).
+   * the next save() writes it. It is used only where a value already saved
+   * under a key must change: Real sand (versions 2 and 3), Daytime and the
+   * hidden half of Surround (version 4). A migration into a new key is a
+   * record's `from` (settings design 5.1).
    */
   var STEPS = [
     // Version 2: Real sand on, once. Every launch before 1.10.0 saved realSand: false, so such a
@@ -84,7 +85,13 @@
     // is only the fallback where it cannot run), so a false saved with the switch of 1.10.0 to
     // 1.21.1 would keep the classic sand for good; from version 3 on, a saved false is made only
     // by the tests or by an edit of the storage.
-    { v: 3, run: function (values) { values.realSand = true; } }
+    { v: 3, run: function (values) { values.realSand = true; } },
+    // Version 4 (1.28.0). Daytime is gone from Background: a save that has it follows the phone, and is told so once.
+    { v: 4, run: function (values) {
+      if (values.background === 'hours') { values.background = 'system'; values.hintMatch = false; }
+      // Surround's switch: on means the moving water, but for whoever has Around on now. Off may hide an Around once tried.
+      if (values.spatial === false) values.spatialDrift = true;
+    } }
   ];
 
   /* The records, in the order their keys are saved. */
@@ -98,7 +105,7 @@
     { id: 'tilt', default: false },              // Real motion
     { id: 'zenFull', default: false },           // Full Zen: the controls hidden completely
     { id: 'haptics', default: true },
-    { id: 'keepAwake', default: true },
+    { id: 'keepAwake', default: true },          // no control from 1.28.0 and not heeded; kept so that 1.27.0 finds it
     { id: 'frame', default: true },              // the caps and posts around the glass
     { id: 'layers', default: false },            // layered sand: two tones that settle into strata
     { id: 'ambience', default: 'none' },         // (app.js checks the name against the sound engine's)
@@ -122,7 +129,7 @@
     { id: 'realSandNa', default: '' },           // the user agent of a browser that could not have it: while it is this one, "Needs WebGPU", nothing loaded
     { id: 'realSandNaAt', default: 0 },          // ... and when that was found (ms since 1970): after seven days it is tried again all the same
     { id: 'realSandBuild', default: '' },        // the engine build those three were found with: another build clears them, and it tries again
-    { id: 'v', default: 3 },                     // the settings' version (see STEPS)
+    { id: 'v', default: 4 },                     // the settings' version (see STEPS)
     { id: 'tuneTab', default: 'sand',            // the tab of Tune last shown: Tune opens on it
       valid: function (v) { return v === 'glass' || v === 'sound' || v === 'time'; } },
     // From 1.14.0 the sand and the frame's finish are chosen apart. A save from before has only
@@ -152,10 +159,10 @@
       valid: function (v) { return !!quickOf(v); } },
     { id: 'endsAt', default: false },            // the state line says when the running glass ends: "Flowing · ends 14:35"
     // The background (Tune's Glass tab, and the moon button): 'dark' as the app has always been,
-    // 'light' on paper white, 'system' as the device's own light or dark setting, 'hours' light
-    // from 7:00 to 19:00 by the device's clock and dark at night. A save from before it is dark.
+    // 'light' on paper white, 'system' (Match phone) as the device's own light or dark
+    // setting. A save from before it is dark. ('hours', Daytime, to 1.27.0: version 4's step makes it 'system'.)
     { id: 'background', default: 'dark',
-      valid: function (v) { return v === 'light' || v === 'system' || v === 'hours'; } },
+      valid: function (v) { return v === 'light' || v === 'system'; } },
     // How the sand is lit (Tune's Sand tab, "Light"): 'sunlit', one key light from the upper left, as the
     // app comes from 1.21.0 (a save from before it has none, and is sunlit too); 'soft', the even light of before.
     { id: 'sandLight', default: 'sunlit',
@@ -188,7 +195,12 @@
     // `sand` and `finish` stay the person's own while one is on, so that None, and a month without a theme, give
     // them back, and a page from before the themes opens this save with them. A save from before it has none.
     { id: 'aware', default: 'none',
-      valid: function (v, reg) { return v === 'month' || (!!reg && !!reg.awareness && has.call(reg.awareness, v)); } }
+      valid: function (v, reg) { return v === 'month' || (!!reg && !!reg.awareness && has.call(reg.awareness, v)); } },
+    // Two notes said once (from 1.28.0). hintMatch: "The background now matches your phone" has been said, or was
+    // never due; false only where version 4's step changed Daytime. hintAwake: that this device refuses to keep
+    // the screen on has been said.
+    { id: 'hintMatch', default: true },
+    { id: 'hintAwake', default: false }
   ];
   var PATTERN_IDS = ['pomodoro', '52-17', '50-10', '90-20', 'coherent', 'box', '478', 'sigh', 'sit'];
 

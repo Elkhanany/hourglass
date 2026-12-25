@@ -46,7 +46,7 @@
 
 var SHEET = 'sheet-settings', ABOUT = 'sheet-about', ABOUT_LINK = '#about-open';
 /** The rows (.row) of Tune's four panels (app-regression, e2e-calm, app-breath, app-sequence, app-realsand and app-tune count them). */
-var ROWS = 17;
+var ROWS = 16;
 
 function pageOf(t) { return t && t.page ? t.page : t; }
 function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }

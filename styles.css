@@ -1096,9 +1096,7 @@ html[data-look="light"] .about-body:focus-visible, html[data-look="light"] .abou
   display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 5px;
   min-height: 78px; padding: 10px 4px 8px; font-size: 12px; font-weight: 400; text-align: center;
 }
-/* four short choices in a row (the background: Dark, Light, Device, Daytime), and the plain line under them */
-.segmented.four { grid-template-columns: repeat(4, 1fr); }
-/* two (the sand's Light: Sunlit, Soft) */
+/* two (the sand's Light: Sunlit, Soft), and a plain line under a row's choices */
 .segmented.two { grid-template-columns: repeat(2, 1fr); }
 .sub-note { margin: 9px 4px 0; font-size: 12.5px; line-height: 1.35; color: var(--ink-3); }
 .segmented.chars .ic { width: 34px; height: 34px; stroke-width: 1.2; opacity: 0.8; flex: none; transition: color 0.22s var(--ease), opacity 0.22s var(--ease); }

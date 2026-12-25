@@ -122,16 +122,16 @@
  *        (the control: the same bed at rest in its records: nothing).
  *
  *  DEFAULT-NA nothing saved, the real engine: loaded once, "na", needing WebGPU (nothing said),
- *        the setting on and saved with v 3, the user agent kept; the next launch says so and loads
+ *        the setting on and saved with v 4, the user agent kept; the next launch says so and loads
  *        nothing; another user agent kept (an iOS update, the control): tried again; nothing to
  *        tap (until 1.22.0 a tap on the row tried again). NA-HIDDEN: a capability failure while the page was hidden keeps nothing and is
  *        tried again in view; the same failure in view (the control) is kept.
  *  DEFAULT-MOCK nothing saved, the mock engine: Real sand takes over, nothing said at the Sand
- *        tab's foot, Grain and the crack sentence hidden, v 3 saved; the dark opening held for the GPU sand's first frame;
+ *        tab's foot, Grain and the crack sentence hidden, v 4 saved; the dark opening held for the GPU sand's first frame;
  *        sessionStorage 'hourglass.openNow' (the control): not held, and only once.
- *  MIGRATE a save without a version, or of version 1, with realSand false: on, saved with v 3,
+ *  MIGRATE a save without a version, or of version 1, with realSand false: on, saved with v 4,
  *        the rest kept; set off afterwards (the hidden switch) it stays off; a save of 1.21.1
- *        (version 2) with Real sand turned off opens on Real sand, v 3 (bc25789 kept it off); a
+ *        (version 2) with Real sand turned off opens on Real sand, v 4 (bc25789 kept it off); a
  *        version-3 save with realSand false (the control, the harness's own) stays off and loads
  *        nothing.
  *  BUILD 3 failed launches, or "Needs WebGPU" for this user agent, found with an older engine
@@ -1667,7 +1667,7 @@ async function testDefaultNa(s, env) {
             st.dstate === 'na' && !st.shown && st.reason === 'Needs WebGPU (iOS 26 or later)' && st.grainShown && st.crackShown,
             JSON.stringify(st));
     s.check('DEFAULT-NA: saved: the setting on (never written off), version 3, the engine build, and this browser\'s user agent with the time it was found; no failure counted',
-            st.setting === true && st.v === 3 && st.build === ENGINE_BUILD && st.na === st.ua && !st.fails && st.naAt > Date.now() - 600000 && st.naAt <= Date.now() + 1000,
+            st.setting === true && st.v === 4 && st.build === ENGINE_BUILD && st.na === st.ua && !st.fails && st.naAt > Date.now() - 600000 && st.naAt <= Date.now() + 1000,
             JSON.stringify({ setting: st.setting, v: st.v, build: st.build, na: st.na, naAt: st.naAt, fails: st.fails }));
     // the next launch in the same browser: says so at once, loads nothing
     var n0 = net.hits.length;
@@ -1757,7 +1757,7 @@ async function testDefaultMock(s, env) {
     s.check('DEFAULT-MOCK: nothing saved: Real sand takes over (state on), nothing after the Sand tab\'s colophon but the version line, Grain and the crack sentence hidden',
             st.live && st.dstate === 'on' && st.reason === '' && !st.shown && !st.grainShown && !st.crackShown, JSON.stringify(st));
     s.check('DEFAULT-MOCK: saved: the setting on, version 3, the engine build; nothing counted, nothing kept',
-            st.setting === true && st.v === 3 && st.build === ENGINE_BUILD && !st.fails && !st.na && !st.why, JSON.stringify({ setting: st.setting, v: st.v, build: st.build, fails: st.fails, na: st.na }));
+            st.setting === true && st.v === 4 && st.build === ENGINE_BUILD && !st.fails && !st.na && !st.why, JSON.stringify({ setting: st.setting, v: st.v, build: st.build, fails: st.fails, na: st.na }));
     s.check('DEFAULT-MOCK: the dark opening waited for the engine\'s first frame: the veil began to lift as the GPU sand took over (or, on a slower start, after the full second)',
             held(o), openingSays(o));
     await H.invariants(s, t, 'DEFAULT-MOCK');
@@ -1792,8 +1792,8 @@ async function testMigrate(s, env) {
     await waitLive(t).catch(function () {});
     await sleep(400);
     var st = await state(t), keep = await t.eval(function () { var o = JSON.parse(localStorage.getItem('hourglass.settings.v1')); return { theme: o.theme, durationMs: o.durationMs, grain: o.grain }; });
-    s.check('MIGRATE: a save without a version, with realSand false: Real sand comes up on and takes over; saved with v 3 and realSand true; the rest kept',
-            st.live && st.dstate === 'on' && st.setting === true && st.v === 3 && keep.theme === 'lapis' && keep.durationMs === 10000 && keep.grain === 1,
+    s.check('MIGRATE: a save without a version, with realSand false: Real sand comes up on and takes over; saved with v 4 and realSand true; the rest kept',
+            st.live && st.dstate === 'on' && st.setting === true && st.v === 4 && keep.theme === 'lapis' && keep.durationMs === 10000 && keep.grain === 1,
             JSON.stringify({ dstate: st.dstate, setting: st.setting, v: st.v, keep: keep }));
     // the hidden switch set off afterwards (no control does it since 1.22.0: an edit of the storage,
     // as the tests make): a version-3 save, kept off from then on
@@ -1806,8 +1806,8 @@ async function testMigrate(s, env) {
     await t.reload();
     await sleep(1000);
     st = await state(t);
-    s.check('MIGRATE: once: set off afterwards (the hidden switch), it stays off at the next launches (v 3, realSand false, nothing requested, nothing after the Sand tab\'s colophon but the version line)',
-            st.dstate === 'off' && st.setting === false && st.v === 3 && st.requested.length === 0 && !st.engine && !st.shown,
+    s.check('MIGRATE: once: set off afterwards (the hidden switch), it stays off at the next launches (v 4, realSand false, nothing requested, nothing after the Sand tab\'s colophon but the version line)',
+            st.dstate === 'off' && st.setting === false && st.v === 4 && st.requested.length === 0 && !st.engine && !st.shown,
             JSON.stringify({ dstate: st.dstate, setting: st.setting, v: st.v, req: st.requested.length }));
   } finally { await t.close(); }
   // a save of version 1 that says so
@@ -1815,7 +1815,7 @@ async function testMigrate(s, env) {
   try {
     await waitLive(t2).catch(function () {});
     var st2 = await state(t2);
-    s.check('MIGRATE: a save of version 1 with realSand false: on, saved with v 3', st2.live && st2.setting === true && st2.v === 3, JSON.stringify({ dstate: st2.dstate, setting: st2.setting, v: st2.v }));
+    s.check('MIGRATE: a save of version 1 with realSand false: on, saved with v 4', st2.live && st2.setting === true && st2.v === 4, JSON.stringify({ dstate: st2.dstate, setting: st2.setting, v: st2.v }));
   } finally { await t2.close(); }
   // a save of 1.21.1 (version 2) whose Real sand was turned off with the switch it had then: from
   // 1.22.0 there is no switch, and it opens on Real sand (version 3, once); bc25789 kept it off
@@ -1824,8 +1824,8 @@ async function testMigrate(s, env) {
     await waitLive(t4).catch(function () {});
     await sleep(400);
     var st4 = await state(t4), keep4 = await t4.eval(function () { var o = JSON.parse(localStorage.getItem('hourglass.settings.v1')); return [o.sand, o.finish, o.sandLight, o.durationMs].join(); });
-    s.check('MIGRATE: a save of 1.21.1 (version 2) with Real sand turned off opens on Real sand: it takes over, nothing after the Sand tab\'s colophon but the version line, saved with v 3 and realSand true, the rest kept',
-            st4.live && st4.dstate === 'on' && !st4.shown && st4.setting === true && st4.v === 3 && keep4 === 'lapis,brass,soft,10000',
+    s.check('MIGRATE: a save of 1.21.1 (version 2) with Real sand turned off opens on Real sand: it takes over, nothing after the Sand tab\'s colophon but the version line, saved with v 4 and realSand true, the rest kept',
+            st4.live && st4.dstate === 'on' && !st4.shown && st4.setting === true && st4.v === 4 && keep4 === 'lapis,brass,soft,10000',
             JSON.stringify({ dstate: st4.dstate, setting: st4.setting, v: st4.v, keep: keep4 }));
   } finally { await t4.close(); }
   // control: a save of version 3 with realSand false (the hidden switch, as the harness seeds): off, nothing loaded
@@ -1834,7 +1834,7 @@ async function testMigrate(s, env) {
     await sleep(1500);
     var st3 = await state(t3);
     s.check('MIGRATE (control): a save of version 3 with realSand false stays off: nothing under realsand/ requested, the CPU sand, nothing after the Sand tab\'s colophon but the version line',
-            st3.dstate === 'off' && st3.setting === false && st3.v === 3 && st3.requested.length === 0 && !st3.engine && st3.cpu && !st3.shown,
+            st3.dstate === 'off' && st3.setting === false && st3.v === 4 && st3.requested.length === 0 && !st3.engine && st3.cpu && !st3.shown,
             JSON.stringify({ dstate: st3.dstate, setting: st3.setting, v: st3.v, req: st3.requested.length }));
     await H.invariants(s, t3, 'MIGRATE');
   } finally { await t3.close(); }

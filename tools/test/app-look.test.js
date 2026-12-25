@@ -959,7 +959,8 @@ async function saves(env, o) {
       m.old = await t.eval(function (k) { var R = window.Hourglass.renderer, s = localStorage.getItem(k); return { look: R.look, chip: document.getElementById('theme-name').textContent, text: s }; }, KEY);
       m.oldErrors = t.errors.slice();
     } finally { await t.close(); }
-    m.lost = Object.keys(JSON.parse(text)).filter(function (k) { return k !== 'aware' && js(JSON.parse(text)[k]) !== js(JSON.parse(m.old.text)[k]); });
+    // (the version is each release's own: 4 here, 3 there)
+    m.lost = Object.keys(JSON.parse(text)).filter(function (k) { return k !== 'aware' && k !== 'v' && js(JSON.parse(text)[k]) !== js(JSON.parse(m.old.text)[k]); });
     t = await env.open(Object.assign({ init: new Function(themeInits()), rawStorage: raw(m.old.text) }, o || {}));
     try { await sleep(900); m.back = await themeState(t); m.backErrors = t.errors.slice(); } finally { await t.close(); }
   } finally { await older.close(); }
