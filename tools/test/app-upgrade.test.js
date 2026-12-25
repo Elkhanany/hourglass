@@ -35,7 +35,9 @@
  *     with the online words taken out of app.js says "... with a connection" online. The same
  *     for 1.18.0 (f7671de), whose page loads the settings store but whose renderer has none of
  *     the light look's parts: the same words, nothing built, no error; its control, this tree
- *     without the look at the renderer's parts, throws.
+ *     without the look at the renderer's parts, throws. And for 1.27.0 (base.REV_127), whose page and
+ *     store go with an app.js that has elements this tree's page has not: the same words, nothing
+ *     built, no error; its control is this tree without the look at the store's version.
  *  4. LAB: a lab page that meets an engine of another build leaves the app's cache whole, and
  *     the app then starts offline.
  *  5. INTERRUPTED: an update that never finishes, over a copy installed before R1 (13a9772,
@@ -52,6 +54,12 @@
  *     same sand, caps and picture and every other setting as it was, online and offline (the
  *     sand and the frame's finish are chosen apart from 1.14.0 on). Its control: a copy of this
  *     tree whose finish is not made from the old material.
+ *  7. SAVES 1.27: a save of 1.27.0 with what 1.28.0 changed or took out of sight (Daytime, the screen
+ *     left to go dark, no frame over a finish, Around, no bowl over its rings, a 10-minute fade, the
+ *     tab "time"), through an update to this tree: the first frame in the browser's look, every
+ *     saved thing where it should be, the note on the background once; then 1.27.0 served and
+ *     installed again: it opens with no error and shows what it can. Its control: this tree without
+ *     the settings' version 4 step.
  * The controls, each a check above that must fail: a page with no worker (the version line says
  * more than the number); the offline launch with the hole (a 504, no Hourglass.sim); the failed
  * install under 13a9772's worker, v1.9.0, a release before the snapshot worker (an empty cache of the
@@ -69,13 +77,14 @@
  * 13a9772, d6482bd, 5911e24 or f7671de (a shallow clone), the suite fails and says how to fetch it.
  *
  *   node tools/test/app-upgrade.test.js [--port <n>] [--only <case>]    (default port: $PORT, else 8711;
- *   cases: upgrade overtaken vary "failed install" hole lab interrupted "old saves")
+ *   cases: upgrade overtaken vary "failed install" hole lab interrupted "old saves" "saves 1.27")
  */
 'use strict';
 var fs = require('fs'), os = require('os'), path = require('path'), vm = require('vm'), cp = require('child_process');
 var H = require('./stubs/harness.js');
 var paths = require('./lib/paths.js');
 var staticServer = require('./lib/static-server.js');
+var base = require('./lib/base.js');
 
 var ROOT = paths.ROOT, MAIN = process.env.HOURGLASS_MAIN || 'origin/main';
 var BEFORE_R1 = '13a9772';                 // v1.9.0: the controls' worker and lab
@@ -661,7 +670,7 @@ async function caseHole(s, browser, T) {
  * connection (the old page, with `dir`'s app.js filled into the hole), then launches with a
  * connection until `dir` runs.
  */
-async function holeOlder(browser, T, dir, rel) {
+async function holeOlder(browser, T, dir, rel, want) {
   var ctx = await newContext(browser), old = T.olds[rel || '1.10.0'], r = {};
   try {
     serve(old.dir);
@@ -674,7 +683,7 @@ async function holeOlder(browser, T, dir, rel) {
     r.first = { app: L.app, errors: L.errors.slice(0, 3), release: L.app ? (await marks(L.page)).release : null };
     r.next = await until(async function () {
       var L2 = await launch(ctx), m = L2.app ? await marks(L2.page) : {};
-      return { ok: !!L2.app && L2.app.sim && !L2.app.updating && m.release === T.release, app: L2.app, release: m.release, errors: L2.errors.slice(0, 2) };
+      return { ok: !!L2.app && L2.app.sim && !L2.app.updating && m.release === (want || T.release), app: L2.app, release: m.release, errors: L2.errors.slice(0, 2) };
     }, 40000, 500);
   } finally {
     await ctx.close();
@@ -703,6 +712,15 @@ async function caseHoleOlder(s, browser, T) {
   s.check('HOLE: control: this tree without the look at the renderer\'s parts throws in the same launch (' + (pageErrors(cf18)[0] || 'no error').slice(0, 90) + ')',
           T.noRendererParts.found === 1 && c18.installed && c18.took && !!cf18.app && !cf18.app.sim && pageErrors(cf18).length > 0,
           JSON.stringify({ undone: T.noRendererParts.found, first: cf18 }));
+  // 1.27.0: its page has every engine this tree looks for, and a settings store of version 3
+  function said27(r) { var f = r.first; return r.installed && r.took && f.release === '1.27.0' && !!f.app && f.app.updating === UPDATING_ONLINE && !f.app.sim && pageErrors(f).length === 0; }
+  var r27 = await holeOlder(browser, T, T.over27.dir, '1.27.0', T.over27.release);
+  s.check('HOLE: 1.27.0 installed with app.js taken out of its cache, this tree on the server: the old page with this tree\'s app.js and the old settings store says "' + UPDATING_ONLINE + '", builds nothing, and throws no error',
+          said27(r27), JSON.stringify({ installed: r27.installed, took: r27.took, first: r27.first }));
+  s.check('HOLE: ... and a later launch with a connection runs this tree (' + T.over27.release + ')', r27.next.ok, JSON.stringify(r27.next));
+  var c27 = await holeOlder(browser, T, T.anyStore.dir, '1.27.0', T.over27.release);
+  s.check('HOLE: control: this tree without the look at the settings store\'s version does not say so in the same launch: it ' + (c27.first.app && c27.first.app.sim ? 'builds over the old page' : 'throws') + ' (' + (pageErrors(c27.first)[0] || 'no error').slice(0, 90) + ')',
+          T.anyStore.found === 1 && c27.installed && c27.took && !said27(c27), JSON.stringify({ undone: T.anyStore.found, first: c27.first }));
 }
 
 /**
@@ -954,9 +972,9 @@ function oldSaveWrong(r) {
       why.push('the look: ' + JSON.stringify({ id: n.id, bundle: n.bundle, cap: n.cap === old.cap, lut: [old.lut, n.lut], layers: n.layers === n.bundleLayers, data: n.data, accent: [old.accent, n.accent, n.accentOwn] }));
     if (saved.sand !== r.m || saved.finish !== r.MATERIAL_FINISH || saved.sandColor !== '') why.push('saved as ' + [saved.sand, saved.finish, JSON.stringify(saved.sandColor)].join(' / '));
     // (what the app keeps of its Real sand engine, not a setting: a new engine build starts it afresh)
-    // (and the settings' version, which this tree's store writes as 3 from 1.22.0)
+    // (and the settings' version, which this tree's store writes as 4 from 1.28.0)
     var lost = Object.keys(oldSaved).filter(function (key) { return !/^realSand(Build|Fails|Why|Na|NaAt)$/.test(key) && key !== 'v' && JSON.stringify(oldSaved[key]) !== JSON.stringify(saved[key]); });
-    if (saved.v !== 3) why.push('the version saved as ' + JSON.stringify(saved.v) + ', not 3');
+    if (saved.v !== 4) why.push('the version saved as ' + JSON.stringify(saved.v) + ', not 4');
     if (lost.length) why.push('changed: ' + lost.map(function (key) { return key + ' ' + JSON.stringify(oldSaved[key]) + ' → ' + JSON.stringify(saved[key]); }).join(', '));
     if (why.length) out.push(k + ': ' + why.join('; '));
   });
@@ -985,12 +1003,101 @@ async function caseOldSaves(s, browser, T) {
           T.noFinish.found === 1 && w2.length > 0 && /the look/.test(w2.join()), 'found ' + T.noFinish.found + '; ' + w2.join(' | '));
 }
 
+/* ---- 7. SAVES 1.27 ------------------------------------------------------------------------ */
+// What a person of 1.27.0 has saved: everything 1.28.0 changed or took out of sight, and a few things beside it.
+var SAVE_27 = { v: 3, realSand: false, hintTips: true, theme: 'sahara', sand: 'garnet', finish: 'brass', frame: false, volume: 0.3, background: 'hours', keepAwake: false, sandLight: 'soft', grain: 2,
+  chime: false, bowlRings: 'tap', bowlLevel: 0, sandLevel: 0.4, ambience: 'rain', ambienceLevel: 0.7, ambFade: 600000, spatial: true, spatialDrift: false, restSound: 'birds', silentRing: false,
+  tuneTab: 'time', endsAt: true, quick: '25,5,50,10,90,3' };
+// (until their rows go: the sand's light and the grain are still kept)
+var REFUSED_FROM_STAGE_2 = ['sandLight', 'grain'];
+/** What each of the keys comes up as in this tree: as it was, but Daytime and the version. */
+function wanted27(k) { return k === 'background' ? 'system' : k === 'v' ? 4 : SAVE_27[k]; }
+/** In the page before its scripts: its first frame, and how often the note on the background was shown. */
+function early27() {
+  window.__notes = 0;
+  requestAnimationFrame(function () { var root = document.documentElement; window.__first = { look: root.getAttribute('data-look'), ground: getComputedStyle(root).backgroundColor }; });
+  document.addEventListener('DOMContentLoaded', function () {
+    var el = document.getElementById('toast'), on = false;
+    if (el) new MutationObserver(function () {
+      var now = el.classList.contains('show') && el.textContent === 'The background now matches your phone, light or dark';
+      if (now && !on) window.__notes++;
+      on = now;
+    }).observe(el, { attributes: true, childList: true, characterData: true, subtree: true });
+  });
+}
+async function saves27(browser, T, dir) {
+  var ctx = await browser.newContext({ serviceWorkers: 'allow', viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, colorScheme: 'light' }), r = {}, L;
+  async function look() {
+    await sleep(2800);
+    return L.page.evaluate(function () {
+      function chosen(id, key) { var b = document.querySelector('#' + id + ' [aria-checked="true"]'); return b ? b.dataset[key] : null; }
+      function on(id) { var e = document.getElementById(id); return e ? e.checked : null; }
+      return { saved: JSON.parse(localStorage.getItem('hourglass.settings.v1')), first: window.__first, notes: window.__notes, look: document.documentElement.getAttribute('data-look') || 'dark',
+               shows: { background: chosen('looks', 'look'), headphones: chosen('spatial', 'spatial'), awake: on('opt-awake'), frame: on('opt-frame'), finish: chosen('finishes', 'finish') } };
+    });
+  }
+  try {
+    await ctx.addInitScript(early27);
+    serve(T.olds['1.27.0'].dir);
+    await online(ctx);
+    L = await install(ctx, T.olds['1.27.0'].version);
+    await L.page.evaluate(function (text) { localStorage.setItem('hourglass.settings.v1', text); }, JSON.stringify(SAVE_27));
+    L = await launch(ctx);                     // 1.27.0 opens it, and writes it itself
+    r.old = await look(); r.oldProblems = problems(L); r.oldRelease = (await marks(L.page)).release;
+    serve(dir);
+    L = await launch(ctx);
+    await update(L.page);
+    L = await launch(ctx);
+    r.up = await look(); r.upProblems = problems(L); r.upRelease = (await marks(L.page)).release;
+    L = await launch(ctx);
+    r.again = await look(); r.againProblems = problems(L);
+    serve(T.olds['1.27.0'].dir);
+    L = await launch(ctx);
+    await update(L.page);
+    L = await launch(ctx);
+    r.back = await look(); r.backProblems = problems(L); r.backRelease = (await marks(L.page)).release;
+  } finally {
+    await ctx.close();
+    await up();
+  }
+  return r;
+}
+/** What is wrong with that way through the update and back: { up, back }, each [] when nothing. */
+function saves27Wrong(r, release) {
+  var out = { up: [], back: [] }, j = JSON.stringify;
+  if (r.oldProblems.length || r.oldRelease !== '1.27.0') out.up.push('1.27.0: ' + r.oldRelease + ' ' + r.oldProblems.join('; '));
+  Object.keys(SAVE_27).forEach(function (k) {
+    if (r.old.saved[k] !== SAVE_27[k]) out.up.push('1.27.0 itself saved ' + k + ' as ' + j(r.old.saved[k]));
+    if (r.up.saved[k] !== wanted27(k)) out.up.push(k + ' ' + j(r.up.saved[k]) + ' for ' + j(wanted27(k)));
+    if (r.again.saved[k] !== wanted27(k)) out.up.push('at the next launch ' + k + ' ' + j(r.again.saved[k]) + ' for ' + j(wanted27(k)));
+    if (k !== 'v' && r.back.saved[k] !== wanted27(k)) out.back.push(k + ' ' + j(r.back.saved[k]) + ' for ' + j(wanted27(k)));
+  });
+  REFUSED_FROM_STAGE_2.forEach(function (k) { if (r.up.saved[k] !== SAVE_27[k]) out.up.push(k + ' is no longer kept'); });
+  if (r.upRelease !== release) out.up.push('the page is ' + r.upRelease);
+  if (r.upProblems.concat(r.againProblems).length) out.up.push(r.upProblems.concat(r.againProblems).join('; '));
+  if (!r.up.first || r.up.first.look !== 'light' || r.up.first.ground !== 'rgb(236, 233, 226)' || r.up.look !== 'light' || r.up.shows.background !== 'system') out.up.push('the look: ' + j([r.up.first, r.up.look, r.up.shows.background]));
+  if (r.up.notes !== 1 || r.again.notes !== 0) out.up.push('the note said ' + r.up.notes + ' and ' + r.again.notes + ' times');
+  if (r.backRelease !== '1.27.0' || r.backProblems.length) out.back.push('the page is ' + r.backRelease + ' ' + r.backProblems.join('; '));
+  if (j(r.back.shows) !== j({ background: 'system', headphones: 'around', awake: false, frame: false, finish: 'brass' })) out.back.push('it shows ' + j(r.back.shows));
+  return out;
+}
+async function caseSaves27(s, browser, T) {
+  var w = saves27Wrong(await saves27(browser, T, T.over27.dir), T.over27.release);
+  s.check('SAVES 1.27: a save of 1.27.0 with Daytime, the screen left to go dark, no frame, Around, no bowl, a 10-minute fade and the tab "time" comes through the update: the first frame in the browser\'s look (light), Match phone chosen, the note said once and not again, ' +
+          'every other setting as it was (' + REFUSED_FROM_STAGE_2.join(' and ') + ' still among them), no error', w.up.length === 0, w.up.join('; '));
+  s.check('SAVES 1.27: ... and 1.27.0 installed again over it opens with no error: Device, Around, the screen\'s and the frame\'s switches off, Brass kept, every other setting as it was', w.back.length === 0, w.back.join('; '));
+  var c = saves27Wrong(await saves27(browser, T, T.noStep4.dir), T.over27.release);
+  s.check('SAVES 1.27: control: this tree without the settings\' version 4 step comes up dark, and says nothing: the check above fails on it',
+          T.noStep4.found === 1 && c.up.indexOf('background "dark" for "system"') >= 0 && /the note said 0/.test(c.up.join()), 'found ' + T.noStep4.found + '; ' + c.up.join('; '));
+}
+
 async function main() {
   var s = new H.Suite('app-upgrade'), browser = null, T = null, why = null;
   try {
     try {
       git(['rev-parse', '--verify', '--quiet', MAIN + '^{commit}']);
       git(['rev-parse', '--verify', '--quiet', BEFORE_R1 + '^{commit}']);
+      git(['rev-parse', '--verify', '--quiet', base.REV_127 + '^{commit}']);
       OLD_RELEASES.forEach(function (o) { git(['rev-parse', '--verify', '--quiet', o[1] + '^{commit}']); });
     } catch (e) {
       why = 'needs ' + MAIN + ', ' + OLD_RELEASES.map(function (o) { return o[1]; }).join(', ') + ' and ' + BEFORE_R1 + ' (git fetch origin main; in a shallow clone, git fetch --unshallow)';
@@ -1022,9 +1129,20 @@ async function main() {
     T.olds['1.18.0'] = { dir: d18, version: worker(d18).version };
     T.noRendererParts = without(T.tree, 'no-renderer-parts', 'app.js', "    if (typeof P0.Renderer === 'function') ['setPaper',", "    if (false) ['setPaper',");
     // (1.18.0's sands have no awareness themes either, which this tree looks for too: that look is undone as well)
-    var bare = read(T.noRendererParts.dir, 'app.js'), themesLook = "    if (!P0.AWARENESS) out.push('HourglassPhysics.AWARENESS');";
-    if (bare.split(themesLook).length !== 2) throw new Error('the look at the awareness themes is not in app.js once');
-    write(T.noRendererParts.dir, 'app.js', bare.replace(themesLook, ''));
+    // (nor is its settings store of version 4: that look too)
+    var bare = read(T.noRendererParts.dir, 'app.js');
+    ["    if (!P0.AWARENESS) out.push('HourglassPhysics.AWARENESS');", ' || !(w.HourglassSettings.VERSION >= 4)'].forEach(function (look) {
+      if (bare.split(look).length !== 2) throw new Error('not in app.js once: ' + look);
+      bare = bare.replace(look, '');
+    });
+    write(T.noRendererParts.dir, 'app.js', bare);
+    // 1.27.0, and this tree in its place: under the next VERSION while it still has 1.27.0's own, for an update needs a new one
+    var d27 = archive(base.REV_127, 'old-1.27.0');
+    T.olds['1.27.0'] = { dir: d27, version: worker(d27).version };
+    T.over27 = T.worker.version === T.olds['1.27.0'].version ? release(T.tree, 'over-1.27.0', nextVersion(T.worker.version)) : { dir: T.tree, version: T.worker.version };
+    T.over27.release = pageRelease(T.over27.dir);
+    T.anyStore = without(T.over27.dir, 'any-store', 'app.js', ' || !(w.HourglassSettings.VERSION >= 4)', '');
+    T.noStep4 = without(T.over27.dir, 'no-step-4', 'app/settings.js', "if (values.background === 'hours') { values.background = 'system'; values.hintMatch = false; }", '');
     T.noFinish = without(T.tree, 'no-finish', 'app/settings.js', 'from: function (saved, reg) { return reg.finishOf(saved.theme); } }', '}');
     T.oldLab = copyTree(T.tree, 'old-lab');
     fs.rmSync(path.join(T.oldLab, 'lab', 'sand'), { recursive: true, force: true });
@@ -1036,7 +1154,7 @@ async function main() {
     await up();
     browser = await require('playwright').chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required', '--disable-webgl'] });
     var cases = [['UPGRADE', caseUpgrade], ['OVERTAKEN', caseOvertaken], ['VARY', caseVary], ['FAILED INSTALL', caseFailedInstall],
-      ['HOLE', caseHole], ['HOLE', caseHoleOwn], ['HOLE', caseHoleOlder], ['LAB', caseLab], ['INTERRUPTED', caseInterrupted], ['OLD SAVES', caseOldSaves]];
+      ['HOLE', caseHole], ['HOLE', caseHoleOwn], ['HOLE', caseHoleOlder], ['LAB', caseLab], ['INTERRUPTED', caseInterrupted], ['OLD SAVES', caseOldSaves], ['SAVES 1.27', caseSaves27]];
     var only = process.argv.indexOf('--only') > 0 ? process.argv[process.argv.indexOf('--only') + 1].toUpperCase() : null;
     for (var i = 0; i < cases.length; i++) {
       if (only && cases[i][0] !== only) continue;
