@@ -1,5 +1,5 @@
 {
-  "from": "f0ad5678d109ed61ca0faa7c35d023c2a4db032c",
+  "from": "a979925ccbe9c4ed18f43ce27d099157cb378235",
   "what": "What the app reads, saves and calls on its engines as it starts, in order, for six saved states (tools/test/lib/trace.js)",
   "boots": [
     {
@@ -45,8 +45,7 @@
       "trace": [
         ["get","hourglass.settings.v1"],
         ["get","hourglass.settings.v1"],
-        ["Sim.setPace",1.414214],
-        ["new Sim",{"scale":1.527351,"seed":"(a seed)"}],
+        ["new Sim",{"scale":1.08,"seed":"(a seed)"}],
         ["new Renderer"],
         ["renderer.setFrame",false],
         ["renderer.setSandLight","sunlit"],
@@ -63,10 +62,10 @@
         ["audio.setDrift",true],
         ["new Motion",{"sign":-1}],
         ["get","hourglass.openNow"],
-        ["sim.reset",28377],
+        ["sim.reset",14148],
         ["get","hourglass.session.v1"],
         ["audio.setCracked","intact"],
-        ["save",{"realSand":true,"realSandNa":"","realSandNaAt":0,"realSandBuild":"","v":4,"tuneTab":"sand","sand":"lapis","sandColor":"","finish":"gold","shape":"classic","sandLevel":1,"bowlLevel":1,"bowlRings":"once","ambFade":0,"silentRing":true,"quick":"1,5,10,15,30,60","endsAt":false,"background":"dark","sandLight":"sunlit","spatial":false,"spatialDrift":true,"longMs":0,"restSound":"soft","pattern":"","hintTips":true,"aware":"none","hintMatch":true,"hintAwake":false}],
+        ["save",{"grain":0,"realSand":true,"realSandNa":"","realSandNaAt":0,"realSandBuild":"","v":4,"tuneTab":"sand","sand":"lapis","sandColor":"","finish":"gold","shape":"classic","sandLevel":1,"bowlLevel":1,"bowlRings":"once","ambFade":0,"silentRing":true,"quick":"1,5,10,15,30,60","endsAt":false,"background":"dark","sandLight":"sunlit","spatial":false,"spatialDrift":true,"longMs":0,"restSound":"soft","pattern":"","hintTips":true,"aware":"none","hintMatch":true,"hintAwake":false}],
         ["audio.setMuted",true],
         ["save",{}],
         ["audio.setCharacter","bamboo"],
@@ -77,7 +76,7 @@
         ["remove","hourglass.session.v1"],
         ["save",{"realSandFails":0,"realSandWhy":"","realSandBuild":"12"}]
       ],
-      "saved": "{\"theme\":\"lapis\",\"character\":\"bamboo\",\"volume\":0.35,\"muted\":true,\"chime\":false,\"tilt\":false,\"zenFull\":true,\"haptics\":false,\"keepAwake\":false,\"frame\":false,\"layers\":true,\"ambience\":\"rain\",\"ambienceLevel\":0.7,\"breath\":true,\"breathPattern\":\"box\",\"durationMs\":1500000,\"restMs\":300000,\"rounds\":4,\"motionSign\":-1,\"mendNotes\":2,\"hintCrack\":true,\"hintZen\":3,\"grain\":1,\"hintMotion\":3,\"realSand\":true,\"realSandFails\":0,\"realSandWhy\":\"\",\"realSandNa\":\"\",\"realSandNaAt\":0,\"realSandBuild\":\"12\",\"v\":4,\"tuneTab\":\"sand\",\"sand\":\"lapis\",\"sandColor\":\"\",\"finish\":\"gold\",\"shape\":\"classic\",\"sandLevel\":1,\"bowlLevel\":1,\"bowlRings\":\"once\",\"ambFade\":0,\"silentRing\":true,\"quick\":\"1,5,10,15,30,60\",\"endsAt\":false,\"background\":\"dark\",\"sandLight\":\"sunlit\",\"spatial\":false,\"spatialDrift\":true,\"longMs\":0,\"restSound\":\"soft\",\"pattern\":\"\",\"hintTips\":true,\"aware\":\"none\",\"hintMatch\":true,\"hintAwake\":false}"
+      "saved": "{\"theme\":\"lapis\",\"character\":\"bamboo\",\"volume\":0.35,\"muted\":true,\"chime\":false,\"tilt\":false,\"zenFull\":true,\"haptics\":false,\"keepAwake\":false,\"frame\":false,\"layers\":true,\"ambience\":\"rain\",\"ambienceLevel\":0.7,\"breath\":true,\"breathPattern\":\"box\",\"durationMs\":1500000,\"restMs\":300000,\"rounds\":4,\"motionSign\":-1,\"mendNotes\":2,\"hintCrack\":true,\"hintZen\":3,\"grain\":0,\"hintMotion\":3,\"realSand\":true,\"realSandFails\":0,\"realSandWhy\":\"\",\"realSandNa\":\"\",\"realSandNaAt\":0,\"realSandBuild\":\"12\",\"v\":4,\"tuneTab\":\"sand\",\"sand\":\"lapis\",\"sandColor\":\"\",\"finish\":\"gold\",\"shape\":\"classic\",\"sandLevel\":1,\"bowlLevel\":1,\"bowlRings\":\"once\",\"ambFade\":0,\"silentRing\":true,\"quick\":\"1,5,10,15,30,60\",\"endsAt\":false,\"background\":\"dark\",\"sandLight\":\"sunlit\",\"spatial\":false,\"spatialDrift\":true,\"longMs\":0,\"restSound\":\"soft\",\"pattern\":\"\",\"hintTips\":true,\"aware\":\"none\",\"hintMatch\":true,\"hintAwake\":false}"
     },
     {
       "name": "a version-2 save, Real sand off, Real motion left on",
@@ -158,12 +157,11 @@
       "saved": "{\"theme\":\"sahara\",\"character\":\"asmr\",\"volume\":0.8,\"muted\":false,\"chime\":true,\"tilt\":false,\"zenFull\":false,\"haptics\":true,\"keepAwake\":true,\"frame\":true,\"layers\":false,\"ambience\":\"none\",\"ambienceLevel\":2.5,\"breath\":false,\"breathPattern\":\"calm\",\"durationMs\":10000,\"restMs\":0,\"rounds\":1,\"motionSign\":0,\"mendNotes\":0,\"hintCrack\":false,\"hintZen\":0,\"grain\":0,\"hintMotion\":0,\"realSand\":true,\"realSandFails\":0,\"realSandWhy\":\"\",\"realSandNa\":\"\",\"realSandNaAt\":0,\"realSandBuild\":\"12\",\"v\":4,\"tuneTab\":\"sand\",\"sand\":\"sahara\",\"sandColor\":\"\",\"finish\":\"walnut\",\"shape\":\"classic\",\"sandLevel\":1,\"bowlLevel\":1,\"bowlRings\":\"once\",\"ambFade\":0,\"silentRing\":true,\"quick\":\"1,5,10,15,30,60\",\"endsAt\":false,\"background\":\"dark\",\"sandLight\":\"sunlit\",\"spatial\":false,\"spatialDrift\":true,\"longMs\":0,\"restSound\":\"soft\",\"pattern\":\"\",\"hintTips\":true,\"aware\":\"none\",\"hintMatch\":true,\"hintAwake\":false}"
     },
     {
-      "name": "\"?t=45\" over a saved sequence, the finest grain",
+      "name": "\"?t=45\" over a saved sequence, the finest grain saved",
       "trace": [
         ["get","hourglass.settings.v1"],
         ["get","hourglass.settings.v1"],
-        ["Sim.setPace",2],
-        ["new Sim",{"scale":2.16,"seed":"(a seed)"}],
+        ["new Sim",{"scale":1.08,"seed":"(a seed)"}],
         ["new Renderer"],
         ["renderer.setFrame",true],
         ["renderer.setSandLight","sunlit"],
@@ -180,10 +178,10 @@
         ["audio.setDrift",true],
         ["new Motion",{"sign":0}],
         ["get","hourglass.openNow"],
-        ["sim.reset",9819],
+        ["sim.reset",2450],
         ["get","hourglass.session.v1"],
         ["audio.setCracked","intact"],
-        ["save",{"theme":"sahara","character":"asmr","volume":0.8,"muted":false,"chime":true,"tilt":false,"zenFull":false,"haptics":true,"keepAwake":true,"frame":true,"layers":false,"ambience":"none","ambienceLevel":0.5,"breath":false,"breathPattern":"calm","durationMs":45000,"restMs":0,"rounds":1,"motionSign":0,"mendNotes":0,"hintCrack":false,"hintZen":0,"hintMotion":0,"realSand":true,"realSandFails":0,"realSandWhy":"","realSandNa":"","realSandNaAt":0,"v":4,"tuneTab":"sand","sand":"sahara","sandColor":"","finish":"walnut","shape":"classic","sandLevel":1,"bowlLevel":1,"bowlRings":"once","ambFade":0,"silentRing":true,"quick":"1,5,10,15,30,60","endsAt":false,"background":"dark","sandLight":"sunlit","spatial":false,"spatialDrift":true,"longMs":0,"restSound":"soft","pattern":"","hintTips":true,"aware":"none","hintMatch":true,"hintAwake":false}],
+        ["save",{"theme":"sahara","character":"asmr","volume":0.8,"muted":false,"chime":true,"tilt":false,"zenFull":false,"haptics":true,"keepAwake":true,"frame":true,"layers":false,"ambience":"none","ambienceLevel":0.5,"breath":false,"breathPattern":"calm","durationMs":45000,"restMs":0,"rounds":1,"motionSign":0,"mendNotes":0,"hintCrack":false,"hintZen":0,"grain":0,"hintMotion":0,"realSand":true,"realSandFails":0,"realSandWhy":"","realSandNa":"","realSandNaAt":0,"v":4,"tuneTab":"sand","sand":"sahara","sandColor":"","finish":"walnut","shape":"classic","sandLevel":1,"bowlLevel":1,"bowlRings":"once","ambFade":0,"silentRing":true,"quick":"1,5,10,15,30,60","endsAt":false,"background":"dark","sandLight":"sunlit","spatial":false,"spatialDrift":true,"longMs":0,"restSound":"soft","pattern":"","hintTips":true,"aware":"none","hintMatch":true,"hintAwake":false}],
         ["audio.setMuted",false],
         ["save",{}],
         ["audio.setCharacter","asmr"],
@@ -194,7 +192,7 @@
         ["remove","hourglass.session.v1"],
         ["save",{"realSandBuild":"12"}]
       ],
-      "saved": "{\"theme\":\"sahara\",\"character\":\"asmr\",\"volume\":0.8,\"muted\":false,\"chime\":true,\"tilt\":false,\"zenFull\":false,\"haptics\":true,\"keepAwake\":true,\"frame\":true,\"layers\":false,\"ambience\":\"none\",\"ambienceLevel\":0.5,\"breath\":false,\"breathPattern\":\"calm\",\"durationMs\":45000,\"restMs\":0,\"rounds\":1,\"motionSign\":0,\"mendNotes\":0,\"hintCrack\":false,\"hintZen\":0,\"grain\":2,\"hintMotion\":0,\"realSand\":true,\"realSandFails\":0,\"realSandWhy\":\"\",\"realSandNa\":\"\",\"realSandNaAt\":0,\"realSandBuild\":\"12\",\"v\":4,\"tuneTab\":\"sand\",\"sand\":\"sahara\",\"sandColor\":\"\",\"finish\":\"walnut\",\"shape\":\"classic\",\"sandLevel\":1,\"bowlLevel\":1,\"bowlRings\":\"once\",\"ambFade\":0,\"silentRing\":true,\"quick\":\"1,5,10,15,30,60\",\"endsAt\":false,\"background\":\"dark\",\"sandLight\":\"sunlit\",\"spatial\":false,\"spatialDrift\":true,\"longMs\":0,\"restSound\":\"soft\",\"pattern\":\"\",\"hintTips\":true,\"aware\":\"none\",\"hintMatch\":true,\"hintAwake\":false}"
+      "saved": "{\"theme\":\"sahara\",\"character\":\"asmr\",\"volume\":0.8,\"muted\":false,\"chime\":true,\"tilt\":false,\"zenFull\":false,\"haptics\":true,\"keepAwake\":true,\"frame\":true,\"layers\":false,\"ambience\":\"none\",\"ambienceLevel\":0.5,\"breath\":false,\"breathPattern\":\"calm\",\"durationMs\":45000,\"restMs\":0,\"rounds\":1,\"motionSign\":0,\"mendNotes\":0,\"hintCrack\":false,\"hintZen\":0,\"grain\":0,\"hintMotion\":0,\"realSand\":true,\"realSandFails\":0,\"realSandWhy\":\"\",\"realSandNa\":\"\",\"realSandNaAt\":0,\"realSandBuild\":\"12\",\"v\":4,\"tuneTab\":\"sand\",\"sand\":\"sahara\",\"sandColor\":\"\",\"finish\":\"walnut\",\"shape\":\"classic\",\"sandLevel\":1,\"bowlLevel\":1,\"bowlRings\":\"once\",\"ambFade\":0,\"silentRing\":true,\"quick\":\"1,5,10,15,30,60\",\"endsAt\":false,\"background\":\"dark\",\"sandLight\":\"sunlit\",\"spatial\":false,\"spatialDrift\":true,\"longMs\":0,\"restSound\":\"soft\",\"pattern\":\"\",\"hintTips\":true,\"aware\":\"none\",\"hintMatch\":true,\"hintAwake\":false}"
     },
     {
       "name": "a version-2 save, the glass in the delta shape",
