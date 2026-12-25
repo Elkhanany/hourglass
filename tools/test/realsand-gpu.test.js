@@ -173,12 +173,31 @@ if (onlyArg !== null) {
   }
   ONLY = CASES.filter(function (c) { return ONLY.indexOf(c) >= 0; });
 }
-/** The engine and the classic sand told a light, in the look shown (Tune's row Light did it until 1.27.0). */
+/**
+ * The engine and the classic sand told a light, in the look shown, and held in it (Tune's row Light did both
+ * until 1.27.0, through the saved setting). The app tells the light again by itself, with the look's mix: at
+ * every frame of a look's fade and at its end, and as the engine takes over. Until 1.27.0 it told the saved
+ * light then; from 1.28.0 it tells Sunlit, which would take a Soft told here away again, and every time: the
+ * page's animation frames are this test's own (virtualClock), so none of a fade's steps runs while setLit
+ * waits, and its last one runs in the first frame after this call. So what the app tells from here on is
+ * told in this light, as the saved setting had it told.
+ */
 function tellLight(page, light) {
   return page.evaluate(function (a) {
-    var Hg = window.Hourglass;
-    Hg.renderer.setSandLight(a);
-    Hg.realSand.setLight(a, document.documentElement.getAttribute('data-look') === 'light' ? 1 : 0);
+    var Hg = window.Hourglass, rs = Hg.realSand, r = Hg.renderer;
+    if (!rs.__heldLight) {
+      var s0 = rs.setLight;
+      rs.__heldLight = true;
+      rs.setLight = function (l, m) { return s0.call(rs, window.__lightHeld || l, m); };
+    }
+    if (!r.__heldLight) {
+      var r0 = r.setSandLight;
+      r.__heldLight = true;
+      r.setSandLight = function (l) { return r0.call(r, window.__lightHeld || l); };
+    }
+    window.__lightHeld = a;
+    r.setSandLight(a);
+    rs.setLight(a, document.documentElement.getAttribute('data-look') === 'light' ? 1 : 0);
   }, light);
 }
 function doCase(c) { return !ONLY || ONLY.indexOf(c) >= 0; }
@@ -1306,7 +1325,7 @@ async function installRelief(a) {
     async function setLit(light, look) {
       if (look) {
         await page.evaluate(function (a) { var l = document.querySelector('[data-look="' + a + '"]'); if (l.getAttribute('aria-checked') !== 'true') l.click(); }, look);
-        await page.waitForTimeout(450);                  // (the looks' fade runs on the page's own animation clock, and tells the light as it goes)
+        await page.waitForTimeout(450);                  // (the fade's animation runs on the real clock and is over by then; its steps wait for this test's frames, see tellLight)
       }
       await tellLight(page, light);
       await frames(3);
