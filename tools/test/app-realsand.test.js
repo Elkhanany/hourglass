@@ -21,7 +21,7 @@
  *  OFF   the hidden switch off: nothing under realsand/ is requested (by the page's own record,
  *        and at the network through a route, also after a run, Tune, a theme, layered sand and a
  *        Reset; NOGPU's same route is the control), no engine, the CPU Sim is the sim; Tune offers
- *        no choice of sand (no row, switch or note for Real sand; Grain right after Layered sand;
+ *        no choice of sand (no row, switch or note for Real sand; Layered sand the last of its rows;
  *        as many rows as lib/tune.js's ROWS), the colophon followed by the version line at the Sand tab's foot, and nothing
  *        else after the colophon but the ways to the About sheet and to "How it works" (no line, no "Copy a report", nothing by any other name); Grain
  *        and Real motion's crack sentence shown.
@@ -127,10 +127,10 @@
  *        tap (until 1.22.0 a tap on the row tried again). NA-HIDDEN: a capability failure while the page was hidden keeps nothing and is
  *        tried again in view; the same failure in view (the control) is kept.
  *  DEFAULT-MOCK nothing saved, the mock engine: Real sand takes over, nothing said at the Sand
- *        tab's foot, Grain and the crack sentence hidden, v 4 saved; the dark opening held for the GPU sand's first frame;
+ *        tab's foot, the crack sentence hidden, v 4 saved; the dark opening held for the GPU sand's first frame;
  *        sessionStorage 'hourglass.openNow' (the control): not held, and only once.
  *  MIGRATE a save without a version, or of version 1, with realSand false: on, saved with v 4,
- *        the rest kept; set off afterwards (the hidden switch) it stays off; a save of 1.21.1
+ *        the rest kept (Fine and Soft come up as the classic grain and sunlit, from 1.28.0); set off afterwards (the hidden switch) it stays off; a save of 1.21.1
  *        (version 2) with Real sand turned off opens on Real sand, v 4 (bc25789 kept it off); a
  *        version-3 save with realSand false (the control, the harness's own) stays off and loads
  *        nothing.
@@ -173,14 +173,15 @@
  *  Some controls are app.js with one thing undone (appWithout), served in its place: the check
  *  that thing answers must fail on it.
  *
- *  LIGHT the sand's light (Tune's Light) and the look reach Real sand, on the mock graphics chip
+ *  LIGHT the sand's light (always sunlit from 1.28.0) and the look reach Real sand, on the mock graphics chip
  *        with the real adapter and the app's own Renderer: at the handover the engine is told
  *        the saved light and the look shown (sunlit, the dark look's constants in the frame it
  *        draws); a change of look fades it there through steps between the looks and ends on
- *        exactly the light look's constants; the row's Soft takes the light out of its frames
- *        (and the classic sand's), Sunlit puts it back; with a slow start, the look and the row
- *        changed while the engine is not ready break nothing, and the engine takes over with
- *        what they are by then. The control is an app that never tells the engine.
+ *        exactly the light look's constants; the engine told soft takes the light out of its
+ *        frames, told sunlit puts it back; with a slow start, the look changed while the engine
+ *        is not ready breaks nothing, and the engine takes over with what it is by then. The
+ *        controls are an app that never tells the engine, and one that tells it at the handover
+ *        the look the page opened in.
  *  VIEW  the sand engine's view (a sheet, "Sand engine"), which the version line opens: the line
  *        is a button, named for a screen reader by its words and "Sand engine"; the view takes
  *        Tune's place and gives it back, the focus on the version line. It says which sand runs
@@ -399,11 +400,9 @@ function state(t) {
         /without the graphics chip|Copy a report/.test(panel.textContent) || window.__sandFoot().length > 0, foot: window.__sandFoot(),
       noSwitch: !document.getElementById('opt-realsand') && !document.getElementById('realsand-row'),
       setting: s.realSand, fails: s.realSandFails, why: s.realSandWhy, na: s.realSandNa, naAt: s.realSandNaAt, build: s.realSandBuild, v: s.v, ua: navigator.userAgent,
-      grainShown: !document.getElementById('grain-row').hidden && !document.getElementById('grains').parentNode.hidden,
       crackShown: !document.getElementById('tilt-crack').hidden, engine: !!Hg.realSand,
       cpu: Hg.sim instanceof window.HourglassPhysics.Sim, live: !!Hg.realSand && Hg.sim === Hg.realSand,
       real: document.getElementById('app').classList.contains('real'), gpu: !!gpu,
-      grainNote: document.getElementById('grain-note').textContent,
       report: (function (a) { return a ? (a.hidden ? 'hidden' : a.textContent) : null; })(document.getElementById('realsand-report')),
       requested: performance.getEntriesByType('resource').map(function (e) { return new URL(e.name).pathname; })
         .filter(function (p) { return p.indexOf('/realsand/') >= 0; }) };
@@ -465,19 +464,18 @@ async function testOff(s, env) {
       var words = Array.prototype.map.call(document.querySelectorAll('#sheet-settings .row b, #sheet-settings .row small'), function (e) { return e.textContent; }).join(' | ');
       return { switch: !!document.getElementById('opt-realsand'), row: !!document.getElementById('realsand-row'), note: !!document.getElementById('realsand-note'),
         named: /real sand|classic sand/i.test(words),
-        grainNext: !!next && next.id === 'grain-row' && !!next.nextElementSibling && !!next.nextElementSibling.querySelector('#grains'),
+        layersLast: !next && layers.parentNode.id === 'rows-sand', old: document.querySelectorAll('#grain-row, #grains, #light-row, #lights').length,
         footClear: !!foot && foot.nextElementSibling === document.getElementById('version-line') && !document.getElementById('fallback-line') &&
           !document.getElementById('fallback-why') && !document.getElementById('realsand-report') && window.__sandFoot().length === 0, foot: window.__sandFoot(),
         rows: document.querySelectorAll('#sheet-settings .row').length };
     });
-    // (until 1.22.0 the row "Real sand", a switch, sat here between Layered sand and Grain)
-    s.check('OFF: Tune offers no choice of sand: no row, switch or note for Real sand, no row that names Real sand or the classic sand; Grain and its choices right after Layered sand; ' +
+    // (until 1.22.0 the row "Real sand", a switch, sat here after Layered sand; until 1.27.0 Grain and Light did)
+    s.check('OFF: Tune offers no choice of sand: no row, switch or note for Real sand, no row that names Real sand or the classic sand; Layered sand is the last of its rows, with no Grain and no Light after it; ' +
             'at the Sand tab\'s foot the colophon and then the version line, and nothing else after the colophon but the ways to the About sheet and to "How it works" (no line for the classic sand standing in, from 1.22.1, nor anything by any other name); Tune has ' + tune.ROWS + ' rows (lib/tune.js)',
-            !ui.switch && !ui.row && !ui.note && !ui.named && ui.grainNext && ui.footClear && ui.rows === tune.ROWS, JSON.stringify(ui));
-    s.check('OFF: the hidden switch off (the tests\' classic sand, state off): nothing after the Sand tab\'s colophon but the version line (no line); Grain shown with its note, and Real motion\'s crack sentence; no "Copy a report" link',
-            st.dstate === 'off' && !st.shown && st.reason === '' && st.grainShown && st.crackShown &&
-            st.grainNote === 'Finer sand is more grains, and more work for the phone' && st.report === null,
-            JSON.stringify([st.dstate, st.shown, st.reason, st.grainShown, st.crackShown, st.grainNote, st.report]));
+            !ui.switch && !ui.row && !ui.note && !ui.named && ui.layersLast && ui.old === 0 && ui.footClear && ui.rows === tune.ROWS, JSON.stringify(ui));
+    s.check('OFF: the hidden switch off (the tests\' classic sand, state off): nothing after the Sand tab\'s colophon but the version line (no line); Real motion\'s crack sentence shown; no "Copy a report" link',
+            st.dstate === 'off' && !st.shown && st.reason === '' && st.crackShown && st.report === null,
+            JSON.stringify([st.dstate, st.shown, st.reason, st.crackShown, st.report]));
     // the glass run, Tune opened, a theme and layered sand chosen, a Reset: still nothing of the engine
     await t.eval(function () { window.Hourglass.start(); });
     await sleep(1500);
@@ -506,9 +504,9 @@ async function testNoGpu(s, env) {
             net.hits.indexOf('/realsand/boot.mjs') >= 0 && net.hits.indexOf('/realsand/app-sand.mjs') >= 0, st.requested.length + ' requested, ' + net.hits.length + ' at the network');
     s.check('NOGPU: the classic sand stands in (state na, "Needs WebGPU (iOS 26 or later)" in the report), and nothing at the Sand tab\'s foot says so (the sand engine\'s view does: VIEW): nothing after the Sand tab\'s colophon but the version line, no line, no report link (it said so until 1.22.1)',
             st.dstate === 'na' && !st.shown && st.reason === 'Needs WebGPU (iOS 26 or later)' && st.report === null && st.cpu, JSON.stringify(st));
-    s.check('NOGPU: the setting is never written off: it stays on, this browser\'s user agent is kept (realSandNa), no failure counted; Grain and the crack sentence shown',
-            st.setting === true && st.na === st.ua && !!st.ua && !st.fails && st.why === 'Needs WebGPU (iOS 26 or later)' && st.grainShown && st.crackShown,
-            JSON.stringify({ setting: st.setting, na: st.na, fails: st.fails, why: st.why, grain: st.grainShown, crack: st.crackShown }));
+    s.check('NOGPU: the setting is never written off: it stays on, this browser\'s user agent is kept (realSandNa), no failure counted; the crack sentence shown',
+            st.setting === true && st.na === st.ua && !!st.ua && !st.fails && st.why === 'Needs WebGPU (iOS 26 or later)' && st.crackShown,
+            JSON.stringify({ setting: st.setting, na: st.na, fails: st.fails, why: st.why, crack: st.crackShown }));
     await t.eval(function () { window.Hourglass.start(); });
     await sleep(600);
     var run = await t.eval(function () { return { st: window.Hourglass.timer.state, cpu: window.Hourglass.sim instanceof window.HourglassPhysics.Sim, real: document.getElementById('app').classList.contains('real') }; });
@@ -538,8 +536,8 @@ async function testMock(s, env) {
             h.parent === 'rotor' && h.prev === 'c-sand' && h.box && h.gpuOpacity === '1' && h.sandOpacity === '0' && h.bloomOpacity === '0', JSON.stringify(h));
     s.check('HANDOVER: the CPU Sim was the sim first; the monitor hooked the GPU sand when it took over; the counts carried over',
             h.hooks === 2 && h.total === h.want && h.top === h.total, JSON.stringify({ hooks: h.hooks, total: h.total, top: h.top, want: h.want }));
-    s.check('HANDOVER: nothing after the Sand tab\'s colophon but the version line (no line, no "Copy a report"); Grain\'s row and choices, and Real motion\'s crack sentence, are hidden (the classic sand\'s alone)',
-            st.reason === '' && !st.shown && st.report === null && !st.grainShown && !st.crackShown, JSON.stringify([st.reason, st.shown, st.report, st.grainShown, st.crackShown]));
+    s.check('HANDOVER: nothing after the Sand tab\'s colophon but the version line (no line, no "Copy a report"); Real motion\'s crack sentence is hidden (the classic sand\'s alone)',
+            st.reason === '' && !st.shown && st.report === null && !st.crackShown, JSON.stringify([st.reason, st.shown, st.report, st.crackShown]));
 
     /* ---- END: a 10 s glass ---------------------------------------------- */
     await record(t);
@@ -782,7 +780,7 @@ async function testFail(s, env) {
     var st = await state(t);
     s.check('FAIL: a start failure of the second kind: the CPU sand, no engine or canvas left, the setting kept, the report says why ("failed": its self-test failed), and nothing at the Sand tab\'s foot says so (the sand engine\'s view does: VIEW): nothing after the Sand tab\'s colophon but the version line (no line, no "Copy a report")',
             st.cpu && !st.engine && !st.gpu && !st.real && st.setting === true && st.fails === 1 && st.dstate === 'failed' &&
-            st.reason === 'its self-test failed' && !st.shown && st.report === null && st.grainShown, JSON.stringify(st));
+            st.reason === 'its self-test failed' && !st.shown && st.report === null && st.crackShown, JSON.stringify(st));
     for (var i = 0; i < 2; i++) {
       await t.reload();
       await waitFor(t, function () { return /^(failed|gaveup)$/.test(JSON.parse(window.Hourglass.realSandReport()).state); }, 15000);
@@ -793,7 +791,7 @@ async function testFail(s, env) {
     await t.reload();
     await sleep(1500);
     st = await state(t);
-    s.check('FAIL: ... and the next launch does not try: nothing under realsand/ is requested', st.requested.length === 0 && st.fails === 3 && st.dstate === 'gaveup' && st.grainShown &&
+    s.check('FAIL: ... and the next launch does not try: nothing under realsand/ is requested', st.requested.length === 0 && st.fails === 3 && st.dstate === 'gaveup' && st.crackShown &&
             st.reason === 'its self-test failed', JSON.stringify(st));
     // (until 1.22.0 the switch turned off and on cleared the count; there is none now: another engine
     // build clears it, BUILD below. Until 1.22.1 a line at the Sand tab's foot said so, with "Copy a report")
@@ -1648,7 +1646,7 @@ function rowState(t) {
       live: !!Hg.realSand && Hg.sim === Hg.realSand, cpu: Hg.sim instanceof window.HourglassPhysics.Sim, engine: !!Hg.realSand,
       watchdog: rep.watchdog, hangLog: (rep.log || []).filter(function (l) { return /watchdog/.test(l); }).length,
       creates: e ? e.creates : 0, gpus: document.querySelectorAll('#c-gpu').length, run: Hg.timer.state, mode: Hg.realSand ? Hg.realSand.stats().mode : null,
-      grainShown: !document.getElementById('grain-row').hidden, toasts: (window.__toasts || []).slice() };
+      crackShown: !document.getElementById('tilt-crack').hidden, toasts: (window.__toasts || []).slice() };
   });
 }
 
@@ -1663,8 +1661,8 @@ async function testDefaultNa(s, env) {
     var boots = net.hits.filter(function (p) { return p === '/realsand/boot.mjs'; }).length;
     s.check('DEFAULT-NA: nothing saved: Real sand is on, so the engine is loaded once (boot.mjs and its modules) and finds no adapter',
             boots === 1 && net.hits.indexOf('/realsand/app-sand.mjs') >= 0 && !st.engine && st.cpu && !st.real, JSON.stringify({ hits: net.hits.length, boots: boots }));
-    s.check('DEFAULT-NA: "na" (Needs WebGPU (iOS 26 or later), in the report) and nothing after the Sand tab\'s colophon but the version line; the classic sand with Grain and the crack sentence',
-            st.dstate === 'na' && !st.shown && st.reason === 'Needs WebGPU (iOS 26 or later)' && st.grainShown && st.crackShown,
+    s.check('DEFAULT-NA: "na" (Needs WebGPU (iOS 26 or later), in the report) and nothing after the Sand tab\'s colophon but the version line; the classic sand with the crack sentence',
+            st.dstate === 'na' && !st.shown && st.reason === 'Needs WebGPU (iOS 26 or later)' && st.crackShown,
             JSON.stringify(st));
     s.check('DEFAULT-NA: saved: the setting on (never written off), version 3, the engine build, and this browser\'s user agent with the time it was found; no failure counted',
             st.setting === true && st.v === 4 && st.build === ENGINE_BUILD && st.na === st.ua && !st.fails && st.naAt > Date.now() - 600000 && st.naAt <= Date.now() + 1000,
@@ -1754,8 +1752,8 @@ async function testDefaultMock(s, env) {
     await waitLive(t);
     await sleep(600);
     var st = await state(t), o = await t.eval(function () { return window.__open; });
-    s.check('DEFAULT-MOCK: nothing saved: Real sand takes over (state on), nothing after the Sand tab\'s colophon but the version line, Grain and the crack sentence hidden',
-            st.live && st.dstate === 'on' && st.reason === '' && !st.shown && !st.grainShown && !st.crackShown, JSON.stringify(st));
+    s.check('DEFAULT-MOCK: nothing saved: Real sand takes over (state on), nothing after the Sand tab\'s colophon but the version line, the crack sentence hidden',
+            st.live && st.dstate === 'on' && st.reason === '' && !st.shown && !st.crackShown, JSON.stringify(st));
     s.check('DEFAULT-MOCK: saved: the setting on, version 3, the engine build; nothing counted, nothing kept',
             st.setting === true && st.v === 4 && st.build === ENGINE_BUILD && !st.fails && !st.na && !st.why, JSON.stringify({ setting: st.setting, v: st.v, build: st.build, fails: st.fails, na: st.na }));
     s.check('DEFAULT-MOCK: the dark opening waited for the engine\'s first frame: the veil began to lift as the GPU sand took over (or, on a slower start, after the full second)',
@@ -1792,8 +1790,8 @@ async function testMigrate(s, env) {
     await waitLive(t).catch(function () {});
     await sleep(400);
     var st = await state(t), keep = await t.eval(function () { var o = JSON.parse(localStorage.getItem('hourglass.settings.v1')); return { theme: o.theme, durationMs: o.durationMs, grain: o.grain }; });
-    s.check('MIGRATE: a save without a version, with realSand false: Real sand comes up on and takes over; saved with v 4 and realSand true; the rest kept',
-            st.live && st.dstate === 'on' && st.setting === true && st.v === 4 && keep.theme === 'lapis' && keep.durationMs === 10000 && keep.grain === 1,
+    s.check('MIGRATE: a save without a version, with realSand false: Real sand comes up on and takes over; saved with v 4 and realSand true; its Fine is the classic grain now (saved 0), the rest kept',
+            st.live && st.dstate === 'on' && st.setting === true && st.v === 4 && keep.theme === 'lapis' && keep.durationMs === 10000 && keep.grain === 0,
             JSON.stringify({ dstate: st.dstate, setting: st.setting, v: st.v, keep: keep }));
     // the hidden switch set off afterwards (no control does it since 1.22.0: an edit of the storage,
     // as the tests make): a version-3 save, kept off from then on
@@ -1824,8 +1822,8 @@ async function testMigrate(s, env) {
     await waitLive(t4).catch(function () {});
     await sleep(400);
     var st4 = await state(t4), keep4 = await t4.eval(function () { var o = JSON.parse(localStorage.getItem('hourglass.settings.v1')); return [o.sand, o.finish, o.sandLight, o.durationMs].join(); });
-    s.check('MIGRATE: a save of 1.21.1 (version 2) with Real sand turned off opens on Real sand: it takes over, nothing after the Sand tab\'s colophon but the version line, saved with v 4 and realSand true, the rest kept',
-            st4.live && st4.dstate === 'on' && !st4.shown && st4.setting === true && st4.v === 4 && keep4 === 'lapis,brass,soft,10000',
+    s.check('MIGRATE: a save of 1.21.1 (version 2) with Real sand turned off opens on Real sand: it takes over, nothing after the Sand tab\'s colophon but the version line, saved with v 4 and realSand true; its Soft is Sunlit now, saved so, the rest kept',
+            st4.live && st4.dstate === 'on' && !st4.shown && st4.setting === true && st4.v === 4 && keep4 === 'lapis,brass,sunlit,10000',
             JSON.stringify({ dstate: st4.dstate, setting: st4.setting, v: st4.v, keep: keep4 }));
   } finally { await t4.close(); }
   // control: a save of version 3 with realSand false (the hidden switch, as the harness seeds): off, nothing loaded
@@ -1870,8 +1868,8 @@ async function testBuild(s, env) {
   try {
     await sleep(1500);
     var st3 = await state(t3);
-    s.check('BUILD (control): 3 failed launches with this engine build: "Did not start 3 times", nothing requested, Grain shown',
-            st3.dstate === 'gaveup' && st3.fails === 3 && st3.requested.length === 0 && !st3.engine && st3.grainShown, JSON.stringify({ dstate: st3.dstate, fails: st3.fails, req: st3.requested.length }));
+    s.check('BUILD (control): 3 failed launches with this engine build: "Did not start 3 times", nothing requested, the crack sentence shown',
+            st3.dstate === 'gaveup' && st3.fails === 3 && st3.requested.length === 0 && !st3.engine && st3.crackShown, JSON.stringify({ dstate: st3.dstate, fails: st3.fails, req: st3.requested.length }));
   } finally { await t3.close(); }
   var t4 = await open1({ realSandNa: ua, realSandNaAt: Date.now(), realSandWhy: 'Needs WebGPU (iOS 26 or later)', realSandBuild: ENGINE_BUILD });
   try {
@@ -1943,13 +1941,13 @@ async function testRestart(s, env) {
   };
   var kept = function (st) { return { dstate: st.dstate, reason: st.reason, shown: st.shown, na: st.na ? (st.na === st.ua ? 'this user agent' : st.na) : '', fails: st.fails | 0, setting: st.setting, req: st.requested.length }; };
   var nothingKept = function (st) {
-    return st.dstate === 'paused' && st.reason === RESTART_WHY && !st.na && !st.naAt && !st.fails && st.setting === true && !st.shown && st.cpu && !st.engine && st.grainShown;
+    return st.dstate === 'paused' && st.reason === RESTART_WHY && !st.na && !st.naAt && !st.fails && st.setting === true && !st.shown && st.cpu && !st.engine && st.crackShown;
   };
   var asked = function (st) { return st.requested.indexOf('/realsand/boot.mjs') >= 0; };
 
   // (a) the chip stops answering; the engine the watchdog starts 30 s later (2 s until 1.23.0) finds no adapter
   var a = await run([null, NOADAPTER], true, []);
-  s.check('RESTART: the watchdog fires, and the engine started 30 s later finds no adapter: "' + RESTART_WHY + '" (state paused, in the report; nothing after the Sand tab\'s colophon but the version line), the classic sand with Grain shown, ' +
+  s.check('RESTART: the watchdog fires, and the engine started 30 s later finds no adapter: "' + RESTART_WHY + '" (state paused, in the report; nothing after the Sand tab\'s colophon but the version line), the classic sand with the crack sentence shown, ' +
           'nothing kept or counted, the setting on',
           hangOk(a.hang) && a.starts === 2 && nothingKept(a.after) && a.errors.length === 0, JSON.stringify({ starts: a.starts, after: kept(a.after), errors: a.errors }));
   s.check('RESTART: ... and the next launch tries again, and takes over ("On")', asked(a.next) && a.next.live && a.next.dstate === 'on' && !a.next.na, JSON.stringify(kept(a.next)));
@@ -2030,7 +2028,7 @@ function hangNow(t, loseAfter) {
         res({ ms: now - t0, prev: prev, end: Hg.timer.lastTick + Hg.timer.rem, run: Hg.timer.state,
           top: Hg.sim.nTop, total: Hg.sim.total, ledger: rs ? { top: rs.nTop, total: rs.total } : null,
           real: document.getElementById('app').classList.contains('real'), dstate: JSON.parse(window.Hourglass.realSandReport()).state,
-          reason: JSON.parse(window.Hourglass.realSandReport()).why, said: !!(document.getElementById('fallback-line') || document.getElementById('fallback-why') || document.getElementById('realsand-report')) || /without the graphics chip|Copy a report/.test(document.getElementById('panel-sand').textContent) || window.__sandFoot().length > 0, toasts: window.__toasts.slice(), grainShown: !document.getElementById('grain-row').hidden });
+          reason: JSON.parse(window.Hourglass.realSandReport()).why, said: !!(document.getElementById('fallback-line') || document.getElementById('fallback-why') || document.getElementById('realsand-report')) || /without the graphics chip|Copy a report/.test(document.getElementById('panel-sand').textContent) || window.__sandFoot().length > 0, toasts: window.__toasts.slice(), crackShown: !document.getElementById('tilt-crack').hidden });
       })();
     });
   }, loseAfter || 0);
@@ -2055,7 +2053,7 @@ async function testHang(s, env) {
     s.check('HANG: the GPU stops answering while the glass runs in view: after 4 s (here ' + (h1 ? (h1.ms / 1000).toFixed(2) : '-') + ' s) the CPU sand takes over, at the stopped engine\'s counts, the clock untouched',
             hangOk(h1), JSON.stringify(h1));
     s.check('HANG: the toast says "Real sand paused: the graphics chip stopped answering", and the report that it is lost for that (state lost), nothing after the Sand tab\'s colophon but the version line',
-            !!h1 && h1.toasts.indexOf(HANG_MSG) >= 0 && h1.reason === 'the graphics chip stopped answering' && !h1.said && h1.dstate === 'lost' && !h1.grainShown, JSON.stringify(h1 && { toasts: h1.toasts, reason: h1.reason, said: h1.said, dstate: h1.dstate }));
+            !!h1 && h1.toasts.indexOf(HANG_MSG) >= 0 && h1.reason === 'the graphics chip stopped answering' && !h1.said && h1.dstate === 'lost' && !h1.crackShown, JSON.stringify(h1 && { toasts: h1.toasts, reason: h1.reason, said: h1.said, dstate: h1.dstate }));
     var c0 = await t.eval(function () { var e = window.__mockEnv; e.hold = false; return { creates: e.creates, at: performance.now() }; });
     await waitLive(t, 45000);
     var b1 = await rowState(t), back1 = await t.eval(function (at) { return performance.now() - at; }, c0.at);
@@ -2079,7 +2077,7 @@ async function testHang(s, env) {
     var b3 = await rowState(t), st3 = await state(t);
     s.check('HANG: a third time within ten minutes is final: the CPU sand for the session, the note and toast say so (the note without "Real sand"), no new engine; the stopped engine\'s device lost 200 ms later changes nothing',
             hangOk(h3) && h3.dstate === 'paused' && h3.reason === HANG_FINAL && !h3.said && h3.toasts.indexOf(HANG_FINAL) >= 0 &&
-            b3.cpu && !b3.engine && b3.gpus === 0 && b3.creates === c0.creates + 2 && b3.dstate === 'paused' && b3.run === 'running' && b3.grainShown,
+            b3.cpu && !b3.engine && b3.gpus === 0 && b3.creates === c0.creates + 2 && b3.dstate === 'paused' && b3.run === 'running' && b3.crackShown,
             JSON.stringify({ h: h3 && { ms: h3.ms, dstate: h3.dstate, reason: h3.reason }, b: b3 }));
     s.check('HANG: ... the setting kept, nothing counted; the report says the watchdog fired 3 times',
             st3.setting === true && !st3.fails && !st3.na && b3.watchdog === 3 && b3.hangLog === 3, JSON.stringify({ setting: st3.setting, fails: st3.fails, watchdog: b3.watchdog, log: b3.hangLog }));
@@ -2490,20 +2488,21 @@ async function testSounds(s, env) {
   } finally { await t.close(); }
 }
 
-/* ---- LIGHT: Tune's Light and the look reach Real sand ---------------------------------------- */
-/** What Real sand was last told and what its last frame was drawn with; the classic sand's light; the row; the saved setting. */
+/* ---- LIGHT: the sand's light and the look reach Real sand ------------------------------------ */
+/** What Real sand was last told and what its last frame was drawn with; the classic sand's light; the saved setting. */
 function lightState(t) {
   return t.eval(function () {
     var Hg = window.Hourglass, rs = Hg.realSand, e = window.__mockEnv, look = e && e.grains && e.grains.look, lit = look && look.lit, P = window.HourglassPhysics;
-    var s = JSON.parse(localStorage.getItem('hourglass.settings.v1') || '{}'), row = document.querySelector('#lights [aria-checked="true"]');
+    var s = JSON.parse(localStorage.getItem('hourglass.settings.v1') || '{}');
     return { live: !!rs && Hg.sim === rs, told: rs && rs._light ? { on: rs._light.on, m: rs._light.m } : null,
       lit: lit ? { A: lit.A, K: lit.K, key: lit.key.slice(), share: lit.share } : null, draws: e && e.grains ? e.grains.draws : 0,
-      classic: Hg.renderer.sunlit, row: row && row.getAttribute('data-light'), saved: s.sandLight, look: document.documentElement.getAttribute('data-look') === 'light' ? 'light' : 'dark',
+      classic: Hg.renderer.sunlit, saved: s.sandLight, look: document.documentElement.getAttribute('data-look') === 'light' ? 'light' : 'dark',
       dark: { A: P.SUNLIT.dark.A, K: P.SUNLIT.dark.K }, paper: { A: P.SUNLIT.paper.A, K: P.SUNLIT.paper.K }, sun: P.SANDS.sahara.sun, key: Array.prototype.slice.call(P.KEY_LIGHT),
       calls: (window.__lights || []).slice(), errors: rs ? rs.n.errors : -1 };
   });
 }
-function tapLight(t, which) { return t.eval(function (w) { document.querySelector('#lights [data-light="' + w + '"]').click(); }, which); }
+/** The engine told a light itself, in the look shown (Tune's row did until 1.27.0; the engine's API keeps both). */
+function tellLight(t, which) { return t.eval(function (w) { window.Hourglass.realSand.setLight(w, document.documentElement.getAttribute('data-look') === 'light' ? 1 : 0); }, which); }
 function tapLook(t, which) { return t.eval(function (w) { document.querySelector('[data-look="' + w + '"]').click(); }, which); }
 function near(a, b) { return Math.abs(a - b) < 1e-9; }
 async function testLight(s, env) {
@@ -2514,8 +2513,8 @@ async function testLight(s, env) {
     var a = await lightState(t);
     s.check('LIGHT: at the handover Real sand is told the saved light and the look shown: sunlit in the dark look, and its frames are drawn with the dark look\'s constants and the room\'s key',
             a.live && !!a.told && a.told.on && a.told.m === 0 && !!a.lit && near(a.lit.A, a.dark.A + a.sun.lift) && near(a.lit.K, a.dark.K * a.sun.key) &&
-            near(a.lit.key[0], a.key[0]) && near(a.lit.key[1], a.key[1]) && a.classic === true && a.row === 'sunlit',
-            JSON.stringify({ told: a.told, lit: a.lit, row: a.row }));
+            near(a.lit.key[0], a.key[0]) && near(a.lit.key[1], a.key[1]) && a.classic === true && a.saved === 'sunlit',
+            JSON.stringify({ told: a.told, lit: a.lit, saved: a.saved }));
     // a change of look: the engine is told each frame of the fade, and at its end exactly the light look
     await t.eval(function () {
       var rs = window.Hourglass.realSand, set = rs.setLight;
@@ -2530,42 +2529,49 @@ async function testLight(s, env) {
             b.look === 'light' && between.length >= 3 && rising && ms[ms.length - 1] === 1 && b.calls.every(function (c) { return c[0] === 'sunlit'; }) &&
             b.told.on && b.told.m === 1 && !!b.lit && near(b.lit.A, b.paper.A + b.sun.lift) && near(b.lit.K, b.paper.K * b.sun.key * b.sun.paper),
             JSON.stringify({ steps: ms.length, between: between.length, last: ms[ms.length - 1], told: b.told, lit: b.lit }));
-    // the row: Soft takes the light out of the engine's frames and the classic sand's; Sunlit puts it back
-    await tapLight(t, 'soft');
+    // the engine told itself: soft takes the light out of its frames; sunlit puts it back
+    await tellLight(t, 'soft');
     await sleep(350);
     var c = await lightState(t);
-    await tapLight(t, 'sunlit');
+    await tellLight(t, 'sunlit');
     await sleep(350);
     var d = await lightState(t);
-    s.check('LIGHT: Tune\'s row reaches Real sand: Soft, and its next frame carries no light (the classic sand soft too, the choice saved); Sunlit, and it is lit again in the look shown',
-            !c.told.on && c.lit === null && c.draws > b.draws && c.classic === false && c.saved === 'soft' && c.row === 'soft' &&
-            d.told.on && d.told.m === 1 && !!d.lit && d.draws > c.draws && d.classic === true && d.saved === 'sunlit',
-            JSON.stringify({ soft: { told: c.told, lit: c.lit, saved: c.saved }, sunlit: { told: d.told, lit: !!d.lit, saved: d.saved } }));
+    s.check('LIGHT: the engine told soft: its next frame carries no light (the app\'s own setting and the classic sand stay sunlit); told sunlit, it is lit again in the look shown',
+            !c.told.on && c.lit === null && c.draws > b.draws && c.classic === true && c.saved === 'sunlit' &&
+            d.told.on && d.told.m === 1 && !!d.lit && d.draws > c.draws,
+            JSON.stringify({ soft: { told: c.told, lit: c.lit, saved: c.saved }, sunlit: { told: d.told, lit: !!d.lit } }));
     s.check('LIGHT: no error in the engine through it all', d.errors === 0 && d.live, JSON.stringify({ errors: d.errors, live: d.live }));
     await H.invariants(s, t, 'LIGHT');
   } finally { await t.close(); }
-  // the engine not ready (a slow start): the look and the row change meanwhile; nothing breaks, and it takes over with what they are by then
-  var t2 = await openMock(env, { seed: 22, startDelay: 2500 });
-  try {
+  // the engine not ready (a slow start), over a save with Soft: the look changes meanwhile; nothing breaks, and it takes over with what it is by then
+  var slow = function (routes) { return openMock(env, { seed: 22, startDelay: 2500 }, { sandLight: 'soft' }, { routes: routes || [] }); };
+  var late = async function (t2) {
     await sleep(700);
     var e0 = await lightState(t2);
     await tapLook(t2, 'light');
-    await sleep(700);
-    await tapLight(t2, 'soft');
-    await sleep(300);
+    await sleep(1000);
     var e1 = await lightState(t2);
     await waitLive(t2, 25000);
     await sleep(500);
-    var e2 = await lightState(t2);
-    await tapLight(t2, 'sunlit');
-    await sleep(350);
-    var e3 = await lightState(t2);
-    s.check('LIGHT: while the engine is not ready (a slow start) the look and the row change with nothing to tell: the classic sand takes them, nothing breaks',
-            !e0.live && !e1.live && e1.look === 'light' && e1.classic === false && e1.saved === 'soft', JSON.stringify({ live: [e0.live, e1.live], look: e1.look, classic: e1.classic, saved: e1.saved }));
-    s.check('LIGHT: ... and the engine takes over with what they are by then (soft, the light look: no light in its frames), and Sunlit then lights it with the light look\'s constants',
-            e2.live && !!e2.told && !e2.told.on && e2.told.m === 1 && e2.lit === null && e3.told.on && !!e3.lit && near(e3.lit.A, e3.paper.A + e3.sun.lift) && e3.errors === 0,
-            JSON.stringify({ told: [e2.told, e3.told], lit: e3.lit }));
+    return [e0, e1, await lightState(t2)];
+  };
+  var lateOk = function (e) { return e.live && !!e.told && e.told.on && e.told.m === 1 && !!e.lit && near(e.lit.A, e.paper.A + e.sun.lift) && near(e.lit.K, e.paper.K * e.sun.key * e.sun.paper) && e.errors === 0; };
+  var t2 = await slow();
+  try {
+    var e = await late(t2);
+    s.check('LIGHT: a save with Soft, and the engine not ready (a slow start): the classic sand is sunlit, saved so, and takes a change of look with nothing to tell, nothing breaks',
+            !e[0].live && !e[1].live && e[0].classic === true && e[1].look === 'light' && e[1].classic === true && e[1].saved === 'sunlit', JSON.stringify({ live: [e[0].live, e[1].live], look: e[1].look, classic: e[1].classic, saved: e[1].saved }));
+    s.check('LIGHT: ... and the engine takes over with what they are by then: sunlit, with the light look\'s constants',
+            lateOk(e[2]), JSON.stringify({ told: e[2].told, lit: e[2].lit }));
     await H.invariants(s, t2, 'LIGHT (slow start)');
+  } finally { await t2.close(); }
+  // control: an app that tells the engine at the handover the look the page opened in
+  var stale = appWithout(env, [['      sandLightTo(lookNow());        // (Real sand is told', '      sandLightTo(0);        // (Real sand is told']]);
+  t2 = await slow([stale.route]);
+  try {
+    e = await late(t2);
+    s.check('LIGHT (control): an app that hands over the dark look\'s light, whatever the look is by then, is found out',
+            stale.found && e[2].live && !lateOk(e[2]) && e[2].told.on && e[2].told.m === 0, JSON.stringify({ found: stale.found, told: e[2].told, lit: e[2].lit }));
   } finally { await t2.close(); }
   // control: an app that never tells the engine leaves it soft at the handover
   var less = appWithout(env, [["if (real && typeof real.setLight === 'function') { try { real.setLight(settings.sandLight, m); } catch (e) { /* (the sand draws on as it was) */ } }", '']]);
@@ -2574,8 +2580,8 @@ async function testLight(s, env) {
     await waitLive(t3);
     await sleep(400);
     var f = await lightState(t3);
-    s.check('LIGHT (control): an app that never calls real.setLight leaves Real sand under the soft light at the handover, though the row says Sunlit',
-            less.found && f.live && !!f.told && !f.told.on && f.lit === null && f.row === 'sunlit', JSON.stringify({ found: less.found, told: f.told, lit: f.lit, row: f.row }));
+    s.check('LIGHT (control): an app that never calls real.setLight leaves Real sand under the soft light at the handover, though the setting is sunlit',
+            less.found && f.live && !!f.told && !f.told.on && f.lit === null && f.saved === 'sunlit', JSON.stringify({ found: less.found, told: f.told, lit: f.lit, saved: f.saved }));
   } finally { await t3.close(); }
 }
 
