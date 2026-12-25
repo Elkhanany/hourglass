@@ -1,5 +1,5 @@
 {
-  "from": "498f877ae3a6a9e63384845685856f70a2cd8428",
+  "from": "0b0d3cd6ad4f7edc5382301b9f72fa66da7b7b4b",
   "what": "What every control that changes a setting saves, calls on the engines and buzzes, in order: in its own tap (now) and after it (later) (tools/test/lib/trace.js)",
   "controls": [
     {
@@ -650,19 +650,10 @@
       "later": []
     },
     {
-      "name": "background: device",
+      "name": "background: match phone",
       "now": [
         ["audio.unlock"],
         ["save",{"background":"system"}],
-        ["buzz",8]
-      ],
-      "later": []
-    },
-    {
-      "name": "background: daytime",
-      "now": [
-        ["audio.unlock"],
-        ["save",{"background":"hours"}],
         ["buzz",8]
       ],
       "later": []
@@ -1174,24 +1165,6 @@
       "now": [
         ["audio.unlock"],
         ["save",{"endsAt":false}],
-        ["buzz",8]
-      ],
-      "later": []
-    },
-    {
-      "name": "keep screen awake: off",
-      "now": [
-        ["audio.unlock"],
-        ["save",{"keepAwake":false}],
-        ["buzz",8]
-      ],
-      "later": []
-    },
-    {
-      "name": "keep screen awake: on",
-      "now": [
-        ["audio.unlock"],
-        ["save",{"keepAwake":true}],
         ["buzz",8]
       ],
       "later": []
@@ -1717,5 +1690,5 @@
       ]
     }
   ],
-  "saved": "{\"theme\":\"sahara\",\"character\":\"asmr\",\"volume\":0.8,\"muted\":false,\"chime\":true,\"tilt\":false,\"zenFull\":false,\"haptics\":true,\"keepAwake\":true,\"frame\":true,\"layers\":false,\"ambience\":\"none\",\"ambienceLevel\":0.5,\"breath\":false,\"breathPattern\":\"calm\",\"durationMs\":600000,\"restMs\":0,\"rounds\":1,\"motionSign\":0,\"mendNotes\":0,\"hintCrack\":false,\"hintZen\":0,\"grain\":0,\"hintMotion\":0,\"realSand\":false,\"realSandFails\":0,\"realSandWhy\":\"\",\"realSandNa\":\"\",\"realSandNaAt\":0,\"realSandBuild\":\"12\",\"v\":3,\"tuneTab\":\"time\",\"sand\":\"sahara\",\"sandColor\":\"330.6,0.447,0.553\",\"finish\":\"walnut\",\"shape\":\"classic\",\"sandLevel\":1,\"bowlLevel\":1,\"bowlRings\":\"once\",\"ambFade\":0,\"silentRing\":true,\"quick\":\"2,5,10,15,30,60\",\"endsAt\":false,\"background\":\"dark\",\"sandLight\":\"sunlit\",\"spatial\":false,\"spatialDrift\":true,\"longMs\":0,\"restSound\":\"soft\",\"pattern\":\"\",\"hintTips\":true,\"aware\":\"none\"}"
+  "saved": "{\"theme\":\"sahara\",\"character\":\"asmr\",\"volume\":0.8,\"muted\":false,\"chime\":true,\"tilt\":false,\"zenFull\":false,\"haptics\":true,\"keepAwake\":true,\"frame\":true,\"layers\":false,\"ambience\":\"none\",\"ambienceLevel\":0.5,\"breath\":false,\"breathPattern\":\"calm\",\"durationMs\":600000,\"restMs\":0,\"rounds\":1,\"motionSign\":0,\"mendNotes\":0,\"hintCrack\":false,\"hintZen\":0,\"grain\":0,\"hintMotion\":0,\"realSand\":false,\"realSandFails\":0,\"realSandWhy\":\"\",\"realSandNa\":\"\",\"realSandNaAt\":0,\"realSandBuild\":\"12\",\"v\":4,\"tuneTab\":\"time\",\"sand\":\"sahara\",\"sandColor\":\"330.6,0.447,0.553\",\"finish\":\"walnut\",\"shape\":\"classic\",\"sandLevel\":1,\"bowlLevel\":1,\"bowlRings\":\"once\",\"ambFade\":0,\"silentRing\":true,\"quick\":\"2,5,10,15,30,60\",\"endsAt\":false,\"background\":\"dark\",\"sandLight\":\"sunlit\",\"spatial\":false,\"spatialDrift\":true,\"longMs\":0,\"restSound\":\"soft\",\"pattern\":\"\",\"hintTips\":true,\"aware\":\"none\",\"hintMatch\":true,\"hintAwake\":false}"
 }
