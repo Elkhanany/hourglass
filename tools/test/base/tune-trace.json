@@ -1,5 +1,5 @@
 {
-  "from": "6ab0cd7646cc38bfbfecaf417739792ce9eb6360",
+  "from": "68852342a6f932c93ee69b4fe867a9fbd95b740a",
   "what": "What every control that changes a setting saves, calls on the engines and buzzes, in order: in its own tap (now) and after it (later) (tools/test/lib/trace.js)",
   "controls": [
     {
@@ -875,33 +875,6 @@
       "later": []
     },
     {
-      "name": "fade out before the end: the last minute",
-      "now": [
-        ["audio.unlock"],
-        ["save",{"ambFade":60000}],
-        ["buzz",8]
-      ],
-      "later": []
-    },
-    {
-      "name": "fade out before the end: the last 10 minutes",
-      "now": [
-        ["audio.unlock"],
-        ["save",{"ambFade":600000}],
-        ["buzz",8]
-      ],
-      "later": []
-    },
-    {
-      "name": "fade out before the end: the last 5 minutes",
-      "now": [
-        ["audio.unlock"],
-        ["save",{"ambFade":300000}],
-        ["buzz",8]
-      ],
-      "later": []
-    },
-    {
       "name": "fade out before the end: off",
       "now": [
         ["audio.unlock"],
@@ -987,7 +960,7 @@
       "later": []
     },
     {
-      "name": "sound in silent mode: off",
+      "name": "play in silent mode: off",
       "now": [
         ["audio.unlock"],
         ["save",{"silentRing":false}],
@@ -997,7 +970,7 @@
       "later": []
     },
     {
-      "name": "sound in silent mode: on",
+      "name": "play in silent mode: on",
       "now": [
         ["audio.unlock"],
         ["save",{"silentRing":true}],
@@ -1007,29 +980,18 @@
       "later": []
     },
     {
-      "name": "headphones: around (from off, the glass arrives)",
+      "name": "surround for headphones: on",
       "now": [
         ["audio.unlock"],
-        ["save",{"spatial":true,"spatialDrift":false}],
-        ["audio.setDrift",false],
+        ["save",{"spatial":true}],
+        ["audio.setDrift",true],
         ["audio.setSpatial",true,{"arrive":true}],
         ["buzz",8]
       ],
       "later": []
     },
     {
-      "name": "headphones: drift",
-      "now": [
-        ["audio.unlock"],
-        ["save",{"spatialDrift":true}],
-        ["audio.setDrift",true],
-        ["audio.setSpatial",true,{"arrive":false}],
-        ["buzz",8]
-      ],
-      "later": []
-    },
-    {
-      "name": "headphones: off (drift kept)",
+      "name": "surround for headphones: off",
       "now": [
         ["audio.unlock"],
         ["save",{"spatial":false}],
@@ -1040,7 +1002,7 @@
       "later": []
     },
     {
-      "name": "at rest: birds",
+      "name": "during a rest: birds",
       "now": [
         ["audio.unlock"],
         ["save",{"restSound":"birds"}],
@@ -1052,7 +1014,7 @@
       "later": []
     },
     {
-      "name": "at rest: softer",
+      "name": "during a rest: softer",
       "now": [
         ["audio.unlock"],
         ["save",{"restSound":"soft"}],
