@@ -1152,6 +1152,11 @@ async function frames(env, o, only) {
     await tap(none);
     await tune.tap(t, '#tune-reset'); await sleep(500); await t.page.tap('#tune-reset'); await settle(t);
     m.reset = await frameNow(t);
+    // the same with a theme's frame over the None
+    await tap(none); m.over = await tap(card('breast'));
+    await tune.tap(t, '#tune-reset'); await sleep(500); await t.page.tap('#tune-reset'); await settle(t);
+    m.overReset = await frameNow(t);
+    await reloaded(t); m.overAgain = await frameNow(t);
     // This month, from None: a day in a month with a theme, one without, and back, the app closed over it too
     await tap(none); await tap(card('month'));
     await dayIs(t, 2026, 12, 24); m.december = await frameNow(t);
@@ -1168,6 +1173,8 @@ var FRAME_WANT = {
   twice: 'none (Pink): none, bare; own pink,pinkband false; 0,0,0', finishBy: 'none (Pink): walnut, framed; own pink,walnut true; 1,1,1',
   kept: 'none (Pink): walnut, framed; own pink,walnut true; 1,1,1', sandOn: 'none (Olivine): pinkband, framed; own olivine,pinkband true; 1,1,1',
   reset: 'none (Sahara Quartz): walnut, framed; own sahara,walnut true; ',
+  over: 'breast (Breast cancer): pinkband, framed; own sahara,walnut false; 1,1,1',
+  overReset: 'none (Sahara Quartz): walnut, framed; own sahara,walnut true; ', overAgain: 'none (Sahara Quartz): walnut, framed; own sahara,walnut true; ',
   december: 'month (Sahara Quartz): none, bare; own sahara,walnut false; 0,1,1', decemberAgain: 'month (Sahara Quartz): none, bare; own sahara,walnut false; ',
   march: 'month (Colorectal cancer): darkblueband, framed; own sahara,walnut false; 0,1,1'
 };
@@ -1178,7 +1185,7 @@ function framesOk(m) {
   }
   return {
     on: v(['came', 'on', 'reload', 'off']), sandBy: v(['sandBy'], m.fold === null), noneBy: v(['noneBy', 'twice']), finishBy: v(['finishBy', 'kept', 'sandOn']),
-    month: v(['december', 'decemberAgain', 'march']), reset: v(['reset']), errors: { ok: m.errors.length === 0, detail: m.errors.slice(0, 2).join(' | ') || 'none' }
+    month: v(['december', 'decemberAgain', 'march']), reset: v(['reset']), over: v(['over', 'overReset', 'overAgain']), errors: { ok: m.errors.length === 0, detail: m.errors.slice(0, 2).join(' | ') || 'none' }
   };
 }
 
@@ -1782,6 +1789,7 @@ function fadeSandOk(m) {
       s.check('FRAME: a finish tapped under a theme turns the frame on for good: after another theme and the card None it is there; and a sand by hand then leaves the glass in the theme\'s finish', fr.finishBy.ok, fr.finishBy.detail);
       s.check('FRAME: This month over None: bare in a month without a theme, after a reload too, and framed in the next one that has one, with nothing saved', fr.month.ok, fr.month.detail);
       s.check('FRAME: the reset link puts the frame on, in walnut', fr.reset.ok, fr.reset.detail);
+      s.check('FRAME: ... and under a theme with None saved beneath it: the frame stays on and is saved on, and a reload has it', fr.over.ok, fr.over.detail);
       s.check('FRAME: no page or console errors', fr.errors.ok, fr.errors.detail);
       var frameCopy = function (label, part, from, to) { return control('FRAME: ' + label, part, function () { return frames(env, app(swap(from, to))); }, framesOk); };
       await frameCopy('a copy whose theme leaves the glass bare', 'on', 'return !!awareShown || settings.frame;', 'return settings.frame;');
@@ -1791,6 +1799,7 @@ function fadeSandOk(m) {
       await frameCopy('a copy whose frame does not follow the month', 'month', '    showFrame();                                       // (behind the fade even', '                                                       // (behind the fade even');
       await frameCopy('a copy that starts a theme over None with the glass bare', 'on', '  if (renderer.frame !== frameAsked) renderer.setFrame(frameAsked);\n', '');
       await frameCopy('a copy whose reset link leaves the frame off', 'reset', '    if (was.frame !== settings.frame) showSand();\n    showFrame();\n', '    if (was.frame !== settings.frame) showSand();\n');
+      await frameCopy('a copy whose reset link leaves the None saved beneath a theme', 'over', "    settings.frame = settingDefault('frame'); settings.layers", '    settings.layers');
     }
     if (wanted('saves')) {
       var sv = savesOk(await saves(env));
