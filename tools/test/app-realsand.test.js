@@ -261,7 +261,7 @@ function pageInit(arg) {
     if (O.lift === null && v && !v.classList.contains('boot')) O.lift = performance.now();
     if (O.real === null && a && a.classList.contains('real')) O.real = performance.now();
   }).observe(document, { subtree: true, attributes: true, attributeFilter: ['class'] });
-  // a reload that should open at once (a later "Use this shape"): the key set once, before the first load
+  // a reload that should open at once (another shape used): the key set once, before the first load
   if (arg.openNow && !sessionStorage.getItem('__openNowSet')) {
     sessionStorage.setItem('__openNowSet', '1');
     sessionStorage.setItem('hourglass.openNow', '1');
@@ -1324,7 +1324,7 @@ async function testRealRest(s, env) {
 
 /*
  * ASLEEP: the GPU sand at rest (asleep: no GPU work) is drawn again when what it looks like
- * changes: a theme, the screen turned (a resize) and back, the Frame switch. #c-gpu keeps
+ * changes: a theme, the screen turned (a resize) and back, the frame taken off. #c-gpu keeps
  * #c-sand's box; a layout that changes nothing leaves its width and height alone (setting either
  * clears a canvas's picture). Before the fix none of these drew anything (old colours, or a blank
  * or stretched picture, until the glass was started or tilted).
@@ -1380,14 +1380,14 @@ async function testAsleep(s, env) {
     await sleep(400);
     var r3 = await after('portrait again', function () { return t.page.setViewportSize({ width: 390, height: 844 }); });
     await sleep(400);
-    var r4 = await after('the Frame switch', function () { return t.page.$eval('#opt-frame', function (el) { el.click(); }); }, 2000);
+    var r4 = await after('the frame taken off', function () { return t.page.$eval('#finishes [data-finish="none"]', function (el) { el.click(); }); }, 2000);
     s.check('ASLEEP: a layout that changes nothing sets neither width nor height of #c-gpu and draws nothing',
             r0.sets === 0 && r0.draws === 0 && r0.asleep, JSON.stringify(r0));
     s.check('ASLEEP: a theme chosen: the GPU sand is drawn again within 2 frames (with its new palette), and sleeps on',
             r1.draws >= 1 && r1.frames !== null && r1.frames <= 2 && r1.asleep, JSON.stringify(r1));
     s.check('ASLEEP: the screen turned to landscape and back: drawn again each time at its new size within 2 frames of the resize, in #c-sand\'s box, and sleeps on',
             [r2, r3].every(function (r) { return r.draws >= 1 && r.frames !== null && r.frames <= 2 && r.sets >= 1 && r.same && r.asleep; }) && r2.w !== r3.w, JSON.stringify([r2, r3]));
-    s.check('ASLEEP: the Frame switch (the glass sits larger): drawn again, in #c-sand\'s box, and sleeps on',
+    s.check('ASLEEP: the frame taken off (the glass sits larger): drawn again, in #c-sand\'s box, and sleeps on',
             r4.draws >= 1 && r4.sets >= 1 && r4.same && r4.asleep, JSON.stringify(r4));
     await H.invariants(s, t, 'ASLEEP');
   } finally { await t.close(); }

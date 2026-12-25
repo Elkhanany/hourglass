@@ -159,11 +159,12 @@ async function testReduced(s, env) {
  * Two changes within one cross-fade (it takes 0.38 s to come in): both happen.
  * Before, the second replaced the first: Layered sand tapped and then Frame, or
  * a material, left the switch on and the sand plain.
- * (The clicks are a script's: since Tune has tabs, Layered sand and the frame's
- * switch are a tab apart, and no finger is there in 150 ms. What is tried is the
+ * (The clicks are a script's: since Tune has tabs, Layered sand and the
+ * frame are a tab apart, and no finger is there in 150 ms. What is tried is the
  * cross-fade's queue. The reset link does ask for three kinds of change in one
  * tap: app-tune holds it to one cross-fade.)
  */
+var NONE = '#finishes [data-finish="none"]', WALNUT = '#finishes [data-finish="walnut"]';
 async function testQuick(s, env) {
   var t = await env.open({ motionStub: true });
   await openTune(t);
@@ -177,21 +178,21 @@ async function testQuick(s, env) {
           setTimeout(function () {
             var saved = JSON.parse(localStorage.getItem('hourglass.settings.v1') || '{}');
             resolve({ sw: document.getElementById('opt-layers').checked, sim: Hg.sim.layers, ren: Hg.renderer.layers, tones: Hg.sim.tones(), total: Hg.sim.total,
-                      frameSw: document.getElementById('opt-frame').checked, frame: Hg.renderer.frame, saved: [saved.layers, saved.frame, saved.sand],
+                      framed: document.querySelector('#finishes [aria-checked="true"]').dataset.finish, frame: Hg.renderer.frame, saved: [saved.layers, saved.frame, saved.sand],
                       theme: Hg.renderer.look.sand === saved.sand && Hg.renderer.theme.sand === P.SANDS[saved.sand].sand, fading: document.getElementById('assembly').classList.contains('fade') });
           }, 1100);
         }, a.ms);
       });
     }, { first: first, second: second, ms: ms });
   }
-  var a = await both('#opt-layers', '#opt-frame', 150);
-  s.check('QUICK: Layered sand, then Frame 150 ms later: the sand is layered (switch, sim and renderer agree) and the frame is off',
-          a.sw && a.sim === true && a.ren === true && a.tones[1] > 0.2 * a.total && a.tones[1] <= a.tones[0] && !a.frameSw && a.frame === false && !a.fading, JSON.stringify(a));
+  var a = await both('#opt-layers', NONE, 150);
+  s.check('QUICK: Layered sand, then None (no frame) 150 ms later: the sand is layered (switch, sim and renderer agree) and the frame is off',
+          a.sw && a.sim === true && a.ren === true && a.tones[1] > 0.2 * a.total && a.tones[1] <= a.tones[0] && a.framed === 'none' && a.frame === false && !a.fading, JSON.stringify(a));
   var b = await both('#opt-layers', '#sands [data-sand="lapis"]', 250);
   s.check('QUICK: Layered sand off, then a sand 250 ms later: one tone again, and the renderer has the new sand',
           !b.sw && b.sim === false && b.ren === false && b.saved[2] === 'lapis' && b.theme && !b.fading, JSON.stringify(b));
-  var c = await both('#opt-frame', '#opt-layers', 30);
-  s.check('QUICK: Frame back on, then Layered sand 30 ms later: both', c.frameSw && c.frame === true && c.sw && c.sim === true && c.ren === true && !c.fading, JSON.stringify(c));
+  var c = await both(WALNUT, '#opt-layers', 30);
+  s.check('QUICK: the frame back on (Walnut), then Layered sand 30 ms later: both', c.framed === 'walnut' && c.frame === true && c.sw && c.sim === true && c.ren === true && !c.fading, JSON.stringify(c));
   // and a change after the fade has gone again still takes one of its own
   await sleep(300);
   var d = await both('#opt-layers', '#opt-layers', 700);
@@ -209,7 +210,7 @@ async function testQuick(s, env) {
       R.setFrame = function () { n.frame++; return sf.apply(R, arguments); };
       R.setLayers = function () { n.layers++; return sl.apply(R, arguments); };
       chip.click(); chip.click();
-      document.getElementById('opt-frame').click();
+      document.querySelector('#finishes [data-finish="none"]').click();      // (a change of the frame alone: a finish would ask for a look too)
       setTimeout(function () {
         chip.click(); chip.click();
         var l = document.getElementById('opt-layers'); l.click(); l.click(); l.click();
@@ -218,13 +219,13 @@ async function testQuick(s, env) {
         var saved = JSON.parse(localStorage.getItem('hourglass.settings.v1') || '{}');
         R.setTheme = st; R.setLook = sk; R.setFrame = sf; R.setLayers = sl;
         resolve({ calls: n, saved: saved.sand, theme: R.look.sand === saved.sand && R.theme.sand === P.SANDS[saved.sand].sand, moved: R.theme !== was, shown: document.documentElement.dataset.theme,
-                  frame: R.frame === !frameWas && R.frame === document.getElementById('opt-frame').checked,
+                  frame: frameWas === true && R.frame === false && document.querySelector('#finishes [aria-checked="true"]').dataset.finish === 'none',
                   layers: Hg.sim.layers === document.getElementById('opt-layers').checked && R.layers === Hg.sim.layers,
                   fading: document.getElementById('assembly').classList.contains('fade') });
       }, 1300);
     });
   });
-  s.check('QUICK: the sand chip tapped four times, Frame once and Layered sand three times within one fade: one change of each kind, the last asked',
+  s.check('QUICK: the sand chip tapped four times, None once and Layered sand three times within one fade: one change of each kind, the last asked',
           e.calls.theme === 1 && e.calls.frame === 1 && e.calls.layers === 1 && e.theme && e.moved && e.shown === e.saved && e.frame && e.layers && !e.fading, JSON.stringify(e));
   s.check('QUICK: no page or console errors', t.errors.length === 0, t.errors.slice(0, 3).join(' | '));
   await t.close();

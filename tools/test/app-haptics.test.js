@@ -108,11 +108,11 @@ async function run(s, env) {
     var finish = function () { return t.eval(function () { return document.querySelector('#finishes [aria-checked="true"]').dataset.finish; }); };
     var fi0 = await finish(), f8b = await tapOn(t, '#finishes [data-finish="gold"]', 600), fi1 = await finish();
     s.check('TAP: a finish is chosen by one tap, with its flip', f8b && fi0 === 'walnut' && fi1 === 'gold', fi0 + ' → ' + fi1);
-    await tune.show(t, 'label[for="opt-frame"]');
+    await tune.show(t, 'label[for="opt-layers"]');
     var checked = function (id) { return t.eval(function (q) { return document.getElementById(q).checked; }, id); };
-    var fr0 = await checked('opt-frame'), f9 = await tapOn(t, 'label[for="opt-frame"]', 700), fr1 = await checked('opt-frame');
-    var f10 = await tapOn(t, 'label[for="opt-frame"]', 700), fr2 = await checked('opt-frame');
-    s.check('TAP: a switch row flips its own switch once a tap, and the hidden one with it', f9 && f10 && fr0 === true && fr1 === false && fr2 === true, [fr0, fr1, fr2].join(' → '));
+    var fr0 = await checked('opt-layers'), f9 = await tapOn(t, 'label[for="opt-layers"]', 700), fr1 = await checked('opt-layers');
+    var f10 = await tapOn(t, 'label[for="opt-layers"]', 700), fr2 = await checked('opt-layers');
+    s.check('TAP: a switch row flips its own switch once a tap, and the hidden one with it', f9 && f10 && fr0 === false && fr1 === true && fr2 === false, [fr0, fr1, fr2].join(' → '));
     // Haptics off: everything still works, nothing flips
     await tune.show(t, 'label[for="opt-haptics"]');
     var f11 = await tapOn(t, 'label[for="opt-haptics"]', 600), hap = await checked('opt-haptics');
