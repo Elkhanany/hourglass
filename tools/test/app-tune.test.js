@@ -44,7 +44,7 @@
  *             goes with it
  *   RESET     "Reset look and sound": the first tap only asks (and goes on asking, 5 s later too, until
  *             another tab is shown, Tune is closed or About is opened from it; a double tap is one
- *             tap); the second puts back the seventeen settings it names and no other (the sand
+ *             tap, as the question and as the answer); the second puts back the seventeen settings it names and no other (the sand
  *             and its finish among them, the background, the Sand and Bowl levels, how often the bowl rings, the fade before
  *             the end, Surround (off, its water moving) and During a rest; the custom sand's colour is kept, and so is Play in silent mode), tells the
  *             engines what differed and nothing else, in order, rings no bowl, says so above the
@@ -1068,6 +1068,14 @@ async function reset(env, o) {
     await t.page.tap(link);
     await sleep(700);
     m.again = await resetState(t);
+    // the question answered by a double tap: it is one answer, and asks nothing new
+    await sleep(500);
+    await t.page.tap(link);
+    await sleep(600);
+    m.askedLast = (await resetState(t)).link[0];
+    await t.eval(function () { var el = document.getElementById('tune-reset'); el.click(); el.click(); });
+    await sleep(500);
+    m.twice = await resetState(t);
     m.errors = t.errors.slice();
   } finally { await t.close(); }
   return m;
@@ -1175,6 +1183,12 @@ function resetOk(m, save) {
     ok: JSON.stringify(m.again.events) === JSON.stringify(wantAgain) && m.again.saved === m.done.saved && m.again.link[0] === 'idle' && m.again.toast === DONE && m.errors.length === 0,
     detail: JSON.stringify(m.again.events) + ' ' + m.errors.slice(0, 2).join(' | ')
   };
+  // ... and answered by a double tap: once, the link idle after it, the status empty
+  var twice = {
+    ok: m.askedLast === 'armed' && JSON.stringify(m.twice.events) === JSON.stringify(wantAgain) && m.twice.saved === m.done.saved && m.twice.link.join('|') === 'idle|' + ASK &&
+        !!m.twice.say && m.twice.say.text === '',
+    detail: 'asked (' + m.askedLast + '), then two taps: ' + JSON.stringify(m.twice.events) + ', the link ' + m.twice.link.join(': ') + ', the status ' + JSON.stringify(m.twice.say ? m.twice.say.text : null)
+  };
   // 6. the first tap's question is said to a screen reader too: a polite status in the sheet, drawn
   // nowhere, holds it while the link is armed, and is empty once the question is taken back or answered
   var sayText = function (st) { return st.say ? st.say.text : null; };
@@ -1188,7 +1202,7 @@ function resetOk(m, save) {
             JSON.stringify(sayText(m.still)) + ', another tab ' + JSON.stringify(sayText(m.otherTab)) + ', Tune closed ' + JSON.stringify(sayText(m.closed)) +
             ', a double tap ' + JSON.stringify(sayText(m.double)) + ', answered ' + JSON.stringify(sayText(m.done)) + ', again ' + JSON.stringify(sayText(m.again))
   };
-  return { ask: ask, gives: gives, back: back, kept: kept, engines: engines, shown: shown, says: says, again: again, speaks: speaks };
+  return { ask: ask, gives: gives, back: back, kept: kept, engines: engines, shown: shown, says: says, again: again, twice: twice, speaks: speaks };
 }
 
 /* ---- HINT -------------------------------------------------------------------------------- */
@@ -2264,6 +2278,7 @@ function failing(v) { return Object.keys(v).filter(function (k) { return !v[k].o
       s.check('RESET: the controls and the engines show it (the mute button left as it was)', v.shown.ok, v.shown.detail);
       s.check('RESET: the link is as it was, and "' + DONE + '" is said just above the sheet', v.says.ok, v.says.detail);
       s.check('RESET: with nothing left to put back it saves once, tells no engine, and says so again', v.again.ok, v.again.detail);
+      s.check('RESET: the question answered by a double tap puts back once: saved once, one buzz, and the link and the status ask nothing new', v.twice.ok, v.twice.detail);
       s.check('RESET: the first tap\'s "' + SURE + '" is said to a screen reader through a polite status in the sheet that is drawn nowhere (no toast), and it is emptied when another tab is shown, Tune is closed, About is opened or the second tap answers', v.speaks.ok, v.speaks.detail);
       // a save where only the material differs, and Haptics is off: one thing told, no buzz, Haptics still off
       var SOME = { theme: 'volcanic', haptics: false, tuneTab: 'time' }, m2 = await reset(env, { save: SOME }), v2 = resetOk(m2, SOME);
@@ -2288,6 +2303,9 @@ function failing(v) { return Object.keys(v).filter(function (k) { return !v[k].o
       }, resetOk);
       await control('RESET: a copy whose question stands though Tune gave way to About', 'gives', function () {
         return reset(env, { open: { routes: [broken(env, 'app.js', swap(/    if \(el === sheetSettings\) resetDisarm\(\);\n/, "    if (el === sheetSettings && !instant) resetDisarm();\n"))] } });
+      }, resetOk);
+      await control('RESET: a copy whose link asks again at the second half of a double tap that answered', 'twice', function () {
+        return reset(env, { open: { routes: [broken(env, 'app.js', swap(/        if \(now - resetDoneAt < RESET_DOUBLE_MS\) return;[^\n]*\n/, ''))] } });
       }, resetOk);
       await control('RESET: a link that takes a double tap for its answer', 'gives', function () {
         return reset(env, { open: { routes: [broken(env, 'index.html', before(function () {
