@@ -95,8 +95,8 @@
  *  RESIDUE points stuck on the funnel's wall after the end are moved by the residue rule: on a
  *        glass that ends in view (the control), and on a sequence that ends while hidden (its
  *        last fill made at 00:00.0 on return); then the GPU sand sleeps.
- *  ASLEEP the GPU sand asleep is drawn again after a theme, the screen turned and back, and the
- *        Frame switch, in #c-sand's box; a layout that changes nothing does not touch #c-gpu.
+ *  ASLEEP the GPU sand asleep is drawn again after a theme, the screen turned and back, and
+ *        the frame taken off, in #c-sand's box; a layout that changes nothing does not touch #c-gpu.
  *  QUIET the engine ready in the middle of a Flip takes over only once the turn is over; without
  *        ?debug=sand nothing more stands in the Sand tab or in About's first block while it runs.
  *

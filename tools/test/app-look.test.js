@@ -1054,7 +1054,6 @@ function comesBackOk(m) {
   };
 }
 
-/** Saves between this release and 1.26.1 (its tree served beside this one), and the store app's shell. */
 /** None, alone and under a theme: saved here, opened by release 1.27.0, and here again. */
 async function saves27(env, o) {
   var older = await H.start({ root: base.tree(base.REV_127), port: +env.url.split(':')[2].replace(/\D/g, '') + 1 }), m = [], t, text;
@@ -1086,6 +1085,7 @@ function saves27Ok(m) {
   function one(x, here, there) { return x.mine.indexOf(here) === 0 && x.old === there && x.back.indexOf(here) === 0 && x.errors.length === 0; }
   return { ok: one(m[0], bare, 'the switch off,bare,garnet,copper,false,none') && one(m[1], pink, 'the switch off,bare,garnet,copper,false,breast'), detail: js(m) };
 }
+/** Saves between this release and 1.26.1 (its tree served beside this one), and the store app's shell. */
 async function saves(env, o) {
   var older = await H.start({ root: base.tree('673871e'), port: +env.url.split(':')[2].replace(/\D/g, '') + 1 }), m = {}, t, text;
   var own = { sand: 'garnet', finish: 'copper', theme: 'lapis', volume: 0.3, quick: '25,5,50,10,90,3' };

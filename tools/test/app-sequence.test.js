@@ -59,7 +59,7 @@
  *          paused before a grain fell and then turned over comes back as it
  *          was (from 1.22.1). Control: --root of the tree before.
  *  CALM    Reduce Motion: no fade at a work's end (the rest stands), the sand
- *          fades across at a rest's end in the turn's time; with the
+ *          fades across at a rest's end in the turn's time; with
  *          Silent under When time is up, no bowl.
  *  REVIEW  the page hidden during the gap after a rest: one bowl, not two; on
  *          short screens a sequence's phase line is still there for a screen
