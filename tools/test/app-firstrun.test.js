@@ -32,7 +32,7 @@
  *            they were shown, everything else of it as it was
  *   REDUCE   with Reduce Motion a tip appears and goes where it stands: its box never moves, and it
  *            is there or not, nothing between
- *   HOW      the link under the way to the About sheet, at the foot of Tune's Sand tab; one tap opens
+ *   HOW      the link above the way to the About sheet, at the foot of Tune's Settings tab; one tap opens
  *            the sheet in Tune's place, a dialog with the focus on its close button; it names every
  *            gesture (a tap, a drag to turn, a flick, a catch, two fingers and the Zen button, a tap
  *            on the time), Patterns, Breathing pace, Real motion and Zen, and nothing that only the
@@ -48,8 +48,8 @@
  *            in Zen, on a phone on its side and in a wide window they stand where they always did;
  *            and Zen's note is clear of the neck on the shortest phones too
  *   LINES    where a tip must break, no line of it is a single word
- *   TWICE    Escape pressed twice at once, from a sheet that Tune opens (How it works, About, Sand
- *            engine, a quick duration's dial): all closed, the focus on the Tune button
+ *   TWICE    Escape pressed twice at once, from a sheet that Tune opens (How it works, About, a quick
+ *            duration's dial), and three times from Sand engine, which About opens: all closed, the focus on the Tune button
  *
  * Each check has its control: the same walk on a copy of the page, the style sheet or a script
  * with the thing under test undone must fail that check.
@@ -528,14 +528,14 @@ var NAMES = [
   ['time', 'a tap on the time sets it', [/tap the time/i, /\bset\b/i, /minutes/i]],
   ['patterns', 'Patterns', [/\bPatterns\b/, /work and rest/i, /breathe/i]],
   ['screen', 'the screen kept on', [/^The screen stays on while the sand runs, where the device allows it\. The side button may turn it off: the time goes on, and the bowl rings only when you come back\.$/]],
-  ['breath', 'Breathing pace', [/\bBreathing pace\b/, /\bTune\b/, /breathe in/i, /breathe out/i]],
-  ['motion', 'Real motion', [/\bReal motion\b/, /\bTune\b/, /\bphone\b/i]],
-  ['zen', 'two fingers and the Zen button', [/two fingers/i, /\bZen button\b/, /\bpinch\b/i, /come back/i]]
+  ['breath', 'Breathing pace', [/\bBreathing pace\b/, /\bin Tune, under Settings,/, /breathe in/i, /breathe out/i]],
+  ['motion', 'Real motion', [/\bReal motion\b/, /\bin Tune, under Settings,/, /\bphone\b/i]],
+  ['zen', 'two fingers and the Zen button', [/two fingers/i, /\bZen button\b/, /\bpinch\b/i, /come back/i]],
+  ['more', 'what else Tune has, by its tabs', [/^The rest is in Tune: the sand, the glass, the sound and the settings\.$/]]
 ];
-// the foot of Tune's Sand tab, in the page's order: the colophon (the sentence that counts the grains), the version line
-// (a button, which opens the sand engine's view), the way to the About sheet, the way to "How it works"; and nothing more
-// (to 1.25.0 a line of the page's measures came there for 8 s; they are in the sand engine's view from 1.26.0)
-var FOOT = 'P BUTTON#version-line BUTTON#about-open BUTTON#how-open';
+// the foot of Tune's Settings tab, in the page's order, under the quick durations: the way to "How it works", the way to
+// the About sheet, the reset link; and nothing more
+var FOOT = 'BUTTON#how-open BUTTON#about-open BUTTON#tune-reset';
 // what only the classic sand does (the app comes with Real sand): none of it belongs here
 var CLASSIC_ONLY = /\b(crack\w*|mend\w*|gold|kintsugi|shak\w*|knock\w*|spill\w*|grains?|layer\w*)\b/i;
 /** The sheet, its link and what is round them, as the page has them now. */
@@ -554,9 +554,9 @@ function howRead(t) {
     var sc = document.getElementById('scrim'), act = document.activeElement, title = document.getElementById('how-title'), close = s && s.querySelector('.sheet-close');
     var tb = document.querySelector('#sheet-settings .sheet-body'), tr = tb.getBoundingClientRect(), lr = link ? link.getBoundingClientRect() : null, sr = s ? s.getBoundingClientRect() : null;
     var prev = link && link.previousElementSibling, panel = link && link.closest('[role="tabpanel"]'), open = !!s && !s.hidden && s.classList.contains('open');
-    // the tab's foot: the colophon (the sentence that counts the grains) and whatever follows it, in the page's order
-    var foot = [], grains = document.getElementById('grain-count');
-    for (var fn = grains ? grains.closest('.colophon') : null; fn; fn = fn.nextElementSibling) foot.push(fn.tagName + (fn.id ? '#' + fn.id : ''));
+    // the tab's foot: whatever follows the quick durations, in the page's order
+    var foot = [], six = document.querySelector('.quick-pick');
+    for (var fn = six ? six.nextElementSibling : null; fn; fn = fn.nextElementSibling) foot.push(fn.tagName + (fn.id ? '#' + fn.id : ''));
     var said = {};
     if (b) Array.prototype.forEach.call(b.querySelectorAll('[data-how]'), function (p) { said[p.getAttribute('data-how')] = words(p.innerText); });
     // a word that will not break is wider than its paragraph: every line's own box against the words' box
@@ -577,7 +577,7 @@ function howRead(t) {
       body: b ? { role: b.getAttribute('role'), tabindex: b.getAttribute('tabindex'), named: b.getAttribute('aria-labelledby'), view: b.clientHeight, length: b.scrollHeight, wide: b.scrollWidth - b.clientWidth, top: b.scrollTop } : null,
       out: out, sheet: sr ? [sr.left, sr.top, sr.right, sr.bottom].map(Math.round) : null, win: [window.innerWidth, window.innerHeight], links: document.querySelectorAll('#sheet-how a').length,
       link: link ? { tag: link.tagName, type: link.getAttribute('type'), text: words(link.textContent), popup: link.getAttribute('aria-haspopup'), panel: panel ? panel.id : null,
-                     after: prev ? prev.id : null, afterAbout: prev === about, last: !link.nextElementSibling, foot: foot.join(' '), box: [lr.left, lr.top, lr.right, lr.bottom].map(Math.round),
+                     after: prev ? prev.id || prev.className : null, beforeAbout: link.nextElementSibling === about, foot: foot.join(' '), box: [lr.left, lr.top, lr.right, lr.bottom].map(Math.round),
                      inView: lr.height > 0 && lr.top >= tr.top - 0.5 && lr.bottom <= tr.bottom + 0.5, reach: reach(link) } : null,
       state: window.Hourglass.timer.state
     };
@@ -600,7 +600,7 @@ function inks(t, sheetId, sel) {
     return out;
   }, { sheet: sheetId, sel: sel });
 }
-/** A finger on the link at the foot of the Sand tab, and the sheet at rest. */
+/** A finger on the link at the foot of the Settings tab, and the sheet at rest. */
 async function howOpen(t) {
   await tune.show(t, '#how-open', { block: 'end' });
   await t.page.tap('#how-open');
@@ -659,13 +659,13 @@ function howOk(m) {
   var f = m.foot.link || {}, op = m.opened, s = op.sheet || [0, 0, 0, 0];
   var missing = NAMES.filter(function (n) { var p = op.said[n[0]] || ''; return !n[2].every(function (re) { return re.test(p); }); });
   var classic = CLASSIC_ONLY.exec(op.all || '');
-  var back = function (r) { return r.hidden && r.tune && r.focus === 'link' && r.tab === 'tab-sand' && Math.abs(r.tuneTop - m.foot.tuneTop) <= 1 && r.scrim === 'light'; };
+  var back = function (r) { return r.hidden && r.tune && r.focus === 'link' && r.tab === 'tab-time' && Math.abs(r.tuneTop - m.foot.tuneTop) <= 1 && r.scrim === 'light'; };
   var backSays = function (r) { return 'the sheet ' + (r.hidden ? 'gone' : 'STILL THERE') + ', Tune ' + (r.tune ? 'open' : 'CLOSED') + ' on ' + r.tab + ' at ' + r.tuneTop + ' px (it was at ' + m.foot.tuneTop + '), the focus on ' + r.focus; };
   var all = m.inks.concat(m.linkInk), pale = all.filter(function (x) { return x.ratio < 4.5; }), small = all.filter(function (x) { return x.size < 12; });
   var lr = f.reach || { w: 0, h: 0 }, cr = op.closeReach || { w: 0, h: 0 };
   return {
-    link: { ok: f.tag === 'BUTTON' && f.type === 'button' && f.text === HOW_NAME && f.popup === 'dialog' && f.panel === 'panel-sand' && f.afterAbout && f.last && f.foot === FOOT && f.inView && m.boot.hidden && !m.boot.tune,
-            detail: JSON.stringify({ tag: f.tag, type: f.type, text: f.text, popup: f.popup, panel: f.panel, after: f.after, last: f.last, foot: f.foot, inView: f.inView }) + '; at the boot the sheet is ' + (m.boot.hidden ? 'hidden' : 'NOT HIDDEN') },
+    link: { ok: f.tag === 'BUTTON' && f.type === 'button' && f.text === HOW_NAME && f.popup === 'dialog' && f.panel === 'panel-time' && f.beforeAbout && f.foot === FOOT && f.inView && m.boot.hidden && !m.boot.tune,
+            detail: JSON.stringify({ tag: f.tag, type: f.type, text: f.text, popup: f.popup, panel: f.panel, after: f.after, foot: f.foot, inView: f.inView }) + '; at the boot the sheet is ' + (m.boot.hidden ? 'hidden' : 'NOT HIDDEN') },
     opens: { ok: op.open && op.tuneHidden && !op.tune && op.scrim === 'dark' && op.dialog === 'SECTION,dialog,true,how-title' && op.title === 'H2,' + HOW_NAME + ',true' && op.close === 'BUTTON,button,Close' &&
                  op.focus === 'close' && op.body.top === 0 && op.state === m.boot.state && op.links === 0,
              detail: 'the sheet ' + (op.open ? 'open' : 'NOT OPEN') + ' (' + op.dialog + '; ' + op.title + '; ' + op.close + '), Tune ' + (op.tuneHidden ? 'put away' : 'STILL THERE') + ', the scrim ' + op.scrim + ', the focus on ' + op.focus + ', the glass ' + op.state },
@@ -845,8 +845,8 @@ function linesOk(m) {
                    detail: broke.length + ' of ' + m.tips.length + ' break: ' + (alone.length ? alone.length + ' WITH A WORD ALONE: ' + say(alone) : say(broke)) + ' ' + m.errors.slice(0, 2).join(' | ') } };
 }
 
-/* ---- TWICE: Escape pressed twice, from a sheet that Tune opens ------------------------------------ */
-var TWICE = [['How it works', '#how-open', 'sheet-how'], ['About', '#about-open', 'sheet-about'], ['Sand engine', '#version-line', 'sheet-engine'], ['a quick duration\'s dial', '#quick button[data-quick="1"]', 'sheet-custom']];
+/* ---- TWICE: Escape pressed twice, from a sheet that Tune opens (three times from Sand engine, which About opens) ---- */
+var TWICE = [['How it works', '#how-open', 'sheet-how', 2], ['About', '#about-open', 'sheet-about', 2], ['Sand engine', '#version-line', 'sheet-engine', 3], ['a quick duration\'s dial', '#quick button[data-quick="1"]', 'sheet-custom', 2]];
 async function twice(env, routes) {
   var t = await env.open({ routes: routes }), m = { rows: [] };
   try {
@@ -855,12 +855,12 @@ async function twice(env, routes) {
       await tune.show(t, TWICE[i][1]);
       await t.page.tap(TWICE[i][1]);
       await sleep(800);
-      var was = await t.eval(function (id) {
-        var s = document.getElementById(id), open = !!s && !s.hidden && s.classList.contains('open');
-        // (both in one turn of the page: no timer of its own can run between them)
-        for (var n = 0; n < 2; n++) (document.activeElement || document.body).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true }));
+      var was = await t.eval(function (a) {
+        var s = document.getElementById(a.id), open = !!s && !s.hidden && s.classList.contains('open');
+        // (all in one turn of the page: no timer of its own can run between them)
+        for (var n = 0; n < a.times; n++) (document.activeElement || document.body).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true }));
         return open;
-      }, TWICE[i][2]);
+      }, { id: TWICE[i][2], times: TWICE[i][3] });
       await sleep(900);
       m.rows.push(await t.eval(function (a) {
         var e = document.activeElement;
@@ -999,12 +999,12 @@ function twiceOk(m) {
     }
     if (want('HOW')) {
       var hw = howOk(await how(env));
-      s.check('HOW: under the way to the About sheet, the last thing in the Sand tab, the button "' + HOW_NAME + '", in view at the tab\'s foot, which is, in this order, the colophon, the version line (a button), the way to the About sheet and this link, and nothing more; until it is tapped the sheet is put away', hw.link.ok, hw.link.detail);
+      s.check('HOW: the button "' + HOW_NAME + '", in view at the foot of the Settings tab, which is, in this order under the quick durations, this link, the way to the About sheet and the reset link, and nothing more; until it is tapped the sheet is put away', hw.link.ok, hw.link.detail);
       s.check('HOW: one tap opens the sheet in Tune\'s place: a dialog named "' + HOW_NAME + '" with its close button, the darker scrim behind it, the focus on the close button, the words at their top, the glass as it was; it holds no link out of the app', hw.opens.ok, hw.opens.detail);
       s.check('HOW: it names, each in a paragraph of its own: what the glass is for; a tap, a drag by a bulb, a flick and a catch; a tap on the time; Patterns; that the screen stays on, and what the side button does to the bowl; Breathing pace and Real motion, with where Tune has them; two fingers and the Zen button, and the way back', hw.names.ok, hw.names.detail);
       s.check('HOW: it names nothing that only the classic sand does (the app comes with Real sand)', hw.plain.ok, hw.plain.detail);
       s.check('HOW: the words can be read with the keys: they are longer than the sheet, one Tab from the close button is on them (a document, named by the title), and End takes them to their foot', hw.reads.ok, hw.reads.detail);
-      s.check('HOW: Escape, and the close button, each bring Tune back as it was left (the Sand tab, at its foot, its light scrim) with the focus on the link; opened again the sheet is at its top', hw.back.ok, hw.back.detail);
+      s.check('HOW: Escape, and the close button, each bring Tune back as it was left (the Settings tab, at its foot, its light scrim) with the focus on the link; opened again the sheet is at its top', hw.back.ok, hw.back.detail);
       s.check('HOW: the link and the sheet\'s close button each take a tap over 44 px or more, across and up and down', hw.reach.ok, hw.reach.detail);
       s.check('HOW: every word of the sheet, and the link that opens it, is 4.5 to 1 or more against the sheet in the dark look (over the page, and over black or white behind its blur), none under 12 px', hw.ink.ok, hw.ink.detail);
       s.check('HOW: no page or console errors', hw.errors.ok, hw.errors.detail);
@@ -1015,8 +1015,8 @@ function twiceOk(m) {
       var howCopy = function (file, change, o) { return once(function () { return how(env, Object.assign({ open: { routes: [broken(env, file, change)] } }, o || {})); }); };
       await control('HOW: a page whose way in is a line of words, no button', 'link', howCopy('index.html',
         swap('<button id="how-open" class="quiet-link about-link" type="button" aria-haspopup="dialog">How it works</button>', '<p id="how-open" class="quiet-link about-link">How it works</p>'), { upTo: 'opened' }), howOk);
-      await control('HOW: a copy whose Sand tab still ends with a line of the page\'s measures, under the link', 'link', howCopy('app.js',
-        swap('    ask();\n    // a worker that takes over meanwhile', '    ask();\n    var ml = document.createElement(\'p\'); ml.id = \'measures-line\'; ml.className = \'colophon\'; ml.hidden = true; body.appendChild(ml);\n    // a worker that takes over meanwhile'), { upTo: 'opened' }), howOk);
+      await control('HOW: a copy whose Settings tab ends with a line of the page\'s measures', 'link', howCopy('app.js',
+        swap('    ask();\n    // a worker that takes over meanwhile', '    ask();\n    var ml = document.createElement(\'p\'); ml.id = \'measures-line\'; ml.className = \'colophon\'; ml.hidden = true; $(\'panel-time\').appendChild(ml);\n    // a worker that takes over meanwhile'), { upTo: 'opened' }), howOk);
       var words = howCopy('index.html', function (src) {
         return swap('      <p data-how="catch"><b>Catch</b> it: touch the glass while it moves and it stops under your finger.</p>\n', '')(swap('the bowl rings only when you come back', 'the bowl rings all the same')(
           swap('lean the phone and the sand leans', 'shake the phone and the sand leaps')(
@@ -1090,7 +1090,7 @@ function twiceOk(m) {
     }
     if (want('TWICE')) {
       var TW = twiceOk(await twice(env));
-      s.check('TWICE: Escape pressed twice with nothing between, from each sheet that Tune opens (' + TWICE.map(function (x) { return x[0]; }).join(', ') + '), closes it and Tune, and the focus is on the Tune button, as at an ordinary pace', TW.focus.ok, TW.focus.detail);
+      s.check('TWICE: Escape pressed twice with nothing between (three times from Sand engine, which gives About back first), from each sheet that Tune opens (' + TWICE.map(function (x) { return x[0]; }).join(', ') + '), closes it and Tune, and the focus is on the Tune button, as at an ordinary pace', TW.focus.ok, TW.focus.detail);
       await control('TWICE: a copy that lets the closed sheet\'s focus come after all loses it', 'focus', function () {
         return twice(env, [broken(env, 'app.js', swap('    clearTimeout(sheetFocus);                          // (closed before it had the focus: a hidden sheet is given none)\n', ''))]);
       }, twiceOk);

@@ -24,7 +24,7 @@
  * without failing.
  * The notices. Smoosh's MIT licence and EA's BSD-3-Clause ask that their copyright line and
  * their text go with every copy. The file has them, and so has the app, in a sheet a person can
- * open (Tune, "About and licences"), since nobody can open a file of an installed app. So:
+ * open (Tune, Settings, "About"), since nobody can open a file of an installed app. So:
  *  - each licence the table names for an original (MIT, BSD-3-Clause) has one notice in the
  *    file: a heading that names it, then its text in a fence, with a copyright line and the
  *    licence's own words whole (each part of the licence begins and ends as it does, in
@@ -34,7 +34,9 @@
  *    names in the same order, word for word (white space apart);
  *  - the sheet names the release's tag in the source, "v" and the version, and that version
  *    is index.html's hourglass-version, which is sw.js's VERSION: it is read where the version
- *    line reads it, never typed (on a page of another version the sheet names that one). The
+ *    line reads it, never typed (on a page of another version the sheet names that one). That the
+ *    sheet says the release itself, "Version 1.28.0", is the version line in it, which app-tune's
+ *    ABOUT reads in a browser. The
  *    link beside it goes to the repository's own page, not to a tag's, and opens outside the app.
  * Each rule has its control: the same check on a table, a tree or a copy of app.js that breaks
  * it must fail.
@@ -385,7 +387,6 @@ function sourceProblems(b, version, swVersion) {
   if (version === null || 'hourglass-v' + version !== swVersion) out.push('index.html\'s hourglass-version is ' + version + ', sw.js\'s VERSION ' + swVersion);
   if (!tag) out.push('the sheet names no tag ("this version is the tag v...")');
   else if (tag[1] !== 'v' + version) out.push('the sheet names the tag ' + tag[1] + ' on a page of version ' + version);
-  if (b.text.indexOf('Version ' + version + ' ') < 0) out.push('the sheet does not say "Version ' + version + '"');
   if (b.links.length !== 1) out.push('the sheet has ' + b.links.length + ' links');
   else {
     if (!/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+$/.test(a.href)) out.push('the link goes to ' + a.href + ', not to a repository\'s own page');
@@ -397,7 +398,7 @@ function sourceProblems(b, version, swVersion) {
 var OTHER = '9.87.6', builtOther = null;
 try { builtOther = aboutBuilt(APP, OTHER); } catch (e) { /* (said by the check above) */ }
 var sp = built && builtOther ? sourceProblems(built, META, VERSION).concat(sourceProblems(builtOther, OTHER, 'hourglass-v' + OTHER)) : ['the sheet could not be built'];
-check(sp.length === 0, 'the sheet says "Version ' + META + '" and names the tag v' + META + ', index.html\'s hourglass-version and sw.js\'s VERSION (' + VERSION + '); the number is the page\'s, typed nowhere ' +
+check(sp.length === 0, 'the sheet names the tag v' + META + ', index.html\'s hourglass-version and sw.js\'s VERSION (' + VERSION + '); the number is the page\'s, typed nowhere ' +
   '(on a page of version ' + OTHER + ' the same code names v' + OTHER + '); its one link goes to the repository\'s own page' + (built && built.links[0] ? ' (' + built.links[0].href + ')' : '') + ', never to a tag\'s, and opens outside the app',
   sp.join('; '));
 function sourceOf(src, version, sw) {

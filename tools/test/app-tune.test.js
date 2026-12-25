@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /*
- * The new Tune, in the app: four tabs, Sand · Glass · Sound · Time, at one height (settings
+ * The new Tune, in the app: four tabs, Sand · Glass · Sound · Settings, at one height (settings
  * design 2 and 3; round 1, step 3).
  *
  *   PANELS    one panel shown at a time, from the boot on; a tap on a tab shows its panel and
@@ -34,7 +34,7 @@
  *   REACH     lib/tune.js, which every suite reaches a control through, brings what stands in the
  *             About sheet within reach too, and Tune's own controls after it
  *   FOCUS     with a keyboard the focus stays in an open sheet: Tab twenty times and Shift+Tab
- *             twenty times from the close button never leave Tune (on the Sand and the Time
+ *             twenty times from the close button never leave Tune (on the Sand and the Settings
  *             tab) nor the custom-duration sheet, and go round from the last control to the
  *             first and back
  *   HAPTIC    on an iPhone's shape every button and switch row of all four panels, the tabs
@@ -42,14 +42,14 @@
  *             opened, and still with it open and shapes looked at; a tab's tap and the link's taps tick
  *   TOAST     said while Tune is open, a toast sits just above the sheet, 4 px clear of it, and
  *             goes with it
- *   RESET     "Put the look and sound back as they came": the first tap only asks (and gives
- *             up after 3 s, when another tab is shown, when Tune is closed; a double tap is one
+ *   RESET     "Reset look and sound": the first tap only asks (and goes on asking, 5 s later too, until
+ *             another tab is shown, Tune is closed or About is opened from it; a double tap is one
  *             tap); the second puts back the seventeen settings it names and no other (the sand
  *             and its finish among them, the background, the Sand and Bowl levels, how often the bowl rings, the fade before
  *             the end, Surround (off, its water moving) and During a rest; the custom sand's colour is kept, and so is Play in silent mode), tells the
  *             engines what differed and nothing else, in order, rings no bowl, says so above the
  *             sheet, and loads nothing again; the first tap's question is said to a screen reader
- *             through a polite status drawn nowhere, emptied when the link gives up or answers
+ *             through a polite status drawn nowhere, emptied when the question is taken back or answered
  *   SPATIAL   the Sound tab's row "Surround for headphones", above "Play in silent mode": a
  *             switch, off as the app comes; it saves spatial alone, tells the sound engine setDrift
  *             then setSpatial (the glass's arrival asked for as it goes on), and the stage comes in
@@ -68,14 +68,16 @@
  *             go by themselves ("Your colour"; and no line at the Sand tab's foot, in any state,
  *             from 1.22.1) keep it right; with reduced motion they
  *             appear and go without a fade
- *   ABOUT     "About and licences": a button under the version line at the foot of the Sand tab (after it only the way to "How it works")
- *             (44 px tall; until its first tap the page holds no link); one tap opens a sheet in
- *             Tune's place, a dialog with the focus on its close button, that says the app's name
+ *   ABOUT     "About": a button at the foot of the Settings tab, between the ways to "How it works" and to the
+ *             reset (44 px tall; until its first tap the page holds no link); one tap opens a sheet in
+ *             Tune's place, a dialog with the focus on its close button. Its first block is in the page from
+ *             the start: the app's name, the version line (a button), what that opens, and the count of the
+ *             grains. The sheet says
  *             and the page's own version, the licence in one sentence, where the source is and the
  *             tag "v" and that version, and shows the notices of realsand/LICENSES.md word for
  *             word; the words scroll with the keys and can be selected (a long press on them is
  *             left to the browser); Tab stays in the sheet;
- *             Escape and the close button bring Tune back at the Sand tab's foot, the focus on the
+ *             Escape and the close button bring Tune back at the Settings tab's foot, the focus on the
  *             link (also in a browser that forgets a hidden sheet's scroll); the sheet is built
  *             once; with the network off it shows the same and the page asks for nothing; the
  *             source's address is the page's one link, to the repository's own page, and a tap
@@ -101,12 +103,12 @@ var trace = require('./lib/trace.js');
 var sleep = H.sleep;
 
 var KEY = 'hourglass.settings.v1';
-var TABS = ['sand', 'glass', 'sound', 'time'], NAMES = ['Sand', 'Glass', 'Sound', 'Time'];
+var TABS = ['sand', 'glass', 'sound', 'time'], NAMES = ['Sand', 'Glass', 'Sound', 'Settings'];   // (Settings: its key is 'time', the name it had to 1.27.0)
 var GAP = 44;                                        // the sheet's top edge under the neck (px)
 var SIZES = [[390, 844], [375, 667], [430, 932]];
 // the sheet's top as measured on the app (to 1.25.0: 454, 365 and 502; the Patterns pill's own line in the bar, 49 px, lifts the neck by half of that)
 var TOP_AT = { '390 x 844': 430, '375 x 667': 341, '430 x 932': 477 };
-var ASK = 'Put the look and sound back as they came', SURE = 'Tap again to put them back', DONE = 'Look and sound put back';
+var ASK = 'Reset look and sound', SURE = 'Tap again to reset them', DONE = 'Look and sound reset';
 // what the reset puts back: a new install's values
 var BACK = { theme: 'sahara', sand: 'sahara', finish: 'walnut', frame: true, layers: false, background: 'dark', volume: 0.8, character: 'asmr', ambience: 'none', ambienceLevel: 0.5, chime: true,
              sandLevel: 1, bowlLevel: 1, bowlRings: 'once', ambFade: 0, spatial: false, spatialDrift: true, restSound: 'soft' };
@@ -252,7 +254,7 @@ function rememberOk(m) {
     close: { ok: m.saved1 === 'sound' && m.scrolled1 > 100 && shows(m.closed, 'sound') && shows(m.reopened, 'sound') && m.reopened.top === 0,
              detail: 'saved "' + m.saved1 + '", scrolled ' + m.scrolled1 + ' px; closed: ' + brief(m.closed) + '; opened again: ' + brief(m.reopened) + ' at ' + m.reopened.top + ' px' },
     top: { ok: m.scrolled2 > 50 && shows(m.back, 'sound') && m.back.top === 0 && shows(m.again, 'sound') && m.again.top === 0 && m.saved2 === 'sound',
-           detail: 'Time scrolled ' + m.scrolled2 + ' px; back on Sound at ' + m.back.top + ' px; tapped again at ' + m.again.top + ' px' },
+           detail: 'Settings scrolled ' + m.scrolled2 + ' px; back on Sound at ' + m.back.top + ' px; tapped again at ' + m.again.top + ' px' },
     reload: { ok: m.saved3 === 'sound' && !m.loaded.open && shows(m.loaded, 'sound') && shows(m.loadedOpen, 'sound') && m.loadedOpen.top === 0,
               detail: 'saved "' + m.saved3 + '"; loaded: ' + brief(m.loaded) + '; opened: ' + brief(m.loadedOpen) },
     errors: { ok: m.errors.length === 0, detail: m.errors.slice(0, 2).join(' | ') }
@@ -529,7 +531,7 @@ function sizedOk(m) {
   var still = function (p) { return same(p.row, m.start.row, 0.5) && same(p.close, m.start.close, 0.5) && same(p.sheet, m.start.sheet, 0.5) && p.page === 0; };
   var out = {
     place: { ok: m.tabs.length === 4 && first.row.length === 4 && moved.length === 0 && unreached.length === 0 && first.row[3] - first.row[1] >= 30,
-             detail: m.size + ': the tab row\'s centre at y ' + m.tabs.map(mid).join(', ') + ' (Sand, Glass, Sound, Time); ' + first.view + ' px of rows in view; the tabs are ' +
+             detail: m.size + ': the tab row\'s centre at y ' + m.tabs.map(mid).join(', ') + ' (Sand, Glass, Sound, Settings); ' + first.view + ' px of rows in view; the tabs are ' +
                      m.tabs.map(function (p) { return p.length; }).join(', ') + ' px long' + (moved.length ? '; MOVED on ' + moved.map(function (p) { return p.key; }).join(', ') : '') +
                      (unreached.length ? '; NOT REACHED (its tab could not be tapped): ' + unreached.map(function (p) { return p.key; }).join(', ') : '') },
     scroll: { ok: m.start.scroller === '.sheet-body' && m.start.length - m.start.view > 100 && m.finger.scrolled > 100 && still(m.finger) && shows(m.finger.look, m.long) &&
@@ -659,7 +661,7 @@ function ariaOk(m) {
   });
   if (m.tabs.filter(function (x) { return x.selected === 'true'; }).length !== 1) bad.push('not one tab selected');
   if (!m.close || m.close.join() !== 'BUTTON,button,Close' || !m.rowThenClose) bad.push('the close button is ' + JSON.stringify(m.close) + (m.rowThenClose ? '' : ', not after the tab row'));
-  if (m.opener !== 'Tune: sand, glass, sound and time') bad.push('the Tune button says "' + m.opener + '"');
+  if (m.opener !== 'Tune: sand, glass, sound and settings') bad.push('the Tune button says "' + m.opener + '"');
   if (m.scrollers.join() !== '.sheet-body') bad.push('what scrolls in the sheet: ' + (m.scrollers.join(', ') || 'nothing'));
   if (m.errors.length) bad.push(m.errors[0]);
   return { ok: bad.length === 0, detail: bad.slice(0, 4).join('; ') };
@@ -822,6 +824,12 @@ async function target(env, size, o) {
       var s = document.getElementById('sheet-settings'), r = function (el) { var b = el.getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom]; };
       var o = { tabs: {}, close: r(s.querySelector('.sheet-close')), body: r(s.querySelector('.sheet-body')) };
       Array.prototype.forEach.call(s.querySelectorAll('[role="tab"]'), function (b) { o.tabs[b.getAttribute('data-tab')] = r(b); });
+      // (each tab's word: how much room it leaves on either side in the tab, and by how much it could grow)
+      o.words = Array.prototype.map.call(s.querySelectorAll('[role="tab"]'), function (b) {
+        var q = document.createRange(), w, t = b.getBoundingClientRect();
+        q.selectNodeContents(b.firstChild); w = q.getBoundingClientRect();
+        return { word: b.textContent.trim(), wide: w.width, lines: q.getClientRects().length, left: w.left - t.left, right: t.right - w.right, room: t.width / w.width };
+      });
       return o;
     });
   }
@@ -877,7 +885,12 @@ function targetOk(m) {
                     reach.every(function (y) { return y <= bodyTop; }),
                 detail: m.size + ': the close button reaches ' + m.close + ' (its edge ' + m.closeEdge + '); between the tabs ' + JSON.stringify(m.gaps) + '; the rows\' top ' + m.rows +
                         '; the tabs reach down to ' + Math.max.apply(null, reach) + ', the rows start at ' + bodyTop };
-  return { taps: taps, clear: clear };
+  // (the letters of an iPhone are up to a fifth wider than this browser's: a word must have that room)
+  var cut = m.box.words.filter(function (w) { return w.lines !== 1 || w.left < 0 || w.right < 0 || w.room < 1.2; });
+  var words = { ok: m.box.words.length === 4 && m.box.words.map(function (w) { return w.word; }).join() === NAMES.join() && cut.length === 0,
+                detail: m.size + ': ' + (cut.length ? 'CUT OR TOO TIGHT: ' + cut.map(function (w) { return w.word; }).join(', ') + '; ' : '') +
+                        m.box.words.map(function (w) { return w.word + ' ' + w.wide.toFixed(1) + ' px, ' + w.left.toFixed(1) + ' and ' + w.right.toFixed(1) + ' px beside it'; }).join('; ') };
+  return { taps: taps, clear: clear, words: words };
 }
 
 /* ---- FOCUS ------------------------------------------------------------------------------- */
@@ -945,7 +958,7 @@ function walkOk(w) {
 function focusOk(m) {
   var sd = walkOk(m.sand), tm = walkOk(m.time), cu = walkOk(m.custom);
   return {
-    tune: { ok: sd.ok && tm.ok, detail: 'Sand: ' + sd.detail + ' | Time: ' + tm.detail },
+    tune: { ok: sd.ok && tm.ok, detail: 'Sand: ' + sd.detail + ' | Settings: ' + tm.detail },
     custom: { ok: cu.ok && m.closed && m.errors.length === 0, detail: cu.detail + (m.closed ? '; Escape closed it' : '; ESCAPE DID NOT CLOSE IT') + ' ' + m.errors.slice(0, 2).join(' | ') }
   };
 }
@@ -959,7 +972,7 @@ var CHANGED = {
   sandLevel: 0.4, bowlLevel: 1.6, bowlRings: 'tap', ambFade: 600000, silentRing: false, spatial: true, spatialDrift: false, restSound: 'birds',
   muted: true, zenFull: true, keepAwake: false, breath: true, breathPattern: 'box', durationMs: 600000, restMs: 120000, rounds: 3,
   motionSign: -1, mendNotes: 2, hintCrack: true, hintZen: 3, hintMotion: 3, tuneTab: 'time',
-  quick: '2,25,3,45,90,99', endsAt: true                // (the Time tab's: kept, as the durations are)
+  quick: '2,25,3,45,90,99', endsAt: true                // (the Settings tab's: kept, as the durations are)
 };
 /** The reset link, the saved settings as text, and what the page and the engines show of the nine. */
 function resetState(t) {
@@ -1009,17 +1022,15 @@ async function reset(env, o) {
     });
     await t.eval(function () { window.__trace.take(); });
     m.idle = await resetState(t);
-    // the first tap only asks; three seconds later it has given up
+    // the first tap only asks, and more than five seconds later it asks still (to 1.27.0 it gave up after three)
     await t.page.tap(link);
     var t0 = Date.now();
     await sleep(700);
     m.asked = await resetState(t);
-    await t.page.waitForFunction(function () { return document.getElementById('tune-reset').getAttribute('data-state') !== 'armed'; }, null, { timeout: 6000 }).catch(function () {});
+    await t.page.waitForFunction(function () { return document.getElementById('tune-reset').getAttribute('data-state') !== 'armed'; }, null, { timeout: 4800 }).catch(function () {});
     m.waited = Date.now() - t0;
-    m.gaveUp = await resetState(t);
-    // asked again, and another tab shown; asked again, and Tune closed
-    await t.page.tap(link);
-    await sleep(150);
+    m.still = await resetState(t);
+    // another tab shown; asked again, and Tune closed; asked again, and the About sheet opened and closed
     await tapTab(t, 'sound');
     await tapTab(t, 'time');
     m.otherTab = await resetState(t);
@@ -1029,6 +1040,14 @@ async function reset(env, o) {
     await tune.close(t);
     await tune.show(t, link);
     m.closed = await resetState(t);
+    await t.page.tap(link);
+    await sleep(150);
+    m.asks = (await resetState(t)).link[0];
+    await aboutOpen(t);
+    await t.page.keyboard.press('Escape');
+    await aboutGone(t);
+    await tune.show(t, link);
+    m.about = await resetState(t);
     // a double tap is one tap (two clicks in one moment), and still only asks
     await t.eval(function () { var el = document.getElementById('tune-reset'); el.click(); el.click(); });
     await sleep(500);
@@ -1082,15 +1101,16 @@ function resetOk(m, save) {
   var ask = {
     ok: !!m.place && m.place.tag === 'BUTTON' && m.place.type === 'button' && !m.place.row && m.place.panel === 'panel-time' && m.place.last && m.place.rows === tune.ROWS &&
         m.idle.link.join('|') === 'idle|' + ASK && m.asked.link.join('|') === 'armed|' + SURE && untouched(m.asked) && JSON.stringify(m.asked.events) === '[["buzz",8]]' &&
-        m.gaveUp.link.join('|') === 'idle|' + ASK && untouched(m.gaveUp) && m.gaveUp.events.length === 0 && m.waited >= 2900 && m.waited < 5500,
+        m.still.link.join('|') === 'armed|' + SURE && untouched(m.still) && m.still.events.length === 0 && m.waited >= 5000,
     detail: JSON.stringify(m.place) + '; ' + m.idle.link.join(': ') + ' → ' + m.asked.link.join(': ') + ' ' + JSON.stringify(m.asked.events) + (untouched(m.asked) ? '' : ' AND THE SAVE CHANGED') +
-            ' → after ' + (m.waited / 1000).toFixed(1) + ' s ' + m.gaveUp.link.join(': ') + (untouched(m.gaveUp) ? '' : ' AND THE SAVE CHANGED')
+            ' → after ' + (m.waited / 1000).toFixed(1) + ' s ' + m.still.link.join(': ') + (untouched(m.still) ? '' : ' AND THE SAVE CHANGED')
   };
   // (showing another tab saves that tab: tuneTab is not the reset's)
   var gives = {
     ok: m.otherTab.link.join('|') === 'idle|' + ASK && differing(m.otherTab.saved, before).length === 0 && m.closed.link.join('|') === 'idle|' + ASK && untouched(m.closed) &&
+        m.asks === 'armed' && m.about.link.join('|') === 'idle|' + ASK && untouched(m.about) &&
         m.double.link.join('|') === 'armed|' + SURE && untouched(m.double) && quiet(m.double),
-    detail: 'another tab shown: ' + m.otherTab.link[0] + '; Tune closed: ' + m.closed.link[0] + '; a double tap: ' + m.double.link[0] + ' ' + JSON.stringify(m.double.events) +
+    detail: 'another tab shown: ' + m.otherTab.link[0] + '; Tune closed: ' + m.closed.link[0] + '; asked again (' + m.asks + ') and About opened: ' + m.about.link[0] + '; a double tap: ' + m.double.link[0] + ' ' + JSON.stringify(m.double.events) +
             (untouched(m.double) ? '' : ' AND THE SAVE CHANGED')
   };
   // 2. what is put back, and what is kept
@@ -1156,16 +1176,16 @@ function resetOk(m, save) {
     detail: JSON.stringify(m.again.events) + ' ' + m.errors.slice(0, 2).join(' | ')
   };
   // 6. the first tap's question is said to a screen reader too: a polite status in the sheet, drawn
-  // nowhere, holds it while the link is armed, and is empty once it has given up or answered
+  // nowhere, holds it while the link is armed, and is empty once the question is taken back or answered
   var sayText = function (st) { return st.say ? st.say.text : null; };
   var sv = m.asked.say;
   var speaks = {
     ok: !!sv && sv.role === 'status' && sv.live === 'polite' && sv.inSheet && !sv.inPanel && sv.drawn[0] <= 1 && sv.drawn[1] <= 1 &&
-        sayText(m.idle) === '' && sayText(m.asked) === SURE && m.asked.toast === '' && sayText(m.gaveUp) === '' && sayText(m.otherTab) === '' &&
+        sayText(m.idle) === '' && sayText(m.asked) === SURE && m.asked.toast === '' && sayText(m.still) === SURE && sayText(m.otherTab) === '' && sayText(m.about) === '' &&
         sayText(m.closed) === '' && sayText(m.double) === SURE && sayText(m.done) === '' && sayText(m.again) === '',
     detail: (sv ? JSON.stringify({ role: sv.role, live: sv.live, inSheet: sv.inSheet, inPanel: sv.inPanel, drawn: sv.drawn }) : 'no status') +
-            '; said: idle ' + JSON.stringify(sayText(m.idle)) + ', first tap ' + JSON.stringify(sayText(m.asked)) + ' (toast ' + JSON.stringify(m.asked.toast) + '), after 3 s ' +
-            JSON.stringify(sayText(m.gaveUp)) + ', another tab ' + JSON.stringify(sayText(m.otherTab)) + ', Tune closed ' + JSON.stringify(sayText(m.closed)) +
+            '; said: idle ' + JSON.stringify(sayText(m.idle)) + ', first tap ' + JSON.stringify(sayText(m.asked)) + ' (toast ' + JSON.stringify(m.asked.toast) + '), after 5 s ' +
+            JSON.stringify(sayText(m.still)) + ', another tab ' + JSON.stringify(sayText(m.otherTab)) + ', Tune closed ' + JSON.stringify(sayText(m.closed)) +
             ', a double tap ' + JSON.stringify(sayText(m.double)) + ', answered ' + JSON.stringify(sayText(m.done)) + ', again ' + JSON.stringify(sayText(m.again))
   };
   return { ask: ask, gives: gives, back: back, kept: kept, engines: engines, shown: shown, says: says, again: again, speaks: speaks };
@@ -1186,11 +1206,10 @@ var BEFORE = {
   // it stood where the first material card stood, its top at 530, to 1.26.1. From 1.27.0 the line of the awareness themes
   // stands there, and the first sand, as wide and as tall as it was, 96 px lower: the line's 56 and the heading over the sands)
   sand: [16, 626, 85, 715.05],
-  row: { sand: [16, 530, 377, 586], glass: [16, 530, 377, 776], sound: [20, 516, 373, 546], time: [16, 530, 377, 619.25] }
+  row: { sand: [16, 530, 377, 586], glass: [16, 530, 377, 776], sound: [20, 516, 373, 546], time: [16, 514, 377, 600.75] }
 };
-// (The Time tab's first row is its six quick durations, .quick-pick, since they came: 3 px above
-// where Keep screen awake's row stood at 122a7fd ([16, 558, 377, 616] then), and taller;
-// the heading above it is where it was)
+// (The Settings tab's first row is Real motion since 1.28.0, measured again with the edges taken out of the
+// page: no heading stands over it, so its card begins 12 px under the rows' own top)
 // (1.15.0: the Glass tab's first row is its shape picker, .shape-pick, in the place where the
 // frame's row stood at 122a7fd ([16, 555, 377, 609.25] then); it is taller, and the frames are
 // now under it)
@@ -1507,10 +1526,11 @@ function radiosOk(m) {
 }
 
 /* ---- ABOUT ------------------------------------------------------------------------------- */
-// "About and licences": a quiet link under the version line, at the foot of the Sand tab, and the
+// "About": a quiet link at the foot of the Settings tab, and the
 // sheet it opens over Tune. The sheet's words are app.js's own (typed there, never loaded); what a
 // notice must say is read here from the tree's realsand/LICENSES.md.
-var ABOUT_NAME = 'About and licences';
+var ABOUT_NAME = 'About';
+var ABOUT_APP = /^Hourglass Version (\d+\.\d+\.\d+)(?: · offline copy not installed yet)? Opens Sand engine: which sand runs, and why\. \d[\d,. ]* grains, each one simulated\. Every sound is synthesised live\.$/;
 var ABOUT_LICENCE = 'Hourglass is free software under the GNU General Public License, version 3 or later, and comes without any warranty.';
 function oneSpace(s) { return String(s).replace(/\s+/g, ' ').trim(); }
 /** The notices of the tree's realsand/LICENSES.md, each heading followed by a fenced text: [{ name, text }], white space single. */
@@ -1552,10 +1572,12 @@ function aboutRead(t) {
       body: b ? { role: b.getAttribute('role'), tabindex: b.getAttribute('tabindex'), named: b.getAttribute('aria-labelledby'), view: b.clientHeight, length: b.scrollHeight, wide: b.scrollWidth - b.clientWidth, top: b.scrollTop,
                   box: [br.left, br.top, br.right, br.bottom] } : null,
       sheet: sr ? [sr.left, sr.top, sr.right, sr.bottom] : null, win: [window.innerWidth, window.innerHeight],
-      // the way in: the button under the version line
+      // what the first block tells a screen reader: the button's spoken name, and the line under it passed by
+      spoken: b && b.querySelector('#version-line') ? [b.querySelector('#version-line').tagName, b.querySelector('#version-line').getAttribute('aria-label'), b.querySelector('.about-opens').getAttribute('aria-hidden')] : null,
+      // the way in: the button at the tab's foot
       link: link ? { tag: link.tagName, type: link.getAttribute('type'), text: words(link.textContent), popup: link.getAttribute('aria-haspopup'), panel: panel ? panel.id : null,
                      after: prev ? prev.id : null, next: link.nextElementSibling ? link.nextElementSibling.id || link.nextElementSibling.tagName : null,
-                     last: !link.nextElementSibling || (link.nextElementSibling.id === 'how-open' && !link.nextElementSibling.nextElementSibling), box: [lr.left, lr.top, lr.right, lr.bottom],
+                     last: !!link.nextElementSibling && link.nextElementSibling.id === 'tune-reset' && !link.nextElementSibling.nextElementSibling, box: [lr.left, lr.top, lr.right, lr.bottom],
                      inView: lr.height > 0 && lr.top >= tr.top - 0.5 && lr.bottom <= tr.bottom + 0.5 } : null,
       state: window.Hourglass.timer.state
     };
@@ -1589,7 +1611,7 @@ function wordsStill(t) {
     });
   });
 }
-/** A finger on the link at the foot of the Sand tab, and the About sheet at rest. */
+/** A finger on the link at the foot of the Settings tab, and the About sheet at rest. */
 async function aboutOpen(t) {
   await tune.show(t, '#about-open', { block: 'end' });
   await t.page.tap('#about-open');
@@ -1663,19 +1685,19 @@ function aboutOk(m, notices) {
   var f = m.foot.link || {}, op = m.opened, tag = /this version is the tag (\S+?)\.$/.exec(op.source || ''), a = op.links.filter(function (x) { return x.inAbout; });
   var same = function (got) { return got.length === notices.length && notices.length >= 2 && notices.every(function (n, i) { return got[i].name === n.name && got[i].text === n.text; }); };
   var whole = notices.every(function (n) { return m.picked.text.indexOf(n.text.slice(0, 300)) >= 0; });
-  var back = function (r) { return r.hidden && r.tune && r.focus === 'link' && r.tab === 'tab-sand' && near(r.tuneTop, m.foot.tuneTop, 1) && r.scrim === 'light'; };
+  var back = function (r) { return r.hidden && r.tune && r.focus === 'link' && r.tab === 'tab-time' && near(r.tuneTop, m.foot.tuneTop, 1) && r.scrim === 'light'; };
   var backSays = function (r) { return 'the sheet ' + (r.hidden ? 'gone' : 'STILL THERE') + ', Tune ' + (r.tune ? 'open' : 'CLOSED') + ' on ' + r.tab + ' at ' + r.tuneTop + ' px (it was at ' + m.foot.tuneTop + '), the focus on ' + r.focus; };
   var wk = walkOk(m.walk);
   return {
-    link: { ok: f.tag === 'BUTTON' && f.type === 'button' && f.text === ABOUT_NAME && f.popup === 'dialog' && f.panel === 'panel-sand' && f.after === 'version-line' && f.last &&
+    link: { ok: f.tag === 'BUTTON' && f.type === 'button' && f.text === ABOUT_NAME && f.popup === 'dialog' && f.panel === 'panel-time' && f.after === 'how-open' && f.last && m.boot.blocks.join() === 'app' &&
                 f.box[3] - f.box[1] >= 44 && f.inView && m.boot.hidden && !m.boot.drawn && m.boot.links.length === 0,
-            detail: JSON.stringify(f) + '; at the boot the sheet is ' + (m.boot.hidden ? 'hidden' : 'NOT HIDDEN') + ' and the page has ' + m.boot.links.length + ' links' },
+            detail: JSON.stringify(f) + '; at the boot the sheet is ' + (m.boot.hidden ? 'hidden' : 'NOT HIDDEN') + ', holds the block ' + m.boot.blocks.join() + ', and the page has ' + m.boot.links.length + ' links' },
     opens: { ok: op.open && op.tuneHidden && !op.tune && op.scrim === 'dark' && op.dialog === 'SECTION,dialog,true,about-title' && op.title === 'H2,' + ABOUT_NAME + ',true' && op.close === 'BUTTON,button,Close' &&
                  op.focus === 'close' && op.body.top === 0 && op.state === m.boot.state,
              detail: 'the sheet ' + (op.open ? 'open' : 'NOT OPEN') + ' (' + op.dialog + '; ' + op.title + '; ' + op.close + '), Tune ' + (op.tuneHidden ? 'put away' : 'STILL THERE') + ', the scrim ' + op.scrim + ', the focus on ' + op.focus },
-    says: { ok: op.blocks.join() === 'app,licence,source,notices' && op.app === 'Hourglass Version ' + op.meta && /^\d+\.\d+\.\d+$/.test(op.meta || '') && op.licence === ABOUT_LICENCE &&
+    says: { ok: op.blocks.join() === 'app,licence,source,notices' && ABOUT_APP.test(op.app) && ABOUT_APP.exec(op.app)[1] === op.meta && !!op.spoken && op.spoken[0] === 'BUTTON' && /^Version .*\. Sand engine$/.test(op.spoken[1]) && op.spoken[2] === 'true' && /^\d+\.\d+\.\d+$/.test(op.meta || '') && op.licence === ABOUT_LICENCE &&
                 !!tag && tag[1] === 'v' + op.meta && a.length === 1 && op.source === 'The source is at ' + a[0].text + '; this version is the tag v' + op.meta + '.',
-            detail: JSON.stringify({ blocks: op.blocks, app: op.app, meta: op.meta, licence: op.licence, source: op.source }) },
+            detail: JSON.stringify({ blocks: op.blocks, app: op.app, spoken: op.spoken, meta: op.meta, licence: op.licence, source: op.source }) },
     notices: { ok: same(op.notices), detail: op.notices.map(function (n, i) { var w = notices[i]; return '"' + n.name + '" ' + n.text.split(' ').length + ' words' + (w && w.text === n.text && w.name === n.name ? '' : ' (NOT THE FILE\'S' + (w ? ' "' + w.name + '", ' + w.text.split(' ').length + ' words' : '') + ')'); }).join(', ') || 'none shown' },
     reads: { ok: op.body.role === 'document' && op.body.tabindex === '0' && op.body.named === 'about-title' && op.body.length > op.body.view + 100 && m.tabbed.focus === 'body' &&
                  m.end.body.top >= m.end.body.length - m.end.body.view - 2 && m.end.focus === 'body' && m.home.body.top === 0,
@@ -1797,11 +1819,11 @@ async function aboutFit(env, size, lookName, o) {
     m.foot = await aboutRead(t);
     await aboutOpen(t);
     m.opened = await aboutRead(t);
-    m.inks = await inks('sheet-about', 'h2, .about-body p, .about-body h3, .about-body h4, .about-body a');
+    m.inks = await inks('sheet-about', 'h2, .about-body p, .about-body h3, .about-body h4, .about-body a, #version-line');
     // the words' own boxes (a long word that will not break is wider than its paragraph)
     m.out = await t.eval(function () {
       var b = document.querySelector('#sheet-about .about-body'), br = b.getBoundingClientRect(), r = document.createRange(), bad = [];
-      Array.prototype.forEach.call(b.querySelectorAll('p, h3, h4, a'), function (el) {
+      Array.prototype.forEach.call(b.querySelectorAll('p, h3, h4, a, button'), function (el) {
         r.selectNodeContents(el);
         Array.prototype.forEach.call(r.getClientRects(), function (q) { if (q.width > 0 && (q.right > br.right + 0.5 || q.left < br.left - 0.5)) bad.push(el.textContent.trim().slice(0, 24) + ' to ' + Math.round(q.right)); });
       });
@@ -1827,7 +1849,7 @@ function aboutFitOk(m) {
 
 /**
  * In a browser that forgets how far a sheet was scrolled once it is put away (display: none), as
- * some do where this Chromium does not: Tune at the foot of its Sand tab, the About sheet opened
+ * some do where this Chromium does not: Tune at the foot of its Settings tab, the About sheet opened
  * and closed, and how far Tune is scrolled when it is back.
  */
 async function aboutForgets(env, o) {
@@ -2033,7 +2055,7 @@ function failing(v) { return Object.keys(v).filter(function (k) { return !v[k].o
 
     if (wanted('aria')) {
       var a = ariaOk(await aria(env));
-      s.check('ARIA: a dialog named by the hidden title "Tune"; a tablist of four tabs, Sand, Glass, Sound, Time, each a button with its panel (a tabpanel in the sheet\'s body, named by its tab), ' +
+      s.check('ARIA: a dialog named by the hidden title "Tune"; a tablist of four tabs, Sand, Glass, Sound, Settings, each a button with its panel (a tabpanel in the sheet\'s body, named by its tab), ' +
               'one selected and alone in the tab order; then the close button; the body the one thing that scrolls; the Tune button says what is in it', a.ok, a.detail);
       await control('ARIA: a page whose Glass tab names a panel that is not there', null, function () {
         return aria(env, { routes: [broken(env, 'index.html', swap(/aria-controls="panel-glass"/, 'aria-controls="panel-glas"'))] });
@@ -2106,7 +2128,7 @@ function failing(v) { return Object.keys(v).filter(function (k) { return !v[k].o
         return lightSaved(env, { routes: [broken(env, 'app/settings.js', swap(/(\{ id: 'sandLight', default: 'sunlit',\n      valid: )function \(\) \{ return false; \}/, "$1function (v) { return v === 'soft'; }"))] });
       }, lightSavedOk);
       await control('LIGHT: a page that has the row again', 'row', function () {
-        return lightSaved(env, { routes: [broken(env, 'index.html', swap(/<h3>In the hand<\/h3>/, '<div class="row" id="light-row"><span><b>Light</b></span></div>$&'))] });
+        return lightSaved(env, { routes: [broken(env, 'index.html', swap(/<div class="rows rows-single" id="rows-sand">\n/, '$&<div class="row" id="light-row"><span><b>Light</b></span></div>\n'))] });
       }, lightSavedOk);
       var lt = lightTurnOk(await lightTurn(env));
       s.check('LIGHT: through a Flip the classic sand is drawn with the glass\'s angle of the same frame: the sunlit key stays in the room, in the frame of the swap too', lt.turn.ok, lt.turn.detail);
@@ -2151,6 +2173,7 @@ function failing(v) { return Object.keys(v).filter(function (k) { return !v[k].o
         var tg = targetOk(await target(env, TARGET_SIZES[ts]));
         s.check('TARGET: at ' + TARGET_SIZES[ts].join(' x ') + ' a tap 3 px above and 3 px below each tab\'s drawn box chooses that tab', tg.taps.ok, tg.taps.detail);
         s.check('TARGET: at ' + TARGET_SIZES[ts].join(' x ') + ' a tab\'s reach covers neither the close button, the gap to the next tab, nor the rows under the tab row', tg.clear.ok, tg.clear.detail);
+        s.check('TARGET: at ' + TARGET_SIZES[ts].join(' x ') + ' no tab\'s word is cut (' + NAMES.join(', ') + '), nor would be in letters a fifth wider, as an iPhone\'s are', tg.words.ok, tg.words.detail);
       }
       for (var tc = 0; tc < TARGET_SIZES.length; tc++) {
         await control('TARGET: a style sheet without the tabs\' reach (each tab takes taps only on what is drawn of it) at ' + TARGET_SIZES[tc].join(' x '), 'taps', (function (size) {
@@ -2161,11 +2184,17 @@ function failing(v) { return Object.keys(v).filter(function (k) { return !v[k].o
           };
         })(TARGET_SIZES[tc]), targetOk);
       }
+      await control('TARGET: a page whose fourth tab has a longer word is cut at 320 x 568', 'words', function () {
+        return target(env, [320, 568], { routes: [broken(env, 'index.html', swap(/tabindex="-1">Settings<\/button>/, 'tabindex="-1">Preferences</button>'))] });
+      }, function (m) { m.box.words[3].word = m.box.words[3].word.replace('Preferences', 'Settings'); return targetOk(m); });
+      await control('TARGET: a style sheet whose four tabs are as wide as each other leaves "Settings" too little room at 320 x 568', 'words', function () {
+        return target(env, [320, 568], { routes: [broken(env, 'styles.css', swap(/ \.tabs \{ grid-template-columns: repeat\(3, 1fr\) 1\.25fr; \}/, ''))] });
+      }, targetOk);
     }
 
     if (wanted('focus')) {
       var fo = focusOk(await focus(env));
-      s.check('FOCUS: in Tune (on the Sand and the Time tab), Tab twenty times and Shift+Tab twenty times from the close button never leave the sheet, and go round from its last control to its first and back', fo.tune.ok, fo.tune.detail);
+      s.check('FOCUS: in Tune (on the Sand and the Settings tab), Tab twenty times and Shift+Tab twenty times from the close button never leave the sheet, and go round from its last control to its first and back', fo.tune.ok, fo.tune.detail);
       s.check('FOCUS: the same in the custom-duration sheet, and Escape still closes it', fo.custom.ok, fo.custom.detail);
       var noRound = function () { return focus(env, { routes: [broken(env, 'app.js', swap(/if \(e\.key === 'Tab'\) \{ if \(sheetOpen\) keepTabIn\(sheetOpen, e\); return; \}/, ''))] }); };
       await control('FOCUS: a copy whose sheets let Tab go on to the page behind the scrim (Tune)', 'tune', noRound, focusOk);
@@ -2227,15 +2256,15 @@ function failing(v) { return Object.keys(v).filter(function (k) { return !v[k].o
         try { return await t.eval(function () { var o = {}; window.HourglassSettings.RECORDS.forEach(function (r) { o[r.id] = r.default; }); return o; }); } finally { await t.close(); }
       })();
       var v = resetOk(m);
-      s.check('RESET: the link is a button at the end of the Time tab, no row; its first tap only asks ("' + SURE + '", one buzz, nothing set or saved) and after 3 s it has given up', v.ask.ok, v.ask.detail);
-      s.check('RESET: it gives up at once when another tab is shown and when Tune is closed; a double tap is one tap and still only asks', v.gives.ok, v.gives.detail);
+      s.check('RESET: the link is a button at the end of the Settings tab, no row; its first tap only asks ("' + SURE + '", one buzz, nothing set or saved), and more than 5 s later it asks still', v.ask.ok, v.ask.detail);
+      s.check('RESET: the question is taken back when another tab is shown, when Tune is closed and when the About sheet is opened from the tab; a double tap is one tap and still only asks', v.gives.ok, v.gives.detail);
       s.check('RESET: the second tap puts back the seventeen it names (the sand, the material that follows it, the finish, frame, layered sand, the background, volume, sand sound and the Sand level, ambience, its level and its fade before the end, bowl, its Rings and the Bowl level, Surround, its two records: the stage off and its water moving, During a rest), each to a new install\'s value', v.back.ok, v.back.detail);
       s.check('RESET: ... and keeps every other saved setting byte for byte (the custom sand\'s colour too, for its swatch; Play in silent mode as it was set, off here; the six quick durations and "Show when it ends" as they were set), loads nothing again and leaves the glass as it is', v.kept.ok, v.kept.detail);
       s.check('RESET: saved once, then the sound engine told its ten in order (Surround: whether the water moves, then the stage; then During a rest, last) and one buzz, inside the tap; the look (one call for sand and finish), the frame and the layers behind one cross-fade; the bowl is not rung', v.engines.ok, v.engines.detail);
       s.check('RESET: the controls and the engines show it (the mute button left as it was)', v.shown.ok, v.shown.detail);
       s.check('RESET: the link is as it was, and "' + DONE + '" is said just above the sheet', v.says.ok, v.says.detail);
       s.check('RESET: with nothing left to put back it saves once, tells no engine, and says so again', v.again.ok, v.again.detail);
-      s.check('RESET: the first tap\'s "' + SURE + '" is said to a screen reader through a polite status in the sheet that is drawn nowhere (no toast), and it is emptied when the link gives up, another tab is shown, Tune is closed or the second tap answers', v.speaks.ok, v.speaks.detail);
+      s.check('RESET: the first tap\'s "' + SURE + '" is said to a screen reader through a polite status in the sheet that is drawn nowhere (no toast), and it is emptied when another tab is shown, Tune is closed, About is opened or the second tap answers', v.speaks.ok, v.speaks.detail);
       // a save where only the material differs, and Haptics is off: one thing told, no buzz, Haptics still off
       var SOME = { theme: 'volcanic', haptics: false, tuneTab: 'time' }, m2 = await reset(env, { save: SOME }), v2 = resetOk(m2, SOME);
       s.check('RESET: from a save of 1.13.0 where only the material differs (Volcanic Black, so brass caps), with Haptics off: only the sand, its finish and the material are saved and set, no engine of the sound is told, nothing buzzes, Haptics stays off',
@@ -2251,11 +2280,14 @@ function failing(v) { return Object.keys(v).filter(function (k) { return !v[k].o
           setTimeout(function () { el.click(); busy = false; }, 450);
         });
       }), resetOk);
-      await control('RESET: a link that never gives up', 'ask', function () {
-        return reset(env, { open: { routes: [broken(env, 'index.html', before(function () {
-          var st = window.setTimeout;
-          window.setTimeout = function (fn, ms) { return ms === 3000 ? 0 : st.apply(window, arguments); };
-        }))] } });
+      await control('RESET: a link that gives up after 3 s, as to 1.27.0', 'ask', function () {
+        return reset(env, { open: { routes: [broken(env, 'app.js', swap(/        resetArmedAt = now;\n/, '$&        setTimeout(resetDisarm, 3000);\n'))] } });
+      }, resetOk);
+      await control('RESET: a copy whose question stands though another tab was shown (no resetDisarm in showTab)', 'gives', function () {
+        return reset(env, { open: { routes: [broken(env, 'app.js', swap(/    tuneEdges\(\);\n    resetDisarm\(\);\n/, '    tuneEdges();\n'))] } });
+      }, resetOk);
+      await control('RESET: a copy whose question stands though Tune gave way to About', 'gives', function () {
+        return reset(env, { open: { routes: [broken(env, 'app.js', swap(/    if \(el === sheetSettings\) resetDisarm\(\);\n/, "    if (el === sheetSettings && !instant) resetDisarm();\n"))] } });
       }, resetOk);
       await control('RESET: a link that takes a double tap for its answer', 'gives', function () {
         return reset(env, { open: { routes: [broken(env, 'index.html', before(function () {
@@ -2322,7 +2354,7 @@ function failing(v) { return Object.keys(v).filter(function (k) { return !v[k].o
       await control('RESET: a copy whose first tap only changes the link\'s words (nothing said to a screen reader)', 'speaks', function () {
         return reset(env, { open: { routes: [broken(env, 'app.js', swap(/if \(resetSay\) resetSay\.textContent = RESET_SURE;/, ''))] } });
       }, resetOk);
-      await control('RESET: a copy that leaves the question in the status once the link has given up', 'speaks', function () {
+      await control('RESET: a copy that leaves the question in the status once it is taken back', 'speaks', function () {
         return reset(env, { open: { routes: [broken(env, 'app.js', swap(/if \(resetSay\) resetSay\.textContent = '';/, ''))] } });
       }, resetOk);
       await control('RESET: a copy that leaves the Sand level as it was', 'back', function () {
@@ -2350,12 +2382,12 @@ function failing(v) { return Object.keys(v).filter(function (k) { return !v[k].o
 
     if (wanted('hint')) {
       var hn = hintOk(await hint(env));
-      s.check('HINT: at 393 x 852 every tab (Sand, Glass, Sound and Time), shown at its top, shows that there is more below, with no top edge', hn.tabs.ok, hn.tabs.detail);
+      s.check('HINT: at 393 x 852 every tab (Sand, Glass, Sound and Settings), shown at its top, shows that there is more below, with no top edge', hn.tabs.ok, hn.tabs.detail);
       s.check('HINT: scrolled to the middle, the rows fade out under the tab row and the hint still shows', hn.middle.ok, hn.middle.detail);
       s.check('HINT: scrolled to the end (within 2 px), the hint is gone and the top edge stays', hn.end.ok, hn.end.detail);
       s.check('HINT: the hint lies over the rows\' lower edge, its chevron under them; both edges are hidden from a screen reader and take no pointer', hn.what.ok, hn.what.detail);
       s.check('HINT: a finger on the hint reaches the row under it', hn.tap.ok, hn.tap.detail);
-      s.check('HINT: the sheet, the tab row, the rows\' box and every tab\'s first row stand where they stood at 122a7fd (the first sand 96 px lower, under the line of the awareness themes)', hn.place.ok, hn.place.detail);
+      s.check('HINT: the sheet, the tab row, the rows\' box and every tab\'s first row stand where they stood at 122a7fd (the first sand 96 px lower, under the line of the awareness themes; the Settings tab from its first row now, Real motion, with no heading over it)', hn.place.ok, hn.place.detail);
       s.check('HINT: no page or console errors', hn.errors.ok, hn.errors.detail);
       var hr = hintRowsOk(await hintRows(env));
       s.check('HINT: a row that appears and goes by itself keeps it right: "Your colour" appearing under a tab scrolled to its end (the custom sand in the glass, with no tap in Tune) brings the hint back, and going takes it away; the same after the next launch, which comes up with the row; right at the top and at the end; and no line at the tab\'s foot in any state, Real sand failing to load all the while', hr.ok, hr.detail);
@@ -2387,14 +2419,14 @@ function failing(v) { return Object.keys(v).filter(function (k) { return !v[k].o
     if (wanted('about')) {
       var NOTICES = fileNotices(env.root), noticeNames = NOTICES.map(function (n) { return '"' + n.name + '"'; }).join(' and ');
       var ab = aboutOk(await about(env), NOTICES);
-      s.check('ABOUT: under the version line the Sand tab has the button "' + ABOUT_NAME + '", in view at the tab\'s foot and 44 px tall or more, and after it only the way to "How it works" (app-firstrun), with which the tab ends; until it is first tapped the page holds no link at all, and the sheet is put away', ab.link.ok, ab.link.detail);
+      s.check('ABOUT: under the way to "How it works" (app-firstrun) the Settings tab has the button "' + ABOUT_NAME + '", in view at the tab\'s foot and 44 px tall or more, and after it only the reset link, with which the tab ends; until it is first tapped the page holds no link at all, and the sheet is put away, its first block alone in it', ab.link.ok, ab.link.detail);
       s.check('ABOUT: one tap opens the sheet in Tune\'s place: a dialog named "' + ABOUT_NAME + '" with its close button, the darker scrim behind it, the focus on the close button, the words at their top, the glass as it was', ab.opens.ok, ab.opens.detail);
-      s.check('ABOUT: it says, in four blocks: Hourglass and the page\'s own version; that it is free software under the GNU General Public License, version 3 or later, without warranty; where the source is, and that this version is the tag "v" and that same version', ab.says.ok, ab.says.detail);
+      s.check('ABOUT: it says, in four blocks: Hourglass, the page\'s own version (a button, spoken with "Sand engine" at its end), what a tap on it opens (not said again to a screen reader) and how many grains there are; that it is free software under the GNU General Public License, version 3 or later, without warranty; where the source is, and that this version is the tag "v" and that same version', ab.says.ok, ab.says.detail);
       s.check('ABOUT: it shows the ' + NOTICES.length + ' notices of realsand/LICENSES.md, ' + noticeNames + ', each under its name with its copyright line, word for word', ab.notices.ok, ab.notices.detail);
       s.check('ABOUT: the words can be read with the keys: they are longer than the sheet, one Tab from the close button is on them (a document, named by the title), End takes them to their foot and Home back', ab.reads.ok, ab.reads.detail);
       s.check('ABOUT: the words can be selected (the rest of the page takes no selection): a selection of the sheet holds the licence sentence and both notices, and a long press on them is left to the browser (its menu, to copy them), as nowhere else on the page', ab.selects.ok, ab.selects.detail);
       s.check('ABOUT: with a keyboard the focus stays in the sheet: Tab twenty times and Shift+Tab twenty times from the close button never leave it, and go round from its last stop to its first and back', ab.trap.ok, ab.trap.detail);
-      s.check('ABOUT: Escape, and the close button, each bring Tune back as it was left (the Sand tab, at its foot, its light scrim) with the focus on the link; opened again the sheet is the same, built once, from its top', ab.back.ok, ab.back.detail);
+      s.check('ABOUT: Escape, and the close button, each bring Tune back as it was left (the Settings tab, at its foot, its light scrim) with the focus on the link; opened again the sheet is the same, built once, from its top', ab.back.ok, ab.back.detail);
       s.check('ABOUT: with Tune closed too and the glass in play, the sheet is put away: its link has no box for a tap to find', ab.play.ok, ab.play.detail);
       s.check('ABOUT: no page or console errors', ab.errors.ok, ab.errors.detail);
       var ao = aboutOfflineOk(await aboutOffline(env), NOTICES);
@@ -2406,11 +2438,11 @@ function failing(v) { return Object.keys(v).filter(function (k) { return !v[k].o
       var FITS = [[[320, 568], 'dark'], [[320, 568], 'light'], [[390, 844], 'light']];
       for (var fi = 0; fi < FITS.length; fi++) {
         var af = aboutFitOk(await aboutFit(env, FITS[fi][0], FITS[fi][1]));
-        s.check('ABOUT: at ' + FITS[fi][0].join(' x ') + ' in the ' + FITS[fi][1] + ' look the sheet is in the window and no word runs out of it sideways; the link under the version line is whole, 44 px tall', af.fits.ok, af.fits.detail);
+        s.check('ABOUT: at ' + FITS[fi][0].join(' x ') + ' in the ' + FITS[fi][1] + ' look the sheet is in the window and no word runs out of it sideways; the link that opens it is whole, 44 px tall', af.fits.ok, af.fits.detail);
         s.check('ABOUT: ... and every word of the sheet, and the link that opens it, is 4.5 to 1 or more against the sheet (over the page, and over black or white behind its blur), none under 12 px', af.ink.ok, af.ink.detail);
       }
       var ag = aboutForgetsOk(await aboutForgets(env));
-      s.check('ABOUT: in a browser that forgets how far a hidden sheet was scrolled, Tune still comes back at the foot of its Sand tab, the link in view with the focus on it', ag.ok, ag.detail);
+      s.check('ABOUT: in a browser that forgets how far a hidden sheet was scrolled, Tune still comes back at the foot of its Settings tab, the link in view with the focus on it', ag.ok, ag.detail);
       var at = aboutTickOk(await aboutTick(env));
       s.check('ABOUT: on an iPhone\'s shape the link carries its haptic label from the boot, and a finger on it ticks and opens the sheet', at.ok, at.detail);
 
@@ -2418,8 +2450,9 @@ function failing(v) { return Object.keys(v).filter(function (k) { return !v[k].o
       var withNotices = function (v) { return function (m) { return v(m, NOTICES); }; };
       var aboutCopy = function (file, change, measure) { return function () { return (measure || about)(env, { open: { routes: [broken(env, file, change)] } }); }; };
       await control('ABOUT: a page whose way in is a line of words, no button', 'link', aboutCopy('index.html',
-        swap(/<button id="about-open" class="quiet-link about-link" type="button" aria-haspopup="dialog">About and licences<\/button>/, '<p id="about-open" class="quiet-link about-link">About and licences</p>')), withNotices(aboutOk));
+        swap(/<button id="about-open" class="quiet-link about-link" type="button" aria-haspopup="dialog"><span id="about-word">About<\/span><\/button>/, '<p id="about-open" class="quiet-link about-link"><span id="about-word">About</span></p>')), withNotices(aboutOk));
       await control('ABOUT: a page whose sheet is no dialog', 'opens', aboutCopy('index.html', swap(/<section id="sheet-about" class="sheet" role="dialog" aria-modal="true"/, '<section id="sheet-about" class="sheet"')), withNotices(aboutOk));
+      await control('ABOUT: a page whose first block does not count the grains', 'says', aboutCopy('index.html', swap(/<p class="colophon"><span id="grain-count">/, '<p class="colophon" hidden><span id="grain-count">')), withNotices(aboutOk));
       await control('ABOUT: a copy with the tag\'s number typed', 'says', aboutCopy('app.js', swap(/    return v === 'unknown' \? '' : 'v' \+ v;\n/, "    return 'v0.0.1';\n")), withNotices(aboutOk));
       await control('ABOUT: a copy with one word of the MIT notice misspelt', 'notices', aboutCopy('app.js', swap(/WARRANTIES OF MERCHANTABILITY, FITNESS/, 'WARRANTIES OF MERCHANTIBILITY, FITNESS')), withNotices(aboutOk));
       await control('ABOUT: a copy whose sheet names the notices and leaves their texts out', 'notices', aboutCopy('app.js', swap(/        n\.text\.forEach\(function \(t\) \{ one\.appendChild\(patEl\('p', '', t\)\); \}\);\n/, '')), withNotices(aboutOk));
