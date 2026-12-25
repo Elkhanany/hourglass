@@ -4096,7 +4096,7 @@
 
   /* ---- duration pills ----------------------------------------------- */
   // The six pills under the glass are the setting `quick`, six whole minute counts in the order the
-  // person set them (Tune's Time tab sets each with the custom-duration dial). Two may be the same
+  // person set them (Tune's Settings tab sets each with the custom-duration dial). Two may be the same
   // number: the lit one is the first whose minutes are the glass's; none, and Custom is lit.
   var quickBtns = $('quick') ? $('quick').querySelectorAll('button[data-quick]') : [];
   /** The six minute counts: the setting, or the default six should it ever not be six of 1 to 99. */
@@ -4104,7 +4104,7 @@
     return Store.quickOf(settings.quick) || Store.quickOf(settingDefault('quick'));
   }
   function minutesSaid(m) { return m + (m === 1 ? ' minute' : ' minutes'); }
-  /** Each pill under the glass, and each button of Tune's Time tab, shows its minutes. */
+  /** Each pill under the glass, and each button of Tune's Settings tab, shows its minutes. */
   function showQuick() {
     var mins = quickMins(), pills = durations.querySelectorAll('.pill[data-quick]'), i;
     for (i = 0; i < pills.length; i++) {
@@ -4497,19 +4497,18 @@
       openSheet(sheetSettings, btnSettings, back);
       tuneEdges();
     }
-    // the About sheet closed: back to Tune as it was left (the Sand tab, scrolled as it was), the focus on the link
+    // the About sheet closed: back to Tune as it was left (the Settings tab, scrolled as it was), the focus on the link
     if (el === sheetAbout && !instant) {
       tuneOpening();
       openSheet(sheetSettings, btnSettings, aboutOpen);
       if (tuneBody) tuneBody.scrollTop = about.back;     // (a browser may forget how far a sheet put away was scrolled)
       tuneEdges();
     }
-    // ... and the sand engine's view the same way, the focus on the version line
+    // ... and the sand engine's view closed: back to the About sheet it was opened from, scrolled as it was, the focus on the version line
     if (el === sheetEngine && !instant) {
-      tuneOpening();
-      openSheet(sheetSettings, btnSettings, engineOpen);
-      if (tuneBody) tuneBody.scrollTop = engine.back;
-      tuneEdges();
+      sandColophon();
+      openSheet(sheetAbout, null, engineOpen);
+      if (aboutBody) aboutBody.scrollTop = engine.back;
     }
     // ... and so does the "How it works" sheet: Tune as it was left, the focus on that sheet's link
     if (el === sheetHow && !instant) {
@@ -4522,7 +4521,7 @@
   scrim.addEventListener('click', function () { closeSheet(); });
   var closers = document.querySelectorAll('.sheet-close');
   for (var ci = 0; ci < closers.length; ci++) closers[ci].addEventListener('click', function () { closeSheet(); });
-  /** Tune as it opens: the awareness themes' cards and the counts under the Sand tab, the shape in use on the Glass tab. */
+  /** Tune as it opens: the awareness themes' cards, the count of the grains (in the About sheet), the shape in use on the Glass tab. */
   function tuneOpening() {
     showThemes();                                      // (the month may have changed since)
     sandColophon();
@@ -4530,11 +4529,10 @@
     showBowl();                                        // (a level drawn to 0 and left there: its row goes now)
   }
   /**
-   * The Sand tab's colophon: the grains of the sand that runs and, while Real sand runs, that they are
-   * simulated on the graphics chip. Written as Tune opens, and as the sand changes hands (handover:
-   * Real sand taking over, or lost and given back to the classic sand), so that it is right while Tune
-   * stays open too (until 1.22.1 only as Tune opened: open across a takeover or a loss, it said what
-   * had run before).
+   * The About sheet's colophon: the grains of the sand that runs and, while Real sand runs, that they are
+   * simulated on the graphics chip. Written as Tune opens, which is the way to that sheet, and as the
+   * sand changes hands (handover: Real sand taking over, or lost and given back to the classic sand),
+   * so that it is right while the sheet stays open too.
    */
   function sandColophon() {
     // (Real sand: the material points the graphics chip simulates)
@@ -4552,7 +4550,7 @@
   });
 
   /* ---- Tune's tabs ---------------------------------------------------- */
-  // Tune is four tabs at one height (settings design 2): Sand, Glass, Sound, Time. All four
+  // Tune is four tabs at one height (settings design 2): Sand, Glass, Sound, Settings. All four
   // panels are in the page from the start and one shows; the sheet opens on the tab last used
   // (settings.tuneTab), each tab from its top. Arrow keys move along the tab row. A page
   // without the tab row is left as it is: nothing here needs it.
@@ -5083,8 +5081,10 @@
   });
 
   /* ---- the look and the sound as they came ---------------------------- */
-  // The quiet link at the end of the Time tab (settings design 3.4). A first tap asks for a
-  // second one within three seconds; the second puts the look and the sound back as a new
+  // The quiet link at the end of the Settings tab (settings design 3.4). A first tap asks for a
+  // second one, and goes on asking until the person leaves the tab: another tab, Tune closed, or a
+  // sheet opened from it (About, How it works, a quick duration's dial) takes the question back.
+  // The second tap puts the look and the sound back as a new
   // install has them: the awareness theme (None), the sand, the frame and its finish, layered sand, the background (dark), the volume, the sand's sound
   // and its level, the ambience, its level and its fade before the end, the bowl, its rings and its
   // level, and Surround (off, and its water moving when it is next turned on). Everything else is kept: the durations and a sequence,
@@ -5092,14 +5092,13 @@
   // phone treats the app: put back on, it could ring in a quiet room), the mute button, what the
   // app has learned and hinted. Nothing is loaded again, and the running
   // time is not touched.
-  var RESET_ASK = 'Put the look and sound back as they came', RESET_SURE = 'Tap again to put them back';
-  var RESET_MS = 3000, RESET_DOUBLE_MS = 400;        // how long it waits for the second tap; a double tap is one tap
-  var tuneReset = $('tune-reset'), resetText = $('tune-reset-text'), resetTimer = 0, resetArmedAt = 0;
+  var RESET_ASK = 'Reset look and sound', RESET_SURE = 'Tap again to reset them';
+  var RESET_DOUBLE_MS = 400;                         // a double tap is one tap
+  var tuneReset = $('tune-reset'), resetText = $('tune-reset-text'), resetArmedAt = 0;
   // (the first tap's question, said through a polite status in the sheet that only a screen reader
   // hears: the link itself already shows it, and its new words are not read out on their own)
   var resetSay = $('tune-reset-say');
   function resetDisarm() {
-    clearTimeout(resetTimer);
     if (!tuneReset || !resetText || tuneReset.getAttribute('data-state') === 'idle') return;
     tuneReset.setAttribute('data-state', 'idle');
     resetText.textContent = RESET_ASK;
@@ -5165,8 +5164,6 @@
         resetText.textContent = RESET_SURE;
         if (resetSay) resetSay.textContent = RESET_SURE;
         resetArmedAt = now;
-        clearTimeout(resetTimer);
-        resetTimer = setTimeout(resetDisarm, RESET_MS);
         buzz(8);
         return;
       }
@@ -5174,7 +5171,7 @@
       resetLook();
       buzz(12);
       resetDisarm();
-      toast('Look and sound put back');
+      toast('Look and sound reset');
     });
   }
 
@@ -5205,7 +5202,7 @@
     var ms = (wheelValue(wheelMin) * 60 + wheelValue(wheelSec)) * 1000;
     return Math.max(10000, ms);
   }
-  // The same sheet sets a quick duration (Tune's Time tab): its minutes only, 1 to 99, no rest.
+  // The same sheet sets a quick duration (Tune's Settings tab): its minutes only, 1 to 99, no rest.
   // quickEdit is the pill being set (0 to 5), or null for the glass's own custom duration.
   var quickEdit = null, customTitle = $('custom-title');
   function quickMin() { return Math.max(1, wheelValue(wheelMin)); }
@@ -5336,7 +5333,7 @@
     showDraft();
   }
   /**
-   * Quick duration i, from Tune's Time tab: the same sheet, its minutes only. Tune closes behind it
+   * Quick duration i, from Tune's Settings tab: the same sheet, its minutes only. Tune closes behind it
    * and comes back when it closes, set or not, with the focus on that pill's button.
    */
   function openQuick(i) {
@@ -5652,8 +5649,8 @@
    *  takes over between two frames (handover): `sim` becomes the GPU sand,
    *  which has every member of the CPU Sim this script uses, and the two
    *  canvases cross-fade. Any failure gives the CPU sand back in the same
-   *  frame, the clock untouched. Which sand runs shows in the Sand
-   *  tab's colophon, "on the graphics chip" (#sim-where) while Real sand
+   *  frame, the clock untouched. Which sand runs shows in the About
+   *  sheet's colophon, "on the graphics chip" (#sim-where) while Real sand
    *  runs, and in a takeover's toast ("Real sand paused: ..."); why the
    *  classic sand stands in is said in the sand engine's view, which the
    *  version line opens (below, "The sand engine's view"; until 1.22.1 a
@@ -5770,7 +5767,7 @@
    * 'starting', 'on', and while the classic sand stands in 'na', 'failed', 'gaveup', 'updating',
    * 'lost' and 'paused'. Nothing in Tune itself says it (until 1.22.1 a line at the foot of the Sand
    * tab did, with a link that copied the report after a failure); there, which sand runs shows only
-   * in the Sand tab's colophon, "on the graphics chip" while Real sand runs (#sim-where), and in a
+   * in the About sheet's colophon, "on the graphics chip" while Real sand runs (#sim-where), and in a
    * takeover's toast (onRealLost, the watchdog).
    * The crack sentence of Real motion is the classic sand's:
    * shown only while it is the sand that runs, or will run for the session.
@@ -5977,7 +5974,7 @@
       sim = cpuSim;
       app.classList.remove('real');
     }
-    sandColophon();                  // (Tune may be open: its Sand tab says which sand runs)
+    sandColophon();                  // (the About sheet may be open: it says which sand runs)
     engineTold();                    // (... or the sand engine's view)
     dirty = true;
   }
@@ -6113,13 +6110,14 @@
   /* ======================================================================
    *  The version line
    *
-   *  At the foot of Tune's Sand tab: the release this page is (index.html's
+   *  In the About sheet, under the app's name: the release this page is (index.html's
    *  hourglass-version) and the one installed for offline use, which the
    *  service worker answers by message. "Version 1.10.0" when the two are
    *  the same; "· offline copy not installed yet" with no worker or no
    *  answer within a second; "· update 1.11.0 ready: close and reopen" when
-   *  a newer release is installed. Made by script (no markup of its own),
-   *  and only where Tune's sheet is; its state is in data-state.
+   *  a newer release is installed: then the way to the sheet says so too,
+   *  "About · update 1.11.0 ready" (#about-word). Made by script (no markup
+   *  of its own), and only where the sheet is; its state is in data-state.
    *
    *  In the store app (bundled()) there is no worker and no offline copy:
    *  the line is the release and the app's own build, "Version 1.10.0 ·
@@ -6130,21 +6128,20 @@
    *  (versionButton, below): it takes whatever words it is given here, the
    *  store app's too, where it opens the view as it does in a browser.
    * ==================================================================== */
-  /** This page's release, "1.25.0": index.html's hourglass-version. The version line and the About sheet both read it here. */
+  /** This page's release, "1.25.0": index.html's hourglass-version. The version line and the tag in the About sheet both read it here. */
   function pageVersion() {
     var meta = document.querySelector('meta[name="hourglass-version"]');
     return (meta && meta.getAttribute('content')) || 'unknown';
   }
   function versionLine() {
-    var body = $('panel-sand') || (sheetSettings && sheetSettings.querySelector('.sheet-body'));
-    if (!body) return;
+    var name = sheetAbout ? sheetAbout.querySelector('.about-name') : null, word = $('about-word');
+    if (!name) return;
     var mine = pageVersion();
     var line = versionButton();
     line.id = 'version-line';
     line.textContent = 'Version ' + mine;
     line.setAttribute('data-state', 'asking');
-    // (the last line of the tab but for the way to the About sheet, which stands under it)
-    body.insertBefore(line, aboutOpen && aboutOpen.parentNode === body ? aboutOpen : null);
+    name.parentNode.insertBefore(line, name.nextSibling);
     var sw = null, asked = 0;
     try { sw = navigator.serviceWorker || null; } catch (e) { /* (a browser that forbids it here) */ }
     /** [major, minor, patch] of '1.10.0', or null. */
@@ -6166,6 +6163,8 @@
       else { state = 'other'; text += ' · offline copy ' + theirs; }
       line.textContent = text;
       line.setAttribute('data-state', state);
+      // (into the span: the button holds its haptic label too)
+      if (word) word.textContent = state === 'update' ? 'About · update ' + theirs + ' ready' : 'About';
     }
     function ask() {
       // The store app: the release and the app's own build, and no worker is asked (its files are
@@ -6184,9 +6183,9 @@
     }
     ask();
     // a worker that takes over meanwhile (the first install, or an update) is asked again, and so
-    // is the worker each time Tune is opened
+    // is the worker each time Tune is opened, the sand's name is tapped or the About sheet is opened
     if (sw && sw.addEventListener) sw.addEventListener('controllerchange', ask);
-    if (btnSettings) btnSettings.addEventListener('click', ask);
+    [btnSettings, btnTheme, aboutOpen].forEach(function (b) { if (b) b.addEventListener('click', ask); });
   }
 
   /* ======================================================================
@@ -6209,8 +6208,8 @@
    *  first time it opens; those that say something of the engine are filled
    *  each time it opens, and again when the state changes while it is open
    *  (engineTold: after "Try again" it says how the new start went). Closed,
-   *  it gives way to Tune again, where it was left (closeSheet), as the
-   *  About sheet does.
+   *  it gives way to the About sheet again, where it was left (closeSheet), as
+   *  that sheet does to Tune.
    * ==================================================================== */
   // a state in the view's words: which sand runs, and what happens next
   var ENGINE_SAYS = {
@@ -6381,9 +6380,9 @@
     if (window.MutationObserver) new MutationObserver(worded).observe(b, { childList: true, characterData: true, subtree: true });
     b.addEventListener('click', function () {
       buzz(8);
-      engine.back = tuneBody ? tuneBody.scrollTop : 0;
+      engine.back = aboutBody ? aboutBody.scrollTop : 0;
       engineShow();
-      openSheet(sheetEngine, null);                    // (Tune closes behind it, and comes back when it closes: closeSheet)
+      openSheet(sheetEngine, null);                    // (the About sheet closes behind it, and comes back when it closes: closeSheet)
       engineBody.scrollTop = 0;
     });
     engineOpen = b;
@@ -6412,11 +6411,12 @@
   function workerInControl() {
     try { return !!(navigator.serviceWorker && navigator.serviceWorker.controller); } catch (e) { return false; }
   }
-  /** After "Try again"'s reload: the view open again at once, with no slide. Closed, it gives way to the Sand tab at its foot, where the version line is. */
+  /** After "Try again"'s reload: the view open again at once, with no slide. Closed, it gives way to the About sheet, and that one to the Settings tab at its foot, as if it had been opened from there. */
   function engineReopen() {
     if (!sheetEngine || !engineBody) return;
-    showTab('sand');
-    engine.back = 1e6;
+    showTab('time');
+    if (aboutBody && !about.built) buildAbout();
+    about.back = 1e6; engine.back = 0;
     engineShow();
     sheetEngine.style.transition = 'none'; scrim.style.transition = 'none';
     // (the focus on the sheet itself, which a screen reader reads as the dialog, and no ring)
@@ -6428,12 +6428,15 @@
   /* ======================================================================
    *  About and licences
    *
-   *  A sheet (#sheet-about) opened by the quiet link under the version
-   *  line, at the foot of Tune's Sand tab: the app and its release, its
+   *  A sheet (#sheet-about) opened by the quiet link "About" at the foot of
+   *  Tune's Settings tab: the app and its release (the version line, which
+   *  opens the sand engine's view), the count of the grains, its
    *  licence in one sentence, where its source is, and the notices that
    *  the licences of the work the sand engine's solver and shaders are
-   *  derived from ask to go with every copy. The sheet is a list of blocks
-   *  (ABOUT), built the first time it opens: one more thing to say is one
+   *  derived from ask to go with every copy. The first block is
+   *  in the page from the start (index.html): the count of the grains is
+   *  written to it long before the sheet opens. After it comes a list of blocks
+   *  (ABOUT), built the first time the sheet opens: one more thing to say is one
    *  more block. Closed, it gives way to Tune again, where it was left.
    *
    *  The notices are typed here, word for word as realsand/LICENSES.md
@@ -6472,12 +6475,8 @@
     var v = pageVersion();
     return v === 'unknown' ? '' : 'v' + v;
   }
-  // the blocks, in the sheet's order: each its name (data-block) and what it puts into its box
+  // the blocks after the page's own, in the sheet's order: each its name (data-block) and what it puts into its box
   var ABOUT = [
-    { id: 'app', build: function (box) {
-      box.appendChild(patEl('p', 'about-name', 'Hourglass'));
-      box.appendChild(patEl('p', 'about-version', 'Version ' + pageVersion()));
-    } },
     { id: 'licence', build: function (box) {
       box.appendChild(patEl('p', '', 'Hourglass is free software under the GNU General Public License, version 3 or later, and comes without any warranty.'));
     } },
@@ -6526,7 +6525,7 @@
    *  How it works
    *
    *  A sheet (#sheet-how) of the About sheet's family, opened by the quiet
-   *  link under the way to that sheet, at the foot of Tune's Sand tab: what
+   *  link above the way to that sheet, at the foot of Tune's Settings tab: what
    *  the glass is for and everything it answers to (a tap, a drag, a flick,
    *  a catch, two fingers and the Zen button, a tap on the time), Patterns,
    *  Breathing pace and Real motion, in a user's words. The words are the

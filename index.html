@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
   <title>Hourglass</title>
-  <!-- this page's release: sw.js's VERSION names the same (check-release); the version line at the foot of Tune's Sand tab shows it -->
+  <!-- this page's release: sw.js's VERSION names the same (check-release); the version line in the About sheet shows it -->
   <meta name="hourglass-version" content="1.27.0">
   <meta name="description" content="A hyper-realistic sand hourglass timer. Every grain is simulated; every sound is synthesised live.">
   <meta name="theme-color" content="#0b0c0e">
@@ -177,7 +177,7 @@
           <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7.2 4.6h9.6M7.2 19.4h9.6M8.6 4.6C7.8 5.2 8.2 5.3 8.2 6.5C8.2 8.5 11.75 9 11.75 12S8.2 15.5 8.2 17.5C8.2 18.7 7.8 18.8 8.6 19.4M15.4 4.6C16.2 5.2 15.8 5.3 15.8 6.5C15.8 8.5 12.25 9 12.25 12S15.8 15.5 15.8 17.5C15.8 18.7 16.2 18.8 15.4 19.4"/></svg>
           <span>Flip</span>
         </button>
-        <button id="btn-settings" class="act" type="button" aria-label="Tune: sand, glass, sound and time" aria-haspopup="dialog">
+        <button id="btn-settings" class="act" type="button" aria-label="Tune: sand, glass, sound and settings" aria-haspopup="dialog">
           <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7.5h8.4M17.4 7.5H19M5 16.5h1.6M10.6 16.5H19"/><circle cx="15.4" cy="7.5" r="2"/><circle cx="8.6" cy="16.5" r="2"/></svg>
           <span>Tune</span>
         </button>
@@ -197,7 +197,8 @@
         <button id="tab-sand" type="button" role="tab" data-tab="sand" aria-controls="panel-sand" aria-selected="true">Sand</button>
         <button id="tab-glass" type="button" role="tab" data-tab="glass" aria-controls="panel-glass" aria-selected="false" tabindex="-1">Glass</button>
         <button id="tab-sound" type="button" role="tab" data-tab="sound" aria-controls="panel-sound" aria-selected="false" tabindex="-1">Sound</button>
-        <button id="tab-time" type="button" role="tab" data-tab="time" aria-controls="panel-time" aria-selected="false" tabindex="-1">Time</button>
+        <!-- "Settings" since 1.28.0, "Time" before it: its key stays 'time', the name the saved tuneTab has for it -->
+        <button id="tab-time" type="button" role="tab" data-tab="time" aria-controls="panel-time" aria-selected="false" tabindex="-1">Settings</button>
       </div>
       <button class="icon-btn sheet-close" type="button" aria-label="Close">
         <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg>
@@ -209,7 +210,7 @@
          Neither is a control: they take no taps and a screen reader passes them by. -->
     <div class="edge edge-top" aria-hidden="true"></div>
     <div class="sheet-body">
-      <!-- Sand: the sand itself (nine, one made from any colour, and the ten awareness sands), and how it feels in the hand -->
+      <!-- Sand: the sand itself (nine, one made from any colour, and the ten awareness sands) -->
       <div id="panel-sand" class="tab-panel" role="tabpanel" aria-labelledby="tab-sand" data-tab="sand">
         <!-- the awareness themes: one line of cards that scrolls sideways, a sand and its frame together. app.js
              makes the cards ("The awareness themes"): their order and their words follow the month -->
@@ -260,19 +261,6 @@
             <input id="opt-layers" class="switch" type="checkbox" role="switch">
           </label>
         </div>
-
-        <h3>In the hand</h3>
-        <div class="rows">
-          <label class="row" for="opt-tilt">
-            <span><b>Real motion</b><small>Sand feels every lean, turn and shake.<span id="tilt-crack"> Shaking it hard can crack the glass.</span></small></span>
-            <input id="opt-tilt" class="switch" type="checkbox" role="switch">
-          </label>
-        </div>
-
-        <p class="colophon"><span id="grain-count">—</span> grains<span id="spilled"></span>, each one simulated<span id="sim-where"></span>. Every sound is synthesised live.</p>
-        <!-- app.js puts the version line here (versionLine), a button that opens the sand engine's view; under it, the way to the About sheet, and then the way to "How it works" -->
-        <button id="about-open" class="quiet-link about-link" type="button" aria-haspopup="dialog">About and licences</button>
-        <button id="how-open" class="quiet-link about-link" type="button" aria-haspopup="dialog">How it works</button>
       </div>
 
       <!-- Glass: its shape, and the frame round it -->
@@ -434,25 +422,18 @@
 
       <!-- Time: the screen, the breath, Zen, the buttons' tick, and the way back -->
       <div id="panel-time" class="tab-panel" role="tabpanel" aria-labelledby="tab-time" data-tab="time" hidden>
-        <h3 id="quick-title">Quick durations</h3>
-        <!-- the six pills under the glass, each set with the custom-duration dial (app.js writes their minutes in) -->
-        <div class="quick-pick">
-          <div id="quick" role="group" aria-labelledby="quick-title">
-            <button type="button" data-quick="0" aria-haspopup="dialog"></button>
-            <button type="button" data-quick="1" aria-haspopup="dialog"></button>
-            <button type="button" data-quick="2" aria-haspopup="dialog"></button>
-            <button type="button" data-quick="3" aria-haspopup="dialog"></button>
-            <button type="button" data-quick="4" aria-haspopup="dialog"></button>
-            <button type="button" data-quick="5" aria-haspopup="dialog"></button>
-          </div>
-          <small>Touch one to change it. These are the six under the glass.</small>
-        </div>
-
-        <h3>The clock</h3>
         <div class="rows">
+          <label class="row" for="opt-tilt">
+            <span><b>Real motion</b><small>Lean, turn or shake the phone and the sand follows. On its side, the clock stops.<span id="tilt-crack"> Shaking it hard can crack the glass.</span></small></span>
+            <input id="opt-tilt" class="switch" type="checkbox" role="switch">
+          </label>
           <label class="row" for="opt-ends">
-            <span><b>Show when it ends</b><small>The clock time beside the state: Flowing · ends 14:35</small></span>
+            <span><b>Show when it ends</b><small>Flowing · ends 14:35</small></span>
             <input id="opt-ends" class="switch" type="checkbox" role="switch">
+          </label>
+          <label class="row" for="opt-haptics">
+            <span><b>Haptics</b><small>Small taps you can feel.</small></span>
+            <input id="opt-haptics" class="switch" type="checkbox" role="switch" checked>
           </label>
         </div>
 
@@ -475,16 +456,25 @@
           </label>
         </div>
 
-        <h3>Touch</h3>
-        <div class="rows rows-single">
-          <label class="row" for="opt-haptics">
-            <span><b>Haptics</b><small>A light tick from taps on the glass, buttons and switches, where the phone supports it</small></span>
-            <input id="opt-haptics" class="switch" type="checkbox" role="switch" checked>
-          </label>
+        <h3 id="quick-title">Quick durations</h3>
+        <!-- the six pills under the glass, each set with the custom-duration dial (app.js writes their minutes in) -->
+        <div class="quick-pick">
+          <div id="quick" role="group" aria-labelledby="quick-title">
+            <button type="button" data-quick="0" aria-haspopup="dialog"></button>
+            <button type="button" data-quick="1" aria-haspopup="dialog"></button>
+            <button type="button" data-quick="2" aria-haspopup="dialog"></button>
+            <button type="button" data-quick="3" aria-haspopup="dialog"></button>
+            <button type="button" data-quick="4" aria-haspopup="dialog"></button>
+            <button type="button" data-quick="5" aria-haspopup="dialog"></button>
+          </div>
+          <small>Touch one to change it. These are the six under the glass.</small>
         </div>
 
-        <!-- the look and the sound as they came: a second tap within three seconds does it (app.js) -->
-        <button id="tune-reset" class="quiet-link" type="button" data-state="idle"><span id="tune-reset-text">Put the look and sound back as they came</span></button>
+        <!-- the way to "How it works", the way to the About sheet, and the look and the sound as they came: a second tap
+             does that (app.js). About's words are written into its span (versionLine): the button holds more on an iPhone -->
+        <button id="how-open" class="quiet-link about-link" type="button" aria-haspopup="dialog">How it works</button>
+        <button id="about-open" class="quiet-link about-link" type="button" aria-haspopup="dialog"><span id="about-word">About</span></button>
+        <button id="tune-reset" class="quiet-link" type="button" data-state="idle"><span id="tune-reset-text">Reset look and sound</span></button>
       </div>
     </div>
     <div class="edge edge-more" aria-hidden="true">
@@ -564,22 +554,30 @@
     <div class="sheet-body pat-body"></div>
   </section>
 
-  <!-- About and licences, opened from the foot of Tune's Sand tab: app.js fills the body on the first open
-       (the app and its release, its licence, where the source is, the notices of the sand engine's solver).
+  <!-- About, opened from the foot of Tune's Settings tab. Its first block is here from the start (the app; the
+       version line, which app.js puts under the name, the button that opens the sand engine's view; the count of
+       the grains, which app.js writes long before the sheet opens). On the first open app.js adds the rest
+       (the licence, where the source is, the notices of the sand engine's solver).
        The body is words to read: it can be scrolled with the keys, and its text selected. -->
   <section id="sheet-about" class="sheet" role="dialog" aria-modal="true" aria-labelledby="about-title" hidden>
     <div class="grab" aria-hidden="true"></div>
     <div class="sheet-head">
-      <h2 id="about-title">About and licences</h2>
+      <h2 id="about-title">About</h2>
       <button class="icon-btn sheet-close" type="button" aria-label="Close">
         <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg>
       </button>
     </div>
-    <div class="sheet-body about-body" role="document" tabindex="0" aria-labelledby="about-title"></div>
+    <div class="sheet-body about-body" role="document" tabindex="0" aria-labelledby="about-title">
+      <div class="about-block" data-block="app">
+        <p class="about-name">Hourglass</p>
+        <!-- (the version line's own spoken name ends in "Sand engine": this says it to the eye) -->
+        <p class="about-opens" aria-hidden="true">Opens Sand engine: which sand runs, and why.</p>
+        <p class="colophon"><span id="grain-count">—</span> grains<span id="spilled"></span>, each one simulated<span id="sim-where"></span>. Every sound is synthesised live.</p>
+      </div>
+    </div>
   </section>
 
-  <!-- The sand engine, opened by the version line at the foot of Tune's Sand tab (app.js makes that line a
-       button): app.js fills the body each time it opens (which sand runs and why, the engine's figures,
+  <!-- The sand engine, opened by the version line in the About sheet (app.js makes that line a button): app.js fills the body each time it opens (which sand runs and why, the engine's figures,
        "Try again" after a start that failed, "Copy the report", and how this device lays the page out).
        Words to read, as the About sheet's are: the body scrolls with the keys, and its text can be selected. -->
   <section id="sheet-engine" class="sheet" role="dialog" aria-modal="true" aria-labelledby="engine-title" hidden>
@@ -593,7 +591,7 @@
     <div class="sheet-body about-body engine-body" role="document" tabindex="0" aria-labelledby="engine-title"></div>
   </section>
 
-  <!-- How it works, opened from the foot of Tune's Sand tab, under the way to the About sheet: what the glass is for and
+  <!-- How it works, opened from the foot of Tune's Settings tab, above the way to the About sheet: what the glass is for and
        everything it answers to, in a user's words. It names only what the app does as it comes, with the sand it comes
        with. Words to read, as the About sheet's are: they scroll with the keys, and closing it brings Tune back. -->
   <section id="sheet-how" class="sheet" role="dialog" aria-modal="true" aria-labelledby="how-title" hidden>
@@ -617,12 +615,12 @@
       <p data-how="patterns"><b>Patterns</b> sets a named rhythm in one tap: four of work and rest, such as 25 minutes and 5, and five to breathe or sit by. The <b>?</b> beside each says where it comes from.</p>
       <p data-how="screen">The screen stays on while the sand runs, where the device allows it. The side button may turn it off: the time goes on, and <span id="how-screen">the bowl rings only when you come back</span>.</p>
       <h3>Breathing pace</h3>
-      <p data-how="breath">Turn on <b>Breathing pace</b> in Tune, under Time, and the glow behind the glass swells as you breathe in and fades as you breathe out. Calm, Box and Deep are its three paces.</p>
+      <p data-how="breath">Turn on <b>Breathing pace</b> in Tune, under Settings, and the glow behind the glass swells as you breathe in and fades as you breathe out. Calm, Box and Deep are its three paces.</p>
       <h3>Real motion</h3>
-      <p data-how="motion">Turn on <b>Real motion</b> in Tune, under Sand, and the sand feels how the phone is held: lean the phone and the sand leans, turn it upside down and the sand runs the other way. The phone may ask you to allow it.</p>
+      <p data-how="motion">Turn on <b>Real motion</b> in Tune, under Settings, and the sand feels how the phone is held: lean the phone and the sand leans, turn it upside down and the sand runs the other way. The phone may ask you to allow it.</p>
       <h3>Zen</h3>
       <p data-how="zen"><b>Spread two fingers</b> anywhere, or tap the <b>Zen button</b> at the top, its four corners, and the controls dim while the glass fills the screen. Pinch, or tap the button again, to come back.</p>
-      <p data-how="more">The rest is in Tune: the sand, the glass, the sound and the clock.</p>
+      <p data-how="more">The rest is in Tune: the sand, the glass, the sound and the settings.</p>
     </div>
   </section>
 
