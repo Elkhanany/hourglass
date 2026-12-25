@@ -1,5 +1,5 @@
 {
-  "from": "68852342a6f932c93ee69b4fe867a9fbd95b740a",
+  "from": "dad63430556665bedeb8be3a86282b15df667003",
   "what": "What every control that changes a setting saves, calls on the engines and buzzes, in order: in its own tap (now) and after it (later) (tools/test/lib/trace.js)",
   "controls": [
     {
@@ -434,7 +434,7 @@
       ]
     },
     {
-      "name": "frame: off",
+      "name": "frame: none",
       "now": [
         ["audio.unlock"],
         ["save",{"frame":false}],
@@ -445,13 +445,14 @@
       ]
     },
     {
-      "name": "frame: on",
+      "name": "frame: walnut, from none",
       "now": [
         ["audio.unlock"],
         ["save",{"frame":true}],
         ["buzz",8]
       ],
       "later": [
+        ["renderer.setTheme","sahara"],
         ["renderer.setFrame",true]
       ]
     },
