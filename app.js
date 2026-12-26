@@ -1912,12 +1912,108 @@
     return hd === hd && hd !== Infinity && hd !== -Infinity ? hd : held;
   }
 
+  /*
+   * The lean: sim.tilt, the way gravity points in the glass, rad from the glass's own upright,
+   * from the heading gravTarget gives. It is the phone's heading as nearly as the readings tell
+   * it, with no delay of its own while the phone turns:
+   *
+   *  - A heading that is only read is eased in over LEAN.tau, as it always was: a heading read
+   *    is all there is to go on when the glass is picked up off the table, when Real motion is
+   *    switched on or off, and for the sensors' noise and a hand's tremor, which that easing has
+   *    always kept out of the sand.
+   *  - But the phone says how far it has turned (motion.js turning: the heading's own travel,
+   *    reading by reading), and what the phone has turned by the lean turns by at once: the
+   *    easing is behind a turning phone by what it turned in the last tenth of a second
+   *    (lean.l), which is known and is given back. And the heading, a reading old when a frame
+   *    meets it, is carried on by the rate it turns at to the frame's own time (and LEAN.ahead
+   *    further, where that is set). A turn that has carried the heading less than LEAN.still is
+   *    a tremor and counts for nothing; one well past it counts in full (at 5 degrees a second
+   *    a fifth of it, from 20 all of it: a slow turn is behind by 0.4 degrees at most).
+   *  - Standing straighter than LEAN.zone, the glass stands straight and its sand sleeps; and
+   *    it leaves the upright from nothing (not with a step, which the sand would answer with a
+   *    start), caught up with the phone by three times the zone. Once it has caught up the zone
+   *    is gone (a glass rocked through the upright is not held there on its way) until the
+   *    glass has stood straight again for LEAN.back.
+   *
+   * Until this the lean was the heading eased over 100 ms whatever the phone did, once a frame:
+   * 94 ms behind a phone turning steadily (8.5 degrees at 90 degrees a second), half way to a
+   * new heading after 68 ms and nine tenths after 224. Measured, with what it is now (0 ms, and
+   * 4 and 8 ms), by tools/test/motion-latency.test.js.
+   */
+  var LEAN = {
+    tau: 100,                        // ms: a heading that is only read is eased in over this ...
+    tauOff: 240,                     // ms: ... and over this with no sensor reporting (Real motion off, or no reading yet)
+    still: 0.012,                    // rad (0.7°): a turn that has carried the heading less than this is a hand's tremor
+    // ms: how far past the frame's own time the lean is carried, on the rotation rate (motion.js
+    // turning). None. A frame is seen a frame later at the soonest, and 1000 / 60 here puts a
+    // steadily turning phone's lean where that frame shows it (17 ms ahead of the frame's time
+    // in place of 0, motion-latency B), but a turn that ends hard is then carried past its end:
+    // by 4 degrees for a frame after 20 degrees turned in 80 ms, where it is 0.8 now. To be
+    // judged on a phone.
+    ahead: 0,
+    zone: 0.03,                      // rad (1.7°): standing straighter than this, the glass stands straight ...
+    back: 300                        // ms: ... once it has stood so for this long
+  };
+  var lean = {
+    s: 0,                            // the heading as eased in (rad on the screen, as grav.target)
+    l: 0,                            // what that is behind by, from the phone's own turn (rad)
+    o: LEAN.zone,                    // the zone about the upright still in force (rad): LEAN.zone standing, 0 once the lean has caught up
+    turned: NaN,                     // motion.js's count of the phone's turning when it was last read (NaN: not being read)
+    out: 0,                          // the lean last given to the sand
+    n: 0, q: [0, 0, 0, 0, 0, 0]      // this frame's leans, one for each 120 Hz step it may take (stepLean), the last for the frame's own time
+  };
+  var turnNow = { turned: 0, ahead: 0 };
+
+  /**
+   * The lean at time t (ms), dtMs after the one before (the replay suites run this same function,
+   * read from this file: tools/test/lib/replay-offline.js). `m`: the motion (motion.js: turning,
+   * flat); `want`: the heading to lean to (gravTarget's; 0 with Real motion off); `base`: 0, or π
+   * while the clock has the glass turned over; `live`: the sensor reports; `calm`: Reduce Motion,
+   * which follows as gently as it always did (eased, nothing carried, the zone as it stands).
+   */
+  function leanTo(m, t, dtMs, want, base, live, calm) {
+    var L = LEAN, k = 1 - Math.exp(-dtMs / (live ? L.tau : L.tauOff)), tn = turnNow, by = 0, on = 0, g, d, u, a, o;
+    if (live && !calm && !m.flat) {
+      m.turning(t, L.ahead, tn);
+      by = tn.turned - lean.turned;          // what the phone has turned by since the last step (none: no new reading)
+      lean.turned = tn.turned;
+      on = tn.ahead;
+      if (!(by > -1 && by < 1)) by = 0;      // (the first asked for, or no number)
+      if (!(on > -1 && on < 1)) on = 0;
+    } else lean.turned = NaN;
+    // What the easing is behind by: grown by the phone's turn, and shrunk as the easing catches
+    // up, so that the two together are the heading read, exactly, while it turns.
+    g = lean.l;
+    lean.l = (1 - k) * (lean.l + by);
+    if (by === 0 && lean.l < 1e-7 && lean.l > -1e-7) lean.l = 0;
+    // How much of it is a turn: none of a tremor, all of a turn well past one. (Judged over two
+    // steps: the phone's turn comes with each reading, every other step, and is spent between.)
+    g = 0.5 * (g + lean.l) / L.still; g *= g; g *= g;
+    g = g / (1 + g);
+    // The heading read, eased in (the last fortieth of a degree at once, so that it ends) ...
+    d = wrapPi(want - lean.s);
+    if (d > 0.0004 || d < -0.0004) lean.s = wrapPi(lean.s + d * k);
+    else lean.s = wrapPi(want);
+    // ... with what the easing is behind by given back, and the turn since the heading was read.
+    u = wrapPi(wrapPi(lean.s + base) + g * (lean.l + on));
+    // Standing straight: let the sand sleep. Leaving it, the lean comes in from nothing and has
+    // caught up with the phone by three times the zone (5.2°); from there on there is no zone.
+    a = u < 0 ? -u : u; o = lean.o;
+    if (calm) o = L.zone;
+    else if (a < L.zone) { o += L.zone * dtMs / L.back; if (o > L.zone) o = L.zone; }
+    else if (a >= 3 * o) o = 0;
+    lean.o = o;
+    if (a < 3 * o) u = a <= o ? 0 : (u < 0 ? -1.5 : 1.5) * (a - o);
+    return u;
+  }
+
   /** Held the other way up: the lower bulb is the top now. */
   function tiltSwap() {
     var was = T.state, there = remAt(sim.total - sim.nTop);
     sim.completeFlip();
     grav.base = grav.base ? 0 : Math.PI;
     sim.tilt = wrapPi(sim.tilt + Math.PI);
+    lean.out = sim.tilt; lean.n = 0;         // (the same heading, from the other end: this frame's steps keep it)
     if (!resting()) T.rem = there;
     applyBody(0);
     buzz(18);
@@ -1926,24 +2022,30 @@
   }
 
   var tiltOver = 0;
+  /**
+   * Once a frame: which way the glass leans (gravTarget), the lean for each step the frame may
+   * take, up to the frame's own time (leanTo: the steps take theirs in stepLean), and the phone's
+   * turn of the glass (tiltSwap). The sand is woken when its lean has changed.
+   */
   function stepGravity(dtMs, now) {
     if (!btnMotion.hidden && (motion.seenOrient || motion.seenMotion)) btnMotion.hidden = true;   // allowed already: nothing to ask
-    var want = grav.on ? grav.target : 0;
-    // Standing straight: let the sand sleep. Past that the lean comes in from nothing (it does not
-    // begin with a step, which the sand would answer with a start) and has caught up with the phone by 5°.
-    var aw = want < 0 ? -want : want;
-    if (aw < 0.03) want = 0;
-    else if (aw < 0.09) want = (want < 0 ? -1.5 : 1.5) * (aw - 0.03);
-    // follows the sensor briskly while it reports, eases over otherwise; never snaps
-    var tau = grav.on && motion.seenOrient ? 100 : 240;
-    var d = wrapPi(want + grav.base - sim.tilt);
-    if (d > 0.0008 || d < -0.0008) {
-      sim.tilt = wrapPi(sim.tilt + d * (1 - Math.exp(-dtMs / tau)));
-      sim.wakeAll();
-    } else if (d !== 0) {
-      sim.tilt = wrapPi(want + grav.base);
-      sim.wakeAll();
+    if (grav.on) {
+      grav.target = gravTarget(motion, grav.target, grav.base);   // (a phone lying flat, or nearly: the glass stands)
+      grav.seen = motion.seenOrient;
     }
+    var want = grav.on ? grav.target : 0, live = grav.on && motion.seenOrient;
+    // (set from elsewhere: a new glass stands straight. The lean goes on from where it was put.)
+    if (sim.tilt !== lean.out) {
+      lean.s = wrapPi(sim.tilt - grav.base); lean.l = 0; lean.turned = NaN;
+      lean.o = sim.tilt < LEAN.zone && sim.tilt > -LEAN.zone ? LEAN.zone : 0;
+    }
+    var m = Math.round(dtMs / STEP_MS), i, t;
+    if (m < 1) m = 1; else if (m > MAX_STEPS) m = MAX_STEPS;
+    for (i = 0; i < m; i++) lean.q[i] = leanTo(motion, now - (m - 1 - i) * STEP_MS, dtMs / m, want, grav.base, live, reduceMotion);
+    lean.n = m;
+    t = lean.q[m - 1];
+    if (t !== sim.tilt) { sim.tilt = t; sim.wakeAll(); }
+    lean.out = t;
     // Turned over, and held so for a moment (a shake or a glitch is not a turn):
     // the other bulb becomes the top.
     var over = !flip.active && !resetting && !held && rot !== 'held' &&
@@ -1951,6 +2053,14 @@
     if (!over) tiltOver = 0;
     else if (!tiltOver) tiltOver = now;
     else if (now - tiltOver >= 200) { tiltOver = 0; tiltSwap(); }
+  }
+  /**
+   * The lean of one physics step, `left` more of which follow it in this frame: the frame's last
+   * step is given the lean of the frame's own time, the ones before it those of the steps before.
+   */
+  function stepLean(left) {
+    var i = lean.n - 1 - left;
+    if (lean.n) sim.tilt = lean.q[i < 0 ? 0 : i];
   }
 
   /* ======================================================================
@@ -2002,12 +2112,8 @@
     ringsStep();
     if (sweep) stepSweep(now);
     if (seq.gap) seqTurn();
-    if (grav.on) {
-      grav.target = gravTarget(motion, grav.target, grav.base);   // (a phone lying flat, or nearly: the glass stands)
-      grav.seen = motion.seenOrient;
-    }
     handlePour(now, dtMs);
-    stepGravity(Math.min(dtMs, 100), now);
+    stepGravity(Math.min(dtMs, 100), now);    // (the phone's heading, and the lean of each step to come)
     updateMend(now);
 
     // (in a rest the glass stands: no sand is timed; a few grains still above as it began fall through)
@@ -2076,10 +2182,14 @@
         if (owed > cap) sim.fastForward(owed - Math.min(30, Math.ceil(cap * 0.5)));
       }
       acc += Math.min(dtMs, 100);
-      var n = 0, tS = now - acc, s0 = performance.now();
+      var n = 0, tS = now - acc, s0 = performance.now(), left = 0, rest = acc;
+      // (how many steps this frame takes: the last one takes the lean of the frame's own time, whatever the accumulator has left)
+      while (rest >= STEP_MS && left < MAX_STEPS) { rest -= STEP_MS; left++; }
       while (acc >= STEP_MS && n < MAX_STEPS) {
         tS += STEP_MS;
+        left--;
         stepBody(DT);
+        stepLean(left);
         composeField(tS);
         sim.step();
         if (sim.motionActive()) lastMotionAt = now;

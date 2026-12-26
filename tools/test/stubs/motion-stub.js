@@ -11,6 +11,9 @@
  *     swings       swings of a hard shake that count as blows, taken by takeSwings()
  *     live         a sample within the last 500 ms
  *     heading      page gravity angle, rad (undefined: not known yet)
+ *     turned       how far the phone has turned in its plane in all, rad (turning(): the app
+ *                  takes a heading that changes with no turning for one that is only read, and
+ *                  eases it in; set it along with heading for a phone that is turned by hand)
  *     inPlane      how much of gravity lies in the screen plane
  *     seenOrient, seenMotion, needsPermission, sign
  *   }
@@ -28,7 +31,7 @@
   var D = window.__motion = window.__motion || {};
   var defaults = {
     x: 0, y: 0, z: 0, w: 0, wf: 0, rms: 0, armed: false, live: true,
-    heading: 0, inPlane: 1, seenOrient: true, seenMotion: true, needsPermission: true, sign: 0
+    heading: 0, turned: 0, inPlane: 1, seenOrient: true, seenMotion: true, needsPermission: true, sign: 0
   };
   for (var k in defaults) if (!(k in D)) D[k] = defaults[k];
   var stats = window.__motionStub = { created: 0, starts: 0, stops: 0, resets: 0, requests: 0, samples: 0, instance: null };
@@ -74,6 +77,13 @@
     var n = on(this) ? +D.swings || 0 : 0;
     D.swings = 0;
     return n;
+  };
+  /** The phone's turn in its plane (motion.js turning): what the test has set as turned, carried no further. */
+  proto.turning = function (tMs, aheadMs, out) {
+    out = out || {};
+    out.turned = on(this) && D.seenOrient ? +D.turned || 0 : 0;
+    out.ahead = 0;
+    return out;
   };
   proto.sample = function (tMs, out) {
     out = out || {};
