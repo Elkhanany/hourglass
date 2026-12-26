@@ -2414,10 +2414,10 @@
     if (r !== shownRot) { rotor.style.transform = r; shownRot = r; }
     // pull back just enough that the turning vessel never clips the screen;
     // spinning fast, it holds its smallest size so it does not pump at 2ω
-    var lw = R0.width * zkNow, lh = R0.height * zkNow, kf = 1, kd, c, s, bw, bh;
+    var lw = R0.width * zkNow, lh = R0.height * zkNow, kf = 1;
     if (th) {
-      c = Math.abs(Math.cos(th)); s = Math.abs(Math.sin(th));
-      bw = c * lw + s * lh; bh = s * lw + c * lh;
+      var c = Math.abs(Math.cos(th)), s = Math.abs(Math.sin(th));
+      var bw = c * lw + s * lh, bh = s * lw + c * lh;
       kf = Math.min(1, window.innerWidth * 0.97 / bw, window.innerHeight * 0.97 / bh);
     }
     if (w > 3) kfHold = kfMinimum(lw, lh);
@@ -2428,11 +2428,12 @@
     kfNow = kf < kfHold ? kf : kfHold;
     // (the glass's true size on screen is that of the glass as it is turned, kfNow; drawn ahead of
     // that, it is pulled back by what the turn it is drawn at needs, if that is more)
-    kd = kfNow;
+    // (the lines above are as the light lab has them transcribed, lab/light/engine/pose.js: light-unit
+    // holds them to it, so the drawn turn's box has names of its own)
+    var kd = kfNow;
     if (st !== th && st) {
-      c = Math.abs(Math.cos(st)); s = Math.abs(Math.sin(st));
-      bw = c * lw + s * lh; bh = s * lw + c * lh;
-      kd = Math.min(kd, window.innerWidth * 0.97 / bw, window.innerHeight * 0.97 / bh);
+      var dc = Math.abs(Math.cos(st)), ds = Math.abs(Math.sin(st));
+      kd = Math.min(kd, window.innerWidth * 0.97 / (dc * lw + ds * lh), window.innerHeight * 0.97 / (ds * lw + dc * lh));
     }
     var zx = show.px / zkNow, zy = show.py / zkNow;
     var a = (zx || zy ? 'translate(' + zx.toFixed(2) + 'px,' + zy.toFixed(2) + 'px)' : '') +
