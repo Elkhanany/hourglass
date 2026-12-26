@@ -4,7 +4,8 @@
 // Smoosh adaptation: Copyright (c) 2024 Alex Birch & Erik Sombroek (MIT, see ../LICENSES.md)
 // Hourglass sand lab changes (GPL-3.0 project): no rigid bodies or shapes;
 // the glass wall has slip-stick Coulomb friction (tangential motion is cut
-// by mu times the motion into the wall, and stops when that is more); the
+// by mu times the motion into the wall, and stops when that is more: over a
+// substep, by mu times all the wall bore in it and no more); the
 // one-cell-per-substep clamp is a setting and is counted; a closed neck; the
 // metered neck's throttle; it also zeroes the next grid at the same node
 // (gridClear's work, folded in to save a dispatch: the two touch different
@@ -18,7 +19,7 @@
 @group(0) @binding(2) var<storage> g_domain: array<vec4f>;
 @group(0) @binding(3) var<storage> activeBuckets: array<u32>;
 @group(0) @binding(4) var<storage> gridArgs: array<u32>;
-// per node: the most the sand pressed into the wall in this substep's iterations (cells)
+// per node, within a substep: sand's allowance of friction at the wall (cells; below), a liquid's hardest push into it
 @group(0) @binding(5) var<storage,read_write> wallPress: array<f32>;
 // [0] nodes clamped (cumulative), [1] largest node move (cells x 1000, cumulative max)
 @group(0) @binding(6) var<storage,read_write> counters: array<atomic<u32>>;
@@ -49,18 +50,40 @@ fn csMain(@builtin(global_invocation_id) invocation: vec3u) {
     if (boundary.z < 0.65) {
         let normal = safeNormal(boundary.xy);
         let dn = dot(displacement, normal);
-        // The wall's grip this substep: how hard the sand has pressed into it in any iteration so far.
-        var press = max(0.0, -dn);
-        if (g_simConstants.iteration > 1u) { press = max(press, wallPress[nodeIndex]); }
-        wallPress[nodeIndex] = press;
-        if (dn < 0.0) { displacement -= dn * normal; }
-        // Coulomb: in contact (not lifting off), the tangential move is cut by mu * press; it sticks if that is more.
-        if (dn < 0.25 * press + 1e-6) {
-            let tangent = displacement - dot(displacement, normal) * normal;
-            let tl = length(tangent);
-            let limit = g_simConstants.wallFriction * press;
-            displacement -= tangent * min(1.0, limit / max(tl, 1e-9));
-            displacement -= (displacement - dot(displacement, normal) * normal) * g_simConstants.wallDrag;
+        if (g_simConstants.wallFriction > 0.0) {
+            // Coulomb, in what the wall has given this substep: each pass that pushes into the wall
+            // (by -dn, which the wall takes out) allows mu times that much friction, and what a pass
+            // stops along the wall is spent from the allowance; what is left waits for the next pass
+            // (wallPress: the allowance, for sand). So over a substep the wall stops no more than mu
+            // times what it bore, however many passes the solve makes. Until December 2026 every
+            // pass cut the move along the wall by mu times the hardest push of any pass so far: a
+            // film of sand on the wall, which pushes once and is then at rest against it, was
+            // stopped at each of the four passes, as if mu were up to four times itself, and stuck
+            // on a wall as steep as 63 degrees (the classic glass's funnel is 53 to 56 above the
+            // neck: the last hundred points of a 1-minute glass stayed on it and came down in
+            // bursts for 16 s; they come down with the rest now).
+            var allowance = g_simConstants.wallFriction * max(0.0, -dn);
+            if (g_simConstants.iteration > 1u) { allowance += wallPress[nodeIndex]; }
+            if (dn < 0.0) { displacement -= dn * normal; }
+            // (in contact, not lifting off)
+            if (allowance > 0.0 && dn < 1e-6) {
+                let tangent = displacement - dot(displacement, normal) * normal;
+                let tl = length(tangent);
+                let cut = min(tl, allowance);
+                displacement -= tangent * (cut / max(tl, 1e-9));
+                allowance -= cut;
+            }
+            wallPress[nodeIndex] = allowance;
+        } else {
+            // a liquid: no friction, a viscous skin where it has pressed into the wall in any pass so far
+            // (wallPress: the hardest push, for a liquid)
+            var press = max(0.0, -dn);
+            if (g_simConstants.iteration > 1u) { press = max(press, wallPress[nodeIndex]); }
+            wallPress[nodeIndex] = press;
+            if (dn < 0.0) { displacement -= dn * normal; }
+            if (dn < 0.25 * press + 1e-6) {
+                displacement -= (displacement - dot(displacement, normal) * normal) * g_simConstants.wallDrag;
+            }
         }
     } else if (g_simConstants.iteration == 1u) {
         wallPress[nodeIndex] = 0.0;
