@@ -93,7 +93,7 @@ import * as Rate from './rate.mjs';
 import { GlassFelt, JOLT_MODES, kneeOf } from './felt.mjs';
 import { Toner, LayerPlan, markSides, retone as retoneAll, toneWords, TONE_FRESH, TONE_TRACK, TONE_LAY, LAY_S } from './layers.mjs';
 import { Valve, ALLOW_SHUT, NECK_ON } from './valve.mjs';
-import { MODES, newModes, modesReset, chooseMode, frameMsFor, leanTurned } from './modes.mjs';
+import { MODES, newModes, modesReset, chooseMode, frameMsFor, runMsFor, leanTurned } from './modes.mjs';
 import * as Pal from './palette.mjs';
 import { BUILD } from './build.mjs';
 
@@ -294,7 +294,7 @@ export class RealSand {
     this._lastState = this.T ? this.T.state : 'idle'; this._runStart = null; this._endAt = -Infinity;
     this._pourAt = -Infinity; this._swapAt = -Infinity; this._settleUntil = -Infinity; this._wake = false;
     this._sweep = null; this._fillDue = false; this._xfer = null; this._xferGen = 0; this._xferPours = []; this._xferPourPts = 0;
-    this._lastNow = 0; this._lastDrawn = 0; this._acc = 0; this._lastSteps = 0; this._lastRunPerf = null; this._behind = 0;
+    this._lastNow = 0; this._lastDrawn = 0; this._lastPic = 0; this._acc = 0; this._lastSteps = 0; this._lastRunPerf = null; this._behind = 0;
     this._rafLog = []; this._frames = [];
     this._drawnParity = this.valve.parity; this._cssTurned = false;
     // the picture must be drawn again although nothing moves (a new palette, a resized canvas, back
@@ -539,7 +539,7 @@ export class RealSand {
     this.live = true;
     this._quiet(false);
     this._planned = false; this._mid = null;
-    this._lastNow = 0; this._lastDrawn = 0; this._acc = 0; this._lastRunPerf = null;
+    this._lastNow = 0; this._lastDrawn = 0; this._lastPic = 0; this._acc = 0; this._lastRunPerf = null;
     this._lastState = this.T ? this.T.state : 'idle';
     modesReset(this.modes, this._wall());
   }
@@ -680,7 +680,7 @@ export class RealSand {
     if (hidden) this._quiet(false);
     if (!hidden) {
       this._visibleAt = this.clock.perf();
-      this._lastNow = 0; this._lastDrawn = 0; this._acc = 0; this._lastRunPerf = null;
+      this._lastNow = 0; this._lastDrawn = 0; this._lastPic = 0; this._acc = 0; this._lastRunPerf = null;
       this._redraw = true;                  // (iOS may have let the canvas's picture go meanwhile)
       const w = this._visWait; this._visWait = [];
       for (const r of w) r();
@@ -1297,14 +1297,22 @@ export class RealSand {
     }
     if (this.modes.guard !== this._guardOn) this._guardSays(this.modes.guard, now, mode);
     if (mode === 'asleep') {
-      this.n.asleep++; this._lastDrawn = 0; this._acc = 0; this._lastRunPerf = null;
+      this.n.asleep++; this._lastDrawn = 0; this._lastPic = 0; this._acc = 0; this._lastRunPerf = null;
       if (before !== 'asleep') this._quiet(false);                       // (a sleeping glass is silent)
       // a new palette, a resized canvas, back from hidden: drawn again, with no substep and no change of mode
       if (this._redraw && this.pace.inflight < QUEUE) { this.n.redraws++; this._run(0, this.rate.hz, wall, now, true, this._displayMs()); this._lastRunPerf = null; }
       this._turnCss();
       return;
     }
-    const T0 = this._displayMs(), Tm = frameMsFor(mode, T0);
+    // calm (9.1) draws its picture 30 times a second; its substeps run in every frame all the same
+    // (of a 60 Hz display: at most 60 runs a second, Tm apart). Until 2026-12 calm ran every other
+    // frame, two frames' substeps at once: a sample waited up to a frame more for its run, and on a
+    // chip a frame's work keeps busy for 0.85 of a display frame (an iPhone's with the 60-minute
+    // glass) such a run of 16 substeps is 1.6 frames of work, its picture on screen two refreshes
+    // after it, and the first frames after calm (the phone picked up) a refresh late behind it:
+    // 33 to 42 ms from a sample to the screen where full takes 17 to 25
+    // (tools/test/realsand-latency.test.js). The picture's cadence is frameMsFor's, as it was
+    const T0 = this._displayMs(), Tm = runMsFor(mode, T0);
     paceFrame(this.pace, Tm);
     if (mode === 'calm' && this._lastDrawn && now - this._lastDrawn < Tm - 0.5 * T0) {
       this.n.calmSkips++;
@@ -1334,7 +1342,11 @@ export class RealSand {
     this._acc -= steps / hz;
     // the Reset's first phase: the old sand frozen while it is drawn into the neck
     if (this._sweep && this._sweep.kind === 1) { steps = 0; this._acc = 0; }
-    this._run(steps, hz, wall, now, true, Tm);
+    // (calm: a run between two pictures draws nothing; a picture owed, as after a new palette, is drawn at once)
+    const draw = this._redraw || !(mode === 'calm' && this._lastPic && now - this._lastPic < frameMsFor(mode, T0) - 0.5 * T0);
+    if (draw) this._lastPic = now; else this.n.calmSkips++;
+    this._run(steps, hz, wall, now, draw, Tm);
+    if (!draw) this._turnCss();
     const gpuHeld = dropped > 1e-6 && cap < Rate.capNow(SET, this.rate);
     this.pace.binding = gpuHeld || !!this.rate.held;
     this._frames.push({ t: now, sim: steps / hz, real: since, steps, hz, mode });

@@ -11,9 +11,10 @@
  * the base rate's real-time need (its substeps in one display frame) unless frames
  * keep being skipped there (over 15 % of the last 30 or so): a GPU that cannot even
  * give that much then draws more often, each frame with less sand time. The budget is
- * substeps a frame, so when the time between frames drawn changes (calm draws every other
- * frame, a display changes its rate) it is scaled with it (paceFrame): what the back-pressure
- * found is the GPU's substeps a second.
+ * substeps a frame, so when the time between frames drawn changes (the lab's calm draws and
+ * runs every other frame, a display changes its rate) it is scaled with it (paceFrame): what
+ * the back-pressure found is the GPU's substeps a second. (The app's calm runs its substeps in
+ * every frame, from 2026-12, and draws every other: its frames' time does not change.)
  *
  * Why not the submit-to-done time: on an iPhone measured at 5cc11b3 (30 Hz display) a
  * frame of 48 substeps and one of 47 on a larger bed both reported 31 ms, where the

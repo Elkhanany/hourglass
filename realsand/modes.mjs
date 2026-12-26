@@ -19,7 +19,9 @@
  *      calm:   running (or draining, or the sand still moving), none of the above: 30 frames a
  *              second at the same substep rate (480 Hz), auto Hz off. Calm is entered only
  *              while auto Hz is at the base rate, so a change of mode never changes the
- *              substep rate.
+ *              substep rate. Its substeps may run between its pictures too (runMsFor: the app's
+ *              loop does, from 2026-12, so that a sample is in the sand within a frame and no
+ *              run is two frames' work; the lab's Timer runs them with each picture).
  *    Felt motion that counts (design 9.1), in the frame it comes: the glass's acceleration
  *    |a| >= 0.05 g at any moment since the last frame (felt.peak, else felt.a), turning
  *    |w| >= 0.5 rad/s or |alpha| >= 5 rad/s^2; or a lean that changes by 0.15 degree within
@@ -64,7 +66,8 @@ export const MODES = {
   FELT_MS: 300,         // the app's own motion (motionActive): felt motion held this long,
   LEAN_MS: 500, LEAN_DEG: 3,       // or a lean of this much within this long
   STILL_MS: 500,        // asleep once still this long
-  CALM_FPS: 30,
+  CALM_FPS: 30,         // calm's pictures a second
+  CALM_RUN_FPS: 60,     // calm's runs of substeps a second, at most (a loop that runs them between its pictures)
   GUARD_RATIO: 0.6, GUARD_MS: 20000
 };
 
@@ -153,4 +156,12 @@ export function chooseMode(m, o) {
 /** The time between frames drawn in a mode: calm draws every other frame of a 60 Hz display. */
 export function frameMsFor(mode, displayMs) {
   return mode === 'calm' ? Math.max(displayMs, 1000 / MODES.CALM_FPS) : displayMs;
+}
+/**
+ * The time between runs of substeps in a mode, for a loop that runs calm's substeps between its
+ * pictures too (the app's, app-sand.mjs _submit): every frame, but in calm no more than
+ * CALM_RUN_FPS times a second (every other frame of a 120 Hz display).
+ */
+export function runMsFor(mode, displayMs) {
+  return mode === 'calm' ? Math.max(displayMs, 1000 / MODES.CALM_RUN_FPS) : displayMs;
 }
