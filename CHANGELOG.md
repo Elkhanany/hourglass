@@ -22,8 +22,7 @@ the commit of each.
   Until now a glass at rest waited a third of a second for a gentle push
   and a fifth for a slow lean, and a running glass left alone answered at
   half its frame rate at first.
-- Held still or lying still, the phone uses its battery as before, and the
-  sand is as quiet as before.
+- Held still or lying still, the sand is as quiet as before.
 
 ## 1.28.0 (2026-12-25)
 
