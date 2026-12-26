@@ -509,7 +509,12 @@ bit-identical with f446085.
   the glass has stood straight again under its own rules; after a Flip, or
   once leaned past 15°, the sand has its plain angles. The app also brings
   the phone's lean in from nothing (none under 1.7°, caught up with the phone
-  by 5°) where it used to begin with a step of 2.6°. A running glass tilted
+  by 5°) where it used to begin with a step of 2.6°. Once the lean has
+  caught up with the phone that zone is gone, so a glass rocked through the
+  upright is not held there on its way (to 1.28.0 it was held up to 1.7°
+  behind near the upright), and it is back once the glass has stood straight
+  for 0.3 s; it lies about the glass's own upright, so a glass turned over
+  by the phone stands and sleeps as one the right way up. A running glass tilted
   from straight at 5° a second: its busiest quarter second moves 1.3 % of the
   upper bed (it was 3.9 %, which was 29 % of all that bed did in the tilt);
   picked up with a hand's tremor of 0.1 g, 1.4 % (it was 4.6 %).
@@ -736,7 +741,35 @@ the phone's heading, held past 100° for 200 ms makes the other bulb the top.
 Which way the glass leans is decided in one place, `gravTarget(m, held,
 base)` in `app.js`, asked each frame (the replays run the same function,
 read from `app.js` itself: `tools/test/lib/replay-offline.js`; what comes to
-read the glass's pose, tilt physics or a light, reads it there). The heading
+read the glass's pose, tilt physics or a light, reads it there). The lean
+that heading gives the sand, `sim.tilt`, is `leanTo` beside it (read by the
+replays from `app.js` as `gravTarget` is), worked out in `stepGravity` for
+each 120 Hz step the frame may take, the frame's last step for the frame's
+own time (`stepLean`). A heading that is only read is eased in over 100 ms,
+as it always was, and over up to 200 where it is all but reached
+(`LEAN.tauStill`): that keeps the sensors' noise and a hand's tremor out of
+the sand. But what the phone itself has turned by (`motion.turning()`,
+below), the lean turns by at once, and the heading is carried on to the
+frame's own time; a turn that has carried the heading under 0.7° counts as
+tremor (`LEAN.still`), and from 20° a second it counts in full. Until
+1.28.0 the lean was the heading eased over 100 ms whatever the phone did,
+once a frame: 94 ms behind a phone turning steadily (8.5° at 90° a second),
+half way to a new heading after 68 ms and nine tenths after 224. Now, on
+`motion-latency`'s virtual clock (60 readings and 60 frames a second, the
+mean of 12 phases): behind a phone turning at 45, 90 and 360° a second, 0.1,
+0.0 and 0.0 ms; rocked 15° either way at 2 Hz, 1.1 ms and 0.33° rms (69.5 ms
+and 8.15°); turned 20° in 80 ms, half way 2.1 ms after the phone, and past
+the end by 0.8° for one frame; a slow turn at 5° a second is 0.4° behind at
+most. Held still with a tremor of 0.15° the lean changes by 0.05° within
+50 ms (0.08 near the upright); Real sand wakes, and goes to full power, at
+0.15 (`realsand/modes.mjs`), and `motion-latency` holds the lean, the turn's
+rate and its change under the engine's thresholds on the replays' still
+hand, palm and table. A look-ahead on the rotation rate past the frame's
+own time is there and set to none (`LEAN.ahead`: a frame's worth puts a
+steady turn where the next frame shows it, and carries a turn that ends
+hard 4° past its end for a frame); it is to be judged on a phone. Not
+measured on a phone either: a 120 Hz display, and whether the two sensor
+events arrive together on iOS. The heading
 is followed only while the phone is held clear of flat (`motion.flat` false,
 below): lying flat or nearly, gravity in the screen's plane is small and its
 direction swings round at a small tip (until 1.22.1 a phone 13° back past
@@ -853,10 +886,26 @@ way; the units and the sign are learnt in about a third of a second, and the
 sign is remembered for the next visit.
 
 A small dead zone (0.06 g) keeps a resting hand from stirring the sand.
-Readings are taken one reading behind, so each 120 Hz physics step gets its
-own value. If they stop arriving everything fades to zero; they are ignored
-while the page is hidden, and after the page has been away, motion fades
-back in over about a second.
+A step is given the reading at its own time: between the two readings it
+lies between where a later one has come, else the newest, 0 to 17 ms old
+(until 1.28.0 every step read 17 ms behind, so that each 120 Hz step had a
+value of its own, and a jolt reached the sand 29 ms after its reading; now
+12, the wait for the next frame). If they stop arriving everything fades to
+zero; they are ignored while the page is hidden, and after the page has
+been away, motion fades back in over about a second.
+
+A heading is a reading old when a frame meets it. `turning()` says how far
+the phone has turned in its own plane, reading by reading (`turned`), and
+how far its rate has carried the heading on since the last reading. The
+rate is the rotation rate's where that is seen to agree with the heading
+(engines differ in which of its three numbers is which axis, and in sign:
+both readings are compared with the heading's own rate over 2 s, and one is
+used only while it leaves under 15 % unexplained), else the heading's own.
+The carrying is bounded: no faster than the reading before, none where the
+two disagree in sign, a slowing phone carried only to where it would stop,
+50 ms at most. Which axes WebKit reports has not been confirmed on a phone;
+a wrong guess falls back to the heading's own rate, which costs smoothness
+and nothing else.
 
 Nothing breaks the glass by accident. The sand's blows and the shake counter
 can only load it once a hard shake keeps its acceleration, averaged over a
@@ -1685,7 +1734,7 @@ imports the same files.
 | `fill.mjs` | fills: the lattice, and `fromLattice`, the GPU bed laid where the CPU sand's grains are, each with its grain's colour seed |
 | `grains.mjs`, `shaders/grains.wgsl`, `shaders/relief.wgsl` | the grains drawn: the palette from the Renderer's colour table, the warp, the room's light, the sweep; sunlit, each grain lit by the classic sand's key and colour table, the free surface from the beds' relief (read-only passes over the points: two from build 9, three from build 10, the surface where the bed is and weighed by how far it is trusted) |
 | `layers.mjs`, `shaders/tone.wgsl` | layered sand on the GPU: the layer schedule, fresh tones as grains come to rest, the pattern after a turn |
-| `modes.mjs` | the power modes: asleep, full, calm and the heat guard |
+| `modes.mjs` | the power modes: asleep, full, calm and the heat guard; felt motion counts in the frame it comes (from build 13) |
 | `rate.mjs`, `pace.mjs` | auto Hz (480 to 1,440 substeps a second), and the GPU's pace (two frames in flight at most, the budget) |
 | `felt.mjs` | the glass's motion as the sand feels it (`GlassFelt`): `live` by default (the part of a push along the sand's floor beyond the bed's friction at the film's speed, at once, capped at 2 g; the rest, and every push off or into the floor, as it is; the floor taken from the sand's gravity), `slowmo` (a lone jolt as a slowed film, live while shaken), `film` (the slowed film, half a second late under shaking: before build 5), `plain`; `RealSand.jolts` picks one, plain under Reduce Motion |
 | `palette.mjs` | the lab's palettes (the app's come from its Renderer) |
@@ -1713,7 +1762,10 @@ CPU sand, and `sim` is `RealSand`:
    fill put off while hidden goes first; then the power mode. Asleep,
    nothing runs, but a picture whose look changed (a palette, a canvas of a
    new size, back from hidden, a new bed) is drawn again by a run of no
-   substeps. A run is skipped when two frames are in flight or every
+   substeps. A glass woken in this frame runs this frame's own time,
+   however long it slept; calm runs its substeps in every frame and draws
+   with every other (from build 13; until then calm ran every other frame,
+   two frames' substeps at once). A run is skipped when two frames are in flight or every
    readback slot is taken (the canvas is then turned half a turn by CSS
    while its picture is from before a swap). Otherwise the run: the valve's
    words for the neck, the substeps at the chosen rate, the tally, the tone
@@ -1761,7 +1813,7 @@ together (`realsand-shell` checks that they match), and `VERSION` in
 to that page raises its own page build in its six files
 ([light design](design/light.md), "The stamps"); a new module or shader goes into the worker's `SHELL` too
 (`realsand-shell` finds one that is missing). The tests of Real sand:
-`realsand-valve`, `-fill`, `-felt`, `-adapter` and `-shell` in Node, in seconds;
+`realsand-valve`, `-fill`, `-felt`, `-adapter`, `-latency` and `-shell` in Node, in seconds;
 `app-realsand` in the browser harness on a mock graphics chip;
 `realsand-gpu` on WebGPU in software, only when named; and
 `app-regression`'s service worker check (see [Tests](testing.md)).

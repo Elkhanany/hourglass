@@ -434,7 +434,19 @@ and is abandoned after 1 s (7.6); a fill put off while hidden is uploaded; a
 transfer, the residue and a re-tone go before any run; then the power mode
 (9.1). Asleep, no substep runs; a picture whose look changed (a new palette,
 a resized canvas, a page back in view, a new bed) is drawn again by a run of
-zero substeps. Calm draws 30 frames a second. A run is skipped when two
+zero substeps. A glass woken in this frame runs this frame's own time,
+however long it slept (the app runs no frame for a glass asleep and left
+alone, so its last frame may be seconds old: until build 13 the first run
+after such a wake would have been the frame's whole cap, 24 substeps, 50 ms
+of sand laid over 16.7 ms of samples); woken by a push, the time since the
+push's first sample, begun one substep before it. Calm draws 30 pictures a
+second and runs its substeps in every frame all the same (60 runs a second
+at most), a run between two pictures drawing nothing: a sample is in the
+sand within a frame, and no run is two frames' work (until build 13 calm ran
+every other frame with 16 substeps: on a chip that a frame's work keeps busy
+for 0.85 of a display frame such a run is 1.6 frames of work, its picture on
+screen two refreshes later, 33 to 42 ms from a sample to the screen where
+full takes 17 to 25). A run is skipped when two
 frames of work are in flight or every readback slot is taken (and the canvas
 is turned by CSS, 6.6). Otherwise the run: the substeps the GPU's budget and
 the rate allow (none in the Reset's first phase), the valve's words for each
@@ -465,6 +477,18 @@ them) and gives each GPU substep the newest sample at or before its own time.
   of it is scaled by the sand's gravity `G`.
 - Gravity in the glass's frame comes from `angle + tilt`; the turning
   glass's terms from `w`, `al` and the app's `lam`.
+- A substep takes the newest sample at or before its end, so a run's last
+  substep has the frame's newest sample. The app's stamps and the frame's
+  time are one clock, and the stamps trail the frame's time by 0 to 8.3 ms;
+  that and the refresh that shows the picture are the engine's whole share
+  of the delay between the hand and the sand: 17 to 25 ms on a 60 Hz
+  display in every mode (`realsand-latency`, on a model chip with a clock;
+  not measured on a phone, where whether WebKit shows a WebGPU picture at
+  the refresh after its commit cannot be seen from the page). `felt.mjs`
+  smooths the acceleration over 12 ms, which puts a push under the bed's
+  friction 7 ms later and a harder one 4 to 6; the cap's calibration stands
+  on it (at 4 ms a flick keeps 55 % of the film's impulse, not 60), so it is
+  kept.
 
 ---
 
@@ -1001,16 +1025,35 @@ haptic is the app's own, tied to its own events.
 |---|---|---|
 | asleep | not running and not draining, the sand still (the newest readback shows at most 3 points moving faster than 2 % of a free fall over the glass) for 0.5 s, nothing pending; or hidden | none; the last picture stays |
 | full | the glass moved or held, turned or poured, felt motion over the thresholds below, the first 2 s of a run, its tail and end, and 2 s after any of these | every display frame; 480 substeps a second, auto Hz up to 1,440 |
-| calm | running, draining or the sand moving, and none of the above | 30 frames a second at the same 480 substeps a second, auto Hz off |
+| calm | running, draining or the sand moving, and none of the above | a picture 30 times a second; the same 480 substeps a second, run in every frame (60 runs a second at most), auto Hz off |
 
-- Felt motion that counts: the glass's acceleration from 0.05 g, turning
-  from 0.5 rad/s or 5 rad/s², held for 0.3 s; or a lean that changes by 3°
-  within 0.5 s. A phone held still in the hand passes the CPU sand's own idle
-  thresholds every frame; these are coarser, so a held phone runs calm.
-- A jolt counts at once: 0.3 g at any moment since the last frame wakes a
-  sleeping glass in the frame it comes; the hand's jitter (0.28 g and less)
-  does not. The first run after such a wake starts from the jolt's first
-  sample, so its push is not lost, and covers only the time since the jolt,
+- Felt motion that counts, in the frame it comes (from build 13): the
+  glass's acceleration from 0.05 g at any moment since the last frame,
+  turning from 0.5 rad/s or 5 rad/s²; or a lean that changes by 0.15° within
+  50 ms (`TURN_DEG`, `TURN_MS`). A phone held still in the hand passes the
+  CPU sand's own idle thresholds every frame; these are coarser, and a hand
+  at rest stays under each (its sway 0.1° in 50 ms in the lab's model;
+  through `motion.js`'s dead zone its acceleration reads nothing; the app's
+  lean is held under the turn's threshold with room, `motion-latency` G), so
+  a held phone runs calm. Full is kept 2 s after, which is all the
+  hysteresis there is: a lower level to stay full by would be the tremor's
+  own. Until build 12 the thresholds counted only once held 0.3 s, a lean
+  only from 3° within 0.5 s, and at once only a jolt of 0.3 g: a glass
+  asleep answered a push of 0.1 g after 300 ms and a lean at 5° a second
+  after 208 ms, and a running glass left alone drew that push at 30 pictures
+  a second for its first 0.3 s. Now a push, a jolt and a lean at 30° a
+  second are answered 0 to 8 ms after their first sample, asleep, calm and
+  full alike; a lean at 5° a second wakes a glass asleep after 42 ms, since
+  it cannot be told from the hand's sway sooner (`realsand-latency`, which
+  keeps the old rule as its control). `motionActive()`, the app's own
+  question (was the glass shaken, so that its neck may have starved), keeps
+  the held thresholds (0.3 s; 3° in 0.5 s). What it costs, by the modes' own
+  count: nothing for a phone lying still or held still (the same
+  milliseconds in each mode as before, to the frame); 0.3 s more of full for
+  each push of a hand that moves; a 2 s lean at 5° a second is 4 s of full
+  where it was none.
+- The first run after a wake by a push starts from the push's first
+  sample, so it is not lost, and covers only the time since,
   also on a slow display (from build 8). Until build 7 it covered at least
   the whole frame: on a display of 50 ms frames, woken by a flick 16.7 ms
   before the frame, the run was 50 ms of substeps laid over 16.7 ms of
@@ -1020,8 +1063,10 @@ haptic is the app's own, tied to its own events.
   substeps (about 6 at a run a frame), the bed thrown about 15 % faster and
   its thump, from build 8's fastest fall, 1.45 to 2.36 dB too loud until
   this was fixed.
-- Asleep, the glass also wakes once its lean has changed by more than 1°
-  since it fell asleep, however slowly (the app's `wakeAll`).
+- Asleep, the glass also wakes at once when the app turns it (`wakeAll`,
+  the same 0.15° within 50 ms, counted from where the lean stood), and once
+  its lean has changed by more than 1° since it fell asleep, however
+  slowly.
 - Calm is entered only while auto Hz is at the base rate, so a change of mode
   never changes the substep rate.
 - **The heat guard:** when the simulated time stays under 0.6 of real time
@@ -1046,6 +1091,12 @@ Beside it, from 1.23.1, a bound in time: a frame whose work took over 250 ms
 from commit to done caps the next frames' substeps at what fits in 250 ms,
 and the cap rises again as frames come back fast (never set where frames
 are done within 250 ms).
+One frame in flight was weighed for the delay and left: on a model chip that
+tells its work done a display frame after the commit (the iPhone, as
+`pace.mjs` has it) the sand ran at 0.09 of real time, and where the chip
+tells at once it gains only without room. Calm commits 60 runs a second from
+build 13 (30 before), each with its tally and readback, the substeps and the
+pictures as before; what that costs a phone is not measured.
 Drawing under Sunlit (from build 9) adds three small compute passes a frame
 for the beds' relief and a longer vertex stage; what they cost is counted
 and measured in `docs/engines.md`, "Real sand under the same light".
@@ -1180,6 +1231,12 @@ Every suite is described in [Tests](../testing.md); these are Real sand's.
   seeds; the felt jolts' film against the lab's code.
 - `realsand-felt`: the live playback against the film, the cap, the floor's
   frame, and the real `motion.js` on the replay streams.
+- `realsand-latency`: the engine's share of the delay from the hand to the
+  sand, on the adapter with a mock chip that has a clock: a lean at 5 and
+  30° a second, a push and a jolt on a glass asleep, calm and full, to the
+  run and to the screen; the first run after a wake; the modes' cost at
+  rest; sim/real with and without room; one frame in flight and the power
+  modes as they were (`tools/test/lib/realsand-modes-old.mjs`) as controls.
 - `realsand-adapter`: RealSand on a mock solver whose neck is the valve
   test's model, inside a copy of the app's frame: the contract (section 4),
   every clock site (3.6), the start's failures, the heat guard, sleep, losses,
