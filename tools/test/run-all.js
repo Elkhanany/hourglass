@@ -16,7 +16,11 @@
  *                                             (about 25 minutes: its loss cases wait the 30 s between a loss and a new device); "realsand-gpu" the app's
  *                                             Real sand on WebGPU in software (about an
  *                                             hour with the nine shapes, run only when
- *                                             named; see docs/testing.md)
+ *                                             named; see docs/testing.md);
+ *                                             "realsand-rheology" how the GPU sand answers a
+ *                                             lean, a tilt, a turn and a push (the same
+ *                                             software WebGPU, about 25 minutes, run only
+ *                                             when named)
  *                                             --port: every suite on that one port (they
  *                                             run one at a time); else each on its own,
  *                                             from 8811 up
@@ -49,11 +53,13 @@ var port = 8810, failed = [], t0 = Date.now();
 // (lab-pace, lab-timer: seconds) run with the rest. realsand-gpu runs the app's
 // Real sand on WebGPU in software (about an hour with the nine shapes, every
 // core busy; see docs/testing.md): it too
-// runs only when named ("gpu"). So do the light lab's three in a browser:
+// runs only when named ("gpu"), and so does realsand-rheology, how the GPU sand answers a lean,
+// a tilt, a turn and a push, on the same software WebGPU through the lab's page (about 25 minutes;
+// "rheology"). So do the light lab's three in a browser:
 // light-page-smoke and light-sand3d-fps ("light"), and light-gpu ("light-gpu").
 var NAMED_ONLY = {
   'lab-sand': 'lab', 'light-page-smoke': 'light', 'light-sand3d-fps': 'light',
-  'realsand-gpu': 'gpu', 'light-gpu': 'light-gpu'
+  'realsand-gpu': 'gpu', 'realsand-rheology': 'rheology', 'light-gpu': 'light-gpu'
 };
 function name(f) { return f.replace('.test.js', ''); }
 /** The word a filter must hold for this suite to run, or null for a suite that runs with the rest. */
