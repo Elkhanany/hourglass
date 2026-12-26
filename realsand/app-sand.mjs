@@ -105,6 +105,13 @@ export const CELLS_AT_Q1 = 0.702;
 export const SET = Object.freeze({ hz: 480, iterations: 5, cap: 24, maxStep: 1, coriolis: true, auto: true, speed: 'app', hzMax: 0 });
 const SET_CALM = Object.freeze(Object.assign({}, SET, { auto: false }));
 const MATERIAL = MATERIALS.coarse;
+// The GPU sand's gravity over the classic sand's (sand/sim.js G, which this.cpu.G and the app's lambda are):
+// 1, the classic sand's slowed world. A larger one makes every fall, slump and avalanche sqrt(GRAVITY) times
+// quicker, and must come with SET.hz raised by that same sqrt: the solver holds a bed up with an elastic strain
+// that goes as gravity x dt^2 x the sand's depth, so at the same rate a bed under 4 times the gravity is 4 times
+// as soft (on a model of the solver a bed 34 cells deep sinks 30 % where it sinks 11 %: solver.mjs MATERIALS).
+// What is stated here against the sand's gravity follows this.Gg and this._lam (the sand's own lambda).
+const GRAVITY = 1;
 const QUEUE = QUEUE_DEFAULT;               // frames of GPU work in flight at most (2)
 const SETTLE_S = 0.4;                      // a fresh bed settles this long, neck shut, when adopted
 const SETTLE_RUN = 8;                      // in runs of this many substeps, each awaited: no long command buffer on a slow chip
@@ -113,7 +120,7 @@ const LIFECYCLE_MS = 1000;                 // a loss within this long of becomin
 const REBUILD_MS = 2000;                   // after a loss that is not, rebuild after this long (the app's session rule may say longer, or never: opts.afterLoss)
 const LOST_TOLD_MS = 250;                  // a failure on a dead device can come before its loss is told: waited this long for the word
 const LOSS_WINDOW_MS = 600000;             // a second such loss within 10 minutes is final
-const LAM0 = 0.09;                         // the app's lambda before it has said one (G / g at the glass's size)
+const LAM0 = 0.09 * GRAVITY;               // the sand's lambda before the app has said its own (G / g at the glass's size)
 const RC = 0.36;                           // a grain's radius, solver cells (the lab's)
 const BLUR = 1;                            // a grain in flight streaks over one display frame,
 const BLUR_MS = 1000 / 60;                 // and no longer than one of 60 Hz (a slow display's grain is no stick)
@@ -273,7 +280,7 @@ export class RealSand {
     const tGlass = this.clock.perf();
     this.glass = opts.glass || buildGlass({ s: this.s, neckMin: 5.5, geo, profile: this.P.profile });
     const msGlass = this.clock.perf() - tGlass;
-    this.Gg = this.s * cpu.G;                // gravity at app speed, solver cells/s^2
+    this.Gg = this.s * cpu.G * GRAVITY;      // the sand's gravity at app speed, solver cells/s^2
     this._bulbTable();
     this.valve = new Valve({ ppg: this.ppg });
     this.valve.fill(cpu.nTop, cpu.total);
@@ -916,7 +923,7 @@ export class RealSand {
       smp.ax = fin(ax); smp.ay = fin(ay); smp.a = Math.hypot(smp.ax, smp.ay) / this.cpu.G; smp.felt = false;
     }
     smp.w = fin(w); smp.al = fin(al);
-    lam = fin(lam); if (lam > 0) this._lam = lam;
+    lam = fin(lam) * GRAVITY; if (lam > 0) this._lam = lam;
     smp.lam = this._lam;
     this._push(smp);
   }
@@ -1398,7 +1405,7 @@ export class RealSand {
     const G = this.cpu.G, sg = smp.parity === P ? 1 : -1;
     const gx = sg * (G * Math.sin(smp.theta) + smp.ax), gy = sg * (G * Math.cos(smp.theta) + smp.ay);
     const lam = smp.lam > 0 ? smp.lam : this._lam, rl = Math.sqrt(lam);
-    return { gravity: [this.s * gx, -this.s * gy], omega: -smp.w * rl, alpha: -smp.al * lam, cor: rl, gate: false };
+    return { gravity: [GRAVITY * this.s * gx, -GRAVITY * this.s * gy], omega: -smp.w * rl, alpha: -smp.al * lam, cor: rl, gate: false };
   }
   _uprightField() {
     const th = this.angle + this.tilt, G = this.Gg;
