@@ -31,7 +31,14 @@
  *      at 180 degrees a second, a flick's pace as it is let go and a nudge
  *      that is no turn. Measured, and held where it is: the glass follows the
  *      finger on a spring, as it always has (see the report of this suite's
- *      first run in its commit: what was tried, and why it stands)
+ *      first run in its commit: what was tried, and why it stands).
+ *      And the glass as it is DRAWN (what applyBody writes to the page), which
+ *      is where the finger is: behind the finger at 300 and 1000 px/s, in the
+ *      fast carry and turned at 180 degrees a second, how far ahead of the
+ *      glass itself its turn is drawn at 180 and at 720, how it rejoins the
+ *      glass when it is let go, thrown, flicked or caught (no step, none
+ *      back), and that the glass itself, and all the sand is handed, is to
+ *      the last bit what it is with nothing drawn ahead
  *   F  what must stay: the lean comes in from nothing as the phone leaves the
  *      upright slowly (none under 1.7 degrees, caught up by 5.2), a phone
  *      lying flat leaves the glass standing, turned over it swaps after 200
@@ -353,6 +360,116 @@ function rest(src, fn, dur, o) {
   return { lean: lean * DEG, w: w, al: al, felt: felt, changed: changed, unwoken: unwoken, stale: stale, late: late, flat: rig.motion.flat };
 }
 
+/* ---- E, drawn: the glass as applyBody draws it ---------------------------------------------- */
+/** Carried up at v px/s, as drag(): the drawn glass behind the finger at the frame's own time, and past a dead stop. */
+function drawnDrag(src, v, o) {
+  var dist = Math.min(190, v * 0.5), T0 = 0.1, dur = T0 + dist / v;
+  var at = function (t) { return { x: 195, y: 420 - Math.max(0, Math.min(t - T0, dist / v)) * v }; };
+  var rs = fingers(src, o, function (rig, ph) {
+    var r = R.finger(rig, { dur: dur, at: at, hold: 0.5, phase: ph });
+    var m = r.frames.filter(function (f) { return f.ts >= dur - 0.12 && f.ts <= dur - 0.01; });
+    var lag = m.map(function (f) { return f.sy - f.pullY; });                         // (up the screen is -y: behind the finger is +)
+    var stop = r.frames.filter(function (f) { return f.ts >= dur; }).map(function (f) { return f.pullY - f.sy; });
+    var lead = m.map(function (f) { return f.py - f.sy; });
+    return { px: mean(lag), worst: max(lag.map(Math.abs)), over: max(stop), lead: mean(lead) };
+  });
+  return { px: mean(rs.map(function (r) { return r.px; })), ms: mean(rs.map(function (r) { return r.px; })) / v * 1000, worst: max(rs.map(function (r) { return r.worst; })),
+           over: max(rs.map(function (r) { return r.over; })), lead: mean(rs.map(function (r) { return r.lead; })) };
+}
+/** Carried `dist` px up in `ms` as a hand moves, as carry(): how far the drawn glass is from the finger at most, and past its stop. */
+function drawnCarry(src, dist, ms, o) {
+  var T0 = 0.1, T = ms / 1000;
+  var at = function (t) { return { x: 195, y: 420 - (t > 0.02 ? 16 : 800 * t) - dist * ease((t - T0) / T) }; };
+  var rs = fingers(src, o, function (rig, ph) {
+    var r = R.finger(rig, { dur: T0 + T, at: at, hold: 0.5, phase: ph });
+    var off = r.frames.filter(function (f) { return f.ts >= T0 && f.ts <= T0 + T; }).map(function (f) { return Math.abs(f.pullY - f.sy); });
+    var end = r.frames.filter(function (f) { return f.ts > T0 + T; }).map(function (f) { return f.pullY - f.sy; });
+    var lead = r.frames.map(function (f) { return Math.abs(f.sy - f.py); });
+    return { off: max(off), over: max(end), lead: max(lead), rest: Math.abs(end[end.length - 1]) };
+  });
+  return { off: max(rs.map(function (r) { return r.off; })), over: max(rs.map(function (r) { return r.over; })), lead: max(rs.map(function (r) { return r.lead; })), rest: max(rs.map(function (r) { return r.rest; })) };
+}
+/**
+ * Turned by the upper bulb at dps, as turnByFinger(), then stopped dead and held: the drawn glass behind the finger's
+ * own angle at the frame's time (ms, and the most it is past it), how far ahead of the glass itself it is drawn
+ * (degrees, at most), and past the stop.
+ */
+function drawnTurn(src, dps, o) {
+  var w = dps * RAD, r0 = 120, T0 = 0.15, dur = T0 + Math.min(170, dps * 0.6) * RAD / w;
+  var ang = function (t) { return t > T0 ? w * (Math.min(t, dur) - T0) : 0; };
+  var at = function (t) { var rr = r0 + 20 * Math.min(1, t / 0.08), a = -Math.PI / 2 + ang(t); return { x: 195 + rr * Math.cos(a), y: 420 + rr * Math.sin(a) }; };
+  var rs = fingers(src, o, function (rig, ph) {
+    var r = R.finger(rig, { dur: dur, at: at, hold: 0.5, phase: ph, up: false });
+    var m = r.frames.filter(function (f) { return f.ts >= dur - 0.12 && f.ts <= dur - 0.01; });
+    var late = m.map(function (f) { return (ang(f.ts) - f.sth) / w * 1000; });
+    var past = r.frames.map(function (f) { return (f.sth - ang(f.ts)) * DEG; });
+    var lead = r.frames.map(function (f) { return Math.abs(f.sth - f.angle) * DEG; });
+    return { ms: mean(late), past: max(past), lead: max(lead), mid: mean(m.map(function (f) { return (f.sth - f.angle) * DEG; })), rest: Math.abs(r.frames[r.frames.length - 1].sth - ang(dur)) * DEG };
+  });
+  return { ms: mean(rs.map(function (r) { return r.ms; })), past: max(rs.map(function (r) { return r.past; })), lead: max(rs.map(function (r) { return r.lead; })),
+           mid: mean(rs.map(function (r) { return r.mid; })), rest: max(rs.map(function (r) { return r.rest; })) };
+}
+/**
+ * Let go while it moves, and caught again: `kind` 'throw' (carried up at 600 px/s for 0.2 s and let go: it flies, falls
+ * and comes home; caught in the air 0.1 s later in 'catch'), 'flick' (turned at 4 rad/s and let go: it spins on). What
+ * the glass is drawn ahead of the glass itself by (px, or rad) from the letting go on: what it was as it was let go
+ * (ahead), the most it changed from one frame to the next as a share of that (step), how often it grew (grew), what
+ * is left of it at the end (left); the drawn glass's first step after it was let go as a share of its last step while
+ * held (first); the page's transforms at the end (ends).
+ */
+function rejoin(src, kind, o) {
+  var rs = fingers(src, o, function (rig, ph) {
+    var turn = kind === 'flick', T0 = turn ? 9 / 60 : 0.1, dur = T0 + (turn ? 16 : 12) / 60, w = 4, v = 600;
+    var at = turn ? function (t) { var rr = 120 + 20 * Math.min(1, t / 0.08), a = -Math.PI / 2 + (t > T0 ? w * (t - T0) : 0); return { x: 195 + rr * Math.cos(a), y: 420 + rr * Math.sin(a) }; }
+                  : function (t) { return { x: 195, y: 420 - Math.max(0, t - T0) * v }; };
+    var r = R.finger(rig, { dur: dur, at: at, phase: ph });
+    var n0 = rig.frameLog.length, i, t1 = rig.clock, hold = r.frames;
+    for (i = 1; i <= 6; i++) rig.frame(t1 + i * R.FRAME_MS);
+    if (kind === 'catch') { var b = rig.body; rig.pointer('pointerdown', t1 + 6 * R.FRAME_MS + 3, 195 + b.px, 420 + b.py); }
+    for (i = 7; i <= 150; i++) rig.frame(t1 + i * R.FRAME_MS);
+    if (kind === 'catch') rig.pointer('pointerup', t1 + 150 * R.FRAME_MS + 3, 195 + rig.body.px, 420 + rig.body.py);
+    for (i = 151; i <= 260; i++) rig.frame(t1 + i * R.FRAME_MS);
+    var key = turn ? 'ot' : 'oy', pos = turn ? 'sth' : 'sy', last = hold[hold.length - 1], after = rig.frameLog.slice(n0);
+    var ahead = last[key], step = 0, grew = 0, prev = ahead, k;
+    for (k = 0; k < after.length; k++) {
+      if (Math.abs(after[k][key] - prev) > step) step = Math.abs(after[k][key] - prev);
+      if (Math.abs(after[k][key]) > Math.abs(prev) + 1e-9) grew++;
+      prev = after[k][key];
+    }
+    var held = last[pos] - hold[hold.length - 2][pos], first = after[0][pos] - last[pos], end = after[after.length - 1];
+    return { ahead: Math.abs(ahead), step: step / Math.abs(ahead), grew: grew, left: Math.abs(end.ox) + Math.abs(end.oy) + Math.abs(end.ot), first: first / held, end: end.transform,
+             most: max(rig.frameLog.map(function (f) { return Math.abs(f.ox) + Math.abs(f.oy) + Math.abs(f.ot); })) };
+  });
+  return { ahead: mean(rs.map(function (r) { return r.ahead; })), step: max(rs.map(function (r) { return r.step; })), grew: max(rs.map(function (r) { return r.grew; })), left: max(rs.map(function (r) { return r.left; })),
+           first: Math.min.apply(null, rs.map(function (r) { return r.first; })), ends: rs.map(function (r) { return r.end; }), most: max(rs.map(function (r) { return r.most; })) };
+}
+/** Everything the glass itself did, and all the sand was handed, in one string: carried, carried fast, turned, flicked, thrown and caught. */
+function bodyTrace(src, o) {
+  var out = [];
+  function keep(rig) {
+    rig.steps.forEach(function (q) { out.push([q.px, q.py, q.bax, q.bay, q.angle, q.w, q.al, q.fx, q.fy, q.ax, q.ay, q.kx, q.ky, q.tilt].join(',')); });
+    out.push(rig.ctx.rot + ' ' + rig.body.mode + ' ' + rig.hits.length + ' ' + rig.swaps);
+  }
+  var rig = R.make(Object.assign({ appSrc: src.app, motionSrc: src.motion }, o || {}));
+  rig.acc = 4;
+  R.finger(rig, { dur: 0.6, hold: 0.3, phase: 7, at: function (t) { return { x: 195 + 40 * Math.sin(6 * t), y: 420 - Math.max(0, Math.min(t - 0.1, 0.5)) * 300 }; } });
+  for (var i = 1; i <= 120; i++) rig.frame(rig.clock + i * R.FRAME_MS);
+  keep(rig);
+  ['throw', 'catch', 'flick'].forEach(function (kind) {
+    var rg = R.make(Object.assign({ appSrc: src.app, motionSrc: src.motion }, o || {})), turn = kind === 'flick', T0 = turn ? 9 / 60 : 0.1, dur = T0 + (turn ? 16 : 12) / 60;
+    rg.acc = 4;
+    var at = turn ? function (t) { var rr = 120 + 20 * Math.min(1, t / 0.08), a = -Math.PI / 2 + (t > T0 ? 4 * (t - T0) : 0); return { x: 195 + rr * Math.cos(a), y: 420 + rr * Math.sin(a) }; }
+                  : function (t) { return { x: 195, y: 420 - Math.max(0, t - T0) * 600 }; };
+    R.finger(rg, { dur: dur, at: at, phase: 7 });
+    var t1 = rg.clock, k;
+    for (k = 1; k <= 12; k++) rg.frame(t1 + k * R.FRAME_MS);
+    if (kind === 'catch') rg.pointer('pointerdown', t1 + 12 * R.FRAME_MS + 3, 195 + rg.body.px, 420 + rg.body.py);
+    for (k = 13; k <= 200; k++) rg.frame(t1 + k * R.FRAME_MS);
+    keep(rg);
+  });
+  return out.join('\n');
+}
+
 /* ---- F. what must stay --------------------------------------------------------------------- */
 /** The lean for a phone leaving the upright slowly (5 degrees a second, from rest, to 10 degrees). */
 function leanIn(src, o) {
@@ -426,6 +543,7 @@ function measure(src, o) {
     drag300: drag(src, 300, o), drag1000: drag(src, 1000, o), carry: carry(src, 190, 350, o), carrySlow: carry(src, 120, 800, o), resting: restingFinger(src, o),
     turn180: turnByFinger(src, 180, o), turnTo: turnTo(src, 300, o), flick: flick(src, R.EVENT_MS, 0, 16, o), flickLate: flick(src, 40, 50, 16, o),
     nudge: nudge(src, 3.5, R.EVENT_MS, 0, o), nudgeLate: nudge(src, 3.5, 40, 50, o),
+    drawn300: drawnDrag(src, 300, o), drawn1000: drawnDrag(src, 1000, o), drawnCarry: drawnCarry(src, 190, 350, o), drawnTurn45: drawnTurn(src, 45, o), drawnTurn180: drawnTurn(src, 180, o), drawnTurn720: drawnTurn(src, 720, o),
     leanIn: leanIn(src, o), over: turnOver(src, o), flat: flat(src, o), off: switchedOff(src, o),
     restHand: rest(src, function (t, q) { Streams.sample('still', t, q); }, 10, o), restLeaned: rest(src, restingPhone(10, 0, 0), 10, o), restPalm: rest(src, restingPhone(10, 0, 0, 0, 35), 10, o),
     restTable: rest(src, function (t, q) { Streams.sample('setDownFlat', t + 2, q); }, 8, o), restTremor: rest(src, restingPhone(10, 0.02, 0.15), 10, o), restTremor3: rest(src, restingPhone(10, 0, 0.3), 10, o),
@@ -463,6 +581,13 @@ function table(m) {
     L.push('E  flicked at 4 rad/s, ' + c[0] + ' held at ' + f2(c[1].lo) + ' to ' + f2(c[1].hi) + ' of the finger\'s pace over its last 0.15 s, let go at ' + f2(c[1].outLo) + ' to ' + f2(c[1].outHi) + ' of it' + (c[1].free ? ', spinning on' : ', NOT spinning on'));
   });
   L.push('E  nudged 3.5 deg in 0.1 s:    the glass ' + f2(m.nudge.most) + ' deg at most, ' + m.nudge.turns + ' turns; its events 40 ms apart and late: ' + f2(m.nudgeLate.most) + ' deg at most, ' + m.nudgeLate.turns + ' turns');
+  [['300 px/s: ', m.drawn300], ['1000 px/s:', m.drawn1000]].forEach(function (c) {
+    L.push('E  DRAWN, carried at ' + c[0] + '     ' + f2(c[1].px) + ' px behind the finger (' + f1(c[1].ms) + ' ms; ' + f1(c[1].worst) + ' px at the worst), ' + f1(c[1].lead) + ' px ahead of the glass itself, past a dead stop by ' + f1(c[1].over) + ' px');
+  });
+  L.push('E  DRAWN, 190 px in 350 ms:     never more than ' + f1(m.drawnCarry.off) + ' px from the finger, past its stop by ' + f1(m.drawnCarry.over) + ' px, ' + f1(m.drawnCarry.lead) + ' px ahead of the glass at most');
+  [['45 deg/s: ', m.drawnTurn45], ['180 deg/s:', m.drawnTurn180], ['720 deg/s:', m.drawnTurn720]].forEach(function (c) {
+    L.push('E  DRAWN, turned at ' + c[0] + '      ' + f1(c[1].ms) + ' ms behind the finger, past it by ' + f2(c[1].past) + ' deg at most, ' + f2(c[1].mid) + ' deg ahead of the glass itself (' + f2(c[1].lead) + ' at most)');
+  });
   L.push('F  leaving the upright at 5 deg/s: lean ' + f2(m.leanIn.at1) + ' at 1 deg, ' + f2(m.leanIn.at17) + ' at 1.7, ' + f2(m.leanIn.at3) + ' at 3, ' + f2(m.leanIn.at4) + ' at 4, ' + f2(m.leanIn.at52) + ' at 5.4, ' + f2(m.leanIn.at8) + ' at 8; largest step ' + f3(m.leanIn.jump) + ' deg, back ' + f3(m.leanIn.back));
   L.push('F  turned over:                swapped ' + f1(m.over.held) + ' ms after the lean passed 100 deg; a 120 ms glitch swapped ' + m.over.glitchSwaps);
   L.push('F  laid flat:                  lean ' + f2(m.flat.held) + ' held, ' + f2(m.flat.flat) + ' flat, ' + f2(m.flat.again) + ' picked up, its largest step on the way ' + f2(m.flat.jump) + ' deg');
@@ -569,6 +694,36 @@ function suite(src) {
     'E: turned by a bulb, likewise: 63 ms behind a finger turning it at 180 degrees a second, 34 degrees from it at most turned 90 degrees in 300 ms, never past its stop; flicked at 4 rad/s it is let go at the finger\'s pace and spins on; a nudge of 3.5 degrees is no turn',
     f1(tf.ms) + ' ms (worst ' + f1(tf.msMax) + '); 90 degrees: ' + f2(tt.off) + ' deg from the finger at most, ' + f2(tt.over) + ' past its stop; the flick let go at ' + f2(fk.outLo) + ' to ' + f2(fk.outHi) + ' of the finger\'s pace; the nudge ' + f2(ng.most) + ' deg at most, ' + ng.turns + ' turns');
 
+  /* ---- E: the glass as it is drawn ---- */
+  var undrawn = { app: patched(src.app, 'var mode = reduceMotion || catching ? 0 : (held ? 1 : (rot === \'held\' ? 2 : 0));', 'var mode = 0;', 'the glass drawn where it is'), motion: src.motion };
+  var unbounded = { app: patched(src.app, 'if (lt > SHOW.turn) lt = SHOW.turn; else if (lt < -SHOW.turn) lt = -SHOW.turn;', '', 'the turn drawn as far ahead as the finger is'), motion: src.motion };
+  var snapped = { app: patched(src.app, 'show.rx = show.ox - lx; show.ry = show.oy - ly; show.rt = show.ot - lt;', 'show.rx = show.ry = show.rt = 0;', 'the drawn glass let go with a step'), motion: src.motion };
+  var fedBack = { app: patched(src.app, '    show.ot = lt + show.rt; show.th = sim.angle + show.ot;', '    show.ot = lt + show.rt; show.th = sim.angle + show.ot; if (mode === 1) body.px = show.px;', 'the drawn glass taken for the glass'), motion: src.motion };
+  var dd3 = drawnDrag(src, 300), dd10 = drawnDrag(src, 1000), dc = drawnCarry(src, 190, 350), dcs = drawnCarry(src, 120, 800), ud3 = drawnDrag(undrawn, 300), udc = drawnCarry(undrawn, 190, 350);
+  report(Math.abs(dd3.px) <= 1 && dd3.worst <= 2 && Math.abs(dd10.px) <= 3 && dd10.worst <= 9 && dc.off <= 9 && dc.over <= 2 && dcs.off <= 2 && dcs.over <= 1 && dd3.over <= 300 / 60 * 1.1 && dd10.over <= 1000 / 60 * 1.1 &&
+    dc.rest === 0 && ud3.px > 14 && udc.off > 50,
+    'E: the glass is DRAWN where the finger is: carried at 300 px/s within 1 px of it at the frame\'s own time, at 1000 px/s within 3 (9 at the worst), in a carry of 190 px in 350 ms never more than 9 px from it and 2 past its stop (120 px in 800 ms: 2 and 1), and a finger stopped dead leaves it past the stop by one event\'s travel at most, for a moment; drawn where the glass is (control) it is 16 px and 56 px behind',
+    '300: ' + f2(dd3.px) + ' px (' + f1(dd3.ms) + ' ms; ' + f1(dd3.worst) + ' at the worst), drawn ' + f1(dd3.lead) + ' px ahead of the glass, past a dead stop ' + f1(dd3.over) + ' px; 1000: ' + f2(dd10.px) + ' px (' + f1(dd10.ms) + ' ms; ' + f1(dd10.worst) +
+    '), ' + f1(dd10.lead) + ' ahead, past a dead stop ' + f1(dd10.over) + '; the carry: ' + f1(dc.off) + ' px from the finger at most, ' + f1(dc.over) + ' past its stop, ' + f1(dc.lead) + ' ahead of the glass at most; slow: ' + f1(dcs.off) + ' and ' + f1(dcs.over) +
+    '; control ' + f1(ud3.px) + ' px and ' + f1(udc.off) + ' px');
+  var dt180 = drawnTurn(src, 180), dt45 = drawnTurn(src, 45), dt720 = drawnTurn(src, 720), ut180 = drawnTurn(undrawn, 180), ub720 = drawnTurn(unbounded, 720), LEADMAX = 0.21 * DEG;
+  report(Math.abs(dt180.ms) <= 3 && dt180.past <= 180 / 60 * 1.1 && dt180.lead <= LEADMAX + 0.01 && Math.abs(dt45.ms) <= 3 && dt45.past <= 45 / 60 * 1.1 && dt45.lead <= 4 && dt720.lead <= LEADMAX + 0.01 && dt720.past <= 720 / 60 * 1.1 && dt720.ms > 30 &&
+    dt180.rest < 0.2 && dt720.rest < 0.2 && ut180.ms > 50 && ub720.lead > 30,           // (at rest: where the finger is, to the third of a pixel it is read to)
+    'E: ... and turned where the finger turns it: at 45 and at 180 degrees a second within 3 ms of the finger, never past it but by one event\'s turn at a dead stop, and drawn ahead of the glass itself, whose sand it shows, by 12 degrees at most: the whole of the finger\'s lead at 45 and at 180 (3 and 11.8 degrees), 12 of its 47 degrees at 720, where it is 45 ms behind the finger; drawn where the glass is (control) 63 ms behind, and with no bound (control) 47 degrees ahead',
+    '45: ' + f1(dt45.ms) + ' ms behind the finger, ' + f2(dt45.past) + ' deg past it at most, ' + f2(dt45.mid) + ' deg ahead of the glass (' + f2(dt45.lead) + ' at most); 180: ' + f1(dt180.ms) + ' ms, ' + f2(dt180.past) + ' past, ' + f2(dt180.mid) +
+    ' ahead (' + f2(dt180.lead) + '); 720: ' + f1(dt720.ms) + ' ms, ' + f2(dt720.past) + ' past, ' + f2(dt720.mid) + ' ahead (' + f2(dt720.lead) + '); control ' + f1(ut180.ms) + ' ms; no bound ' + f2(ub720.lead) + ' deg');
+  var rj = { thrown: rejoin(src, 'throw'), caught: rejoin(src, 'catch'), flicked: rejoin(src, 'flick') }, rsn = rejoin(snapped, 'throw'), rsf = rejoin(snapped, 'flick');
+  // (made up from a standing start, critically damped over SHOW.tau: at most 1 / e of it in tau, 0.11 of it in a frame)
+  var smooth = Object.keys(rj).every(function (k) { var r = rj[k]; return r.ahead > 0 && r.step <= 0.125 && r.grew === 0 && r.left === 0 && r.first >= 0.6 && r.first <= 1.05; });
+  report(smooth && rj.thrown.ends.concat(rj.flicked.ends).every(function (e) { return e === '|'; }) && rsn.step > 0.9 && rsf.step > 0.9 && rsf.first < 0.5,
+    'E: let go while it is carried or turned (thrown, flicked, or caught again in the air) the drawn glass rejoins the glass with no step: what it is drawn ahead by is never more, changes by an eighth of itself a frame at most, and is gone to the last digit (at home the page\'s transforms are empty again); its first step after the letting go is 0.6 to 1 of its last one before, never back; let go with a step (control) it loses all of it in one frame',
+    Object.keys(rj).map(function (k) { var r = rj[k]; return k + ': ' + (k === 'flicked' ? f2(r.ahead * DEG) + ' deg' : f1(r.ahead) + ' px') + ' ahead as it was let go, ' + f3(r.step) + ' of it a frame at most, first step ' + f2(r.first) + ' of the last'; }).join('; ') +
+    '; control: ' + f2(rsn.step) + ' of it in one frame (thrown), the flick\'s first step ' + f2(rsf.first) + ' of its last');
+  var trace = bodyTrace(src), plain = bodyTrace(undrawn), leak = bodyTrace(fedBack), calm = rejoin(src, 'throw', { reduced: true }), calmDrag = drawnDrag(src, 300, { reduced: true });
+  report(trace === plain && trace !== leak && trace.length > 100000 && Math.abs(calmDrag.lead) < 0.006 && calm.most === 0,
+    'E: the glass itself is what it was: carried, thrown, caught and flicked, its place, speed and turn at every step and all the sand is handed (real.feel, setMotion, setCarry, the lean) are the same to the last digit as with the glass drawn where it is; a copy in which the drawn place is taken for the glass\'s (control) differs; and with Reduce Motion nothing is drawn ahead',
+    trace.split('\n').length + ' steps the same; the control differs from step ' + (function () { var a = trace.split('\n'), b = leak.split('\n'), i = 0; while (i < a.length && a[i] === b[i]) i++; return i; })() + '; Reduce Motion: drawn ' + f2(calmDrag.lead) + ' px ahead');
+
   /* ---- F ---- */
   var li = leanIn(src), lh = leanIn(hardZone);
   report(li.standing && li.at1 === 0 && li.at17 < 0.05 && li.at3 > 1.0 && li.at3 < 2.0 && Math.abs(li.at52 - 5.1) < 0.35 && Math.abs(li.at8 - 7.8) < 0.3 && li.jump <= 0.09 && li.back <= 0.01 && Math.abs(li.end - 10) < 0.01 &&
@@ -587,10 +742,10 @@ function suite(src) {
     'F: with Reduce Motion the lean is eased as it always was (100 ms behind a turning phone), and a jolt is felt at half its size', 'turned 20 degrees in 250 ms: half way ' + f1(rr.t50) + ' ms after the phone, nine tenths ' + f1(rr.t90) +
     '; at 90 degrees a second ' + f1(rramp.ms) + ' ms behind; a jolt of 1 g felt as ' + f2(rj.full) + ' g (' + f2(j.full) + ' without)');
   // frame()'s own order of the calls, and a copy with two of them the other way round
-  var WANT = 'handlePour stepGravity stepBody stepLean composeField sim.step real.submit', order = R.frameOrder(src.app).join(' ');
+  var WANT = 'handlePour stepGravity stepBody stepLean composeField sim.step real.submit applyBody', order = R.frameOrder(src.app).join(' ');
   var swappedOrder = R.frameOrder(patched(src.app, '        stepLean(left);\n        composeField(tS);\n', '        composeField(tS);\n        stepLean(left);\n', 'the field composed before the lean')).join(' ');
   report(order === WANT && swappedOrder !== WANT,
-    'F: app.js frame() calls the path in the order this suite plays it (the heading and the frame\'s leans, then for each step the glass as a body, its lean, the field, the step); a copy that composes the field before the lean (control) is told apart', order);
+    'F: app.js frame() calls the path in the order this suite plays it (the heading and the frame\'s leans, then for each step the glass as a body, its lean, the field, the step; then the glass as it is drawn); a copy that composes the field before the lean (control) is told apart', order);
 
   /* ---- G ---- */
   var STATES = [
