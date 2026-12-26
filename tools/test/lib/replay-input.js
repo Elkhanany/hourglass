@@ -111,12 +111,14 @@ function make(o) {
   // the engine: the real Sim's numbers, and a record of what it is handed
   var cpu = new H.P.Sim({ scale: 1.08, seed: 4242 });
   cpu.reset(Math.round(cpu.maxTotal * 0.5));
-  var rig = { env: env, win: win, steps: [], frames: 0, swaps: 0, hits: [], lastFrame: -1, acc: 0 };
+  // frameLog: one record a frame { now, woke: wakeAll was called in it, sees: the tilt it was called with (NaN: none),
+  // from: the tilt as the frame began, tilts: that of each of its steps, asked: the latest time the motion was asked for }
+  var rig = { env: env, win: win, steps: [], frames: 0, swaps: 0, hits: [], lastFrame: -1, acc: 0, frameLog: [] };
   var cur = null;
   var sim = {
     G: cpu.G, geo: cpu.geo, capacity: cpu.capacity, total: cpu.total, nTop: cpu.nTop, nBottom: cpu.nBottom,
-    angle: 0, tilt: 0, flipping: false, wakes: 0,
-    wakeAll: function () { sim.wakes++; },
+    angle: 0, tilt: 0, flipping: false, wakes: 0, wokeAt: NaN,
+    wakeAll: function () { sim.wakes++; sim.wokeAt = sim.tilt; },                 // (wokeAt: the tilt the engine sees as it is woken)
     inertiaZ: function () { return cpu.inertiaZ(); },
     impact: function (nx, ny, v) { rig.hits.push({ t: env.t, nx: nx, ny: ny, v: v }); return 0; },
     flick: function () { return 0; },
@@ -167,6 +169,10 @@ function make(o) {
   win.lamNow = o.lam === undefined ? 0.08 : o.lam;
   rig.ctx = win; rig.sim = sim; rig.motion = win.motion; rig.body = win.body; rig.grav = win.grav;
   rig.legacy = typeof win.stepLean !== 'function';   // an app.js from before the lean was stepped (the measurements "before")
+  // the latest time the phone's turn and its felt acceleration are asked for (a frame may not use what is later than its own time)
+  var asked = -Infinity, turning = win.motion.turning, sample = win.motion.sample;
+  if (turning) win.motion.turning = function (t, ahead, out) { if (t + ahead > asked) asked = t + ahead; return turning.call(this, t, ahead, out); };
+  win.motion.sample = function (t, out) { if (t > asked) asked = t; return sample.call(this, t, out); };
 
   function fire(map, type, ev) {
     var a = (map[type] || []).slice();
@@ -216,6 +222,9 @@ function make(o) {
     var dtMs = rig.lastFrame < 0 ? FRAME_MS : now - rig.lastFrame;
     rig.lastFrame = now; rig.frames++;
     if (dtMs <= 0) return;
+    var fl = { now: now, from: sim.tilt, woke: false, sees: NaN, tilts: [], asked: -Infinity, stamps: [] }, wakes0 = sim.wakes;
+    asked = -Infinity;
+    rig.frameLog.push(fl);
     if (rig.legacy && win.grav.on) {
       win.grav.target = win.gravTarget(win.motion, win.grav.target, win.grav.base);
       win.grav.seen = win.motion.seenOrient;
@@ -232,6 +241,7 @@ function make(o) {
       if (!rig.legacy) win.stepLean(left);
       win.composeField(tS);
       sim.step();
+      fl.tilts.push(sim.tilt); fl.stamps.push(tS, cur.feltAt === undefined ? tS : cur.feltAt);
       cur.tilt = sim.tilt; cur.angle = sim.angle; cur.px = win.body.px; cur.py = win.body.py;
       cur.bax = win.body.ax; cur.bay = win.body.ay; cur.base = win.grav.base;
       rig.steps.push(cur);
@@ -239,6 +249,7 @@ function make(o) {
       rig.acc -= STEP_MS; n++;
     }
     if (n === MAX_STEPS) rig.acc = 0;
+    fl.woke = sim.wakes > wakes0; fl.sees = fl.woke ? sim.wokeAt : NaN; fl.asked = asked; fl.end = sim.tilt;
   };
   return rig;
 }
@@ -317,6 +328,36 @@ function phone(rig, o) {
     var s = rig.steps[i], t = (s.t - t0) / 1000 - pre;
     s.ts = t; s.nows = (s.now - t0) / 1000 - pre; s.tg = s.nows - s.left * STEP_MS / 1000;
     if (t >= 0) out.push(s);
+  }
+  return { steps: out, rig: rig };
+}
+
+/**
+ * Play a phone's whole state to a rig, as lib/replay-streams.js gives it: fn(t s, s) fills s with { ax, ay, az (g,
+ * device axes), beta, gamma (deg), ra, rb, rg (deg/s about z, x, y) }; both events 60 a second for dur s, the frames
+ * 60 a second. Returns the steps (ts, nows, tg as phone's, counted from the start).
+ */
+function stream(rig, fn, dur, o) {
+  o = o || {};
+  var t0 = rig.clock || 0, phase = o.phase === undefined ? 3 : o.phase, nFrames = Math.round(dur * 60), first = rig.steps.length, s = {};
+  var nextEv = t0 + phase;
+  for (var fr = 0; fr < nFrames; fr++) {
+    var now = t0 + (fr + 1) * FRAME_MS;
+    while (nextEv <= now + 1e-9) {
+      s.ax = s.ay = s.az = 0; s.beta = 72; s.gamma = 0; s.ra = s.rb = s.rg = 0;
+      fn((nextEv - t0) / 1000, s);
+      rig.orient(nextEv, s.beta, s.gamma);
+      rig.motionEvent(nextEv, { ax: s.ax, ay: s.ay, az: s.az, beta: s.beta, gamma: s.gamma, rate: [s.rb, s.rg, s.ra] }, o.conv);
+      nextEv += EVENT_MS;
+    }
+    rig.frame(now);
+  }
+  rig.clock = t0 + nFrames * FRAME_MS;
+  var out = [];
+  for (var i = first; i < rig.steps.length; i++) {
+    var q = rig.steps[i];
+    q.ts = (q.t - t0) / 1000; q.nows = (q.now - t0) / 1000; q.tg = q.nows - q.left * STEP_MS / 1000;
+    out.push(q);
   }
   return { steps: out, rig: rig };
 }
@@ -423,7 +464,7 @@ function spread(steps, got, t0, t1) {
 }
 
 module.exports = {
-  make: make, phone: phone, finger: finger, pose: pose, slices: slices, between: between, frameOrder: frameOrder,
+  make: make, phone: phone, stream: stream, finger: finger, pose: pose, slices: slices, between: between, frameOrder: frameOrder,
   delay: delay, reach: reach, spread: spread, rng: rng, gauss: gauss, wrapPi: wrapPi,
   STEP_MS: STEP_MS, FRAME_MS: FRAME_MS, EVENT_MS: EVENT_MS, RAD: RAD
 };

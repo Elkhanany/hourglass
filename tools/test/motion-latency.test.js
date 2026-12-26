@@ -38,6 +38,17 @@
  *      ms past 100 degrees and not for a 120 ms glitch, Reduce Motion follows
  *      as gently as it did (100 ms), and frame() calls the path in its order
  *
+ *   G  what Real sand's power modes are told: it wakes, and goes to full
+ *      power, in the frame its lean changes by 0.15 degrees within 50 ms, the
+ *      turn rate it is handed reaches 0.5 rad/s or changes at 5 rad/s2, or the
+ *      felt acceleration reaches 0.05 g (realsand/modes.mjs). So a phone held
+ *      still in a hand, on a palm or lying on a table (the replay streams'
+ *      phone at rest and set down) must stay well under each, also with
+ *      0.02 degrees of noise and a tremor on it, while a phone gently handled
+ *      passes them; the sand is woken in every frame in which its lean
+ *      changes, with that frame's lean; and nothing of the motion is asked
+ *      for at a time past the frame's own
+ *
  * The controls: copies of app.js and motion.js with one thing put back as it
  * was or left out (the lean eased over 100 ms whatever the phone does; the
  * readings read 17 ms behind; every tremor taken for a turn; the zone about
@@ -300,6 +311,48 @@ function nudge(src, deg, every, late, o) {
   return { most: max(rs.map(function (r) { return r.most; })), turns: rs.filter(function (r) { return r.turn; }).length, end: mean(rs.map(function (r) { return r.end; })) };
 }
 
+/* ---- G. what Real sand's power modes are told ------------------------------------------- */
+// realsand/modes.mjs wakes a sleeping glass, and goes to full power for 2 s, in the frame that the lean it is woken
+// with has changed by LEAN deg within MS ms, the turn rate handed to setMotion reaches W rad/s or changes at ALPHA
+// rad/s2, or the felt acceleration reaches FELT g
+var ENGINE = { LEAN: 0.15, MS: 50, W: 0.5, ALPHA: 5, FELT: 0.05 };
+/** The replay streams' phone at rest, turned `deg` in its own plane, with `noise` degrees rms on what it reads and a tremor of `tremor` degrees at f Hz. */
+function restingPhone(deg, noise, tremor, f, pitch) {
+  var r = R.rng(5), hz = f || 9.3;
+  return function (t, s) {
+    Streams.sample('still', t, s);
+    if (pitch !== undefined) s.beta += pitch - 72;                       // (on a palm it lies at 35 degrees)
+    var b = s.beta * RAD, g = s.gamma * RAD, dx = Math.cos(b) * Math.sin(g), ny = Math.sin(b), dz = -Math.cos(b) * Math.cos(g);
+    var a = deg * RAD + tremor * RAD * Math.sin(TAU * hz * t + 1), c = Math.cos(a), sn = Math.sin(a);
+    var x = dx * c + ny * sn, y = ny * c - dx * sn;                      // "down" on the screen (x right, y down) turned by a
+    s.beta = Math.asin(y) / RAD + noise * R.gauss(r); s.gamma = Math.atan2(x, -dz) / RAD + noise * R.gauss(r);
+    s.ra = -tremor * TAU * hz * Math.cos(TAU * hz * t + 1);              // the tremor's own rate about the screen's normal, deg/s
+  };
+}
+/**
+ * A state played for `dur` s, the first 2 s left out: the most the lean changed within ENGINE.MS, the largest turn
+ * rate and rate of its change handed to the sand, the largest felt acceleration; and of every frame, whether the sand
+ * was woken when its lean changed, with which lean, and how late the latest time was that the motion was asked for.
+ */
+function rest(src, fn, dur, o) {
+  var rig = R.make(Object.assign({ appSrc: src.app, motionSrc: src.motion, tilt: true }, o || {}));
+  rig.acc = 4;
+  var st = R.stream(rig, fn, dur).steps.filter(function (q) { return q.ts >= 2; }), lean = 0, w = 0, al = 0, felt = 0, i, j, d;
+  for (i = 0; i < st.length; i++) {
+    for (j = i + 1; j < st.length && st[j].t - st[i].t <= ENGINE.MS + 1e-6; j++) { d = Math.abs(R.wrapPi(st[j].tilt - st[i].tilt)); if (d > lean) lean = d; }
+    if (Math.abs(st[i].w) > w) w = Math.abs(st[i].w);
+    if (Math.abs(st[i].al) > al) al = Math.abs(st[i].al);
+    d = Math.sqrt(st[i].fx * st[i].fx + st[i].fy * st[i].fy); if (d > felt) felt = d;
+  }
+  var unwoken = 0, stale = 0, changed = 0, late = -Infinity;
+  rig.frameLog.forEach(function (f) {
+    var moved = f.end !== f.from || f.tilts.some(function (x) { return x !== f.from; });
+    if (moved) { changed++; if (!f.woke) unwoken++; else if (f.sees !== f.end) stale++; }
+    late = Math.max(late, f.asked - f.now, Math.max.apply(null, f.stamps.concat([-Infinity])) - f.now);
+  });
+  return { lean: lean * DEG, w: w, al: al, felt: felt, changed: changed, unwoken: unwoken, stale: stale, late: late, flat: rig.motion.flat };
+}
+
 /* ---- F. what must stay --------------------------------------------------------------------- */
 /** The lean for a phone leaving the upright slowly (5 degrees a second, from rest, to 10 degrees). */
 function leanIn(src, o) {
@@ -373,7 +426,10 @@ function measure(src, o) {
     drag300: drag(src, 300, o), drag1000: drag(src, 1000, o), carry: carry(src, 190, 350, o), carrySlow: carry(src, 120, 800, o), resting: restingFinger(src, o),
     turn180: turnByFinger(src, 180, o), turnTo: turnTo(src, 300, o), flick: flick(src, R.EVENT_MS, 0, 16, o), flickLate: flick(src, 40, 50, 16, o),
     nudge: nudge(src, 3.5, R.EVENT_MS, 0, o), nudgeLate: nudge(src, 3.5, 40, 50, o),
-    leanIn: leanIn(src, o), over: turnOver(src, o), flat: flat(src, o), off: switchedOff(src, o)
+    leanIn: leanIn(src, o), over: turnOver(src, o), flat: flat(src, o), off: switchedOff(src, o),
+    restHand: rest(src, function (t, q) { Streams.sample('still', t, q); }, 10, o), restLeaned: rest(src, restingPhone(10, 0, 0), 10, o), restPalm: rest(src, restingPhone(10, 0, 0, 0, 35), 10, o),
+    restTable: rest(src, function (t, q) { Streams.sample('setDownFlat', t + 2, q); }, 8, o), restTremor: rest(src, restingPhone(10, 0.02, 0.15), 10, o), restTremor3: rest(src, restingPhone(10, 0, 0.3), 10, o),
+    restGentle: rest(src, function (t, q) { Streams.sample('gentle', t, q); }, 12, o)
   };
 }
 
@@ -411,6 +467,10 @@ function table(m) {
   L.push('F  turned over:                swapped ' + f1(m.over.held) + ' ms after the lean passed 100 deg; a 120 ms glitch swapped ' + m.over.glitchSwaps);
   L.push('F  laid flat:                  lean ' + f2(m.flat.held) + ' held, ' + f2(m.flat.flat) + ' flat, ' + f2(m.flat.again) + ' picked up, its largest step on the way ' + f2(m.flat.jump) + ' deg');
   L.push('F  Real motion switched off:   half way upright after ' + f1(m.off.t50) + ' ms, nine tenths after ' + f1(m.off.t90));
+  [['in the hand:              ', m.restHand], ['leaned 10 deg:            ', m.restLeaned], ['on a palm:                ', m.restPalm], ['on a table:               ', m.restTable],
+   ['noise, tremor 0.15 deg:   ', m.restTremor], ['tremor 0.3 deg:           ', m.restTremor3], ['gently handled:           ', m.restGentle]].forEach(function (c) {
+    L.push('G  ' + c[0] + ' the lean changes by ' + f3(c[1].lean) + ' deg in 50 ms at most (Real sand wakes at 0.15), the turn rate ' + f3(c[1].w) + ' rad/s (0.5), its change ' + f2(c[1].al) + ' rad/s2 (5), felt ' + f3(c[1].felt) + ' g (0.05)');
+  });
   return L;
 }
 
@@ -532,6 +592,37 @@ function suite(src) {
   report(order === WANT && swappedOrder !== WANT,
     'F: app.js frame() calls the path in the order this suite plays it (the heading and the frame\'s leans, then for each step the glass as a body, its lean, the field, the step); a copy that composes the field before the lean (control) is told apart', order);
 
+  /* ---- G ---- */
+  var STATES = [
+    ['in the hand', function (t, q) { Streams.sample('still', t, q); }, 10],
+    ['in the hand, leaned 10 degrees', restingPhone(10, 0, 0), 10],
+    ['leaned 3 degrees', restingPhone(3, 0, 0), 10],
+    ['on a palm (35 degrees from flat)', restingPhone(10, 0, 0, 0, 35), 10],
+    ['laid on a table', function (t, q) { Streams.sample('setDownFlat', t + 2, q); }, 8]
+  ];
+  var quiet = STATES.map(function (c) { return rest(src, c[1], c[2]); });
+  function told(r) { return f3(r.lean) + ' deg in 50 ms, ' + f3(r.w) + ' rad/s, ' + f2(r.al) + ' rad/s2, ' + f3(r.felt) + ' g'; }
+  var mostLean = max(quiet.map(function (r) { return r.lean; })), mostW = max(quiet.map(function (r) { return r.w; })), mostAl = max(quiet.map(function (r) { return r.al; })), mostFelt = max(quiet.map(function (r) { return r.felt; }));
+  report(mostLean <= ENGINE.LEAN / 2 && mostW <= ENGINE.W / 10 && mostAl <= ENGINE.ALPHA / 10 && mostFelt === 0 && quiet[0].lean === 0 && quiet[4].lean === 0 && quiet[4].flat,
+    'G: the replay streams\' phone at rest (in the hand, leaned 10 and 3 degrees, on a palm, laid on a table) tells Real sand nothing that wakes it: the lean changes by under half of 0.15 degrees in any 50 ms (not at all standing straight or lying flat), the turn rate and its change stay under a tenth of 0.5 rad/s and 5 rad/s2, and nothing is felt',
+    STATES.map(function (c, i) { return c[0] + ': ' + told(quiet[i]); }).join('; ') + '; at most ' + f3(mostLean) + ' deg (' + f1(ENGINE.LEAN / mostLean) + ' times under), ' + f3(mostW) + ' rad/s (' + Math.round(ENGINE.W / mostW) +
+    ' times), ' + f2(mostAl) + ' rad/s2 (' + Math.round(ENGINE.ALPHA / mostAl) + ' times)');
+  var asEver = { app: patched(src.app, '    tauStill: 200,', '    tauStill: 100,', 'the heading eased over 100 ms however near it is'), motion: src.motion };
+  var ty = rest(src, restingPhone(10, 0.02, 0.15), 10), tb = rest(src, restingPhone(3, 0.02, 0.15), 10), t3 = rest(src, restingPhone(10, 0, 0.3), 10), ey = rest(asEver, restingPhone(10, 0.02, 0.15), 10),
+      eb = rest(asEver, restingPhone(3, 0.02, 0.15), 10), cy = rest(tremble, restingPhone(10, 0.02, 0.15), 10), gh = rest(src, function (t, q) { Streams.sample('gentle', t, q); }, 12);
+  report(ty.lean <= ENGINE.LEAN / 2.5 && tb.lean <= ENGINE.LEAN / 1.8 && ty.w <= ENGINE.W / 5 && ty.al <= ENGINE.ALPHA / 2.5 && t3.lean <= ENGINE.LEAN / 1.4 && t3.al <= ENGINE.ALPHA / 1.5 && ey.lean > ENGINE.LEAN / 2.5 && eb.lean > ENGINE.LEAN / 1.8 &&
+    cy.lean > ENGINE.LEAN && gh.lean > 3 * ENGINE.LEAN && gh.felt > ENGINE.FELT,
+    'G: ... nor with 0.02 degrees of noise and a hand\'s tremor of 0.15 degrees at 9.3 Hz on it (the lean under 0.15 degrees in 50 ms by 2.5 times, 1.8 in the lean-in band; the turn rate by 5, its change by 2.5), nor with a tremor of 0.3 degrees (by 1.4 and 1.5); eased over 100 ms however near the heading is (control: as the lean was at rest) it has less room, and taking every tremor for a turn (control) passes it; and a phone gently handled does wake it, by its lean and by what is felt',
+    'noise and tremor: ' + told(ty) + ' (' + f1(ENGINE.LEAN / ty.lean) + ' times under; eased as ever: ' + f3(ey.lean) + ' deg); leaned 3 degrees: ' + f3(tb.lean) + ' deg (' + f3(eb.lean) + '); a tremor of 0.3 degrees: ' + f3(t3.lean) + ' deg, ' + f2(t3.al) +
+    ' rad/s2; every tremor a turn: ' + f3(cy.lean) + ' deg; gently handled: ' + told(gh));
+  var unwokenCopy = { app: patched(src.app, 'if (moved) { sim.tilt = t; sim.wakeAll(); }', 'if (moved) sim.tilt = t;', 'the sand not woken as its lean changes'), motion: src.motion };
+  var lateCopy = { app: patched(src.app, 'var m = Math.round(dtMs / STEP_MS), i, t;', 'var m = Math.round(dtMs / STEP_MS), i, t; now += 8;', 'the lean taken past the frame\'s time'), motion: src.motion };
+  var runs = [ty, gh, quiet[1], quiet[4]], uw = rest(unwokenCopy, function (t, q) { Streams.sample('gentle', t, q); }, 12), lc = rest(lateCopy, restingPhone(10, 0.02, 0.15), 10), ac = rest(ahead, function (t, q) { Streams.sample('gentle', t, q); }, 12);
+  report(runs.every(function (r) { return r.unwoken === 0 && r.stale === 0 && r.late <= 1e-9; }) && gh.changed > 500 && uw.unwoken > 500 && lc.late > 7 && ac.late > 16,
+    'G: the sand is woken in every frame in which its lean changes, with that frame\'s own lean as its tilt, and no step is stamped, and nothing of the motion asked for, past the frame\'s own time; copies that do not wake it, that take the lean 8 ms past the frame, or that carry it a frame ahead (LEAN.ahead; controls) are told apart',
+    'gently handled: ' + gh.changed + ' frames with a changed lean, ' + gh.unwoken + ' unwoken, ' + gh.stale + ' woken with another lean, asked ' + f1(-gh.late) + ' ms before the frame\'s time at the latest; controls: ' + uw.unwoken +
+    ' unwoken, ' + f1(lc.late) + ' ms and ' + f1(ac.late) + ' ms past it');
+
   console.log('motion-latency: ' + (failures ? failures + ' of ' + cases + ' case(s) FAILED' : 'all ' + cases + ' cases passed') + ' (' + ((Date.now() - t0) / 1000).toFixed(0) + ' s)');
   return failures === 0;
 }
@@ -548,4 +639,4 @@ if (require.main === module) {
   process.exit(suite(src) ? 0 : 1);
 }
 
-module.exports = { measure: measure, table: table };
+module.exports = { measure: measure, table: table, rest: rest, restingPhone: restingPhone };
