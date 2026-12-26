@@ -7,10 +7,13 @@
  *        -> the REAL motion.js (in a vm, fake window, the clock below)
  *        -> app.js's OWN input path, its text taken from app.js and run as
  *           it is: the glass as a body (stepBody, turnStep, composeField),
- *           Real motion (gravTarget, stepGravity, stepLean, tiltSwap) and the
+ *           Real motion (gravTarget, stepGravity, stepLean, tiltSwap), the
  *           finger on the glass (the stage's pointer handlers, tether, turnTo)
+ *           and the body on screen (applyBody: the glass as it is drawn)
  *        -> what the engine is handed at each 120 Hz step: sim.tilt, sim.angle,
  *           real.feel(tS, fx, fy, air, rho), sim.setMotion(...), sim.setCarry(...)
+ *        -> and where the glass is drawn each frame: the transforms applyBody
+ *           writes to #assembly and #rotor
  *
  * No sand is stepped: the engine here is a recorder with the real Sim's
  * numbers (G, the glass). Everything runs in input time, a clock the caller
@@ -58,7 +61,9 @@ function slices(src) {
     // the finger on the glass: the stage's pointer handlers
     between(src, '  var grab = null;\n  stage.addEventListener(\'pointerdown\'', '  /*\n   * Knocking.', 'stage pointer handlers'),
     // ... and what they do to the glass (holdMove, tether, turnTo, letGo)
-    between(src, '  function holdMove(g, x, y) {', '  /** A gesture cut short', 'finger on the glass')
+    between(src, '  function holdMove(g, x, y) {', '  /** A gesture cut short', 'finger on the glass'),
+    // the body on screen: applyBody, and the glass as it is drawn
+    between(src, '  /* ---- the body on screen', '  /* ---- the glass breaks', 'body on screen')
   ].join('\n');
 }
 
@@ -68,8 +73,8 @@ function slices(src) {
  */
 function frameOrder(src) {
   var f = between(src, '\n  function frame(now) {', '\n  /* ---- the body on screen', 'frame()');
-  var names = ['gravTarget', 'handlePour', 'stepGravity', 'stepBody', 'stepLean', 'composeField', 'sim.step', 'real.submit'], out = [];
-  var re = /\b(gravTarget|handlePour|stepGravity|stepBody|stepLean|composeField|sim\.step|real\.submit)\(/g, m;
+  var names = ['gravTarget', 'handlePour', 'stepGravity', 'stepBody', 'stepLean', 'composeField', 'sim.step', 'real.submit', 'applyBody'], out = [];
+  var re = /\b(gravTarget|handlePour|stepGravity|stepBody|stepLean|composeField|sim\.step|real\.submit|applyBody)\(/g, m;
   f = f.replace(/\/\/[^\n]*/g, '');
   while ((m = re.exec(f))) if (names.indexOf(m[1]) >= 0) out.push(m[1]);
   return out;
@@ -138,14 +143,15 @@ function make(o) {
     flip: { active: false, dragging: false, was: 'idle', auto: false, swapped: false, startDue: false, paused: false,
             from: 0, to: 0, prog: 0, dur: 0, easeOut: false, grabAngle: 0, spin: 0, shown: 0, mode: 'rest' },
     T: { state: 'running', rem: 60000 },
-    settings: {}, optTilt: {}, lastMotionAt: -1e9, lamNow: 0, resetting: false, sheetOpen: null, sweep: null,
+    settings: {}, optTilt: {}, lastMotionAt: -1e9, lamNow: 0, resetting: false, sheetOpen: null, sweep: null, lastFrame: 0,
+    rotor: { style: { transform: '' } }, lightCanvas: { style: { opacity: '' } }, shadow: { style: { opacity: '' } },
     pinch: { on: false }, MEND_WAIT: 250, mend: { on: false },
     renderer: { scale: px, frame: true }, Z: { k0: 1 }, R0: { width: 200, height: 420, cx: 195, cy: 420, dx: 0, dy: 0 },
     app: { classList: { contains: function () { return false; } } },
     audio: { thump: function () {}, clack: function () {}, tap: function () {} },
     $: function () { return { hidden: true, contains: function () { return false; } }; },
     // the glass on the page: where the app drew it last (its home, and how far it has been carried)
-    assembly: { getBoundingClientRect: function () {
+    assembly: { style: { transform: '' }, getBoundingClientRect: function () {
       var b = win.body, x = 195 + (b ? b.px : 0), y = 420 + (b ? b.py : 0);
       return { left: x - 100, right: x + 100, top: y - 210, bottom: y + 210, width: 200, height: 420 };
     } },
@@ -164,7 +170,9 @@ function make(o) {
   vm.runInContext(slices(appSrc), win, { filename: 'app.js (the input path)' });
   // (app.js listens for the finger's lift a little further down, past what is taken of it here)
   vm.runInContext("stage.addEventListener('pointerup', stageRelease); stage.addEventListener('pointercancel', stageRelease);", win);
-  // the room the glass has (app.js measureRoom, an iPhone 12's, the glass in the middle), and its size on screen
+  // the room the glass has (app.js measureRoom, an iPhone 12's, the glass in the middle), and its size on screen:
+  // set here, and kept (applyBody measures it anew each frame from the page's layout, of which there is none here)
+  win.measureRoom = function () {};
   win.room.x0 = -95; win.room.x1 = 95; win.room.y0 = -210; win.room.g = sim.G * px; win.room.px = px;
   win.lamNow = o.lam === undefined ? 0.08 : o.lam;
   rig.ctx = win; rig.sim = sim; rig.motion = win.motion; rig.body = win.body; rig.grav = win.grav;
@@ -221,6 +229,7 @@ function make(o) {
     env.t = now;
     var dtMs = rig.lastFrame < 0 ? FRAME_MS : now - rig.lastFrame;
     rig.lastFrame = now; rig.frames++;
+    win.lastFrame = now;
     if (dtMs <= 0) return;
     var fl = { now: now, from: sim.tilt, woke: false, sees: NaN, tilts: [], asked: -Infinity, stamps: [] }, wakes0 = sim.wakes;
     asked = -Infinity;
@@ -250,6 +259,15 @@ function make(o) {
     }
     if (n === MAX_STEPS) rig.acc = 0;
     fl.woke = sim.wakes > wakes0; fl.sees = fl.woke ? sim.wokeAt : NaN; fl.asked = asked; fl.end = sim.tilt;
+    // the glass as it is drawn: what applyBody writes to #assembly (its place) and #rotor (its turn, with grav.base)
+    win.applyBody(dtMs);
+    var tr = /translate\((-?[0-9.]+)px,(-?[0-9.]+)px\)/.exec(win.assembly.style.transform), ro = /rotate\((-?[0-9.]+)rad\)/.exec(win.rotor.style.transform);
+    var sc = /scale\(([0-9.]+)\)/.exec(win.assembly.style.transform);
+    fl.sx = tr ? +tr[1] : 0; fl.sy = tr ? +tr[2] : 0; fl.sth = (ro ? +ro[1] : 0) - win.grav.base; fl.scale = sc ? +sc[1] : 1;
+    fl.px = win.body.px; fl.py = win.body.py; fl.angle = sim.angle; fl.transform = win.assembly.style.transform + '|' + win.rotor.style.transform;
+    // (what it is drawn ahead of the glass itself by, as app.js keeps it: exact, where the transforms are to two and four places)
+    fl.ox = win.show ? win.show.ox : 0; fl.oy = win.show ? win.show.oy : 0; fl.ot = win.show ? win.show.ot : 0;
+    for (var k = rig.steps.length - n; k < rig.steps.length; k++) { rig.steps[k].sx = fl.sx; rig.steps[k].sy = fl.sy; rig.steps[k].sth = fl.sth; }
   };
   return rig;
 }
@@ -391,6 +409,13 @@ function finger(rig, o) {
   rig.letGo = { rot: rig.ctx.rot, w: rig.ctx.body.w, angle: rig.sim.angle };                    // (what the glass did as the finger left it)
   rig.clock = t0 + nFrames * FRAME_MS;
   rig.anchor = null;
+  // each frame of it: s on this clock, and where the finger pulls the glass to then (NaN until it has it by the waist)
+  rig.frameLog.forEach(function (f) {
+    if (f.now <= t0 || f.now > rig.clock + 1e-9) return;
+    f.ts = (f.now - t0) / 1000;
+    var at = o.at(Math.max(0, Math.min(f.ts, o.dur)));
+    f.pullX = anchor ? anchor.p0x + at.x - anchor.fx : NaN; f.pullY = anchor ? anchor.p0y + at.y - anchor.fy : NaN;
+  });
   var out = [];
   for (var i = first; i < rig.steps.length; i++) {
     var s = rig.steps[i], t = (s.t - t0) / 1000, f = o.at(Math.max(0, Math.min(t, o.dur)));
@@ -400,7 +425,7 @@ function finger(rig, o) {
     s.pullX = anchor ? anchor.p0x + f.x - anchor.fx : NaN; s.pullY = anchor ? anchor.p0y + f.y - anchor.fy : NaN;
     out.push(s);
   }
-  return { steps: out, rig: rig };
+  return { steps: out, rig: rig, frames: rig.frameLog.filter(function (f) { return f.ts !== undefined && f.now > t0; }) };
 }
 
 /* ---- measures ---------------------------------------------------------------------------- */
