@@ -444,6 +444,31 @@ larger screens.
   lifts off at 1 g, and sand pins to the far ends once ω²r passes g. Each bulb
   feels the field at the centre of its own sand; a grain in the air feels it
   where it is.
+- **Drawn under the finger.** The glass follows the finger that holds it on
+  a spring, 54 ms behind a finger carrying it (16 px at 300 px/s) and 63 ms
+  behind one turning it, and what the sand is pushed by, how hard the glass
+  strikes the desk and how fast a flick leaves it spinning are that body's,
+  as they always were. From 1.29.0 it is drawn where the finger is:
+  `applyBody` places and turns it by the finger's own pose at the frame's
+  time (`showPose`; the finger's events are kept with their own times, and
+  past the last one the finger is carried on by one event's spacing at most,
+  no faster than the stretch before), never past the desk or an edge, and
+  its turn never more than 12° ahead of the glass itself (`SHOW.turn`),
+  whose sand it shows: all of a finger's lead up to 185° a second, 12 of the
+  47° at 720. What it is drawn ahead by never steps: taken, let go, thrown,
+  flicked or caught, the offset of the moment is made up over 57 ms from a
+  standing start, and a glass left alone is drawn as it is, to the last
+  digit. On `motion-latency`'s virtual clock the drawn glass is 0.0 px
+  behind a finger carrying it at 300 and at 1000 px/s (16 and 49 px before)
+  and 0.2 ms behind one turning it at 180° a second (63 ms), and the body's
+  own way, with all the sand is handed, is to the last digit what it is with
+  nothing drawn ahead. The shadow, the room's light on the sand and the
+  glass, and the sand that leaves a breach go by the drawn pose. What it
+  gives up: in a slam the drawn glass reaches the desk up to 57 ms before
+  its thump is heard, and a finger that stops dead leaves it one event's
+  travel past for a moment. With Reduce Motion nothing is drawn ahead. How
+  the sand shown turned ahead of its gravity looks is to be judged on a
+  phone; `SHOW.turn` at 0 leaves the carry's lead and takes the turn's.
 - **At rest, nothing changed.** While nothing moves the glass and its sand is
   cool and settled, each physics step is exactly the step the hourglass always
   took, grain for grain (checked against the version before motion over

@@ -22,6 +22,9 @@ the commit of each.
   Until now a glass at rest waited a third of a second for a gentle push
   and a fifth for a slow lean, and a running glass left alone answered at
   half its frame rate at first.
+- **Under the finger.** Carried or turned by a finger, the glass is drawn
+  under the finger: it trailed it by a twentieth of a second, 16 px at an
+  ordinary pace. Its weight, its blows and its flicks are as they were.
 - Held still or lying still, the sand is as quiet as before.
 
 ## 1.28.0 (2026-12-25)

@@ -645,7 +645,8 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   sand falling identically with layers on and off; the heap settling into
   strata; turned sand settling into a new pattern each time, not a blend; the
   colour table with layers off against 7f71786. `sim-repose` covers sand off
-  the upright: repose at held leans, a slow steady tilt followed as it
+  the upright (from 1.29.0 it leans its glass by `app.js`'s own `leanTo`,
+  read as the replays read it, where it kept a copy of the app's easing): repose at held leans, a slow steady tilt followed as it
   comes (and waited out, then rushed, by the sand as first shipped), a
   running glass tilted from straight or picked up, which gives nothing up in
   bulk as it leaves the upright (and did), the slump after the Flip, falling sand
@@ -894,7 +895,10 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   35.0); D, the jitter at rest (leaned 10° with the sensors' noise and a
   tremor of 0.15°: 22 thousandths of a degree rms, 28 before; standing
   straight exactly 0 and never woken); E, the finger: the held glass behind
-  it, carried and turned, measured and held where it is; F, what must stay:
+  it, carried and turned, measured and held where it is, and the glass as it
+  is drawn: behind the finger carried and turned, the bound of its turn
+  ahead of the glass, the rejoin after a letting go, and that the glass
+  itself is to the last digit what it is with nothing drawn ahead; F, what must stay:
   leaving the upright from nothing, turned over past 100° for 200 ms and
   not for a glitch, a phone laid flat, Real motion switched off, Reduce
   Motion as gentle as it was, and `frame()` calling the path in the order
@@ -910,7 +914,9 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   17 ms behind, every tremor taken for a turn, the zone left with a step or
   never gone, a slowing phone carried on as fast as it was, the rotation
   rate taken on trust, the field composed before the lean, a lean that does
-  not wake, a look-ahead of a frame). `node tools/test/motion-latency.test.js --measure [--app f]
+  not wake, a look-ahead of a frame, a glass drawn where the body is, no
+  bound on the drawn turn, a letting go with a step, the drawn place fed
+  back into the body). 25 cases. `node tools/test/motion-latency.test.js --measure [--app f]
   [--motion f]` prints the figures of any pair of files. It is in GitHub's
   list.
 - `audio-spatial`: the stage (`setSpatial` and `setDrift`, Tune's
