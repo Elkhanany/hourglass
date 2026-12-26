@@ -201,4 +201,4 @@ function run(name, o) {
   return rec;
 }
 
-module.exports = { run: run, makeMotion: makeMotion, Streams: Streams, H: H, ROOT: ROOT, MOT: MOT };
+module.exports = { run: run, makeMotion: makeMotion, makeLean: makeLean, Streams: Streams, H: H, ROOT: ROOT, MOT: MOT };

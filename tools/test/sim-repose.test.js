@@ -293,11 +293,19 @@ function watchBeds(g, secs, each) {
   }
   return { q: q, peak: peak, ofBed: peak / top0, ofShift: peak / sum, census: censusOk(sim) };
 }
-/** The lean the app gives the glass for the phone's (app.js stepGravity): none while it stands straight, then in from nothing. */
-function appLean(want, hard) {
-  if (hard) return want < 0.045 ? 0 : want;                       // as it was: a step of 2.6° as the phone left the upright
-  return want < 0.03 ? 0 : (want < 0.09 ? 1.5 * (want - 0.03) : want);
+/**
+ * The lean the app gives the glass for the phone's: app.js's own leanTo, its text read from app.js as the replays read
+ * it (lib/replay-offline.js), for a phone that is turned to `want` rad by hand and says so (motion.js turning: how far
+ * its heading has turned). None while it stands straight, then in from nothing; and the phone's own turn followed at
+ * once (until the lean followed the phone it was copied here as the map alone, eased over 100 ms).
+ */
+function appLeaner() {
+  var leanTo = require('./lib/replay-offline.js').makeLean(), turned = 0, last = 0;
+  var m = { flat: false, turning: function (t, ahead, out) { out.turned = turned; out.ahead = 0; return out; } };
+  return function (want, tMs) { turned += want - last; last = want; return leanTo(m, tMs, DT_MS, want, 0, true, false); };
 }
+/** As it was: a step of 2.6° as the phone left the upright. */
+function hardLean(want) { return want < 0.045 ? 0 : want; }
 /** The sand as it was before it held on near the upright (upTop, upBot). */
 function withoutHold(fn) {
   var keep = { upTop: MOT.upTop, upBot: MOT.upBot }, r;
@@ -311,9 +319,11 @@ test('a running glass tilted slowly from straight gives nothing up in bulk as it
   // The upright glass drains its upper bed to 40° and pours its heap to 34°, steeper than sand off the
   // upright holds (35° and 32°). Leaned 3°, a tenth of the upper bed used to let go within half a second.
   var tilt = function (hard) {
+    var lean = appLeaner();
     return watchBeds(running(30), 5, function (t, sim) {
-      var want = appLean(Math.min(20, 5 * t) * DEG, hard);
-      sim.tilt += (want - sim.tilt) * (1 - Math.exp(-DT_MS / 100));
+      var want = Math.min(20, 5 * t) * DEG;
+      if (hard) { want = hardLean(want); sim.tilt += (want - sim.tilt) * (1 - Math.exp(-DT_MS / 100)); }
+      else sim.tilt = lean(want, t * 1000);
       if (want) sim.wakeAll();
     });
   };
