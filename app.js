@@ -1958,8 +1958,9 @@
     // turning). None. A frame is seen a frame later at the soonest, and 1000 / 60 here puts a
     // steadily turning phone's lean where that frame shows it (17 ms ahead of the frame's time
     // in place of 0, motion-latency B), but a turn that ends hard is then carried past its end:
-    // by 4 degrees for a frame after 20 degrees turned in 80 ms, where it is 0.8 now. To be
-    // judged on a phone.
+    // by 4 degrees for a frame after 20 degrees turned in 80 ms, where it is 0.8 now; and Real
+    // sand uses nothing of a frame that is later than the frame's own time, which motion-latency
+    // (G) holds this to. To be judged on a phone, with the engine.
     ahead: 0,
     zone: 0.03,                      // rad (1.7°): standing straighter than this, the glass stands straight ...
     back: 300                        // ms: ... once it has stood so for this long
