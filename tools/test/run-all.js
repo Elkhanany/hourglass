@@ -11,7 +11,7 @@
  *                                             lab-sand's browser run included;
  *                                             "realsand-" the sand engine's (Node,
  *                                             seconds: realsand-valve, -fill, -felt, -adapter,
- *                                             -shell); "app-realsand" the Real sand
+ *                                             -latency, -shell); "app-realsand" the Real sand
  *                                             switch in the app on a mock graphics chip
  *                                             (about 25 minutes: its loss cases wait the 30 s between a loss and a new device); "realsand-gpu" the app's
  *                                             Real sand on WebGPU in software (about an

@@ -19,15 +19,36 @@
  *      calm:   running (or draining, or the sand still moving), none of the above: 30 frames a
  *              second at the same substep rate (480 Hz), auto Hz off. Calm is entered only
  *              while auto Hz is at the base rate, so a change of mode never changes the
- *              substep rate.
- *    Felt motion that counts (design 9.1): the glass's acceleration |a| >= 0.05 g, turning
- *    |w| >= 0.5 rad/s or |alpha| >= 5 rad/s^2, held for 0.3 s; or a change of lean of 3 degrees
- *    within 0.5 s. A phone held in the hand passes the app's own idle thresholds every frame,
- *    so these are coarser. A jolt counts at once: |a| >= JOLT_G (0.3 g) at any moment since the
- *    last frame (felt.peak, else felt.a), so that a flick wakes a glass asleep in the frame it
- *    comes (it never did: it is over before 0.3 s) and a shake within a frame or two (it took
- *    0.25 to 0.45 s), while the hand's jitter (0.28 g and less) and handling do not. Asleep, the glass also wakes once its lean has changed by more than
- *    1 degree since it fell asleep (design 9.1: the app's wakeAll), however slowly.
+ *              substep rate. Its substeps may run between its pictures too (runMsFor: the app's
+ *              loop does, from 2026-12, so that a sample is in the sand within a frame and no
+ *              run is two frames' work; the lab's Timer runs them with each picture).
+ *    Felt motion that counts (design 9.1), in the frame it comes: the glass's acceleration
+ *    |a| >= 0.05 g at any moment since the last frame (felt.peak, else felt.a), turning
+ *    |w| >= 0.5 rad/s or |alpha| >= 5 rad/s^2; or a lean that changes by 0.15 degree within
+ *    50 ms (TURN_DEG, TURN_MS: 3 degrees a second kept up for three frames). A phone held in the
+ *    hand passes the app's own idle thresholds every frame, so these are coarser: its tremor
+ *    (0.02 g, 0.2 rad/s, 2 rad/s^2, a sway of half a degree either way in 2 s: 0.1 degree in
+ *    50 ms) stays under each of them, and through motion.js's dead zone (0.06 g) reads no
+ *    acceleration at all. Full is then kept for HOLD_MS after the last such frame, which is all
+ *    the hysteresis there is: a lower level to stay full by would be the tremor's own, and a held
+ *    phone would never be calm again.
+ *    Until 2026-12 the thresholds counted only once held for 0.3 s (FELT_MS), a lean only from
+ *    3 degrees within 0.5 s, and at once only a jolt of 0.3 g. Measured on the adapter with a mock
+ *    chip (tools/test/realsand-latency.test.js, which keeps that rule as its control), from the
+ *    first sample that carries the motion to the run that uses it: a glass asleep answered a
+ *    push of 0.1 g after 300 to 308 ms and a lean of 5 degrees a second after 208 ms (30 degrees
+ *    a second: 42 ms); a running glass left alone drew that push at 30 frames a second for its
+ *    first 300 ms and the slow lean for as long as it lasted. Now: the push in its own frame
+ *    (0 to 8 ms, asleep and calm alike), the fast lean in its own frame (its turning is over
+ *    0.5 rad/s), the slow lean after 42 ms (it cannot be told from the hand's sway sooner, and
+ *    0.15 degree moves no sand), and calm's 30 frames a second only for what stays under the
+ *    thresholds.
+ *    JOLT_G (0.3 g) is no longer a threshold of its own: it names the reason ('jolt', beside
+ *    'felt motion') in the report. Asleep, the glass also wakes once its lean has changed by more
+ *    than 1 degree since it fell asleep (design 9.1: the app's wakeAll), however slowly.
+ *    FELT_MS, LEAN_MS and LEAN_DEG are kept for the app's own question (RealSand.motionActive:
+ *    was the glass shaken, so that the neck may have starved): motion held 0.3 s, or a lean of
+ *    3 degrees within 0.5 s. The mode does not wait for them.
  *    The heat guard: in mode 'auto', when the simulated time stays under 0.6 of real time for
  *    20 s in a row while full (any other frame starts the count again), the glass runs calm until
  *    the run ends or the mode is set again.
@@ -38,19 +59,21 @@
 export const MODES = {
   HOLD_MS: 2000,        // full for this long after anything that asks for it
   START_MS: 2000,       // the first 2 s of a run are full
-  FELT_MS: 300,         // felt motion counts once held this long
-  LEAN_MS: 500, LEAN_DEG: 3,
-  WAKE_DEG: 1,          // asleep: a change of lean since it fell asleep that wakes it
-  ACC_G: 0.05, W: 0.5, ALPHA: 5,
-  JOLT_G: 0.3,          // a jolt: felt motion this strong counts at once, not held
+  ACC_G: 0.05, W: 0.5, ALPHA: 5,   // felt motion: counts in the frame it comes
+  TURN_MS: 50, TURN_DEG: 0.15,     // a lean that changes this much within this long: the glass is being turned
+  WAKE_DEG: 1,          // asleep: a change of lean since it fell asleep that wakes it, however slow
+  JOLT_G: 0.3,          // felt motion this strong is called a jolt in the report
+  FELT_MS: 300,         // the app's own motion (motionActive): felt motion held this long,
+  LEAN_MS: 500, LEAN_DEG: 3,       // or a lean of this much within this long
   STILL_MS: 500,        // asleep once still this long
-  CALM_FPS: 30,
+  CALM_FPS: 30,         // calm's pictures a second
+  CALM_RUN_FPS: 60,     // calm's runs of substeps a second, at most (a loop that runs them between its pictures)
   GUARD_RATIO: 0.6, GUARD_MS: 20000
 };
 
 /** A mode chooser's state. */
 export function newModes() {
-  return { mode: 'full', busyUntil: -Infinity, feltSince: null, leans: [], stillSince: null, slowSince: null, sleepLean: null,
+  return { mode: 'full', busyUntil: -Infinity, leans: [], stillSince: null, slowSince: null, sleepLean: null,
     guard: false, guardAt: null, ms: { full: 0, calm: 0, asleep: 0 }, last: null, why: '', changes: 0 };
 }
 /**
@@ -58,8 +81,21 @@ export function newModes() {
  * setting (hold 0: the rules apply at once).
  */
 export function modesReset(m, now = 0, hold = MODES.HOLD_MS) {
-  Object.assign(m, { busyUntil: now + hold, feltSince: null, leans: [], stillSince: null, slowSince: null, sleepLean: null, guard: false, guardAt: null });
+  Object.assign(m, { busyUntil: now + hold, leans: [], stillSince: null, slowSince: null, sleepLean: null, guard: false, guardAt: null });
   return m;
+}
+
+/**
+ * Whether the lean (rad) at now (ms) has changed by TURN_DEG within TURN_MS: leans is the caller's
+ * own list of { t, v }, kept here. Only what was seen within TURN_MS counts: after a gap (a glass
+ * asleep whose frames were not run) the first lean seen is where the count starts, not a change.
+ */
+export function leanTurned(leans, now, lean) {
+  leans.push({ t: now, v: lean || 0 });
+  while (leans.length > 1 && now - leans[0].t > MODES.TURN_MS) leans.shift();
+  let lo = Infinity, hi = -Infinity;
+  for (const l of leans) { lo = Math.min(lo, l.v); hi = Math.max(hi, l.v); }
+  return (hi - lo) * 180 / Math.PI >= MODES.TURN_DEG;
 }
 
 /**
@@ -68,7 +104,7 @@ export function modesReset(m, now = 0, hold = MODES.HOLD_MS) {
  *   busy: something asks for full now (a turn, a finger on the glass, a pour, the run's start,
  *         its tail and end, a swap waiting for its flip pass) - a reason string or '';
  *   felt: { a (g), w (rad/s), alpha (rad/s^2), lean (rad) } the glass's felt motion now, and
- *         peak (g): the largest a since the last frame (a jolt between two frames);
+ *         peak (g): the largest a since the last frame (a push between two frames);
  *   active: the glass is running or draining, or the sand is not still;
  *   still: the newest readback shows the sand still; pending: a swap or a transfer is owed;
  *   ratio: simulated over real time over the last second (NaN: not known);
@@ -77,20 +113,15 @@ export function modesReset(m, now = 0, hold = MODES.HOLD_MS) {
  */
 export function chooseMode(m, o) {
   const now = o.now, M = MODES;
-  // felt motion: over the thresholds and held for 0.3 s; or a change of lean of 3 degrees in 0.5 s
+  // felt motion counts in the frame it comes (peak: the hardest since the last frame); a lean that
+  // changes by 0.15 degree within 50 ms
   const f = o.felt || { a: 0, w: 0, alpha: 0, lean: 0 };
-  const over = f.a >= M.ACC_G || Math.abs(f.w) >= M.W || Math.abs(f.alpha) >= M.ALPHA;
-  if (over) { if (m.feltSince === null) m.feltSince = now; } else m.feltSince = null;
+  const a = Math.max(f.a || 0, f.peak || 0);
+  const over = a >= M.ACC_G || Math.abs(f.w) >= M.W || Math.abs(f.alpha) >= M.ALPHA;
+  const turned = leanTurned(m.leans, now, f.lean);
   let why = o.busy || '';
-  if (!why && m.feltSince !== null && now - m.feltSince >= M.FELT_MS) why = 'felt motion';
-  if (!why && Math.max(f.a || 0, f.peak || 0) >= M.JOLT_G) why = 'jolt';
-  m.leans.push({ t: now, v: f.lean || 0 });
-  while (m.leans.length > 2 && now - m.leans[0].t > M.LEAN_MS) m.leans.shift();
-  if (!why) {
-    let lo = Infinity, hi = -Infinity;
-    for (const l of m.leans) { lo = Math.min(lo, l.v); hi = Math.max(hi, l.v); }
-    if ((hi - lo) * 180 / Math.PI >= M.LEAN_DEG) why = 'lean';
-  }
+  if (!why && over) why = a >= M.JOLT_G ? 'jolt' : 'felt motion';
+  if (!why && turned) why = 'lean';
   // asleep: a change of lean of more than 1 degree since it fell asleep wakes it, however slow
   if (!why && m.mode === 'asleep' && m.sleepLean !== null) {
     const d = (f.lean || 0) - m.sleepLean;
@@ -125,4 +156,12 @@ export function chooseMode(m, o) {
 /** The time between frames drawn in a mode: calm draws every other frame of a 60 Hz display. */
 export function frameMsFor(mode, displayMs) {
   return mode === 'calm' ? Math.max(displayMs, 1000 / MODES.CALM_FPS) : displayMs;
+}
+/**
+ * The time between runs of substeps in a mode, for a loop that runs calm's substeps between its
+ * pictures too (the app's, app-sand.mjs _submit): every frame, but in calm no more than
+ * CALM_RUN_FPS times a second (every other frame of a 120 Hz display).
+ */
+export function runMsFor(mode, displayMs) {
+  return mode === 'calm' ? Math.max(displayMs, 1000 / MODES.CALM_RUN_FPS) : displayMs;
 }
