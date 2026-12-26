@@ -7,7 +7,8 @@
  *     -> the frame loop's part in it as app.js has it (copied below: arming,
  *        the shake counter's swings, composeField; and app.js's own
  *        gravTarget, the one place that decides which way the glass leans,
- *        read from app.js itself, so it cannot drift)
+ *        and its own leanTo, the lean that heading gives the sand, both
+ *        read from app.js itself, so they cannot drift)
  *     -> the REAL Sim (sand/sim.js), its clock running as lib/clock.js
  *
  * It answers, for any stream: what reached the sim, whether damage was
@@ -69,11 +70,18 @@ function makeMotion() {
   return env;
 }
 
-function wrapPi(a) {
-  while (a > Math.PI) a -= 2 * Math.PI;
-  while (a <= -Math.PI) a += 2 * Math.PI;
-  return a;
-}
+/**
+ * app.js's lean (LEAN, lean, leanTo(m, t, dtMs, want, base, live, calm)), its own text, each call
+ * a lean of its own: the lean of the glass at time t for the heading gravTarget gives.
+ */
+var LEAN_SRC = (function () {
+  var src = paths.piece(paths.script('app.js')), a = src.indexOf('\n  var LEAN = {'), b = src.indexOf('\n  /** Held the other way up');
+  if (a < 0 || b < a || !/\n  function leanTo\(m, t, dtMs, want, base, live, calm\) \{\n/.test(src.slice(a, b))) {
+    throw new Error('replay-offline: app.js has no LEAN and function leanTo(m, t, dtMs, want, base, live, calm) to run');
+  }
+  return 'function wrapPi(a) { while (a > Math.PI) a -= 2 * Math.PI; while (a <= -Math.PI) a += 2 * Math.PI; return a; }\n' + src.slice(a, b) + '\nleanTo;';
+})();
+function makeLean() { return vm.runInNewContext(LEAN_SRC); }
 
 /**
  * Play a stream through the whole chain. Options:
@@ -113,7 +121,7 @@ function run(name, o) {
 
   var s = {}, mo = { x: 0, y: 0, z: 0, w: 0, wf: 0, rms: 0, armed: false, live: false };
   var total = pre + dur + post, nFrames = Math.round(total * 60);
-  var nextEv = 3, now = 0, alLP = 0, wPrev = 0, lastMotion = -1e9, gravTarget = 0;
+  var nextEv = 3, now = 0, alLP = 0, wPrev = 0, lastMotion = -1e9, gravTarget = 0, leanTo = makeLean(), leans = [0, 0];
   for (var fr = 0; fr < nFrames; fr++) {
     now = (fr + 1) * FRAME_MS;
     // sensor events up to this frame, one every 16.67 ms (3 ms out of phase with the frames)
@@ -134,13 +142,10 @@ function run(name, o) {
     // app.js frame(): the clock, the heading, the valve, arming, the shake's swings
     T.tick(FRAME_MS, false);
     gravTarget = GRAV_TARGET(motion, gravTarget, 0);    // app.js gravTarget (grav.base 0: the glass is never turned over here)
-    var want = gravTarget;                               // stepGravity
-    var aw = want < 0 ? -want : want;                    // (none while it stands straight, then in from nothing)
-    if (aw < 0.03) want = 0;
-    else if (aw < 0.09) want = (want < 0 ? -1.5 : 1.5) * (aw - 0.03);
-    var d = wrapPi(want - sim.tilt);
-    if (d > 0.0008 || d < -0.0008) { sim.tilt = wrapPi(sim.tilt + d * (1 - Math.exp(-FRAME_MS / 100))); sim.wakeAll(); }
-    else if (d !== 0) { sim.tilt = wrapPi(want); sim.wakeAll(); }
+    // stepGravity: the lean of each of the frame's two steps (app.js leanTo), the sand woken when it has changed
+    leans[0] = leanTo(motion, now - STEP_MS, FRAME_MS / 2, gravTarget, 0, motion.seenOrient, reduced);
+    leans[1] = leanTo(motion, now, FRAME_MS / 2, gravTarget, 0, motion.seenOrient, reduced);
+    if (leans[1] !== sim.tilt) { sim.tilt = leans[1]; sim.wakeAll(); }
     T.apply(now, false, false);
     sim.relCap = T.relCap(now - lastMotion < 2000);
     sim.damageArmed = motion.armed && !reduced;          // (grav.on is true here: Real motion is on)
@@ -151,6 +156,7 @@ function run(name, o) {
     sim.beginFrame();
     for (var n = 0; n < 2; n++) {
       var tS = now - FRAME_MS + (n + 1) * STEP_MS;
+      sim.tilt = leans[n];                               // stepLean
       motion.sample(tS, mo);                             // composeField
       var mx = mo.x, my = mo.y, mz = mo.z, tw = mo.w, wf = mo.wf;
       if (reduced) {
@@ -195,4 +201,4 @@ function run(name, o) {
   return rec;
 }
 
-module.exports = { run: run, makeMotion: makeMotion, Streams: Streams, H: H, ROOT: ROOT, MOT: MOT };
+module.exports = { run: run, makeMotion: makeMotion, makeLean: makeLean, Streams: Streams, H: H, ROOT: ROOT, MOT: MOT };

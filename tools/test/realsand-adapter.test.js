@@ -48,7 +48,10 @@
  *  - the glass's motion (felt.mjs) as RealSand's jolts say: live by default (a 0.5 g jolt at once
  *    and as it is, 1.5 g capped at 2 g; on its side the same along its floor, and into its floor
  *    as it is), 'film' slowed as before, plain under Reduce Motion; asleep,
- *    a flick wakes the glass in the frame after it begins and its push reaches the first run;
+ *    a flick wakes the glass in its first frame (felt motion over 0.05 g counts in the frame it
+ *    comes, from 2026-12) and its push reaches the first run; wakeAll wakes it past 1 degree of
+ *    lean since it slept and at once when it is turned (tools/test/realsand-latency.test.js
+ *    measures the delays);
  *  - the bed's sounds (design 8), with the mock solver saying what its sand does
  *    (lib/realsand-beds.js): a bed that falls and is stopped by the glass feeds one thump of the
  *    classic sand's energy, u^2 / (2 G HB), in the frame its readback comes, before the start,
@@ -1019,20 +1022,28 @@ var tick = function () { return new Promise(function (r) { setImmediate(r); }); 
     'the heat guard: shaken (full) at 0.42 of real time, the glass ran calm after ' + (guardAt === null ? 'never' : f1(guardAt / 1000) + ' s') +
     '; the trip is logged with its time, the ratio, the mode and the rate (' + (kTrip[0] || 'not logged') + ')');
 
-  // asleep: a paused glass at rest runs nothing; wakeAll wakes it only past 1 degree of lean
+  // asleep: a paused glass at rest runs nothing; wakeAll wakes it past 1 degree of lean since it
+  // slept, however slow (here 0.9 degree in 18 steps of 0.05 degree, 0.2 s apart: the hand's sway,
+  // nothing; then on to 1.05), or at once when the lean changes by 0.15 degree within 50 ms (from
+  // 2026-12: a turn; here 0.5 degree in one call, after a second at rest)
   Y.T.state = 'paused';
   await Y.run(3500);
   var runs0 = Y.env.solver.runs, asleep = rY.modes.mode === 'asleep' && !rY.isActive();
   await Y.run(1000);
-  var noRuns = Y.env.solver.runs === runs0;
-  rY.tilt = 0.5 * Math.PI / 180; rY.wakeAll(); var stillAsleep = !rY.isActive();
-  rY.tilt = 1.5 * Math.PI / 180; rY.wakeAll(); var woke = rY.isActive();
-  rY.tilt = 0;
-  check(asleep && noRuns && stillAsleep && woke, 'a paused glass at rest falls asleep (no runs for 1 s); wakeAll() wakes it only once its lean has changed by more than 1 degree since it slept');
+  var noRuns = Y.env.solver.runs === runs0, DEG1 = Math.PI / 180, stillAsleep = true, wall0 = Y.V.wall;
+  for (var kY = 1; kY <= 18; kY++) { Y.V.wall += 200; Y.T.lastTick = Y.V.wall; rY.tilt = 0.05 * kY * DEG1; rY.wakeAll(); if (rY.isActive()) stillAsleep = false; }
+  for (; kY <= 21; kY++) { Y.V.wall += 200; Y.T.lastTick = Y.V.wall; rY.tilt = 0.05 * kY * DEG1; rY.wakeAll(); }
+  var woke = rY.isActive() && rY._wake === 'lean since asleep';
+  rY._wake = false; rY.tilt = 0; Y.V.wall += 1000; Y.T.lastTick = Y.V.wall; rY.wakeAll(); rY._wake = false;
+  Y.V.wall += 1000; Y.T.lastTick = Y.V.wall; rY.tilt = 0.5 * DEG1; rY.wakeAll();
+  var turnWoke = rY.isActive() && rY._wake === 'lean';
+  rY._wake = false; rY.tilt = 0; Y.V.wall = wall0; Y.T.lastTick = wall0; rY._turns.length = 0;
+  check(asleep && noRuns && stillAsleep && woke && turnWoke, 'a paused glass at rest falls asleep (no runs for 1 s); wakeAll() wakes it once its lean has changed by more than 1 degree since it slept (not by 0.9 degree in 3.6 s), and at once when it is turned (0.5 degree within 50 ms)');
 
-  // asleep, a jolt wakes the glass at once (a flick never woke it: it is over before felt motion has
-  // been held 0.3 s), and its first run starts from the jolt's first sample, so the push is felt;
-  // the hand's jitter (0.2 g at 9 Hz) is no jolt
+  // asleep, felt motion wakes the glass in the frame it comes (from 2026-12: until then only a jolt
+  // of 0.3 g did, and anything less once it had been held 0.3 s), and its first run starts from the
+  // first sample over the threshold, so the push is felt; the hand's jitter (0.2 g at 9 Hz) wakes
+  // it as felt motion and is no jolt
   var JW = makeApp({ ms: 10000, seed: 205 });
   var rJW = await JW.attach(); JW.calibrate(); JW.T.rem = JW.T.durationMs;
   JW.T.state = 'paused';
@@ -1043,35 +1054,38 @@ var tick = function () { return new Promise(function (r) { setImmediate(r); }); 
   await JW.run(1000);
   JW.motionIn = null; JW.onFrame = null;
   await JW.run(3500);
-  var jwAsleep2 = rJW.modes.mode === 'asleep', jolts0 = rJW.n.jolts, runs0J = JW.env.solver.runs;
+  var jwAsleep2 = rJW.modes.mode === 'asleep', jolts0 = rJW.n.jolts, wakes0 = rJW.n.wakes, runs0J = JW.env.solver.runs;
   JW.env.recordFields = true; JW.env.solver.fields = [];
-  var tFlick = JW.V.perf, wokeAfter = null, wokeFrames = null, framesJ = 0, firstRun = null, lastStart = tFlick;
-  // (its first frame 0.2 g, under a jolt: the glass wakes in the second, from the first's samples)
+  var tFlick = JW.V.perf, wokeAfter = null, wokeFrames = null, wokeWhy = '', framesJ = 0, firstRun = null, twoRuns = null, lastStart = tFlick;
+  // (its first frame 0.2 g, under a jolt but over the threshold: the glass wakes in that frame, as felt motion)
   JW.motionIn = function (a, now) { var u = now - tFlick; return u <= 17 ? { fx: 0.2, fy: 0, w: 0 } : u <= 67 ? { fx: 2, fy: 0, w: 0 } : u <= 117 ? { fx: -2, fy: 0, w: 0 } : null; };
   JW.onFrame = function (a) {
     // (at the start of each frame: woken by the frame before, the first of the flick's)
-    if (wokeAfter === null && rJW.modes.mode !== 'asleep') { wokeAfter = lastStart - tFlick; wokeFrames = framesJ; }
+    if (wokeAfter === null && rJW.modes.mode !== 'asleep') { wokeAfter = lastStart - tFlick; wokeFrames = framesJ; wokeWhy = rJW.modes.why; }
     if (firstRun === null && JW.env.solver.runs > runs0J) firstRun = JW.env.solver.fields.slice();
+    if (twoRuns === null && JW.env.solver.runs > runs0J + 1) twoRuns = JW.env.solver.fields.slice();
     framesJ++; lastStart = a.V.perf;
   };
   await JW.run(500, { seed: 4242 });          // (frames of 1/60 s from the first)
   JW.motionIn = null; JW.onFrame = null; JW.env.recordFields = false;
-  var gx1 = firstRun ? firstRun.map(function (f) { return f.gravity[0] / rJW.Gg; }) : [NaN], push1 = Math.max.apply(null, gx1);
-  check(jwAsleep && !jwWhys.jolt && jwAsleep2 && wokeFrames === 2 && rJW.n.jolts === jolts0 + 1 && gx1[0] > 0.05 && gx1[0] < 0.3 && push1 > 1,
-    'asleep, a flick (a frame of 0.2 g, then 2 g for 50 ms and the stop) wakes the glass in the first frame of its 2 g (' + (wokeFrames === null ? 'never' : 'frame ' + wokeFrames + ', ending ' + Math.round(wokeAfter) + ' ms after it began') +
-    '), and the first run starts from its first sample (its first substep ' + f1(gx1[0]) + ' g, then up to ' + f1(push1) + ' g); the hand\'s jitter is no jolt (' + Object.keys(jwWhys).join(', ') + ')');
+  var gx1 = firstRun ? firstRun.map(function (f) { return f.gravity[0] / rJW.Gg; }) : [NaN], push1 = twoRuns ? Math.max.apply(null, twoRuns.map(function (f) { return f.gravity[0] / rJW.Gg; })) : NaN;
+  check(jwAsleep && jwWhys['felt motion'] && !jwWhys.jolt && jwAsleep2 && wokeFrames === 1 && wokeWhy === 'felt motion' && rJW.n.jolts === jolts0 + 1 && rJW.n.wakes === wakes0 + 1 &&
+    gx1.length >= 1 && gx1.length <= 8 && gx1[0] > 0.05 && gx1[0] < 0.3 && push1 > 1,
+    'asleep, a flick (a frame of 0.2 g, then 2 g for 50 ms and the stop) wakes the glass in its first frame (' + (wokeFrames === null ? 'never' : 'frame ' + wokeFrames + ', ending ' + Math.round(wokeAfter) + ' ms after it began: ' + wokeWhy) +
+    '), and the first run starts from its first sample (' + gx1.length + ' substeps, the first ' + f1(gx1[0]) + ' g; up to ' + f1(push1) + ' g in the next); the hand\'s jitter wakes it too, as felt motion, and is no jolt (' + Object.keys(jwWhys).join(', ') + ')');
 
   // ... and on a slow display (frames of 50 ms, a run each, as a busy GPU's page gives), woken by a
-  // jolt within the frame, the first run is the time since the jolt's first sample alone, not the
-  // whole frame's substeps laid over that time (which held the push for most of them: the bed was
-  // thrown faster than at a run a frame). Control: the time since clamped at 0, as before
+  // jolt within the frame, the first run is the time since the jolt's first sample alone (from one
+  // substep before it: the substep that ends at a sample is its first), not the whole frame's
+  // substeps laid over that time (which held the push for most of them: the bed was thrown faster
+  // than at a run a frame). Control: the run at least the whole frame, as until build 7
   async function slowWake(old) {
     var A = makeApp({ ms: 10000, seed: 206 });
     var rA = await A.attach(); A.calibrate(); A.T.rem = A.T.durationMs;
     A.T.state = 'paused';
     await A.run(3500);
     var asleep = rA.modes.mode === 'asleep', fj = rA._fromJolt, woke = null;
-    rA._fromJolt = function (now, dt) { fj.call(this, now, dt); if (old) this._acc = Math.max(0, this._acc); woke = { now: now, from: this._lastRunPerf }; };
+    rA._fromJolt = function (now, dt) { fj.call(this, now, dt); if (old) this._acc = Math.max(0.05 - dt, this._acc); woke = { now: now, from: this._lastRunPerf }; };
     var runs0 = A.env.solver.runs, first = null;
     A.env.recordFields = true; A.env.solver.fields = [];
     var tF = A.V.perf + 30;
@@ -1092,7 +1106,7 @@ var tick = function () { return new Promise(function (r) { setImmediate(r); }); 
   var swTxt = function (s) { return 'its first run ' + f1(s.runMs) + ' ms of substeps for ' + f1(s.sinceMs) + ' ms since the jolt, one field held at most ' + f1(s.holdMs) + ' ms, up to ' + f1(s.push) + ' g'; };
   check(swNew.asleep && swOld.asleep && swNew.sinceMs > 5 && swNew.sinceMs < 50 && Math.abs(swNew.runMs - swNew.sinceMs) <= 1000 / 480 + 0.5 && swNew.holdMs <= 1000 / 120 + 2.5 && swNew.push > 1 &&
     swOld.runMs >= swOld.sinceMs + 20 && swOld.holdMs > 1000 / 120 + 2.5,
-    'a slow display (frames of 50 ms), woken by a flick within a frame: ' + swTxt(swNew) + '; with the time since clamped at 0 (control, as before) ' + swTxt(swOld));
+    'a slow display (frames of 50 ms), woken by a flick within a frame: ' + swTxt(swNew) + '; with the run at least the whole frame (control, as until build 7) ' + swTxt(swOld));
 
   // the beds' fastest falls between readbacks cost the GPU only while a fall is possible: a glass
   // running in a hand that holds it still (0.01 g of tremor) never asks for them; a flick (2 g, then

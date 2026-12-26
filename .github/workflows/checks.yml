@@ -47,7 +47,8 @@ jobs:
             sim-identity sim-p0 sim-determinism sim-clock sim-flip sim-flight sim-knock
             sim-leak sim-persistence sim-sanity sim-spin sim-valve
             realsand-shell realsand-adapter realsand-valve realsand-fill realsand-felt
-            lab-pace lab-timer motion-sensors render-unit settings-unit look-unit
+            realsand-latency
+            lab-pace lab-timer motion-sensors motion-latency render-unit settings-unit look-unit
             light-unit light-page
         run: |
           failed=""

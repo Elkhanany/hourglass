@@ -1599,6 +1599,7 @@
     flip.grabAngle = sim.angle;
     body.tx = body.px; body.ty = body.py;
     if (grab && grab.kind === 'move') anchorMove(grab);
+    else fingStart(performance.now(), sim.angle, 0);
   }
 
   function turnStep(dt) {
@@ -1650,8 +1651,8 @@
     if (!flip.active && (th > BODY.turnAt || th < -BODY.turnAt)) beginTurn(false, true);
     // past half a turn the glass is simply the other way up
     if (rot === 'held' || rot === 'free') {
-      if (th > Math.PI) { swapEnds(); th -= Math.PI; flip.grabAngle -= Math.PI; passBuzz(); }
-      else if (th < -Math.PI) { swapEnds(); th += Math.PI; flip.grabAngle += Math.PI; passBuzz(); }
+      if (th > Math.PI) { swapEnds(); th -= Math.PI; flip.grabAngle -= Math.PI; fingTurned(-Math.PI); passBuzz(); }
+      else if (th < -Math.PI) { swapEnds(); th += Math.PI; flip.grabAngle += Math.PI; fingTurned(Math.PI); passBuzz(); }
     }
     sim.angle = th; body.theta = th; body.w = w; flip.spin = w;
     if (catching && rot === 'held' && w < BODY.stopW && w > -BODY.stopW) regrip();
@@ -1912,12 +1913,121 @@
     return hd === hd && hd !== Infinity && hd !== -Infinity ? hd : held;
   }
 
+  /*
+   * The lean: sim.tilt, the way gravity points in the glass, rad from the glass's own upright,
+   * from the heading gravTarget gives. It is the phone's heading as nearly as the readings tell
+   * it, with no delay of its own while the phone turns:
+   *
+   *  - A heading that is only read is eased in over LEAN.tau, as it always was: a heading read
+   *    is all there is to go on when the glass is picked up off the table, when Real motion is
+   *    switched on or off, and for the sensors' noise and a hand's tremor, which that easing has
+   *    always kept out of the sand.
+   *  - But the phone says how far it has turned (motion.js turning: the heading's own travel,
+   *    reading by reading), and what the phone has turned by the lean turns by at once: the
+   *    easing is behind a turning phone by what it turned in the last tenth of a second
+   *    (lean.l), which is known and is given back. And the heading, a reading old when a frame
+   *    meets it, is carried on by the rate it turns at to the frame's own time (and LEAN.ahead
+   *    further, where that is set). A turn that has carried the heading less than LEAN.still is
+   *    a tremor and counts for nothing; one well past it counts in full (at 5 degrees a second
+   *    a fifth of it, from 20 all of it: a slow turn is behind by 0.4 degrees at most).
+   *  - Standing straighter than LEAN.zone, the glass stands straight and its sand sleeps; and
+   *    it leaves the upright from nothing (not with a step, which the sand would answer with a
+   *    start), caught up with the phone by three times the zone. Once it has caught up the zone
+   *    is gone (a glass rocked through the upright is not held there on its way) until the
+   *    glass has stood straight again for LEAN.back.
+   *
+   * Until this the lean was the heading eased over 100 ms whatever the phone did, once a frame:
+   * 94 ms behind a phone turning steadily (8.5 degrees at 90 degrees a second), half way to a
+   * new heading after 68 ms and nine tenths after 224. Measured, with what it is now (0 ms, and
+   * 4 and 8 ms), by tools/test/motion-latency.test.js.
+   */
+  var LEAN = {
+    tau: 100,                        // ms: a heading that is only read is eased in over this ...
+    tauOff: 240,                     // ms: ... and over this with no sensor reporting (Real motion off, or no reading yet)
+    // ... and where the heading read is all but where the lean already is, over up to this: what is
+    // left there is the sensors' noise and the hand's tremor (within LEAN.quiet of it: half way
+    // between the two times; three times as far, 105 ms). A phone that turns is not slowed by it
+    // (what the easing is behind by is given back), and a heading that has moved away is eased
+    // in as fast as ever; but Real sand wakes, and goes to full power, when the lean it is given
+    // changes by 0.15 degrees within 50 ms (realsand/modes.mjs), and a hand's tremor of 0.15
+    // degrees, with the sensors' noise, left 0.07 degrees of that in a lean eased over 100 ms
+    // (0.10 in the lean-in band). It leaves 0.05 (0.08): motion-latency, G.
+    tauStill: 200,
+    quiet: 0.004,                    // rad (0.23°)
+    still: 0.012,                    // rad (0.7°): a turn that has carried the heading less than this is a hand's tremor
+    // ms: how far past the frame's own time the lean is carried, on the rotation rate (motion.js
+    // turning). None. A frame is seen a frame later at the soonest, and 1000 / 60 here puts a
+    // steadily turning phone's lean where that frame shows it (17 ms ahead of the frame's time
+    // in place of 0, motion-latency B), but a turn that ends hard is then carried past its end:
+    // by 4 degrees for a frame after 20 degrees turned in 80 ms, where it is 0.8 now; and Real
+    // sand uses nothing of a frame that is later than the frame's own time, which motion-latency
+    // (G) holds this to. To be judged on a phone, with the engine.
+    ahead: 0,
+    zone: 0.03,                      // rad (1.7°): standing straighter than this, the glass stands straight ...
+    back: 300                        // ms: ... once it has stood so for this long
+  };
+  var lean = {
+    s: 0,                            // the heading as eased in (rad on the screen, as grav.target)
+    l: 0,                            // what that is behind by, from the phone's own turn (rad)
+    o: LEAN.zone,                    // the zone about the upright still in force (rad): LEAN.zone standing, 0 once the lean has caught up
+    turned: NaN,                     // motion.js's count of the phone's turning when it was last read (NaN: not being read)
+    out: 0,                          // the lean last given to the sand
+    n: 0, q: [0, 0, 0, 0, 0, 0]      // this frame's leans, one for each 120 Hz step it may take (stepLean), the last for the frame's own time
+  };
+  var turnNow = { turned: 0, ahead: 0 };
+
+  /**
+   * The lean at time t (ms), dtMs after the one before (the replay suites run this same function,
+   * read from this file: tools/test/lib/replay-offline.js). `m`: the motion (motion.js: turning,
+   * flat); `want`: the heading to lean to (gravTarget's; 0 with Real motion off); `base`: 0, or π
+   * while the clock has the glass turned over; `live`: the sensor reports; `calm`: Reduce Motion,
+   * which follows as gently as it always did (eased, nothing carried, the zone as it stands).
+   */
+  function leanTo(m, t, dtMs, want, base, live, calm) {
+    var L = LEAN, tn = turnNow, by = 0, on = 0, d = wrapPi(want - lean.s), k, g, u, a, o;
+    // how fast the heading read is eased in: slower the nearer it already is (LEAN.tauStill)
+    a = d / L.quiet;
+    k = 1 - Math.exp(-dtMs / (live ? L.tau + (L.tauStill - L.tau) / (1 + a * a) : L.tauOff));
+    if (live && !calm && !m.flat) {
+      m.turning(t, L.ahead, tn);
+      by = tn.turned - lean.turned;          // what the phone has turned by since the last step (none: no new reading)
+      lean.turned = tn.turned;
+      on = tn.ahead;
+      if (!(by > -1 && by < 1)) by = 0;      // (the first asked for, or no number)
+      if (!(on > -1 && on < 1)) on = 0;
+    } else lean.turned = NaN;
+    // What the easing is behind by: grown by the phone's turn, and shrunk as the easing catches
+    // up, so that the two together are the heading read, exactly, while it turns.
+    g = lean.l;
+    lean.l = (1 - k) * (lean.l + by);
+    if (by === 0 && lean.l < 1e-7 && lean.l > -1e-7) lean.l = 0;
+    // How much of it is a turn: none of a tremor, all of a turn well past one. (Judged over two
+    // steps: the phone's turn comes with each reading, every other step, and is spent between.)
+    g = 0.5 * (g + lean.l) / L.still; g *= g; g *= g;
+    g = g / (1 + g);
+    // The heading read, eased in (the last fortieth of a degree at once, so that it ends) ...
+    if (d > 0.0004 || d < -0.0004) lean.s = wrapPi(lean.s + d * k);
+    else lean.s = wrapPi(want);
+    // ... with what the easing is behind by given back, and the turn since the heading was read.
+    u = wrapPi(wrapPi(lean.s + base) + g * (lean.l + on));
+    // Standing straight: let the sand sleep. Leaving it, the lean comes in from nothing and has
+    // caught up with the phone by three times the zone (5.2°); from there on there is no zone.
+    a = u < 0 ? -u : u; o = lean.o;
+    if (calm) o = L.zone;
+    else if (a < L.zone) { o += L.zone * dtMs / L.back; if (o > L.zone) o = L.zone; }
+    else if (a >= 3 * o) o = 0;
+    lean.o = o;
+    if (a < 3 * o) u = a <= o ? 0 : (u < 0 ? -1.5 : 1.5) * (a - o);
+    return u;
+  }
+
   /** Held the other way up: the lower bulb is the top now. */
   function tiltSwap() {
     var was = T.state, there = remAt(sim.total - sim.nTop);
     sim.completeFlip();
     grav.base = grav.base ? 0 : Math.PI;
     sim.tilt = wrapPi(sim.tilt + Math.PI);
+    lean.out = sim.tilt; lean.n = 0;         // (the same heading, from the other end: this frame's steps keep it)
     if (!resting()) T.rem = there;
     applyBody(0);
     buzz(18);
@@ -1926,24 +2036,37 @@
   }
 
   var tiltOver = 0;
+  /**
+   * Once a frame: which way the glass leans (gravTarget), the lean for each step the frame may
+   * take, up to the frame's own time and never past it (leanTo: the steps take theirs in
+   * stepLean), and the phone's turn of the glass (tiltSwap). The sand is woken in every frame in
+   * which its lean changes, with the frame's own lean already its tilt: Real sand judges by that
+   * call how far the lean has gone, and wakes or goes to full power on it (realsand/modes.mjs:
+   * 0.15 degrees within 50 ms), so what a hand at rest leaves in the lean is held well under
+   * that (motion-latency, G).
+   */
   function stepGravity(dtMs, now) {
     if (!btnMotion.hidden && (motion.seenOrient || motion.seenMotion)) btnMotion.hidden = true;   // allowed already: nothing to ask
-    var want = grav.on ? grav.target : 0;
-    // Standing straight: let the sand sleep. Past that the lean comes in from nothing (it does not
-    // begin with a step, which the sand would answer with a start) and has caught up with the phone by 5°.
-    var aw = want < 0 ? -want : want;
-    if (aw < 0.03) want = 0;
-    else if (aw < 0.09) want = (want < 0 ? -1.5 : 1.5) * (aw - 0.03);
-    // follows the sensor briskly while it reports, eases over otherwise; never snaps
-    var tau = grav.on && motion.seenOrient ? 100 : 240;
-    var d = wrapPi(want + grav.base - sim.tilt);
-    if (d > 0.0008 || d < -0.0008) {
-      sim.tilt = wrapPi(sim.tilt + d * (1 - Math.exp(-dtMs / tau)));
-      sim.wakeAll();
-    } else if (d !== 0) {
-      sim.tilt = wrapPi(want + grav.base);
-      sim.wakeAll();
+    if (grav.on) {
+      grav.target = gravTarget(motion, grav.target, grav.base);   // (a phone lying flat, or nearly: the glass stands)
+      grav.seen = motion.seenOrient;
     }
+    var want = grav.on ? grav.target : 0, live = grav.on && motion.seenOrient;
+    // (set from elsewhere: a new glass stands straight. The lean goes on from where it was put.)
+    if (sim.tilt !== lean.out) {
+      lean.s = wrapPi(sim.tilt - grav.base); lean.l = 0; lean.turned = NaN;
+      lean.o = sim.tilt < LEAN.zone && sim.tilt > -LEAN.zone ? LEAN.zone : 0;
+    }
+    var m = Math.round(dtMs / STEP_MS), i, t;
+    if (m < 1) m = 1; else if (m > MAX_STEPS) m = MAX_STEPS;
+    var moved = false;
+    for (i = 0; i < m; i++) {
+      t = lean.q[i] = leanTo(motion, now - (m - 1 - i) * STEP_MS, dtMs / m, want, grav.base, live, reduceMotion);
+      if (t !== sim.tilt) moved = true;
+    }
+    lean.n = m;
+    if (moved) { sim.tilt = t; sim.wakeAll(); }
+    lean.out = t;
     // Turned over, and held so for a moment (a shake or a glitch is not a turn):
     // the other bulb becomes the top.
     var over = !flip.active && !resetting && !held && rot !== 'held' &&
@@ -1951,6 +2074,14 @@
     if (!over) tiltOver = 0;
     else if (!tiltOver) tiltOver = now;
     else if (now - tiltOver >= 200) { tiltOver = 0; tiltSwap(); }
+  }
+  /**
+   * The lean of one physics step, `left` more of which follow it in this frame: the frame's last
+   * step is given the lean of the frame's own time, the ones before it those of the steps before.
+   */
+  function stepLean(left) {
+    var i = lean.n - 1 - left;
+    if (lean.n) sim.tilt = lean.q[i < 0 ? 0 : i];
   }
 
   /* ======================================================================
@@ -2002,12 +2133,8 @@
     ringsStep();
     if (sweep) stepSweep(now);
     if (seq.gap) seqTurn();
-    if (grav.on) {
-      grav.target = gravTarget(motion, grav.target, grav.base);   // (a phone lying flat, or nearly: the glass stands)
-      grav.seen = motion.seenOrient;
-    }
     handlePour(now, dtMs);
-    stepGravity(Math.min(dtMs, 100), now);
+    stepGravity(Math.min(dtMs, 100), now);    // (the phone's heading, and the lean of each step to come)
     updateMend(now);
 
     // (in a rest the glass stands: no sand is timed; a few grains still above as it began fall through)
@@ -2076,10 +2203,14 @@
         if (owed > cap) sim.fastForward(owed - Math.min(30, Math.ceil(cap * 0.5)));
       }
       acc += Math.min(dtMs, 100);
-      var n = 0, tS = now - acc, s0 = performance.now();
+      var n = 0, tS = now - acc, s0 = performance.now(), left = 0, rest = acc;
+      // (how many steps this frame takes: the last one takes the lean of the frame's own time, whatever the accumulator has left)
+      while (rest >= STEP_MS && left < MAX_STEPS) { rest -= STEP_MS; left++; }
       while (acc >= STEP_MS && n < MAX_STEPS) {
         tS += STEP_MS;
+        left--;
         stepBody(DT);
+        stepLean(left);
         composeField(tS);
         sim.step();
         if (sim.motionActive()) lastMotionAt = now;
@@ -2089,7 +2220,7 @@
       var s1 = performance.now();
       simMs = s1 - s0;
       if (real) real.submit(now);               // Real sand: this frame's substeps and its picture, on the GPU
-      else renderer.drawSand(sim.angle + sim.tilt);    // (the angle of this frame: the sunlit sand's key stays in the room at a swap too)
+      else renderer.drawSand(sim.angle + show.ot + sim.tilt);    // (the angle of this frame, as the glass is drawn: the sunlit sand's key stays in the room at a swap too)
       drawMs = performance.now() - s1;
       dirty = false;
     }
@@ -2113,8 +2244,8 @@
       if ((seq.gap || standing) && flip.swapped) { var x = from; from = to; to = x; }
       flip.shown = from + (to - from) * f;
     }
-    renderer.drawGlass(sim.angle + sim.tilt);            // reflections follow the room, not the glass
-    renderer.syncDamage(sim.angle + sim.tilt, now);      // cracks glint as the glass turns
+    renderer.drawGlass(show.th + sim.tilt);              // reflections follow the room, not the glass (as it is drawn)
+    renderer.syncDamage(show.th + sim.tilt, now);        // cracks glint as the glass turns
     feedAudio(dtMs / 1000, active, running, landed);
     maybeRetime(now, false);
     governor(simMs, dtMs);
@@ -2141,11 +2272,144 @@
     var dg = Math.sqrt(lw * lw + lh * lh);
     return Math.min(1, window.innerWidth * 0.97 / dg, window.innerHeight * 0.97 / dg);
   }
-  /** Place, turn and scale the glass on screen, once a frame. */
+  /*
+   * The glass as it is drawn. The glass itself follows the finger that holds it on a spring
+   * (stepBody: 30 and 26 rad/s), 54 ms behind a finger carrying it and 63 ms behind one turning
+   * it, and what the sand is pushed by, how hard it strikes the desk and how fast a flick leaves
+   * it spinning are all that body's, and stay so. But it is drawn where the finger is: while a
+   * finger carries it or turns it, its place and its turn on the screen are the finger's own at
+   * the frame's time (fingAt: between the finger's two last events, or carried on from the last
+   * by one event's spacing at most), never past the desk or an edge of the screen, and its turn
+   * never more than SHOW.turn ahead of where the glass is turned to: its sand lies as that glass
+   * has it, so a glass drawn ahead shows its sand turned by as much (12 degrees at most; all of
+   * a finger's lead up to 185 degrees a second, 12 of the 47 degrees at 720).
+   *
+   * What it is drawn ahead by (show.ox, oy, ot) never steps. When a finger takes the glass, lets
+   * it go or catches it, when it is thrown, flipped or made new, the offset of the moment is
+   * kept and made up from there (show.rx, ry, rt), smoothly and from a standing start, over about
+   * the spring's own lag (SHOW.tau: critically damped, so a glass let go while it moves keeps at
+   * least 0.63 of its pace and never steps back). Left alone the drawn glass is the glass, to
+   * the last digit. With Reduce Motion it always is.
+   */
+  var SHOW = {
+    tau: 57,                         // ms: an offset is made up over about this (the carry's spring is 2ζ/ω = 57 ms behind)
+    turn: 0.21,                      // rad (12°): the most the glass is drawn ahead of where it is turned to
+    carry: 1,                        // past its last event the finger is taken to keep its pace for this many times its events' spacing
+    gap: 150                         // ms: two events further apart than this are no pace
+  };
+  var show = {
+    px: 0, py: 0, th: 0,             // the glass as drawn: its offset from home (page px) and its turn (as sim.angle)
+    ox: 0, oy: 0, ot: 0,             // ... ahead of the glass itself by this
+    mode: 0,                         // 0: drawn as it is; 1: where the finger carries it; 2: where the finger turns it
+    rx: 0, ry: 0, rt: 0,             // what is still to be made up of an offset (px, rad) ...
+    vx: 0, vy: 0, vt: 0              // ... and how fast it is being made up (a ms)
+  };
+  // The finger's way while it holds the glass: where it pulls the glass to (carried: page px from
+  // home, x and y; turned: the angle it has turned it to, rad, as x) at the times of its own events.
+  var fing = { t: [0, 0, 0, 0, 0, 0, 0, 0], x: [0, 0, 0, 0, 0, 0, 0, 0], y: [0, 0, 0, 0, 0, 0, 0, 0], n: 0, h: 0, heard: 0, x1: 0, y1: 0 };
+  /**
+   * When a finger's event was made, on the clock the frames step by: its own time where the
+   * browser stamps it on that clock, as today's do (an event handed over late, on a busy
+   * machine, is then still where the finger was when it made it); a stamp that is not of that
+   * clock (in the future, or a quarter of a second old and more) is taken for now.
+   */
+  function madeAt(e) {
+    var now = performance.now(), t = e.timeStamp;
+    return t > 0 && t <= now && now - t < 250 ? t : now;
+  }
+  /** The finger takes hold (or holds anew) at (x, y), at t ms: its way begins there. (vx: it comes with a pace, a ms: rideOn.) */
+  function fingStart(t, x, y, vx) {
+    var k, v = vx || 0;
+    fing.n = v ? 3 : 1; fing.h = fing.n - 1; fing.heard = performance.now();
+    for (k = 0; k < fing.n; k++) { fing.t[k] = t - (fing.h - k) * 16; fing.x[k] = x - v * (fing.h - k) * 16; fing.y[k] = y; }
+  }
+  /** The finger is at (x, y) at t ms. (An event no later than the last takes its place.) */
+  function fingPut(t, x, y) {
+    var h = fing.h;
+    if (!fing.n) { fingStart(t, x, y); return; }
+    if (t > fing.t[h]) { h = fing.h = (h + 1) % 8; if (fing.n < 8) fing.n++; fing.t[h] = t; }
+    fing.x[h] = x; fing.y[h] = y; fing.heard = performance.now();
+  }
+  /** Half a turn taken off the angles (swapEnds): the same way, counted from the other end. */
+  function fingTurned(d) {
+    for (var k = 0; k < 8; k++) fing.x[k] += d;
+  }
+  /**
+   * Where the finger is at t ms, into fing.x1, y1: between the two events t lies between, or,
+   * past its last event, carried on at the pace it had. The carrying is bounded as the phone's
+   * turn is (motion.js turning): no faster than the stretch before and none where the two
+   * disagree, a finger that is slowing taken to have slowed on since, one event's spacing at
+   * most; and a finger not heard from for half as long again has stopped, so what it was carried
+   * by is taken back, in twice that time, to where it was last heard from.
+   */
+  function fingAt(t) {
+    var n = fing.n, h = fing.h, i = h, j, k = 0, d, u, vx, vy, ux, uy, m0, m1, a, q, cap;
+    var T = fing.t, X = fing.x, Y = fing.y;
+    if (t < T[h]) {
+      while (k < n - 1 && T[i] > t) { i = (i + 7) % 8; k++; }
+      j = (i + 1) % 8; d = T[j] - T[i];
+      if (T[i] > t || !(d > 0)) { fing.x1 = X[i]; fing.y1 = Y[i]; return; }   // (before its first: there)
+      u = (t - T[i]) / d;
+      fing.x1 = X[i] + (X[j] - X[i]) * u; fing.y1 = Y[i] + (Y[j] - Y[i]) * u;
+      return;
+    }
+    fing.x1 = X[h]; fing.y1 = Y[h];
+    if (n < 3) return;
+    i = (h + 7) % 8; j = (h + 6) % 8;
+    d = T[h] - T[i]; u = T[i] - T[j];
+    if (!(d > 0 && d <= SHOW.gap && u > 0 && u <= SHOW.gap)) return;
+    vx = (X[h] - X[i]) / d; vy = (Y[h] - Y[i]) / d;
+    ux = (X[i] - X[j]) / u; uy = (Y[i] - Y[j]) / u;
+    m1 = vx * vx + vy * vy; m0 = ux * ux + uy * uy;
+    if (!(vx * ux + vy * uy > 0)) return;
+    // (a stretch's pace is that of its middle: a finger that is slowing has slowed on since, by half
+    // as much again at its last event; one that is speeding up is taken no faster than it was seen to go)
+    if (m1 < m0) { m0 = 1.5 - 0.5 * Math.sqrt(m0 / m1); if (m0 < 0) m0 = 0; vx *= m0; vy *= m0; }
+    cap = SHOW.carry * d;
+    a = t - T[h]; if (a > cap) a = cap;
+    q = t - fing.heard - 1.5 * cap;          // silent for this long past what it may be
+    if (q > 0) a *= q < 2 * cap ? 1 - q / (2 * cap) : 0;
+    fing.x1 += vx * a; fing.y1 += vy * a;
+  }
+  /** The glass as it is drawn this frame (`show`), dtMs after the last. */
+  function showPose(dtMs) {
+    var mode = reduceMotion || catching ? 0 : (held ? 1 : (rot === 'held' ? 2 : 0));
+    var lx = 0, ly = 0, lt = 0, w, e, x;
+    if (mode === 1) {
+      fingAt(lastFrame);
+      x = fing.x1 < room.x0 ? room.x0 : (fing.x1 > room.x1 ? room.x1 : fing.x1); lx = x - body.px;
+      x = fing.y1 < room.y0 ? room.y0 : (fing.y1 > 0 ? 0 : fing.y1); ly = x - body.py;
+    } else if (mode === 2) {
+      fingAt(lastFrame);
+      lt = fing.x1 - sim.angle;
+      if (lt > SHOW.turn) lt = SHOW.turn; else if (lt < -SHOW.turn) lt = -SHOW.turn;
+    }
+    if (mode !== show.mode) {
+      // taken, let go, caught: what it was drawn ahead by is where it goes on from
+      show.rx = show.ox - lx; show.ry = show.oy - ly; show.rt = show.ot - lt;
+      show.vx = show.vy = show.vt = 0;
+      show.mode = mode;
+    } else if (show.rx || show.ry || show.rt) {
+      w = 1 / SHOW.tau; e = Math.exp(-w * dtMs);
+      x = show.vx + w * show.rx; show.rx = (show.rx + x * dtMs) * e; show.vx = (show.vx - w * x * dtMs) * e;
+      x = show.vy + w * show.ry; show.ry = (show.ry + x * dtMs) * e; show.vy = (show.vy - w * x * dtMs) * e;
+      x = show.vt + w * show.rt; show.rt = (show.rt + x * dtMs) * e; show.vt = (show.vt - w * x * dtMs) * e;
+      if (show.rx < 0.02 && show.rx > -0.02 && show.ry < 0.02 && show.ry > -0.02) show.rx = show.ry = show.vx = show.vy = 0;
+      if (show.rt < 2e-4 && show.rt > -2e-4) show.rt = show.vt = 0;
+    }
+    // (never past the desk or an edge of the screen, as the glass itself is not)
+    x = body.px + lx + show.rx; x = x < room.x0 ? room.x0 : (x > room.x1 ? room.x1 : x);
+    show.px = x; show.ox = x - body.px;
+    x = body.py + ly + show.ry; x = x < room.y0 ? room.y0 : (x > 0 ? 0 : x);
+    show.py = x; show.oy = x - body.py;
+    show.ot = lt + show.rt; show.th = sim.angle + show.ot;
+  }
+  /** Place, turn and scale the glass on screen, once a frame: as it is drawn (showPose). */
   function applyBody(dtMs) {
     zkNow = app.classList.contains('zen') ? 1 : Z.k0;
     measureRoom();
-    var th = sim.angle, w = body.w < 0 ? -body.w : body.w, total = th + grav.base;
+    showPose(dtMs);
+    var th = sim.angle, st = show.th, w = body.w < 0 ? -body.w : body.w, total = st + grav.base;
     var r = total ? 'rotate(' + total.toFixed(4) + 'rad)' : '';
     if (r !== shownRot) { rotor.style.transform = r; shownRot = r; }
     // pull back just enough that the turning vessel never clips the screen;
@@ -2162,17 +2426,26 @@
       if (kfHold > 0.9999) kfHold = 1;
     }
     kfNow = kf < kfHold ? kf : kfHold;
-    var zx = body.px / zkNow, zy = body.py / zkNow;
+    // (the glass's true size on screen is that of the glass as it is turned, kfNow; drawn ahead of
+    // that, it is pulled back by what the turn it is drawn at needs, if that is more)
+    // (the lines above are as the light lab has them transcribed, lab/light/engine/pose.js: light-unit
+    // holds them to it, so the drawn turn's box has names of its own)
+    var kd = kfNow;
+    if (st !== th && st) {
+      var dc = Math.abs(Math.cos(st)), ds = Math.abs(Math.sin(st));
+      kd = Math.min(kd, window.innerWidth * 0.97 / (dc * lw + ds * lh), window.innerHeight * 0.97 / (ds * lw + dc * lh));
+    }
+    var zx = show.px / zkNow, zy = show.py / zkNow;
     var a = (zx || zy ? 'translate(' + zx.toFixed(2) + 'px,' + zy.toFixed(2) + 'px)' : '') +
-            (kfNow < 1 ? (zx || zy ? ' ' : '') + 'scale(' + kfNow.toFixed(4) + ')' : '');
+            (kd < 1 ? (zx || zy ? ' ' : '') + 'scale(' + kd.toFixed(4) + ')' : '');
     if (a !== shownAsm) { assembly.style.transform = a; shownAsm = a; }
     // room lighting does not turn with the glass: fade it through the move,
     // and the glass lifts off its shadow as it is drawn away from home
-    var o = Math.max(0, 1 - Math.abs(Math.sin(th)) * 5) * (w > 3 ? 0 : 1);
-    var lo = th || w > 3 ? o.toFixed(3) : '';
+    var o = Math.max(0, 1 - Math.abs(Math.sin(st)) * 5) * (w > 3 ? 0 : 1);
+    var lo = st || w > 3 ? o.toFixed(3) : '';
     if (lo !== shownLight) { lightCanvas.style.opacity = lo; shownLight = lo; }
-    var pr = Math.sqrt(body.px * body.px + body.py * body.py);
-    var so = th || w > 3 || pr ? (o * Math.max(0, 1 - pr / 60)).toFixed(3) : '';
+    var pr = Math.sqrt(show.px * show.px + show.py * show.py);
+    var so = st || w > 3 || pr ? (o * Math.max(0, 1 - pr / 60)).toFixed(3) : '';
     if (so !== shownShadow) { shadow.style.opacity = so; shownShadow = so; }
   }
 
@@ -2245,9 +2518,10 @@
   function drainEscapes() {
     var n = sim.escN;
     if (!n) return;
-    var g = sim.geo, s = renderer.scale * kfNow, rho = sim.angle + grav.base;
+    // (from the glass as it is drawn: under a finger that is where the breach is seen; at the glass's own speed)
+    var g = sim.geo, s = renderer.scale * kfNow, rho = show.th + grav.base;
     var c = Math.cos(rho), sn = Math.sin(rho), zk = zoomK(), w = body.w;
-    var ox = 0.85 * R0.width + body.px / zk, oy = 0.5 * R0.height + body.py / zk;
+    var ox = 0.85 * R0.width + show.px / zk, oy = 0.5 * R0.height + show.py / zk;
     var bvx = body.vx / zk, bvy = body.vy / zk;
     for (var k = 0; k < n; k++) {
       // (finer sand: the desk is given the classic glass's share, so the dune is the dune it was)
@@ -3408,8 +3682,8 @@
     var dx = e.clientX - g.x, dy = e.clientY - g.y, d2 = dx * dx + dy * dy;
     if (d2 > g.far) g.far = d2;
     g.lx = e.clientX; g.ly = e.clientY;
-    if (g.kind === 'move') { tether(g, e.clientX, e.clientY); return; }
-    if (g.kind === 'turn') { turnTo(g, e.clientX, e.clientY); return; }
+    if (g.kind === 'move') { tether(g, e.clientX, e.clientY, madeAt(e)); return; }
+    if (g.kind === 'turn') { turnTo(g, e.clientX, e.clientY, madeAt(e)); return; }
     if (g.kind !== 'press') return;
     if (g.far > 100 && g.mendable) { g.mendable = false; endMend(false); }   // drifted: not a mend
     if (g.far < 256) return;                       // 16 px before the glass moves at all
@@ -3494,12 +3768,14 @@
     g.fx = g.lx; g.fy = g.ly;
     g.p0x = body.px; g.p0y = body.py;
     body.tx = body.px; body.ty = body.py;
+    fingStart(performance.now(), body.px, body.py);
   }
   /** Take the glass by a bulb: it turns after the finger from the angle it is at now. */
   function holdTurn(g, x, y) {
     g.kind = 'turn';
     g.last = Math.atan2(y - g.cy, x - g.cx);
     flip.grabAngle = sim.angle;
+    fingStart(performance.now(), sim.angle, 0);
     flickPeak = 0;
     rot = 'held';
     syncMode();
@@ -3534,6 +3810,7 @@
     flickPeak = 0;
     // a hand that turns the glass leads it by 2ζ/ω of its speed: start from there, so nothing jerks
     flip.grabAngle = sim.angle + body.w * 2 * BODY.tz / BODY.tw;
+    fingStart(performance.now(), flip.grabAngle, 0, body.w / 1000);
     rot = 'held';
     syncMode();
     buzz(6);
@@ -3543,6 +3820,7 @@
     g.ride = 0;
     if (rot !== 'free' && rot !== 'detent') return;
     flip.grabAngle = sim.angle;
+    fingStart(performance.now(), sim.angle, 0);
     flickPeak = 0;
     rot = 'held';
     catching = true;
@@ -3555,11 +3833,12 @@
    * finger may go on past them, and how fast it drove the glass into them
    * is how hard the blow is.
    */
-  function tether(g, x, y) {
+  function tether(g, x, y, t) {
     body.tx = g.p0x + x - g.fx; body.ty = g.p0y + y - g.fy;
+    fingPut(t, body.tx, body.ty);            // (its way, with its own times, for the glass as it is drawn: showPose)
   }
   /** The finger's angle about the glass, unwrapped, adds to where the glass is turned to. */
-  function turnTo(g, x, y) {
+  function turnTo(g, x, y, t) {
     var dx = x - g.cx, dy = y - g.cy, ang = Math.atan2(dy, dx), d = ang - g.last;
     if (d > Math.PI) d -= 2 * Math.PI; else if (d < -Math.PI) d += 2 * Math.PI;
     g.last = ang;
@@ -3576,6 +3855,7 @@
       return;
     }
     flip.grabAngle += d;
+    fingPut(t, flip.grabAngle, 0);
   }
   /**
    * Let go. A moved glass falls to the desk from where it is (with the
@@ -5749,7 +6029,7 @@
    *  browser's WebGPU canvas cannot be read back). ?debug=sand shows the
    *  engine's figures for a report.
    * ==================================================================== */
-  var REALSAND_BUILD = '12';          // the engine's stamp this script was written for (realsand/build.mjs)
+  var REALSAND_BUILD = '13';          // the engine's stamp this script was written for (realsand/build.mjs)
   var REAL_TEST = /[?&]offscreen=1(?:&|$)/.test(location.search);
   var realEng = null;                // the engine: starting, live (then real === realEng), lost or rebuilding
   var realCls = null, realAttached = false, realDue = false, realRetries = 0, realState = 'off';

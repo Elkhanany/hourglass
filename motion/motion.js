@@ -17,7 +17,10 @@
  * and, on the instance, as each orientation reading comes: heading, the way
  * gravity points in the screen's plane, and flat, whether the phone lies
  * flat or nearly (then its heading turns nothing: CONFIG.flatIn, flatOut,
- * flatHold).
+ * flatHold). A heading is a reading old: turning(tMs, out) says how far the
+ * phone has turned in its plane, and how far its turning has carried the
+ * heading on since it was read, so that what follows the heading need not
+ * trail it by a reading (see "The turn between two headings").
  *
  * Browsers disagree about these sensors: WebKit reports both acceleration
  * vectors negated, and a few report them in g instead of m/s². Nothing here
@@ -62,7 +65,12 @@
     dead: 0.06,         // g: hand tremor; a soft dead zone, no step at its edge
     clamp: 8,           // g: the accelerometer's range
     ramp: 1200,         // ms: fade in after start(), reset() or a return to the page
-    latency: 17,        // ms: read one reading behind, so each 120 Hz step gets its own value
+    // ms: how far behind the step's own time a sample is read. None: a step is given the reading
+    // at its time where a later one has come (between the two it lies between), else the newest,
+    // which is 0 to 17 ms old. (It was 17: every step read one reading behind, so that each
+    // 120 Hz step had a value of its own between two readings. Smooth, and a jolt reached the
+    // sand 17 to 34 ms after its reading; now 0 to 17: motion-latency, C.)
+    latency: 0,
     stale: 150,         // ms: with no newer reading, decay…
     fade: 100,          // ms: …to zero over this, so a stale shake never freezes in
     live: 500,          // ms: a reading this recent counts as live
@@ -88,6 +96,25 @@
     twistIn: 0.4,       // in-plane gravity above which the heading's rate is trusted
     twistTau: 0.04,     // s: smoothing of that rate
     twistDecay: 0.1,    // s: decay when it cannot be measured
+    // The turn between two headings (turning): the heading is carried on at the rate it turns,
+    // for carryMax at most (three readings: readings that stop carry nothing further).
+    carryMax: 50,       // ms
+    // Slowed by this share of its rate from one reading to the next, a phone is about to stop (in
+    // four readings at that pace; a hard stop comes sooner than its pace says): it is carried to
+    // now and no further ahead, and the less far ahead the nearer it comes to slowing so.
+    carrySlow: 0.25,
+    // The rotation rate (the gyroscope) says how fast the heading turns a reading sooner than two
+    // headings do, and with less noise, but engines differ in which of its three numbers is which
+    // axis, and nothing here takes that on trust: it is used only while it has been seen to agree
+    // with the heading's own rate, and from then on until it is seen to disagree. gyroTau: over
+    // how long the two are compared; gyroMin: how much turning that must hold to tell (rad^2/s:
+    // 20 degrees a second for a third of a second); gyroFit: the share of the heading's rate it
+    // may leave unexplained to be taken into use, gyroDrop: to stay in use.
+    gyroTau: 2,         // s
+    gyroMin: 0.04,
+    gyroFit: 0.15,
+    gyroDrop: 0.5,
+    gyroFresh: 60,      // ms: a rate this recent is the phone's rate now
     flatIn: 0.35,       // in-plane gravity below which the phone lies flat (20.5° from flat)
     // A phone that lies flat, or nearly, says little of which way is up: its heading swings round
     // at a small tip (13° back past flat already pointed it at the top edge). From below flatIn it
@@ -170,6 +197,7 @@
     this.inPlane = 0;              // |gravity in the screen plane| / g
     this.flat = true;              // lying flat, or not yet seen held clear of it (flatIn, flatOut, flatHold): the heading turns nothing
     this.headingSeq = 0;           // bumped on every orientation reading
+    this.turned = 0;               // how far the heading has turned in all, reading by reading, while it could be told (rad; see turning)
     this.live = false;
     this.seenMotion = false;
     this.seenOrient = false;
@@ -200,6 +228,10 @@
     this._aW = new Float64Array(WIN);   // arming window: g²·s per reading…
     this._aD = new Float64Array(WIN);   // …and its duration
     this._out = { x: 0, y: 0, z: 0, w: 0, wf: 0, rms: 0, armed: false, live: false };
+    // the rotation rate as a turn of the heading, by each reading of its axes: now and a reading
+    // ago (rad/s); and how each has agreed with the heading's own rate (see _gyroCheck)
+    this._gp = new Float64Array(4);
+    this._gA = new Float64Array(2); this._gB = new Float64Array(2);
     this.reset();
 
     var self = this;
@@ -289,6 +321,12 @@
     this._oT = -1;                 // last orientation reading
     this._heldT = -1;              // since when a flat phone has been held clear of flat (flatHold)
     this._w = 0; this._psiOk = false;
+    this._fd0 = 0; this._fd1 = 0;  // the heading's rate over the last interval between two readings, and the one before (rad/s)
+    this._oDt = 0;                 // that interval, ms
+    this._gT = -1; this._gDt = 0;  // last rotation rate that could be read as a turn of the heading, and how long after the one before (ms)
+    this._gp[0] = this._gp[1] = this._gp[2] = this._gp[3] = 0;
+    this._gA[0] = this._gA[1] = this._gB[0] = this._gB[1] = 0; this._gC = 0;
+    this._gyro = 0;                // the reading of its axes in use: 1 (W3C's) or 2 (WebKit's), negative with the sign turned round; 0: none
     this._wfl = 0; this._wf = 0;
     this._gOk = false; this._gx = 0; this._gy = 0; this._gz = 0;
     this._aH = 0; this._aN = 0; this._aSum = 0; this._aSpan = 0;
@@ -358,6 +396,9 @@
         if (this._psiOk) {
           var rate = wrapPi(psi - this._psi) / dt;
           this._w += (rate - this._w) * (1 - Math.exp(-dt / CONFIG.twistTau));
+          this._fd1 = this._fd0; this._fd0 = rate; this._oDt = dt * 1000;
+          this.turned += rate * dt;
+          this._gyroCheck(rate, dt, t);
           measured = true;
         }
         this._psiOk = true;
@@ -365,8 +406,116 @@
       this._psi = psi;
       this.heading = psi;
     } else this._psiOk = false;
-    if (!measured) this._w *= Math.exp(-dt / CONFIG.twistDecay);
+    if (!measured) { this._w *= Math.exp(-dt / CONFIG.twistDecay); this._fd0 = this._fd1 = 0; }
     this.headingSeq++;
+  };
+
+  /* ---------------------------------------------------------------- *
+   *  The turn between two headings
+   *
+   *  A heading is known as often as it is read, 60 times a second, and a
+   *  frame meets it 0 to 17 ms old. How fast it turns is known too: from
+   *  the last two headings, and, sooner and with less noise, from the
+   *  rotation rate. With that, what follows the heading can be where the
+   *  phone is now, and not where it was when it was read.
+   * ---------------------------------------------------------------- */
+
+  /**
+   * A rotation rate (deg/s: alpha, beta, gamma) as the rate of the heading, by both readings of
+   * its axes: W3C's (alpha about z, the screen's normal; beta about x; gamma about y) and WebKit's
+   * (alpha, beta, gamma about x, y, z). A turn (wx, wy, wz) about the device's axes turns the
+   * heading by -wz + dz (wx dx + wy dy) / (dx^2 + dy^2), (dx, dy, dz) being "down" in those axes:
+   * the turn about the screen's normal, and, as far as the phone leans back, a share of the others.
+   */
+  P._gyroRead = function (ra, rb, rg, t) {
+    var dx = this._dnX, dy = this._dnY, ip2 = dx * dx + dy * dy, g = this._gp;
+    var kx = this._dnZ * dx / ip2 * RAD, ky = this._dnZ * dy / ip2 * RAD;
+    g[2] = g[0]; g[3] = g[1];
+    g[0] = -ra * RAD + kx * rb + ky * rg;
+    g[1] = -rg * RAD + kx * ra + ky * rb;
+    if (this._gT < 0 || t - this._gT > CONFIG.gyroFresh) { g[2] = g[0]; g[3] = g[1]; this._gDt = 1000 / 60; }   // (none just before: the same twice)
+    else this._gDt = t - this._gT < 4 ? 4 : t - this._gT;
+    this._gT = t;
+  };
+
+  /**
+   * The heading turned at `rate` (rad/s) over the dt s between its last two readings: how well
+   * does each reading of the rotation rate say so? Kept as sums that fade over gyroTau: of the
+   * heading's rate squared (C), of each reading's squared (B) and of their product (A); the
+   * share a reading leaves unexplained, with the better of its two signs, is
+   * (C - 2|A| + B) / C. The two events come in either order: where this heading came before its
+   * own rotation rate, the interval before is compared, whose two ends have theirs.
+   */
+  P._gyroCheck = function (rate, dt, t) {
+    var C = CONFIG, g = this._gp, A = this._gA, B = this._gB;
+    if (this._gT < 0 || t - this._gT > C.gyroFresh) return;
+    if (t - this._gT > 0.5 * dt * 1000) rate = this._fd1;
+    var f = Math.exp(-dt / C.gyroTau), i, p, e0, e1, best, e;
+    this._gC = this._gC * f + rate * rate * dt;
+    for (i = 0; i < 2; i++) {
+      p = 0.5 * (g[i] + g[i + 2]);
+      A[i] = A[i] * f + rate * p * dt;
+      B[i] = B[i] * f + p * p * dt;
+    }
+    if (this._gC < C.gyroMin) return;        // too little turning to tell
+    e0 = (this._gC - 2 * Math.abs(A[0]) + B[0]) / this._gC;
+    e1 = (this._gC - 2 * Math.abs(A[1]) + B[1]) / this._gC;
+    best = e0 <= e1 ? 0 : 1; e = best ? e1 : e0;
+    var was = this._gyro < 0 ? -this._gyro : this._gyro;
+    if (e <= C.gyroFit && (best ? e0 : e1) >= 2 * e + C.gyroFit) this._gyro = (A[best] < 0 ? -1 : 1) * (best + 1);
+    else if (was && (was === 1 ? e0 : e1) > C.gyroDrop) this._gyro = 0;
+  };
+
+  /**
+   * The phone's turn in its own plane, for what follows the heading, into out:
+   *   turned   rad, + clockwise: how far the heading has turned in all, reading by reading,
+   *            while it could be told (held clear of flat: CONFIG.twistIn). What it has grown by
+   *            since it was last asked is the phone's own turn in between, as distinct from a
+   *            heading that is merely different (the first after the phone was picked up).
+   *   ahead    rad: how far its turning has carried the heading on since it was read, by tMs
+   *            (performance.now() clock; back, for a time before the reading), and, where the
+   *            rotation rate gives the turn, for aheadMs more: all of it while the phone turns
+   *            steadily or faster, less the more it slows, none once it slows as one about to
+   *            stop (CONFIG.carrySlow)
+   * The carrying is bounded, so that a phone that stops is not carried on past where it stopped:
+   * the rate is that of the last reading (the rotation rate's, while that is seen to agree with
+   * the heading: CONFIG.gyroTau; else the heading's own between its last two readings, taken on
+   * to the reading's time), but no more than the reading before gave, and none where the two
+   * disagree in sign; a phone that is slowing is carried as one that goes on slowing as it has,
+   * to where that stops it and no further; and by carryMax of turning at most, so that readings
+   * that stop carry nothing on. The heading's own rate, two noisy readings apart, is not taken
+   * past now. 0 when it cannot be known: no reading within 100 ms, the phone too flat for a
+   * heading, not started.
+   */
+  P.turning = function (tMs, aheadMs, out) {
+    var C = CONFIG, r0 = 0, r1 = 0, dtR = 0, c = 0, al = 0, a = tMs - this._oT, g = this._gp, k, stop, m0, m1;
+    out.turned = this.turned;
+    out.ahead = 0;
+    if (!this.started || this._oT < 0 || a > C.orientFresh || !this._psiOk) return out;
+    k = this._gyro < 0 ? -this._gyro : this._gyro;
+    if (k && tMs - this._gT <= C.gyroFresh) {
+      r0 = this._gyro < 0 ? -g[k - 1] : g[k - 1];
+      r1 = this._gyro < 0 ? -g[k + 1] : g[k + 1];
+      dtR = this._gDt;
+    } else {
+      // between two headings the rate is that of the middle of the interval: half an interval on, at the reading itself
+      r1 = this._fd1; dtR = this._oDt;
+      r0 = this._fd0 + 0.5 * (this._fd0 - r1);
+      if ((r0 > 0) !== (this._fd0 > 0)) r0 = 0;
+      aheadMs = 0;
+    }
+    if (r0 === 0 || r1 === 0 || (r0 > 0) !== (r1 > 0) || !(dtR > 0)) return out;
+    m0 = r0 < 0 ? -r0 : r0; m1 = r1 < 0 ? -r1 : r1;
+    if (m0 < m1) {                           // slowing (rad/s a ms)
+      c = r0; al = (r0 - r1) / dtR;
+      k = 1 - (m1 - m0) / (C.carrySlow * m1);
+      if (k > 0) a += aheadMs * k;
+    } else { c = r1; a += aheadMs; }
+    if (a < 0) { out.ahead = c * (a < -dtR ? -dtR : a) / 1000; return out; }   // (before the reading: back along the way it came)
+    if (a > C.carryMax) a = C.carryMax;
+    stop = al ? -c / al : Infinity;          // ms until it has stopped, slowing as it has
+    out.ahead = (a < stop ? (c + 0.5 * al * a) * a : 0.5 * c * stop) / 1000;
+    return out;
   };
 
   /* ---------------------------------------------------------------- *
@@ -521,8 +670,10 @@
     else if (hasIG && hasA) ip = flatness(IG.x - A.x, IG.y - A.y, IG.z - A.z);
     else if (this._gOk) ip = flatness(this._gx, this._gy, this._gz);
     var hasR = !!R && (fin(R.alpha) || fin(R.beta) || fin(R.gamma));
+    var ra = hasR && fin(R.alpha) ? R.alpha : 0, rb = hasR && fin(R.beta) ? R.beta : 0, rg = hasR && fin(R.gamma) ? R.gamma : 0;
+    // held clear of flat, with "down" just read: the rate as the heading's own (the turn between two headings)
+    if (hasR && down && this.inPlane > C.twistIn) this._gyroRead(ra, rb, rg, t);
     if (hasR && ip < C.flatIn) {
-      var ra = fin(R.alpha) ? R.alpha : 0, rb = fin(R.beta) ? R.beta : 0, rg = fin(R.gamma) ? R.gamma : 0;
       var wr = Math.sqrt(ra * ra + rb * rb + rg * rg) * RAD;       // deg/s, as the W3C spec says
       this._wfl += (wr - this._wfl) * (1 - Math.exp(-dt / C.spinTau));
     } else this._wfl *= Math.exp(-dt / C.spinDecay);
@@ -591,9 +742,10 @@
 
   /**
    * The phone's motion at time tMs (performance.now() clock), into out
-   * {x, y, z, w, wf, rms, armed, live}. x, y: felt, page frame, g. The
-   * readings are interpolated 17 ms back, so each 120 Hz step gets its own
-   * value; once they stop arriving, everything fades to zero.
+   * {x, y, z, w, wf, rms, armed, live}. x, y: felt, page frame, g: the
+   * reading at tMs, between the two it lies between, or the newest where
+   * none has come since (CONFIG.latency); once they stop arriving,
+   * everything fades to zero.
    */
   P.sample = function (tMs, out) {
     var C = CONFIG;

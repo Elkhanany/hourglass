@@ -11,9 +11,10 @@
  * the base rate's real-time need (its substeps in one display frame) unless frames
  * keep being skipped there (over 15 % of the last 30 or so): a GPU that cannot even
  * give that much then draws more often, each frame with less sand time. The budget is
- * substeps a frame, so when the time between frames drawn changes (calm draws every other
- * frame, a display changes its rate) it is scaled with it (paceFrame): what the back-pressure
- * found is the GPU's substeps a second.
+ * substeps a frame, so when the time between frames drawn changes (the lab's calm draws and
+ * runs every other frame, a display changes its rate) it is scaled with it (paceFrame): what
+ * the back-pressure found is the GPU's substeps a second. (The app's calm runs its substeps in
+ * every frame, from 2026-12, and draws every other: its frames' time does not change.)
  *
  * Why not the submit-to-done time: on an iPhone measured at 5cc11b3 (30 Hz display) a
  * frame of 48 substeps and one of 47 on a larger bed both reported 31 ms, where the
@@ -41,7 +42,17 @@
  */
 
 /** Frames of GPU work in flight by default: 2 (with 1, a browser that reports work
- * done only at the next refresh would skip every other frame). */
+ * done only at the next refresh would skip every other frame). A queue of 1 where the chip is
+ * seen to tell its work done within a frame was weighed in 2026-12 and left. On the adapter
+ * with a mock chip (tools/test/realsand-latency.test.js, which keeps a copy with 1 as its
+ * control): a chip with room that tells a frame's work done a display frame after its commit
+ * (an iPhone, below) ran the sand at 0.09 of real time with 1 in flight, 0.06 where it tells
+ * at the refresh (every other frame skipped, and the budget cut to a substep), against 1.00
+ * with 2; where it tells at once, 1 changes nothing while there is room (every picture on
+ * screen at the refresh after its run, either way), and without room (1.5 display frames of
+ * work a frame) 5 % of the pictures come two refreshes after their run instead of 18 %, the
+ * sand at 0.48 of real time instead of 0.53. The second frame in flight costs a refresh of
+ * delay only on a chip that cannot keep up, and there the budget is what holds the delay. */
 export const QUEUE_DEFAULT = 2;
 /** A frame's GPU work, commit to done, should not take longer than this (ms): paceDone's bound. */
 export const SLOW_MS = 250;

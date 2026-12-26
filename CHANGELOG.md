@@ -11,6 +11,22 @@ commit is tagged `v<version>` ("Releasing" in
 1.25.0 were made before that rule; the table at the end of this file gives
 the commit of each.
 
+## 1.29.0 (2026-12-26)
+
+- **The sand answers the hand sooner.** With Real motion on, the sand's
+  lean follows the phone as it turns, with no delay of its own: it trailed
+  a turning phone by a tenth of a second. A jolt reaches the sand 17 ms
+  sooner.
+- **Also from rest.** Move the phone or the glass and Real sand answers in
+  the same frame, also when the glass was at rest or running undisturbed.
+  Until now a glass at rest waited a third of a second for a gentle push
+  and a fifth for a slow lean, and a running glass left alone answered at
+  half its frame rate at first.
+- **Under the finger.** Carried or turned by a finger, the glass is drawn
+  under the finger: it trailed it by a twentieth of a second, 16 px at an
+  ordinary pace. Its weight, its blows and its flicks are as they were.
+- Held still or lying still, the sand is as quiet as before.
+
 ## 1.28.0 (2026-12-25)
 
 - **Fewer switches in Tune.** What had one right answer is settled. The

@@ -955,9 +955,18 @@ async function installRelief(a) {
         var fall = null, seen = null;
         R.beds.forEach(function (b) { if (seen === null && b.sliding > 0.01 * b.n) seen = b.f; if (!fall || b.vy < fall.vy) fall = b; });
         o.fall = fall; o.seen = seen;
-        // the substeps of the runs read back while the bed moved (their fewest)
+        // the substeps of the runs read back while the bed moved (their fewest), the run that woke the glass
+        // set apart (o.wakeSteps): that one is the time since the push's first sample and no more (design
+        // 9.1), and from build 13 the glass wakes in that sample's frame, so it is a frame's worth or less
+        // whatever the pace (6 and 9 substeps seen at a run every 3 frames, by where the flick's first
+        // sample fell in its frame), and the bed may already be seen to move in its readback. Until build
+        // 12 the glass woke only at 0.3 g, a frame of this slow pace into the flick, and its first run was
+        // a whole slow frame's
+        var wakeRun = null;
+        R.beds.forEach(function (b) { if (wakeRun === null && o.woke !== null && b.f >= o.woke) wakeRun = b; });
+        o.wakeSteps = wakeRun ? wakeRun.steps : null;
         o.steps = null;
-        R.beds.forEach(function (b) { if (seen !== null && b.f >= seen && b.f <= (fall ? fall.f + 6 : seen) && (o.steps === null || b.steps < o.steps)) o.steps = b.steps; });
+        R.beds.forEach(function (b) { if (b !== wakeRun && seen !== null && b.f >= seen && b.f <= (fall ? fall.f + 6 : seen) && (o.steps === null || b.steps < o.steps)) o.steps = b.steps; });
         // the bed's motion within itself, counted in full whether it flies or not, as slides a second at
         // their fastest (app-sand.mjs _hear's measure without its "a thrown bed flies": 16 over the square
         // root of the bed's grains, 1.69 points a grain, of its moving points' speed beyond its own)
@@ -1027,9 +1036,10 @@ async function installRelief(a) {
     // gives the thump: the same flick lands one thump within 1.5 dB of the one at a run a frame, no slam
     var gP = await play('flick', 3), tP = gP.thumps.slice().sort(function (a, b) { return b.E - a.E; })[0];
     var dBP = tP && tF ? 10 * Math.log10(tP.E / tF.E) : null;
-    check(gP.thumps.length >= 1 && gP.thumps.length <= 2 && !!tP && tP.upper && gP.slams === 0 && dBP !== null && Math.abs(dBP) <= 1.5 && gP.asleep && gP.tail === 0 && gP.steps >= 20,
-          'SOUND: at a slow pace (a run every 3 frames, 24 substeps) the same flick lands a thump in the upper bulb, no slam, within 1.5 dB of the thump at a run a frame',
-          JSON.stringify({ slow: gP.thumps.map(function (t) { return +t.E.toFixed(4); }), aFrame: tF ? +tF.E.toFixed(4) : null, dB: dBP === null ? null : +dBP.toFixed(2), fastestFallSeen: gP.fall ? +(-gP.fall.vy).toFixed(1) : null, fewestSubstepsARun: gP.steps }));
+    check(gP.thumps.length >= 1 && gP.thumps.length <= 2 && !!tP && tP.upper && gP.slams === 0 && dBP !== null && Math.abs(dBP) <= 1.5 && gP.asleep && gP.tail === 0 && gP.steps >= 20 &&
+          gP.wakeSteps !== null && gP.wakeSteps >= 1 && gP.wakeSteps <= 24,
+          'SOUND: at a slow pace (a run every 3 frames, 24 substeps, after the run that woke the glass: the time since the flick\'s first sample) the same flick lands a thump in the upper bulb, no slam, within 1.5 dB of the thump at a run a frame',
+          JSON.stringify({ slow: gP.thumps.map(function (t) { return +t.E.toFixed(4); }), aFrame: tF ? +tF.E.toFixed(4) : null, dB: dBP === null ? null : +dBP.toFixed(2), fastestFallSeen: gP.fall ? +(-gP.fall.vy).toFixed(1) : null, fewestSubstepsARun: gP.steps, theWakingRun: gP.wakeSteps }));
     // (logged, not checked: the same slow pace hearing the readbacks alone, as before build 8)
     await page.evaluate(function () { var rs = window.Hourglass.realSand; rs.__hear = rs._hear; rs._hear = function (w, t, p) { if (t && t.beds) t.beds.forEach(function (b) { b.peak = null; }); return rs.__hear.call(this, w, t, p); }; });
     var gPc = await play('flick', 3);

@@ -93,7 +93,7 @@ import * as Rate from './rate.mjs';
 import { GlassFelt, JOLT_MODES, kneeOf } from './felt.mjs';
 import { Toner, LayerPlan, markSides, retone as retoneAll, toneWords, TONE_FRESH, TONE_TRACK, TONE_LAY, LAY_S } from './layers.mjs';
 import { Valve, ALLOW_SHUT, NECK_ON } from './valve.mjs';
-import { MODES, newModes, modesReset, chooseMode, frameMsFor } from './modes.mjs';
+import { MODES, newModes, modesReset, chooseMode, frameMsFor, runMsFor, leanTurned } from './modes.mjs';
 import * as Pal from './palette.mjs';
 import { BUILD } from './build.mjs';
 
@@ -289,12 +289,12 @@ export class RealSand {
     this.simTime = 0;
     this._smp = []; for (let i = 0; i < SAMPLES; i++) this._smp.push(this._blankSample());
     this._smpN = 0; this._pend = null; this._lam = LAM0; this._lastW = 0; this._lastAl = 0; this._peakA = 0;
-    this._overSince = null; this._leans = []; this._motion = false;
+    this._overSince = null; this._leans = []; this._motion = false; this._turns = [];
     this._planned = false; this._planNow = 0; this._planPerf = null; this._mid = null;
     this._lastState = this.T ? this.T.state : 'idle'; this._runStart = null; this._endAt = -Infinity;
     this._pourAt = -Infinity; this._swapAt = -Infinity; this._settleUntil = -Infinity; this._wake = false;
     this._sweep = null; this._fillDue = false; this._xfer = null; this._xferGen = 0; this._xferPours = []; this._xferPourPts = 0;
-    this._lastNow = 0; this._lastDrawn = 0; this._acc = 0; this._lastSteps = 0; this._lastRunPerf = null; this._behind = 0;
+    this._lastNow = 0; this._lastDrawn = 0; this._lastPic = 0; this._acc = 0; this._lastSteps = 0; this._lastRunPerf = null; this._behind = 0;
     this._rafLog = []; this._frames = [];
     this._drawnParity = this.valve.parity; this._cssTurned = false;
     // the picture must be drawn again although nothing moves (a new palette, a resized canvas, back
@@ -324,7 +324,7 @@ export class RealSand {
     // (the main thread's longest pieces of work, for Gate B: building the glass, the last fill; review finding 9)
     this.times = { start: null, device: null, pipelines: null, selfTest: null, selfTestRun: null, firstFrame: null, glass: msGlass, fill: null };
     this.n = { runs: 0, skips: 0, calmSkips: 0, asleep: 0, jolts: 0, cssTurns: 0, transfers: 0, xferTimeouts: 0, residues: 0, fills: 0,
-      deferred: 0, readbackFails: 0, losses: 0, rebuilds: 0, pours: 0, swaps: 0, errors: 0, refills: 0, handoverCatchUps: 0, redraws: 0, guards: 0 };
+      deferred: 0, readbackFails: 0, losses: 0, rebuilds: 0, pours: 0, swaps: 0, errors: 0, refills: 0, handoverCatchUps: 0, redraws: 0, guards: 0, wakes: 0 };
     // the report on exact time (stats(), ?debug=sand), as the lab's Timer gives it (_onTally): runs read back, open
     // runs whose crossings left fewer above than their lowest target (the membrane's promise
     // broken), crossings while shut, audits and failed audits, and for each glass that ended, when
@@ -539,7 +539,7 @@ export class RealSand {
     this.live = true;
     this._quiet(false);
     this._planned = false; this._mid = null;
-    this._lastNow = 0; this._lastDrawn = 0; this._acc = 0; this._lastRunPerf = null;
+    this._lastNow = 0; this._lastDrawn = 0; this._lastPic = 0; this._acc = 0; this._lastRunPerf = null;
     this._lastState = this.T ? this.T.state : 'idle';
     modesReset(this.modes, this._wall());
   }
@@ -680,7 +680,7 @@ export class RealSand {
     if (hidden) this._quiet(false);
     if (!hidden) {
       this._visibleAt = this.clock.perf();
-      this._lastNow = 0; this._lastDrawn = 0; this._acc = 0; this._lastRunPerf = null;
+      this._lastNow = 0; this._lastDrawn = 0; this._lastPic = 0; this._acc = 0; this._lastRunPerf = null;
       this._redraw = true;                  // (iOS may have let the canvas's picture go meanwhile)
       const w = this._visWait; this._visWait = [];
       for (const r of w) r();
@@ -947,7 +947,11 @@ export class RealSand {
     return best;
   }
 
-  /** Felt motion over the power modes' thresholds held 0.3 s, or a lean of 3 degrees within 0.5 s (design 9.1). */
+  /**
+   * The app's own question (motionActive: was the glass shaken, so that its neck may have starved and the
+   * catch-up must wait): felt motion over the thresholds held 0.3 s, or a lean of 3 degrees within 0.5 s.
+   * The power mode no longer waits for either (modes.mjs: it goes by the frame the motion comes in).
+   */
   _motionNow() {
     const smp = this._latest();
     if (!smp) { this._motion = false; return; }
@@ -961,7 +965,7 @@ export class RealSand {
     for (const l of L) { lo = Math.min(lo, l.v); hi = Math.max(hi, l.v); }
     this._motion = (this._overSince !== null && t - this._overSince >= M.FELT_MS) || (hi - lo) * 180 / Math.PI >= M.LEAN_DEG;
   }
-  /** The app's lastMotionAt: RealSand's own thresholds (a phone held still in the hand does not count). */
+  /** The app's lastMotionAt: RealSand's own thresholds, held (a phone held still in the hand does not count, nor a nudge). */
   motionActive() { return this._motion; }
 
   /** False only while asleep with nothing owed and nothing to draw again. */
@@ -970,12 +974,25 @@ export class RealSand {
     return this.modes.mode !== 'asleep' || this._wake || this._fillDue || !!this.valve.xfer || !!this._xfer ||
       this.valve.flipPending || this.flipping || !!this._sweep || this._redraw || this._retoneDue;
   }
-  /** A glass asleep wakes only when its lean has changed by more than 1 degree since it fell asleep (9.1). */
+  /**
+   * The app has leaned the glass (stepGravity, in each frame in which the lean changes). A glass
+   * asleep wakes when the lean changes by 0.15 degree within 50 ms (modes.mjs leanTurned: it is
+   * being turned), or has changed by more than 1 degree since it fell asleep, however slowly (9.1);
+   * a slower, smaller change is the hand's sway and wakes nothing. The reason goes to the mode
+   * chooser with the frame this makes active (_modeFor), since the chooser saw none of the frames
+   * slept through. Between two calls the lean did not change, so the lean of the last call (or the
+   * one it fell asleep at) is where it stood 50 ms ago: a glass at rest for a minute and then
+   * turned wakes at the first frame of the turn.
+   */
   wakeAll() {
-    const m = this.modes;
+    const m = this.modes, lean = this.angle + this.tilt, L = this._turns, t = this._wall();
+    if (!L.length && m.sleepLean !== null) L.push({ t: t - MODES.TURN_MS, v: m.sleepLean });
+    else if (L.length && t - L[L.length - 1].t > MODES.TURN_MS) L[L.length - 1].t = t - MODES.TURN_MS;
+    const turned = leanTurned(L, t, lean);
     if (m.mode !== 'asleep' || m.sleepLean === null) return;
-    const d = this.angle + this.tilt - m.sleepLean;
-    if (Math.abs(Math.atan2(Math.sin(d), Math.cos(d))) * 180 / Math.PI > MODES.WAKE_DEG) this._wake = true;
+    const d = lean - m.sleepLean;
+    if (Math.abs(Math.atan2(Math.sin(d), Math.cos(d))) * 180 / Math.PI > MODES.WAKE_DEG) this._wake = this._wake || 'lean since asleep';
+    else if (turned) this._wake = this._wake || 'lean';
   }
 
   /* ---------------------------------------------------------------------------------------- *
@@ -1251,7 +1268,7 @@ export class RealSand {
 
   _submit(now) {
     const v = this.valve, wall = this._planNow, perf = this.clock.perf();
-    const dtReal = this._lastNow ? Math.min((now - this._lastNow) / 1000, 0.25) : 1 / 60;
+    let dtReal = this._lastNow ? Math.min((now - this._lastNow) / 1000, 0.25) : 1 / 60;
     this._lastNow = now;
     paceValve(this.pace, perf);
     if (v.stalled()) { this._lose('no readback for ' + v.unread + ' runs', false); return; }
@@ -1268,17 +1285,34 @@ export class RealSand {
     // the power mode: asleep runs nothing; calm draws every other frame at the same rate
     const before = this.modes.mode, mode = this._modeFor(wall);
     this._wake = false;
-    if (before === 'asleep' && mode !== 'asleep' && this.modes.why === 'jolt') this._fromJolt(now, dtReal);
+    if (before === 'asleep' && mode !== 'asleep') {
+      // woken: the time slept through is not owed. The app runs no frame for a glass asleep and left
+      // alone, so the last frame here may be seconds old, and the first run would be the frame's whole
+      // cap of substeps (24: 50 ms of sand in one command buffer, laid over the last 16.7 ms of
+      // samples). It is this frame's own time, over this frame's samples
+      dtReal = Math.min(dtReal, this._displayMs() / 1000);
+      this._lastRunPerf = now - 1000 * dtReal;
+      this.n.wakes++;
+      if (this.modes.why === 'jolt' || this.modes.why === 'felt motion') this._fromJolt(now, dtReal);
+    }
     if (this.modes.guard !== this._guardOn) this._guardSays(this.modes.guard, now, mode);
     if (mode === 'asleep') {
-      this.n.asleep++; this._lastDrawn = 0; this._acc = 0; this._lastRunPerf = null;
+      this.n.asleep++; this._lastDrawn = 0; this._lastPic = 0; this._acc = 0; this._lastRunPerf = null;
       if (before !== 'asleep') this._quiet(false);                       // (a sleeping glass is silent)
       // a new palette, a resized canvas, back from hidden: drawn again, with no substep and no change of mode
       if (this._redraw && this.pace.inflight < QUEUE) { this.n.redraws++; this._run(0, this.rate.hz, wall, now, true, this._displayMs()); this._lastRunPerf = null; }
       this._turnCss();
       return;
     }
-    const T0 = this._displayMs(), Tm = frameMsFor(mode, T0);
+    // calm (9.1) draws its picture 30 times a second; its substeps run in every frame all the same
+    // (of a 60 Hz display: at most 60 runs a second, Tm apart). Until 2026-12 calm ran every other
+    // frame, two frames' substeps at once: a sample waited up to a frame more for its run, and on a
+    // chip a frame's work keeps busy for 0.85 of a display frame (an iPhone's with the 60-minute
+    // glass) such a run of 16 substeps is 1.6 frames of work, its picture on screen two refreshes
+    // after it, and the first frames after calm (the phone picked up) a refresh late behind it:
+    // 33 to 42 ms from a sample to the screen where full takes 17 to 25
+    // (tools/test/realsand-latency.test.js). The picture's cadence is frameMsFor's, as it was
+    const T0 = this._displayMs(), Tm = runMsFor(mode, T0);
     paceFrame(this.pace, Tm);
     if (mode === 'calm' && this._lastDrawn && now - this._lastDrawn < Tm - 0.5 * T0) {
       this.n.calmSkips++;
@@ -1308,7 +1342,11 @@ export class RealSand {
     this._acc -= steps / hz;
     // the Reset's first phase: the old sand frozen while it is drawn into the neck
     if (this._sweep && this._sweep.kind === 1) { steps = 0; this._acc = 0; }
-    this._run(steps, hz, wall, now, true, Tm);
+    // (calm: a run between two pictures draws nothing; a picture owed, as after a new palette, is drawn at once)
+    const draw = this._redraw || !(mode === 'calm' && this._lastPic && now - this._lastPic < frameMsFor(mode, T0) - 0.5 * T0);
+    if (draw) this._lastPic = now; else this.n.calmSkips++;
+    this._run(steps, hz, wall, now, draw, Tm);
+    if (!draw) this._turnCss();
     const gpuHeld = dropped > 1e-6 && cap < Rate.capNow(SET, this.rate);
     this.pace.binding = gpuHeld || !!this.rate.held;
     this._frames.push({ t: now, sim: steps / hz, real: since, steps, hz, mode });
@@ -1316,9 +1354,12 @@ export class RealSand {
   }
 
   /**
-   * Woken from asleep by a jolt: the first run starts from the jolt's first sample (the first at
+   * Woken from asleep by a push or a jolt: the first run starts from its first sample (the first at
    * or over the felt-motion threshold within the frame's cap of substeps), not from this frame,
    * so that its push is not lost (the samples hold half a second): its substeps are the time since.
+   * From 2026-12 the glass wakes in the frame of that sample (modes.mjs), so this is the frame's
+   * own time or less; it is more only where the frames before were not the app's to run (a frame
+   * skipped, a sample between two frames).
    */
   _fromJolt(now, dtReal) {
     const span = 1000 * this._capFrame() / this.rate.hz, n = Math.min(this._smpN, SAMPLES);
@@ -1329,7 +1370,12 @@ export class RealSand {
       if (smp.a >= MODES.ACC_G) from = smp.t;
     }
     if (from === null) return;
-    this._lastRunPerf = Math.max(now - span, from - 0.001);
+    // (from one substep before that sample: a substep takes the newest sample at or before its end
+    // (_fields), so in a glass awake the substep that ends at a sample's time is that sample's first.
+    // Until 2026-12 the run began at the sample: one stamped with the frame's own time, as the
+    // frame's last step is when frames and steps fall together, made a run of no substep, and the
+    // sand's first answer came a frame after the wake)
+    this._lastRunPerf = Math.max(now - span, from - 1000 / this.rate.hz);
     // (below 0 when the jolt came within this frame: the frame's own time is added before its run,
     // which is then the time since the jolt alone. Clamped at 0 it was the whole frame: at a run
     // every 3 frames, 24 substeps laid over the flick's first 13 ms, its push held for most of them,
@@ -1383,7 +1429,9 @@ export class RealSand {
     const p1 = perfNow, p0 = this._lastRunPerf === null ? p1 - 1000 / 60 : Math.max(this._lastRunPerf, p1 - 250);
     let lift = 0;
     for (let k = 0; k < n; k++) {
-      const t = p0 + (p1 - p0) * (k + 1) / n, smp = this._sampleAt(t);
+      // (a nanosecond's grace: the app's step times are sums of 1/120 s, and the frame's last one, when it
+      // falls on the frame's own time, may come out a rounding error after it; its sample is this run's)
+      const t = p0 + (p1 - p0) * (k + 1) / n, smp = this._sampleAt(t + 1e-6);
       out[k] = this._fieldOf(smp, P);
       if (smp) lift = Math.max(lift, Math.hypot(smp.ax, smp.ay));
     }
@@ -1448,6 +1496,8 @@ export class RealSand {
     else if (running && this._runStart !== null && wall - this._runStart < MODES.START_MS) busy = 'start';
     else if (running && T && T.rem < T.tailMs + 300) busy = 'tail';
     else if (st === 'done' && (draining || wall - this._endAt < MODES.HOLD_MS)) busy = 'end';
+    // (asleep, leaned by the app between frames that were not run: wakeAll's reason)
+    else if (typeof this._wake === 'string') busy = this._wake;
     const smp = this._latest();
     // (peak: the hardest felt since the last frame, so that a jolt between two frames counts)
     const felt = smp ? { a: smp.a, peak: this._peakA, w: smp.w, alpha: smp.al, lean: smp.theta } : { a: 0, peak: this._peakA, w: 0, alpha: 0, lean: this.angle + this.tilt };
@@ -2035,6 +2085,10 @@ export class RealSand {
       build: BUILD, live: this.live, ready: this._ready, mode: this.modes.mode, why: this.modes.why, guard: this.modes.guard,
       hz: this.rate.hz, hzPeak: this.rate.peak, held: this.rate.held, jolts: this.felt.opt.mode, steps: this._lastSteps, budget: this.pace.budget, slow: this.pace.slow, msStep: this.pace.msStep, inflight: this.pace.inflight,
       ratio: this._ratio(now), display: this._displayMs(), behindS: this._behind, s: this.s, ppg: this.ppg,
+      // (for a report on how promptly the sand answers: the time in each mode, ms (modes.mjs); the most frames
+      // of work in flight at once, and the frames whose work was told done over 1.2 display frames after its
+      // commit, both since the last fill; n.wakes, n.skips and n.calmSkips are with the counts below)
+      modeMs: Object.assign({}, this.modes.ms), peakInflight: this.pace.peakInflight, overran: this.pace.overran,
       points: v.points, gpuCount: this.solver ? this.solver.count : 0,
       tally: t ? { points: t.points, above: t.above, below: t.below, queue: t.queue, refused: t.refused, crossings: t.crossings, nan: t.nan, outside: t.outside, moving: t.moving } : null,
       ledger: v.stats(), fall: { s: F.s, wall: F.wall, floor: F.floor, log: F.log.slice() },

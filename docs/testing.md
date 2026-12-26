@@ -645,7 +645,8 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   sand falling identically with layers on and off; the heap settling into
   strata; turned sand settling into a new pattern each time, not a blend; the
   colour table with layers off against 7f71786. `sim-repose` covers sand off
-  the upright: repose at held leans, a slow steady tilt followed as it
+  the upright (from 1.29.0 it leans its glass by `app.js`'s own `leanTo`,
+  read as the replays read it, where it kept a copy of the app's easing): repose at held leans, a slow steady tilt followed as it
   comes (and waited out, then rushed, by the sand as first shipped), a
   running glass tilted from straight or picked up, which gives nothing up in
   bulk as it leaves the upright (and did), the slump after the Flip, falling sand
@@ -880,6 +881,44 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   are starts. Its controls are copies of `app.js` handed to a fresh page:
   one that never tells the engine, one that tells it whenever the glass is
   set running, one that takes every start from paused for a resume.
+- `motion-latency` (from 1.29.0): the input path measured in input time, in
+  Node, in seconds. `lib/replay-input.js` runs the real `motion.js` and
+  `app.js`'s own input path (its text: `gravTarget`, `leanTo`, `stepGravity`,
+  `stepLean`, the step loop, the held glass's spring) on a virtual clock: 60
+  readings and 60 frames a second, two 120 Hz steps a frame, the mean of 12
+  phases between the readings and the frames. A, the lean after a turn (20°
+  at once: half way after 4.2 ms and nine tenths after 7.5, where 1.28.0
+  took 68 and 224; in 80 ms and in 250 ms, and how far past the end); B,
+  behind a phone turning at 5 to 360° a second and rocked 15° either way at
+  2 Hz (0 ms from 45° a second, where it was 94); C, a jolt of 1 g from its
+  reading to the hand-over to the sand (11.9 ms, at worst 18.3: 28.6 and
+  35.0); D, the jitter at rest (leaned 10° with the sensors' noise and a
+  tremor of 0.15°: 22 thousandths of a degree rms, 28 before; standing
+  straight exactly 0 and never woken); E, the finger: the held glass behind
+  it, carried and turned, measured and held where it is, and the glass as it
+  is drawn: behind the finger carried and turned, the bound of its turn
+  ahead of the glass, the rejoin after a letting go, and that the glass
+  itself is to the last digit what it is with nothing drawn ahead; F, what must stay:
+  leaving the upright from nothing, turned over past 100° for 200 ms and
+  not for a glitch, a phone laid flat, Real motion switched off, Reduce
+  Motion as gentle as it was, and `frame()` calling the path in the order
+  the suite plays it; G, what
+  Real sand's power modes are told at rest (the lean's change within 50 ms,
+  the turn's rate and its change, the felt acceleration, on the replays'
+  still hand, palm and table and with a tremor added: each under the
+  engine's thresholds, `realsand/modes.mjs`), `wakeAll` in every frame whose
+  lean changed, and no stamp nor time asked of the motion later than the
+  frame's own. The controls are copies of `app.js` and `motion.js` with one
+  thing put back as it was or left out, each of which must fail its measure
+  (the lean eased over 100 ms whatever the phone does, the readings read
+  17 ms behind, every tremor taken for a turn, the zone left with a step or
+  never gone, a slowing phone carried on as fast as it was, the rotation
+  rate taken on trust, the field composed before the lean, a lean that does
+  not wake, a look-ahead of a frame, a glass drawn where the body is, no
+  bound on the drawn turn, a letting go with a step, the drawn place fed
+  back into the body). 25 cases. `node tools/test/motion-latency.test.js --measure [--app f]
+  [--motion f]` prints the figures of any pair of files. It is in GitHub's
+  list.
 - `audio-spatial`: the stage (`setSpatial` and `setDrift`, Tune's
   *Surround for headphones*, off as the app comes; its two steps, Around, which
   stands still, and Drift, whose water moves, are the engine's own, and the app
@@ -2415,6 +2454,19 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   (upright, leaning, on its side, upside down), and is not late through the
   real `motion.js` on the replay streams; its control is the film, 0.5 s
   behind under a shake.
+  `realsand-latency` (from build 13) measures the engine's share of the
+  delay from the hand to the sand, in app time, on the adapter with a mock
+  chip that has a clock (a frame's work told done at once, at the next
+  refresh or a display frame later; light, busy and without room): a lean
+  at 5 and 30° a second, a push of 0.1 g and a jolt of 0.5 g on a glass
+  asleep, calm and full, from the first sample that carries the motion to
+  the run that uses it and to the refresh that shows it; the pictures a
+  second over the first half second; the first run after a wake (this
+  frame's own time, not the frame's cap); what the modes cost a phone lying
+  still and held still (the same milliseconds in each mode as the old
+  modes); sim/real with and without room. Its controls are the power modes
+  as they were (`lib/realsand-modes-old.mjs`: 300 ms for the push asleep,
+  208 for the slow lean) and one frame in flight.
   `realsand-adapter` checks `RealSand` (`realsand/app-sand.mjs`), the
   adapter through which the app runs the GPU sand as its `sim`, on a mock
   engine whose neck is the valve test's model, inside a copy of the app's
