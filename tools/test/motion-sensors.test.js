@@ -13,7 +13,9 @@
  *   2. heading equals today's onOrient; flat, with its hysteresis and its
  *      hold (a phone lying flat or nearly turns nothing; it is picked up only
  *      once held clear of flat for 150 ms; tipped to a side as tipped back);
- *      twist and flat-spin rates
+ *      twist and flat-spin rates; the turn between two headings (turning):
+ *      how far the phone has turned, the heading carried on by its rate, the
+ *      rotation rate taken into use only where it is seen to agree
  *   3. arming: hard shakes arm, everyday motion never does
  *   4. staleness, readings ignored while hidden, the fade-in after reset()
  *
@@ -147,10 +149,17 @@ function run(env, m, opts) {
 
 /**
  * Best normalised cross-correlation of (x, y) with the truth delayed 0–60 ms
- * (the read-back is 17 ms by design). amp: RMS of the output over the RMS
- * of the truth at that lag; ampDz: the same against the truth after the
- * designed 0.06 g soft dead zone, the one deliberate change of size.
+ * (a step is given the reading at its own time, or the newest, 0 to 17 ms
+ * old: CONFIG.latency 0; it was read 17 ms back by design). amp: RMS of the
+ * output over the RMS of the truth at that lag; ampDz: the same against the
+ * truth after the designed 0.06 g soft dead zone, the one deliberate change
+ * of size.
  */
+// How like the truth the felt acceleration must be. It was 0.99, met with 0.999 while every step
+// read one reading behind, on the line between two readings. Read at its own time a step holds the
+// newest reading until the next comes: 17 ms sooner, and 0.989 to 0.999 like the truth (the least
+// on the hardest sideways shake, 5.5 g, whose readings are furthest apart).
+var CORR = 0.985;
 function compare(log, truth, t0, t1) {
   var best = { corr: -2, lag: 0, amp: 0, ampDz: 0 }, f = { x: 0, y: 0, z: 0, w: 0 };
   for (var lag = 0; lag <= 60; lag++) {
@@ -210,7 +219,7 @@ function section1() {
             if (s.t >= DZ0 + 0.1 && s.t < DZ0 + 1) deadMax = Math.max(deadMax, mag);
             if (s.t >= CLAMP0 && s.t < CLAMP0 + 0.8) clampMax = Math.max(clampMax, mag);
           });
-          var ok = signOk && cmp.corr > 0.99 && Math.abs(cmp.ampDz - 1) <= 0.05 && deadMax === 0 && clampMax <= 8 + 1e-9 && clampMax > 7.5;
+          var ok = signOk && cmp.corr > CORR && Math.abs(cmp.ampDz - 1) <= 0.05 && deadMax === 0 && clampMax <= 8 + 1e-9 && clampMax > 7.5;
           report(ok, name, 'sign ' + m.sign + ' (' + lockedNote + ')  corr ' + cmp.corr.toFixed(4) + ' at ' + cmp.lag + ' ms  amp ' +
                  cmp.ampDz.toFixed(3) + ' (raw ' + cmp.amp.toFixed(3) + ')  dead-zone max ' + deadMax.toFixed(4) + ' g  clamp max ' + clampMax.toFixed(3) + ' g');
         });
@@ -226,7 +235,7 @@ function section1() {
     function felt(t, f) { f.x = 0; f.y = 0; f.z = 0; f.w = 0; if (t >= 1.5) Profiles.sample('lateralVV', t - 1.5, f); }
     var r = run(env, m, { dur: 4, conv: 'ios', o: -90, felt: felt, seed: 5 });
     var cmp = compare(r.log, felt, 2.0, 3.95);
-    report(cmp.corr > 0.99 && Math.abs(cmp.ampDz - 1) <= 0.05 && m.sign === -1, 'screen.orientation.angle 270 (no window.orientation)',
+    report(cmp.corr > CORR && Math.abs(cmp.ampDz - 1) <= 0.05 && m.sign === -1, 'screen.orientation.angle 270 (no window.orientation)',
            'corr ' + cmp.corr.toFixed(4) + '  amp ' + cmp.ampDz.toFixed(3) + ' (raw ' + cmp.amp.toFixed(3) + ')  sign ' + m.sign);
   })();
   // a persisted sign is used at once; the readings still have the last word
@@ -403,6 +412,93 @@ function section2() {
     var w = sum / cnt;
     report(Math.abs(w - W) <= 0.05 * W, 'twist 3 rad/s upright, o=' + o, 'w = ' + w.toFixed(3) + ' rad/s');
   });
+  /*
+   * The turn between two headings (turning). A phone leaning back `back` degrees is turned in its
+   * own plane along heading(t) (rad) while it is also turned about the room's upright at `yaw`
+   * rad/s, which leaves its heading as it is (and which a rotation rate read as the turn about the
+   * screen's normal alone would take for a turn of the heading). Readings 60 a second from t = 0;
+   * the rotation rate as `conv` reports it: 'spec' (alpha about z, beta about x, gamma about y),
+   * 'ios' (alpha, beta, gamma about x, y, z), 'ios-' (that, every sign turned round), 'wrong' (the
+   * turn about the screen's normal reported about x: no reading of it agrees), null (none).
+   * order 'om': the orientation event before the motion event of the same reading; 'mo': after.
+   */
+  function turned(o) {
+    var env = makeEnv(), m = new env.M({}), phi = (o.back === undefined ? 18 : o.back) * RAD, yaw = o.yaw || 0, log = [];
+    m.start();
+    for (var k = 0; k * 1000 / 60 <= o.dur * 1000; k++) {
+      var t = k / 60, a = o.heading(t), w = (o.heading(t + 5e-4) - o.heading(t - 5e-4)) / 1e-3;
+      var dx = Math.cos(phi) * Math.sin(a), dy = -Math.cos(phi) * Math.cos(a), dz = -Math.sin(phi);
+      var beta = Math.asin(-dy) / RAD, gamma = Math.atan2(dx, -dz) / RAD;
+      // the turn in its plane is about -z; the turn about the room's upright (-down) is -yaw * down
+      var wx = -yaw * dx / RAD, wy = -yaw * dy / RAD, wz = (-w - yaw * dz) / RAD;
+      var ev = Profiles.deviceEvent({ x: 0, y: 0 }, { conv: 'spec', o: 0, beta: beta, gamma: gamma });
+      ev.rotationRate = o.conv === 'spec' ? { alpha: wz, beta: wx, gamma: wy } : o.conv === 'ios' ? { alpha: wx, beta: wy, gamma: wz } :
+        o.conv === 'ios-' ? { alpha: -wx, beta: -wy, gamma: -wz } : o.conv === 'wrong' ? { alpha: wz * 0.2, beta: wz, gamma: 0.3 * wz } : null;
+      env.t = t * 1000;
+      var oe = { alpha: 0, beta: beta, gamma: gamma, absolute: false };
+      if (o.order === 'mo') { env.fire('devicemotion', ev); env.fire('deviceorientation', oe); }
+      else { env.fire('deviceorientation', oe); env.fire('devicemotion', ev); }
+      // asked 10 ms after the reading: carried to then, and with 16 ms more asked for
+      var now = {}, on = {};
+      m.turning(env.t + 10, 0, now); m.turning(env.t + 10, 16, on);
+      log.push({ t: t, heading: m.heading, turned: now.turned, now: now.ahead, on: on.ahead, w: w });
+    }
+    return { log: log, m: m, env: env };
+  }
+  var steady = function (t) { return 0.2 + (t > 0.5 ? 1.2 * (t - 0.5) : 0); };       // still for half a second, then 1.2 rad/s (69 degrees a second)
+  // by the heading alone (no rotation rate): how far it has turned, and carried to now at its own rate, never past now
+  (function () {
+    var r = turned({ dur: 2, heading: steady, conv: null }), last = r.log[r.log.length - 1], at1 = r.log[60];
+    var still = r.log.slice(5, 30).every(function (q) { return q.now === 0 && q.on === 0 && Math.abs(q.turned) < 1e-12; });
+    var ok = still && Math.abs(last.turned - (steady(2) - 0.2)) < 1e-9 && Math.abs(at1.now - 1.2 * 0.010) < 1e-6 && at1.on === at1.now && r.m._gyro === 0;
+    report(ok, 'turning, by the heading alone: still, nothing; at 1.2 rad/s the turn counted in full, the heading carried on by 12 mrad in 10 ms, and no further ahead than now',
+           'turned ' + last.turned.toFixed(6) + ' of ' + (steady(2) - 0.2).toFixed(6) + ' rad; carried ' + (at1.now * 1000).toFixed(3) + ' mrad to now, ' + (at1.on * 1000).toFixed(3) + ' with 16 ms more asked for');
+  })();
+  // the rotation rate, whichever way an engine reports it and whichever event comes first, is taken into use once it is
+  // seen to agree with the heading (within 0.2 s of the turn's start), and then carries the heading ahead as well; a
+  // rate that does not agree is never used; and a phone turned about the room's upright meanwhile changes nothing
+  [['spec', 'om', 0], ['spec', 'mo', 0], ['ios', 'om', 0], ['ios', 'mo', 0], ['ios-', 'om', 0], ['spec', 'om', 3], ['ios', 'mo', -3]].forEach(function (c) {
+    var r = turned({ dur: 2, heading: steady, conv: c[0], order: c[1], yaw: c[2], back: c[2] ? 35 : 18 }), at = -1, last = r.log[r.log.length - 1];
+    r.log.forEach(function (q) { if (at < 0 && q.on !== q.now) at = q.t - 0.5; });
+    var want = { spec: 1, ios: 2, 'ios-': -2 }[c[0]];
+    var ok = r.m._gyro === want && at >= 0 && at < 0.2 && Math.abs(last.now - 1.2 * 0.010) < 2e-5 && Math.abs(last.on - 1.2 * 0.026) < 5e-5 && Math.abs(last.turned - (steady(2) - 0.2)) < 1e-9;
+    report(ok, 'turning, with the rotation rate as ' + c[0] + ' reports it (' + (c[1] === 'om' ? 'orientation first' : 'motion first') + (c[2] ? ', leaning back 35 degrees and turned about the upright at ' + c[2] + ' rad/s meanwhile' : '') +
+           '): taken into use, the heading carried 12 mrad to now and 31 mrad with 16 ms more',
+           'in use ' + (at >= 0 ? at.toFixed(3) + ' s into the turn' : 'never') + ' (reading ' + r.m._gyro + '); carried ' + (last.now * 1000).toFixed(2) + ' and ' + (last.on * 1000).toFixed(2) + ' mrad');
+  });
+  (function () {
+    var r = turned({ dur: 2, heading: steady, conv: 'wrong' }), last = r.log[r.log.length - 1];
+    var used = r.log.some(function (q) { return q.on !== q.now; });
+    report(!used && r.m._gyro === 0 && Math.abs(last.now - 1.2 * 0.010) < 1e-6, 'turning, with a rotation rate that does not agree with the heading (its turn reported about another axis): never used, the heading\'s own rate carries it',
+           'reading ' + r.m._gyro + '; carried ' + (last.now * 1000).toFixed(3) + ' mrad to now');
+  })();
+  // a phone that stops is not carried on: turned at 3 rad/s and stopped dead between two readings, it is carried past
+  // where it stopped by less than one reading's turn, and by nothing from the second reading on; one that slows to a stop
+  // (in 0.1 s) is carried past its end by under a hundredth of what it turned
+  [['spec', 'the rotation rate'], [null, 'the heading alone']].forEach(function (c) {
+    var dead = function (t) { return 0.2 + 3 * Math.max(0, Math.min(t, 1.2583) - 0.5); };            // (stops 5 ms after a reading)
+    var soft = function (t) { var u = (t - 1.2) / 0.1; return 0.2 + 3 * (Math.min(t, 1.2) - 0.5) * (t > 0.5 ? 1 : 0) + (u <= 0 ? 0 : 3 * 0.1 * (u >= 1 ? 0.5 : u - u * u / 2)); };
+    var r = turned({ dur: 2, heading: dead, conv: c[0] }), s2 = turned({ dur: 2, heading: soft, conv: c[0] });
+    var past = 0, late = 0, pastSoft = 0, endSoft = soft(2);
+    r.log.forEach(function (q) { var over = q.heading + q.on - dead(2); if (over > past) past = over; if (q.t > 1.2583 + 2 / 60 && q.on !== 0) late++; });
+    s2.log.forEach(function (q) { var over = q.heading + q.on - endSoft; if (over > pastSoft) pastSoft = over; });
+    report(past < 3 / 60 + 3 * 0.026 && late === 0 && pastSoft < 0.01 * (endSoft - 0.2),
+           'turning by ' + c[1] + ', a phone that stops: stopped dead from 3 rad/s it is carried past by less than a reading\'s turn and what was asked ahead, by nothing two readings on; slowed to a stop in 0.1 s, by under 1 % of its turn',
+           'dead stop: past by ' + (past * 1000).toFixed(1) + ' mrad, ' + late + ' readings still carried later; slowed: past by ' + (pastSoft * 1000).toFixed(2) + ' mrad of ' + ((endSoft - 0.2) * 1000).toFixed(0));
+  });
+  // nothing carried while it cannot be known: the phone too flat for a heading, the readings stopped, the sensors stopped
+  (function () {
+    var r = turned({ dur: 1.5, heading: steady, conv: 'spec' }), m = r.m, out = {};
+    var live = m.turning(r.env.t + 10, 0, {}).ahead;
+    var stale = m.turning(r.env.t + 150, 0, out).ahead, kept = out.turned;
+    r.env.t += 16.7; r.env.fire('deviceorientation', { alpha: 0, beta: 10, gamma: 0, absolute: false });      // laid back to 10 degrees from flat
+    var flat = m.turning(r.env.t + 10, 16, {}).ahead;
+    m.stop();
+    var stopped = m.turning(r.env.t + 10, 16, {}).ahead;
+    report(live > 0 && stale === 0 && flat === 0 && stopped === 0 && Math.abs(kept - (steady(1.5) - 0.2)) < 1e-9,
+           'turning: nothing carried 150 ms after the last reading, with the phone 10 degrees from flat, or stopped; what it has turned stays counted',
+           'carried ' + (live * 1000).toFixed(2) + ' mrad live; stale ' + stale + ', flat ' + flat + ', stopped ' + stopped + '; turned ' + kept.toFixed(4));
+  })();
   // flat on a table spinning at 4 rad/s, with and without orientation, both rate conventions
   [['spec', true], ['ios', true], ['spec', false]].forEach(function (c) {
     var env = makeEnv(), m = new env.M({}), out = {}, sum = 0, cnt = 0, W = 4;
@@ -567,10 +663,10 @@ function section4() {
       var y = m.sample(env.t, out).y;
       pts.push([(env.t - t0 - 1000 / 60) / 1000, y]);     // time since the first reading after reset
     }
-    // after the 17 ms read-back, y should follow −0.44·min(1, t/1.2)
+    // y should follow −0.44·min(1, t/1.2) (read at the reading's own time: until CONFIG.latency was 0, 17 ms behind it)
     var worst = 0;
     pts.forEach(function (p) {
-      var tt = p[0] - 0.017;
+      var tt = p[0];
       if (tt < 0.02) return;
       var want = -0.44 * Math.min(1, tt / 1.2);
       worst = Math.max(worst, Math.abs(p[1] - want));

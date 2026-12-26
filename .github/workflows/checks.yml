@@ -48,7 +48,7 @@ jobs:
             sim-leak sim-persistence sim-sanity sim-spin sim-valve
             realsand-shell realsand-adapter realsand-valve realsand-fill realsand-felt
             realsand-latency
-            lab-pace lab-timer motion-sensors render-unit settings-unit look-unit
+            lab-pace lab-timer motion-sensors motion-latency render-unit settings-unit look-unit
             light-unit light-page
         run: |
           failed=""
