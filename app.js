@@ -1943,6 +1943,16 @@
   var LEAN = {
     tau: 100,                        // ms: a heading that is only read is eased in over this ...
     tauOff: 240,                     // ms: ... and over this with no sensor reporting (Real motion off, or no reading yet)
+    // ... and where the heading read is all but where the lean already is, over up to this: what is
+    // left there is the sensors' noise and the hand's tremor (within LEAN.quiet of it: half way
+    // between the two times; three times as far, 105 ms). A phone that turns is not slowed by it
+    // (what the easing is behind by is given back), and a heading that has moved away is eased
+    // in as fast as ever; but Real sand wakes, and goes to full power, when the lean it is given
+    // changes by 0.15 degrees within 50 ms (realsand/modes.mjs), and a hand's tremor of 0.15
+    // degrees, with the sensors' noise, left 0.07 degrees of that in a lean eased over 100 ms
+    // (0.10 in the lean-in band). It leaves 0.05 (0.08): motion-latency, G.
+    tauStill: 200,
+    quiet: 0.004,                    // rad (0.23°)
     still: 0.012,                    // rad (0.7°): a turn that has carried the heading less than this is a hand's tremor
     // ms: how far past the frame's own time the lean is carried, on the rotation rate (motion.js
     // turning). None. A frame is seen a frame later at the soonest, and 1000 / 60 here puts a
@@ -1972,7 +1982,10 @@
    * which follows as gently as it always did (eased, nothing carried, the zone as it stands).
    */
   function leanTo(m, t, dtMs, want, base, live, calm) {
-    var L = LEAN, k = 1 - Math.exp(-dtMs / (live ? L.tau : L.tauOff)), tn = turnNow, by = 0, on = 0, g, d, u, a, o;
+    var L = LEAN, tn = turnNow, by = 0, on = 0, d = wrapPi(want - lean.s), k, g, u, a, o;
+    // how fast the heading read is eased in: slower the nearer it already is (LEAN.tauStill)
+    a = d / L.quiet;
+    k = 1 - Math.exp(-dtMs / (live ? L.tau + (L.tauStill - L.tau) / (1 + a * a) : L.tauOff));
     if (live && !calm && !m.flat) {
       m.turning(t, L.ahead, tn);
       by = tn.turned - lean.turned;          // what the phone has turned by since the last step (none: no new reading)
@@ -1991,7 +2004,6 @@
     g = 0.5 * (g + lean.l) / L.still; g *= g; g *= g;
     g = g / (1 + g);
     // The heading read, eased in (the last fortieth of a degree at once, so that it ends) ...
-    d = wrapPi(want - lean.s);
     if (d > 0.0004 || d < -0.0004) lean.s = wrapPi(lean.s + d * k);
     else lean.s = wrapPi(want);
     // ... with what the easing is behind by given back, and the turn since the heading was read.
@@ -2024,8 +2036,12 @@
   var tiltOver = 0;
   /**
    * Once a frame: which way the glass leans (gravTarget), the lean for each step the frame may
-   * take, up to the frame's own time (leanTo: the steps take theirs in stepLean), and the phone's
-   * turn of the glass (tiltSwap). The sand is woken when its lean has changed.
+   * take, up to the frame's own time and never past it (leanTo: the steps take theirs in
+   * stepLean), and the phone's turn of the glass (tiltSwap). The sand is woken in every frame in
+   * which its lean changes, with the frame's own lean already its tilt: Real sand judges by that
+   * call how far the lean has gone, and wakes or goes to full power on it (realsand/modes.mjs:
+   * 0.15 degrees within 50 ms), so what a hand at rest leaves in the lean is held well under
+   * that (motion-latency, G).
    */
   function stepGravity(dtMs, now) {
     if (!btnMotion.hidden && (motion.seenOrient || motion.seenMotion)) btnMotion.hidden = true;   // allowed already: nothing to ask
@@ -2041,10 +2057,13 @@
     }
     var m = Math.round(dtMs / STEP_MS), i, t;
     if (m < 1) m = 1; else if (m > MAX_STEPS) m = MAX_STEPS;
-    for (i = 0; i < m; i++) lean.q[i] = leanTo(motion, now - (m - 1 - i) * STEP_MS, dtMs / m, want, grav.base, live, reduceMotion);
+    var moved = false;
+    for (i = 0; i < m; i++) {
+      t = lean.q[i] = leanTo(motion, now - (m - 1 - i) * STEP_MS, dtMs / m, want, grav.base, live, reduceMotion);
+      if (t !== sim.tilt) moved = true;
+    }
     lean.n = m;
-    t = lean.q[m - 1];
-    if (t !== sim.tilt) { sim.tilt = t; sim.wakeAll(); }
+    if (moved) { sim.tilt = t; sim.wakeAll(); }
     lean.out = t;
     // Turned over, and held so for a moment (a shake or a glitch is not a turn):
     // the other bulb becomes the top.
