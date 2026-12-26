@@ -1,5 +1,5 @@
 /*
- * The power modes as they were until 2026-12 (realsand/modes.mjs at 1c45ce0, build 13), kept for
+ * The power modes as they were until 2026-12 (realsand/modes.mjs at 1c45ce0, build 12), kept for
  * the tests' controls: felt motion counted only once it had been held 0.3 s (FELT_MS), a lean
  * only from 3 degrees within 0.5 s, and at once only a jolt of 0.3 g; asleep, a lean of more than
  * 1 degree since the glass fell asleep. The code below is that file's, unchanged; leanTurned and
