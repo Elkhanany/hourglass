@@ -362,7 +362,8 @@ fn csMain( @builtin(local_invocation_index) indexInGroup: u32, @builtin(workgrou
                 // stays free; under compression, shear inside the cone is corrected (the sand holds)
                 // and only the shear beyond it is kept, as plastic flow, with no volume change. The
                 // cone is yieldp.y (yieldScale) of the return map's, which also acts at the end of
-                // the substep: together they give the heap's angle.
+                // the substep: together they give the heap's angle. (Sand's own way from December
+                // 2026, with yieldScale 1 and the cone's width set by coneK: solver.mjs MATERIALS.)
                 let eps = log(max(abs(svdResult.Sigma), vec2f(1e-6)));
                 let trY = eps.x + eps.y;
                 let eHatY = eps - vec2f(trY * 0.5);
@@ -425,6 +426,8 @@ fn csMain( @builtin(local_invocation_index) indexInGroup: u32, @builtin(workgrou
             }
             else
             {
+                // (EA's target, the sand as it was until its yield went into the loop: kept for the
+                // lab's switch and the rheology suite's control, solver.mjs SAND_BEFORE)
                 let floorSigma = exp(-0.5 * g_simConstants.floorLoose * max(particle.logJp, 0.0));
                 svdResult.Sigma = clamp(svdResult.Sigma, vec2f(floorSigma), vec2f(1000, 1000));
 

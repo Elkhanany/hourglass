@@ -218,9 +218,18 @@ fn tr(m: mat2x2f) -> f32
 
 fn rot(theta: f32) -> mat2x2f
 {
-    let ct = cos(theta);
-    let st = sin(theta);
-    return mat2x2f(ct, st, -st, ct);
+    // The turn made exact: (cos, sin) over its own length. A chip's sin and cos need not
+    // square to 1 (Chromium's WebGPU in software: off by up to 3.8 in 10,000, measured; a
+    // phone's fast ones are not promised exact either), and svd() builds U and Vt from two of
+    // these. A particle's F is put together again from them at every substep's end, so its
+    // volume was scaled by that error each time, 3.5 in 10,000 a substep on average there,
+    // which sand reads as a compression it must push out: a bed at rest never came to rest
+    // (a flat bed of 2,400 points on that chip: its points at 1 cell/s on average, the whole
+    // of it moving as one, in and out, for as long as it lay; 0.01 cells/s with this), and
+    // that shaking is what made a settled heap creep. The length is by sqrt, which is exact.
+    let cs = vec2f(cos(theta), sin(theta));
+    let u = cs / sqrt(dot(cs, cs));
+    return mat2x2f(u.x, u.y, -u.y, u.x);
 }
 
 fn inverse(m: mat2x2f) -> mat2x2f

@@ -67,6 +67,7 @@ var LEFT_OUT_WHY = {
   'replay-phone': '1.5 to 2 minutes: once a week', 'sim-conservation': '1.5 to 2 minutes: once a week',
   'sim-fracture': '1.5 to 2 minutes: once a week', 'sim-shape': '1.5 to 2 minutes: once a week',
   'sim-grain': '25 to 40 s: once a week', 'sim-repose': '25 to 40 s: once a week', 'sim-tone': '25 to 40 s: once a week',
+  'realsand-model': 'about a minute: once a week',
   'sim-perf': 'timings, which a shared machine cannot judge: by hand'
 };
 var LEFT_OUT = Object.keys(LEFT_OUT_WHY);

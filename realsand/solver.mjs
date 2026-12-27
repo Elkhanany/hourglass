@@ -150,30 +150,31 @@ const LAYOUTS = {
 
 /**
  * Materials. Smoosh's presets (materials.mjs) with the lab's wall friction:
- * sand on glass grips (mu about 0.45 to 0.5); a liquid slips, held back only
- * by a viscous skin. Sand takes EA's elasticity ratio of 1, not Smoosh's 0.5:
- * at 0.5 the sand was too soft to stand (heaps of 5 to 24 degrees whatever
- * its friction angle, and creeping); at 1 a heap stands. In this 2-D solver
- * a heap stands steeper than the friction angle it is given, and with the
- * packing measure below the step is steep: measured 2.5 s after a column is
- * released on the coarse grid, 26 -> 26.4, 27.5 -> 29.3, 28.5 -> 31.5,
- * 29 -> 35.1, 30 -> 39.3 degrees. So the friction angles below are set for
- * heaps of about 31 to 35 (coarse) and 29 to 31 (fine) degrees. (Heaps keep
- * steepening by 2 to 5 degrees over the next second: an open issue.)
+ * sand on glass grips; a liquid slips, held back only by a viscous skin. Sand
+ * takes EA's elasticity ratio of 1, not Smoosh's 0.5: at 0.5 the sand was too
+ * soft to stand (heaps of 5 to 24 degrees whatever its friction angle, and
+ * creeping); at 1 a heap stands.
+ *
+ * wallFriction: Coulomb's mu of sand on the glass, kept over a substep
+ * (gridUpdate.wgsl: the wall stops no more than mu times what it bore). 0.65,
+ * about 33 degrees, so that a leaned bed lets go at its surface before it
+ * slides on the glass as a body. On the model of the solver, at 0.5 (27
+ * degrees; sand on glass is about 0.45 to 0.5) the half-run heap leaned 30
+ * degrees moved through 93 % of the lower half of its depth and, leaned 45,
+ * came to rest with nothing over 21.5; at 0.65, 57 % and 32. Until December
+ * 2026 it was 0.5 under a rule that gripped up to four times as hard (the
+ * shader has the account), set there against a jerk that threw fine sand up
+ * the wall in a curling tongue at 0.42.
  *
  * Sand also measures how tightly it is packed, from the grid (g2p2g.wgsl):
  * restPacking is the packing it settles back to (1: as filled), and loose
  * sand packs down under load instead of keeping every expansion (without it
  * a bed at rest swelled by half in 3 s, and a shaken heap to 2.5 times its
- * size). Since the packing is the mean over the filled nodes (it was the
- * densest node, which read sand 3 to 5 % looser than its fill as packed, so
- * that it swelled and was stiffer than its looseness allowed), slightly loose
- * sand takes some compression plastically and stands lower: at the old 28.5
- * and 27.5 degrees, heaps of 27.4 and 26.1. The angles are set again for the
- * same heaps as before (measured: coarse 30 -> 29.1, 31 -> 30.6, 32 -> 28.7,
- * a noisy step; fine 29 -> 27.4, 30 -> 29.2), so coarse 31 and fine 30.
- * floorLoose: 0, loose sand packs down only as fast as its load gets
- * through the constraint (1: freely, which made the bed bounce in place).
+ * size). The packing is the mean over the filled nodes (it was the densest
+ * node, which read sand 3 to 5 % looser than its fill as packed, so that it
+ * swelled and was stiffer than its looseness allowed). floorLoose: 0, loose
+ * sand packs down only as fast as its load gets through the constraint (1:
+ * freely, which made the bed bounce in place).
  *
  * spread: the solver's grid is a cell wide and cannot see how the points sit
  * inside a cell, so in a sheared, dilating flow they crowd into lines with
@@ -189,53 +190,105 @@ const LAYOUTS = {
  * compaction taken x the room left to packMax; plastic shear loosens it back
  * toward 1 (dilate). 0 turns it off.
  *
- * yieldLoop, yieldScale: sand yields inside the solver's iterations, not only
- * at the end of a substep (g2p2g.wgsl). EA's target clamped the trial strain's
- * stretches at 1 from below, which turned every shear into a dilation, so in
- * the solve sand resisted shear only by dilating, about 45 degrees' worth: a
- * bed turned as one block and, once it failed, ran out like a liquid. With
- * yieldLoop the target is the trial strain projected onto the Drucker-Prager
- * cone, yieldScale of the return map's: shear inside the cone is held, shear
- * beyond it flows. The heap's angle follows yieldScale x the cone's slope
- * (measured, coarse: 0.8 at 31 degrees -> a heap of 31.1; 0.7 at 33 -> 27.9;
- * 0.65 at 35 -> 27.4), and so does the turn: at 0.65 a slowly turned bed fails
- * in surface sheets from 55 degrees and stops at 28.5, at 0.8 only from 85. No
- * setting gave both a heap of 30 or more and sheets early in the turn, so 0.8
- * keeps the heaps right; the turn's block slide from 40 to 60 degrees remains.
- * It is OFF by default (More, "yield": in loop / at end): with it the Flip's
- * cone at rest fell to 19.7 degrees (flanks 25.7 / 13.8; 34.6 without it, 29.8
- * at 5cc11b3) and its young cone to 6 to 10, at 0.8 and at 0.85 alike (1.0
- * heaps at 47), and a fast turn still ran out to 16 degrees.
+ * yieldLoop, yieldScale, coneK: how sand yields, and what its heap's angle
+ * follows. The friction is a Drucker-Prager cone on the elastic strain a point
+ * stores: shear up to coneK x the friction angle's slope x its compression is
+ * held, shear beyond it flows.
+ *  - Until December 2026 the sand yielded at the end of a substep only
+ *    (yieldLoop 0), with EA's cone (coneK 0: elasticity + 1 = 2, right for a
+ *    material whose two Lame moduli are equal). Inside the solve it took EA's
+ *    target, the trial strain's stretches clamped at 1 from below, which pushes
+ *    every compressed direction back on its own (in Lame's terms lambda = 0, for
+ *    which the cone's factor is 1, not 2) and resists every shear, yielded or
+ *    not, as if it were elastic. Two things followed, and they are what read
+ *    as paste. The cone was about twice too wide: a settled bed held shear far
+ *    beyond its friction angle (a half-run 1-minute glass leaned 10 degrees: its
+ *    heap stood at 45 degrees and stayed; tilted at 5 degrees a second it stood
+ *    at up to 56 before it let go; realsand-rheology's bed, WebGPU in software).
+ *    And a bed that did yield flowed only as fast as the solve let the shear
+ *    through, a viscosity that is the solver's own: leaned 20 degrees, half of
+ *    the lower half of the heap's depth moved with its surface (3 % now), and
+ *    the heap under a thin stream was held up by that viscosity, not by
+ *    friction (flanks of 17 and 32 degrees with 10 cells of it at 43.5; on a
+ *    model of the solver with exact arithmetic, 38 to 41). The friction angles
+ *    had been set by a released column's heap, which stood steeper than the
+ *    angle it was given and by a steep step (26 -> 26.4, 27.5 -> 29.3, 28.5 ->
+ *    31.5, 29 -> 35.1, 30 -> 39.3 degrees before the packing's mean; 30 -> 29.1,
+ *    31 -> 30.6, 32 -> 28.7 after), so coarse 31 and fine 30, which stay.
+ *  - yieldLoop 1 (now): the target inside the solve is the trial strain
+ *    projected onto the cone of its own compression, yieldScale of the return
+ *    map's (1: the same cone in both places): expansion stays free, shear inside
+ *    the cone is corrected (the sand holds), and only the shear beyond it is
+ *    kept, as plastic flow with no volume change. The sand then stands and stops
+ *    by friction alone, and the heap's angle follows the cone's width: under a
+ *    thin stream (the neck's throttle, as the app's valve runs it), with the
+ *    friction angle at 31, on the model: coneK 1.14 gives a heap of 23 to 26
+ *    degrees, 1.32 of 26 to 30, 1.38 of 29 to 30 (and the same at a third of the
+ *    stream), 1.45 of 30 to 32. So 1.38: on the software GPU a heap of 27.3 and
+ *    27.4 with nothing over 31.5; leaned 10 degrees its steepened flank lets go
+ *    within 2 frames, at its surface (half the top quarter of its depth moves,
+ *    none of its lower half), and is at rest in 1.15 s at 28.5, nothing over 33;
+ *    tilted slowly it lets go at 11 degrees (its flank then at 38) and lies at
+ *    34 at the end.
+ *  - What it costs: nothing (the same 16 dispatches a substep). What it gives
+ *    up: the heap of a fat stream, and a soft landing. Through the lab's open
+ *    neck the sand now pours about three times as fast (on the model, half the
+ *    1-minute amount in 0.8 s; 2.5 s before), about Beverloo's rate for the
+ *    neck, and under such a stream the heap is pressed nearly flat (9 to 24
+ *    degrees), where the solve's viscosity held it at 36; a bed thrown down by
+ *    a Flip spreads further too (10 cells of it at 7 to 22 degrees at most; 29
+ *    to 37 before). The app's neck is metered, and its stream is thin.
+ *  - Tried in 2026-11 with EA's cone, and left off then: yieldScale 0.8 gave a
+ *    column's heap of 31.1 degrees, but the Flip's cone (the lab's open neck)
+ *    fell to 19.7 and a fast turn ran out to 16; 0.65 at 35 degrees let a slowly
+ *    turned bed fail in surface sheets from 55 degrees.
+ *  (A bed never came to rest then for another reason, the solver's rotations:
+ *  shaders/common.inc.wgsl rot().)
  *
- * yieldStep 2, loadScale (off by default; an experiment): the cone no larger
+ * yieldStep 2, loadScale (off; an experiment of 2026-11): the cone no larger
  * than the load allows, the depth of sand above the point (load.wgsl, one
- * more dispatch a substep) x g x loadScale. Meant to stop a settled bed
- * being stronger than a fresh heap. Measured: it does not stop the block
- * slide (1.5: heap 27.6, the bed still turns as a block from 35 to 60
- * degrees). yieldStep 3 keeps the cone of yieldLoop for compressed sand and
+ * more dispatch a substep) x g x loadScale. Measured then: it does not stop
+ * the block slide (1.5: heap 27.6, the bed still turns as a block from 35 to
+ * 60 degrees). yieldStep 3 keeps the cone of yieldLoop for compressed sand and
  * gives loosened sand that still carries a load its friction (the same load
  * pass): measured at 2, a heap of 28.6 and a fast turn no less liquid (face
  * 18.9 degrees 0.4 s after, against 21.5 without). (yieldStep 1, this
  * substep's compression alone: no strength, heaps flat.) Also tried and not
- * kept (November 2026): the same load-sized friction for loosened sand in the
- * return map at the end of each substep (its shear strain kept up to the cone
- * of the load, scale 2; one more dispatch): a slowly turned bed no longer ran
- * out (face 43 to 46 degrees after, against 22) but still slid round the glass
- * as a block, now on the wall (wallFriction 0.5), a column fell to a heap of
- * 21.8 and a fast turn ran out to 8 degrees: shear kept without the pressure
- * that goes with it pulls the sand apart.
+ * kept: the same load-sized friction for loosened sand in the return map at
+ * the end of each substep (its shear strain kept up to the cone of the load,
+ * scale 2; one more dispatch): a slowly turned bed no longer ran out but still
+ * slid round the glass as a block, a column fell to a heap of 21.8 and a fast
+ * turn ran out to 8 degrees: shear kept without the pressure that goes with it
+ * pulls the sand apart.
+ *
+ * What the sand does not have, measured in December 2026 and not mended: it is
+ * soft. The solver holds a bed up with an elastic strain that grows by about
+ * 0.7 x gravity x dt^2 for each cell of sand above (4 / (stiffness x the solve's
+ * passes): a pass carries a push one cell), so a bed gives under its own weight:
+ * 11 % of its height for one 34 cells deep, about a third for the 60-minute
+ * glass's 86, at 480 Hz under the classic sand's gravity. It is why a faster
+ * world (more gravity) needs as many more substeps a second as the square root
+ * of it, and why the bed sinks or swells when auto Hz changes the rate.
  *
  * Syrup wets the glass (wallDrag 1: no slip) and is three times as viscous as
  * before, so it oozes; its viscosity term is at its ceiling (1), so it still
- * drains faster than sand. Fine sand grips the glass as coarse does (0.5):
- * at 0.42 a jerk threw it up the wall in a curling tongue.
+ * drains faster than sand. Fine sand grips the glass as coarse does; its
+ * friction angle is a degree under coarse sand's, its heap a degree or so lower.
  */
 export const MATERIALS = {
-  coarse: { label: 'Coarse sand', model: 2, frictionAngle: 31, viscosity: 0.015, relaxation: 1.2, elasticity: 1, plasticity: 0, density: 1, stiffness: 1.5, wallFriction: 0.5, wallDrag: 0, spread: 0.3, compact: 0.5, packMax: 1.05, yieldLoop: 0, yieldScale: 0.8 },
-  fine:   { label: 'Fine sand',   model: 2, frictionAngle: 30, viscosity: 0.015, relaxation: 1.2, elasticity: 1, plasticity: 0, density: 1, stiffness: 1.5, wallFriction: 0.5, wallDrag: 0, spread: 0.3, compact: 0.5, packMax: 1.05, yieldLoop: 0, yieldScale: 0.8 },
+  coarse: { label: 'Coarse sand', model: 2, frictionAngle: 31, viscosity: 0.015, relaxation: 1.2, elasticity: 1, plasticity: 0, density: 1, stiffness: 1.5, wallFriction: 0.65, wallDrag: 0, spread: 0.3, compact: 0.5, packMax: 1.05, yieldLoop: 1, yieldScale: 1, coneK: 1.38 },
+  fine:   { label: 'Fine sand',   model: 2, frictionAngle: 30, viscosity: 0.015, relaxation: 1.2, elasticity: 1, plasticity: 0, density: 1, stiffness: 1.5, wallFriction: 0.65, wallDrag: 0, spread: 0.3, compact: 0.5, packMax: 1.05, yieldLoop: 1, yieldScale: 1, coneK: 1.38 },
   water:  { label: 'Water',       model: 0, frictionAngle: 0,  viscosity: 0.01,  relaxation: 1.5, elasticity: 0, plasticity: 0, density: 1, stiffness: 1, wallFriction: 0, wallDrag: 0.002 },
   syrup:  { label: 'Syrup',       model: 0, frictionAngle: 0,  viscosity: 1,     relaxation: 1.5, elasticity: 0, plasticity: 0, density: 1, stiffness: 1, wallFriction: 0, wallDrag: 1 }
 };
+
+/**
+ * What the sands were until the yield went into the loop (above): yield at the end of the substep
+ * only, with EA's cone. Kept for the lab's switch (More, "sand": the two side by side on a real
+ * graphics chip) and as the control of the rheology suite (tools/test/realsand-rheology.test.js),
+ * which this sand fails. Not used by the app.
+ */
+export const SAND_BEFORE = Object.freeze({ yieldLoop: 0, yieldScale: 0.8, coneK: 0 });
 
 /**
  * Dispatches a substep, as run() encodes them: prepare and the 3 bucket passes; per
