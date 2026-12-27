@@ -1098,8 +1098,12 @@ async function saves(env, o) {
       m.old = await t.eval(function (k) { var R = window.Hourglass.renderer, s = localStorage.getItem(k); return { look: R.look, chip: document.getElementById('theme-name').textContent, text: s }; }, KEY);
       m.oldErrors = t.errors.slice();
     } finally { await t.close(); }
-    // (that release has no card and neither of the two notes said once, and drops them; the version is each release's own: 4 here, 3 there)
-    m.lost = Object.keys(JSON.parse(text)).filter(function (k) { return ['aware', 'hintMatch', 'hintAwake', 'v'].indexOf(k) < 0 && js(JSON.parse(text)[k]) !== js(JSON.parse(m.old.text)[k]); });
+    // (that release has no card and neither of the two notes said once, and drops them; the version is each release's own: 4 here, 3 there;
+    // and so is the engine's build stamp: a release whose engine is another build writes its own at boot (app.js loadRealSand),
+    // so the save that release leaves must carry that release's stamp, read from its app.js)
+    var oldStamp = (/var REALSAND_BUILD = '([^']*)';/.exec(base.show('673871e', 'app.js')) || [])[1];
+    m.stamp = { release: oldStamp || null, saved: JSON.parse(m.old.text).realSandBuild === undefined ? null : JSON.parse(m.old.text).realSandBuild };
+    m.lost = Object.keys(JSON.parse(text)).filter(function (k) { return ['aware', 'hintMatch', 'hintAwake', 'v', 'realSandBuild'].indexOf(k) < 0 && js(JSON.parse(text)[k]) !== js(JSON.parse(m.old.text)[k]); });
     t = await env.open(Object.assign({ init: new Function(themeInits()), rawStorage: raw(m.old.text) }, o || {}));
     try { await sleep(900); m.back = await themeState(t); m.backErrors = t.errors.slice(); } finally { await t.close(); }
   } finally { await older.close(); }
@@ -1119,8 +1123,9 @@ async function saves(env, o) {
 }
 function savesOk(m) {
   return {
-    older: { ok: wears(m.mine, 'breast', 'breast', 'garnet,copper') && js(m.old.look) === js({ sand: 'garnet', material: 'rosequartz' }) && m.old.chip === 'Red Garnet' && m.lost.length === 0 && m.oldErrors.length === 0,
-             detail: js(m.old.look) + ' ' + m.old.chip + ', settings that differ: ' + (m.lost.join() || 'none') + ' ' + m.oldErrors.join(' | ') },
+    older: { ok: wears(m.mine, 'breast', 'breast', 'garnet,copper') && js(m.old.look) === js({ sand: 'garnet', material: 'rosequartz' }) && m.old.chip === 'Red Garnet' && m.lost.length === 0 && m.oldErrors.length === 0 &&
+                 !!m.stamp.release && m.stamp.saved === m.stamp.release,
+             detail: js(m.old.look) + ' ' + m.old.chip + ', settings that differ: ' + (m.lost.join() || 'none') + '; the engine stamp it saved ' + js(m.stamp.saved) + ' (its own ' + js(m.stamp.release) + ') ' + m.oldErrors.join(' | ') },
     back: { ok: wearsOwn(m.back, 'none', 'garnet', 'copper', 'rosequartz') && m.backErrors.length === 0, detail: js(m.back) },
     shell: { ok: !!m.told && JSON.parse(m.told).aware === 'lymphoma' && JSON.parse(m.told).sand === 'garnet' && wears(m.kept, 'lymphoma', 'lymphoma', 'garnet,copper'), detail: String(m.told).slice(-160) + ' ' + js(m.kept) }
   };
