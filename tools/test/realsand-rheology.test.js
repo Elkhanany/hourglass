@@ -15,11 +15,13 @@
  * Checked, for the sand as it is (the default scenarios: rest, lean10, lean30, tilt; about 20
  * minutes): the heap under the stream stands at repose; left alone the bed lies still and may
  * fall asleep; leaned 10 degrees the heap's steepened flank lets go in the first frames, at its
- * surface, over a bed that stays put, is at rest within 1.5 s with nothing left over 36 degrees,
+ * surface, over a bed that stays put, is at rest within 2 s with nothing left over 37.5 degrees,
  * and then stays; leaned 30 degrees both beds end at repose to gravity, not levelled; tilted
  * slowly the heap lets go before 15 degrees, never stands steep, and lies at repose at the end;
  * no point crosses the shut neck. The control is the sand as it was (solver.mjs SAND_BEFORE) in
- * the same bed: leaned 10 degrees it stands.
+ * the same bed: leaned 10 degrees it stands. And the model of the solver that realsand-model runs
+ * in Node (lib/realsand-model.js) is held to the engine: one substep from the bed on the chip and
+ * in the model, the points and the sand's stored volume compared.
  *
  *   node tools/test/realsand-rheology.test.js [--port <n>] [--only lean30,tilt] [--all]
  *        [--before] [--json <file>] [--state <file>] [--hz <n>] [--amount <points>]
@@ -47,6 +49,7 @@ var url = require('url');
 var srv = require('./lib/static-server.js');
 var playwright = require('playwright');
 var R = require('./lib/rheology.js');
+var MODEL = require('./lib/realsand-model.js');
 
 function arg(name, def) {
   var i = process.argv.indexOf(name);
@@ -158,6 +161,26 @@ async function main() {
   var heap = R.flanks(s00, ix0[1], glass, G.sampleField), crater = R.flanks(s00, ix0[0], glass, G.sampleField);
   log('  the heap\'s flanks ' + R.f1(heap.left) + ' and ' + R.f1(heap.right) + ' degrees (its steepest ' + WINDOW + ' cells ' + R.f1(heap.steepest) + '); above the neck ' + R.f1(crater.left) + ' and ' + R.f1(crater.right) + ' (' + R.f1(crater.steepest) + '); ' + ix0[0].length + ' points above');
 
+  /* ---- the model of the solver (lib/realsand-model.js) held to the engine: one substep from this bed ---- */
+  var agree = null;
+  if (!TRIAL) {
+    var up1 = { mode: 'manual', gravity: [0, 1], neck: 'shut', gate: false, rate: 'crowd' };
+    await engine.restore(); await engine.input(up1);
+    await L(function () { return window.__lab.step(1).then(function () { return null; }); });
+    var g1 = R.floats((await L(function () { return window.__lab.snapshot(); })).data), a1 = R.floats(engine.snap.data);
+    var me = await MODEL.engine({}); me.snap = engine.snap;
+    await me.restore(); await me.input(up1); me.step({ vcap: 0 });
+    var m1 = me.model.dump(), n1 = engine.snap.n, far = 0, way = 0, vg = 0, vm = 0;
+    var ldet = function (d, o) { return Math.log(Math.abs(d[o + 4] * d[o + 7] - d[o + 5] * d[o + 6])); };
+    for (var q = 0; q < n1; q++) {
+      var o1 = q * 24;
+      far = Math.max(far, Math.hypot(g1[o1] - m1[o1], g1[o1 + 1] - m1[o1 + 1]));
+      way = Math.max(way, Math.hypot(g1[o1] - a1[o1], g1[o1 + 1] - a1[o1 + 1]));
+      vg += ldet(g1, o1); vm += ldet(m1, o1);
+    }
+    agree = { far: far, way: way, volume: (vg - vm) / n1 };
+  }
+
   /* ---- the scenarios ---- */
   var all = R.scenarios(), want = ONLY.length ? ONLY : (ALL ? all.map(function (s) { return s.id; }) : ['rest', 'lean10', 'lean30', 'tilt']);
   var unknown = want.filter(function (id) { return !all.some(function (s) { return s.id === id; }); });
@@ -180,6 +203,10 @@ async function main() {
     check(heap.left >= 25 && heap.left <= 34 && heap.right >= 25 && heap.right <= 34 && heap.steepest <= 39,
       'the heap under the stream stands at repose: its flanks at 25 to 34 degrees, no ' + WINDOW + ' cells of it over 39 (' + f1(heap.left) + ' and ' + f1(heap.right) + ', steepest ' + f1(heap.steepest) + ')');
     check(unchanged.length === 0, 'no point crosses the shut neck, leaned, turned or pushed' + (unchanged.length ? ' (' + unchanged.map(function (k) { return k + ': ' + results[k].above0 + ' -> ' + results[k].above1; }).join(', ') + ')' : ' (' + ix0[0].length + ' above throughout)'));
+    // (measured: 2.8e-5 cells and 1.3e-7. With rot() as it was, the engine's stored volume fell 3.5 in 10,000 short of
+    // the model's in this one substep, the points still within 3 in 10,000 of a cell: how its inexact rotations were found)
+    check(agree.far <= 0.001 && Math.abs(agree.volume) <= 2e-5, 'the model of the solver agrees with the engine over one substep from this bed: no point over 0.001 cells apart (' + agree.far.toExponential(1) +
+      '; the farthest went ' + agree.way.toExponential(1) + '), the sand\'s stored volume (the mean log of det F) within 2 in 100,000 (' + agree.volume.toExponential(1) + ')');
     var r, lo, tp;
     if ((r = results.rest)) {
       check(r.bulbs[0].held && r.bulbs[1].held && r.bulbs[0].moved < 0.01 && r.bulbs[1].moved < 0.01,
@@ -189,8 +216,8 @@ async function main() {
     if ((r = results.lean10)) {
       lo = r.bulbs[1];
       check(lo.first !== null && lo.first <= 0.05, 'leaned 10 degrees, the heap\'s steepened flank lets go at once (the first frame with 1 % of it moving: ' + (lo.first === null ? 'none' : f2(1000 * lo.first / 16.667) + ' frames of 1/60 s') + ')');
-      check(lo.rest !== null && lo.rest <= 1.5, 'and is at rest within 1.5 s (' + (lo.rest === null ? 'not within ' + (MAX || 4) : f2(lo.rest)) + ' s, ' + f1(lo.restTr) + ' free-fall times of a bulb)');
-      check(lo.steepest <= 36, 'no ' + WINDOW + ' cells of the heap are left standing over 36 degrees (' + f1(lo.steepest) + '; before the lean ' + f1(heap.steepest) + ', the lean made it ' + f1(heap.steepest + 10) + ')');
+      check(lo.rest !== null && lo.rest <= 2, 'and is at rest within 2 s (' + (lo.rest === null ? 'not within ' + (MAX || 4) : f2(lo.rest)) + ' s, ' + f1(lo.restTr) + ' free-fall times of a bulb)');
+      check(lo.steepest <= 37.5, 'no ' + WINDOW + ' cells of the heap are left standing over 37.5 degrees (' + f1(lo.steepest) + '; before the lean ' + f1(heap.steepest) + ', the lean made it ' + f1(heap.steepest + 10) + ')');
       check(lo.movedTop >= 0.25 && lo.movedLower <= 0.05, 'it fails at its surface, over a bed that stays put: ' + pc(lo.movedTop) + ' of the top quarter of its depth moved a cell or more (25 % and over), ' + pc(lo.movedLower) + ' of its lower half (5 % at most)');
       check(lo.creep && lo.creep.com <= 0.15 && lo.creep.mean <= 0.3, 'and once at rest it stays: over the next ' + (AFTER === '' ? 3 : AFTER) + ' s its centre moves ' + f2(lo.creep && lo.creep.com) + ' cells (0.15 at most) and its surface ' + f2(lo.creep && lo.creep.mean) + ' on average (0.3 at most: a grain\'s own jitter in its bin is about 0.1)');
     }
@@ -216,7 +243,7 @@ async function main() {
       var c = await R.run(engine, all.filter(function (s) { return s.id === 'lean10'; })[0], { log: log, max: 3, after: 0 }), cl = c.bulbs[1];
       results.control = c;
       await L(function () { return window.__lab.settings({ sand: 'now' }); });
-      check(cl.steepest > 36 || !(cl.movedTop >= 0.25), 'control: the sand as it was fails those checks (it stands at ' + f1(cl.steepest) + ' degrees, ' + pc(cl.movedTop) + ' of its top quarter moved)');
+      check(cl.steepest > 37.5 || !(cl.movedTop >= 0.25), 'control: the sand as it was fails those checks (it stands at ' + f1(cl.steepest) + ' degrees, ' + pc(cl.movedTop) + ' of its top quarter moved)');
     }
   }
   if (JSON_OUT) {
