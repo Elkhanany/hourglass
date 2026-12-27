@@ -150,10 +150,21 @@ const LAYOUTS = {
 
 /**
  * Materials. Smoosh's presets (materials.mjs) with the lab's wall friction:
- * sand on glass grips (mu about 0.45 to 0.5); a liquid slips, held back only
- * by a viscous skin. Sand takes EA's elasticity ratio of 1, not Smoosh's 0.5:
- * at 0.5 the sand was too soft to stand (heaps of 5 to 24 degrees whatever
- * its friction angle, and creeping); at 1 a heap stands.
+ * sand on glass grips; a liquid slips, held back only by a viscous skin. Sand
+ * takes EA's elasticity ratio of 1, not Smoosh's 0.5: at 0.5 the sand was too
+ * soft to stand (heaps of 5 to 24 degrees whatever its friction angle, and
+ * creeping); at 1 a heap stands.
+ *
+ * wallFriction: Coulomb's mu of sand on the glass, kept over a substep
+ * (gridUpdate.wgsl: the wall stops no more than mu times what it bore). 0.65,
+ * about 33 degrees, so that a leaned bed lets go at its surface before it
+ * slides on the glass as a body. On the model of the solver, at 0.5 (27
+ * degrees; sand on glass is about 0.45 to 0.5) the half-run heap leaned 30
+ * degrees moved through 93 % of the lower half of its depth and, leaned 45,
+ * came to rest with nothing over 21.5; at 0.65, 57 % and 32. Until December
+ * 2026 it was 0.5 under a rule that gripped up to four times as hard (the
+ * shader has the account), set there against a jerk that threw fine sand up
+ * the wall in a curling tongue at 0.42.
  *
  * Sand also measures how tightly it is packed, from the grid (g2p2g.wgsl):
  * restPacking is the packing it settles back to (1: as filled), and loose
@@ -213,19 +224,19 @@ const LAYOUTS = {
  *    thin stream (the neck's throttle, as the app's valve runs it), with the
  *    friction angle at 31, on the model: coneK 1.14 gives a heap of 23 to 26
  *    degrees, 1.32 of 26 to 30, 1.38 of 29 to 30 (and the same at a third of the
- *    stream), 1.45 of 30 to 32. So 1.38: on the software GPU a heap of 27.7 and
- *    28.5 with nothing over 32; leaned 10 degrees its steepened flank lets go
+ *    stream), 1.45 of 30 to 32. So 1.38: on the software GPU a heap of 27.3 and
+ *    27.4 with nothing over 31.5; leaned 10 degrees its steepened flank lets go
  *    within 2 frames, at its surface (half the top quarter of its depth moves,
- *    none of its lower half), and is at rest in 1.2 s at 30, nothing over 34.5;
- *    tilted slowly it lets go at 11 degrees (its flank then at 39) and lies at
- *    33 at the end.
+ *    none of its lower half), and is at rest in 1.15 s at 28.5, nothing over 33;
+ *    tilted slowly it lets go at 11 degrees (its flank then at 38) and lies at
+ *    34 at the end.
  *  - What it costs: nothing (the same 16 dispatches a substep). What it gives
  *    up: the heap of a fat stream, and a soft landing. Through the lab's open
  *    neck the sand now pours about three times as fast (on the model, half the
  *    1-minute amount in 0.8 s; 2.5 s before), about Beverloo's rate for the
  *    neck, and under such a stream the heap is pressed nearly flat (9 to 24
  *    degrees), where the solve's viscosity held it at 36; a bed thrown down by
- *    a Flip spreads further too (10 cells of it at 9 to 19 degrees at most; 29
+ *    a Flip spreads further too (10 cells of it at 7 to 22 degrees at most; 29
  *    to 37 before). The app's neck is metered, and its stream is thin.
  *  - Tried in 2026-11 with EA's cone, and left off then: yieldScale 0.8 gave a
  *    column's heap of 31.1 degrees, but the Flip's cone (the lab's open neck)
@@ -261,13 +272,12 @@ const LAYOUTS = {
  *
  * Syrup wets the glass (wallDrag 1: no slip) and is three times as viscous as
  * before, so it oozes; its viscosity term is at its ceiling (1), so it still
- * drains faster than sand. Fine sand grips the glass as coarse does (0.5):
- * at 0.42 a jerk threw it up the wall in a curling tongue; its friction angle
- * a degree under coarse sand's, its heap a degree or so lower.
+ * drains faster than sand. Fine sand grips the glass as coarse does; its
+ * friction angle is a degree under coarse sand's, its heap a degree or so lower.
  */
 export const MATERIALS = {
-  coarse: { label: 'Coarse sand', model: 2, frictionAngle: 31, viscosity: 0.015, relaxation: 1.2, elasticity: 1, plasticity: 0, density: 1, stiffness: 1.5, wallFriction: 0.5, wallDrag: 0, spread: 0.3, compact: 0.5, packMax: 1.05, yieldLoop: 1, yieldScale: 1, coneK: 1.38 },
-  fine:   { label: 'Fine sand',   model: 2, frictionAngle: 30, viscosity: 0.015, relaxation: 1.2, elasticity: 1, plasticity: 0, density: 1, stiffness: 1.5, wallFriction: 0.5, wallDrag: 0, spread: 0.3, compact: 0.5, packMax: 1.05, yieldLoop: 1, yieldScale: 1, coneK: 1.38 },
+  coarse: { label: 'Coarse sand', model: 2, frictionAngle: 31, viscosity: 0.015, relaxation: 1.2, elasticity: 1, plasticity: 0, density: 1, stiffness: 1.5, wallFriction: 0.65, wallDrag: 0, spread: 0.3, compact: 0.5, packMax: 1.05, yieldLoop: 1, yieldScale: 1, coneK: 1.38 },
+  fine:   { label: 'Fine sand',   model: 2, frictionAngle: 30, viscosity: 0.015, relaxation: 1.2, elasticity: 1, plasticity: 0, density: 1, stiffness: 1.5, wallFriction: 0.65, wallDrag: 0, spread: 0.3, compact: 0.5, packMax: 1.05, yieldLoop: 1, yieldScale: 1, coneK: 1.38 },
   water:  { label: 'Water',       model: 0, frictionAngle: 0,  viscosity: 0.01,  relaxation: 1.5, elasticity: 0, plasticity: 0, density: 1, stiffness: 1, wallFriction: 0, wallDrag: 0.002 },
   syrup:  { label: 'Syrup',       model: 0, frictionAngle: 0,  viscosity: 1,     relaxation: 1.5, elasticity: 0, plasticity: 0, density: 1, stiffness: 1, wallFriction: 0, wallDrag: 1 }
 };
