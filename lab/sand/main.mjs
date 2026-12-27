@@ -1646,6 +1646,7 @@ function reportText() {
   L.push(`Errors: start ${startError || 'none'}; GPU lost ${lostReason || 'no'}; WebGPU ${solver?.errors?.length ? solver.errors.join(' | ') : 'none'}; live readbacks ${readbackOk} ok, ${readbackFails} failed${readbackErr ? ' (' + readbackErr + ')' : ''}`);
   L.push(`Engine build: ${BUILD} (realsand/build.mjs); this page was written for ${BUILD_EXPECTED}${BUILD === BUILD_EXPECTED ? '' : ': A MIX OF OLD AND NEW FILES'}`);
   L.push(`Now: ${MATERIALS[S.material].label}, ${AMOUNT_NAME[S.amount]} glass, ${RES_NAME[S.res]} grid (${glass?.W}x${glass?.H}, neck ${glass?.neckCells.toFixed(1)} cells), ${S.speed} speed (g ${Math.round(gCells())} cells/s²${S.speed === 'real' ? ', true g for an 11 cm glass' : ''}${(S.gScale || 1) !== 1 ? ', ' + S.gScale + ' times the speed\'s own' : ''}; the glass is drawn ${n(drawnMM() / 10)} cm tall), ${S.hz} Hz x ${S.iterations} iterations (auto Hz ${S.auto ? 'on, up to ' + hzTop() + ' Hz; highest since reset ' + rate.peak : 'off'}), cap ${S.cap}/frame at the base rate, clamp ${S.maxStep} cell; jolts at app speed ${JOLT_SAYS[S.jolts] || S.jolts}${S.jolts === 'slowmo' || S.jolts === 'film' ? ' (x' + (1 / Math.sqrt(lamNow())).toFixed(1) + ' longer)' : ''}; spread ${S.spread ? 'on' : 'off'}; sand ${S.sand === 'before' ? 'as before (yield at the end of a substep, EA\'s cone)' : 'now (yield in the loop)'}; blur ${S.blur ? S.blur + ' frame' : 'off'}`);
+  L.push(`This chip's sin and cos: sin² + cos² off 1 by at most ${trigError === null ? 'not measured' : trigError.toExponential(1)} (the solver's rotations are made exact whatever this reads; before that, a bed at rest never lay still where it read 4e-4)`);
   L.push(`Motion: input ${S.input}, readings ${motion.seen ? 'yes' : 'no'}, sign ${motion.sign || 'not learnt'}, units ${motion.unit ? (motion.unit > 1 ? 'g' : 'm/s²') : '?'}, turn axis ${motion.rAxis || '?'} sign ${motion.rSign} (${motion.rLearnt ? 'learnt' : 'assumed'})`);
   const f = frameStats();
   L.push(`Setup: ${setupInfo.text || (setupInfo.state === 'none' ? 'from the address (no timing)' : setupInfo.state)}`);
@@ -2028,6 +2029,35 @@ function noGPU(e) {
   $('panel').hidden = true;
 }
 
+/**
+ * How exact this chip's sin and cos are: the largest |sin^2 + cos^2 - 1| over 1,024 angles of a
+ * turn, by a compute pass (Copy results says it). The solver builds a sand point's rotations from
+ * them and made them exact for that reason (shaders/common.inc.wgsl rot()): on a chip where this
+ * reads 4 in 10,000 a bed at rest never lay still before. null: not measured.
+ */
+let trigError = null;
+async function probeTrig(device) {
+  const N = 1024;
+  const module = device.createShaderModule({ code: `@group(0) @binding(0) var<storage, read_write> o: array<f32>;
+    @compute @workgroup_size(64) fn main(@builtin(global_invocation_id) id: vec3u) {
+      if (id.x >= ${N}u) { return; }
+      let a = -3.14159 + 6.28318 * f32(id.x) / ${N}.0;
+      o[id.x] = cos(a) * cos(a) + sin(a) * sin(a) - 1.0;
+    }` });
+  const pipe = await device.createComputePipelineAsync({ layout: 'auto', compute: { module, entryPoint: 'main' } });
+  const U = GPUBufferUsage, buf = device.createBuffer({ size: N * 4, usage: U.STORAGE | U.COPY_SRC }), out = device.createBuffer({ size: N * 4, usage: U.COPY_DST | U.MAP_READ });
+  const enc = device.createCommandEncoder(), pass = enc.beginComputePass();
+  pass.setPipeline(pipe); pass.setBindGroup(0, device.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: buf } }] }));
+  pass.dispatchWorkgroups(N / 64); pass.end();
+  enc.copyBufferToBuffer(buf, 0, out, 0, N * 4);
+  device.queue.submit([enc.finish()]);
+  await out.mapAsync(GPUMapMode.READ);
+  const f = new Float32Array(out.getMappedRange().slice(0));
+  out.unmap(); buf.destroy(); out.destroy();
+  let worst = 0; for (const v of f) worst = Math.max(worst, Math.abs(v));
+  return worst;
+}
+
 let readyResolve, readyReject;
 const ready = new Promise((r, j) => { readyResolve = r; readyReject = j; });
 ready.catch(() => {});
@@ -2071,6 +2101,7 @@ async function boot() {
       if (info.reason !== 'destroyed') { lostReason = `${info.reason}: ${info.message}`; setStatus('The GPU was lost. Reload the page.'); }
     });
     setInterval(hud, 250);
+    probeTrig(gpu.device).then(v => { trigError = v; }, () => { /* the report says it was not measured */ });
     if (!rafOn) { rafOn = true; requestAnimationFrame(loop); }
     readyResolve(info());
     if (setupInfo.state === 'none' && !fromUrl) autoSetup().catch(e => { setupInfo.state = 'failed'; setupInfo.text = String(e && e.message || e); });
@@ -2240,7 +2271,9 @@ window.__lab = {
   async rotor(o = {}) { await ready; await rotorStart(o); return this.rotorState(); },
   rotorState: () => ({ on: rotor.on, w: rotor.w, omega: pose.omega, theta: pose.theta, swaps: rotor.swaps, runs: rotor.runs, skips: rotor.skips, cssTurns: rotor.cssTurns, wrong: rotor.wrong, checked: rotor.checked,
     parity: rotor.valve ? rotor.valve.parity : 0, drawnParity: rotor.drawnParity, canvasTurned: $('c-gpu').style.transform === 'rotate(180deg)', rotorTransform: $('rotor') ? $('rotor').style.transform : '', points: solver?.count, gl: rotor.gl.map(g => !!g) }),
-  build: () => ({ build: BUILD, expected: BUILD_EXPECTED })
+  build: () => ({ build: BUILD, expected: BUILD_EXPECTED }),
+  /** This chip's largest |sin^2 + cos^2 - 1| (probeTrig; null until measured, a moment after the start). */
+  trig: () => trigError
 };
 
 boot();
