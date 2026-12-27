@@ -1700,6 +1700,70 @@ sand's heap runs (7,800); laid on its side it goes across as a body that
 shears as it goes (26,000 slides a second at their fastest against the
 classic's 24,000) and, stood up again, lands back in the funnel with a
 thump (0.043), where the classic sand's heap runs back and lands nothing.
+(What this paragraph says of a lean is the sand of builds 6 to 13, which
+held and crept. From build 14 the bed answers a lean, below, and how a lean
+then sounds has not been measured again.)
+
+How the sand stands and flows (from build 14). Until then it answered a
+lean late and like a paste, and never quite lay still, for four reasons,
+each measured on WebGPU in software on a half-run 1-minute glass (4,752
+points; `realsand-rheology`, and the comment above `MATERIALS` in
+`realsand/solver.mjs`, which has the whole account):
+
+- **Its friction cone was about twice too wide.** The return map took EA's
+  factor, elasticity + 1 = 2, which is right where the two Lamé moduli are
+  equal; the target inside the solve pushes each compressed direction back
+  on its own, for which it is 1. Leaned 10°, the heap was left standing at
+  44.7°; tilted at 5° a second it stood at up to 55.6° before it let go.
+- **It yielded only at a substep's end.** Inside the solve a shear that had
+  already yielded was resisted as if it were elastic, so the sand flowed
+  only as fast as the solve let the shear through: the paste. Leaned 20°,
+  53 % of the lower half of the heap's depth moved with the surface (3 %
+  now). It now yields inside the solver's passes (`yieldLoop: 1`: the trial
+  strain projected onto its cone, `coneK: 1.38`), at the same 16 dispatches
+  a substep.
+- **The solver's rotations were not rotations.** `svd()` builds them from
+  `cos` and `sin`, and Chromium's WebGPU in software has them off by up to
+  3.8 in 10,000 in sin² + cos². Each point's deformation is put together
+  again from them every substep, so its volume drifted, which sand reads as
+  a compression to push out: a flat bed of 2,400 points never rested (1
+  cell a second on average), and a settled heap's centre crept 0.7 to 1.2
+  cells in the 3 s after it had come to rest. `rot()` now divides by its
+  own length (0.01 cells a second; 0.01 to 0.06 cells in 3 s). Whether a
+  phone's chip has that fault is not known; the lab's Copy results says how
+  exact its `sin` and `cos` are.
+- **The wall gripped up to four times too hard.** The grid's Coulomb rule
+  cut the move along the wall by the friction times the hardest push of any
+  pass so far, at each of the four passes, so a thin film of sand stuck on
+  any wall under 63° (the classic funnel is 53 to 56° above the neck). It
+  showed once the sand stood by friction: a 10 s glass's last point then
+  crossed 714 ms after 00:00.0, by a residue transfer. The wall now stops
+  no more than its friction (0.65) times what it bore in the substep: the
+  last point crosses 0.0 ms after 00:00.0, with no transfer.
+
+Now, on that glass: left alone, nothing is over 31.9° (45.9) and nothing
+moves; leaned 10°, the heap lets go within two frames, at its surface, and
+is at rest in 1.15 s with nothing over 33.0° (44.7); leaned 20°, 28.8°
+(37.9); tilted slowly it first moves at 10.8° of tilt and lies at 36.1°
+(46.5). The heap under the running stream has flanks of 27.3 and 27.4° (17
+and 32, with ten cells at 43.5). The count above a shut neck is unchanged
+in every scenario, and a bed at rest has no point faster than 2 % of a free
+fall, so the glass sleeps. The cost is the same: 7,740 dispatches a second
+while running, before and after.
+
+What it leaves (design, section 12): a heap lets go at about 38° and lies
+at 27 to 29°, a wider gap than real sand's (34 to 36 and 30 to 32); and
+sand thrown down, or under a fat stream, spreads nearly flat (after a Flip
+the fallen beds lie with nothing over 7 to 22°, where they lay at 29 to
+37; a released column ends at 24°). The lab's More, "sand", sets the sand
+as it was beside the sand of now, for an eye on a real graphics chip. The
+world is as slowed as it was: the engine has a gravity of its own
+(`GRAVITY` in `realsand/app-sand.mjs`), left at 1, since the solver holds a
+bed up with a strain that goes as gravity times the substep squared, so a
+world K times as heavy needs √K times the substeps (the lab's More,
+"gravity", runs ×2.25 at 720 Hz: rest times fall to about two thirds for
+1.5 times the work while awake). Not measured: the 60-minute glass, where a
+bed gives most under its own weight, and a phone.
 
 The sound comes one to three frames after the sand's own motion (a
 readback's delay), a thump as the bed comes to rest. The bed is read once
@@ -1839,6 +1903,8 @@ to that page raises its own page build in its six files
 ([light design](design/light.md), "The stamps"); a new module or shader goes into the worker's `SHELL` too
 (`realsand-shell` finds one that is missing). The tests of Real sand:
 `realsand-valve`, `-fill`, `-felt`, `-adapter`, `-latency` and `-shell` in Node, in seconds;
+`realsand-model` (the solver in plain JavaScript, a minute, once a week) and
+`realsand-rheology` (on WebGPU in software, only when named);
 `app-realsand` in the browser harness on a mock graphics chip;
 `realsand-gpu` on WebGPU in software, only when named; and
 `app-regression`'s service worker check (see [Tests](testing.md)).

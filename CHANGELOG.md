@@ -11,6 +11,17 @@ commit is tagged `v<version>` ("Releasing" in
 1.25.0 were made before that rule; the table at the end of this file gives
 the commit of each.
 
+## 1.30.0 (2026-12-27)
+
+- **Real sand answers a lean like sand.** Lean or tilt the glass and the
+  heap lets go at once, at its surface, runs to its angle and stops. It
+  used to stand at up to 45 degrees and then give like a paste, and it
+  never quite lay still.
+- The last grains come down the funnel with the rest, where a thin film
+  used to cling to the glass and fall late.
+- Sand thrown down by a turn of the glass, or poured in fast, now lies
+  flatter than it did. The time kept is exact as before.
+
 ## 1.29.0 (2026-12-26)
 
 - **The sand answers the hand sooner.** With Real motion on, the sand's
