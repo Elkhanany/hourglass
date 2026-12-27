@@ -19,7 +19,7 @@
  * PB-MPM (BSD-3-Clause): see ../../realsand/LICENSES.md.
  */
 import { buildGlass, sampleField, traceOutline, APP_Q } from '../../realsand/glass.mjs';
-import { Solver, ShaderLibrary, createDevice, MATERIALS, PARTICLE_WORDS, dispatchesPerSubstep } from '../../realsand/solver.mjs';
+import { Solver, ShaderLibrary, createDevice, MATERIALS, SAND_BEFORE, PARTICLE_WORDS, dispatchesPerSubstep } from '../../realsand/solver.mjs';
 import { palette } from '../../realsand/palette.mjs';
 import { newPace, paceReset as paceForget, paceSkip, paceBudget, paceFrame, paceSubmit, paceDone, paceValve, QUEUE_DEFAULT } from '../../realsand/pace.mjs';
 import { PPC, makeFill, packParticles } from '../../realsand/fill.mjs';
@@ -36,7 +36,7 @@ const OFFSCREEN = QUERY.has('offscreen');
 // the Rotor probe (?rotor=1): the grains' canvas in a turning div between two WebGL canvases
 const ROTOR = QUERY.get('rotor') === '1';
 // the engine's build stamp this page was written for (realsand/build.mjs; Copy results prints both)
-const BUILD_EXPECTED = '13';
+const BUILD_EXPECTED = '14';
 // the lifecycle log: visibility, device loss, start-up times (ms since the page began)
 const lifeLog = [];
 let lastVisibleAt = 0;
@@ -86,7 +86,8 @@ const CYCLE = {
   jolts: JOLT_MODES,
   blur: [1, 0.5, 0],
   spread: [true, false],
-  yieldIn: [false, true],
+  sand: ['now', 'before'],
+  gScale: [1, 2.25],
   queue: [1, 2, 3],
   budget: [true, false],
   mode: ['full', 'auto', 'calm']
@@ -128,11 +129,16 @@ const S = {
   blurAll: false,
   // sand's spread pass (2 dispatches a substep, and its grid's clear folded into prepare): crowded points step apart inside a cell
   spread: true,
-  // sand yields inside the solver's iterations (solver.mjs yieldLoop); off by default
-  yieldIn: false,
+  // the sand: 'now' (solver.mjs MATERIALS: it yields inside the solver's iterations), or 'before', the sand
+  // until then (SAND_BEFORE: yield at the end of the substep only, EA's cone), to see the two side by side
+  sand: 'now',
   // frames of GPU work allowed in flight (2; 5cc11b3 allowed 3), and the substeps of a frame held
   // by the GPU's back-pressure (on; pace.mjs); queue 3 with budget off is the old pace (a test's control)
   queue: QUEUE_DEFAULT, budget: true,
+  // the sand's gravity over the speed's own (at app speed the classic sand's slowed world): 1, or 2.25, a world
+  // half as slow again (every fall and avalanche 1.5 times quicker), which More's button gives with the substep
+  // rate raised 1.5 times too, so that gravity x dt^2, which the bed's softness goes by, stays as it was
+  gScale: 1,
   // a fixed ceiling on auto Hz (0: none; the tests set it to step the sand as a phone's budget holds it)
   hzMax: 0,
   // the power mode (timer.mjs): 'full' (every display frame, auto Hz: the lab as it was), 'calm'
@@ -187,7 +193,7 @@ const matNow = (id = S.material) => S.override && id === S.material ? { ...MATER
 const set = () => {
   let m = matNow();
   if (!S.spread && m.spread) m = { ...m, spread: 0 };
-  if (S.yieldIn && m.model === 2) m = { ...m, yieldLoop: 1 };
+  if (S.sand === 'before' && m.model === 2) m = { ...m, ...SAND_BEFORE };
   return { hz: rate.hz, iterations: S.iterations, maxStep: S.maxStep, coriolis: S.coriolis, material: m };
 };
 
@@ -466,7 +472,7 @@ function fieldAt() {
   // G / g like every other force (1 at real speed). Coriolis scales the same way.
   const lam = lamNow(), rl = Math.sqrt(lam);
   simTime += dt;
-  lastField = { gravity: [lx * G, -ly * G], omega: -w * rl, alpha: -a * lam, cor: rl, gate: simTime < gateUntil };
+  lastField = { gravity: [lx * G, -ly * G], omega: -w * rl, alpha: -a * lam, cor: rl, gate: scriptInput && scriptInput.gate !== undefined ? !!scriptInput.gate : simTime < gateUntil };
   return lastField;
 }
 
@@ -1548,11 +1554,11 @@ const BENCH_OPTIONS = [
   { tag: 'spread off', set: { spread: false } },
   { tag: 'blur off', set: { blur: 0 } },
   { tag: '8 iterations', set: { iterations: 8 } },
-  { tag: 'yield in loop', set: { yieldIn: true } }
+  { tag: 'sand as before', set: { sand: 'before' } }
 ];
 async function benchmark(opts = {}) {
   const warm = opts.warm ?? 0.7, measure = opts.measure ?? 2.5;
-  const keep = { res: S.res, amount: S.amount, speed: S.speed, hz: S.hz, iterations: S.iterations, cap: S.cap, material: S.material, spread: S.spread, blur: S.blur, yieldIn: S.yieldIn };
+  const keep = { res: S.res, amount: S.amount, speed: S.speed, hz: S.hz, iterations: S.iterations, cap: S.cap, material: S.material, spread: S.spread, blur: S.blur, sand: S.sand };
   const combos = [];
   // first the page's default (grid, amount) at both speeds, and the costly options at it (app
   // speed): in the Benchmark from the button, or when asked for
@@ -1566,7 +1572,7 @@ async function benchmark(opts = {}) {
   try {
     for (const [i, c] of combos.entries()) {
       setStatus(`Benchmark ${i + 1}/${combos.length}: ${RES_NAME[c.res]} grid, ${AMOUNT_NAME[c.amount]}, ${c.speed} speed${c.tag ? ', ' + c.tag : ''}`);
-      Object.assign(S, { spread: keep.spread, blur: keep.blur, yieldIn: keep.yieldIn }, c.set || {});
+      Object.assign(S, { spread: keep.spread, blur: keep.blur, sand: keep.sand }, c.set || {});
       await resetSand({ res: c.res, amount: c.amount, speed: c.speed, ...SPEED_DEFAULTS[c.speed], ...(c.set?.iterations ? { iterations: c.set.iterations } : {}), material: keep.material, gate: 0 });
       benchRun = { t0: simTime };
       clampLog.length = 0; rate.peak = rate.hz;
@@ -1591,7 +1597,7 @@ async function benchmark(opts = {}) {
     }
   } finally {
     benchRun = null; btn.classList.remove('busy');
-    Object.assign(S, { spread: keep.spread, blur: keep.blur, yieldIn: keep.yieldIn });
+    Object.assign(S, { spread: keep.spread, blur: keep.blur, sand: keep.sand });
     await resetSand({ ...keep, gate: GATE_S });
     setStatus('');
   }
@@ -1639,7 +1645,8 @@ function reportText() {
   L.push(`Screen: ${screen.width}x${screen.height} CSS px, devicePixelRatio ${window.devicePixelRatio}, window ${innerWidth}x${innerHeight}, screen angle ${screenAngle()}, standalone ${!!(navigator.standalone || matchMedia('(display-mode: standalone)').matches)}`);
   L.push(`Errors: start ${startError || 'none'}; GPU lost ${lostReason || 'no'}; WebGPU ${solver?.errors?.length ? solver.errors.join(' | ') : 'none'}; live readbacks ${readbackOk} ok, ${readbackFails} failed${readbackErr ? ' (' + readbackErr + ')' : ''}`);
   L.push(`Engine build: ${BUILD} (realsand/build.mjs); this page was written for ${BUILD_EXPECTED}${BUILD === BUILD_EXPECTED ? '' : ': A MIX OF OLD AND NEW FILES'}`);
-  L.push(`Now: ${MATERIALS[S.material].label}, ${AMOUNT_NAME[S.amount]} glass, ${RES_NAME[S.res]} grid (${glass?.W}x${glass?.H}, neck ${glass?.neckCells.toFixed(1)} cells), ${S.speed} speed (g ${Math.round(gCells())} cells/s²${S.speed === 'real' ? ', true g for an 11 cm glass' : ''}; the glass is drawn ${n(drawnMM() / 10)} cm tall), ${S.hz} Hz x ${S.iterations} iterations (auto Hz ${S.auto ? 'on, up to ' + hzTop() + ' Hz; highest since reset ' + rate.peak : 'off'}), cap ${S.cap}/frame at the base rate, clamp ${S.maxStep} cell; jolts at app speed ${JOLT_SAYS[S.jolts] || S.jolts}${S.jolts === 'slowmo' || S.jolts === 'film' ? ' (x' + (1 / Math.sqrt(lamNow())).toFixed(1) + ' longer)' : ''}; spread ${S.spread ? 'on' : 'off'}; yield ${S.yieldIn ? 'in loop' : 'at end'}; blur ${S.blur ? S.blur + ' frame' : 'off'}`);
+  L.push(`Now: ${MATERIALS[S.material].label}, ${AMOUNT_NAME[S.amount]} glass, ${RES_NAME[S.res]} grid (${glass?.W}x${glass?.H}, neck ${glass?.neckCells.toFixed(1)} cells), ${S.speed} speed (g ${Math.round(gCells())} cells/s²${S.speed === 'real' ? ', true g for an 11 cm glass' : ''}${(S.gScale || 1) !== 1 ? ', ' + S.gScale + ' times the speed\'s own' : ''}; the glass is drawn ${n(drawnMM() / 10)} cm tall), ${S.hz} Hz x ${S.iterations} iterations (auto Hz ${S.auto ? 'on, up to ' + hzTop() + ' Hz; highest since reset ' + rate.peak : 'off'}), cap ${S.cap}/frame at the base rate, clamp ${S.maxStep} cell; jolts at app speed ${JOLT_SAYS[S.jolts] || S.jolts}${S.jolts === 'slowmo' || S.jolts === 'film' ? ' (x' + (1 / Math.sqrt(lamNow())).toFixed(1) + ' longer)' : ''}; spread ${S.spread ? 'on' : 'off'}; sand ${S.sand === 'before' ? 'as before (yield at the end of a substep, EA\'s cone)' : 'now (yield in the loop)'}; blur ${S.blur ? S.blur + ' frame' : 'off'}`);
+  L.push(`This chip's sin and cos: sin² + cos² off 1 by at most ${trigError === null ? 'not measured' : trigError.toExponential(1)} (the solver's rotations are made exact whatever this reads; before that, a bed at rest never lay still where it read 4e-4)`);
   L.push(`Motion: input ${S.input}, readings ${motion.seen ? 'yes' : 'no'}, sign ${motion.sign || 'not learnt'}, units ${motion.unit ? (motion.unit > 1 ? 'g' : 'm/s²') : '?'}, turn axis ${motion.rAxis || '?'} sign ${motion.rSign} (${motion.rLearnt ? 'learnt' : 'assumed'})`);
   const f = frameStats();
   L.push(`Setup: ${setupInfo.text || (setupInfo.state === 'none' ? 'from the address (no timing)' : setupInfo.state)}`);
@@ -1711,6 +1718,9 @@ function fallbackCopy(ta) {
  *  UI
  * ------------------------------------------------------------------ */
 function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+/** Bytes as base64, and back (the tests' snapshots and samples: a page hands the tests text, not typed arrays). */
+function b64(u8) { let t = ''; for (let i = 0; i < u8.length; i += 0x8000) t += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(t); }
+function unb64(t) { const b = atob(t), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; }
 let statusTimer = 0;
 function setStatus(t) {
   // (with nothing else to say, the line says that the engine is of another build, if it is)
@@ -1730,7 +1740,7 @@ function syncUI() {
   }
   for (const b of document.querySelectorAll('.cyc')) {
     const k = b.dataset.key, v = S[k];
-    b.textContent = k === 'hz' ? `${v} Hz` : k === 'iterations' ? `${v} iter` : k === 'cap' ? `cap ${v}` : k === 'maxStep' ? `clamp ${v}` : k === 'auto' ? `auto Hz ${v ? 'on' : 'off'}` : k === 'jolts' ? `jolts ${JOLT_LABEL[v] || v}` : k === 'blur' ? `blur ${v === 0 ? 'off' : v === 1 ? '1 frame' : v + ' frame'}` : k === 'spread' ? `spread ${v ? 'on' : 'off'}` : k === 'yieldIn' ? `yield ${v ? 'in loop' : 'at end'}` : k === 'queue' ? `${v} in flight` : k === 'budget' ? `GPU budget ${v ? 'on' : 'off'}` : k === 'mode' ? `mode ${v}` : `Coriolis ${v ? 'on' : 'off'}`;
+    b.textContent = k === 'hz' ? `${v} Hz` : k === 'iterations' ? `${v} iter` : k === 'cap' ? `cap ${v}` : k === 'maxStep' ? `clamp ${v}` : k === 'auto' ? `auto Hz ${v ? 'on' : 'off'}` : k === 'jolts' ? `jolts ${JOLT_LABEL[v] || v}` : k === 'blur' ? `blur ${v === 0 ? 'off' : v === 1 ? '1 frame' : v + ' frame'}` : k === 'spread' ? `spread ${v ? 'on' : 'off'}` : k === 'sand' ? `sand ${v === 'before' ? 'as before' : 'now'}` : k === 'gScale' ? `gravity x${v}` : k === 'queue' ? `${v} in flight` : k === 'budget' ? `GPU budget ${v ? 'on' : 'off'}` : k === 'mode' ? `mode ${v}` : `Coriolis ${v ? 'on' : 'off'}`;
   }
   if ($('b-spin')) $('b-spin').textContent = `spin ${rotor.w} rad/s`;
   if ($('b-skip3')) $('b-skip3').textContent = `skip every 3rd run: ${rotor.skip3 ? 'on' : 'off'}`;
@@ -1767,6 +1777,8 @@ function bindUI() {
     const k = b.dataset.key, list = CYCLE[k], i = list.indexOf(S[k]);
     S[k] = list[(i + 1) % list.length];
     if (k === 'mode') { S.modeChosen = true; modesReset(modes, clockNow(), 0); }
+    // (a brisker world at the same softness: the rate and the cap go as the square root of the gravity)
+    if (k === 'gScale') { const d = SPEED_DEFAULTS[S.speed], r = Math.sqrt(S.gScale); S.hz = Math.round(d.hz * r); S.cap = Math.round(d.cap * r); }
     if (solver.cap !== capAlloc()) solver.allocUniforms(capAlloc());
     resetRate();
     syncUI();
@@ -1870,20 +1882,36 @@ function doFlip() {
  * Advance the simulation, as the frame loop would, but awaiting the GPU: n substeps, or (until
  * given) up to the simulated time until. With auto Hz, a 60 Hz frame's worth of substeps at a
  * time, the rate chosen before each from the readback of the one before (deterministic).
+ * A scripted input's neck: 'shut' runs with the metered neck's words as the app's valve gives
+ * them for a paused glass (valve.mjs: no ticket, the throttle at 0), so that nothing crosses the
+ * counting line either way; neck: { vcap } with the throttle at that speed; stepped counts the
+ * substeps (the tests' cost).
  */
+const NECK_SHUT = { flip: false, vcap: 0, allow: new Float32Array([ALLOW_SHUT]), flags: NECK_ON };
+// (neck: { vcap }: the neck's throttle held at vcap cells/s with a ticket for every point that comes,
+// a thin stream as the app's valve lets one through, where the lab's open neck pours all it can)
+const NECK_FREE = new Float32Array([1e9]);
+function neckWords() {
+  const n = scriptInput && scriptInput.neck;
+  if (n === 'shut') return NECK_SHUT;
+  return n && n.vcap > 0 ? { flip: false, vcap: n.vcap, allow: NECK_FREE, flags: NECK_ON } : null;
+}
+let stepped = 0;
 async function stepN(n, until) {
   manual = true;
   let p = null, last = null;
   const more = () => until !== undefined ? simTime < until - 0.25 / rate.hz : n > 0;
   while (more()) {
     while (solver.readbacks.every(r => r.pending)) await gpu.device.queue.onSubmittedWorkDone();
-    chooseRate(lastTally);
+    // (a scripted input's rate: 'crowd': auto Hz from the fastest crowded point, as the app's and a Timer's: a falling stream does not ask for a higher rate)
+    chooseRate(scriptInput && scriptInput.rate === 'crowd' && lastTally ? (lastTally.crowd || (lastTally.crowd = { maxSpeed: lastTally.crowdSpeed })) : lastTally);
     let k = S.auto ? Math.max(1, Math.round(rate.hz / 60)) : capNow();
     k = Math.min(k, capNow(), until !== undefined ? Math.max(1, Math.round((until - simTime) * rate.hz)) : n);
     n -= k;
     // (the last chunk draws; simTime advances inside run, so this is decided before it)
     const lastChunk = until !== undefined ? simTime + k / rate.hz >= until - 0.25 / rate.hz : n <= 0;
-    p = solver.run(k, set(), fieldAt, lastChunk ? enc => renderer.encode(enc, solver.count, grainLook()) : null);
+    stepped += k;
+    p = solver.run(k, set(), fieldAt, lastChunk ? enc => renderer.encode(enc, solver.count, grainLook()) : null, neckWords());
     const tSim = simTime;
     if (p) { p = p.then(t => { if (t) onTally(t, tSim); return t; }); last = p; }
     await gpu.device.queue.onSubmittedWorkDone();
@@ -2001,6 +2029,35 @@ function noGPU(e) {
   $('panel').hidden = true;
 }
 
+/**
+ * How exact this chip's sin and cos are: the largest |sin^2 + cos^2 - 1| over 1,024 angles of a
+ * turn, by a compute pass (Copy results says it). The solver builds a sand point's rotations from
+ * them and made them exact for that reason (shaders/common.inc.wgsl rot()): on a chip where this
+ * reads 4 in 10,000 a bed at rest never lay still before. null: not measured.
+ */
+let trigError = null;
+async function probeTrig(device) {
+  const N = 1024;
+  const module = device.createShaderModule({ code: `@group(0) @binding(0) var<storage, read_write> o: array<f32>;
+    @compute @workgroup_size(64) fn main(@builtin(global_invocation_id) id: vec3u) {
+      if (id.x >= ${N}u) { return; }
+      let a = -3.14159 + 6.28318 * f32(id.x) / ${N}.0;
+      o[id.x] = cos(a) * cos(a) + sin(a) * sin(a) - 1.0;
+    }` });
+  const pipe = await device.createComputePipelineAsync({ layout: 'auto', compute: { module, entryPoint: 'main' } });
+  const U = GPUBufferUsage, buf = device.createBuffer({ size: N * 4, usage: U.STORAGE | U.COPY_SRC }), out = device.createBuffer({ size: N * 4, usage: U.COPY_DST | U.MAP_READ });
+  const enc = device.createCommandEncoder(), pass = enc.beginComputePass();
+  pass.setPipeline(pipe); pass.setBindGroup(0, device.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: buf } }] }));
+  pass.dispatchWorkgroups(N / 64); pass.end();
+  enc.copyBufferToBuffer(buf, 0, out, 0, N * 4);
+  device.queue.submit([enc.finish()]);
+  await out.mapAsync(GPUMapMode.READ);
+  const f = new Float32Array(out.getMappedRange().slice(0));
+  out.unmap(); buf.destroy(); out.destroy();
+  let worst = 0; for (const v of f) worst = Math.max(worst, Math.abs(v));
+  return worst;
+}
+
 let readyResolve, readyReject;
 const ready = new Promise((r, j) => { readyResolve = r; readyReject = j; });
 ready.catch(() => {});
@@ -2044,6 +2101,7 @@ async function boot() {
       if (info.reason !== 'destroyed') { lostReason = `${info.reason}: ${info.message}`; setStatus('The GPU was lost. Reload the page.'); }
     });
     setInterval(hud, 250);
+    probeTrig(gpu.device).then(v => { trigError = v; }, () => { /* the report says it was not measured */ });
     if (!rafOn) { rafOn = true; requestAnimationFrame(loop); }
     readyResolve(info());
     if (setupInfo.state === 'none' && !fromUrl) autoSetup().catch(e => { setupInfo.state = 'failed'; setupInfo.text = String(e && e.message || e); });
@@ -2088,7 +2146,7 @@ window.__lab = {
     // a speed brings its defaults first; hz, iterations and cap given with it then override them
     const capWas = S.cap;
     if (o.speed) { S.speed = o.speed; Object.assign(S, SPEED_DEFAULTS[o.speed]); }
-    for (const k of ['hz', 'iterations', 'cap', 'maxStep', 'coriolis', 'auto', 'neckMin', 'gScale', 'override', 'blur', 'blurAll', 'spread', 'yieldIn', 'queue', 'budget', 'hzMax']) if (o[k] !== undefined) S[k] = o[k];
+    for (const k of ['hz', 'iterations', 'cap', 'maxStep', 'coriolis', 'auto', 'neckMin', 'gScale', 'override', 'blur', 'blurAll', 'spread', 'sand', 'queue', 'budget', 'hzMax']) if (o[k] !== undefined) S[k] = o[k];
     // jolts: 'live', 'slowmo', 'film' or 'plain' (the old impulse: true, slowed, is slow motion now; false, plain)
     if (o.impulse !== undefined) S.jolts = o.impulse ? 'slowmo' : 'plain';
     if (JOLT_MODES.includes(o.jolts)) S.jolts = o.jolts;
@@ -2144,6 +2202,47 @@ window.__lab = {
     return out;
   },
   heapAngle: o => heapAngle(o),
+  /**
+   * The sand as it lies, to put back later (the rheology suite starts every scenario from one
+   * settled bed): every material point's whole record (PARTICLE_WORDS floats: its place, its
+   * motion, its stored strain, its packing) as base64 of the little-endian floats, and their number.
+   */
+  async snapshot() {
+    const d = await solver.readParticles(), n = solver.count;
+    return { n, words: PARTICLE_WORDS, data: b64(new Uint8Array(d.buffer, 0, n * PARTICLE_WORDS * 4)) };
+  },
+  /** Put a snapshot's sand back (in the glass and the settings of now), the clock at 0, the rate at its base, the glass at rest. */
+  async restore(snap) {
+    await ready;
+    timerOff(); rotorOff(); vq.length = 0;
+    const data = new Float32Array(unb64(snap.data).buffer);
+    const sides = solver.upload(data, snap.n);
+    fillCount = snap.n; lastFill = { data, n: snap.n, sides };
+    simTime = 0; gateUntil = 0; scriptInput = null; fingerScript = null;
+    Object.assign(pose, { x: 0, y: 0, vx: 0, vy: 0, theta: 0, omega: 0, alpha: 0, ax: 0, ay: 0 });
+    flip.active = false;
+    lastTally = null; clampLog.length = 0; behindS = 0;
+    resetRate(); felt.reset(0); modesReset(modes, clockNow());
+    return sides;
+  },
+  /**
+   * The material points now, for measuring: per point x, y (relative to the neck, cells, y up),
+   * vx, vy (cells/s, without the prediction of the next substep's field), as base64 of the
+   * little-endian floats; with the field (gravity, cells/s^2, the grid's frame), the clock, the
+   * rate, the substeps stepped by hand since the page loaded and the dispatches encoded.
+   */
+  async sample() {
+    const d = await solver.readParticles(), n = solver.count, dt = 1 / (solver.lastHz || rate.hz), gr = lastField.gravity, out = new Float32Array(n * 4);
+    for (let i = 0; i < n; i++) {
+      const o = i * PARTICLE_WORDS;
+      out[4 * i] = d[o] - glass.cx; out[4 * i + 1] = d[o + 1] - glass.cy;
+      out[4 * i + 2] = d[o + 2] / dt - gr[0] * dt; out[4 * i + 3] = d[o + 3] / dt - gr[1] * dt;
+    }
+    return { n, data: b64(new Uint8Array(out.buffer)), gravity: [gr[0], gr[1]], time: simTime, hz: rate.hz, stepped, dispatched: solver.dispatched, theta: pose.theta,
+      above: lastTally ? lastTally.above : null, below: lastTally ? lastTally.below : null, moving: lastTally ? lastTally.moving : null, clamped: lastTally ? lastTally.clamped : null };
+  },
+  /** Dispatches a substep with the settings and the material of now (solver.mjs dispatchesPerSubstep). */
+  cost: () => ({ perSubstep: dispatchesPerSubstep(S.iterations, set().material), iterations: S.iterations, hz: rate.hz, base: S.hz, stepped, dispatched: solver.dispatched }),
   flip() { doFlip(); },
   flipping: () => flip.active,
   /** A scripted finger: carry the glass by (dx, dy) CSS px over ms (simulated), then let go. */
@@ -2172,7 +2271,9 @@ window.__lab = {
   async rotor(o = {}) { await ready; await rotorStart(o); return this.rotorState(); },
   rotorState: () => ({ on: rotor.on, w: rotor.w, omega: pose.omega, theta: pose.theta, swaps: rotor.swaps, runs: rotor.runs, skips: rotor.skips, cssTurns: rotor.cssTurns, wrong: rotor.wrong, checked: rotor.checked,
     parity: rotor.valve ? rotor.valve.parity : 0, drawnParity: rotor.drawnParity, canvasTurned: $('c-gpu').style.transform === 'rotate(180deg)', rotorTransform: $('rotor') ? $('rotor').style.transform : '', points: solver?.count, gl: rotor.gl.map(g => !!g) }),
-  build: () => ({ build: BUILD, expected: BUILD_EXPECTED })
+  build: () => ({ build: BUILD, expected: BUILD_EXPECTED }),
+  /** This chip's largest |sin^2 + cos^2 - 1| (probeTrig; null until measured, a moment after the start). */
+  trig: () => trigError
 };
 
 boot();

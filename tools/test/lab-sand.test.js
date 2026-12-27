@@ -887,6 +887,12 @@ async function main() {
   if (run(16)) {
     log('16 the drawn stream (an upright pour of the 1-minute amount; grains drawn as their streaks)');
     await speed10('app');
+    // (the sand as it was before its yield went into the loop, solver.mjs SAND_BEFORE: through the lab's
+    // open neck it pours 970 points a second in a sparse stream, the hard case for the drawing and the one
+    // the app's metered stream is nearer to. The sand of now pours about three times as much there, near
+    // Beverloo's rate for this neck, and its points alone fill the axis: 0.98 of the rows as dots, measured
+    // with the yield in the loop in 2026-11, so the control below would not hold for it.)
+    await L(function () { return window.__lab.settings({ sand: 'before' }); });
     await reset10({ fill: 'top', amount: 'minute' });
     var inf16 = await L(function () { return window.__lab.info(); }), rn16 = inf16.glass.neckCells / 2, vs16 = Math.sqrt(2 * inf16.g * 3) / 60;
     var cov1 = [], cov0 = [], gap1 = 0, a016 = null, none16 = 0, last16 = null;
@@ -913,10 +919,9 @@ async function main() {
     var m1 = M.mean(cov1), m0 = M.mean(cov0);
     log('  ' + cov1.length + ' frames: rows covered on the axis ' + f2(m1) + ' with the blur, ' + f2(m0) + ' as dots; longest gap ' + gap1 + ' rows');
     check(cov1.length >= 8 && m1 >= 0.85, 'the falling stream is drawn as a thread: >= 85 % of the rows covered (' + f2(m1) + ')');
-    // control: the same frames drawn as dots. (With More, "yield: in loop", sand runs at about 2,400
-    // points/s, near Beverloo's rate for this neck, and its points alone fill the axis: 0.98 measured;
-    // this control holds for the default, where the stream is sparser: 5cc11b3 drew 0.45.)
+    // control: the same frames drawn as dots (5cc11b3 drew 0.45)
     check(m0 <= 0.6, 'control: drawn as dots the stream is broken (' + f2(m0) + ' <= 0.6; 5cc11b3: 0.45)');
+    await L(function () { return window.__lab.settings({ sand: 'now' }); });
   }
 
   if (run(17)) {
@@ -998,7 +1003,7 @@ async function main() {
     var text19 = await L(function () { return window.__lab.report(); });
     rows19.forEach(function (r) { log('  bench (software GPU, not a phone) ' + r.res + ' ' + r.amount + ' ' + r.speed + (r.tag ? ' [' + r.tag + ']' : '') + ': ' + r.points + ' points, ' + r.dispatches + ' dispatches a substep, ' + f2(r.msStep) + ' ms a substep, sim/real ' + f2(r.ratio)); });
     var tags19 = rows19.map(function (r) { return r.tag; }).join(',');
-    check(tags19 === 'default,default,spread off,blur off,8 iterations,yield in loop' && rows19.every(function (r) { return isFinite(r.msStep) && r.msStep > 0; }) && rows19[2].dispatches === rows19[0].dispatches - 2,
+    check(tags19 === 'default,default,spread off,blur off,8 iterations,sand as before' && rows19.every(function (r) { return isFinite(r.msStep) && r.msStep > 0; }) && rows19[2].dispatches === rows19[0].dispatches - 2,
       'the Benchmark times the default at both speeds and each costly option, with the GPU time a substep (' + tags19 + ')');
     check(/\nAnswers /.test(text19) && /Default, coarse grid, 1-minute, app speed: (HOLDS|does NOT hold) real time/.test(text19) && /Default, coarse grid, 1-minute, real speed: /.test(text19) && /Costly options at the default .*spread off .*blur off .*8 iterations/.test(text19) && /\nPace: at most 2 frames of GPU work in flight/.test(text19),
       'Copy results answers: does the default hold real time at each speed, the lag, the display rate, and what each option costs');

@@ -935,7 +935,9 @@ measured:
   move.)
 - leaned 30° and back: the GPU bed did not move, and nothing was heard: no
   landing, no slides, no agitation, where the classic sand's heap runs
-  (1,350 slides a second at their fastest).
+  (1,350 slides a second at their fastest). (Build 7's sand. From build 14
+  the bed answers a lean, section 12 and `docs/engines.md`, "How the sand
+  stands and flows"; its sound under a lean has not been measured again.)
 
 | motion | thumps: classic (number, summed E, largest) | GPU | agitation: classic (highest, summed over time) | GPU |
 |---|---|---|---|---|
@@ -980,7 +982,7 @@ therefore not counted while it flies (the rule above); what is left is the
 push and the settling, 1,900 and 4,000 slides a second. Leaned 50° the GPU sand of
 these glasses all but stands (its centre creeps three cells in three
 seconds), where the classic sand's heap runs: a lean is heard only as far
-as the GPU sand answers it (section 12: heaps stand steep). Laid on its
+as the GPU sand answers it (section 12: heaps stood steep, to build 13). Laid on its
 side, the GPU bed goes across from about 60° as one body that shears as it
 goes (18,000 to 21,000 slides a second for half a second), and stood up
 again it slides back and lands in the funnel: a thump of 0.043 and its
@@ -1209,7 +1211,7 @@ default from 1.10.0 (settings design 5); it was off until then.
 | Tilt out of the page's plane | ignored: the sand is 2-D |
 | Bloom, rim light, depth shading, gloss | not drawn; the lab's lit grains under Soft, the classic sand's key light under Sunlit (6.2) |
 | The classic sand's finer grains (Fine and Finest, a choice of Tune's to 1.27.0) | no effect on the GPU sand; they set the CPU sand's grain |
-| The lab's known faults | a turned bed slides round the glass as a block before it breaks up, a bed at rest creeps, heaps stand steep (an unfinished answer to the first, the surface push, is on the parked branch `wip/eng8-tilt-wip`: [Parked branches](../architecture.md#parked-branches)) |
+| The lab's known faults | from build 14 (to build 13: a turned bed slid round the glass as a block before it broke up, a bed at rest crept, heaps stood steep): a bed gives under its own weight (the solver holds it up with an elastic strain of about 0.7 × gravity × dt² for each cell of sand above: 11 % of its height for a bed 34 cells deep on a model of the solver, about a third for the 60-minute glass's); sand thrown down, or under a fat stream, spreads nearly flat (after a Flip, nothing over 7 to 22°); a heap lets go at about 38° and lies at 27 to 29°, a wider gap than real sand's. The surface push of the parked branch `wip/eng8-tilt-wip` ([Parked branches](../architecture.md#parked-branches)) is no longer wanted: a leaned bed lets go at its surface by itself |
 | Glass shapes other than the classic | the GPU's glass is built from the app's own geometry; every shape Tune offers is filled and run out on time by `realsand-gpu`'s SHAPES case |
 
 ---
@@ -1245,6 +1247,10 @@ Every suite is described in [Tests](../testing.md); these are Real sand's.
 - `realsand-shell`: the worker's `SHELL` against the engine's files, and the
   four build stamps (2.3); `app.js` holds no module syntax.
 - `lab-timer` and `lab-pace`: the lab's Timer and the GPU's pace.
+- `realsand-model` (once a week, a minute): the solver in plain JavaScript
+  (`tools/test/lib/realsand-model.js`), a bed poured, leaned and pushed on
+  it, with `realsand-rheology`'s measures; `realsand-rheology` holds it to
+  the engine over one substep.
 
 ### 13.2 Browser without WebGPU
 

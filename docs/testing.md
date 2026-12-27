@@ -2454,6 +2454,22 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   (upright, leaning, on its side, upside down), and is not late through the
   real `motion.js` on the replay streams; its control is the film, 0.5 s
   behind under a shake.
+  `realsand-rheology` (from build 14; only when named, about 22 minutes
+  for `--all`, the ten scenarios) runs the engine through the lab's page on
+  WebGPU in software: a half-run 1-minute glass poured through the
+  throttled neck, then left alone, leaned 10, 20, 30, 45, 60 and 90
+  degrees, tilted at 5 degrees a second to 45, turned over, and pushed
+  sideways at 1 g for 0.1 s; per bulb the time to the first motion and to
+  rest, the steepest ten cells of free surface against gravity, where an
+  avalanche ran and stopped, the share of the lower half of the bed's depth
+  that moved, how far the centre goes in the 3 s after rest, the speeds
+  against a free fall's, the count above a shut neck and the dispatches a
+  second. 22 checks; the control is the sand as it was (`SAND_BEFORE`), and
+  the solver's model (`lib/realsand-model.js`) is held to the engine over
+  one substep (0.001 cells and 2e-5; the last whole run measured 2.8e-5
+  and 1.3e-7, before that bound was tightened to these). `realsand-model`
+  (Node, a minute, once a week on GitHub) runs the same bed and measures on
+  that model.
   `realsand-latency` (from build 13) measures the engine's share of the
   delay from the hand to the sand, in app time, on the adapter with a mock
   chip that has a clock (a frame's work told done at once, at the next
@@ -2934,13 +2950,25 @@ streaks, such a bed looked like brushed hair or straw). Each
 grain remembers how tightly it is packed (shaking packs it), and grains
 that crowd inside a cell step apart (the spread pass; More, "spread", turns
 it off, two fewer dispatches a substep, 14 instead of 16), so a bed at rest no longer
-swells and a fast turn or a jerk no longer tears it. More, "yield", lets
-sand yield inside the solver's iterations: a slowly turned bed then fails
-first at about 35 degrees instead of 40 and stands lower while it moves,
-but the Flip's cone spreads to about 20 degrees, so it is off by default.
-Still open: a turned bed slides round the glass as a block before it fails
-in surface sheets, a fast turn runs out like a heavy liquid, and a bed held
-below its angle still creeps. To test: turn on
+swells and a fast turn or a jerk no longer tears it. From build 14 sand
+yields inside the solver's iterations, on a cone of its own width, the
+solver's rotations are exact and the wall stops no more than its friction
+times what it bore (`docs/engines.md`, "How the sand stands and flows"):
+a leaned bed lets go at its surface at once and lies still. More, "sand",
+sets the sand as it was (`SAND_BEFORE` in `realsand/solver.mjs`: yielding
+at a substep's end, the old cone) beside the sand of now; it replaces More,
+"yield" (to build 13 the yield inside the iterations was a choice, off as
+the lab came, because the Flip's cone spread to about 20 degrees with it:
+that is still so, below). More, "gravity", runs the sand's world at ×2.25
+with the substep rate and its cap raised by half (720 Hz), to judge a
+brisker sand and its heat on a phone. Copy results says how exact the
+chip's `sin` and `cos` are (sin² + cos² at its worst). Still open: sand
+thrown down, or under a fat stream, spreads nearly flat (after the Flip the
+fallen beds lie under 22 degrees, a released column at 24), a heap lets go
+at about 38 degrees and lies at 27 to 29, and a deep bed gives under its
+own weight. `lab-sand`'s cases 2, 3 and 5 hold the old heaps and fail by
+it (6 of the 21 checks of cases 2, 3, 5, 6, 10 and 18 run together); case
+16 pours the sand as it was, since its control needs the sparse stream. To test: turn on
 Portrait Orientation Lock in Control Center (otherwise turning the phone
 turns the page, and the page says so), and turn Low Power Mode off (it
 halves the display rate). It loads nothing from anywhere else and registers
