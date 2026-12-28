@@ -1961,7 +1961,9 @@ node tools/test/run-all.js check-        # the check group, in Node, in seconds
   have the ring too, an edge of 1.6 : 1 or more on their sheets, clear in the
   dark look and absent with Moonstone, where a sheet with the ring on the bar
   only must fail); and a save with a theme
-  opened by release 1.26.1 and back, and by way of the store app's shell, and
+  opened by release 1.26.1 and back (every setting as it was, but the engine
+  stamp, which that release writes as its own, 12), and by way of the store
+  app's shell, and
   one with None under a theme opened by 1.27.0 (SAVES); `Hourglass.setTheme` as
   the material of old; reloads; and at 320 px four sands and four frames a row,
   and the ten awareness frames in rows of the same; ACCENT (release 1.20.1):
