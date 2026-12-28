@@ -15,7 +15,8 @@ can name the run it rests on.
 after another. The six run only when named, each alone, because they draw
 with WebGPU in software and most take long: `realsand-gpu`,
 `realsand-rheology`, `lab-sand`, `light-gpu`, `light-page-smoke` and
-`light-sand3d-fps`. A full run is the plain run and those six. At release 1.30.0 that is 88 suites and 6, of 94.
+`light-sand3d-fps`. A full run is the plain run and those six. At release
+1.30.0 that is 88 suites and 6, of 94.
 
 A suite that fails in the plain run is run again alone, and the entry says
 how that went: timing checks are judged on a quiet machine, and a failure
