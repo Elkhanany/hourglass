@@ -2423,7 +2423,7 @@ function failing(v) { return Object.keys(v).filter(function (k) { return !v[k].o
       var lt = lightTurnOk(await lightTurn(env));
       s.check('LIGHT: through a Flip the classic sand is drawn with the glass\'s angle of the same frame: the sunlit key stays in the room, in the frame of the swap too', lt.turn.ok, lt.turn.detail);
       await control('LIGHT: a copy that draws the sand without the frame\'s angle (the key a frame old: half a turn off in the swap\'s frame)', 'turn', function () {
-        return lightTurn(env, { routes: [broken(env, 'app.js', swap(/      else renderer\.drawSand\(sim\.angle \+ sim\.tilt\);/, '      else renderer.drawSand();'))] });
+        return lightTurn(env, { routes: [broken(env, 'app.js', swap(/      else renderer\.drawSand\(sim\.angle \+ show\.ot \+ sim\.tilt\);/, '      else renderer.drawSand();'))] });
       }, lightTurnOk);
     }
 
